@@ -314,9 +314,7 @@ fn every_example_gets_the_verdict_its_directory_says() {
             &core_file(&invalid, &name, &catalog, true),
         );
     }
-    // `examples/2/mcp/` is not walked: the MCP binding's examples and rules wait for the follow-up change that moves MCP to
-    // the umbrella tools `read`, `write` and `destructive`.
-    for binding in ["cli", "http"] {
+    for binding in ["cli", "http", "mcp"] {
         let dir = root.join(binding);
         for name in files(&dir) {
             verdicts.report(
@@ -335,6 +333,11 @@ fn every_example_gets_the_verdict_its_directory_says() {
         }
     }
 
+    assert!(
+        verdicts.count > 500,
+        "only {} files were walked",
+        verdicts.count
+    );
     assert!(
         verdicts.wrong.is_empty(),
         "{} of {} files get the wrong verdict:\n{}",

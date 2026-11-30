@@ -1,4 +1,4 @@
-//! Recorded exchanges of a binding (CLI binding 6, HTTP binding 3 to 5, MCP binding 3 to 5; Tables T1 to T11): the rules over
+//! Recorded exchanges of a binding (CLI binding 6, HTTP binding 3 to 5, MCP binding 2 to 6; Tables T1 to T11): the rules over
 //! each request and response, the rendering of a step (T9), and the agreement of an answer with the document of the core
 //! it stands for.
 
@@ -368,6 +368,14 @@ fn http_exchange(exchange: &Value, catalog: &Catalog, base: &str) -> Vec<String>
                 text(&error["reason"])
             ));
         }
+        if want_code == "INPUT_INVALID" && error["field"] != "" {
+            out.push(format!(
+                "a framing failure names the document as a whole: field \"\" (T10), not {}",
+                error
+                    .get("field")
+                    .map_or_else(|| "undefined".to_string(), Value::to_string)
+            ));
+        }
         out.extend(envelope_problems(catalog, body, None));
         if response["status"] != expected {
             out.push(format!(
@@ -404,6 +412,226 @@ fn http_exchange(exchange: &Value, catalog: &Catalog, base: &str) -> Vec<String>
     out
 }
 
+/// One `tools/call`, `initialize` or `tools/list` of the MCP binding (MCP binding 2 to 6): the fixed `tools/list`, the
+/// `instructions` line, the resolution order of a call (an unknown tool name is a JSON-RPC error; a missing or unknown
+/// operation and a wrong tool are refusals in the result), `structuredContent` mirrored by one compact text block,
+/// `isError`, and progress notifications.
+fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
+    let mut out = Vec::new();
+    let (request, response) = (&exchange["request"], &exchange["response"]);
+    let notes = list(&exchange["notifications"]);
+    if request["jsonrpc"] != "2.0"
+        || response["jsonrpc"] != "2.0"
+        || request["id"] != response["id"]
+    {
+        out.push("a JSON-RPC request and its response share the id".to_string());
+    }
+    if request["method"] == "initialize" {
+        let instructions = text(&response["result"]["instructions"]);
+        let first = instructions.split('\n').next().unwrap_or_default();
+        if !first.contains("`read`")
+            || !first.contains(r#"{"operation":"schema"}"#)
+            || (catalog.level() == "L2" && !first.contains("skills_show"))
+        {
+            out.push(r#"the first line of the server instructions points at read {"operation":"schema"} (and names skills_show at L2)"#.to_string());
+        }
+        return out;
+    }
+    if request["method"] == "tools/list" {
+        if !same(
+            &response["result"]["tools"],
+            &Value::Array(crate::mcp::tools_list()),
+        ) {
+            out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)".to_string());
+        }
+        if response["result"]
+            .as_object()
+            .is_some_and(|result| result.keys().any(|key| key != "tools"))
+        {
+            out.push("tools/list has no other member".to_string());
+        }
+        return out;
+    }
+    if request["method"] != "tools/call" {
+        return vec![format!(
+            "method {} is none of initialize, tools/list, tools/call",
+            text(&request["method"])
+        )];
+    }
+    let params = &request["params"];
+    let tool = text(&params["name"]).into_owned();
+    let token = params["_meta"].get("progressToken");
+    let tool_names: Vec<Value> = crate::mcp::TOOLS
+        .iter()
+        .map(|effect| json!(crate::mcp::tool_name(*effect)))
+        .collect();
+    let Some(called) = crate::mcp::tool_effect(&tool) else {
+        let error = &response["error"];
+        if !error.is_object() || error["code"] != crate::mcp::INVALID_PARAMS {
+            out.push("an unknown MCP tool name is the JSON-RPC error -32602 (T1)".to_string());
+            return out;
+        }
+        let envelope = &error["data"];
+        if !envelope.is_object() {
+            out.push("the -32602 error carries the failure envelope as data".to_string());
+            return out;
+        }
+        if envelope["error"]["code"] != "OPERATION_NOT_FOUND" {
+            out.push("an unknown MCP tool name is OPERATION_NOT_FOUND".to_string());
+        } else if !same(&envelope["error"]["expected"], &Value::Array(tool_names)) {
+            out.push("expected lists the three tool names".to_string());
+        }
+        out.extend(envelope_problems(catalog, envelope, None));
+        if response["result"].is_object() {
+            out.push("an unknown MCP tool name has no result".to_string());
+        }
+        return out;
+    };
+    let result = &response["result"];
+    if !result.is_object() {
+        out.push("a call of an umbrella tool answers a result".to_string());
+        return out;
+    }
+    let envelope = &result["structuredContent"];
+    if !envelope.is_object() {
+        out.push("structuredContent is the envelope".to_string());
+        return out;
+    }
+    let content = list(&result["content"]);
+    match content {
+        [block] if block["type"] == "text" => {
+            let body = text(&block["text"]);
+            if !serde_json::from_str::<Value>(&body).is_ok_and(|parsed| same(&parsed, envelope)) {
+                out.push("the text block mirrors structuredContent".to_string());
+            }
+            if !is_compact(&body) {
+                out.push("the text block holds compact JSON".to_string());
+            }
+        }
+        _ => out.push("content is one text block".to_string()),
+    }
+    if result["isError"] != Value::Bool(envelope["ok"] == false) {
+        out.push("isError is true exactly when ok is false (T3)".to_string());
+    }
+    let tool_arguments = &params["arguments"];
+    let error = envelope.get("error").filter(|error| error.is_object());
+    let fail = |out: &mut Vec<String>, code: &str, reason: Option<&str>| {
+        let reason_matches = error
+            .and_then(|error| error.get("reason"))
+            .and_then(Value::as_str)
+            == reason;
+        if !error.is_some_and(|error| error["code"] == code) || !reason_matches {
+            out.push(format!(
+                "the call is refused with {code}{}",
+                reason
+                    .map(|reason| format!(" reason {reason}"))
+                    .unwrap_or_default()
+            ));
+        }
+        out.extend(envelope_problems(catalog, envelope, None));
+    };
+    let Some(operation) = tool_arguments["operation"].as_str() else {
+        let reason = if tool_arguments.get("operation").is_none() {
+            "MISSING_ARGUMENT"
+        } else {
+            "INVALID_VALUE"
+        };
+        fail(&mut out, "INPUT_INVALID", Some(reason));
+        return out;
+    };
+    let Some(document) = catalog.operation(operation) else {
+        let code = if catalog.groups.contains_key(operation) {
+            "OPERATION_REQUIRED"
+        } else {
+            "OPERATION_NOT_FOUND"
+        };
+        fail(&mut out, code, None);
+        return out;
+    };
+    let inner: Map<String, Value> = tool_arguments["arguments"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    let context = Request {
+        operation: Some(operation.to_string()),
+        arguments: inner.clone(),
+        batch: None,
+    };
+    if document["effect"] != crate::mcp::tool_name(called) {
+        // the tool of another effect (MCP binding 2.1.3): refused, and the hint renders through the right tool
+        let wrong = error.is_some_and(|error| {
+            error["code"] == "INPUT_INVALID"
+                && error["reason"] == "WRONG_TOOL"
+                && error["refused"] == true
+        });
+        if !wrong {
+            out.push(format!(
+                "{operation} has effect {}: through {tool} it is INPUT_INVALID, reason WRONG_TOOL, refused",
+                text(&document["effect"])
+            ));
+        }
+        let hint = error
+            .map(|error| &error["hint"])
+            .filter(|hint| hint.is_object());
+        let same_step = hint.is_some_and(|hint| {
+            hint["operation"] == operation
+                && same(
+                    hint.get("arguments").unwrap_or(&json!({})),
+                    &Value::Object(inner.clone()),
+                )
+                && hint.get("missing").is_none()
+        });
+        if !same_step {
+            out.push(
+                "the WRONG_TOOL hint is the same step: the operation with the arguments given"
+                    .to_string(),
+            );
+        }
+        out.extend(envelope_problems(catalog, envelope, Some(&context)));
+        return out;
+    }
+    if error.is_some_and(|error| error["reason"] == "WRONG_TOOL") {
+        out.push("WRONG_TOOL for an operation called through the tool of its effect".to_string());
+    }
+    out.extend(answer_problems(
+        catalog,
+        Some(document),
+        envelope,
+        &context,
+        false,
+    ));
+    let streams = is_stream(document);
+    if !notes.is_empty() && token.is_none() {
+        out.push("progress notifications without a progressToken".to_string());
+    }
+    if let (Some(token), true) = (token, streams) {
+        for (i, note) in notes.iter().enumerate() {
+            let note_params = &note["params"];
+            if note["method"] != "notifications/progress" || note_params["progressToken"] != *token
+            {
+                out.push(format!(
+                    "notification {i} is notifications/progress for the caller's token"
+                ));
+            }
+            if note_params["progress"] != json!(i + 1) {
+                out.push(format!(
+                    "notification {i}: progress is the event count, {}",
+                    i + 1
+                ));
+            }
+            if !note_params["message"].as_str().is_some_and(is_compact) {
+                out.push(format!(
+                    "notification {i}: message is the event's data as compact JSON"
+                ));
+            }
+        }
+    }
+    if !streams && !notes.is_empty() {
+        out.push("progress notifications on an operation that does not stream".to_string());
+    }
+    out
+}
+
 fn header_of<'h>(headers: &'h HashMap<String, String>, name: &str) -> Option<&'h str> {
     headers.get(name).map(String::as_str)
 }
@@ -415,8 +643,12 @@ fn rendered_step<'a>(binding: &str, exchange: &Value, all: &'a [Value]) -> Optio
     let response = &source["response"];
     let envelope = match binding {
         "cli" => list(&response["stdout"]).last()?,
+        "mcp" => &response["result"]["structuredContent"],
         _ => &response["body"],
     };
+    if !envelope.is_object() {
+        return None;
+    }
     let step = if is_true(&from["hint"]) {
         &envelope["error"]["hint"]
     } else {
@@ -428,8 +660,9 @@ fn rendered_step<'a>(binding: &str, exchange: &Value, all: &'a [Value]) -> Optio
     (!step.is_null()).then_some(step)
 }
 
-/// The request a step renders to on `binding` (Table T9), in the form `request_of` reads an exchange's request.
-fn render_request(binding: &str, step: &Value, base: &str) -> Value {
+/// The request a step renders to on `binding` (Table T9), in the form `request_of` reads an exchange's request. On MCP
+/// the tool is the target operation's effect, read from `catalog`.
+fn render_request(binding: &str, step: &Value, base: &str, catalog: &Catalog) -> Value {
     let Some(operation) = step["operation"].as_str() else {
         return if binding == "cli" {
             json!([])
@@ -441,6 +674,22 @@ fn render_request(binding: &str, step: &Value, base: &str) -> Value {
     let step = Step::new(operation, arguments);
     match binding {
         "cli" => json!(step.to_argv()),
+        "mcp" => match catalog
+            .operation(operation)
+            .and_then(|op| op["effect"].as_str())
+        {
+            Some(effect) => {
+                let effect = match effect {
+                    "read" => crate::doc::Effect::Read,
+                    "write" => crate::doc::Effect::Write,
+                    _ => crate::doc::Effect::Destructive,
+                };
+                step.to_mcp(effect)
+            }
+            None => {
+                json!({"name": "", "arguments": {"operation": operation, "arguments": step.arguments}})
+            }
+        },
         _ => {
             let request = step.to_http(base);
             json!({"method": request.method, "path": request.path, "body": request.body})
@@ -453,6 +702,13 @@ fn request_of(binding: &str, exchange: &Value) -> Value {
     let request = &exchange["request"];
     match binding {
         "cli" => request["argv"].clone(),
+        "mcp" => {
+            let arguments = &request["params"]["arguments"];
+            json!({"name": request["params"]["name"], "arguments": {
+                "operation": arguments["operation"],
+                "arguments": arguments.get("arguments").cloned().unwrap_or_else(|| json!({})),
+            }})
+        }
         _ => json!({
             "method": request["method"],
             "path": request["path"],
@@ -521,6 +777,52 @@ fn scenario_problems(
                 differs(&format!("the envelope differs from core/{name}.json"))
             }
         }
+        "mcp" => {
+            if let Some(stream) = stream {
+                // A message is the event's data as compact JSON: compared by its parsed value, as member order carries no
+                // meaning.
+                let events: Vec<Value> = stream
+                    .iter()
+                    .filter(|line| line["type"] == "event")
+                    .map(|line| line["data"].clone())
+                    .collect();
+                let messages: Vec<Value> = list(&exchange["notifications"])
+                    .iter()
+                    .map(|note| {
+                        let message = &note["params"]["message"];
+                        message
+                            .as_str()
+                            .and_then(|text| serde_json::from_str(text).ok())
+                            .unwrap_or_else(|| message.clone())
+                    })
+                    .collect();
+                if !messages.is_empty() && !same(&Value::Array(messages), &Value::Array(events)) {
+                    return differs(&format!(
+                        "the progress messages are not the events of core/{name}.ndjson"
+                    ));
+                }
+            }
+            let body = if response["result"].is_object() {
+                &response["result"]["structuredContent"]
+            } else {
+                &response["error"]["data"]
+            };
+            if let Some(stream) = stream {
+                let end = stream.last().map_or(&Value::Null, |line| &line["result"]);
+                return if same(body, end) {
+                    Vec::new()
+                } else {
+                    differs(&format!(
+                        "the result differs from the end line of core/{name}.ndjson"
+                    ))
+                };
+            }
+            if single.is_some_and(|single| same(body, single)) {
+                Vec::new()
+            } else {
+                differs(&format!("the envelope differs from core/{name}.json"))
+            }
+        }
         _ => {
             if let Some(stream) = stream {
                 let events: Vec<Value> = sse_events(&text(&response["body"]))
@@ -556,12 +858,11 @@ pub fn exchange_problems(reference: &Reference, file: &Value) -> Vec<String> {
         return vec!["an exchange file has binding, tool and exchanges".to_string()];
     }
     let binding_name = text(&file["binding"]);
-    // The MCP binding's examples and rules wait for the change that moves MCP to the umbrella tools `read`, `write` and
-    // `destructive`.
-    let Some(binding @ (Binding::Cli | Binding::Http)) = Binding::parse(&binding_name) else {
-        return vec![format!("binding {binding_name} is none of cli, http")];
+    let Some(binding) = Binding::parse(&binding_name) else {
+        return vec![format!("binding {binding_name} is none of cli, http, mcp")];
     };
-    let catalog = reference.catalog.project(binding, false);
+    let stdio = binding == Binding::Mcp && file["transport"] == "stdio";
+    let catalog = reference.catalog.project(binding, stdio);
     let base = file["base"].as_str().unwrap_or_default();
     let mut out = Vec::new();
     let mut asked: HashMap<String, Value> = HashMap::new();
@@ -590,7 +891,8 @@ pub fn exchange_problems(reference: &Reference, file: &Value) -> Vec<String> {
         }
         let problems = match binding {
             Binding::Cli => cli_exchange(exchange, &catalog),
-            _ => http_exchange(exchange, &catalog, base),
+            Binding::Http => http_exchange(exchange, &catalog, base),
+            Binding::Mcp => mcp_exchange(exchange, &catalog),
         };
         out.extend(
             problems
@@ -602,7 +904,7 @@ pub fn exchange_problems(reference: &Reference, file: &Value) -> Vec<String> {
             out.push(format!("{place}: from names a step that does not exist"));
         }
         if let Some(step) = step.filter(|step| step.is_object()) {
-            let rendered = render_request(&binding_name, step, base);
+            let rendered = render_request(&binding_name, step, base, &catalog);
             let actual = request_of(&binding_name, exchange);
             if !same_request(&binding_name, &rendered, &actual) {
                 out.push(format!(

@@ -131,6 +131,16 @@ fn field_problems(
     let Some(field) = error["field"].as_str() else {
         return Vec::new();
     };
+    if error["reason"] == "WRONG_TOOL" {
+        // a pointer into the MCP tool's own arguments, not the operation's input document (MCP binding 2.1.3)
+        return if field == "/operation" {
+            Vec::new()
+        } else {
+            vec![format!(
+                "{place}: WRONG_TOOL names the operation member of the tool arguments: field \"/operation\""
+            )]
+        };
+    }
     let names: Vec<String> =
         operation
             .and_then(|id| catalog.operation(id))
@@ -473,7 +483,9 @@ fn error_problems(
     if code == "OPERATION_NOT_FOUND" || code == "OPERATION_REQUIRED" {
         for expected in list(&error["expected"]) {
             let known = catalog.operations.contains_key(&*text(expected))
-                || catalog.groups.contains_key(&*text(expected));
+                || catalog.groups.contains_key(&*text(expected))
+                || (catalog.binding() == "mcp"
+                    && crate::mcp::tool_effect(&text(expected)).is_some());
             if !known {
                 out.push(format!(
                     "error.expected lists {}, which the catalog does not have",

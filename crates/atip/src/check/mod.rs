@@ -13,7 +13,7 @@
 //! - [`envelope_problems`], [`stream_problems`]: one envelope or stream in the context of the catalog and the request it
 //!   answers (core 5 to 11); [`contract_problem`] and [`schema_answer_problems`] are the parts they share.
 //! - [`parse_argv`]: the input document a CLI argv gives (CLI binding 4).
-//! - [`exchange_problems`]: a recorded session of the CLI or HTTP binding against its tables (T1 to T11), with the rendering of a step
+//! - [`exchange_problems`]: a recorded session of the CLI, HTTP or MCP binding against its tables (T1 to T11), with the rendering of a step
 //!   (T9) and a [`Reference`] of the core documents.
 //!
 //! A catalog that is built from the `data` of the `schema` answers ([`crate::Catalog`]); the HTTP and MCP catalogs derive
