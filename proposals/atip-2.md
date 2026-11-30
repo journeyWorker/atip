@@ -484,6 +484,8 @@ build declares one contract on every binding it serves.
 
 ### 5.3. Bindings
 
+> Superseded for MCP by [decisions/D50](../decisions/D50-mcp-umbrella-tools.md): the MCP binding serves three umbrella tools by effect (`read`, `write`, `destructive`), not one tool per operation. The MCP rows below are history.
+
 `{base}` is the URL prefix a deployment serves the tool under. The contract version is in the envelope, never in the
 URL.
 
@@ -667,6 +669,8 @@ All six answer the same envelope apart from values that differ between any two r
 | Decoupling | Dependencies point inward: binding code imports the core, never the reverse. The handler signature is `arguments -> envelope` with no transport type. A binding can be released, replaced or dropped alone. What stays shared, deliberately: the catalog. |
 
 ### 5.6. Alternatives considered
+
+> Superseded for MCP by [decisions/D50](../decisions/D50-mcp-umbrella-tools.md). The rows on one MCP tool per operation and on the `{op, args}` form are history.
 
 | Alternative | Why not |
 |---|---|

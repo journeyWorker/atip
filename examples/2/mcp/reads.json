@@ -11,9 +11,12 @@
         "id": 1,
         "method": "tools/call",
         "params": {
-          "name": "member_show",
+          "name": "read",
           "arguments": {
-            "number": 7
+            "operation": "member_show",
+            "arguments": {
+              "number": 7
+            }
           }
         }
       },
@@ -69,9 +72,12 @@
         "id": 2,
         "method": "tools/call",
         "params": {
-          "name": "member_show",
+          "name": "read",
           "arguments": {
-            "number": 3
+            "operation": "member_show",
+            "arguments": {
+              "number": 3
+            }
           }
         }
       },
@@ -123,12 +129,15 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "member_export",
+          "name": "read",
           "arguments": {
-            "team": "core",
-            "fields": [
-              "email"
-            ]
+            "operation": "member_export",
+            "arguments": {
+              "team": "core",
+              "fields": [
+                "email"
+              ]
+            }
           }
         }
       },
@@ -183,9 +192,12 @@
         "id": 4,
         "method": "tools/call",
         "params": {
-          "name": "member_export",
+          "name": "read",
           "arguments": {
-            "team": "ops"
+            "operation": "member_export",
+            "arguments": {
+              "team": "ops"
+            }
           }
         }
       },
@@ -222,12 +234,15 @@
         "id": 5,
         "method": "tools/call",
         "params": {
-          "name": "member_roster",
+          "name": "read",
           "arguments": {
-            "team": "core",
-            "fields": [
-              "email"
-            ]
+            "operation": "member_roster",
+            "arguments": {
+              "team": "core",
+              "fields": [
+                "email"
+              ]
+            }
           }
         }
       },
@@ -275,12 +290,15 @@
         "id": 6,
         "method": "tools/call",
         "params": {
-          "name": "filter_test",
+          "name": "read",
           "arguments": {
-            "filter": true,
-            "scope": {
-              "a": 1,
-              "b": 2
+            "operation": "filter_test",
+            "arguments": {
+              "filter": true,
+              "scope": {
+                "a": 1,
+                "b": 2
+              }
             }
           }
         }
@@ -320,13 +338,16 @@
         "id": 7,
         "method": "tools/call",
         "params": {
-          "name": "member_select",
+          "name": "read",
           "arguments": {
-            "team": "core",
-            "tag": [
-              "lead",
-              "oncall"
-            ]
+            "operation": "member_select",
+            "arguments": {
+              "team": "core",
+              "tag": [
+                "lead",
+                "oncall"
+              ]
+            }
           }
         }
       },
@@ -375,9 +396,12 @@
         "id": 8,
         "method": "tools/call",
         "params": {
-          "name": "deploy_history",
+          "name": "read",
           "arguments": {
-            "group": "production"
+            "operation": "deploy_history",
+            "arguments": {
+              "group": "production"
+            }
           }
         }
       },
@@ -422,10 +446,13 @@
         "id": 9,
         "method": "tools/call",
         "params": {
-          "name": "member_tag",
+          "name": "write",
           "arguments": {
-            "number": 7,
-            "tag": "core"
+            "operation": "member_tag",
+            "arguments": {
+              "number": 7,
+              "tag": "core"
+            }
           }
         }
       },
@@ -468,13 +495,16 @@
         "id": 10,
         "method": "tools/call",
         "params": {
-          "name": "page_label",
+          "name": "write",
           "arguments": {
-            "page": "getting-started",
-            "label": [
-              "status:draft"
-            ],
-            "dryRun": true
+            "operation": "page_label",
+            "arguments": {
+              "page": "getting-started",
+              "label": [
+                "status:draft"
+              ],
+              "dryRun": true
+            }
           }
         }
       },
@@ -517,8 +547,11 @@
         "id": 11,
         "method": "tools/call",
         "params": {
-          "name": "skills_show",
-          "arguments": {}
+          "name": "read",
+          "arguments": {
+            "operation": "skills_show",
+            "arguments": {}
+          }
         }
       },
       "response": {
@@ -561,8 +594,11 @@
         "id": 12,
         "method": "tools/call",
         "params": {
-          "name": "lint",
-          "arguments": {}
+          "name": "read",
+          "arguments": {
+            "operation": "lint",
+            "arguments": {}
+          }
         }
       },
       "response": {
@@ -606,11 +642,14 @@
         "id": 13,
         "method": "tools/call",
         "params": {
-          "name": "lint",
+          "name": "read",
           "arguments": {
-            "file": [
-              "src/a.yaml"
-            ]
+            "operation": "lint",
+            "arguments": {
+              "file": [
+                "src/a.yaml"
+              ]
+            }
           }
         }
       },

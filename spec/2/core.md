@@ -83,8 +83,8 @@ cumulative and mean the same capability set on every binding:
 | Level | Core rules | Sections |CLI binding adds | HTTP binding adds | MCP binding adds |
 |---|---|---|---|---|---|
 | **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | 5, 6, 13, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, JSON body, framing failures | Result and `isError` mapping, `structuredContent` + text, framing failures |
-| **L1** | Operation ids, input document and stateless checks, `schema`, steps that resolve and run, paging and field selection where offered | 4, 8, 11, 12.1–12.7 | Argv grammar, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | `POST` routes, request framing, derived `openapi.json` | Derived `tools/list`, annotations, `instructions` line |
-| **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills_show` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills show` | 202 and monitor routes, SSE streams | Progress notifications, `skills_show` tool |
+| **L1** | Operation ids, input document and stateless checks, `schema`, steps that resolve and run, paging and field selection where offered | 4, 8, 11, 12.1–12.7 | Argv grammar, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | `POST` routes, request framing, derived `openapi.json` | Fixed umbrella `tools/list` (`read`, `write`, `destructive`), annotations, `instructions` line |
+| **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills_show` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills show` | 202 and monitor routes, SSE streams | Progress notifications, `skills_show` through `read` |
 
 3.3. A rule never requires a feature of a higher level; a mention of one applies only to a tool that offers it. A tool
 MAY offer higher-level features; what it offers MUST follow this document and its binding.
@@ -432,6 +432,8 @@ situations:
   - `UNREADABLE` (CLI): the `--input` file could not be read.
   - `STDIN_TTY` (CLI): `--input -` was given when stdin is a terminal.
   - `BATCH_UNSUPPORTED` (CLI): an array or NDJSON batch was given to an operation without `input.batch: true`.
+  - `WRONG_TOOL` (MCP only): the operation was called through the umbrella tool of another effect
+    (`spec/2/binding-mcp.md` 2.1.3); `field` is `"/operation"`.
 - `AUTHENTICATION_REQUIRED`: `MISSING`, `INVALID`, `EXPIRED`.
 - `INPUT_TOO_LARGE`: `TOO_MANY_BYTES`, `TOO_MANY_ITEMS`.
 - `CURSOR_INVALID`: `FOREIGN`, `ARGUMENTS_CHANGED`, `EXPIRED`.
@@ -747,8 +749,8 @@ and MAY omit operations the authenticated caller is not authorised to see. For o
 binding:
 
 - `schema` itself (and `skills_show` at L2) MUST appear as ordinary operation entries in `tree.operations` with their
-  own operation documents and `schemas` answers, so that derived OpenAPI (`spec/2/binding-http.md` 5.2) and MCP
-  `tools/list` (`spec/2/binding-mcp.md` 5.2) are pure functions of the catalog.
+  own operation documents and `schemas` answers, so that the derived OpenAPI document (`spec/2/binding-http.md` 5.2) is a pure function of the catalog. The MCP
+  `tools/list` is fixed and does not depend on the catalog (`spec/2/binding-mcp.md` 5.2).
 - An operation that has an argument with `valueType: "path"` MUST be omitted from the catalog of any binding where tool
   and caller do not share a file system: always on HTTP, and on MCP unless the MCP server runs over local stdio. It
   remains in the CLI catalog.
@@ -988,7 +990,7 @@ they solved, not as conformant implementations.
 | HTTP Semantics (RFC 9110), RFC 9457, RFC 9727 | Status semantics (200, 202, 400, 401, 403, 404, 405, 409, 413, 415, 500, 501, 503, 504), `WWW-Authenticate` on 401, `Allow` on 405, `Retry-After` on 503, and `/.well-known/api-catalog` discovery. RFC 9457 problem details are declined on the wire so one envelope schema serves all three bindings. |
 | JSON:API 1.1 | Identifying the input member at fault with an RFC 6901 JSON Pointer (`error.field`). |
 | OpenAPI 3.1.1 | Using JSON Schema draft 2020-12 unchanged inside a derived HTTP description document. |
-| Model Context Protocol (`2025-11-25` and `2026-07-28`) and JSON-RPC 2.0 | `tools/list` with `inputSchema`, `outputSchema` and tool annotations; `tools/call` returning the envelope in `structuredContent` and a matching text block, with `isError` for tool failures and `-32602` for unknown tools; `notifications/progress` keyed by `progressToken`; stateless requests with explicit handle arguments. |
+| Model Context Protocol (`2025-11-25` and `2026-07-28`) and JSON-RPC 2.0 | three umbrella tools by effect (`read`, `write`, `destructive`) in `tools/list` with `inputSchema`, `outputSchema` and tool annotations; `tools/call` returning the envelope in `structuredContent` and a matching text block, with `isError` for tool failures and `-32602` for an unknown MCP tool name; `notifications/progress` keyed by `progressToken`; stateless requests with explicit handle arguments. |
 | Server-Sent Events (WHATWG HTML) and NDJSON | Framing stream `start`, `event` and `end` items over HTTP (`text/event-stream`) and CLI stdout. |
 | `atip/1` (canon, lute, forca, cf, Orca CLI, Google Workspace CLI) | The envelope, the fifteen conditions, preview and `planDigest`, Annexes F, V and S, and the external conformance checker model. |
 | RFC 2119, RFC 8174, RFC 5234, RFC 6901, RFC 7493, RFC 8259, RFC 8785, RFC 9485, JSON Schema 2020-12 | Requirement keywords, ABNF grammars, JSON Pointers, I-JSON numbers, UTF-8 JSON, JCS canonical JSON for plan digests, I-Regexp patterns, and wire schemas. |

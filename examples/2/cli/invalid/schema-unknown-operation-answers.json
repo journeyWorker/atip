@@ -857,6 +857,11 @@
                       "reason": "UNREADABLE",
                       "meaning": "The file --input names cannot be read",
                       "fix": "Check the path"
+                    },
+                    {
+                      "reason": "WRONG_TOOL",
+                      "meaning": "The operation was called through the MCP tool of another effect",
+                      "fix": "Call it through the tool of its effect: the hint is the same step"
                     }
                   ]
                 },
@@ -1044,6 +1049,11 @@
                     "reason": "UNREADABLE",
                     "meaning": "The file --input names cannot be read",
                     "fix": "Check the path"
+                  },
+                  {
+                    "reason": "WRONG_TOOL",
+                    "meaning": "The operation was called through the MCP tool of another effect",
+                    "fix": "Call it through the tool of its effect: the hint is the same step"
                   }
                 ]
               }

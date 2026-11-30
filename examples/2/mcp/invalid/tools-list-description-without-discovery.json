@@ -1,0 +1,315 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "The server instructions and the fixed tools/list: three umbrella tools by effect",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "example",
+            "version": "1.0.0"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {
+            "tools": {}
+          },
+          "serverInfo": {
+            "name": "acme",
+            "version": "1.0.0"
+          },
+          "instructions": "acme: call the tool `read` with {\"operation\":\"schema\"} to learn every operation, argument and error; the guide is `read` with {\"operation\":\"skills_show\"}. Every answer is one envelope in structuredContent."
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list"
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "tools": [
+            {
+              "name": "read",
+              "description": "read: run an operation that only reads.",
+              "inputSchema": {
+                "type": "object",
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+                  },
+                  "arguments": {
+                    "type": "object"
+                  }
+                }
+              },
+              "outputSchema": {
+                "type": "object",
+                "required": [
+                  "ok",
+                  "meta"
+                ],
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "data": {},
+                  "error": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "retryable",
+                      "refused"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryable": {
+                        "type": "boolean"
+                      },
+                      "refused": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "meta": {
+                    "type": "object",
+                    "required": [
+                      "contract",
+                      "contractVersion",
+                      "schemaVersion",
+                      "tool",
+                      "toolVersion"
+                    ],
+                    "properties": {
+                      "contract": {
+                        "const": "atip/2"
+                      },
+                      "contractVersion": {
+                        "type": "string"
+                      },
+                      "schemaVersion": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      },
+                      "toolVersion": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": true
+              }
+            },
+            {
+              "name": "write",
+              "description": "write: run an operation that writes. Call read with {\"operation\":\"schema\"} to discover the operations.",
+              "inputSchema": {
+                "type": "object",
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+                  },
+                  "arguments": {
+                    "type": "object"
+                  }
+                }
+              },
+              "outputSchema": {
+                "type": "object",
+                "required": [
+                  "ok",
+                  "meta"
+                ],
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "data": {},
+                  "error": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "retryable",
+                      "refused"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryable": {
+                        "type": "boolean"
+                      },
+                      "refused": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "meta": {
+                    "type": "object",
+                    "required": [
+                      "contract",
+                      "contractVersion",
+                      "schemaVersion",
+                      "tool",
+                      "toolVersion"
+                    ],
+                    "properties": {
+                      "contract": {
+                        "const": "atip/2"
+                      },
+                      "contractVersion": {
+                        "type": "string"
+                      },
+                      "schemaVersion": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      },
+                      "toolVersion": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false
+              }
+            },
+            {
+              "name": "destructive",
+              "description": "destructive: run an operation that deletes or rewrites data; without commit it only previews. Call read with {\"operation\":\"schema\"} to discover the operations.",
+              "inputSchema": {
+                "type": "object",
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+                  },
+                  "arguments": {
+                    "type": "object"
+                  }
+                }
+              },
+              "outputSchema": {
+                "type": "object",
+                "required": [
+                  "ok",
+                  "meta"
+                ],
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "data": {},
+                  "error": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "retryable",
+                      "refused"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryable": {
+                        "type": "boolean"
+                      },
+                      "refused": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "meta": {
+                    "type": "object",
+                    "required": [
+                      "contract",
+                      "contractVersion",
+                      "schemaVersion",
+                      "tool",
+                      "toolVersion"
+                    ],
+                    "properties": {
+                      "contract": {
+                        "const": "atip/2"
+                      },
+                      "contractVersion": {
+                        "type": "string"
+                      },
+                      "schemaVersion": {
+                        "type": "string"
+                      },
+                      "tool": {
+                        "type": "string"
+                      },
+                      "toolVersion": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
