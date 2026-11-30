@@ -166,6 +166,32 @@ describe("MCP", () => {
     });
   });
 
+  test("arguments that are not an object are refused, and only an omitted one is {}", async () => {
+    for (const [given, received] of [[[], []], ["bad", "bad"], [null, undefined]] as const) {
+      const answer = (await mcp.handle({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "read", arguments: { operation: "schema", arguments: given } },
+      })) as { result: { isError: boolean; structuredContent: { error: Record<string, unknown>; meta: { operation?: string } } } };
+      expect(answer.result.isError).toBe(true);
+      expect(answer.result.structuredContent.error).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/arguments" });
+      expect(answer.result.structuredContent.error["received"]).toEqual(received);
+      expect(answer.result.structuredContent.meta.operation).toBe("schema");
+    }
+    const wrong = (await mcp.handle({
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: { name: "read", arguments: { operation: "member_purge", arguments: [] } },
+    })) as { result: { structuredContent: { error: { reason: string } } } };
+    expect(wrong.result.structuredContent.error.reason).toBe("WRONG_TOOL");
+    const omitted = (await mcp.handle({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "read", arguments: { operation: "schema" } } })) as {
+      result: { isError: boolean };
+    };
+    expect(omitted.result.isError).toBe(false);
+  });
+
   test("discovery is read with the schema operation", async () => {
     const answer = (await mcp.handle({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "read", arguments: { operation: "schema" } } })) as {
       result: { structuredContent: { data: { kind: string; binding: string } } };

@@ -119,11 +119,26 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
         }),
       );
     }
+    // only an omitted `arguments` is the empty input document (binding-mcp 2.2.1); any other value that is not an object is
+    // refused, its pointer into the tool's arguments (T10)
+    const given = input["arguments"];
+    if (given !== undefined && !isJsonObject(given)) {
+      const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
+      return result(
+        id,
+        refusal(operationId, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0", "INPUT_INVALID", {
+          message: "the tool's arguments member is the input document, a JSON object",
+          reason: "NOT_OBJECT",
+          field: "/arguments",
+          ...(given === null ? {} : { received: given }),
+        }),
+      );
+    }
     const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
     const token = meta["progressToken"];
     const answer = await tool.handle(
       "mcp",
-      { operation: operationId, arguments: input["arguments"] ?? {} },
+      { operation: operationId, arguments: given ?? {} },
       { stdio, ...(options.caller === undefined ? {} : { caller: options.caller }) },
     );
     if (answer.kind === "envelope") return result(id, answer.envelope);

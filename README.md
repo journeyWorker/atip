@@ -8,8 +8,9 @@ convention ([decisions/D46](decisions/D46-beyond-the-cli.md)).
 
 ## Status
 
-Spec 1.6.2 (contract id `atip/1`, the CLI binding). Rust crate `atip` 0.3.2, checker `atip-check` 0.4.1 (command
-`atip`), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0, unreleased, speaks `atip/2`).
+Spec 1.6.2 (contract id `atip/1`, the CLI binding). Rust crate `atip` 0.3.2 (`atip/1`; 0.4.0, unreleased, speaks
+`atip/2`), checker `atip-check` 0.4.1 (command `atip`), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0,
+unreleased, speaks `atip/2`).
 [CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
 their reasons.
 

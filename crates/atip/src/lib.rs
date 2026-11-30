@@ -19,9 +19,9 @@
 //! - [`mcp`]: the MCP binding's three tools `read`, `write` and `destructive`, their fixed `tools/list`, and the
 //!   refusal of an operation called through another tool.
 //! - [`envelope`]: [`Envelope`], [`Meta`] with `operation`, `work` and `next`, the stream lines, one compact line.
+//! - [`project`]: the catalog of a clap tree: [`Table`] holds what clap does not say, [`Table::project`] builds the
+//!   `schema` documents and the [`Catalog`], and the crate supplies the `schema` and `skills show` commands.
 //! - [`constraint`]: the relations a clap command reports, as `constraints`.
-//! - [`project`]: the catalog of a clap tree: [`Table`] holds what clap does not say, [`Table::project`] builds the `schema`
-//!   documents and the [`Catalog`], and the crate supplies the `schema` and `skills show` commands.
 //! - [`doc`]: the catalog documents a tool builds (tree, group, operation with its arguments and `cli` members,
 //!   `schemas`).
 //! - [`catalog`]: the catalog as its `schema` answers hold it, and what derives from it: the full argument set and
@@ -38,14 +38,16 @@
 //! - [`plan`]: the plan of a destructive operation, its digest, the preview and commit steps, the gate and the stop
 //!   part-way (core 7.5, 6.3.2).
 //! - [`fields`]: field selection and projection, and the checks of a `fields` declaration (core 8.2, Annex F).
+//! - `check` (feature `validate`): the rules of the core and the three bindings that JSON Schema cannot state, over
+//!   catalogs, envelopes, streams, input documents and recorded exchanges: what `scripts/check-2.ts` checks.
 
 pub mod argv;
 pub mod catalog;
 #[cfg(feature = "validate")]
 pub mod check;
 pub mod condition;
-pub mod cursor;
 pub mod constraint;
+pub mod cursor;
 pub mod doc;
 pub mod domain;
 pub mod envelope;
