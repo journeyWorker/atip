@@ -1,5 +1,6 @@
-//! The checks of every document the run saw (core 5, 6; CLI binding 4, 6), and the document rules of `atip::check`
-//! (core 5 to 11) given to the checks that own them.
+//! The checks of every document the run saw (core 5, 6), and the document rules of `atip::check` (core 5 to 11) given to
+//! the checks that own them. What a binding alone adds to every answer (CLI binding 4; HTTP binding 3, 4, 6) is judged by
+//! that binding's module, [`super::cli::judge`] and [`super::http::judge`].
 
 use std::collections::BTreeSet;
 
@@ -8,8 +9,7 @@ use serde_json::Value;
 use atip::schema::Shape;
 
 use super::{Ctx, Known};
-use crate::driver::Answer;
-use crate::exec::Exit;
+use crate::driver::{Answer, Transport};
 use crate::fixture::Registry;
 use crate::report::Detail;
 
@@ -21,12 +21,13 @@ pub fn run(ctx: &mut Ctx<'_>) {
         if is_variation(answer) {
             continue;
         }
-        let json = answer.cli().call.json_mode();
-        if json {
+        if answer.json_mode() {
             envelope(ctx, answer);
             compact(ctx, answer);
-            one_document(ctx, answer);
-            stderr(ctx, answer);
+        }
+        match &answer.transport {
+            Transport::Cli(_) => super::cli::judge(ctx, answer),
+            Transport::Http(_) => super::http::judge(ctx, answer),
         }
         outcome(ctx, answer);
         error_class(ctx, answer);
@@ -61,9 +62,11 @@ pub fn run(ctx: &mut Ctx<'_>) {
 
 /// Whether `answer` is a run of `L0.no-env-switch` under one of its variables or with stdout on a terminal.
 fn is_variation(answer: &Answer) -> bool {
-    let call = &answer.cli().call;
-    call.pty
-        || call.env.iter().any(|(name, _)| {
+    let Transport::Cli(outcome) = &answer.transport else {
+        return false;
+    };
+    outcome.call.pty
+        || outcome.call.env.iter().any(|(name, _)| {
             super::cli::SWITCHES
                 .iter()
                 .any(|(switch, _)| switch == name)
@@ -129,25 +132,25 @@ fn contract_problems(document: &Value) -> Vec<String> {
     out
 }
 
-/// Whether the run ended without a document to expect: a signal, the time limit, or the checker's own signal.
-fn ended_early(answer: &Answer) -> bool {
-    let outcome = answer.cli();
-    outcome.served
-        || matches!(outcome.exit, Exit::Signal(_) | Exit::TimedOut)
-        || matches!(outcome.exit, Exit::Code(code) if code > 128 && code < 160)
-}
-
 /// `L0.envelope`, `L0.no-null`, `L0.contract`: each document of a JSON-mode answer is a valid envelope or stream line,
 /// holds no `null` outside `data`, and carries the contract and the minor. A schema finding that is a `null` or a marker
-/// is reported by its own check.
+/// is reported by its own check. An answer with no document at all is `L0.json-mode`'s on the CLI and `L0.envelope`'s on
+/// HTTP, whose body is the envelope (HTTP binding 3.1).
 fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.documents.is_empty() {
-        if !ended_early(answer) {
-            ctx.fail_at(
-                "L0.json-mode",
-                answer,
-                "a JSON-mode request printed no JSON document",
-            );
+        if !answer.ended_early() {
+            match &answer.transport {
+                Transport::Cli(_) => ctx.fail_at(
+                    "L0.json-mode",
+                    answer,
+                    "a JSON-mode request printed no JSON document",
+                ),
+                Transport::Http(_) => ctx.fail_at(
+                    "L0.envelope",
+                    answer,
+                    "the response body is not one JSON document",
+                ),
+            }
         }
         return;
     }
@@ -210,12 +213,12 @@ fn is_compact(text: &str) -> bool {
     true
 }
 
-/// `L0.compact`: every JSON document is one compact line (core 5).
+/// `L0.compact`: every JSON document is one compact line (core 5): on stdout, in a response body, in an event's `data`.
 fn compact(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.documents.is_empty() {
         return;
     }
-    let stdout = String::from_utf8_lossy(&answer.cli().stdout).into_owned();
+    let stdout = answer.document_text();
     let indented = stdout
         .split('\n')
         .filter(|line| !line.is_empty())
@@ -232,56 +235,6 @@ fn compact(ctx: &mut Ctx<'_>, answer: &Answer) {
             "a JSON document is not one compact line",
         );
     }
-}
-
-/// `L0.one-document`: stdout of a JSON-mode answer that is no stream is exactly one JSON document and one newline (CLI
-/// binding 4.1).
-fn one_document(ctx: &mut Ctx<'_>, answer: &Answer) {
-    if answer.is_stream() || ended_early(answer) || answer.documents.is_empty() {
-        return;
-    }
-    let stdout = &answer.cli().stdout;
-    let body = stdout.strip_suffix(b"\n");
-    let one = body.is_some_and(|body| {
-        !body.ends_with(b"\n")
-            && std::str::from_utf8(body).is_ok()
-            && serde_json::from_slice::<Value>(body).is_ok()
-    });
-    if !one {
-        ctx.fail_at(
-            "L0.one-document",
-            answer,
-            format!(
-                "stdout holds {} JSON documents, or more than one document and its newline",
-                answer.documents.len()
-            ),
-        );
-    }
-}
-
-/// `L0.stderr`, `L0.stderr-quiet`: stderr of a JSON-mode answer carries neither the result nor the error, and is empty
-/// (CLI binding 4.2).
-fn stderr(ctx: &mut Ctx<'_>, answer: &Answer) {
-    let outcome = answer.cli();
-    if outcome.stderr.is_empty() {
-        return;
-    }
-    let text = String::from_utf8_lossy(&outcome.stderr);
-    let carries = text.lines().any(|line| {
-        serde_json::from_str::<Value>(line)
-            .is_ok_and(|value| value.get("ok").is_some() || answer.documents.contains(&value))
-    });
-    if carries {
-        ctx.fail_at("L0.stderr", answer, "stderr carries the envelope");
-    }
-    ctx.fail_at(
-        "L0.stderr-quiet",
-        answer,
-        format!(
-            "stderr is not empty in JSON mode: {}",
-            text.lines().next().unwrap_or_default()
-        ),
-    );
 }
 
 /// `L0.outcome`: the binding's outcome signal agrees with `ok` and `error.refused` (Table T3), and a refusal carries no
@@ -498,7 +451,7 @@ fn registry(ctx: &mut Ctx<'_>) {
 /// `L0.refusal-effects`: a refusal changed nothing in the directory and `HOME`, nor the remote state the probe reports
 /// (core 4.4, 7.2).
 fn refusal_effects(ctx: &mut Ctx<'_>, answer: &Answer) {
-    let refused = answer.refused() || answer.cli().exit == Exit::Code(2);
+    let refused = answer.refused() || answer.signals_refusal();
     if !refused {
         return;
     }
@@ -566,7 +519,7 @@ fn rules(ctx: &mut Ctx<'_>, answer: &Answer) {
     let Some(catalog) = ctx.catalog.as_ref() else {
         return;
     };
-    if answer.is_stream() || !answer.cli().call.json_mode() {
+    if answer.is_stream() || !answer.json_mode() {
         return;
     }
     let Some(envelope) = answer.envelope() else {

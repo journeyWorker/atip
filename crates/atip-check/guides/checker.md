@@ -1,8 +1,9 @@
 # Checking a tool with atip
 
 `atip` drives a built tool from outside and checks the atip/2 contract. It talks to the tool through the driver of a
-binding; this build has the CLI driver: argv in; stdout, stderr, exit status and file-system changes out. It knows
-nothing of the tool's source. What it reports is evidence for or against a conformance claim ("ATIP 2.0 CLI L2"),
+binding: the CLI driver (argv in; stdout, stderr, exit status and file-system changes out) or the HTTP driver (the tool
+started as a server; a `POST` per request in; status, headers, body and file-system changes out). It knows nothing of
+the tool's source. What it reports is evidence for or against a conformance claim ("ATIP 2.0 CLI L2"),
 never the definition of one.
 
 ## Learn the surface first
@@ -21,12 +22,15 @@ atip schema --error FIXTURE_INVALID --json
 
 `--bin` is a path, or a name found on `PATH`. `--fixture` is the tool's fixture file (JSON). `--level` is the level
 the tool claims: `L0`, `L1` or `L2`, cumulative. Without `--level`, the level the tool's own `schema` tree declares is
-checked (`L0` when it answers none). `--binding` is `cli`, the one binding this build drives.
+checked (`L0` when it answers none). `--binding` is `cli` (the default) or `http`: on HTTP the fixture's `serve`
+entry starts `--bin` as a server once per copy of the state, and every request is `POST {base}/<words>` with a JSON
+body.
 
 ```bash
 atip check --bin <BINARY> --fixture <FILE> --level <LEVEL> --json
 atip check --bin <BINARY> --fixture <FILE> --level <LEVEL> --deep --json
 atip check --bin <BINARY> --fixture <FILE> --level <LEVEL> --deep --jobs 2 --json
+atip check --bin <BINARY> --fixture <FILE> --level <LEVEL> --binding http --deep --json
 ```
 
 - The default mode runs the interface checks only: a few requests on one copy of the fixture state. Its verdict
@@ -64,7 +68,9 @@ The fixture tells the checker what state to build and which requests to send. Ev
 `{operation, arguments}`, the shape of a `meta.next` step; the driver renders it for its binding. The members are
 `prepare` (programs that make the world the tool works in), `setup` (requests that build its state), `env`,
 `timeoutSeconds`, `probe` (a request that needs no state), `notRun` (operations that do not end on their own), the
-`registry` (or `"from-schema"`), `warnings`, `search`, and per operation in `operations`: the requests that succeed
+`registry` (or `"from-schema"`), `warnings`, `search`, `serve` (on HTTP: the `argv` that start the server, its `env`,
+its `url` or the first `http://` URL it prints, a `ready` path, the `credentials` headers and the operations `open`
+without one), and per operation in `operations`: the requests that succeed
 (`ok`), page (`paged`), preview (`preview`) or leave a required value out (`missingValue`), field selections
 (`fields`), values outside a pattern (`domainRejects`), `allowedEffects`, `batchFailsAt` and `async`. A fixture can
 name what to run, never declare a feature absent: a check whose entry is missing is `unprovided`, which fails the level.

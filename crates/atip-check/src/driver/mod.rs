@@ -6,12 +6,15 @@
 //! copy of the fixture state (or continues the copy an earlier answer left), and judges its binding's outcome signal
 //! ([`Driver::outcome_problems`], Table T3).
 //!
-//! One driver exists, [`cli::CliDriver`]: argv by Table T9, then stdout, stderr and the exit status. The checks of a
-//! binding alone reach its driver through [`Driver::cli`]. An HTTP driver (a `POST` per request, the status and the body)
-//! and an MCP driver (`tools/call` of the umbrella tool of the operation's effect, `structuredContent` and `isError`) are
-//! the next ones (proposal atip-2 7.2 steps 7 and 8); they add a [`Transport`] variant each and change no core check.
+//! Two drivers exist. [`cli::CliDriver`]: argv by Table T9, then stdout, stderr and the exit status.
+//! [`http::HttpDriver`]: the tool started as a server per sequence, a `POST {base}/<words>` per request by Table T9,
+//! then the status, the headers and the body (an event stream read event by event). The checks of a binding alone reach
+//! its driver through [`Driver::cli`] or [`Driver::http`]. The MCP driver (`tools/call` of the umbrella tool of the
+//! operation's effect, `structuredContent` and `isError`) is the next one (proposal atip-2 7.2 step 8); it adds a
+//! [`Transport`] variant and changes no core check.
 
 pub mod cli;
+pub mod http;
 
 use std::rc::Rc;
 
@@ -21,6 +24,7 @@ use crate::exec::RunError;
 use crate::report::Detail;
 
 pub use cli::CliDriver;
+pub use http::HttpDriver;
 
 /// Which copy of the fixture state a request runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +52,9 @@ pub struct Request {
     pub env: Vec<(String, String)>,
     /// Measure what the request changed whatever its outcome; a refusal is always measured.
     pub measure: bool,
+    /// The request of an operation that does not end on its own (`notRun`): its answer is read up to its first
+    /// document, then the request is ended.
+    pub served: bool,
 }
 
 impl Request {
@@ -59,6 +66,7 @@ impl Request {
             state: State::Fresh,
             env: Vec::new(),
             measure: false,
+            served: false,
         }
     }
 
@@ -88,6 +96,13 @@ impl Request {
         self
     }
 
+    /// The same request, read up to its first document and then ended (an operation under `notRun`).
+    #[must_use]
+    pub fn until_first_document(mut self) -> Self {
+        self.served = true;
+        self
+    }
+
     /// The same request with the argument `name` set to `value`.
     #[must_use]
     pub fn with(mut self, name: &str, value: Value) -> Self {
@@ -113,6 +128,8 @@ impl Request {
 pub enum Transport {
     /// A process: argv, exit status, stdout and stderr ([`crate::exec::Outcome`]).
     Cli(Box<crate::exec::Outcome>),
+    /// An HTTP exchange: the request as sent, the status, the headers and the body ([`http::Exchange`]).
+    Http(Box<http::Exchange>),
 }
 
 /// What the tool answered to one request.
@@ -212,9 +229,109 @@ impl Answer {
     }
 
     /// The CLI facts of the answer.
+    ///
+    /// # Panics
+    /// When the answer came over another binding: only the checks of the CLI binding read them.
     pub fn cli(&self) -> &crate::exec::Outcome {
-        let Transport::Cli(outcome) = &self.transport;
-        outcome
+        match &self.transport {
+            Transport::Cli(outcome) => outcome,
+            Transport::Http(_) => panic!("an HTTP answer has no CLI facts"),
+        }
+    }
+
+    /// The HTTP facts of the answer, when it came over HTTP.
+    pub fn http(&self) -> Option<&http::Exchange> {
+        match &self.transport {
+            Transport::Http(exchange) => Some(exchange),
+            Transport::Cli(_) => None,
+        }
+    }
+
+    /// Whether the request asked for a JSON document: on the CLI `--json`, on HTTP always.
+    pub fn json_mode(&self) -> bool {
+        match &self.transport {
+            Transport::Cli(outcome) => outcome.call.json_mode(),
+            Transport::Http(_) => true,
+        }
+    }
+
+    /// Whether the answer ended without a document to expect: on the CLI a signal, the time limit or the checker's own
+    /// signal; on HTTP no response, or a body read only in part.
+    pub fn ended_early(&self) -> bool {
+        match &self.transport {
+            Transport::Cli(outcome) => {
+                outcome.served
+                    || matches!(
+                        outcome.exit,
+                        crate::exec::Exit::Signal(_) | crate::exec::Exit::TimedOut
+                    )
+                    || matches!(outcome.exit, crate::exec::Exit::Code(code) if code > 128 && code < 160)
+            }
+            Transport::Http(exchange) => exchange
+                .response
+                .as_ref()
+                .is_none_or(|response| !response.complete),
+        }
+    }
+
+    /// Whether the request ran over the time limit before its first document.
+    pub fn timed_out(&self) -> bool {
+        match &self.transport {
+            Transport::Cli(outcome) => outcome.exit == crate::exec::Exit::TimedOut,
+            Transport::Http(exchange) => exchange.timed_out,
+        }
+    }
+
+    /// Whether a request of an operation that does not end ended on its own (CLI); a response always ends on HTTP.
+    pub fn ended_alone(&self) -> bool {
+        match &self.transport {
+            Transport::Cli(outcome) => outcome.ended_alone,
+            Transport::Http(_) => false,
+        }
+    }
+
+    /// The bytes the documents came in: stdout on the CLI, the body on HTTP.
+    pub fn raw(&self) -> &[u8] {
+        match &self.transport {
+            Transport::Cli(outcome) => &outcome.stdout,
+            Transport::Http(exchange) => exchange
+                .response
+                .as_ref()
+                .map_or(&[][..], |response| &response.body),
+        }
+    }
+
+    /// The text the documents were read from, one document per line where the binding frames them so: stdout on the
+    /// CLI, the body on HTTP, the `data` of each event of an event stream.
+    pub fn document_text(&self) -> String {
+        match self.http().and_then(|exchange| exchange.response.as_ref()) {
+            Some(response) if response.is_event_stream() => crate::wire::events(&response.body)
+                .0
+                .iter()
+                .filter_map(crate::wire::Event::data)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => String::from_utf8_lossy(self.raw()).into_owned(),
+        }
+    }
+
+    /// Whether the binding's own signal says the request was refused, whatever the envelope says: exit 2 on the CLI.
+    /// HTTP has none (a refusal's status can be 5xx, HTTP binding 4.2).
+    pub fn signals_refusal(&self) -> bool {
+        match &self.transport {
+            Transport::Cli(outcome) => outcome.exit == crate::exec::Exit::Code(2),
+            Transport::Http(_) => false,
+        }
+    }
+
+    /// The transport's rendering of the request: the argv words on the CLI, `METHOD target` on HTTP.
+    pub fn rendering(&self) -> String {
+        match &self.transport {
+            Transport::Cli(outcome) => outcome.call.argv.join(" "),
+            Transport::Http(exchange) => {
+                format!("{} {}", exchange.request.method, exchange.request.target)
+            }
+        }
     }
 
     /// The request the document rules of `atip::check` judge the answer against.
@@ -228,7 +345,11 @@ impl Answer {
 
     /// How the answer reads in a finding: the request, and what the transport sent.
     pub fn detail(&self, kind: &'static str, message: impl Into<String>) -> Detail {
-        let mut detail = Detail::new(kind, message).with_argv(&self.cli().call.argv);
+        let mut detail = Detail::new(kind, message);
+        detail = match &self.transport {
+            Transport::Cli(outcome) => detail.with_argv(&outcome.call.argv),
+            Transport::Http(exchange) => detail.with_http(exchange.rendering()),
+        };
         if let Some(operation) = &self.operation {
             detail =
                 detail.with_request(json!({"operation": operation, "arguments": self.arguments}));
@@ -240,7 +361,7 @@ impl Answer {
     pub fn describe(&self) -> String {
         match &self.operation {
             Some(operation) => format!("{operation} {}", Value::Object(self.arguments.clone())),
-            None => self.cli().call.argv.join(" "),
+            None => self.rendering(),
         }
     }
 
@@ -259,9 +380,20 @@ impl Answer {
                 }
                 words
             }
-            None => match self.cli().exit {
-                crate::exec::Exit::TimedOut => "no envelope: ran over the time limit".to_string(),
-                exit => format!("no envelope (exit {exit:?})"),
+            None => match &self.transport {
+                Transport::Cli(outcome) => match outcome.exit {
+                    crate::exec::Exit::TimedOut => {
+                        "no envelope: ran over the time limit".to_string()
+                    }
+                    exit => format!("no envelope (exit {exit:?})"),
+                },
+                Transport::Http(exchange) => match &exchange.response {
+                    Some(response) => format!("no envelope (status {})", response.status),
+                    None => format!(
+                        "no response: {}",
+                        exchange.error.as_deref().unwrap_or("none arrived")
+                    ),
+                },
             },
         }
     }
@@ -309,8 +441,16 @@ pub trait Driver {
     /// What breaks the binding's outcome rule (Table T3) in `answer`: one line per problem.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String>;
 
+    /// Reads the tool's catalog once discovery has it (the CLI driver reads raw argv with it).
+    fn set_catalog(&mut self, _catalog: &atip::Catalog) {}
+
     /// The CLI driver, for the checks of the CLI binding alone.
     fn cli(&mut self) -> Option<&mut CliDriver> {
+        None
+    }
+
+    /// The HTTP driver, for the checks of the HTTP binding alone.
+    fn http(&mut self) -> Option<&mut HttpDriver> {
         None
     }
 }

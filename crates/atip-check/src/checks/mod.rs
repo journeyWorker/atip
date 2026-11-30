@@ -1,5 +1,5 @@
 //! The checks of `atip/2` (approaches/checker.md 6), each written once against the [`Driver`] of the binding, and those
-//! of the CLI binding alone against [`CliDriver`].
+//! of one binding alone against its driver: [`CliDriver`] for the CLI, [`HttpDriver`] for HTTP.
 //!
 //! A run discovers what the tool says of itself (the level its tree declares, its registries, and from L1 its catalog),
 //! then runs the checks of the claimed level in the order of [`CHECKS`], then the checks that judge every document the
@@ -11,6 +11,7 @@ mod catalog;
 mod cli;
 mod documents;
 mod exchange;
+mod http;
 mod input;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,13 +23,20 @@ use serde_json::{json, Map, Value};
 use atip::{Catalog, Error};
 
 use crate::app::{run_failure, Stage};
-use crate::driver::{Answer, CliDriver, Driver, Request, State};
+use crate::driver::{Answer, CliDriver, Driver, HttpDriver, Request, State};
 use crate::exec::RunError;
 use crate::fixture::Fixture;
 use crate::report::{Check, CheckResult, Detail, Mode, Report, Strength};
 
-/// One check: its id, the lowest level it belongs to, its strength, whether the interface mode runs it, and the sections
-/// of the contract it enforces.
+/// The bindings a check runs on: every one (the core checks, through the driver), or one alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    All,
+    Only(atip::Binding),
+}
+
+/// One check: its id, the lowest level it belongs to, its strength, whether the interface mode runs it, the sections of
+/// the contract it enforces, and the bindings it runs on.
 #[derive(Debug, Clone, Copy)]
 pub struct Def {
     pub id: &'static str,
@@ -36,7 +44,29 @@ pub struct Def {
     pub strength: Strength,
     pub interface: bool,
     pub rules: &'static [&'static str],
+    pub scope: Scope,
 }
+
+impl Def {
+    /// The same check, run on `binding` alone.
+    const fn on(self, binding: atip::Binding) -> Def {
+        Def {
+            scope: Scope::Only(binding),
+            ..self
+        }
+    }
+
+    /// Whether the check runs on `binding`.
+    pub fn runs_on(&self, binding: atip::Binding) -> bool {
+        match self.scope {
+            Scope::All => true,
+            Scope::Only(only) => only == binding,
+        }
+    }
+}
+
+const CLI: atip::Binding = atip::Binding::Cli;
+const HTTP: atip::Binding = atip::Binding::Http;
 
 const fn def(
     id: &'static str,
@@ -51,6 +81,7 @@ const fn def(
         strength,
         interface,
         rules,
+        scope: Scope::All,
     }
 }
 
@@ -58,7 +89,7 @@ const M: Strength = Strength::Must;
 const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
-pub const CHECKS: [Def; 63] = [
+pub const CHECKS: [Def; 76] = [
     def("L0.envelope", 0, M, true, &["core 5", "core 10.1"]),
     def("L0.no-null", 0, M, true, &["core 5.5"]),
     def("L0.compact", 0, M, true, &["core 5"]),
@@ -68,7 +99,7 @@ pub const CHECKS: [Def; 63] = [
         0,
         M,
         true,
-        &["core 5.2", "core 5.4", "cli 6.1"],
+        &["core 5.2", "core 5.4", "cli 6.1", "http 4.1"],
     ),
     def(
         "L0.error-class",
@@ -93,16 +124,16 @@ pub const CHECKS: [Def; 63] = [
         &["core 4.1.2", "cli 2.1.1"],
     ),
     def("L0.bare", 0, M, true, &["core 4.1.2", "cli 2.1.1"]),
-    def("L0.unknown-argument", 0, M, true, &["core 4.4", "cli 6.4"]),
-    def("L0.version", 0, M, true, &["cli 5.1.1"]),
-    def("L0.version-format", 0, S, true, &["cli 5.1.1"]),
-    def("L0.text-refusal", 0, M, true, &["cli 4.3"]),
-    def("L0.json-mode", 0, M, true, &["cli 3.1.4"]),
-    def("L0.one-document", 0, M, true, &["cli 4.1"]),
-    def("L0.stderr", 0, M, true, &["cli 4.2"]),
-    def("L0.stderr-quiet", 0, S, true, &["cli 4.2"]),
-    def("L0.no-prompt", 0, M, true, &["cli 4.4"]),
-    def("L0.no-env-switch", 0, M, false, &["cli 3.1.3"]),
+    def("L0.unknown-argument", 0, M, true, &["core 4.4", "cli 6.4"]).on(CLI),
+    def("L0.version", 0, M, true, &["cli 5.1.1"]).on(CLI),
+    def("L0.version-format", 0, S, true, &["cli 5.1.1"]).on(CLI),
+    def("L0.text-refusal", 0, M, true, &["cli 4.3"]).on(CLI),
+    def("L0.json-mode", 0, M, true, &["cli 3.1.4"]).on(CLI),
+    def("L0.one-document", 0, M, true, &["cli 4.1"]).on(CLI),
+    def("L0.stderr", 0, M, true, &["cli 4.2"]).on(CLI),
+    def("L0.stderr-quiet", 0, S, true, &["cli 4.2"]).on(CLI),
+    def("L0.no-prompt", 0, M, true, &["cli 4.4"]).on(CLI),
+    def("L0.no-env-switch", 0, M, false, &["cli 3.1.3"]).on(CLI),
     def(
         "L1.tree",
         1,
@@ -120,7 +151,7 @@ pub const CHECKS: [Def; 63] = [
     ),
     def("L1.no-state", 1, M, false, &["core 12.2.1", "core 7.2"]),
     def("L1.deterministic", 1, S, false, &["core 12.2.1"]),
-    def("L1.groups", 1, M, false, &["core 4.1.2"]),
+    def("L1.groups", 1, M, false, &["core 4.1.2", "core 5.6"]),
     def("L1.answers", 1, M, false, &["core 5", "core 6", "core 11"]),
     def("L1.error-field", 1, M, false, &["core 6.1.1"]),
     def("L1.output-data", 1, M, false, &["core 5.8", "core 12.5.4"]),
@@ -136,26 +167,28 @@ pub const CHECKS: [Def; 63] = [
     def("L1.steps", 1, M, false, &["core 11"]),
     def("L1.paging", 1, M, false, &["core 8.1"]),
     def("L1.fields", 1, M, false, &["core 8.2", "annex F"]),
-    def("L1.help-line", 1, M, true, &["cli 5.1.3"]),
-    def("L1.help-json", 1, M, true, &["cli 5.1.2"]),
-    def("L1.flag-form", 1, M, false, &["cli 7.1.1", "cli 7.4"]),
-    def("L1.input-conflict", 1, M, false, &["cli 7.3.2"]),
+    def("L1.help-line", 1, M, true, &["cli 5.1.3"]).on(CLI),
+    def("L1.help-json", 1, M, true, &["cli 5.1.2"]).on(CLI),
+    def("L1.flag-form", 1, M, false, &["cli 7.1.1", "cli 7.4"]).on(CLI),
+    def("L1.input-conflict", 1, M, false, &["cli 7.3.2"]).on(CLI),
     def(
         "L1.control-in-document",
         1,
         M,
         false,
         &["core 4.3.2", "cli 7.3.1"],
-    ),
+    )
+    .on(CLI),
     def(
         "L1.input-framing",
         1,
         M,
         false,
         &["cli 6.4", "cli 7.1", "cli 7.2"],
-    ),
-    def("L1.argv-grammar", 1, M, false, &["cli 2.2", "cli 2.3.2"]),
-    def("L2.help-guide", 2, M, true, &["cli 5.1.3"]),
+    )
+    .on(CLI),
+    def("L1.argv-grammar", 1, M, false, &["cli 2.2", "cli 2.3.2"]).on(CLI),
+    def("L2.help-guide", 2, M, true, &["cli 5.1.3"]).on(CLI),
     def(
         "L2.destructive-preview",
         2,
@@ -171,7 +204,7 @@ pub const CHECKS: [Def; 63] = [
     def("L2.idempotency-key", 2, M, false, &["core 7.4"]),
     def("L2.work", 2, M, false, &["core 9", "cli 6.2"]),
     def("L2.stream", 2, M, false, &["core 10", "cli 8"]),
-    def("L2.batch", 2, M, false, &["cli 7.5"]),
+    def("L2.batch", 2, M, false, &["cli 7.5"]).on(CLI),
     def("L2.skills", 2, M, false, &["core 12.8", "cli 5.3"]),
     def(
         "L2.guide-commands",
@@ -182,6 +215,68 @@ pub const CHECKS: [Def; 63] = [
     ),
     def("L2.search", 2, S, false, &["core 12.7.1"]),
     def("L2.effects", 2, M, false, &["core 7.2"]),
+    def("L0.http-status", 0, M, true, &["http 4.1", "http 4.2"]).on(HTTP),
+    def(
+        "L0.http-content-type",
+        0,
+        M,
+        true,
+        &["http 3.1.1", "http 6.1"],
+    )
+    .on(HTTP),
+    def(
+        "L0.http-method",
+        0,
+        M,
+        true,
+        &["http 2.2.1", "http 4.3 step 1"],
+    )
+    .on(HTTP),
+    def(
+        "L0.http-media-type",
+        0,
+        M,
+        true,
+        &["http 2.2.2", "http 4.3 step 2"],
+    )
+    .on(HTTP),
+    def(
+        "L0.http-query",
+        0,
+        M,
+        true,
+        &["http 2.2.1", "http 4.3 step 3"],
+    )
+    .on(HTTP),
+    def(
+        "L0.http-authentication",
+        0,
+        M,
+        true,
+        &["http 2.2.4", "http 4.3 steps 4-6", "core 4.4"],
+    )
+    .on(HTTP),
+    def(
+        "L0.http-too-large",
+        0,
+        M,
+        false,
+        &["core 14.5", "http 4.3 step 7"],
+    )
+    .on(HTTP),
+    def(
+        "L0.http-body",
+        0,
+        M,
+        true,
+        &["http 2.2.2", "http 4.3 step 8"],
+    )
+    .on(HTTP),
+    def("L0.http-order", 0, M, false, &["http 4.3", "core 4.4"]).on(HTTP),
+    def("L1.http-request", 1, M, true, &["http 2.2.2", "http 3.3"]).on(HTTP),
+    def("L1.http-openapi", 1, M, false, &["http 5.2"]).on(HTTP),
+    def("L2.http-accepted", 2, M, false, &["http 7.1"]).on(HTTP),
+    def("L2.http-sse", 2, M, false, &["http 6.1", "http 6.2"]).on(HTTP),
 ];
 
 /// The definition of the check `id`.
@@ -230,6 +325,8 @@ impl Known {
 /// A run in progress.
 pub struct Ctx<'a> {
     driver: Box<dyn Driver + 'a>,
+    /// The binding the driver speaks.
+    pub binding: atip::Binding,
     pub fixture: &'a Fixture,
     pub level: u8,
     pub deep: bool,
@@ -259,10 +356,11 @@ impl std::fmt::Debug for Ctx<'_> {
 type Res<T> = Result<T, RunError>;
 
 impl<'a> Ctx<'a> {
-    /// Whether the run runs the check `id`: at the claimed level or below, and in interface mode only an interface check.
+    /// Whether the run runs the check `id`: on the run's binding, at the claimed level or below, and in interface mode
+    /// only an interface check.
     pub fn runs(&self, id: &str) -> bool {
         let def = find(id);
-        def.level <= self.level && (self.deep || def.interface)
+        def.runs_on(self.binding) && def.level <= self.level && (self.deep || def.interface)
     }
 
     fn verdict(&mut self, id: &'static str) -> &mut Verdict {
@@ -384,7 +482,22 @@ impl<'a> Ctx<'a> {
             .expect("the CLI checks run on the CLI binding")
     }
 
-    /// Records an answer the CLI driver gave outside [`Ctx::send`].
+    /// The HTTP driver, for the checks of the HTTP binding.
+    ///
+    /// # Panics
+    /// When the run's driver is not the HTTP one: the HTTP checks run only on the HTTP binding.
+    pub fn http(&mut self) -> &mut HttpDriver {
+        self.driver
+            .http()
+            .expect("the HTTP checks run on the HTTP binding")
+    }
+
+    /// Gives the driver the catalog discovery read.
+    pub fn set_catalog(&mut self, catalog: &Catalog) {
+        self.driver.set_catalog(catalog);
+    }
+
+    /// Records an answer a driver of one binding gave outside [`Ctx::send`].
     pub fn seen(&mut self, answer: &Rc<Answer>) {
         self.record(answer);
     }
@@ -591,24 +704,30 @@ pub fn valid_value(argument: &Value, seen: &[&Map<String, Value>]) -> Option<Val
     )
 }
 
-/// Runs every check of `level` (the tool's own when `None`) in `mode` against `bin` with `fixture`.
+/// Runs every check of `level` (the tool's own when `None`) in `mode` against `bin` with `fixture`, through the driver of
+/// `binding`.
 ///
 /// # Errors
 /// A refusal of the fixture or the scratch space, or a binary that cannot be started.
 pub fn run(
     bin: &Path,
     fixture: &Fixture,
+    binding: atip::Binding,
     level: Option<&str>,
     mode: Mode,
     jobs: usize,
 ) -> Result<Report, Error> {
-    let driver =
-        CliDriver::new(bin, fixture, jobs).map_err(|error| run_failure(error, Stage::Preparing))?;
+    let preparing = |error| run_failure(error, Stage::Preparing);
+    let driver: Box<dyn Driver> = match binding {
+        atip::Binding::Http => Box::new(HttpDriver::new(bin, fixture, jobs).map_err(preparing)?),
+        _ => Box::new(CliDriver::new(bin, fixture, jobs).map_err(preparing)?),
+    };
     let executable = bin
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
     let mut ctx = Ctx {
-        driver: Box::new(driver),
+        driver,
+        binding,
         fixture,
         level: level.map_or(0, rank),
         deep: mode == Mode::Deep,
@@ -624,10 +743,20 @@ pub fn run(
         catalog::discover(&mut ctx, level.is_none())?;
         validate_fixture(&ctx).map_err(RunError::Fixture)?;
         catalog::run(&mut ctx)?;
-        cli::run(&mut ctx)?;
+        if ctx.binding == atip::Binding::Cli {
+            cli::run(&mut ctx)?;
+        }
+        if ctx.binding == atip::Binding::Http {
+            http::run(&mut ctx)?;
+        }
         input::run(&mut ctx)?;
         exchange::run(&mut ctx)?;
-        cli::run_after(&mut ctx)?;
+        if ctx.binding == atip::Binding::Cli {
+            cli::run_after(&mut ctx)?;
+        }
+        if ctx.binding == atip::Binding::Http {
+            http::run_after(&mut ctx)?;
+        }
         documents::run(&mut ctx);
         Ok(())
     })();
@@ -670,6 +799,13 @@ fn validate_fixture(ctx: &Ctx<'_>) -> Result<(), String> {
             return Err(format!("notRun names {id}, the probe"));
         }
     }
+    for id in ctx.fixture.serve.iter().flat_map(|serve| &serve.open) {
+        if !listed(id) {
+            return Err(format!(
+                "serve.open names {id}, which the tool's catalog does not have"
+            ));
+        }
+    }
     for id in ctx.fixture.operations.keys() {
         if !listed(id) {
             return Err(format!(
@@ -686,7 +822,7 @@ fn report(ctx: Ctx<'_>, mode: Mode) -> Report {
     let mut checks = Vec::new();
     let mut deep_checks = Vec::new();
     for def in &CHECKS {
-        if def.level > level {
+        if def.level > level || !def.runs_on(ctx.binding) {
             continue;
         }
         if mode == Mode::Interface && !def.interface {
@@ -739,7 +875,8 @@ fn report(ctx: Ctx<'_>, mode: Mode) -> Report {
         1 => "L1",
         _ => "L2",
     };
-    Report::new(level_name, mode, checks, deep_checks).with_prepare(ctx.fixture.prepare.clone())
+    Report::new(level_name, ctx.binding, mode, checks, deep_checks)
+        .with_prepare(ctx.fixture.prepare.clone())
 }
 
 /// A request in the state the run's mode gives the read-only requests: the shared copy in interface mode.

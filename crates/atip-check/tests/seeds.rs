@@ -1,11 +1,13 @@
-//! Every check against the fake tool (approaches/checker.md 7.2): the conforming fake passes every check of L2, and for
-//! every check one seeded violation makes that check fail while every other MUST check still passes or does not apply.
+//! Every check against the fake tool (approaches/checker.md 7.2): the conforming fake passes every check of L2 on the CLI
+//! and on HTTP, and for every check one seeded violation makes that check fail while every other MUST check still passes
+//! or does not apply. The seeds of the core checks run on the CLI, and a few of them on HTTP too, through the HTTP
+//! driver; the seeds of the HTTP binding run on HTTP.
 
 mod support;
 
 use std::sync::Mutex;
 
-use support::{check_deep, scratch, seeded_fake};
+use support::{check_deep_on, scratch, seeded_fake};
 
 /// Each seed of the fake tool and the one check it fails.
 const SEEDS: [(&str, &str); 63] = [
@@ -74,11 +76,43 @@ const SEEDS: [(&str, &str); 63] = [
     ("readWrites", "L2.effects"),
 ];
 
-#[test]
-fn the_conforming_fake_tool_passes_every_check_of_l2() {
+/// Each seed of the fake tool's HTTP binding and the one check it fails.
+const HTTP_SEEDS: [(&str, &str); 14] = [
+    ("httpRefusalOk", "L0.outcome"),
+    ("httpStaleStatus400", "L0.http-status"),
+    ("httpTextContentType", "L0.http-content-type"),
+    ("httpNoAllow", "L0.http-method"),
+    ("httpMediaIgnored", "L0.http-media-type"),
+    ("httpQueryIgnored", "L0.http-query"),
+    ("httpNoChallenge", "L0.http-authentication"),
+    ("httpBodyBeforeLength", "L0.http-too-large"),
+    ("httpNotObjectInvalid", "L0.http-body"),
+    ("httpOrderSwapped", "L0.http-order"),
+    ("httpEmptyBodyRefused", "L1.http-request"),
+    ("httpOpenApiStale", "L1.http-openapi"),
+    ("httpAccepted200", "L2.http-accepted"),
+    ("httpSseId", "L2.http-sse"),
+];
+
+/// Seeds of the core checks whose violation shows the same through the HTTP driver: the checks of the groups "All" run
+/// unchanged on HTTP.
+const CORE_ON_HTTP: [(&str, &str); 8] = [
+    ("nullHint", "L0.no-null"),
+    ("refusalWrites", "L0.refusal-effects"),
+    ("schemaWrites", "L1.no-state"),
+    ("dataBreaksSchema", "L1.output-data"),
+    ("previewWrites", "L2.destructive-preview"),
+    ("keyIgnored", "L2.idempotency-key"),
+    ("streamNoEnd", "L2.stream"),
+    ("readWrites", "L2.effects"),
+];
+
+/// The conforming fake on `binding`: every check of L2 passes, every check has its seed among `seeds`, and every check
+/// `owned` names is in the report.
+fn conforming(binding: &str, seeds: &[(&str, &str)], owned: &[(&str, &str)]) {
     let dir = scratch();
     let bin = seeded_fake(dir.path(), &[]);
-    let output = check_deep(dir.path(), &bin, "L2");
+    let output = check_deep_on(dir.path(), &bin, "L2", binding);
     assert_eq!(output.code, Some(0), "{}", output.stdout);
     let results = output.results();
     let blocking: Vec<_> = results
@@ -86,17 +120,23 @@ fn the_conforming_fake_tool_passes_every_check_of_l2() {
         .filter(|(_, _, result)| result != "pass")
         .collect();
     assert!(blocking.is_empty(), "{blocking:?}");
-    assert_eq!(results.len(), SEEDS.len(), "every check has its seed");
-    for (_, id) in SEEDS {
+    for (id, _, _) in &results {
+        assert!(
+            seeds.iter().any(|(_, owner)| owner == id),
+            "{id} has no seed on {binding}"
+        );
+    }
+    for (_, id) in owned {
         assert!(
             results.iter().any(|(check, _, _)| check == id),
-            "{id} is no check of the report"
+            "{id} is no check of the {binding} report"
         );
     }
 }
 
-#[test]
-fn every_seed_fails_exactly_its_own_check() {
+/// Each of `seeds` on `binding`: the deep L2 run fails exactly the seed's check, every other MUST check passes or does
+/// not apply.
+fn each_seed(binding: &str, seeds: &[(&str, &str)]) {
     let problems = Mutex::new(Vec::new());
     let next = Mutex::new(0usize);
     std::thread::scope(|scope| {
@@ -108,12 +148,12 @@ fn every_seed_fails_exactly_its_own_check() {
                     *next += 1;
                     at
                 };
-                let Some((seed, owner)) = SEEDS.get(at) else {
+                let Some((seed, owner)) = seeds.get(at) else {
                     break;
                 };
                 let dir = scratch();
                 let bin = seeded_fake(dir.path(), &[seed]);
-                let output = check_deep(dir.path(), &bin, "L2");
+                let output = check_deep_on(dir.path(), &bin, "L2", binding);
                 let results = output.results();
                 let own = results
                     .iter()
@@ -130,7 +170,7 @@ fn every_seed_fails_exactly_its_own_check() {
                     .collect();
                 if own.as_deref() != Some("fail") || !others.is_empty() {
                     problems.lock().expect("the problems").push(format!(
-                        "{seed}: {owner} is {own:?}{}{}",
+                        "{seed} on {binding}: {owner} is {own:?}{}{}",
                         if others.is_empty() { "" } else { "; also " },
                         others.join("; ")
                     ));
@@ -140,4 +180,26 @@ fn every_seed_fails_exactly_its_own_check() {
     });
     let problems = problems.into_inner().expect("the problems");
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+#[test]
+fn the_conforming_fake_tool_passes_every_check_of_l2() {
+    conforming("cli", &SEEDS, &SEEDS);
+}
+
+#[test]
+fn the_conforming_fake_tool_passes_every_check_of_l2_on_http() {
+    let all: Vec<(&str, &str)> = SEEDS.iter().chain(&HTTP_SEEDS).copied().collect();
+    conforming("http", &all, &HTTP_SEEDS);
+}
+
+#[test]
+fn every_seed_fails_exactly_its_own_check() {
+    each_seed("cli", &SEEDS);
+}
+
+#[test]
+fn every_http_seed_fails_exactly_its_own_check_on_http() {
+    let seeds: Vec<(&str, &str)> = HTTP_SEEDS.iter().chain(&CORE_ON_HTTP).copied().collect();
+    each_seed("http", &seeds);
 }

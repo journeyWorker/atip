@@ -25,8 +25,8 @@
 //!
 //! The operation is described by [`Spec`]: its full argument set (core 12.5.1) as [`doc::Argument`]s, its constraints,
 //! its `input` bound, and the tool's error registry, which resolves the `code` of a constraint. [`reserved`] is a
-//! reserved argument as an `Argument`, for the set a tool assembles. HTTP and MCP use [`validate`] and
-//! [`check_constraints`] on the request body.
+//! reserved argument as an `Argument`, for the set a tool assembles. HTTP and MCP read the request body with
+//! [`document`]: steps 4 and 5 without argv and without `cli.env`.
 
 use std::collections::BTreeSet;
 use std::io::{IsTerminal, Read as _};
@@ -936,6 +936,40 @@ fn request_of(
         given,
         defaulted,
     })
+}
+
+/// No process around the request: an HTTP or MCP body is the whole input, and a `cli.env` variable is a CLI source.
+struct NoProcess;
+
+impl Host for NoProcess {
+    fn env(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    fn stdin_is_terminal(&self) -> bool {
+        false
+    }
+
+    fn stdin(&self) -> Box<dyn std::io::Read> {
+        Box::new(std::io::empty())
+    }
+
+    fn open(&self, path: &str) -> std::io::Result<Box<dyn std::io::Read>> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            format!("{path}: a body names no file"),
+        ))
+    }
+}
+
+/// The request an HTTP or MCP body gives once it is framed (core 4.4 steps 2–3): the defaults filled (no `cli.env`, which
+/// is a CLI source), the document validated against `Input`, the constraints and the pairing of `commit` and
+/// `planDigest` checked.
+///
+/// # Errors
+/// The first refusal, as [`validate`] and [`check_constraints`] give it.
+pub fn document(spec: &Spec<'_>, document: &Map<String, Value>) -> Result<Request, Error> {
+    request_of(spec, &NoProcess, &Map::new(), document)
 }
 
 /// The request a parse of the tool's command left (CLI binding 7.3.2 steps 1–5), for the operation `spec`. `command` is the

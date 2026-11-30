@@ -18,6 +18,8 @@
 //!   `tools/call` of the tool of its operation's effect.
 //! - [`mcp`]: the MCP binding's three tools `read`, `write` and `destructive`, their fixed `tools/list`, and the
 //!   refusal of an operation called through another tool.
+//! - [`http`]: the HTTP binding's request frame (the method, media type and query string of Table T10, the route of
+//!   Table T1, `input.maxBytes`, the body) and its answer framing, free of any server.
 //! - [`envelope`]: [`Envelope`], [`Meta`] with `operation`, `work` and `next`, the stream lines, one compact line.
 //! - [`project`]: the catalog of a clap tree: [`Table`] holds what clap does not say, [`Table::project`] builds the
 //!   `schema` documents and the [`Catalog`], and the crate supplies the `schema` and `skills show` commands.
@@ -32,7 +34,8 @@
 //! - [`help`]: the command words over the clap tree (`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`) and `--help --json`
 //!   and `--version --json`, refused (CLI binding 5.1.2).
 //! - [`input`]: the CLI processing of a request, framing `--input`, the argv document, the merge, the fill and the
-//!   validation against `Input` (CLI binding 7.3.2, core 4.4 steps 1–3), without a JSON Schema validator.
+//!   validation against `Input` (CLI binding 7.3.2, core 4.4 steps 1–3), without a JSON Schema validator; and the same
+//!   validation of an HTTP or MCP body.
 //! - [`domain`]: argument domains and their judge (Annex V).
 //! - [`cursor`]: paging cursors bound to the operation and its arguments, and the next-page step (core 8.1).
 //! - [`plan`]: the plan of a destructive operation, its digest, the preview and commit steps, the gate and the stop
@@ -54,6 +57,7 @@ pub mod envelope;
 pub mod error;
 pub mod fields;
 pub mod help;
+pub mod http;
 pub mod id;
 pub mod input;
 pub mod jcs;

@@ -10,14 +10,26 @@ import { type Envelope, failureEnvelope, failureOf, schemaVersionOf, unresolved 
 import { compact, isJsonObject, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
 
-/** Who sent a request: a caller id, or the details of `AUTHENTICATION_REQUIRED` (reason `MISSING`, `INVALID`, `EXPIRED`). */
-export type Authentication = { readonly caller: string } | { readonly refused: FailureDetails };
+/**
+ * Who sent a request (Table T10 step 4): a caller id; the details of `AUTHENTICATION_REQUIRED` for a credential presented
+ * and not valid (reason `INVALID` or `EXPIRED`); or, for a request that presents none, the details (reason `MISSING`)
+ * it is answered with where a caller is required.
+ */
+export type Authentication =
+  | { readonly caller: string }
+  | { readonly refused: FailureDetails }
+  | { readonly missing: FailureDetails };
 
 export interface FetchHandlerOptions {
   /** The URL path prefix the tool is served under (`/api`; `""` at the root). */
   readonly base?: string;
-  /** Checks a request's credential (core 14.3); without it every request is served. */
+  /** Reads a request's credential (core 14.3); without it the deployment takes no credential and serves every request. */
   readonly authenticate?: (request: Request) => Authentication | Promise<Authentication>;
+  /**
+   * The operations that answer a request without a caller (typically `schema` and `skills_show`), with `authenticate`:
+   * the deployment's choice, not the catalog's. Every other operation requires a caller.
+   */
+  readonly open?: ReadonlyArray<string>;
   /** The `WWW-Authenticate` challenge of a 401 (`Bearer realm="acme"`). */
   readonly challenge?: string;
 }
@@ -49,38 +61,39 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         { status: 200, headers: { "content-type": "application/linkset+json" } },
       );
     }
-    if (path !== base && !path.startsWith(`${base}/`)) {
-      // no id of the catalog starts with `~`: a path outside the base names no operation and no group
-      const words = path.split("/").filter((word) => word !== "");
-      return json(404, unresolved(core, catalog, `~${words.join("_")}`, words.join("/")));
-    }
     if (path === `${base}/openapi.json`) {
       if (request.method !== "GET") return framing(405, "openapi.json takes GET", "SYNTAX", { allow: "GET" });
       return json(200, tool.openApi());
     }
     if (request.method !== "POST") return framing(405, "an operation route takes POST", "SYNTAX", { allow: "POST" });
-    // T10 in its order: the media type, the query string, the credential, the route, the size; the body is read last
+    // T10 in its order: the media type, the query string, the credential, the route, the caller, the size; the body last
     const media = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
     if (media !== "application/json" && (await hasBody(request))) return framing(415, "the body is application/json", "SYNTAX");
     if (url.search !== "") return framing(400, "no argument travels in a URL", "SYNTAX");
-    let caller: string | undefined;
-    if (options.authenticate !== undefined) {
-      const authentication = await options.authenticate(request);
-      if ("refused" in authentication)
-        return json(
-          401,
-          failureEnvelope(core, undefined, "1.0", failureOf("AUTHENTICATION_REQUIRED", authentication.refused)),
-          options.challenge === undefined ? {} : { "www-authenticate": options.challenge },
-        );
-      caller = authentication.caller;
-    }
-    const words = path.slice(base.length).split("/").filter((word) => word !== "");
-    const id = words.join("_");
+    const unauthenticated = (details: FailureDetails) =>
+      json(
+        401,
+        failureEnvelope(core, undefined, "1.0", failureOf("AUTHENTICATION_REQUIRED", details)),
+        options.challenge === undefined ? {} : { "www-authenticate": options.challenge },
+      );
+    const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
+    if (authentication !== undefined && "refused" in authentication) return unauthenticated(authentication.refused);
+    const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
+    const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
+    const open = (operation: string) => missing === undefined || (options.open ?? []).includes(operation);
+    // a path outside the base names nothing, and tells a request without a caller no more than an unknown route does:
+    // no id of the catalog starts with `~`
+    const outside = path !== base && !path.startsWith(`${base}/`);
+    const words = (outside ? path : path.slice(base.length)).split("/").filter((word) => word !== "");
+    const id = `${outside ? "~" : ""}${words.join("_")}`;
     const operation = catalog.operations.get(id);
     if (operation === undefined) {
+      // a request without a caller learns no route where any operation requires one
+      if (missing !== undefined && [...catalog.operations.keys()].some((other) => !open(other))) return unauthenticated(missing);
       const envelope = unresolved(core, catalog, id, words.join("/"));
       return json(statusOf(envelope, false), envelope);
     }
+    if (missing !== undefined && !open(id)) return unauthenticated(missing);
     const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
     const tooLarge = (message: string) =>
       json(

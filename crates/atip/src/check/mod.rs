@@ -122,4 +122,29 @@ mod tests {
         assert_eq!(Value::Object(parsed.arguments), json!({"number": 7}));
         assert!(parsed.problems.is_empty(), "{:?}", parsed.problems);
     }
+
+    #[test]
+    fn half_a_commit_may_name_the_half_it_lacks() {
+        let catalog = acme();
+        let refusal = json!({"ok": false, "error": {"code": "INPUT_INVALID", "message": "half a commit",
+            "retryable": false, "refused": true, "reason": "CONSTRAINT", "field": "/planDigest"},
+            "meta": {"operation": "member_purge", "contract": "atip/2", "contractVersion": "2.0",
+                "schemaVersion": "1.0", "tool": "acme", "toolVersion": "1.0.0"}});
+        let request = |arguments: Value| super::Request {
+            operation: Some("member_purge".to_string()),
+            arguments: arguments.as_object().cloned().expect("an object"),
+            batch: None,
+        };
+        let half = request(json!({"team": "core", "before": "2020-01-01", "commit": true}));
+        let problems = super::envelope_problems(&catalog, &refusal, Some(&half));
+        assert!(problems.is_empty(), "{problems:?}");
+        let neither = request(json!({"team": "core", "before": "2020-01-01"}));
+        let problems = super::envelope_problems(&catalog, &refusal, Some(&neither));
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("does not resolve")),
+            "{problems:?}"
+        );
+    }
 }

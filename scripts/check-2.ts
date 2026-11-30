@@ -908,10 +908,12 @@ function constraintProblems(op: JO, args: JO[], doc: JO): string[] {
 const conditionHolds = (cond: JO, doc: JO): boolean =>
   given(doc, String(cond.name)) && (cond.in === undefined || [doc[String(cond.name)]].flat().some((v) => asList(cond.in).includes(v)))
 
-/** The arguments a caller can add to `doc` to satisfy a constraint of `op` that it breaks and that refuses with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and each missing `then` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`, reason `CONSTRAINT`. */
-function addableArguments(op: JO, doc: JO, error: JO): string[] {
+/** The arguments a caller can add to `doc` to satisfy a constraint of `op` that it breaks and that refuses with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and each missing `then` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`, reason `CONSTRAINT`, and so does the pairing of `commit` and `planDigest` when `names` (the full argument set's) holds both (core 7.5.3): the one of the two the document lacks. */
+function addableArguments(op: JO, names: string[], doc: JO, error: JO): string[] {
   const unnamed = error.code === "INPUT_INVALID" && error.reason === "CONSTRAINT"
   const out: string[] = []
+  if (unnamed && names.includes("commit") && names.includes("planDigest") && given(doc, "commit") !== given(doc, "planDigest"))
+    out.push(given(doc, "commit") ? "planDigest" : "commit")
   for (const c of asList(op.constraints)) {
     if (!isObject(c) || !(typeof c.code === "string" ? c.code === error.code : unnamed)) continue
     const names = asList(c.names).map(String)
@@ -1384,7 +1386,7 @@ function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, reques
       return []
     }
     if (!pointerGet(doc, field).found) {
-      const addable = inner.length === 1 && names.includes(inner[0]) && op !== undefined && addableArguments(op, base, error).includes(inner[0])
+      const addable = inner.length === 1 && names.includes(inner[0]) && op !== undefined && addableArguments(op, names, base, error).includes(inner[0])
       return addable ? [] : [`${where}: field ${field} does not resolve in the input document`]
     }
     return []
@@ -1823,7 +1825,9 @@ function parseArgv(cat: Catalog, argv: string[]): Parsed {
 }
 
 type Exchange = { scenario?: string; from?: { exchange: number; next?: number; hint?: boolean }; request: JO; response: JO; notifications?: JO[] }
-type ExchangeFile = { binding: string; tool: string; title?: string; base?: string; transport?: string; exchanges: Exchange[] }
+/** An HTTP session's `authentication`: the `Authorization` values the deployment accepts, and the operations that answer without a caller. */
+type Authentication = { credentials?: string[]; open?: string[] }
+type ExchangeFile = { binding: string; tool: string; title?: string; base?: string; transport?: string; authentication?: Authentication; exchanges: Exchange[] }
 
 /** The T3 status of an envelope, with the headers the status needs. */
 function expectedStatus(env: JO, op: JO | undefined): number {
@@ -1883,7 +1887,7 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
       if (first !== undefined && first !== key) out.push(`${where}: the argv gives other arguments than an earlier exchange with the same answer`)
       argumentsOf.set(ex.scenario, key)
     }
-    const problems = file.binding === "cli" ? cliExchange(ex, cat) : file.binding === "http" ? httpExchange(ex, cat, base) : mcpExchange(ex, cat)
+    const problems = file.binding === "cli" ? cliExchange(ex, cat) : file.binding === "http" ? httpExchange(ex, cat, base, file.authentication) : mcpExchange(ex, cat)
     out.push(...problems.map((p) => `${where}: ${p}`))
     const step = renderedStep(file, ex, file.exchanges)
     if (ex.from && !step) out.push(`${where}: from names a step that does not exist`)
@@ -2016,7 +2020,8 @@ function cliExchange(ex: Exchange, cat: Catalog): string[] {
   return out
 }
 
-function httpExchange(ex: Exchange, cat: Catalog, base: string): string[] {
+/** One request and response of the HTTP binding: discovery, the order of Table T10 with the session's `authentication` (without it the deployment takes no credential), then the outcome of Table T3. */
+function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentication | undefined): string[] {
   const out: string[] = []
   const req = ex.request
   const res = ex.response
@@ -2037,10 +2042,11 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string): string[] {
     }
     return out
   }
-  if (!path.startsWith(`${base}/`) && path !== base) return [`path ${path} is outside the base ${base}`]
-  const [route, query] = path.slice(base.length).split("?")
+  // a path outside the base names no operation and no group: it is judged as an unknown route (T10 step 5)
+  const outside = !path.startsWith(`${base}/`) && path !== base
+  const [route, query] = (outside ? path : path.slice(base.length)).split("?")
   const id = route.split("/").filter(Boolean).join("_")
-  const op = cat.ops.get(id)
+  const op = outside ? undefined : cat.ops.get(id)
   const body = res.body
   const isSse = typeof body === "string"
   const ctx = (arguments_: JO): Ctx => ({ cat, request: { operation: op ? id : undefined, arguments: arguments_ } })
@@ -2070,28 +2076,46 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string): string[] {
   if (!isObject(body) || typeof body.ok !== "boolean") return ["the response body is one envelope"]
   env = body
   const err = errorOf(env)
-  // the request framing (T1, T10)
+  // Table T10, in its order: the first step that fails answers
+  const discovery = path === `${base}/openapi.json` || path === "/.well-known/api-catalog"
+  const credential = rh.authorization
+  const caller = credential !== undefined && (auth?.credentials ?? []).includes(credential)
+  const open = (opId: string) => (auth?.open ?? []).includes(opId)
+  const requiresCaller = auth !== undefined && [...cat.ops.keys()].some((opId) => !open(opId))
+  const hasBody = Object.hasOwn(req, "body")
+  const length = !hasBody ? 0 : typeof req.body === "string" ? new TextEncoder().encode(req.body).length : new TextEncoder().encode(JSON.stringify(req.body)).length
+  const maxBytes = op && isObject(op.input) && typeof op.input.maxBytes === "number" ? op.input.maxBytes : Infinity
+  const media = rh["content-type"]?.split(";")[0]?.trim().toLowerCase()
   let expected: number | undefined
   let wantCode = "INPUT_INVALID"
-  let wantReason: string | undefined = "SYNTAX"
-  if (req.method !== "POST") expected = 405
-  else if (rh["content-type"] !== "application/json") expected = 415
+  let wantReasons: string[] = ["SYNTAX"]
+  if (req.method !== "POST" || discovery) expected = 405
+  else if (hasBody && media !== "application/json") expected = 415
   else if (query !== undefined) expected = 400
-  else if (!op && cat.groups.has(id)) [expected, wantCode, wantReason] = [400, "OPERATION_REQUIRED", undefined]
-  else if (!op) [expected, wantCode, wantReason] = [404, "OPERATION_NOT_FOUND", undefined]
-  else if (typeof req.body === "string") [expected, wantReason] = [400, "NOT_JSON"]
-  else if (req.body !== undefined && !isObject(req.body)) [expected, wantReason] = [400, "NOT_OBJECT"]
-  if (expected === 405 && sh.allow !== "POST") out.push("405 carries Allow: POST")
+  else if (auth !== undefined && credential !== undefined && !caller) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["INVALID", "EXPIRED"]]
+  else if (!op && !caller && requiresCaller) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
+  else if (!op && !outside && (id === "" || cat.groups.has(id))) [expected, wantCode, wantReasons] = [400, "OPERATION_REQUIRED", []]
+  else if (!op) [expected, wantCode, wantReasons] = [404, "OPERATION_NOT_FOUND", []]
+  else if (auth !== undefined && !caller && !open(id)) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
+  else if (length > maxBytes) [expected, wantCode, wantReasons] = [413, "INPUT_TOO_LARGE", ["TOO_MANY_BYTES"]]
+  else if (typeof req.body === "string") [expected, wantReasons] = [400, ["NOT_JSON"]]
+  else if (hasBody && !isObject(req.body)) [expected, wantReasons] = [400, ["NOT_OBJECT"]]
   if (expected !== undefined) {
     if (!err) return [...out, "a request that cannot be answered gets a failure envelope"]
-    if (err.code !== wantCode) out.push(`the framing failure ${expected} is ${wantCode}, not ${String(err.code)}`)
-    if (err.reason !== wantReason) out.push(`the framing failure ${expected} has reason ${String(wantReason)}, not ${String(err.reason)}`)
-    if (wantCode === "INPUT_INVALID" && err.field !== "") out.push(`a framing failure names the document as a whole: field "" (T10), not ${JSON.stringify(err.field)}`)
+    if (err.code !== wantCode) out.push(`the failure of T10 ${expected} is ${wantCode}, not ${String(err.code)} (the first step that fails answers)`)
+    const reasonOk = err.reason === undefined ? wantReasons.length === 0 : wantReasons.includes(String(err.reason))
+    if (!reasonOk) out.push(`the failure of T10 ${expected} has reason ${wantReasons.length ? wantReasons.join(" or ") : "undefined"}, not ${String(err.reason)}`)
+    if ((wantCode === "INPUT_INVALID" || wantCode === "INPUT_TOO_LARGE") && err.field !== "") out.push(`a framing failure names the document as a whole: field "" (T10), not ${JSON.stringify(err.field)}`)
     out.push(...envelopeProblems(env, { cat, request: undefined }))
     if (res.status !== expected) out.push(`status ${String(res.status)}, expected ${expected} (T1, T10)`)
+    const allow = discovery ? "GET" : "POST"
+    if (expected === 405 && sh.allow !== allow) out.push(`405 carries Allow: ${allow}`)
+    if (expected === 401 && !sh["www-authenticate"]) out.push("401 carries WWW-Authenticate")
     if (sh["content-type"] !== "application/json") out.push("the response has Content-Type application/json")
     return out
   }
+  if (err?.code === "AUTHENTICATION_REQUIRED" && auth !== undefined && (caller || (credential === undefined && open(id))))
+    out.push(`${id} answers this request without a caller or has one: AUTHENTICATION_REQUIRED is not its answer (T10 steps 4 to 6)`)
   if (op && opIsSchema(op) && env.ok === true) {
     const shapeP = contractProblem("catalog", env)
     if (shapeP) out.push(shapeP)

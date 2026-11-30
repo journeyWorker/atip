@@ -39,6 +39,8 @@ interface Session {
   readonly binding: "cli" | "http" | "mcp";
   readonly base?: string;
   readonly transport?: string;
+  /** The `Authorization` values the deployment accepts and the operations open to a request without a caller. */
+  readonly authentication?: { readonly credentials: ReadonlyArray<string>; readonly open: ReadonlyArray<string> };
   readonly exchanges: ReadonlyArray<Exchange>;
 }
 
@@ -105,10 +107,15 @@ for (const binding of ["cli", "http", "mcp"] as const)
         const fetch = fetchHandler(tool, {
           base: session.base ?? "",
           challenge: 'Bearer realm="acme"',
-          authenticate: (request) =>
-            request.headers.get("authorization")?.startsWith("Bearer ")
+          open: session.authentication?.open ?? [],
+          authenticate: (request) => {
+            const credential = request.headers.get("authorization");
+            if (credential === null)
+              return { missing: { message: "the request has no credential", reason: "MISSING", hint: { text: "send an Authorization header with a bearer token" } } };
+            return (session.authentication?.credentials ?? []).includes(credential)
               ? { caller: "example" }
-              : { refused: { message: "the request has no credential", reason: "MISSING", hint: { text: "send an Authorization header with a bearer token" } } },
+              : { refused: { message: "the credential has expired", reason: "EXPIRED", hint: { text: "obtain a new token" } } };
+          },
         });
         const mcp = mcpHandler(tool, { stdio: session.transport === "stdio" });
         for (const [index, exchange] of session.exchanges.entries()) {

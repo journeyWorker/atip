@@ -511,7 +511,7 @@ pub fn flag_form(
 }
 
 /// The JSON pointers at which two values differ, leaf by leaf.
-fn differences(a: &Value, b: &Value, at: &str, out: &mut BTreeSet<String>) {
+pub fn differences(a: &Value, b: &Value, at: &str, out: &mut BTreeSet<String>) {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             for key in x.keys().chain(y.keys()) {
@@ -1182,6 +1182,65 @@ fn text_effects(ctx: &mut Ctx<'_>) -> Res<()> {
         }
     }
     Ok(())
+}
+
+/// The checks of the CLI binding over every answer of the run, in JSON mode: one document on stdout and nothing on stderr
+/// (CLI binding 4.1, 4.2).
+pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
+    if answer.cli().call.json_mode() {
+        one_document(ctx, answer);
+        stderr(ctx, answer);
+    }
+}
+
+/// `L0.one-document`: stdout of a JSON-mode answer that is no stream is exactly one JSON document and one newline (CLI
+/// binding 4.1).
+fn one_document(ctx: &mut Ctx<'_>, answer: &Answer) {
+    if answer.is_stream() || answer.ended_early() || answer.documents.is_empty() {
+        return;
+    }
+    let stdout = &answer.cli().stdout;
+    let body = stdout.strip_suffix(b"\n");
+    let one = body.is_some_and(|body| {
+        !body.ends_with(b"\n")
+            && std::str::from_utf8(body).is_ok()
+            && serde_json::from_slice::<Value>(body).is_ok()
+    });
+    if !one {
+        ctx.fail_at(
+            "L0.one-document",
+            answer,
+            format!(
+                "stdout holds {} JSON documents, or more than one document and its newline",
+                answer.documents.len()
+            ),
+        );
+    }
+}
+
+/// `L0.stderr`, `L0.stderr-quiet`: stderr of a JSON-mode answer carries neither the result nor the error, and is empty
+/// (CLI binding 4.2).
+fn stderr(ctx: &mut Ctx<'_>, answer: &Answer) {
+    let outcome = answer.cli();
+    if outcome.stderr.is_empty() {
+        return;
+    }
+    let text = String::from_utf8_lossy(&outcome.stderr);
+    let carries = text.lines().any(|line| {
+        serde_json::from_str::<Value>(line)
+            .is_ok_and(|value| value.get("ok").is_some() || answer.documents.contains(&value))
+    });
+    if carries {
+        ctx.fail_at("L0.stderr", answer, "stderr carries the envelope");
+    }
+    ctx.fail_at(
+        "L0.stderr-quiet",
+        answer,
+        format!(
+            "stderr is not empty in JSON mode: {}",
+            text.lines().next().unwrap_or_default()
+        ),
+    );
 }
 
 #[cfg(test)]

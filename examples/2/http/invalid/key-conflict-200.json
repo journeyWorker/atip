@@ -3,6 +3,15 @@
   "tool": "acme",
   "title": "An idempotency key: the repeat returns the first answer, another payload is refused",
   "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
   "exchanges": [
     {
       "scenario": "report-acme-deploy_start-accepted",

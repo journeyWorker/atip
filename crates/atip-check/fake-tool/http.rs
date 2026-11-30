@@ -1,0 +1,363 @@
+//! The fake tool's HTTP binding: `fake serve` listens on the loopback interface under the base `/fake` and serves the
+//! same operations, on the same state (the working directory), with the `atip` crate's HTTP adapter (`atip::http`): the
+//! order of Table T10, the statuses of Table T3, event streams, and `openapi.json`. `FAKE_TOKEN` in the environment
+//! makes it take `Authorization: Bearer <token>`; `schema` and `skills_show` answer without one. Each seed named `http…`
+//! breaks one rule of the binding.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use atip::http::{Access, Head, Refusal, Route};
+use atip::{Binding, Catalog, Envelope};
+
+use crate::{failure, meta, outgoing, run, seeded, Reply, DESCRIBED, ERRORS, TOOL};
+
+/// The base every route of the fake hangs under.
+pub const BASE: &str = "/fake";
+
+/// The operations that answer a request without a caller.
+const OPEN: [&str; 2] = ["schema", "skills_show"];
+
+/// The catalog the HTTP binding serves (core 12.2.2).
+pub static CATALOG: LazyLock<Catalog> =
+    LazyLock::new(|| DESCRIBED.catalog.project(Binding::Http, false));
+
+/// Serves every connection of `listener` on a thread of its own, until the process is signalled.
+pub fn serve(listener: &TcpListener) {
+    for stream in listener.incoming().flatten() {
+        std::thread::spawn(move || answer(stream));
+    }
+}
+
+/// A request's head as read from the connection.
+struct Received {
+    method: String,
+    target: String,
+    headers: Vec<(String, String)>,
+}
+
+impl Received {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(header, _)| header == name)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Received> {
+    let mut line = String::new();
+    reader.read_line(&mut line).ok()?;
+    let mut words = line.split_whitespace();
+    let method = words.next()?.to_string();
+    let target = words.next()?.to_string();
+    let mut headers = Vec::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
+        }
+    }
+    Some(Received {
+        method,
+        target,
+        headers,
+    })
+}
+
+/// What one request is answered with.
+enum Answer {
+    Json(u16, Value, Vec<(&'static str, String)>),
+    Events(Vec<Value>),
+}
+
+fn reason_phrase(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        202 => "Accepted",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        409 => "Conflict",
+        413 => "Content Too Large",
+        415 => "Unsupported Media Type",
+        501 => "Not Implemented",
+        503 => "Service Unavailable",
+        504 => "Gateway Timeout",
+        _ => "Internal Server Error",
+    }
+}
+
+fn write(stream: &mut TcpStream, answer: Answer) {
+    let (status, mut headers, body) = match answer {
+        Answer::Json(status, body, headers) => {
+            let text = atip::line(&body);
+            (status, headers, text.into_bytes())
+        }
+        Answer::Events(lines) => {
+            let mut body = String::new();
+            for (at, line) in lines.iter().enumerate() {
+                if seeded("httpSseId") {
+                    body.push_str(&format!("id: {at}\n"));
+                }
+                body.push_str(&atip::http::sse_event(line));
+            }
+            (
+                200,
+                vec![("content-type", atip::http::EVENT_STREAM.to_string())],
+                body.into_bytes(),
+            )
+        }
+    };
+    if !headers.iter().any(|(name, _)| *name == "content-type") {
+        headers.insert(0, ("content-type", atip::http::JSON.to_string()));
+    }
+    let mut head = format!("HTTP/1.1 {status} {}\r\n", reason_phrase(status));
+    for (name, value) in &headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    head.push_str(&format!(
+        "content-length: {}\r\nconnection: close\r\n\r\n",
+        body.len()
+    ));
+    let _written = stream
+        .write_all(head.as_bytes())
+        .and_then(|()| stream.write_all(&body))
+        .and_then(|()| stream.flush());
+    // What the client sent and the fake did not read is drained, so that closing sends no reset before the answer.
+    let _shut = stream.shutdown(Shutdown::Write);
+    let _limited = stream.set_read_timeout(Some(Duration::from_millis(200)));
+    let mut sink = [0u8; 8192];
+    while matches!(stream.read(&mut sink), Ok(read) if read > 0) {}
+}
+
+/// The answer of a refusal before the operation ran.
+fn refused(refusal: Refusal) -> Answer {
+    let mut headers = Vec::new();
+    if let Some(allow) = refusal.allow.filter(|_| !seeded("httpNoAllow")) {
+        headers.push(("allow", allow.to_string()));
+    }
+    if refusal.status == 401 && !seeded("httpNoChallenge") {
+        headers.push(("www-authenticate", format!("Bearer realm=\"{TOOL}\"")));
+    }
+    let Reply::One(envelope) = failure(refusal.operation.as_deref(), refusal.error) else {
+        unreachable!("a failure is one envelope")
+    };
+    let mut answer = envelope_answer(&envelope, false);
+    if let Answer::Json(status, _, extra) = &mut answer {
+        *status = refusal.status;
+        extra.extend(headers);
+    }
+    answer
+}
+
+/// The answer of an envelope: the status of Table T3 (202 for accepted work), and the seeds that change it.
+fn envelope_answer(envelope: &Envelope, accepted: bool) -> Answer {
+    let value = outgoing(envelope);
+    let code = value["error"]["code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let mut status = envelope.http_status(accepted);
+    if seeded("httpStaleStatus400") && code == "PLAN_STALE" {
+        status = 400;
+    }
+    if seeded("httpAccepted200") && status == 202 {
+        status = 200;
+    }
+    if seeded("httpRefusalOk") && value["error"]["reason"] == "UNKNOWN_ARGUMENT" {
+        status = 200;
+    }
+    let mut headers = Vec::new();
+    if seeded("httpTextContentType") && code == "OPERATION_NOT_FOUND" {
+        headers.push(("content-type", "text/plain".to_string()));
+    }
+    if status == 401 && !seeded("httpNoChallenge") {
+        headers.push(("www-authenticate", format!("Bearer realm=\"{TOOL}\"")));
+    }
+    Answer::Json(status, value, headers)
+}
+
+fn answer(stream: TcpStream) {
+    let Ok(reading) = stream.try_clone() else {
+        return;
+    };
+    let mut reader = BufReader::new(reading);
+    let Some(received) = read_head(&mut reader) else {
+        return;
+    };
+    let mut writer = stream;
+    let answered = process(&received, &mut reader);
+    write(&mut writer, answered);
+}
+
+fn read_body(reader: &mut BufReader<TcpStream>, length: u64) -> Vec<u8> {
+    let mut body = Vec::new();
+    let _read = reader.take(length).read_to_end(&mut body);
+    body
+}
+
+/// One request, in the order of Table T10.
+fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
+    let catalog = &*CATALOG;
+    let (path, query) = atip::http::split_target(&received.target);
+    let length = received
+        .header("content-length")
+        .and_then(|length| length.parse::<u64>().ok())
+        .unwrap_or(0);
+    let content_type = received.header("content-type");
+    let mut head = Head {
+        method: &received.method,
+        path,
+        query,
+        content_type,
+        length,
+    };
+    if seeded("httpMediaIgnored") {
+        head.content_type = Some(atip::http::JSON);
+    }
+    if seeded("httpQueryIgnored") {
+        head.query = "";
+    }
+    if seeded("httpOrderSwapped") && head.method == "POST" && !head.query.is_empty() {
+        return refused(Refusal {
+            status: 400,
+            allow: None,
+            operation: None,
+            error: atip::HttpFraming::QueryString.error("no argument travels in the URL"),
+        });
+    }
+    let route = match atip::http::frame(BASE, &head) {
+        Ok(route) => route,
+        Err(refusal) => return refused(refusal),
+    };
+    let id = match route {
+        Route::OpenApi => {
+            let mut document = catalog.openapi();
+            if seeded("httpOpenApiStale") {
+                document["paths"]["/status"]["post"]["summary"] = json!("Count things");
+            }
+            return Answer::Json(200, document, Vec::new());
+        }
+        Route::ApiCatalog => {
+            let base = format!(
+                "http://{}{BASE}",
+                received.header("host").unwrap_or_default()
+            );
+            return Answer::Json(
+                200,
+                json!({"linkset": [{"anchor": base, "service-desc": [{"href": format!("{base}/openapi.json"), "type": "application/json"}]}]}),
+                vec![("content-type", "application/linkset+json".to_string())],
+            );
+        }
+        Route::Operation(id) => Some(id),
+        Route::Outside => None,
+    };
+    let token = std::env::var("FAKE_TOKEN").ok();
+    let open = |id: &str| token.is_none() || OPEN.contains(&id);
+    let caller = match (&token, received.header("authorization")) {
+        (Some(token), Some(credential)) => {
+            if credential != format!("Bearer {token}") {
+                return refused(Refusal::unauthenticated(
+                    "INVALID",
+                    "the bearer token is not the one fake issued",
+                ));
+            }
+            true
+        }
+        _ => false,
+    };
+    let access = Access {
+        caller,
+        open: &open,
+    };
+    let Some(id) = id else {
+        return refused(atip::http::unknown(catalog, path, access));
+    };
+    if seeded("httpBodyBeforeLength") && catalog.operation(&id).is_some() {
+        let body = read_body(reader, length);
+        if let Err(refusal) = atip::http::resolve(catalog, &id, length, access) {
+            return refused(refusal);
+        }
+        return operation(&id, &body);
+    }
+    if let Err(refusal) = atip::http::resolve(catalog, &id, length, access) {
+        return refused(refusal);
+    }
+    let body = read_body(reader, length);
+    operation(&id, &body)
+}
+
+/// The operation `id` on the body `bytes`, once the request is framed and resolved.
+fn operation(id: &str, bytes: &[u8]) -> Answer {
+    if seeded("httpEmptyBodyRefused") && bytes.is_empty() {
+        return refused(Refusal {
+            status: 400,
+            allow: None,
+            operation: None,
+            error: atip::HttpFraming::NotJson.error("the body is empty"),
+        });
+    }
+    let document = match atip::http::body(bytes) {
+        Ok(document) => document,
+        Err(mut refusal) => {
+            if seeded("httpNotObjectInvalid") && refusal.error.reason_name() == Some("NOT_OBJECT") {
+                refusal.error = atip::Error::core("INPUT_INVALID", "the body is not an object")
+                    .reason("INVALID_VALUE")
+                    .field("");
+            }
+            return refused(refusal);
+        }
+    };
+    let Some((_, arguments, constraints, input)) =
+        DESCRIBED.specs.iter().find(|(spec, ..)| spec == id)
+    else {
+        return refused(Refusal {
+            status: 500,
+            allow: None,
+            operation: Some(id.to_string()),
+            error: atip::Error::core("INTERNAL", "no spec"),
+        });
+    };
+    let spec = atip::input::Spec {
+        operation: id,
+        arguments,
+        constraints,
+        input: *input,
+        errors: &ERRORS,
+    };
+    let request = match atip::input::document(&spec, &document) {
+        Ok(request) => request,
+        Err(error) => {
+            let Reply::One(envelope) = failure(Some(id), error) else {
+                unreachable!("a failure is one envelope")
+            };
+            return envelope_answer(&envelope, false);
+        }
+    };
+    let accepted = CATALOG
+        .operation(id)
+        .is_some_and(|op| op["async"].is_object());
+    match run(id, &request, false) {
+        Reply::One(envelope) => envelope_answer(&envelope, accepted),
+        Reply::Stream(lines, _) => Answer::Events(lines),
+        Reply::Text(text) => Answer::Json(
+            500,
+            json!({"ok": false, "error": {"code": "INTERNAL", "message": text, "retryable": false, "refused": false}, "meta": meta(Some(id))}),
+            Vec::new(),
+        ),
+    }
+}

@@ -21,7 +21,7 @@ use crate::report::Report;
 pub const LEVEL: Level = Level::L2;
 
 /// The `effectNote` of `check`.
-pub const CHECK_NOTE: &str = "Runs the binary under test, and the fixture's prepare programs and setup requests, in scratch copies of the fixture state under TMPDIR, and removes the copies before it ends; it writes nothing else.";
+pub const CHECK_NOTE: &str = "Runs the binary under test (on HTTP as a server, stopped with its process group), and the fixture's prepare programs and setup requests, in scratch copies of the fixture state under TMPDIR, and removes the copies before it ends; it writes nothing else.";
 
 /// The largest `jobs`: the largest integer the contract carries (Annex V3).
 pub const MAX_JOBS: u64 = 9_007_199_254_740_991;

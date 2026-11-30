@@ -8,14 +8,17 @@
 //!
 //! Operations: `status` (the probe), `item list` (paged, fields), `item show`, `item add` (content-keyed, a batch, a dry
 //! run, a validator, a constraint), `item purge` (destructive: preview and commit), `job start` and `job show` (accepted
-//! work and its monitor, an idempotency key), `log tail` (a stream), `serve` (does not end), `schema`, `skills show`.
-//! The state is the working directory: `items/<name>.json`, `jobs/<id>.json`, `keys/<key>.json`.
+//! work and its monitor, an idempotency key), `log tail` (a stream), `serve` (does not end: it serves the HTTP binding,
+//! [`http`]), `schema`, `skills show`. The state is the working directory: `items/<name>.json`, `jobs/<id>.json`,
+//! `keys/<key>.json`.
+
+mod http;
 
 use std::collections::BTreeSet;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{value_parser, Arg, ArgAction, Command};
@@ -154,9 +157,25 @@ const INPUT_INVALID_REASONS: [ReasonInfo; 12] = [
 static ERRORS: [CodeInfo; 19] = [
     CodeInfo::core(
         "AUTHENTICATION_REQUIRED",
-        "never: fake takes no credential",
-        "Nothing to do.",
-        &[],
+        "the HTTP server takes a bearer token (FAKE_TOKEN) and the request has none or another",
+        "Send the token.",
+        &[
+            ReasonInfo {
+                reason: "EXPIRED",
+                meaning: "the token lapsed",
+                fix: "Send the current token.",
+            },
+            ReasonInfo {
+                reason: "INVALID",
+                meaning: "the token is not fake's",
+                fix: "Send the token fake issued.",
+            },
+            ReasonInfo {
+                reason: "MISSING",
+                meaning: "the request has no token",
+                fix: "Send the token.",
+            },
+        ],
     ),
     CodeInfo::core(
         "BATCH_INCOMPLETE",
@@ -548,9 +567,9 @@ fn table() -> Table {
         .op(
             "serve",
             Op::read()
-                .note("serves until it is signalled: it prints one envelope when it is ready and does not end on its own")
+                .note("serves the HTTP binding on the loopback interface until it is signalled: it prints one envelope with the base URL when it is ready and does not end on its own")
                 .report("Serving")
-                .schema("Serving", object(&["serving"], json!({"serving": {"type": "boolean"}})))
+                .schema("Serving", object(&["serving"], json!({"serving": {"type": "boolean"}, "url": {"type": "string"}})))
                 .example(json!({})),
         )
 }
@@ -975,8 +994,20 @@ fn run(operation: &str, request: &atip::input::Request, flags_only: bool) -> Rep
     }
 }
 
+/// The base URL of the HTTP binding, once `serve` listens: the process then answers on HTTP.
+static SERVING: OnceLock<String> = OnceLock::new();
+
+/// The catalog of the binding the process serves (core 12.2.2).
+fn catalog() -> &'static atip::Catalog {
+    if SERVING.get().is_some() {
+        &http::CATALOG
+    } else {
+        &DESCRIBED.catalog
+    }
+}
+
 fn schema(args: &Map<String, Value>) -> Reply {
-    let catalog = &DESCRIBED.catalog;
+    let catalog = catalog();
     if let Some(task) = args.get("search").and_then(Value::as_str) {
         let words: Vec<String> = task.split_whitespace().map(str::to_lowercase).collect();
         let mut tree = catalog.tree.clone();
@@ -1538,18 +1569,53 @@ fn log_tail(args: &Map<String, Value>) -> Reply {
     Reply::Stream(lines, 0)
 }
 
+/// `serve`: on the CLI, listens on the loopback interface (`FAKE_LISTEN`, a free port by default), prints its envelope
+/// with the base URL and serves the HTTP binding until it is signalled; on HTTP, answers that it serves.
 fn serve() -> Reply {
-    let envelope = Envelope::success(json!({"serving": true}), meta(Some("serve")));
+    if let Some(url) = SERVING.get() {
+        return success("serve", json!({"serving": true, "url": url}));
+    }
+    let address = std::env::var("FAKE_LISTEN").unwrap_or_else(|_| "127.0.0.1:0".to_string());
+    let listener = match std::net::TcpListener::bind(&address) {
+        Ok(listener) => listener,
+        Err(error) => {
+            return failure(
+                Some("serve"),
+                Error::core("INTERNAL", format!("cannot listen on {address}: {error}")),
+            )
+        }
+    };
+    let url = match listener.local_addr() {
+        Ok(local) => format!("http://{local}{}", http::BASE),
+        Err(error) => return failure(Some("serve"), Error::core("INTERNAL", error.to_string())),
+    };
+    let envelope = Envelope::success(json!({"serving": true, "url": url}), meta(Some("serve")));
+    let _set = SERVING.set(url);
     println!("{}", atip::line(&envelope));
     let _flushed = std::io::stdout().flush();
     if seeded("serveEnds") {
         return Reply::Stream(Vec::new(), 0);
     }
-    std::thread::sleep(std::time::Duration::from_secs(600));
+    http::serve(&listener);
     Reply::Stream(Vec::new(), 0)
 }
 
 // ------------------------------------------------------------------------------------------------- printing
+
+/// An envelope as it goes out on either binding: a refusal's own seed done, and the seeds that change the document.
+fn outgoing(envelope: &Envelope) -> Value {
+    let refused = envelope.error().is_some_and(Error::refused);
+    if refused && seeded("refusalWrites") {
+        let _written = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("refusals.log")
+            .and_then(|mut file| file.write_all(b"refused\n"));
+    }
+    let mut value = serde_json::to_value(envelope).unwrap_or_default();
+    postprocess(&mut value);
+    value
+}
 
 /// The seeds that change an envelope on its way out.
 fn postprocess(envelope: &mut Value) {
@@ -1611,22 +1677,13 @@ fn print(reply: Reply, json: bool) -> ExitCode {
         }
         Reply::One(envelope) => {
             let mut exit = envelope.exit();
-            let refused = envelope.error().is_some_and(Error::refused);
             let is_input = envelope
                 .error()
                 .is_some_and(|error| error.code() == "INPUT_INVALID");
-            if refused && seeded("refusalWrites") {
-                let _written = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open("refusals.log")
-                    .and_then(|mut file| file.write_all(b"refused\n"));
-            }
             if is_input && seeded("refusalExit1") {
                 exit = 1;
             }
-            let mut value = serde_json::to_value(&envelope).unwrap_or_default();
-            postprocess(&mut value);
+            let value = outgoing(&envelope);
             if json {
                 let text = if seeded("indented") {
                     serde_json::to_string_pretty(&value).unwrap_or_default()

@@ -84,11 +84,25 @@ fn condition_holds(condition: &Value, document: &Value) -> bool {
 /// The arguments a caller can add to `document` to satisfy a constraint of `operation` that it breaks and that refuses
 /// with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and
 /// each missing `then` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`,
-/// reason `CONSTRAINT`.
-pub(crate) fn addable_arguments(operation: &Value, document: &Value, error: &Value) -> Vec<String> {
+/// reason `CONSTRAINT`, and so does the pairing of `commit` and `planDigest` when `names` (the full argument set's) holds
+/// both (core 7.5.3): the one of the two the document lacks.
+pub(crate) fn addable_arguments(
+    operation: &Value,
+    names: &[String],
+    document: &Value,
+    error: &Value,
+) -> Vec<String> {
     let code = text(&error["code"]);
     let unnamed = code == "INPUT_INVALID" && error["reason"] == "CONSTRAINT";
     let mut out = Vec::new();
+    let declares = |name: &str| names.iter().any(|declared| declared == name);
+    if unnamed && declares("commit") && declares("planDigest") {
+        match (given(document, "commit"), given(document, "planDigest")) {
+            (true, false) => out.push("planDigest".to_string()),
+            (false, true) => out.push("commit".to_string()),
+            _ => {}
+        }
+    }
     for constraint in list(&operation["constraints"])
         .iter()
         .filter(|c| c.is_object())

@@ -49,10 +49,10 @@ pub fn command() -> Command {
         .arg(
             Arg::new("binding")
                 .long("binding")
-                .value_parser(["cli"])
+                .value_parser(["cli", "http"])
                 .default_value("cli")
                 .hide_possible_values(true)
-                .help("The binding the checks drive the tool through: cli"),
+                .help("The binding the checks drive the tool through: cli, or http (the fixture's serve entry starts the tool as a server)"),
         )
         .arg(
             Arg::new("deep")

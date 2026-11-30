@@ -3,6 +3,15 @@
   "tool": "acme",
   "title": "Reads: one record, a warning, projections, a json argument, a comma list, a write, a dry run, the guide, a lint",
   "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
   "exchanges": [
     {
       "scenario": "report-acme-member_show",
