@@ -311,7 +311,7 @@ only".
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | core 6.1.2, 6.2.2, 6.5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | core 6.5, 6.6, 6.7 |
 | L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, 7.2 |
-| L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected`, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | core 4.1.2; cli 2.1.1 |
+| L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected` the ids valid at that position, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | core 4.1.2; cli 2.1.1 |
 | L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` | core 4.1.2; cli 2.1.1 |
 | L0.unknown-argument | M | I | CLI only | the probe with an unknown option is refused as an input problem of the probe's operation | core 4.4; cli 6.4 |
 | L0.version | M | I | CLI only | `--version` exits 0, prints on stdout, nothing on stderr | cli 5.1.1 |
@@ -325,8 +325,8 @@ only".
 | L0.no-env-switch | M | D | CLI only | the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`, `TERM` set and on a terminal, in JSON and text mode | cli 3.1.3 |
 | L0.http-status | M | I | HTTP only | a success of an operation without `async` is `200`; a failure has the status of its code's condition in Table T3 | http 4.1, 4.2 |
 | L0.http-content-type | M | I | HTTP only | every response that is not an event stream is `application/json` | http 3.1.1, 6.1 |
-| L0.http-method | M | I | HTTP only | `GET` and `PUT` on an operation route are `405` with `Allow: POST`, `INPUT_INVALID` `SYNTAX` at `""`; from L1, `POST` to `openapi.json` is `405` with `Allow: GET` | http 2.2.1, 4.3 step 1 |
-| L0.http-media-type | M | I | HTTP only | a body of `text/plain` is `415`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 4.3 step 2 |
+| L0.http-method | M | I | HTTP only | `GET` and `PUT` on an operation route are `405` with `Allow: POST`, `INPUT_INVALID` `SYNTAX` at `""`; from L1, `POST` to `openapi.json` is `405` with `Allow: GET, HEAD` | http 2.2.1, 4.3 step 1 |
+| L0.http-media-type | M | I | HTTP only | a body of `text/plain`, and an empty chunked body without the JSON media type, is `415`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 4.3 step 2 |
 | L0.http-query | M | I | HTTP only | a query string on an operation route is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.1, 4.3 step 3 |
 | L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; every `401` carries `WWW-Authenticate` | http 2.2.4, 4.3 steps 4-6; core 4.4 |
 | L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 7 |

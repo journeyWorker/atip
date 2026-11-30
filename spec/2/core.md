@@ -122,7 +122,10 @@ carry no other rule; in a shorter id only the last word has a fixed role, the ve
 never both. A request that names a group or names no operation is refused with `OPERATION_REQUIRED`, with `expected`
 listing the operation ids under that group (or the top-level operation and group ids of that binding's catalog). A
 request that names an id outside the catalog is refused with `OPERATION_NOT_FOUND`, with `expected` listing the valid
-operation or group ids of that binding's catalog at that position.
+operation or group ids at that position: the direct children (operations and groups) of the deepest group that is a
+proper prefix of the id named, or, when no prefix is a group, the root entries of that binding's catalog (the operations
+and groups of one word). `member_lst` in a catalog with the group `member` lists the `member_*` ids; `nope` lists the
+root entries.
 
 4.1.3. The first words `schema` and `skills` are reserved: `schema` is the self-description operation (12.1) and
 `skills` is the group of the guide operation `skills_show` (12.8). A tool MUST NOT define any other operation or group
@@ -267,7 +270,7 @@ as its output schema declares.
 | `contract`, `contractVersion` | Always | `"atip/2"` and the declared minor (`"2.0"`, 13.5) |
 | `schemaVersion` | Always | Version `<major>.<minor>` of the output schema `data` follows (5.8); on a `schema` answer, the declared minor |
 | `tool`, `toolVersion` | Always | The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string |
-| `operation` | Once an operation or group resolved (omitted only on failures with `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `INPUT_TOO_LARGE`, `INPUT_INVALID` or `INTERNAL` before resolution) | The operation id (`finding_close`), or the group id resolved before `OPERATION_REQUIRED` |
+| `operation` | On every answer, success or failure, once the operation resolved: on a failure after the route is known (a missing caller, `INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. Omitted on a failure before that: a framing failure of the binding, an invalid or expired credential, `OPERATION_NOT_FOUND`, and a request without a credential refused before the route resolved. `OPERATION_REQUIRED` carries the group id when a group resolved and omits it otherwise | The operation id (`finding_close`), or the group id resolved before `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` argument |
 | `output` | With `data`, when the operation declares more than one output | Which output schema in `schemas` `data` follows |
 | `work` | On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`) | `{id, state}` of the asynchronous work (9.1) |
 | `context` | OPTIONAL | Resolved context arguments the operation used (5.7) |
@@ -454,7 +457,8 @@ situations:
 
 6.5.1. A tool has one error registry (`schema/2/registry-entry.schema.json`), holding every code it can emit as an
 error: always the six universal core codes (`INPUT_INVALID`, `INPUT_TOO_LARGE`, `OPERATION_NOT_FOUND`,
-`OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `INTERNAL`), the core code of every reserved feature any operation in
+`OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `INTERNAL`; a tool registers all six even when a deployment cannot emit
+one, such as `AUTHENTICATION_REQUIRED` where no credential is read, and a code it cannot emit lists no reasons), the core code of every reserved feature any operation in
 the catalog offers (`PLAN_STALE`, `CURSOR_INVALID`, `IDEMPOTENCY_KEY_CONFLICT`, and on the CLI `INPUT_CONFLICT` and
 `BATCH_INCOMPLETE`), and every operation's declared `errors` and validator/constraint codes. Each entry is
 `{code, refused, retryable, meaning, fix, reasons?}`. A code is never reused with another meaning.
@@ -474,7 +478,9 @@ the input document. Warning codes SHOULD follow the `SUBJECT_STATE` shape of 6.2
 `refused` or `retryable`.
 
 6.6.2. Calling `schema` with `warnings: true` returns the warning registry, and with `warning: "<CODE>"` returns one
-entry. A tool MUST register every warning code in the warning registry, and in the error registry only a code that can
+entry. A tool that registers no warning code answers `warnings: true` with an empty `warnings` array; a `warning` code
+the registry does not hold, as when it is empty, is refused with `INPUT_INVALID`, `field` `"/warning"`, and carries
+`expected` only when the registry is not empty (an `expected` is never empty). A tool MUST register every warning code in the warning registry, and in the error registry only a code that can
 also be emitted as an error, with the same meaning.
 
 ### 6.7. Reasons
@@ -744,7 +750,7 @@ eight `data.kind` documents:
 | `{"search": "<TASK>"}` (OPTIONAL) | `"tree"` | The tree with `query` and matching operations ranked best first (12.7.1) |
 
 12.1.2. The selectors `operation`, `errors`, `error`, `warnings`, `warning` and `search` exclude one another
-(`exactlyOne` when any is given, except that `schemas: true` requires `operation` naming an operation and forbids the
+(`exactlyOne` when any is given; a selector at its default, such as `errors: false`, is not given, 12.5.3; except that `schemas: true` requires `operation` naming an operation and forbids the
 rest). Calling `schema` with `operation` naming a group and `schemas: true` is refused with `INPUT_INVALID`, `field`
 `"/schemas"`. Calling `schema` with an unknown `operation` id or prefix is refused with `OPERATION_NOT_FOUND`, `field`
 `"/operation"`, `expected` the valid ids.
@@ -755,7 +761,8 @@ rest). Calling `schema` with `operation` naming a group and `schemas: true` is r
 refuse for missing context, and writes nothing (7.2). On a deployed HTTP or MCP server, a deployment MAY require
 transport authentication before answering `schema` (refusing unauthenticated requests with `AUTHENTICATION_REQUIRED`)
 and MAY omit operations the authenticated caller is not authorised to see. For one build and caller authorisation scope,
-`schema` answers SHOULD be byte-identical across runs.
+the `data` of `schema` answers SHOULD be byte-identical across runs; `meta` MAY differ by its `x-` members (12.7.2), such
+as a request identifier.
 
 12.2.2. **Binding catalog accuracy.** The catalog a binding serves describes the operations reachable through that
 binding:
@@ -853,7 +860,14 @@ In every `schema` document (`tree`, `group`, `operation`), any member whose valu
 | `rule` | Members | Holds when |
 |---|---|---|
 | `atLeastOne`, `exactlyOne`, `atMostOne` | `names` (array of ≥ 2 argument names) | At least one, exactly one, or at most one of `names` is present in the input document |
-| `requires`, `forbids` | `if: {name, in?}`, `then` (array of ≥ 1 argument names) | When `if` holds (the argument `name` is present, or present with a value in `in`), every / no argument in `then` is present |
+| `requires` | `if: {name, in?}`, `require` (array of ≥ 1 argument names) | When `if` holds (the argument `name` is given, or given with a value in `in`), every argument in `require` is given |
+| `forbids` | `if: {name, in?}`, `forbid` (array of ≥ 1 argument names) | When `if` holds (as for `requires`), no argument in `forbid` is given |
+
+An argument is **given**, for these rules and for the pairing of `commit` and `planDigest` (7.5.3), when the input
+document holds it with a value other than the argument's default: `false` for a `boolean` (4.2.1), the declared `default`
+for any other argument. An argument at its default counts as absent, so `{"errors": false}` gives nothing and a
+`limit` equal to its default `50` is not given against an `atMostOne` of `limit` and `all`. The value `in` compares is
+the value in the document.
 
 Each constraint MAY carry `code` (a registered refusal code, defaulting to `INPUT_INVALID` with reason `CONSTRAINT`) and
 `help`. When a constraint fails, `error.field` is the JSON Pointer to an argument the caller can add or remove to
@@ -898,9 +912,10 @@ Calling `schema` with `{"operation": "<id>", "schemas": true}` returns `data.kin
 to `"<TASK>"` and `operations` ranked best first (possibly empty). Tools with more than about fifty operations SHOULD
 support `search`.
 
-12.7.2. **Extension members (`x-`).** Members matching `^x-[a-z][a-z0-9-]*$` (by convention `x-<tool>`) MAY appear in
-`meta`, `error`, error details, steps, registry entries, catalog documents and guide documents. A tool MUST NOT emit any
-other member not defined by its declared minor, and callers ignore unknown members (13.4).
+12.7.2. **Extension members (`x-`).** Members matching `^x-[a-z][a-z0-9-]*$` MAY appear in
+`meta`, `error`, error details, steps, registry entries, catalog documents and guide documents. Any such name is allowed (`x-request-id`);
+`x-<tool>`, named after the tool, is the recommended name for data that belongs to that tool alone. A tool MUST NOT emit
+any other member not defined by its declared minor, and callers ignore unknown members (13.4).
 
 ### 12.8. Guides: `skills_show`
 
@@ -966,6 +981,11 @@ across every binding it serves, and emits nothing defined only in a later minor.
 `https://atip.dev/2/` (`schema/2/<name>.schema.json`). They are closed (`additionalProperties: false`) for checking
 tools; a caller that validates responses at run time reads them open (`additionalProperties: false` dropped and unknown
 listed strings handled as 13.4 says).
+
+13.6.1. An `$id` is an identifier, not a location: nothing is served at the URL, and a client MUST NOT need to dereference
+one. A `$ref` to a published `$id` (`https://atip.dev/2/catalog.schema.json#/$defs/data`) names that schema; a client
+resolves it from the copy of `schema/2/` that ships with its implementation of this contract version. A schema a tool
+references by any other `$id` is embedded in the `schemas` answer that references it (12.6).
 
 ## 14. Security
 

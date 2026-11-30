@@ -149,9 +149,9 @@
       "properties": {
         "kind": { "const": "warnings" },
         "warnings": {
+          "description": "The warning registry; empty when the tool registers no warning code.",
           "type": "array",
-          "items": { "$ref": "https://atip.dev/2/warning-entry.schema.json" },
-          "minItems": 1
+          "items": { "$ref": "https://atip.dev/2/warning-entry.schema.json" }
         }
       },
       "additionalProperties": false
@@ -393,11 +393,27 @@
     "jsonType": { "enum": ["null", "boolean", "object", "array", "number", "string", "integer"] },
     "scalar": { "type": ["null", "boolean", "number", "string"] },
     "constraint": {
-      "description": "A stateless relation between arguments. `atLeastOne`, `exactlyOne` and `atMostOne` take `names`; `requires` and `forbids` take `if` and `then`.",
+      "description": "A stateless relation between arguments. `atLeastOne`, `exactlyOne` and `atMostOne` take `names`; `requires` takes `if` and `require`; `forbids` takes `if` and `forbid`.",
       "oneOf": [
         { "$ref": "#/$defs/constraintNames" },
-        { "$ref": "#/$defs/constraintIf" }
+        { "$ref": "#/$defs/constraintRequires" },
+        { "$ref": "#/$defs/constraintForbids" }
       ]
+    },
+    "constraintCondition": {
+      "description": "When the argument `name` is given (with a value in `in`, when present).",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/argumentName" },
+        "in": {
+          "type": "array",
+          "items": { "type": ["string", "number"] },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
     },
     "constraintNames": {
       "type": "object",
@@ -416,26 +432,31 @@
       "patternProperties": { "^x-[a-z][a-z0-9-]*$": true },
       "additionalProperties": false
     },
-    "constraintIf": {
+    "constraintRequires": {
       "type": "object",
-      "required": ["rule", "if", "then"],
+      "required": ["rule", "if", "require"],
       "properties": {
-        "rule": { "enum": ["requires", "forbids"] },
-        "if": {
-          "type": "object",
-          "required": ["name"],
-          "properties": {
-            "name": { "$ref": "#/$defs/argumentName" },
-            "in": {
-              "type": "array",
-              "items": { "type": ["string", "number"] },
-              "minItems": 1,
-              "uniqueItems": true
-            }
-          },
-          "additionalProperties": false
+        "rule": { "const": "requires" },
+        "if": { "$ref": "#/$defs/constraintCondition" },
+        "require": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/argumentName" },
+          "minItems": 1,
+          "uniqueItems": true
         },
-        "then": {
+        "code": { "$ref": "https://atip.dev/2/error.schema.json#/$defs/code" },
+        "help": { "type": "string", "minLength": 1 }
+      },
+      "patternProperties": { "^x-[a-z][a-z0-9-]*$": true },
+      "additionalProperties": false
+    },
+    "constraintForbids": {
+      "type": "object",
+      "required": ["rule", "if", "forbid"],
+      "properties": {
+        "rule": { "const": "forbids" },
+        "if": { "$ref": "#/$defs/constraintCondition" },
+        "forbid": {
           "type": "array",
           "items": { "$ref": "#/$defs/argumentName" },
           "minItems": 1,

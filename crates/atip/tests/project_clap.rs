@@ -221,7 +221,7 @@ fn clap_relations_become_constraints_and_an_example_that_breaks_one_is_refused()
         serde_json::to_value(&projection.operations[0].constraints).expect("JSON"),
         json!([
             {"rule": "atMostOne", "names": ["a", "b"]},
-            {"rule": "requires", "if": {"name": "mode", "in": ["slow"]}, "then": ["delay"], "help": "slow needs a delay"},
+            {"rule": "requires", "if": {"name": "mode", "in": ["slow"]}, "require": ["delay"], "help": "slow needs a delay"},
         ])
     );
     for example in [

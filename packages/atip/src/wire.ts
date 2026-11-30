@@ -237,9 +237,16 @@ const constraint = z.union([
     help: z.exactOptional(text),
   }),
   extensible({
-    rule: z.enum(["requires", "forbids"]),
+    rule: z.literal("requires"),
     if: z.strictObject({ name: argumentName, in: z.exactOptional(distinct(list(z.union([z.string(), z.number()]), 1))) }),
-    then: distinct(list(argumentName, 1)),
+    require: distinct(list(argumentName, 1)),
+    code: z.exactOptional(code),
+    help: z.exactOptional(text),
+  }),
+  extensible({
+    rule: z.literal("forbids"),
+    if: z.strictObject({ name: argumentName, in: z.exactOptional(distinct(list(z.union([z.string(), z.number()]), 1))) }),
+    forbid: distinct(list(argumentName, 1)),
     code: z.exactOptional(code),
     help: z.exactOptional(text),
   }),
@@ -339,7 +346,7 @@ const catalogData = z.discriminatedUnion("kind", [
   schemas,
   errors,
   z.strictObject({ kind: z.literal("error"), error: registryEntry }),
-  z.strictObject({ kind: z.literal("warnings"), warnings: list(warningEntry, 1) }),
+  z.strictObject({ kind: z.literal("warnings"), warnings: list(warningEntry) }),
   z.strictObject({ kind: z.literal("warning"), warning: warningEntry }),
 ])
 /** catalog.schema.json: a successful answer of the `schema` operation, a success envelope whose `meta.operation` is `schema`. */

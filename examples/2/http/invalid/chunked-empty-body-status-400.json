@@ -1,0 +1,52 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "An empty chunked body without the JSON media type is answered 400, not 415",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "transfer-encoding": "chunked"
+        },
+        "body": ""
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "SYNTAX",
+            "message": "the body is application/json",
+            "retryable": false,
+            "refused": true,
+            "field": ""
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -417,11 +417,6 @@
             "retryable": false,
             "refused": true,
             "expected": [
-              "build",
-              "deploy_history",
-              "deploy_start",
-              "deploy_status",
-              "filter_test",
               "member_export",
               "member_find",
               "member_list",
@@ -429,10 +424,7 @@
               "member_roster",
               "member_select",
               "member_show",
-              "member_tag",
-              "page_label",
-              "schema",
-              "skills_show"
+              "member_tag"
             ],
             "suggestions": [
               "member_list"
@@ -633,6 +625,7 @@
             "field": ""
           },
           "meta": {
+            "operation": "member_list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -670,6 +663,7 @@
             "field": ""
           },
           "meta": {
+            "operation": "member_list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -709,6 +703,7 @@
             }
           },
           "meta": {
+            "operation": "member_list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",

@@ -17,7 +17,10 @@ fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value)
         .filter(|c| c.is_object())
     {
         let names = texts(&constraint["names"]);
-        let n = names.iter().filter(|name| given(document, name)).count();
+        let n = names
+            .iter()
+            .filter(|name| given(arguments, document, name))
+            .count();
         match constraint["rule"].as_str() {
             Some("atLeastOne") if n < 1 => {
                 out.push(format!(
@@ -35,14 +38,19 @@ fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value)
             Some(rule @ ("requires" | "forbids")) if constraint["if"].is_object() => {
                 let condition = &constraint["if"];
                 let name = text(&condition["name"]);
-                let holds = condition_holds(condition, document);
+                let holds = condition_holds(arguments, condition, document);
                 if holds {
-                    for target in texts(&constraint["then"]) {
-                        if rule == "requires" && !given(document, &target) {
-                            out.push(format!("{name} requires {target}"));
+                    if rule == "requires" {
+                        for target in texts(&constraint["require"]) {
+                            if !given(arguments, document, &target) {
+                                out.push(format!("{name} requires {target}"));
+                            }
                         }
-                        if rule == "forbids" && given(document, &target) {
-                            out.push(format!("{name} forbids {target}"));
+                    } else {
+                        for target in texts(&constraint["forbid"]) {
+                            if given(arguments, document, &target) {
+                                out.push(format!("{name} forbids {target}"));
+                            }
                         }
                     }
                 }
@@ -57,7 +65,7 @@ fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value)
     };
     if has_argument("commit")
         && has_argument("planDigest")
-        && given(document, "commit") != given(document, "planDigest")
+        && given(arguments, document, "commit") != given(arguments, document, "planDigest")
     {
         out.push("commit and planDigest require each other".to_string());
     }
@@ -66,9 +74,9 @@ fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value)
 
 /// Whether the `if` of a `requires` or `forbids` constraint holds: its argument is given and, with `in`, has one of
 /// those values (an array value when any item does).
-fn condition_holds(condition: &Value, document: &Value) -> bool {
+fn condition_holds(arguments: &[Value], condition: &Value, document: &Value) -> bool {
     let name = text(&condition["name"]);
-    given(document, &name)
+    given(arguments, document, &name)
         && (!has(condition, "in") || {
             let value = &document[&*name];
             let candidates: &[Value] = match value {
@@ -83,21 +91,28 @@ fn condition_holds(condition: &Value, document: &Value) -> bool {
 
 /// The arguments a caller can add to `document` to satisfy a constraint of `operation` that it breaks and that refuses
 /// with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and
-/// each missing `then` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`,
-/// reason `CONSTRAINT`, and so does the pairing of `commit` and `planDigest` when `names` (the full argument set's) holds
-/// both (core 7.5.3): the one of the two the document lacks.
+/// each missing `require` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`,
+/// reason `CONSTRAINT`, and so does the pairing of `commit` and `planDigest` when `arguments` (the full argument set)
+/// holds both (core 7.5.3): the one of the two the document lacks.
 pub(crate) fn addable_arguments(
     operation: &Value,
-    names: &[String],
+    arguments: &[Value],
     document: &Value,
     error: &Value,
 ) -> Vec<String> {
     let code = text(&error["code"]);
     let unnamed = code == "INPUT_INVALID" && error["reason"] == "CONSTRAINT";
     let mut out = Vec::new();
-    let declares = |name: &str| names.iter().any(|declared| declared == name);
+    let declares = |name: &str| {
+        arguments
+            .iter()
+            .any(|declared| declared["name"].as_str() == Some(name))
+    };
     if unnamed && declares("commit") && declares("planDigest") {
-        match (given(document, "commit"), given(document, "planDigest")) {
+        match (
+            given(arguments, document, "commit"),
+            given(arguments, document, "planDigest"),
+        ) {
             (true, false) => out.push("planDigest".to_string()),
             (false, true) => out.push("commit".to_string()),
             _ => {}
@@ -115,14 +130,15 @@ pub(crate) fn addable_arguments(
             continue;
         }
         let names = texts(&constraint["names"]);
-        let none_given = !names.iter().any(|name| given(document, name));
+        let none_given = !names.iter().any(|name| given(arguments, document, name));
         match constraint["rule"].as_str() {
             Some("atLeastOne" | "exactlyOne") if none_given => out.extend(names),
-            Some("requires") if condition_holds(&constraint["if"], document) => out.extend(
-                texts(&constraint["then"])
-                    .into_iter()
-                    .filter(|target| !given(document, target)),
-            ),
+            Some("requires") if condition_holds(arguments, &constraint["if"], document) => out
+                .extend(
+                    texts(&constraint["require"])
+                        .into_iter()
+                        .filter(|target| !given(arguments, document, target)),
+                ),
             _ => {}
         }
     }

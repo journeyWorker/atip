@@ -1,0 +1,78 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "OPERATION_NOT_FOUND after a group word lists the group's children",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_lst",
+            "arguments": {}
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation member_lst\",\"retryable\":false,\"refused\":true,\"expected\":[\"build\",\"deploy_history\",\"deploy_start\",\"deploy_status\",\"filter_test\",\"lint\",\"member_export\",\"member_find\",\"member_list\",\"member_purge\",\"member_roster\",\"member_select\",\"member_show\",\"member_tag\",\"page_label\",\"schema\",\"skills_show\"],\"suggestions\":[\"member_list\"],\"hint\":{\"text\":\"the schema operation lists the operations\",\"operation\":\"schema\",\"arguments\":{}}},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no operation member_lst",
+              "retryable": false,
+              "refused": true,
+              "expected": [
+                "build",
+                "deploy_history",
+                "deploy_start",
+                "deploy_status",
+                "filter_test",
+                "lint",
+                "member_export",
+                "member_find",
+                "member_list",
+                "member_purge",
+                "member_roster",
+                "member_select",
+                "member_show",
+                "member_tag",
+                "page_label",
+                "schema",
+                "skills_show"
+              ],
+              "suggestions": [
+                "member_list"
+              ],
+              "hint": {
+                "text": "the schema operation lists the operations",
+                "operation": "schema",
+                "arguments": {}
+              }
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    }
+  ]
+}

@@ -5,7 +5,7 @@
  * `openapi.json` with the RFC 9727 api-catalog that links it.
  */
 import { conditionOf, type FailureDetails } from "./codes.ts";
-import { httpStatus } from "./catalog.ts";
+import { type CatalogOperation, httpStatus } from "./catalog.ts";
 import { type Envelope, failureEnvelope, failureOf, schemaVersionOf, unresolved } from "./core.ts";
 import { compact, isJsonObject, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
@@ -51,29 +51,38 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
   const core = tool.core;
   const framing = (status: number, message: string, reason: string, headers: Record<string, string> = {}) =>
     json(status, failureEnvelope(core, undefined, "1.0", failureOf("INPUT_INVALID", { message, reason, field: "" })), headers);
+  /** A discovery answer: HEAD gets the status and headers of the GET, no body (RFC 9110). */
+  const discovery = (request: Request, label: string, answer: () => Response): Response => {
+    if (request.method !== "GET" && request.method !== "HEAD") return framing(405, `${label} takes GET and HEAD`, "SYNTAX", { allow: "GET, HEAD" });
+    const response = answer();
+    return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
+  };
   return async (request) => {
     const url = new URL(request.url);
     const path = url.pathname;
-    if (path === "/.well-known/api-catalog") {
-      if (request.method !== "GET") return framing(405, "the api-catalog takes GET", "SYNTAX", { allow: "GET" });
-      return new Response(
-        compact({ linkset: [{ anchor: `${url.origin}${base}`, "service-desc": [{ href: `${url.origin}${base}/openapi.json`, type: "application/json" }] }] }),
-        { status: 200, headers: { "content-type": "application/linkset+json" } },
+    // a discovery route answers whatever the query string, the media type or the body
+    if (path === "/.well-known/api-catalog")
+      return discovery(
+        request,
+        "the api-catalog",
+        () =>
+          new Response(
+            compact({ linkset: [{ anchor: `${url.origin}${base}`, "service-desc": [{ href: `${url.origin}${base}/openapi.json`, type: "application/json" }] }] }),
+            { status: 200, headers: { "content-type": "application/linkset+json" } },
+          ),
       );
-    }
-    if (path === `${base}/openapi.json`) {
-      if (request.method !== "GET") return framing(405, "openapi.json takes GET", "SYNTAX", { allow: "GET" });
-      return json(200, tool.openApi());
-    }
+    if (path === `${base}/openapi.json`) return discovery(request, "openapi.json", () => json(200, tool.openApi()));
     if (request.method !== "POST") return framing(405, "an operation route takes POST", "SYNTAX", { allow: "POST" });
     // T10 in its order: the media type, the query string, the credential, the route, the caller, the size; the body last
     const media = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
-    if (media !== "application/json" && (await hasBody(request))) return framing(415, "the body is application/json", "SYNTAX");
+    // a body is a Content-Length over 0 or any Transfer-Encoding, judged before a byte is read
+    const hasBody = Number(request.headers.get("content-length") ?? "0") > 0 || request.headers.has("transfer-encoding");
+    if (media !== "application/json" && hasBody) return framing(415, "the body is application/json", "SYNTAX");
     if (url.search !== "") return framing(400, "no argument travels in a URL", "SYNTAX");
-    const unauthenticated = (details: FailureDetails) =>
+    const unauthenticated = (details: FailureDetails, operation?: CatalogOperation) =>
       json(
         401,
-        failureEnvelope(core, undefined, "1.0", failureOf("AUTHENTICATION_REQUIRED", details)),
+        failureEnvelope(core, operation?.document["operation"] as string | undefined, operation === undefined ? "1.0" : schemaVersionOf(operation), failureOf("AUTHENTICATION_REQUIRED", details)),
         options.challenge === undefined ? {} : { "www-authenticate": options.challenge },
       );
     const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
@@ -93,26 +102,29 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       const envelope = unresolved(core, catalog, id, words.join("/"));
       return json(statusOf(envelope, false), envelope);
     }
-    if (missing !== undefined && !open(id)) return unauthenticated(missing);
+    if (missing !== undefined && !open(id)) return unauthenticated(missing, operation);
     const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
+    // the answer closes the connection: the rest of the body is not read
     const tooLarge = (message: string) =>
       json(
         413,
         failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INPUT_TOO_LARGE", { message, reason: "TOO_MANY_BYTES", field: "" })),
+        { connection: "close" },
       );
     const declared = Number(request.headers.get("content-length") ?? "0");
     if (declared > max) return tooLarge(`the body is ${declared} bytes, over input.maxBytes ${max}`);
     const body = media === "application/json" ? await readBody(request, max) : new Uint8Array();
     if (body === undefined) return tooLarge(`the body is over input.maxBytes ${max}`);
+    const notDocument = (message: string, reason: string) =>
+      json(400, failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INPUT_INVALID", { message, reason, field: "" })));
     let document: unknown = {};
     if (body.length > 0) {
       try {
         document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
       } catch {
-        // the body is the request frame (core 4.4 step 1): its failure names no operation, as one before resolution
-        return framing(400, "the body is not JSON", "NOT_JSON");
+        return notDocument("the body is not JSON", "NOT_JSON");
       }
-      if (!isJsonObject(document)) return framing(400, "the body is not an object", "NOT_OBJECT");
+      if (!isJsonObject(document)) return notDocument("the body is not an object", "NOT_OBJECT");
     }
     const answer = await tool.handle("http", { operation: id, arguments: document }, { bytes: body.length, ...(caller === undefined ? {} : { caller }) });
     if (answer.kind === "envelope") {
@@ -132,21 +144,6 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       { status: 200, headers: { "content-type": "text/event-stream" } },
     );
   };
-};
-
-/** Whether a request has a non-empty body, reading at most its first non-empty chunk. */
-const hasBody = async (request: Request): Promise<boolean> => {
-  if (request.body === null) return false;
-  const reader = request.body.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return false;
-      if (value.length > 0) return true;
-    }
-  } finally {
-    await reader.cancel();
-  }
 };
 
 /**

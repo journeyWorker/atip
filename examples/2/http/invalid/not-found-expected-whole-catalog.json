@@ -1,0 +1,76 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "OPERATION_NOT_FOUND inside a group lists the ids valid there, not the whole catalog",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/lst",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "OPERATION_NOT_FOUND",
+            "message": "no operation member/lst",
+            "retryable": false,
+            "refused": true,
+            "expected": [
+              "build",
+              "deploy_history",
+              "deploy_start",
+              "deploy_status",
+              "filter_test",
+              "member_export",
+              "member_find",
+              "member_list",
+              "member_purge",
+              "member_roster",
+              "member_select",
+              "member_show",
+              "member_tag",
+              "page_label",
+              "schema",
+              "skills_show"
+            ],
+            "suggestions": [
+              "member_list"
+            ],
+            "hint": {
+              "text": "the schema operation lists the operations",
+              "operation": "schema",
+              "arguments": {}
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

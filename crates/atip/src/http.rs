@@ -3,20 +3,21 @@
 //!
 //! A server evaluates a request in the order of Table T10, the first failing step answering:
 //!
-//! 1. to 3. [`frame`]: the method (`GET` for the discovery routes, `POST` for an operation route), the media type of a
-//!    non-empty body and the query string, from the head alone;
+//! 1. to 3. [`frame`]: the method (`GET` or `HEAD` for the discovery routes, `POST` for an operation route), the media
+//!    type of a request that has a body and the query string, from the head alone; a discovery route is answered whatever
+//!    its query string, body and media type;
 //! 4. the credential, the deployment's own concern (core 14.3): one presented and not valid is
 //!    [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`, and a request that presents none has no caller;
 //! 5. to 7. [`resolve`]: the route (`OPERATION_REQUIRED`, `OPERATION_NOT_FOUND`, or `401` for a request without a caller
 //!    when the deployment requires one for any operation), the caller an operation requires ([`Access`]), and the body's
 //!    declared length against the operation's `input.maxBytes`;
-//! 8. [`body`]: at most that many bytes read, `NOT_JSON`, `NOT_OBJECT`; the operation then runs on what
-//!    [`crate::input::document`] makes of it.
+//! 8. [`body`]: at most [`read_limit`] bytes read, `INPUT_TOO_LARGE` for a body that fills it, `NOT_JSON`, `NOT_OBJECT`;
+//!    the operation then runs on what [`crate::input::document`] makes of it.
 //!
 //! Its envelope answers with [`crate::Envelope::http_status`] and `Content-Type: application/json` ([`JSON`]), or as
 //! Server-Sent Events, one [`sse_event`] per stream line. A refusal of any step is a [`Refusal`]: its status, the
-//! `Allow` of a 405, the operation the request resolved to, and the error; a `401` also carries the deployment's
-//! `WWW-Authenticate` challenge.
+//! `Allow` of a 405, whether the server closes the connection, the operation the request resolved to, and the error; a
+//! `401` also carries the deployment's `WWW-Authenticate` challenge.
 
 use serde_json::{Map, Value};
 
@@ -39,16 +40,25 @@ pub struct Head<'a> {
     pub query: &'a str,
     /// The `Content-Type` header, when the request has one.
     pub content_type: Option<&'a str>,
-    /// The length of the body: its `Content-Length`, or what a server read of a chunked body; 0 without one.
+    /// The `Content-Length` header; 0 without one.
     pub length: u64,
+    /// Whether the request has a `Transfer-Encoding` header, whatever its value: a body of no declared length.
+    pub transfer_encoding: bool,
+}
+
+impl Head<'_> {
+    /// Whether the request has a body (HTTP binding 3.1.1): a `Content-Length` over 0, or any `Transfer-Encoding`.
+    pub fn has_body(&self) -> bool {
+        self.length > 0 || self.transfer_encoding
+    }
 }
 
 /// What a framed request names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
-    /// `GET {base}/openapi.json` (HTTP binding 5.2).
+    /// `GET` or `HEAD` of `{base}/openapi.json` (HTTP binding 5.2).
     OpenApi,
-    /// `GET /.well-known/api-catalog` (RFC 9727, HTTP binding 5.2.2).
+    /// `GET` or `HEAD` of `/.well-known/api-catalog` (RFC 9727, HTTP binding 5.2.2).
     ApiCatalog,
     /// `POST {base}/<words>`: the id the words make, `""` for the base itself (not yet resolved against the catalog).
     Operation(String),
@@ -93,6 +103,9 @@ pub struct Refusal {
     pub status: u16,
     /// The `Allow` header of a 405.
     pub allow: Option<&'static str>,
+    /// Whether the server closes the connection after the answer (`Connection: close`): the body of a request that is too
+    /// large is not read to its end.
+    pub close: bool,
     /// The operation (or group) the request resolved to: `meta.operation` of the failure envelope.
     pub operation: Option<String>,
     pub error: Error,
@@ -103,6 +116,7 @@ impl Refusal {
         Refusal {
             status: framing.status(),
             allow: None,
+            close: framing == HttpFraming::TooManyBytes,
             operation: None,
             error: framing.error(message),
         }
@@ -114,8 +128,18 @@ impl Refusal {
         Refusal {
             status: 401,
             allow: None,
+            close: false,
             operation: None,
             error: Error::core("AUTHENTICATION_REQUIRED", message).reason(reason),
+        }
+    }
+
+    /// This refusal for the request that resolved to `operation`: its failure envelope names it.
+    #[must_use]
+    pub fn of(self, operation: &str) -> Refusal {
+        Refusal {
+            operation: Some(operation.to_string()),
+            ..self
         }
     }
 }
@@ -133,11 +157,11 @@ pub fn split_target(target: &str) -> (&str, &str) {
 }
 
 /// What `head` names under `base` (a path prefix without a trailing `/`, possibly empty), refusing what a head alone shows
-/// in the order of Table T10 steps 1 to 3: the discovery routes take `GET` and every other path `POST` (405, `Allow`); a
-/// non-empty body is `application/json` (415); there is no query string (400). Each framing failure is `INPUT_INVALID`
-/// with its reason and `field` `""`. A path outside `base` is [`Route::Outside`]: it names nothing, and the server
-/// answers it with [`unknown`] after the credential, so that it tells a caller without one no more than an unknown
-/// route does.
+/// in the order of Table T10 steps 1 to 3: the discovery routes take `GET` and `HEAD` and every other path `POST` (405,
+/// `Allow`); a request with a body ([`Head::has_body`]) is `application/json` (415); there is no query string (400). Each
+/// framing failure is `INPUT_INVALID` with its reason and `field` `""`. A discovery route is answered whatever its query
+/// string, body and media type. A path outside `base` is [`Route::Outside`]: it names nothing, and the server answers it
+/// with [`unknown`] after the credential, so that it tells a caller without one no more than an unknown route does.
 ///
 /// # Errors
 /// The [`Refusal`] of the first step that fails.
@@ -150,10 +174,13 @@ pub fn frame(base: &str, head: &Head<'_>) -> Result<Route, Refusal> {
         None
     };
     if let Some(route) = discovery {
-        if head.method != "GET" {
+        if !matches!(head.method, "GET" | "HEAD") {
             return Err(Refusal {
-                allow: Some("GET"),
-                ..Refusal::framing(HttpFraming::MethodNotAllowed, "a discovery route takes GET")
+                allow: Some("GET, HEAD"),
+                ..Refusal::framing(
+                    HttpFraming::MethodNotAllowed,
+                    "a discovery route takes GET or HEAD",
+                )
             });
         }
         return Ok(route);
@@ -168,7 +195,7 @@ pub fn frame(base: &str, head: &Head<'_>) -> Result<Route, Refusal> {
             )
         });
     }
-    if head.length > 0 && !is_json(head.content_type) {
+    if head.has_body() && !is_json(head.content_type) {
         return Err(Refusal::framing(
             HttpFraming::UnsupportedMediaType,
             "the body is the input document, application/json",
@@ -185,28 +212,31 @@ pub fn frame(base: &str, head: &Head<'_>) -> Result<Route, Refusal> {
 
 /// The answer to a request for a route that names no operation or group, `what` (Table T10 step 5): `401`
 /// `AUTHENTICATION_REQUIRED` (`MISSING`) when the request has no caller and some operation is not open, so that a caller
-/// without a credential cannot enumerate the routes; else `404` `OPERATION_NOT_FOUND`, whose `expected` lists the
-/// operation ids: the request then has a caller, or every operation is open.
+/// without a credential cannot enumerate the routes; else `404` `OPERATION_NOT_FOUND`, whose `expected` lists the ids
+/// valid at the position `what` is at ([`Catalog::expected_at`]): the request then has a caller, or every operation is
+/// open.
 pub fn unknown(catalog: &Catalog, what: &str, access: Access<'_>) -> Refusal {
-    let ids = catalog.operation_ids();
-    let open_to_all = ids.iter().all(|id| (access.open)(id));
+    let open_to_all = catalog.operation_ids().iter().all(|id| (access.open)(id));
     if !access.caller && !open_to_all {
         return Refusal::unauthenticated("MISSING", "the request has no credential");
     }
     Refusal {
         status: 404,
         allow: None,
+        close: false,
         operation: None,
-        error: Error::core("OPERATION_NOT_FOUND", format!("no operation {what}")).expected(ids),
+        error: Error::core("OPERATION_NOT_FOUND", format!("no operation {what}"))
+            .expected(catalog.expected_at(what)),
     }
 }
 
-/// The operation document `id` names in `catalog`, for a request with `access` and a body of `length` bytes (Table T10
-/// steps 5 to 7, core 4.1.2): the base itself is `OPERATION_REQUIRED` with the top-level ids, a group
+/// The operation document `id` names in `catalog`, for a request with `access` and a body of `length` declared bytes
+/// (Table T10 steps 5 to 7, core 4.1.2): the base itself is `OPERATION_REQUIRED` with the root entries, a group
 /// `OPERATION_REQUIRED` with its children (400, `meta.operation` the group), anything else outside the catalog
 /// [`unknown`], all of them `AUTHENTICATION_REQUIRED` (`MISSING`, 401) instead when the request has no caller and some
-/// operation is not open; an operation that is not open refuses a request without a caller the same way; a body longer
-/// than the operation's `input.maxBytes` is `INPUT_TOO_LARGE` (413) before it is read.
+/// operation is not open; an operation that is not open refuses a request without a caller the same way (its
+/// `meta.operation` is the operation); a body declared longer than the operation's `input.maxBytes` is `INPUT_TOO_LARGE`
+/// (413, the connection closed) before it is read.
 ///
 /// # Errors
 /// The [`Refusal`] of the first step that fails.
@@ -223,40 +253,28 @@ pub fn resolve<'c>(
                 "the request has no credential",
             ));
         }
-        let ids = |entries: &Value| -> Vec<String> {
-            entries
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|entry| entry["operation"].as_str().map(str::to_string))
-                .collect()
-        };
-        let (status, operation, error) = if id.is_empty() {
-            let top: Vec<String> = ids(&catalog.tree["operations"])
-                .into_iter()
-                .filter(|id| !id.contains('_'))
-                .collect();
+        let (operation, error) = if id.is_empty() {
             (
-                400,
                 None,
-                Error::core("OPERATION_REQUIRED", "the route names no operation").expected(top),
+                Error::core("OPERATION_REQUIRED", "the route names no operation")
+                    .expected(catalog.children_of("")),
             )
-        } else if let Some(group) = catalog.groups.get(id) {
+        } else if catalog.groups.contains_key(id) {
             (
-                400,
                 Some(id.to_string()),
                 Error::core(
                     "OPERATION_REQUIRED",
                     format!("{id} is a group, not an operation"),
                 )
-                .expected(ids(&group["operations"])),
+                .expected(catalog.children_of(id)),
             )
         } else {
             return Err(unknown(catalog, id, access));
         };
         return Err(Refusal {
-            status,
+            status: 400,
             allow: None,
+            close: false,
             operation,
             error,
         });
@@ -265,27 +283,49 @@ pub fn resolve<'c>(
         return Err(Refusal::unauthenticated(
             "MISSING",
             format!("{id} takes a caller and the request has no credential"),
-        ));
+        )
+        .of(id));
     }
-    let max = operation["input"]["maxBytes"].as_u64().unwrap_or(u64::MAX);
+    let max = max_bytes(operation);
     if length > max {
-        return Err(Refusal {
-            operation: Some(id.to_string()),
-            ..Refusal::framing(
-                HttpFraming::TooManyBytes,
-                format!("the body is {length} bytes, over input.maxBytes {max}"),
-            )
-        });
+        return Err(too_large(id, max));
     }
     Ok(operation)
 }
 
-/// The input document of a body that is within `input.maxBytes` (HTTP binding 2.2.2, Table T10): an empty body is `{}`;
-/// a body that is not UTF-8 JSON is `NOT_JSON`, one that is JSON and not an object `NOT_OBJECT` (400, `field` `""`).
+/// `input.maxBytes` of the operation document `operation`; no bound when it has none.
+pub fn max_bytes(operation: &Value) -> u64 {
+    operation["input"]["maxBytes"].as_u64().unwrap_or(u64::MAX)
+}
+
+/// The most bytes a server reads of the body of `operation`: `input.maxBytes` and one more, which shows that the bound is
+/// passed without reading a body of no declared length to its end (HTTP binding 2.2.2).
+pub fn read_limit(operation: &Value) -> u64 {
+    max_bytes(operation).saturating_add(1)
+}
+
+/// The refusal of a body over the `max` bytes the operation `id` reads: `INPUT_TOO_LARGE` (413), `TOO_MANY_BYTES`, with
+/// the connection closed, since the rest of the body is not read.
+fn too_large(id: &str, max: u64) -> Refusal {
+    Refusal::framing(
+        HttpFraming::TooManyBytes,
+        format!("the body is over input.maxBytes {max}"),
+    )
+    .of(id)
+}
+
+/// The input document of the body `bytes` of the operation `id` (document `operation`), read up to [`read_limit`] bytes
+/// (HTTP binding 2.2.2, Table T10): an empty body is `{}`; a body that fills the limit is `INPUT_TOO_LARGE`; one that is
+/// not UTF-8 JSON is `NOT_JSON`, one that is JSON and not an object `NOT_OBJECT` (400, `field` `""`). Every refusal names
+/// the operation.
 ///
 /// # Errors
-/// The [`Refusal`] of a body that is not a JSON object.
-pub fn body(bytes: &[u8]) -> Result<Map<String, Value>, Refusal> {
+/// The [`Refusal`] of a body that is too large or not a JSON object.
+pub fn body(id: &str, operation: &Value, bytes: &[u8]) -> Result<Map<String, Value>, Refusal> {
+    let max = max_bytes(operation);
+    if u64::try_from(bytes.len()).is_ok_and(|length| length > max) {
+        return Err(too_large(id, max));
+    }
     if bytes.is_empty() {
         return Ok(Map::new());
     }
@@ -294,11 +334,13 @@ pub fn body(bytes: &[u8]) -> Result<Map<String, Value>, Refusal> {
         Ok(_) => Err(Refusal::framing(
             HttpFraming::NotObject,
             "the body is JSON and not an object",
-        )),
+        )
+        .of(id)),
         Err(error) => Err(Refusal::framing(
             HttpFraming::NotJson,
             format!("the body is not UTF-8 JSON: {error}"),
-        )),
+        )
+        .of(id)),
     }
 }
 
@@ -350,6 +392,14 @@ mod tests {
             query,
             content_type,
             length,
+            transfer_encoding: false,
+        }
+    }
+
+    fn chunked<'a>(method: &'a str, target: &'a str, content_type: Option<&'a str>) -> Head<'a> {
+        Head {
+            transfer_encoding: true,
+            ..head(method, target, content_type, 0)
         }
     }
 
@@ -370,7 +420,24 @@ mod tests {
         assert_eq!(get.error.reason_name(), Some("SYNTAX"));
         assert_eq!(
             refused(head("POST", "/api/openapi.json", None, 0)).allow,
-            Some("GET")
+            Some("GET, HEAD")
+        );
+        assert_eq!(
+            frame(head("HEAD", "/api/openapi.json", None, 0)),
+            Ok(Route::OpenApi)
+        );
+        assert_eq!(
+            refused(head("HEAD", "/api/member/list", None, 0)).allow,
+            Some("POST")
+        );
+        // A discovery route is answered whatever its query string, body and media type.
+        assert_eq!(
+            frame(head("GET", "/api/openapi.json?x=1", Some("text/plain"), 2)),
+            Ok(Route::OpenApi)
+        );
+        assert_eq!(
+            frame(chunked("GET", "/.well-known/api-catalog", None)),
+            Ok(Route::ApiCatalog)
         );
         assert_eq!(
             refused(head("POST", "/api/member/list?x=1", Some("text/plain"), 2)).status,
@@ -392,6 +459,23 @@ mod tests {
             Ok(Route::Operation("member_list".into()))
         );
         assert_eq!(frame(head("POST", "/other", None, 0)), Ok(Route::Outside));
+        // A body is a `Content-Length` over 0 or any `Transfer-Encoding`: judged on the media type before it is read.
+        assert_eq!(
+            refused(chunked("POST", "/api/member/list", None)).status,
+            415
+        );
+        assert_eq!(
+            refused(chunked("POST", "/api/member/list", Some("text/plain"))).status,
+            415
+        );
+        assert_eq!(
+            frame(chunked("POST", "/api/member/list", Some(JSON))),
+            Ok(Route::Operation("member_list".into()))
+        );
+        assert_eq!(
+            frame(head("POST", "/api/member/list", Some("text/plain"), 0)),
+            Ok(Route::Operation("member_list".into()))
+        );
         assert_eq!(refused(head("GET", "/other", None, 0)).status, 405);
         assert_eq!(
             frame(head("GET", "/.well-known/api-catalog", None, 0)),
@@ -407,6 +491,7 @@ mod tests {
         let large = resolve(&catalog, "member_list", 11, anyone).expect_err("too large");
         assert_eq!((large.status, large.error.code()), (413, "INPUT_TOO_LARGE"));
         assert_eq!(large.operation.as_deref(), Some("member_list"));
+        assert!(large.close, "the body is not read, the connection closes");
         let group = resolve(&catalog, "member", 0, anyone).expect_err("a group");
         assert_eq!(
             (group.status, group.error.code(), group.operation.as_deref()),
@@ -415,10 +500,23 @@ mod tests {
         assert_eq!(group.error.expected_values(), ["member_list"]);
         let bare = resolve(&catalog, "", 0, anyone).expect_err("nothing named");
         assert_eq!(bare.error.expected_values(), ["member", "schema"]);
+        assert_eq!(bare.operation, None);
         let unknown = resolve(&catalog, "nosuch_xyz", 0, anyone).expect_err("unknown");
         assert_eq!(
             (unknown.status, unknown.error.code()),
             (404, "OPERATION_NOT_FOUND")
+        );
+        assert_eq!(
+            unknown.error.expected_values(),
+            ["member", "schema"],
+            "no group is a prefix of the id: the root entries"
+        );
+        assert_eq!(unknown.operation, None);
+        let inside = resolve(&catalog, "member_lst", 0, anyone).expect_err("unknown");
+        assert_eq!(
+            inside.error.expected_values(),
+            ["member_list"],
+            "the children of the deepest group that prefixes the id"
         );
     }
 
@@ -445,7 +543,7 @@ mod tests {
             (known.status, known.error.code()),
             (404, "OPERATION_NOT_FOUND")
         );
-        assert_eq!(known.error.expected_values(), ["member_list", "schema"]);
+        assert_eq!(known.error.expected_values(), ["member", "schema"]);
         let open = unknown(&catalog, "/other", Access::ANYONE);
         assert_eq!((open.status, open.error.expected_values().len()), (404, 2));
     }
@@ -458,13 +556,23 @@ mod tests {
             caller: false,
             open: &schema_only,
         };
-        let missing = |refusal: Refusal| (refusal.status, refusal.error.reason_name());
+        let missing = |refusal: Refusal| {
+            (
+                refusal.status,
+                refusal.error.reason_name(),
+                refusal.operation,
+            )
+        };
         let closed = resolve(&catalog, "member_list", 100, nobody).expect_err("closed");
-        assert_eq!(missing(closed), (401, Some("MISSING")));
+        assert_eq!(
+            missing(closed),
+            (401, Some("MISSING"), Some("member_list".to_string())),
+            "once the operation resolved its answer names it"
+        );
         let unknown = resolve(&catalog, "nosuch_xyz", 0, nobody).expect_err("unknown");
-        assert_eq!(missing(unknown), (401, Some("MISSING")));
+        assert_eq!(missing(unknown), (401, Some("MISSING"), None));
         let group = resolve(&catalog, "member", 0, nobody).expect_err("a group");
-        assert_eq!(missing(group), (401, Some("MISSING")));
+        assert_eq!(missing(group), (401, Some("MISSING"), None));
         let caller = Access {
             caller: true,
             open: &schema_only,
@@ -475,12 +583,30 @@ mod tests {
 
     #[test]
     fn a_body_is_an_object_or_refused_with_its_reason() {
-        assert_eq!(body(b""), Ok(Map::new()));
-        assert_eq!(body(br#"{"a":1}"#).map(|document| document.len()), Ok(1));
-        let reason = |bytes: &[u8]| body(bytes).expect_err("a refusal").error.reason_name();
-        assert_eq!(reason(b"[]"), Some("NOT_OBJECT"));
-        assert_eq!(reason(b"{"), Some("NOT_JSON"));
-        assert_eq!(reason(b"\xff"), Some("NOT_JSON"));
+        let catalog = catalog();
+        let operation = catalog.operation("member_list").expect("an operation");
+        let read = |bytes: &[u8]| body("member_list", operation, bytes);
+        assert_eq!(read(b""), Ok(Map::new()));
+        assert_eq!(read(br#"{"a":1}"#).map(|document| document.len()), Ok(1));
+        let refusal = |bytes: &[u8]| read(bytes).expect_err("a refusal");
+        assert_eq!(refusal(b"[]").error.reason_name(), Some("NOT_OBJECT"));
+        assert_eq!(refusal(b"{").error.reason_name(), Some("NOT_JSON"));
+        assert_eq!(refusal(b"\xff").error.reason_name(), Some("NOT_JSON"));
+        for bytes in [&b"[]"[..], b"{", b"\xff"] {
+            assert_eq!(
+                refusal(bytes).operation.as_deref(),
+                Some("member_list"),
+                "the operation resolved before the body was read"
+            );
+        }
+        // `input.maxBytes` is 10: a body that fills the 11 bytes `read_limit` reads is too large, and closes.
+        assert_eq!(read_limit(operation), 11);
+        let large = refusal(b"{\"a\":\"xxxx\"}");
+        assert_eq!(
+            (large.status, large.error.reason_name(), large.close),
+            (413, Some("TOO_MANY_BYTES"), true)
+        );
+        assert_eq!(large.error.field_pointer(), Some(""));
         assert_eq!(
             sse_event(&json!({"type": "event", "data": {"n": 1}})),
             "event: event\ndata: {\"data\":{\"n\":1},\"type\":\"event\"}\n\n"

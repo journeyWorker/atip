@@ -161,7 +161,7 @@ const SCHEMA_ARGUMENTS: ReadonlyArray<ArgumentDocument> = [
 ];
 const SCHEMA_CONSTRAINTS: ReadonlyArray<Constraint> = [
   { rule: "atMostOne", names: ["operation", "errors", "error", "warnings", "warning", "search"] },
-  { rule: "requires", if: { name: "schemas" }, then: ["operation"] },
+  { rule: "requires", if: { name: "schemas" }, require: ["operation"] },
 ];
 const SKILLS_ARGUMENTS: ReadonlyArray<ArgumentDocument> = [
   {
@@ -508,6 +508,25 @@ export const projectCatalog = (cli: Catalog, binding: Binding, stdio = false): C
 /** The operation ids of a catalog in tree order. */
 export const operationIds = (catalog: Catalog): ReadonlyArray<string> => [...catalog.operations.keys()];
 
+/**
+ * The ids valid at the position of a named id (core 4.1.2): the direct children of the deepest group that is a proper
+ * prefix of it, else the root entries; a group named itself lists its own children. Operations and groups, in tree order.
+ */
+export const expectedAt = (catalog: Catalog, id: string): ReadonlyArray<string> => {
+  const entries = (catalog.tree["operations"] as ReadonlyArray<JsonObject>).map((entry) => entry["operation"] as string);
+  const words = id.split("_");
+  const below = (parent: string) => {
+    const depth = parent === "" ? 1 : parent.split("_").length + 1;
+    return entries.filter((entry) => (parent === "" || entry.startsWith(`${parent}_`)) && entry.split("_").length === depth);
+  };
+  if (catalog.groups.has(id)) return below(id);
+  for (let n = words.length - 1; n >= 1; n--) {
+    const prefix = words.slice(0, n).join("_");
+    if (catalog.groups.has(prefix)) return below(prefix);
+  }
+  return below("");
+};
+
 // ---------------------------------------------------------------------------------------------------- searching
 
 /** `schema` with `search` (core 12.7.1): the operations whose id or summary hold the query's words, best first. */
@@ -643,6 +662,7 @@ const STATUS_TEXT: Readonly<Record<number, string>> = {
   404: "Refused: a named object does not exist",
   409: "Refused: the request conflicts with the target's state or an earlier answer",
   413: "Refused: the request is too large",
+  415: "Refused: the media type is not application/json",
   500: "The operation failed, or the tool did",
   501: "Refused: not supported here",
   503: "Refused: unavailable now; repeat later",
@@ -690,7 +710,8 @@ export const openApi = (catalog: Catalog, conditionOf: (code: string) => string 
       ...((document["errors"] as ReadonlyArray<string> | undefined) ?? []),
       ...impliedCodes(document, operation.arguments).filter((code) => code !== "INPUT_CONFLICT" && code !== "BATCH_INCOMPLETE"),
     ];
-    for (const status of [...new Set(codes.map((code) => httpStatus(code, conditionOf(code))))].toSorted((a, b) => a - b))
+    // the statuses the codes map to, and 415 (a media type is judged on every operation route)
+    for (const status of [...new Set([...codes.map((code) => httpStatus(code, conditionOf(code))), 415])].toSorted((a, b) => a - b))
       responses[status] = {
         description: STATUS_TEXT[status] as string,
         content: { "application/json": { schema: { $ref: "#/components/schemas/FailureEnvelope" } } },

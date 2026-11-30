@@ -127,8 +127,52 @@ fn refusal_problems(
     out
 }
 
-/// Fails `id` for each of `problems`; `true` when there are none.
-fn expect(ctx: &mut Ctx<'_>, id: &'static str, answer: &Answer, problems: Vec<String>) -> bool {
+/// What `meta` of a refusal says wrong of how far the route resolved (core 5.6, 5.8, Table T10): a refusal of a step
+/// from the body on (`413`, `NOT_JSON`, `NOT_OBJECT`) carries the operation and the `schemaVersion` of the output the
+/// request would have produced; one before the route resolves (`405`, `415`, the query string) carries no operation and
+/// `1.0`. Nothing for the steps in between, which depend on what the deployment requires.
+fn meta_problems(ctx: &Ctx<'_>, answer: &Answer) -> Vec<String> {
+    let (Some(envelope), Some(catalog)) = (answer.envelope(), ctx.catalog.as_ref()) else {
+        return Vec::new();
+    };
+    let reason = envelope["error"]["reason"].as_str();
+    let resolved = envelope["error"]["code"] == "INPUT_TOO_LARGE"
+        || matches!(reason, Some("NOT_JSON" | "NOT_OBJECT"));
+    let before = matches!(status(answer), Some(405 | 415))
+        || (status(answer) == Some(400) && reason == Some("SYNTAX"));
+    let (operation, version) = if resolved {
+        match answer.operation.as_deref() {
+            Some(id) => (Some(id), catalog.schema_version(id)),
+            None => return Vec::new(),
+        }
+    } else if before {
+        (None, "1.0")
+    } else {
+        return Vec::new();
+    };
+    let meta = &envelope["meta"];
+    let mut out = Vec::new();
+    if meta["operation"].as_str() != operation {
+        out.push(format!(
+            "{} answered meta.operation {}, not {}",
+            answer.rendering(),
+            meta["operation"],
+            operation.map_or_else(|| "absent".to_string(), |id| format!("{id:?}"))
+        ));
+    }
+    if meta["schemaVersion"] != version {
+        out.push(format!(
+            "{} answered meta.schemaVersion {}, not {version:?}",
+            answer.rendering(),
+            meta["schemaVersion"]
+        ));
+    }
+    out
+}
+
+/// Fails `id` for each of `problems` and of [`meta_problems`]; `true` when there are none.
+fn expect(ctx: &mut Ctx<'_>, id: &'static str, answer: &Answer, mut problems: Vec<String>) -> bool {
+    problems.extend(meta_problems(ctx, answer));
     let held = problems.is_empty();
     for problem in problems {
         ctx.fail_at(id, answer, problem);
@@ -237,18 +281,21 @@ pub fn run_after(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L0.http-method`: a method other than `POST` on an operation route is `405` with `Allow: POST`, `INPUT_INVALID`
-/// reason `SYNTAX` at `""`; from L1, a `POST` to `openapi.json` is `405` with `Allow: GET` (Table T10 step 1).
+/// reason `SYNTAX` at `""`; from L1, a `POST` to `openapi.json` is `405` with `Allow: GET, HEAD` (Table T10 step 1).
 fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-method";
     let mut held = true;
-    let mut asked = vec![("GET", probe.raw(), "POST"), ("PUT", probe.raw(), "POST")];
+    let mut asked: Vec<(&str, Raw, &[&str])> = vec![
+        ("GET", probe.raw(), &["POST"]),
+        ("PUT", probe.raw(), &["POST"]),
+    ];
     asked[0].1.body.clear();
     asked[0].1.content_type = None;
     if ctx.level >= 1 {
         let mut openapi = probe.raw();
         openapi.target = "/openapi.json".to_string();
         openapi.operation = None;
-        asked.push(("POST", openapi, "GET"));
+        asked.push(("POST", openapi, &["GET", "HEAD"]));
     }
     for (method, mut raw, allow) in asked {
         raw.method = method.to_string();
@@ -256,11 +303,12 @@ fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
         let mut problems = refusal_problems(&answer, 405, "INPUT_INVALID", &["SYNTAX"]);
         let allowed = header(&answer, "allow")
             .map(|value| value.split(',').map(str::trim).collect::<Vec<_>>());
-        if status(&answer) == Some(405) && allowed.as_deref() != Some(&[allow][..]) {
+        if status(&answer) == Some(405) && allowed.as_deref() != Some(allow) {
             problems.push(format!(
-                "{} answered 405 with Allow {:?}, not {allow}",
+                "{} answered 405 with Allow {:?}, not {}",
                 answer.rendering(),
-                header(&answer, "allow")
+                header(&answer, "allow"),
+                allow.join(", ")
             ));
         }
         held &= expect(ctx, ID, &answer, problems);
@@ -268,15 +316,26 @@ fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     Ok(held)
 }
 
-/// `L0.http-media-type`: a non-empty body that is not `application/json` is `415`, `INPUT_INVALID` reason `SYNTAX` at
-/// `""` (Table T10 step 2).
+/// `L0.http-media-type`: a request with a body that is not `application/json` is `415`, `INPUT_INVALID` reason `SYNTAX`
+/// at `""` (Table T10 step 2); a body of no declared length (`Transfer-Encoding`) is a body, even an empty one.
 fn media_type(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-media-type";
     let mut raw = probe.raw();
     raw.content_type = Some("text/plain".to_string());
     let answer = send(ctx, &raw)?;
     let problems = refusal_problems(&answer, 415, "INPUT_INVALID", &["SYNTAX"]);
-    Ok(expect(ctx, ID, &answer, problems))
+    let held = expect(ctx, ID, &answer, problems);
+    let mut chunked = probe.raw();
+    chunked.content_type = None;
+    chunked.body.clear();
+    chunked.chunked = true;
+    let answer = send(ctx, &chunked)?;
+    let problems = refusal_problems(&answer, 415, "INPUT_INVALID", &["SYNTAX"])
+        .into_iter()
+        .map(|problem| format!("an empty chunked body without Content-Type: {problem}"))
+        .collect();
+    expect(ctx, ID, &answer, problems);
+    Ok(held)
 }
 
 /// `L0.http-query`: a query string on an operation route is `400`, `INPUT_INVALID` reason `SYNTAX` at `""` (Table T10
@@ -396,8 +455,9 @@ fn padded(length: u64, json: bool) -> Vec<u8> {
 }
 
 /// `L0.http-too-large`: a body of `input.maxBytes` + 1 bytes is `413` with `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`,
-/// at `""`; and so is a request whose `Content-Length` says so before any of the body is sent (core 14.5, Table T10
-/// step 7). `true` when the first held.
+/// at `""`, and so is a request whose `Content-Length` says so before any of the body is sent, and one whose body has no
+/// length (chunked) and is longer than the bound (core 14.5, Table T10 step 7); each carries `Connection: close`.
+/// `true` when the first held.
 fn too_large(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>) -> Res<bool> {
     const ID: &str = "L0.http-too-large";
     let Some(max) = max else {
@@ -413,23 +473,51 @@ fn too_large(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>) -> Res<bool> {
         );
         return Ok(false);
     };
-    let answer = send(ctx, &Raw::post(&probe.operation, padded(max + 1, true)))?;
-    let problems = refusal_problems(&answer, 413, "INPUT_TOO_LARGE", &["TOO_MANY_BYTES"]);
-    let held = expect(ctx, ID, &answer, problems);
+    let mut chunked = Raw::post(&probe.operation, padded(max + 1, true));
+    chunked.chunked = true;
     let mut declared = probe.raw();
     declared.body.clear();
     declared.declared = Some(max + 1);
     declared.limit = Some(BEFORE_THE_BODY.min(ctx.http().timeout()));
-    let answer = send(ctx, &declared)?;
-    let mut problems = refusal_problems(&answer, 413, "INPUT_TOO_LARGE", &["TOO_MANY_BYTES"]);
-    if status(&answer).is_none() {
-        problems = vec![format!(
-            "a Content-Length of {} over input.maxBytes {max} got no answer within {} s with no body sent: the server waits for a body it must refuse before reading",
-            max + 1,
-            BEFORE_THE_BODY.as_secs()
-        )];
+    let mut held = true;
+    for (what, raw) in [
+        (
+            "a body of input.maxBytes + 1 bytes",
+            Raw::post(&probe.operation, padded(max + 1, true)),
+        ),
+        ("a chunked body of input.maxBytes + 1 bytes", chunked),
+        ("a Content-Length over input.maxBytes", declared),
+    ] {
+        let answer = send(ctx, &raw)?;
+        let mut problems = refusal_problems(&answer, 413, "INPUT_TOO_LARGE", &["TOO_MANY_BYTES"]);
+        if status(&answer).is_none() && raw.declared.is_some() {
+            problems = vec![format!(
+                "a Content-Length of {} over input.maxBytes {max} got no answer within {} s with no body sent: the server waits for a body it must refuse before reading",
+                max + 1,
+                BEFORE_THE_BODY.as_secs()
+            )];
+        } else if status(&answer) == Some(413)
+            && !header(&answer, "connection")
+                .is_some_and(|value| value.eq_ignore_ascii_case("close"))
+        {
+            problems.push(format!(
+                "{} answered 413 without Connection: close, the body is not read to its end",
+                answer.rendering()
+            ));
+        }
+        let ok = expect(
+            ctx,
+            ID,
+            &answer,
+            problems
+                .into_iter()
+                .map(|problem| format!("{what}: {problem}"))
+                .collect(),
+        );
+        if what.starts_with("a body") {
+            held = ok;
+        }
     }
-    expect(ctx, ID, &answer, problems);
     Ok(held)
 }
 
@@ -537,17 +625,21 @@ fn order(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>, singles: &Singles) 
     Ok(())
 }
 
-/// `L1.http-request`: an empty body without `Content-Type` is the empty input document, and a `charset` parameter of
-/// `application/json` is accepted: `schema` answers its tree both ways (HTTP binding 2.2.2).
+/// `L1.http-request`: an empty body without `Content-Type` is the empty input document, so is an empty chunked body of
+/// `application/json`, and a `charset` parameter of `application/json` is accepted: `schema` answers its tree each way
+/// (HTTP binding 2.2.2).
 fn request(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.http-request";
     let tree = ctx.catalog.as_ref().map(|catalog| catalog.tree.clone());
     let mut empty = Raw::post("schema", Vec::new());
     empty.content_type = None;
+    let mut empty_chunked = Raw::post("schema", Vec::new());
+    empty_chunked.chunked = true;
     let mut charset = Raw::post("schema", &b"{}"[..]);
     charset.content_type = Some("application/json; charset=utf-8".to_string());
     for (what, raw) in [
         ("an empty body without Content-Type", empty),
+        ("an empty chunked body of application/json", empty_chunked),
         ("a body of application/json; charset=utf-8", charset),
     ] {
         let answer = send(ctx, &raw)?;
@@ -579,6 +671,7 @@ fn openapi(ctx: &mut Ctx<'_>) -> Res<()> {
         content_type: None,
         body: Vec::new(),
         declared: None,
+        chunked: false,
         credential: Credential::Valid,
         limit: None,
         operation: None,
@@ -632,6 +725,56 @@ fn openapi(ctx: &mut Ctx<'_>) -> Res<()> {
             );
         }
         Err(error) => ctx.fail_at(ID, &answer, format!("openapi.json is not JSON: {error}")),
+    }
+    // A discovery route answers whatever its query string, and `HEAD` the same status and headers without a body.
+    for (what, method, target) in [
+        (
+            "GET with a query string",
+            "GET",
+            "/openapi.json?atipCheck=1",
+        ),
+        ("HEAD", "HEAD", "/openapi.json"),
+    ] {
+        let mut variant = raw.clone();
+        variant.method = method.to_string();
+        variant.target = target.to_string();
+        let answer = ctx.http().send_raw(&variant, state)?;
+        let Some(response) = answer
+            .http()
+            .and_then(|exchange| exchange.response.as_ref())
+        else {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!("{what} of openapi.json answered {}", answer.outcome_words()),
+            );
+            continue;
+        };
+        let mut problems = Vec::new();
+        if response.status != 200 {
+            problems.push(format!("answered status {}, not 200", response.status));
+        }
+        if response.media_type().as_deref() != Some(atip::http::JSON) {
+            problems.push(format!(
+                "has Content-Type {:?}, not application/json",
+                response.header("content-type")
+            ));
+        }
+        if method == "HEAD" {
+            if !response.body.is_empty() {
+                problems
+                    .push("sent a body: HEAD answers the headers of GET and no body".to_string());
+            }
+        } else if serde_json::from_slice::<Value>(&response.body)
+            .ok()
+            .as_ref()
+            != Some(&derived)
+        {
+            problems.push("differs from the document the catalog derives".to_string());
+        }
+        for problem in problems {
+            ctx.fail_at(ID, &answer, format!("{what} of openapi.json {problem}"));
+        }
     }
     ctx.judged(ID);
     Ok(())

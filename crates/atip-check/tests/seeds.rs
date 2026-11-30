@@ -77,7 +77,7 @@ const SEEDS: [(&str, &str); 63] = [
 ];
 
 /// Each seed of the fake tool's HTTP binding and the one check it fails.
-const HTTP_SEEDS: [(&str, &str); 14] = [
+const HTTP_SEEDS: [(&str, &str); 15] = [
     ("httpRefusalOk", "L0.outcome"),
     ("httpStaleStatus400", "L0.http-status"),
     ("httpTextContentType", "L0.http-content-type"),
@@ -90,6 +90,7 @@ const HTTP_SEEDS: [(&str, &str); 14] = [
     ("httpOrderSwapped", "L0.http-order"),
     ("httpEmptyBodyRefused", "L1.http-request"),
     ("httpOpenApiStale", "L1.http-openapi"),
+    ("httpHeadRefused", "L1.http-openapi"),
     ("httpAccepted200", "L2.http-accepted"),
     ("httpSseId", "L2.http-sse"),
 ];

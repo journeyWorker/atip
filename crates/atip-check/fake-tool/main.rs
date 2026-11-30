@@ -25,8 +25,7 @@ use clap::{value_parser, Arg, ArgAction, Command};
 use serde_json::{json, Map, Value};
 
 use atip::doc::{
-    Argument, ArgumentItem, Constraint, Fields, Idempotency, InputDoc, Level, OperationDoc,
-    Validator,
+    Argument, Constraint, Fields, Idempotency, InputDoc, Level, OperationDoc, Validator,
 };
 use atip::input::{Process, Received};
 use atip::{
@@ -581,31 +580,7 @@ struct Described {
 }
 
 fn full_set(doc: &OperationDoc, shared: &[Argument]) -> Vec<Argument> {
-    let mut out: Vec<Argument> = doc
-        .arguments
-        .iter()
-        .filter_map(|item| match item {
-            ArgumentItem::Defined(argument) => Some((**argument).clone()),
-            ArgumentItem::Named(name) => shared
-                .iter()
-                .find(|a| a.name == *name)
-                .cloned()
-                .or_else(|| atip::input::reserved(name)),
-        })
-        .collect();
-    let fields = doc.outputs.iter().any(|output| {
-        matches!(
-            output,
-            atip::doc::Output::Report {
-                fields: Some(_),
-                ..
-            }
-        )
-    });
-    if fields && !out.iter().any(|argument| argument.name == "fields") {
-        out.extend(atip::input::reserved("fields"));
-    }
-    out
+    atip::input::full_arguments(&doc.arguments, &doc.outputs, shared)
 }
 
 static DESCRIBED: LazyLock<Described> = LazyLock::new(|| {
@@ -647,11 +622,7 @@ enum Reply {
 }
 
 fn meta(operation: Option<&str>) -> Meta {
-    let version = if operation == Some("schema") {
-        atip::CONTRACT_VERSION
-    } else {
-        "1.0"
-    };
+    let version = operation.map_or("1.0", |id| DESCRIBED.catalog.schema_version(id));
     let meta = Meta::new(TOOL, VERSION, version);
     match operation {
         Some(id) => meta.operation(id),
@@ -1080,7 +1051,8 @@ fn schema(args: &Map<String, Value>) -> Reply {
             )
             .field(field);
             if code == "OPERATION_NOT_FOUND" {
-                error = error.expected(catalog.operation_ids().into_iter().map(str::to_string));
+                error = error
+                    .expected(catalog.expected_at(args["operation"].as_str().unwrap_or_default()));
             } else if found != "OPERATION_NOT_FOUND" {
                 error = error.reason("INVALID_VALUE");
             }

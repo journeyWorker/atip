@@ -15,6 +15,7 @@ use crate::doc::{
     GroupDoc, InputDoc, Level, OperationDoc, Output, SchemasDoc, TreeDoc, TreeEntry, Validator,
 };
 use crate::error::find_code;
+use crate::input::full_arguments;
 
 use super::arg::{self, Rows};
 use super::builtin::{schema_row, skills_row};
@@ -189,7 +190,7 @@ fn same_relation(a: &Constraint, b: &Constraint) -> bool {
     a.rule == b.rule
         && set(&a.names) == set(&b.names)
         && a.when == b.when
-        && set(&a.then) == set(&b.then)
+        && set(&a.targets) == set(&b.targets)
 }
 
 /// What is wrong with the input document `document` an `examples` or `rejects` entry holds, which must be complete, valid
@@ -198,6 +199,7 @@ fn document_problem(
     document: &Value,
     names: &BTreeSet<&str>,
     required: &[&str],
+    declared: &[Argument],
     constraints: &[Constraint],
 ) -> Option<String> {
     let Some(document) = document.as_object() else {
@@ -213,7 +215,7 @@ fn document_problem(
     }
     constraints
         .iter()
-        .find(|constraint| constraint.is_broken(document))
+        .find(|constraint| constraint.is_broken(declared, document))
         .map(|constraint| {
             format!(
                 "breaks the constraint {}",
@@ -229,6 +231,7 @@ fn operation(
     summary: String,
     row: &Op,
     leaf: Leaf,
+    shared: &[Argument],
 ) -> Result<(OperationDoc, SchemasDoc), Problem> {
     let problem = |message: String| table_problem(id, message);
     if row.idempotency.is_some() != (row.effect != Effect::Read) {
@@ -283,6 +286,7 @@ fn operation(
         "input": { "batch": input.batch },
     });
     let full = catalog.full_arguments(&probe);
+    let declared = full_arguments(&items, &row.outputs, shared);
     let implied = implied_codes(&probe, &full);
     let names: BTreeSet<&str> = full.iter().map(name_of).collect();
     let required: Vec<&str> = full
@@ -320,7 +324,7 @@ fn operation(
             )));
         }
         let enough = if constraint.when.is_some() {
-            !constraint.then.is_empty()
+            !constraint.targets.is_empty()
         } else {
             constraint.names.len() >= 2
         };
@@ -380,7 +384,9 @@ fn operation(
         }
         let mut list = Vec::with_capacity(documents.len());
         for document in documents {
-            if let Some(why) = document_problem(document, &names, &required, &constraints) {
+            if let Some(why) =
+                document_problem(document, &names, &required, &declared, &constraints)
+            {
                 return Err(problem(format!(
                     "a `rejects` document of the validator {:?} {why}",
                     validator.arguments
@@ -406,7 +412,7 @@ fn operation(
     }
     let mut examples = Vec::with_capacity(row.examples.len());
     for example in &row.examples {
-        if let Some(why) = document_problem(example, &names, &required, &constraints) {
+        if let Some(why) = document_problem(example, &names, &required, &declared, &constraints) {
             return Err(problem(format!("the example {example} {why}")));
         }
         if let Value::Object(map) = example {
@@ -734,6 +740,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
             entry_of[node.id.as_str()].summary.clone(),
             rows[node.id.as_str()],
             leaf,
+            &tree.arguments,
         )?;
         catalog.insert(serde_json::to_value(&doc).expect("an operation serializes"));
         catalog.insert(serde_json::to_value(&answer).expect("schemas serialize"));

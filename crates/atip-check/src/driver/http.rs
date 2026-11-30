@@ -105,6 +105,8 @@ pub struct Raw {
     pub body: Vec<u8>,
     /// A `Content-Length` sent with no body behind it.
     pub declared: Option<u64>,
+    /// The body goes chunked, with no `Content-Length`.
+    pub chunked: bool,
     pub credential: Credential,
     /// A time limit shorter than the fixture's.
     pub limit: Option<Duration>,
@@ -121,6 +123,7 @@ impl Raw {
             content_type: Some(atip::http::JSON.to_string()),
             body: body.into(),
             declared: None,
+            chunked: false,
             credential: Credential::Valid,
             limit: None,
             operation: Some(operation.to_string()),
@@ -252,6 +255,7 @@ impl Context<'_> {
                     headers: Vec::new(),
                     body: Vec::new(),
                     declared: None,
+                    chunked: false,
                 };
                 let left = limit
                     .saturating_sub(started.elapsed())
@@ -326,6 +330,7 @@ impl Context<'_> {
                 .to_string()
                 .into_bytes(),
             declared: None,
+            chunked: false,
         }
     }
 
@@ -586,6 +591,7 @@ impl HttpDriver {
             headers,
             body: raw.body.clone(),
             declared: raw.declared,
+            chunked: raw.chunked,
         };
         let measured = state != State::Shared;
         let before = if measured {

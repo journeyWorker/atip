@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 
 use crate::doc::{Binding, ValueType};
 use crate::error::pointer_tokens;
-use crate::outcome::{http_status, http_success, status_description};
+use crate::outcome::{http_status, http_success, status_description, HttpFraming};
 use crate::schema::{CONTRACT, CONTRACT_VERSION};
 
 /// The largest integer every JSON parser reads exactly, `2^53 − 1` (Annex V3).
@@ -148,6 +148,21 @@ pub fn is_repeatable(argument: &Value) -> bool {
 /// Whether an argument object is required.
 pub fn is_required(argument: &Value) -> bool {
     argument["required"] == json!(true)
+}
+
+/// Whether `value` is the default of an argument object (core 4.2, 12.5.3): `false` for a boolean, the `default` it
+/// states for any other argument, none for one without.
+pub fn is_default(argument: &Value, value: &Value) -> bool {
+    if value_type_of(argument) == "boolean" {
+        return *value == Value::Bool(false);
+    }
+    match (argument.get("default"), value) {
+        (Some(Value::Number(default)), Value::Number(value)) => {
+            default == value || default.as_f64() == value.as_f64()
+        }
+        (Some(default), value) => default == value,
+        (None, _) => false,
+    }
 }
 
 fn list(value: &Value) -> &[Value] {
@@ -497,6 +512,36 @@ impl Catalog {
         list(&self.tree["operations"])
     }
 
+    /// The ids of the tree entries one word below the group `parent` (the root entries when `parent` is empty),
+    /// operations and groups, in tree order.
+    pub fn children_of(&self, parent: &str) -> Vec<&str> {
+        self.entries()
+            .iter()
+            .filter_map(|entry| entry["operation"].as_str())
+            .filter(|id| {
+                let word = if parent.is_empty() {
+                    Some(*id)
+                } else {
+                    id.strip_prefix(parent)
+                        .and_then(|rest| rest.strip_prefix('_'))
+                };
+                word.is_some_and(|word| !word.is_empty() && !word.contains('_'))
+            })
+            .collect()
+    }
+
+    /// The ids valid at the position the id `named` is at (core 4.1.2, `expected` of `OPERATION_NOT_FOUND`): the direct
+    /// children of the deepest group that is a proper prefix of `named`, else the root entries.
+    pub fn expected_at(&self, named: &str) -> Vec<&str> {
+        let words: Vec<&str> = named.split('_').collect();
+        let group = (1..words.len())
+            .rev()
+            .map(|count| words[..count].join("_"))
+            .find(|prefix| self.groups.contains_key(prefix))
+            .unwrap_or_default();
+        self.children_of(&group)
+    }
+
     /// The operation ids of the tree in its order, groups left out.
     pub fn operation_ids(&self) -> Vec<&str> {
         self.entries()
@@ -509,6 +554,24 @@ impl Catalog {
     /// The operation document of `id`.
     pub fn operation(&self, id: &str) -> Option<&Value> {
         self.operations.get(id)
+    }
+
+    /// The `meta.schemaVersion` of an answer of `operation` (core 5.8): the contract minor for `schema`, else the
+    /// `schemaVersion` of the operation's first non-batch output (`1.0` when it has none or the operation is unknown, as
+    /// before an operation resolves). What the request would have produced, so a failure before the operation ran carries
+    /// it too.
+    pub fn schema_version(&self, operation: &str) -> &str {
+        if operation == "schema" {
+            return CONTRACT_VERSION;
+        }
+        self.operation(operation)
+            .and_then(|document| {
+                list(&document["outputs"])
+                    .iter()
+                    .find(|output| output["batch"] != json!(true))
+            })
+            .and_then(|output| output["schemaVersion"].as_str())
+            .unwrap_or("1.0")
     }
 
     /// The error registry's row of `code`.
@@ -642,7 +705,12 @@ impl Catalog {
     /// with when they name nothing the catalog has (`INPUT_INVALID` for an unknown error or warning code and for `schemas`
     /// of a group, `OPERATION_NOT_FOUND` for an unknown id).
     pub fn schema_answer(&self, arguments: &Map<String, Value>) -> Result<Value, &'static str> {
-        let has = |name: &str| arguments.contains_key(name);
+        // a selector at `false` is absent (core 4.2: the default of a boolean)
+        let has = |name: &str| {
+            arguments
+                .get(name)
+                .is_some_and(|value| *value != Value::Bool(false))
+        };
         if has("errors") {
             return Ok(json!({"kind": "errors", "errors": self.errors}));
         }
@@ -688,14 +756,16 @@ impl Catalog {
     }
 
     /// The HTTP statuses an operation's failures map to (HTTP binding 5.2.1, Table T3): those of its declared codes and
-    /// its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, ascending.
+    /// its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, and `415` (every operation route
+    /// answers a body that is not `application/json` so, before it resolves), ascending.
     pub fn failure_statuses(&self, operation: &Value) -> Vec<u16> {
         let arguments = self.full_arguments(operation);
         let declared = list(&operation["errors"]).iter().filter_map(Value::as_str);
         let implied = implied_codes(operation, &arguments)
             .into_iter()
             .filter(|code| !matches!(*code, "INPUT_CONFLICT" | "BATCH_INCOMPLETE"));
-        let statuses: BTreeSet<u16> = declared.chain(implied).map(http_status).collect();
+        let mut statuses: BTreeSet<u16> = declared.chain(implied).map(http_status).collect();
+        statuses.insert(HttpFraming::UnsupportedMediaType.status());
         statuses.into_iter().collect()
     }
 

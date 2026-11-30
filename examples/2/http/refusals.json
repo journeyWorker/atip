@@ -417,11 +417,6 @@
             "retryable": false,
             "refused": true,
             "expected": [
-              "build",
-              "deploy_history",
-              "deploy_start",
-              "deploy_status",
-              "filter_test",
               "member_export",
               "member_find",
               "member_list",
@@ -429,10 +424,7 @@
               "member_roster",
               "member_select",
               "member_show",
-              "member_tag",
-              "page_label",
-              "schema",
-              "skills_show"
+              "member_tag"
             ],
             "suggestions": [
               "member_list"
@@ -633,6 +625,7 @@
             "field": ""
           },
           "meta": {
+            "operation": "member_list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -670,6 +663,7 @@
             "field": ""
           },
           "meta": {
+            "operation": "member_list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -709,6 +703,7 @@
             }
           },
           "meta": {
+            "operation": "member_list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -747,21 +742,12 @@
             "refused": true,
             "expected": [
               "build",
-              "deploy_history",
-              "deploy_start",
-              "deploy_status",
-              "filter_test",
-              "member_export",
-              "member_find",
-              "member_list",
-              "member_purge",
-              "member_roster",
-              "member_select",
-              "member_show",
-              "member_tag",
-              "page_label",
+              "deploy",
+              "filter",
+              "member",
+              "page",
               "schema",
-              "skills_show"
+              "skills"
             ],
             "suggestions": [
               "member_list"
@@ -771,6 +757,41 @@
               "operation": "schema",
               "arguments": {}
             }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "transfer-encoding": "chunked"
+        },
+        "body": ""
+      },
+      "response": {
+        "status": 415,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "SYNTAX",
+            "message": "the body is application/json",
+            "retryable": false,
+            "refused": true,
+            "field": ""
           },
           "meta": {
             "contract": "atip/2",

@@ -462,10 +462,10 @@
             "if": {
               "name": "schemas"
             },
-            "rule": "requires",
-            "then": [
+            "require": [
               "operation"
-            ]
+            ],
+            "rule": "requires"
           }
         ],
         "effect": "read",

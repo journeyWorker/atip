@@ -288,20 +288,32 @@ fn domains(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<(
     Ok(())
 }
 
-/// Whether a constraint (as JSON) is broken by `document` (core 12.5.3).
-pub fn broken(constraint: &Value, document: &Map<String, Value>) -> bool {
-    let given = |name: &str| {
-        document
-            .get(name)
-            .is_some_and(|value| *value != Value::Bool(false))
-    };
-    let names: Vec<&str> = constraint["names"]
+/// Whether `document` gives `name` (core 12.5.3): present, with a value other than the default `arguments` declare.
+fn given(arguments: &[Value], document: &Map<String, Value>, name: &str) -> bool {
+    document.get(name).is_some_and(|value| {
+        !arguments
+            .iter()
+            .find(|argument| atip::catalog::name_of(argument) == name)
+            .is_some_and(|argument| atip::catalog::is_default(argument, value))
+    })
+}
+
+/// The argument names of the member `key` of a constraint.
+fn named<'a>(constraint: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {
+    constraint[key]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .collect();
-    let count = names.iter().filter(|name| given(name)).count();
+}
+
+/// Whether a constraint (as JSON) is broken by `document` (core 12.5.3); `arguments` are the declarations of the
+/// operation's full argument set, which say what an argument's default is.
+pub fn broken(arguments: &[Value], constraint: &Value, document: &Map<String, Value>) -> bool {
+    let given = |name: &str| given(arguments, document, name);
+    let count = named(constraint, "names")
+        .filter(|name| given(name))
+        .count();
     match constraint["rule"].as_str().unwrap_or_default() {
         "atLeastOne" => count < 1,
         "exactlyOne" => count != 1,
@@ -317,13 +329,12 @@ pub fn broken(constraint: &Value, document: &Map<String, Value>) -> bool {
                         value => values.contains(value),
                     })
                 });
-            holds
-                && constraint["then"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .any(|then| given(then) == (rule == "forbids"))
+            let key = if rule == "requires" {
+                "require"
+            } else {
+                "forbid"
+            };
+            holds && named(constraint, key).any(|target| given(target) == (rule == "forbids"))
         }
         _ => false,
     }
@@ -331,17 +342,12 @@ pub fn broken(constraint: &Value, document: &Map<String, Value>) -> bool {
 
 /// The names of a constraint's arguments.
 fn members(constraint: &Value) -> Vec<String> {
-    let mut out: Vec<String> = constraint["names"]
-        .as_array()
+    ["names", "require", "forbid"]
         .into_iter()
-        .flatten()
-        .chain(constraint["then"].as_array().into_iter().flatten())
-        .filter_map(|name| name.as_str().map(str::to_string))
-        .collect();
-    if let Some(name) = constraint["if"]["name"].as_str() {
-        out.push(name.to_string());
-    }
-    out
+        .flat_map(|key| named(constraint, key))
+        .chain(constraint["if"]["name"].as_str())
+        .map(str::to_string)
+        .collect()
 }
 
 /// `L1.constraints`: for each constraint, a request that breaks it and nothing else is refused with its code (or
@@ -406,13 +412,8 @@ fn constraints(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> R
                         }
                         None => give(&mut document, when),
                     };
-                    for then in constraint["then"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                    {
-                        document.remove(then);
+                    for target in named(constraint, "require") {
+                        document.remove(target);
                     }
                     condition
                 }
@@ -425,13 +426,11 @@ fn constraints(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> R
                         }
                         None => give(&mut document, when),
                     };
-                    let then = constraint["then"]
-                        .as_array()
-                        .and_then(|then| then.first())
-                        .and_then(Value::as_str)
+                    let target = named(constraint, "forbid")
+                        .next()
                         .unwrap_or_default()
                         .to_string();
-                    condition && give(&mut document, &then)
+                    condition && give(&mut document, &target)
                 }
                 _ => false,
             };
@@ -443,12 +442,12 @@ fn constraints(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> R
             let others_hold = all
                 .iter()
                 .enumerate()
-                .all(|(other, rule)| other == at || !broken(rule, &document));
+                .all(|(other, rule)| other == at || !broken(&arguments, rule, &document));
             let input = catalog.input_schema(&op);
             let input_ok = atip::schema::compile(&input).is_ok_and(|validator| {
                 atip::schema::problems_of(&validator, &Value::Object(document.clone())).is_empty()
             });
-            if !broken(constraint, &document) || !others_hold || !input_ok {
+            if !broken(&arguments, constraint, &document) || !others_hold || !input_ok {
                 entailed.push(place);
                 continue;
             }

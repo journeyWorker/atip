@@ -131,6 +131,19 @@ fn core_file(dir: &Path, name: &str, catalog: &Catalog, invalid: bool) -> Vec<St
                 .to_string(),
         ];
     }
+    if let Some(tool) = foreign_tool(name) {
+        // the answer of another tool (an empty warning registry) stands alone: shape, and its own tool
+        if let Some(why) = contract_problem(Shape::Catalog, &document) {
+            return vec![why];
+        }
+        return if document["meta"]["tool"] == tool {
+            Vec::new()
+        } else {
+            vec![format!(
+                "meta.tool is not {tool}, the tool the file name gives"
+            )]
+        };
+    }
     if name.starts_with("schema-") {
         if let Some(why) = contract_problem(Shape::Catalog, &document) {
             return vec![why];
@@ -162,6 +175,18 @@ fn core_file(dir: &Path, name: &str, catalog: &Catalog, invalid: bool) -> Vec<St
         return out;
     }
     envelope_problems(catalog, &document, None)
+}
+
+/// The tool of a `schema-<kind>-<tool>…` answer when it is not the reference tool `acme`: such an answer is judged by its
+/// shape and is no part of the reference catalog.
+fn foreign_tool(name: &str) -> Option<&str> {
+    let tool = name
+        .strip_prefix("schema-")?
+        .split('-')
+        .nth(1)?
+        .split('.')
+        .next()?;
+    (tool != "acme").then_some(tool)
 }
 
 /// Whether a text holds no white space outside strings.
@@ -257,7 +282,9 @@ fn every_example_gets_the_verdict_its_directory_says() {
     let core = root.join("core");
     let answers: Vec<Value> = files(&core)
         .iter()
-        .filter(|name| name.starts_with("schema-") && name.ends_with(".json"))
+        .filter(|name| {
+            name.starts_with("schema-") && name.ends_with(".json") && foreign_tool(name).is_none()
+        })
         .map(|name| serde_json::from_str(&read(&core.join(name))).expect("an example is JSON"))
         .collect();
     let catalog = Catalog::from_answers(&answers);

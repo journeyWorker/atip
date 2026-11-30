@@ -1304,7 +1304,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation nope\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"expected\":[\"build\",\"deploy_history\",\"deploy_start\",\"deploy_status\",\"filter_test\",\"lint\",\"member_export\",\"member_find\",\"member_list\",\"member_purge\",\"member_roster\",\"member_select\",\"member_show\",\"member_tag\",\"page_label\",\"schema\",\"skills_show\"],\"hint\":{\"text\":\"the schema operation without arguments lists the operations\"}},\"meta\":{\"operation\":\"schema\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"2.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation nope\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"expected\":[\"build\",\"deploy\",\"filter\",\"lint\",\"member\",\"page\",\"schema\",\"skills\"],\"hint\":{\"text\":\"the schema operation without arguments lists the operations\"}},\"meta\":{\"operation\":\"schema\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"2.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -1317,22 +1317,13 @@
               "field": "/operation",
               "expected": [
                 "build",
-                "deploy_history",
-                "deploy_start",
-                "deploy_status",
-                "filter_test",
+                "deploy",
+                "filter",
                 "lint",
-                "member_export",
-                "member_find",
-                "member_list",
-                "member_purge",
-                "member_roster",
-                "member_select",
-                "member_show",
-                "member_tag",
-                "page_label",
+                "member",
+                "page",
                 "schema",
-                "skills_show"
+                "skills"
               ],
               "hint": {
                 "text": "the schema operation without arguments lists the operations"

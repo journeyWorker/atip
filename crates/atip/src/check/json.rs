@@ -125,10 +125,15 @@ fn is_index(token: &str) -> bool {
             && token.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Whether `doc` gives the argument `name`: present, and not the default of a boolean (`false`).
-pub(crate) fn given(doc: &Value, name: &str) -> bool {
-    doc.get(name)
-        .is_some_and(|value| *value != Value::Bool(false))
+/// Whether `doc` gives the argument `name` (core 12.5.3): present, with a value other than its default. `arguments`
+/// are the declarations; an undeclared argument has no default.
+pub(crate) fn given(arguments: &[Value], doc: &Value, name: &str) -> bool {
+    doc.get(name).is_some_and(|value| {
+        !arguments
+            .iter()
+            .find(|argument| argument["name"].as_str() == Some(name))
+            .is_some_and(|argument| crate::catalog::is_default(argument, value))
+    })
 }
 
 /// `[A-Za-z_][A-Za-z0-9_]*`.
