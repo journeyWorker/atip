@@ -151,7 +151,14 @@
               "expected": [
                 "quiet",
                 "verbose"
-              ]
+              ],
+              "hint": {
+                "text": "the schema operation lists the arguments",
+                "operation": "schema",
+                "arguments": {
+                  "operation": "build"
+                }
+              }
             },
             "meta": {
               "operation": "build",

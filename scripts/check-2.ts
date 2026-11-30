@@ -2035,6 +2035,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string): string[] {
     if (!err) return [...out, "a request that cannot be answered gets a failure envelope"]
     if (err.code !== wantCode) out.push(`the framing failure ${expected} is ${wantCode}, not ${String(err.code)}`)
     if (err.reason !== wantReason) out.push(`the framing failure ${expected} has reason ${String(wantReason)}, not ${String(err.reason)}`)
+    if (wantCode === "INPUT_INVALID" && err.field !== "") out.push(`a framing failure names the document as a whole: field "" (T10), not ${JSON.stringify(err.field)}`)
     out.push(...envelopeProblems(env, { cat, request: undefined }))
     if (res.status !== expected) out.push(`status ${String(res.status)}, expected ${expected} (T1, T10)`)
     if (sh["content-type"] !== "application/json") out.push("the response has Content-Type application/json")

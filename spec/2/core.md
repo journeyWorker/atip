@@ -181,15 +181,18 @@ declares them by name in `arguments` (or implies `fields` when an output declare
 | Name | `valueType` and domain | Meaning | Control |
 |---|---|---|---|
 | `commit` | `boolean` | Carry out the previewed destructive plan (7.5) | Yes |
-| `planDigest` | `string` (`minLength: 1`) | Digest of the previewed plan to commit (7.5) | Yes |
+| `planDigest` | `string` | Digest of the previewed plan to commit (7.5) | Yes |
 | `limit` | `integer` (`minimum: 1`) | Maximum number of items to return in one page (8.1) | Yes |
-| `cursor` | `string` (`minLength: 1`) | Opaque continuation token from `meta.page.nextCursor` (8.1) | Yes |
+| `cursor` | `string` | Opaque continuation token from `meta.page.nextCursor` (8.1) | Yes |
 | `all` | `boolean` | Return all items without a page bound (8.1) | Yes |
 | `fields` | repeatable `string` (`fieldPath`, `spec/2/annex-fields.md` F1) | Project `data` to the listed field paths (8.2) | Yes |
 | `dryRun` | `boolean` | Run every check and precondition and change nothing (7.6) | No |
-| `idempotencyKey` | `string` (`minLength: 1`) | Caller-chosen retry identity (7.4) | No |
+| `idempotencyKey` | `string` | Caller-chosen retry identity (7.4) | No |
 | `wait` | `boolean` | Wait for accepted work on a monitor operation (9.2) | No |
 | `timeout` | `string` (duration, `spec/2/annex-design.md` S1 item 6) | Maximum time a monitor with `wait: true` waits (9.2) | No |
+
+An empty `planDigest` or `cursor` is refused by the codes that already govern them (`PLAN_STALE`, `CURSOR_INVALID`); an empty
+`idempotencyKey` is refused with `INPUT_INVALID`.
 
 4.3.2. The six **control arguments** (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`) select a view of the
 output or authorise a destructive commit. Control arguments are never bound by a paging cursor (8.1.2), never appear in
