@@ -373,10 +373,11 @@ const tool = defineTool({
 });
 ```
 
-Keys are scoped to `[operation, caller, idempotencyKey]` (`core 14.4`). Repeating a request with the same key and
-normalized arguments replays the settled envelope; reusing the key with different arguments is refused with
-`IDEMPOTENCY_KEY_CONFLICT`. If a request is refused (`error.refused: true`), its key is released so the caller can fix
-the input and retry.
+Keys are scoped to `[tool, operation, caller, idempotencyKey]` (`core 7.4`, `14.4`). Repeating a request with the same
+key and normalized arguments replays the settled envelope; reusing the key with different arguments is refused with
+`IDEMPOTENCY_KEY_CONFLICT`. If a request is refused (`error.refused: true`) or its run throws, its key is released so
+the caller can fix the input and retry; requests waiting on the key with the same arguments get that answer, never
+wait forever. A store of your own must do the same in `release(key, answer)`.
 
 ## Adapters and derived surfaces
 

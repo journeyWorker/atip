@@ -71,12 +71,22 @@ export type Answer_ =
  * records the answer; `release` frees a key whose request refused before its work.
  */
 export interface IdempotencyStore {
+  /**
+   * Reserves `key` for `fingerprint` atomically (core 7.4 step 2): `reserved` when this request is the first, otherwise
+   * the fingerprint that holds the key and the answer that request gets, pending while it runs.
+   */
   reserve(
     key: string,
     fingerprint: string,
   ): Promise<{ readonly kind: "reserved" } | { readonly kind: "held"; readonly fingerprint: string; readonly answer: Promise<Envelope> }>;
+  /** Records the answer of the request that reserved `key`; requests waiting on it get that answer, and so do repeats. */
   settle(key: string, answer: Envelope): Promise<void>;
-  release(key: string): Promise<void>;
+  /**
+   * Frees `key`, whose request refused before its work or broke: requests waiting on it with the same payload get
+   * `answer`, and the next request with the key reserves it anew. A store MUST settle every waiter here: none waits
+   * forever.
+   */
+  release(key: string, answer: Envelope): Promise<void>;
 }
 
 /** An `IdempotencyStore` in memory, for one process; keys are kept until the process ends. */
@@ -91,7 +101,8 @@ export const memoryIdempotencyStore = (): IdempotencyStore => {
       return { kind: "reserved" };
     },
     settle: async (key, answer) => held.get(key)?.resolve(answer),
-    release: async (key) => {
+    release: async (key, answer) => {
+      held.get(key)?.resolve(answer);
       held.delete(key);
     },
   };
@@ -575,7 +586,7 @@ const executeOnce = async (
   const store = core.idempotency;
   if (typeof key !== "string" || store === undefined) return execute(core, catalog, operation, validated, context);
   const id = operation.document["operation"] as string;
-  const scope = JSON.stringify([id, context.caller ?? null, key]);
+  const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, key]);
   const payload = Object.fromEntries(Object.entries(validated.values as Record<string, unknown>).filter(([name]) => name !== "idempotencyKey"));
   const fingerprint = sortedJson(payload);
   const hold = await store.reserve(scope, fingerprint);
@@ -592,9 +603,23 @@ const executeOnce = async (
       }),
     );
   }
-  const envelope = await execute(core, catalog, operation, validated, context);
+  // the key is settled or released whatever happens, so that no request waiting on it waits forever: a refusal and a
+  // throw before an envelope release it (the work did not start, or nothing says it did), any other answer settles it
+  let envelope: Envelope;
+  let broke = false;
+  try {
+    envelope = await execute(core, catalog, operation, validated, context);
+  } catch (defect) {
+    broke = true;
+    envelope = failureEnvelope(
+      core,
+      id,
+      schemaVersionOf(operation),
+      failureOf("INTERNAL", { message: `an unexpected defect: ${defect instanceof Error ? defect.message : String(defect)}` }),
+    );
+  }
   const error = envelope["error"];
-  if (isJsonObject(error) && error["refused"] === true) await store.release(scope);
+  if (broke || (isJsonObject(error) && error["refused"] === true)) await store.release(scope, envelope);
   else await store.settle(scope, envelope);
   return envelope;
 };
@@ -766,6 +791,23 @@ export const handle = async (
     return failed(failureEnvelope(core, id, schemaVersionOf(operation), validated));
   if (id === "schema") return schemaAnswer(core, catalog, validated.echo);
   if (id === "skills_show") return skillsAnswer(core, catalog, validated.echo);
+  if (validated.echo["cursor"] === "") {
+    // an empty cursor was printed by no operation (core 4.3.1, 8.1.2): the first page is the way on
+    const first = Object.fromEntries(Object.entries(validated.echo).filter(([name]) => name !== "cursor"));
+    return failed(
+      failureEnvelope(
+        core,
+        id,
+        schemaVersionOf(operation),
+        failureOf("CURSOR_INVALID", {
+          message: "an empty cursor was printed by no operation",
+          reason: "FOREIGN",
+          field: "/cursor",
+          hint: { text: "start again from the first page", operation: id, arguments: first },
+        }),
+      ),
+    );
+  }
   const streamOutput = outputsOf(operation).find((output) => output["kind"] === "stream");
   const lines = channel();
   const startLine: JsonObject = {

@@ -1,0 +1,171 @@
+/**
+ * Idempotency keys under concurrency and across tools, the empty `planDigest` and `cursor`, and an HTTP body that is
+ * bounded before it is read.
+ */
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { z } from "zod";
+import {
+  defineError,
+  defineOperation,
+  defineTool,
+  fetchHandler,
+  type IdempotencyStore,
+  type JsonObject,
+  memoryIdempotencyStore,
+  report,
+  reserved,
+} from "../src/index.ts";
+import { acme } from "./acme.ts";
+
+const error = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
+
+describe("idempotency keys", () => {
+  const Busy = defineError({ code: "QUEUE_UNAVAILABLE", meaning: "The queue is busy", fix: "Repeat later" });
+  /** A tool whose `job_start` waits for `gate`, then answers what `next` holds for that call. */
+  const tool = (name: string, store: IdempotencyStore, next: () => "refuse" | "throw" | "run", gate: Promise<void> = Promise.resolve()) =>
+    defineTool({
+      name,
+      version: "1.0.0",
+      level: "L1",
+      groups: { job: "Jobs" },
+      idempotency: store,
+      operations: [
+        defineOperation(
+          {
+            operation: "job_start",
+            summary: "Start a job",
+            effect: "write",
+            idempotency: "replay-safe",
+            input: z.object({ idempotencyKey: reserved.idempotencyKey }),
+            outputs: [report("Started", z.object({ tool: z.string() }))],
+            errors: [Busy],
+            examples: [{}],
+          },
+          () => {
+            const outcome = next();
+            if (outcome === "throw") throw new Error("the handler broke");
+            return Effect.promise(() => gate).pipe(
+              Effect.flatMap(() => (outcome === "refuse" ? Busy.fail({ message: "the queue is busy" }) : Effect.succeed({ tool: name }))),
+            );
+          },
+        ),
+      ],
+    });
+  const start = { operation: "job_start", arguments: { idempotencyKey: "k1" } };
+
+  test("a refused first request hands its refusal to a waiter, and frees the key", async () => {
+    const gate = Promise.withResolvers<void>();
+    const outcomes: Array<"refuse" | "run"> = ["refuse", "run"];
+    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run", gate.promise);
+    const first = jobs.handle("http", start);
+    const waiter = jobs.handle("http", start);
+    gate.resolve();
+    expect(error(await first)).toMatchObject({ code: "QUEUE_UNAVAILABLE", refused: true });
+    expect(error(await waiter)).toMatchObject({ code: "QUEUE_UNAVAILABLE", refused: true });
+    const again = await jobs.handle("http", start);
+    expect(again.kind === "envelope" && again.envelope["data"]).toEqual({ tool: "jobs" });
+  });
+
+  test("a throw releases the key: a waiter gets INTERNAL and the next request runs", async () => {
+    const outcomes: Array<"throw" | "run"> = ["throw", "run"];
+    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run");
+    const [first, waiter] = await Promise.all([jobs.handle("http", start), jobs.handle("http", start)]);
+    expect(error(first)).toMatchObject({ code: "INTERNAL" });
+    expect(error(waiter)).toMatchObject({ code: "INTERNAL" });
+    const again = await jobs.handle("http", start);
+    expect(again.kind === "envelope" && again.envelope["data"]).toEqual({ tool: "jobs" });
+  });
+
+  test("a key is scoped to the tool: two tools on one store do not replay each other", async () => {
+    const store = memoryIdempotencyStore();
+    const alpha = await tool("alpha", store, () => "run").handle("http", start);
+    const beta = await tool("beta", store, () => "run").handle("http", start);
+    expect(alpha.kind === "envelope" && alpha.envelope["data"]).toEqual({ tool: "alpha" });
+    expect(beta.kind === "envelope" && beta.envelope["data"]).toEqual({ tool: "beta" });
+  });
+});
+
+describe("empty control strings (core 4.3.1)", () => {
+  test("an empty planDigest is PLAN_STALE", async () => {
+    const answer = await acme().handle("http", {
+      operation: "member_purge",
+      arguments: { team: "core", before: "2020-01-01", commit: true, planDigest: "" },
+    });
+    expect(error(answer)).toMatchObject({ code: "PLAN_STALE", field: "/planDigest" });
+  });
+
+  test("an empty cursor is CURSOR_INVALID", async () => {
+    const answer = await acme().handle("http", { operation: "member_list", arguments: { team: "core", cursor: "" } });
+    expect(error(answer)).toMatchObject({
+      code: "CURSOR_INVALID",
+      field: "/cursor",
+      hint: { operation: "member_list", arguments: { team: "core" } },
+    });
+  });
+
+  test("an empty idempotencyKey is INPUT_INVALID", async () => {
+    const answer = await acme().handle("http", { operation: "deploy_start", arguments: { environment: "staging", idempotencyKey: "" } });
+    expect(error(answer)).toMatchObject({ code: "INPUT_INVALID", field: "/idempotencyKey" });
+  });
+});
+
+describe("an HTTP body is bounded before it is read", () => {
+  /** A body of `size` bytes in chunks of 1024, counting the bytes the handler pulled. */
+  const counted = (size: number) => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= size) return controller.close();
+        const chunk = new TextEncoder().encode(" ".repeat(Math.min(1024, size - pulled)));
+        pulled += chunk.length;
+        controller.enqueue(chunk);
+      },
+    });
+    return { body, pulled: () => pulled };
+  };
+  const post = (fetch: (request: Request) => Promise<Response>, body: ReadableStream<Uint8Array>, headers: Record<string, string> = {}, query = "") =>
+    fetch(
+      new Request(`https://acme.example/api/member/show${query}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer t", ...headers },
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+  const handler = () =>
+    fetchHandler(acme(), {
+      base: "/api",
+      authenticate: (request) =>
+        request.headers.get("authorization") === null ? { refused: { message: "no credential", reason: "MISSING" } } : { caller: "c" },
+    });
+
+  test("a Content-Length over input.maxBytes is 413 before any byte is read", async () => {
+    const source = counted(100_000);
+    const answer = await post(handler(), source.body, { "content-length": "100000" });
+    expect(answer.status).toBe(413);
+    expect(source.pulled()).toBeLessThanOrEqual(1024); // a stream may prefetch one chunk on its own
+  });
+
+  test("a streamed body is read only to the chunk past input.maxBytes", async () => {
+    const source = counted(1_000_000);
+    const answer = await post(handler(), source.body);
+    expect(answer.status).toBe(413);
+    expect(((await answer.json()) as { error: unknown }).error).toMatchObject({ code: "INPUT_TOO_LARGE", field: "" });
+    // 4096 + 1 bytes end in the fifth chunk of 1024; the stream may prefetch one more on its own
+    expect(source.pulled()).toBeLessThanOrEqual(6 * 1024);
+  });
+
+  test("the query string and the credential are checked before the body", async () => {
+    expect((await post(handler(), counted(1_000_000).body, {}, "?x=1")).status).toBe(400);
+    const anonymous = await handler()(
+      new Request("https://acme.example/api/member/show", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: counted(1_000_000).body,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(anonymous.status).toBe(401);
+  });
+});

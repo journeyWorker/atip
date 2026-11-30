@@ -95,9 +95,10 @@ const reservedArgument = <S extends z.ZodType>(name: string, schema: S): S => ta
  */
 export const reserved = {
   commit: reservedArgument("commit", z.boolean().optional()),
-  planDigest: reservedArgument("planDigest", z.string().min(1).optional()),
+  // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (core 4.3.1)
+  planDigest: reservedArgument("planDigest", z.string().optional()),
   limit: reservedArgument("limit", z.int().min(1).optional()),
-  cursor: reservedArgument("cursor", z.string().min(1).optional()),
+  cursor: reservedArgument("cursor", z.string().optional()),
   all: reservedArgument("all", z.boolean().optional()),
   dryRun: reservedArgument("dryRun", z.boolean().optional()),
   idempotencyKey: reservedArgument("idempotencyKey", z.string().min(1).optional()),
@@ -107,8 +108,9 @@ export const reserved = {
 
 /**
  * The reserved arguments and their fixed shapes (core 4.3.1); `control` marks the six control arguments (4.3.2). A
- * reserved argument named by string derives its `Input` property from this row: only `limit` carries a domain. The
- * zod schemas of `reserved` refuse an empty `planDigest`, `cursor` or `idempotencyKey` as `INPUT_INVALID`.
+ * reserved argument named by string derives its `Input` property from this row: only `limit` carries a domain. An empty
+ * `idempotencyKey` is `INPUT_INVALID`; an empty `planDigest` or `cursor` reaches the core, which answers `PLAN_STALE`
+ * or `CURSOR_INVALID` (core 4.3.1).
  */
 export const RESERVED: Readonly<
   Record<string, { readonly valueType: ValueType; readonly repeatable?: true; readonly domain?: JsonObject; readonly control: boolean }>

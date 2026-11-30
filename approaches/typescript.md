@@ -243,8 +243,10 @@ computes a canonical fingerprint (`sortedJson`) of the validated arguments with 
 - When held with the same fingerprint, `executeOnce` awaits and returns the first request's `answer` promise (so
   concurrent duplicates also share one execution). When held with a different fingerprint, it refuses with
   `IDEMPOTENCY_KEY_CONFLICT`.
-- After the first execution finishes, if the resulting envelope is a refusal (`error.refused: true`), `store.release`
-  frees the key; otherwise `store.settle` resolves the stored promise with the envelope.
+- After the first execution finishes, if the resulting envelope is a refusal (`error.refused: true`), or the execution
+  threw and became an `INTERNAL` envelope, `store.release(scope, envelope)` frees the key and settles its waiters with
+  that envelope; otherwise `store.settle` resolves the stored promise with the envelope. The scope is
+  `[tool, operation, caller, key]`.
 
 ## 4. What is checked at declaration time
 

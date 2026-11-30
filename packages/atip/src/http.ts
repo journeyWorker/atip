@@ -59,9 +59,9 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       return json(200, tool.openApi());
     }
     if (request.method !== "POST") return framing(405, "an operation route takes POST", "SYNTAX", { allow: "POST" });
-    const body = new Uint8Array(await request.arrayBuffer());
+    // T10 in its order: the media type, the query string, the credential, the route, the size; the body is read last
     const media = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
-    if (body.length > 0 && media !== "application/json") return framing(415, "the body is application/json", "SYNTAX");
+    if (media !== "application/json" && (await hasBody(request))) return framing(415, "the body is application/json", "SYNTAX");
     if (url.search !== "") return framing(400, "no argument travels in a URL", "SYNTAX");
     let caller: string | undefined;
     if (options.authenticate !== undefined) {
@@ -81,18 +81,18 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       const envelope = unresolved(core, catalog, id, words.join("/"));
       return json(statusOf(envelope, false), envelope);
     }
+    const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
+    const tooLarge = (message: string) =>
+      json(
+        413,
+        failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INPUT_TOO_LARGE", { message, reason: "TOO_MANY_BYTES", field: "" })),
+      );
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > max) return tooLarge(`the body is ${declared} bytes, over input.maxBytes ${max}`);
+    const body = media === "application/json" ? await readBody(request, max) : new Uint8Array();
+    if (body === undefined) return tooLarge(`the body is over input.maxBytes ${max}`);
     let document: unknown = {};
     if (body.length > 0) {
-      const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
-      if (body.length > max) {
-        const envelope = failureEnvelope(
-          core,
-          id,
-          schemaVersionOf(operation),
-          failureOf("INPUT_TOO_LARGE", { message: `the body is ${body.length} bytes, over input.maxBytes ${max}`, reason: "TOO_MANY_BYTES", field: "" }),
-        );
-        return json(413, envelope);
-      }
       try {
         document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
       } catch {
@@ -119,4 +119,47 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       { status: 200, headers: { "content-type": "text/event-stream" } },
     );
   };
+};
+
+/** Whether a request has a non-empty body, reading at most its first non-empty chunk. */
+const hasBody = async (request: Request): Promise<boolean> => {
+  if (request.body === null) return false;
+  const reader = request.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      if (value.length > 0) return true;
+    }
+  } finally {
+    await reader.cancel();
+  }
+};
+
+/**
+ * A request body read up to `max` bytes (core 14.5: `input.maxBytes` before parsing); `undefined` as soon as it holds
+ * more, without reading the rest.
+ */
+const readBody = async (request: Request, max: number): Promise<Uint8Array | undefined> => {
+  if (request.body === null) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Array<Uint8Array> = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > max) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return body;
 };
