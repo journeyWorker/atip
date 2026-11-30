@@ -7,7 +7,8 @@
 //! - CLI ([`Step::to_argv`], CLI binding 7.4): the words of the id, each control argument as its flag in a fixed order,
 //!   the other arguments as `--input=<compact JSON>`, then `--json`;
 //! - HTTP ([`Step::to_http`], HTTP binding 3.3): `POST {base}/<words joined by "/">` with the arguments as the body;
-//! - MCP ([`Step::to_mcp`], MCP binding 3.3): `tools/call` with `name` the id and `arguments` the arguments.
+//! - MCP ([`Step::to_mcp`]): `tools/call` of the tool of the operation's effect ([`crate::mcp::tool_name`]), whose
+//!   `arguments` are `{operation, arguments}`.
 
 use std::collections::BTreeMap;
 
@@ -118,14 +119,24 @@ impl Step {
         }
     }
 
-    /// The `params` of the MCP `tools/call` request (MCP binding 3.3, Table T9): `{name, arguments}`.
-    pub fn to_mcp(&self) -> Value {
-        let mut params = Map::new();
-        params.insert("name".to_string(), Value::String(self.operation.clone()));
-        params.insert(
+    /// The `params` of the MCP `tools/call` request: `{name, arguments: {operation, arguments}}`, `name` the tool of the
+    /// target operation's `effect` ([`crate::mcp::tool_name`]), which the caller reads from the catalog.
+    pub fn to_mcp(&self, effect: crate::doc::Effect) -> Value {
+        let mut inner = Map::new();
+        inner.insert(
+            "operation".to_string(),
+            Value::String(self.operation.clone()),
+        );
+        inner.insert(
             "arguments".to_string(),
             Value::Object(self.arguments.clone()),
         );
+        let mut params = Map::new();
+        params.insert(
+            "name".to_string(),
+            Value::String(crate::mcp::tool_name(effect).to_string()),
+        );
+        params.insert("arguments".to_string(), Value::Object(inner));
         Value::Object(params)
     }
 }
@@ -188,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn a_step_renders_to_an_http_request_and_a_tools_call() {
+    fn a_step_renders_to_an_http_request_and_a_call_of_its_effect_s_tool() {
         let wait = step(
             json!({"operation": "deploy_status", "arguments": {"deployment": "d-7f3a", "wait": true}}),
         );
@@ -199,8 +210,9 @@ mod tests {
         );
         assert_eq!(request.body, json!({"deployment": "d-7f3a", "wait": true}));
         assert_eq!(
-            wait.to_mcp(),
-            json!({"name": "deploy_status", "arguments": {"deployment": "d-7f3a", "wait": true}})
+            wait.to_mcp(crate::doc::Effect::Read),
+            json!({"name": "read", "arguments": {"operation": "deploy_status",
+                "arguments": {"deployment": "d-7f3a", "wait": true}}})
         );
     }
 }

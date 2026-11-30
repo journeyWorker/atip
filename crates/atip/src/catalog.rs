@@ -1,5 +1,5 @@
 //! A tool's catalog as its `schema` answers hold it, and every surface derived from it (core 4.2.2, 12.2.2, 12.6;
-//! HTTP binding 5.2; MCP binding 5.2).
+//! HTTP binding 5.2).
 //!
 //! [`Catalog`] holds the `data` of the tree, group, operation, `schemas`, `errors` and `warnings` answers as JSON, the
 //! form every binding serves them in, so one value serves a tool that builds its documents ([`crate::doc`]) and a
@@ -9,7 +9,6 @@
 //! - [`Catalog::project`]: the catalog a binding serves, from the CLI catalog (no `cli`, no batch, no artifact, no
 //!   operation with a `path` argument where tool and caller share no file system);
 //! - [`Catalog::schema_answer`]: what the `schema` operation answers for its arguments;
-//! - [`Catalog::tools_list`]: the MCP `tools/list` entries (Table T3b for the annotations);
 //! - [`Catalog::openapi`]: the OpenAPI 3.1 document of `GET {base}/openapi.json`.
 //!
 //! Each derivation is a pure function of the catalog, in catalog order, and agrees with `scripts/check-2.ts`.
@@ -688,36 +687,6 @@ impl Catalog {
         Ok(self.tree.clone())
     }
 
-    /// The MCP `tools/list` entries of this catalog (MCP binding 5.2.1): per operation in catalog order, `name`,
-    /// `description` (`summary`, then `effectNote` on a new line), `inputSchema` (`Input`), `outputSchema`
-    /// ([`output_schema`]) and `annotations` ([`annotations`]). No `title` or `execution`.
-    pub fn tools_list(&self) -> Vec<Value> {
-        self.operation_ids()
-            .into_iter()
-            .filter_map(|id| {
-                let operation = self.operations.get(id)?;
-                let answer = self.schemas.get(id)?;
-                let description = match operation["effectNote"].as_str() {
-                    Some(note) => format!(
-                        "{}\n{note}",
-                        operation["summary"].as_str().unwrap_or_default()
-                    ),
-                    None => operation["summary"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string(),
-                };
-                Some(json!({
-                    "name": id,
-                    "description": description,
-                    "inputSchema": answer["schemas"]["Input"],
-                    "outputSchema": output_schema(operation, answer),
-                    "annotations": annotations(operation),
-                }))
-            })
-            .collect()
-    }
-
     /// The HTTP statuses an operation's failures map to (HTTP binding 5.2.1, Table T3): those of its declared codes and
     /// its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, ascending.
     pub fn failure_statuses(&self, operation: &Value) -> Vec<u16> {
@@ -1152,37 +1121,6 @@ fn data_schema(operation: &Value, target: &dyn Fn(&str) -> String) -> Value {
     }
 }
 
-/// The MCP `outputSchema` of an operation (MCP binding 5.2.1): `{type: "object", required: ["ok", "meta"], properties:
-/// {ok, data, error, meta}, $defs}`, `data` the output's schema (a `oneOf` of several), `$defs` the operation's
-/// schemas but `Input` with `#/schemas/X` rewritten to `#/$defs/X` and the cut nodes relaxed.
-pub fn output_schema(operation: &Value, answer: &Value) -> Value {
-    let target = |name: &str| format!("#/$defs/{name}");
-    json!({
-        "type": "object",
-        "required": ["ok", "meta"],
-        "properties": {
-            "ok": {"type": "boolean"},
-            "data": data_schema(operation, &target),
-            "error": error_fragment(),
-            "meta": meta_fragment(),
-        },
-        "$defs": surface_schemas(operation, answer, &target),
-    })
-}
-
-/// The MCP annotations of an operation (MCP binding 5.2.2, Table T3b): `readOnlyHint` for a read; for a write or a
-/// destructive operation, `destructiveHint` and `idempotentHint` (false only for `appends`).
-pub fn annotations(operation: &Value) -> Value {
-    if operation["effect"] == json!("read") {
-        return json!({ "readOnlyHint": true });
-    }
-    json!({
-        "readOnlyHint": false,
-        "destructiveHint": operation["effect"] == json!("destructive"),
-        "idempotentHint": operation["idempotency"] != json!("appends"),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1221,22 +1159,6 @@ mod tests {
         assert_eq!(
             path_segments(r#"a["b\"c"]"#).expect("a path")[1].key,
             "b\"c"
-        );
-    }
-
-    #[test]
-    fn annotations_follow_table_t3b() {
-        assert_eq!(
-            annotations(&json!({"effect": "read"})),
-            json!({"readOnlyHint": true})
-        );
-        assert_eq!(
-            annotations(&json!({"effect": "write", "idempotency": "appends"})),
-            json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false})
-        );
-        assert_eq!(
-            annotations(&json!({"effect": "destructive", "idempotency": "once"})),
-            json!({"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true})
         );
     }
 }

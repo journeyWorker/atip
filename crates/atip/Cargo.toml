@@ -8,9 +8,9 @@ rust-version = "1.99"
 license.workspace = true
 repository.workspace = true
 publish = true
-description = "The atip/1 contract pieces a command-line tool shares, up to 1.6: the generic projection of a clap tree onto the self-description documents and their serializer for the minor a tool declares, the error value and its redaction, the error-code row type and the code-name convention, JSON-mode detection and the one-line envelope output, the shell quoting and splitting of next-step commands, and the contract's own JSON Schemas with a validator for envelopes."
+description = "The atip/2 contract pieces a tool shares, on the CLI, HTTP and MCP bindings: operation ids, the error object with refused and its registry rows, the condition and outcome tables (exit, HTTP status, isError), steps and their renderings, the envelope, the projection of a clap tree onto the catalog documents, the derived Input, OpenAPI 3.1 and MCP tools/list, cursors, plan digests, field projection, domains, the CLI --input handling, and the contract's own JSON Schemas with validators."
 readme = "README.md"
-keywords = ["cli", "json", "clap", "agent", "contract"]
+keywords = ["cli", "mcp", "openapi", "agent", "contract"]
 categories = ["command-line-interface"]
 # The published crate: the sources and the schemas they embed. The tests read the repository around the crate
 # (`../../examples`, `../../schema`) and stay in the repository.

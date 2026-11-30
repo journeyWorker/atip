@@ -36,11 +36,14 @@ Link the shared crate from crates.io:
 
 ```toml
 [dependencies]
-atip = "0.3"
+atip = "0.4"
 ```
 
-It projects a clap tree onto the `schema` documents and provides the error value, field projection, cursors, plan
-digests and the envelope line. It supports the minors 1.0 to 1.6 of `atip/1`. See
+The crate `atip` 0.4 speaks `atip/2` on the CLI, HTTP and MCP bindings: it projects a clap tree onto the catalog
+documents and derives `Input`, OpenAPI 3.1 and MCP `tools/list` from them, and provides the error object with
+`refused`, the outcome tables (exit, HTTP status, `isError`), steps and their renderings, the envelope, the CLI
+`--input` handling, cursors, plan digests and field projection; its feature `validate` checks documents against
+`schema/2/` and the rules of the core. A tool that speaks `atip/1` stays on `atip = "0.3"`. See
 [approaches/rust.md](approaches/rust.md).
 
 ### Write a tool in TypeScript
@@ -75,8 +78,8 @@ serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `re
 | Path | What |
 |---|---|
 | `spec/`, `schema/`, `examples/`, `approaches/`, `decisions/` | The documents above. |
-| `crates/atip/` | The Rust crate `atip`. It embeds `crates/atip/schema/`, a copy of `schema/` that its test `schema_copy` keeps byte-identical. |
-| `crates/atip-check/` | The checker `atip check`, and its test subject, a fake tool whose behaviour is a JSON configuration (`fake-tool/`). |
+| `crates/atip/` | The Rust crate `atip` (`atip/2`). It embeds `crates/atip/schema/`, a copy of `schema/2/` that its test `schema_copy` keeps byte-identical. |
+| `crates/atip-check/` | The checker `atip check` (`atip/1` until its cutover; it links the published `atip` 0.3), and its test subject, a fake tool whose behaviour is a JSON configuration (`fake-tool/`). |
 | `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; its test and `scripts/check_no_jsonschema.sh` prove with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
 | `packages/atip/` | The TypeScript package `@journeykit/atip` (`atip/2`), with its own lockfile. |
 | `npm/` | The checker's npm packages: `atip-check` (`@journeykit/atip-check`, the launcher of the command `atip`) and `atip-check-<platform>` (the binaries, staged by the release workflow). |
@@ -126,8 +129,9 @@ just ci         # everything .github/workflows/ci.yml runs but `package`
 
 Lint levels are set in `[workspace.lints]` in the root `Cargo.toml` and in CI, never in code; a suppression is
 `#[expect(lint, reason = "...")]`. Crate sources do not use `pub(super)` or `pub(in ..)`
-(`scripts/check_visibility.sh`). A schema edit is made in `schema/` and copied with
-`cp schema/*.json crates/atip/schema/`; the crate's test `schema_copy` fails while the two differ.
+(`scripts/check_visibility.sh`). A schema edit of `atip/2` is made in `schema/2/` and copied with
+`cp schema/2/*.json crates/atip/schema/`; the crate's test `schema_copy` fails while the two differ. The crate's test
+`examples_verdict` gives every document under `examples/2/` the verdict `scripts/check-2.ts` gives it.
 
 ### TypeScript package
 

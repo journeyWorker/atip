@@ -39,6 +39,8 @@ skip = [
   # jsonschema 0.47 (ahash, referencing) is on getrandom 0.3, tempfile 3.27 on 0.4; one version when jsonschema moves.
   { crate = "getrandom@0.3.4", reason = "jsonschema 0.47 pulls getrandom 0.3 through ahash; tempfile needs 0.4" },
   { crate = "r-efi@5.3.0", reason = "the UEFI dependency of getrandom 0.3 (above); getrandom 0.4 takes r-efi 6" },
+  # The workspace's atip is the atip/2 crate 0.4; atip-check speaks atip/1 and links the published 0.3 until its cutover.
+  { crate = "atip@0.3.2", reason = "atip-check speaks atip/1 and links the published atip 0.3 until its own cutover (proposal 7.2 step 4), which removes this entry" },
 ]
 wildcards = "deny"
 # Workspace crates depend on each other by path.

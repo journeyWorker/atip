@@ -15,12 +15,14 @@
 //! - [`error`]: the error object [`Error`] with `refused`, a JSON Pointer `field` and a [`Hint`]; the registry rows
 //!   [`CodeInfo`], [`ReasonInfo`] and [`WarningInfo`]; [`redact`].
 //! - [`step`]: [`Step`] `{operation, arguments}` and its three renderings (Table T9): argv, an HTTP request, a
-//!   `tools/call`.
+//!   `tools/call` of the tool of its operation's effect.
+//! - [`mcp`]: the MCP binding's three tools `read`, `write` and `destructive`, their fixed `tools/list`, and the
+//!   refusal of an operation called through another tool.
 //! - [`envelope`]: [`Envelope`], [`Meta`] with `operation`, `work` and `next`, the stream lines, one compact line.
 //! - [`doc`]: the catalog documents a tool builds (tree, group, operation with its arguments and `cli` members,
 //!   `schemas`).
 //! - [`catalog`]: the catalog as its `schema` answers hold it, and what derives from it: the full argument set and
-//!   `Input`, the projection onto each binding, the `schema` answers, MCP `tools/list` and OpenAPI 3.1.
+//!   `Input`, the projection onto each binding, the `schema` answers and OpenAPI 3.1.
 //! - [`schema`]: the contract's JSON Schemas (`schema/2/`), embedded, and with `validate` their validators.
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
 
@@ -31,6 +33,7 @@ pub mod envelope;
 pub mod error;
 pub mod id;
 pub mod jcs;
+pub mod mcp;
 pub mod outcome;
 pub mod schema;
 pub mod step;
