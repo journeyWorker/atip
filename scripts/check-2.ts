@@ -2042,10 +2042,11 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     }
     return out
   }
-  if (!path.startsWith(`${base}/`) && path !== base) return [`path ${path} is outside the base ${base}`]
-  const [route, query] = path.slice(base.length).split("?")
+  // a path outside the base names no operation and no group: it is judged as an unknown route (T10 step 5)
+  const outside = !path.startsWith(`${base}/`) && path !== base
+  const [route, query] = (outside ? path : path.slice(base.length)).split("?")
   const id = route.split("/").filter(Boolean).join("_")
-  const op = cat.ops.get(id)
+  const op = outside ? undefined : cat.ops.get(id)
   const body = res.body
   const isSse = typeof body === "string"
   const ctx = (arguments_: JO): Ctx => ({ cat, request: { operation: op ? id : undefined, arguments: arguments_ } })
@@ -2093,7 +2094,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   else if (query !== undefined) expected = 400
   else if (auth !== undefined && credential !== undefined && !caller) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["INVALID", "EXPIRED"]]
   else if (!op && !caller && requiresCaller) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
-  else if (!op && (id === "" || cat.groups.has(id))) [expected, wantCode, wantReasons] = [400, "OPERATION_REQUIRED", []]
+  else if (!op && !outside && (id === "" || cat.groups.has(id))) [expected, wantCode, wantReasons] = [400, "OPERATION_REQUIRED", []]
   else if (!op) [expected, wantCode, wantReasons] = [404, "OPERATION_NOT_FOUND", []]
   else if (auth !== undefined && !caller && !open(id)) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
   else if (length > maxBytes) [expected, wantCode, wantReasons] = [413, "INPUT_TOO_LARGE", ["TOO_MANY_BYTES"]]

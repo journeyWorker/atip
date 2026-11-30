@@ -52,6 +52,8 @@ pub enum Route {
     ApiCatalog,
     /// `POST {base}/<words>`: the id the words make, `""` for the base itself (not yet resolved against the catalog).
     Operation(String),
+    /// A path outside `{base}`: no operation, answered by [`unknown`] once the credential is read, as an unknown route.
+    Outside,
 }
 
 /// Who sent a request, once its credential was read (Table T10 step 4), and which operations answer without a caller:
@@ -131,14 +133,15 @@ pub fn split_target(target: &str) -> (&str, &str) {
 }
 
 /// What `head` names under `base` (a path prefix without a trailing `/`, possibly empty), refusing what a head alone shows
-/// in the order of Table T10 steps 1 to 3: a path outside `base` and the discovery routes names nothing
-/// (`OPERATION_NOT_FOUND`, 404); the discovery routes take `GET` and an operation route `POST` (405, `Allow`); a
-/// non-empty body is `application/json` (415); an operation route has no query string (400). Each framing failure is
-/// `INPUT_INVALID` with its reason and `field` `""`.
+/// in the order of Table T10 steps 1 to 3: the discovery routes take `GET` and every other path `POST` (405, `Allow`); a
+/// non-empty body is `application/json` (415); there is no query string (400). Each framing failure is `INPUT_INVALID`
+/// with its reason and `field` `""`. A path outside `base` is [`Route::Outside`]: it names nothing, and the server
+/// answers it with [`unknown`] after the credential, so that it tells a caller without one no more than an unknown
+/// route does.
 ///
 /// # Errors
 /// The [`Refusal`] of the first step that fails.
-pub fn frame(catalog: &Catalog, base: &str, head: &Head<'_>) -> Result<Route, Refusal> {
+pub fn frame(base: &str, head: &Head<'_>) -> Result<Route, Refusal> {
     let discovery = if head.path == format!("{base}/openapi.json") {
         Some(Route::OpenApi)
     } else if head.path == "/.well-known/api-catalog" {
@@ -155,18 +158,7 @@ pub fn frame(catalog: &Catalog, base: &str, head: &Head<'_>) -> Result<Route, Re
         }
         return Ok(route);
     }
-    let Some(id) = crate::id::of_route(base, head.path) else {
-        return Err(Refusal {
-            status: 404,
-            allow: None,
-            operation: None,
-            error: Error::core(
-                "OPERATION_NOT_FOUND",
-                format!("{} is outside the tool's routes", head.path),
-            )
-            .expected(catalog.operation_ids()),
-        });
-    };
+    let id = crate::id::of_route(base, head.path);
     if head.method != "POST" {
         return Err(Refusal {
             allow: Some("POST"),
@@ -188,15 +180,33 @@ pub fn frame(catalog: &Catalog, base: &str, head: &Head<'_>) -> Result<Route, Re
             "no argument travels in the URL: the arguments are the JSON body",
         ));
     }
-    Ok(Route::Operation(id))
+    Ok(id.map_or(Route::Outside, Route::Operation))
+}
+
+/// The answer to a request for a route that names no operation or group, `what` (Table T10 step 5): `401`
+/// `AUTHENTICATION_REQUIRED` (`MISSING`) when the request has no caller and some operation is not open, so that a caller
+/// without a credential cannot enumerate the routes; else `404` `OPERATION_NOT_FOUND`, whose `expected` lists the
+/// operation ids: the request then has a caller, or every operation is open.
+pub fn unknown(catalog: &Catalog, what: &str, access: Access<'_>) -> Refusal {
+    let ids = catalog.operation_ids();
+    let open_to_all = ids.iter().all(|id| (access.open)(id));
+    if !access.caller && !open_to_all {
+        return Refusal::unauthenticated("MISSING", "the request has no credential");
+    }
+    Refusal {
+        status: 404,
+        allow: None,
+        operation: None,
+        error: Error::core("OPERATION_NOT_FOUND", format!("no operation {what}")).expected(ids),
+    }
 }
 
 /// The operation document `id` names in `catalog`, for a request with `access` and a body of `length` bytes (Table T10
 /// steps 5 to 7, core 4.1.2): the base itself is `OPERATION_REQUIRED` with the top-level ids, a group
 /// `OPERATION_REQUIRED` with its children (400, `meta.operation` the group), anything else outside the catalog
-/// `OPERATION_NOT_FOUND` with the operation ids (404), all three `AUTHENTICATION_REQUIRED` (`MISSING`, 401) instead when
-/// the request has no caller and some operation is not open; an operation that is not open refuses a request without a
-/// caller the same way; a body longer than the operation's `input.maxBytes` is `INPUT_TOO_LARGE` (413) before it is read.
+/// [`unknown`], all of them `AUTHENTICATION_REQUIRED` (`MISSING`, 401) instead when the request has no caller and some
+/// operation is not open; an operation that is not open refuses a request without a caller the same way; a body longer
+/// than the operation's `input.maxBytes` is `INPUT_TOO_LARGE` (413) before it is read.
 ///
 /// # Errors
 /// The [`Refusal`] of the first step that fails.
@@ -242,12 +252,7 @@ pub fn resolve<'c>(
                 .expected(ids(&group["operations"])),
             )
         } else {
-            (
-                404,
-                None,
-                Error::core("OPERATION_NOT_FOUND", format!("no operation {id}"))
-                    .expected(catalog.operation_ids()),
-            )
+            return Err(unknown(catalog, id, access));
         };
         return Err(Refusal {
             status,
@@ -350,8 +355,7 @@ mod tests {
 
     #[test]
     fn a_head_is_framed_in_the_order_of_table_t10() {
-        let catalog = catalog();
-        let frame = |head: Head<'_>| frame(&catalog, "/api", &head);
+        let frame = |head: Head<'_>| frame("/api", &head);
         assert_eq!(
             frame(head("POST", "/api/member/list", Some(JSON), 2)),
             Ok(Route::Operation("member_list".into()))
@@ -387,7 +391,8 @@ mod tests {
             frame(head("POST", "/api/member/list", None, 0)),
             Ok(Route::Operation("member_list".into()))
         );
-        assert_eq!(refused(head("POST", "/other", None, 0)).status, 404);
+        assert_eq!(frame(head("POST", "/other", None, 0)), Ok(Route::Outside));
+        assert_eq!(refused(head("GET", "/other", None, 0)).status, 405);
         assert_eq!(
             frame(head("GET", "/.well-known/api-catalog", None, 0)),
             Ok(Route::ApiCatalog)
@@ -415,6 +420,34 @@ mod tests {
             (unknown.status, unknown.error.code()),
             (404, "OPERATION_NOT_FOUND")
         );
+    }
+
+    #[test]
+    fn a_path_outside_the_base_tells_no_more_than_an_unknown_route() {
+        let catalog = catalog();
+        let schema_only = |id: &str| id == "schema";
+        let nobody = Access {
+            caller: false,
+            open: &schema_only,
+        };
+        let anonymous = unknown(&catalog, "/other", nobody);
+        assert_eq!(
+            (anonymous.status, anonymous.error.reason_name()),
+            (401, Some("MISSING"))
+        );
+        assert!(anonymous.error.expected_values().is_empty());
+        let caller = Access {
+            caller: true,
+            open: &schema_only,
+        };
+        let known = unknown(&catalog, "/other", caller);
+        assert_eq!(
+            (known.status, known.error.code()),
+            (404, "OPERATION_NOT_FOUND")
+        );
+        assert_eq!(known.error.expected_values(), ["member_list", "schema"]);
+        let open = unknown(&catalog, "/other", Access::ANYONE);
+        assert_eq!((open.status, open.error.expected_values().len()), (404, 2));
     }
 
     #[test]

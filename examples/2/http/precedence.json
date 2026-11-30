@@ -197,6 +197,43 @@
     {
       "request": {
         "method": "POST",
+        "path": "/console/member/list",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer realm=\"acme\""
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "AUTHENTICATION_REQUIRED",
+            "reason": "MISSING",
+            "message": "the request has no credential",
+            "retryable": false,
+            "refused": true,
+            "hint": {
+              "text": "send an Authorization header with a bearer token"
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
         "path": "/api/schema",
         "headers": {
           "content-type": "application/json"

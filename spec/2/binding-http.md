@@ -52,9 +52,10 @@ without ambiguity.
 2.1.3. A `POST` request to a route under `{base}` that names a group prefix (`POST {base}/finding`) or `{base}` itself
 (`POST {base}` or `POST {base}/`) is refused with HTTP 400 and a failure envelope carrying `OPERATION_REQUIRED` and
 `expected`. A `POST` request to a route under `{base}` that is neither an operation nor a group in the HTTP catalog is
-refused with HTTP 404 and a failure envelope carrying `OPERATION_NOT_FOUND` and `expected`. Both answers take their
-place in the order of Table T10 (4.3): on a deployment that requires authentication, a request without a caller gets
-`401` instead, so that it cannot enumerate the routes.
+refused with HTTP 404 and a failure envelope carrying `OPERATION_NOT_FOUND` and `expected`; so is a request that the
+tool receives for a path outside `{base}` other than the discovery routes (5.2). These answers take their place in the
+order of Table T10 (4.3): on a deployment that requires authentication, a request without a caller gets `401` instead,
+so that it cannot enumerate the routes.
 
 ### 2.2. HTTP method and request parts (Table T2)
 
@@ -161,11 +162,11 @@ step 9 is its steps 2 and 3.
 
 | Step | Fails when | HTTP status | `error.code` and `reason` | Additional headers / fields |
 |---|---|---|---|---|
-| 1. Method | The method is not `POST` on a route under `{base}`. `GET {base}/openapi.json` and `GET /.well-known/api-catalog` are exempt, and another method on them fails | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | `Allow: POST` (`Allow: GET` on the two discovery routes) |
+| 1. Method | The method is not `POST`. `GET {base}/openapi.json` and `GET /.well-known/api-catalog` are exempt, and another method on them fails | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | `Allow: POST` (`Allow: GET` on the two discovery routes) |
 | 2. Media type | The body is not empty and `Content-Type` is not `application/json` | `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
 | 3. Query string | The URL has a non-empty query string | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
 | 4. Credential | A credential is presented and is invalid or expired. A request that presents none goes on with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate` |
-| 5. Route | The route names no operation: a group or `{base}` itself, or neither an operation nor a group (2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller as above | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND`, with `expected`; `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401` |
+| 5. Route | The route names no operation: a group or `{base}` itself, or neither an operation nor a group, or a path outside `{base}` (2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller as above | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND`, with `expected`; `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401` |
 | 6. Caller | The operation requires a caller and the request has none. Which operations answer without a caller is the deployment's choice (2.2.4) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` |
 | 7. Size | The body exceeds the operation's `input.maxBytes`, judged on `Content-Length` before the body is read when the request declares it | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""` | — |
 | 8. Body | The body is not UTF-8 JSON; the body is JSON and not an object (an array, a string, a number or `null`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON`; `INPUT_INVALID`, reason `NOT_OBJECT`; `field` `""` | — |

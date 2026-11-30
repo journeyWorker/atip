@@ -61,11 +61,6 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         { status: 200, headers: { "content-type": "application/linkset+json" } },
       );
     }
-    if (path !== base && !path.startsWith(`${base}/`)) {
-      // no id of the catalog starts with `~`: a path outside the base names no operation and no group
-      const words = path.split("/").filter((word) => word !== "");
-      return json(404, unresolved(core, catalog, `~${words.join("_")}`, words.join("/")));
-    }
     if (path === `${base}/openapi.json`) {
       if (request.method !== "GET") return framing(405, "openapi.json takes GET", "SYNTAX", { allow: "GET" });
       return json(200, tool.openApi());
@@ -86,8 +81,11 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
     const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
     const open = (operation: string) => missing === undefined || (options.open ?? []).includes(operation);
-    const words = path.slice(base.length).split("/").filter((word) => word !== "");
-    const id = words.join("_");
+    // a path outside the base names nothing, and tells a request without a caller no more than an unknown route does:
+    // no id of the catalog starts with `~`
+    const outside = path !== base && !path.startsWith(`${base}/`);
+    const words = (outside ? path : path.slice(base.length)).split("/").filter((word) => word !== "");
+    const id = `${outside ? "~" : ""}${words.join("_")}`;
     const operation = catalog.operations.get(id);
     if (operation === undefined) {
       // a request without a caller learns no route where any operation requires one

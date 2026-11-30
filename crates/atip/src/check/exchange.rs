@@ -288,19 +288,23 @@ fn http_exchange(
         }
         return out;
     }
-    if !path.starts_with(&format!("{base}/")) && path != base {
-        return vec![format!("path {path} is outside the base {base}")];
-    }
-    let (route, query) = match path[base.len()..].split_once('?') {
+    // a path outside the base names no operation and no group: it is judged as an unknown route (T10 step 5)
+    let outside = !path.starts_with(&format!("{base}/")) && path != base;
+    let route = if outside {
+        path.as_str()
+    } else {
+        &path[base.len()..]
+    };
+    let (route, query) = match route.split_once('?') {
         Some((route, query)) => (route, Some(query)),
-        None => (&path[base.len()..], None),
+        None => (route, None),
     };
     let id = route
         .split('/')
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("_");
-    let operation = catalog.operation(&id);
+    let operation = catalog.operation(&id).filter(|_| !outside);
     let body = &response["body"];
     let arguments: Map<String, Value> = request["body"].as_object().cloned().unwrap_or_default();
     let context = Request {
@@ -393,7 +397,8 @@ fn http_exchange(
     } else if operation.is_none() && !caller && requires_caller {
         (want_code, want_reasons) = ("AUTHENTICATION_REQUIRED", &["MISSING"]);
         Some(401)
-    } else if operation.is_none() && (id.is_empty() || catalog.groups.contains_key(&id)) {
+    } else if operation.is_none() && !outside && (id.is_empty() || catalog.groups.contains_key(&id))
+    {
         (want_code, want_reasons) = ("OPERATION_REQUIRED", &[]);
         Some(400)
     } else if operation.is_none() {

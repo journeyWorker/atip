@@ -89,13 +89,15 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
   request that breaks the `schema` operation's own rules (`schemas` without `operation`) as an input refusal before any
   lookup. `examples/2/cli/schema.json` records that refusal (`field` `/operation`), with two invalid variants.
 - **HTTP.** `http` processes a request in the order of Table T10 without a server: `frame` (the method, with the two
-  discovery routes taking `GET`, the media type of a non-empty body, the query string), `resolve` (the route, a caller
+  discovery routes taking `GET`, the media type of a non-empty body, the query string; a path outside the base is
+  `Route::Outside`, answered after the credential by `unknown` like an unknown route), `resolve` (the route, a caller
   an operation requires (`Access`), and `input.maxBytes` on the declared length before the body is read), `body`
   (`NOT_JSON`, `NOT_OBJECT`) and `sse_event`; `input::document` validates an HTTP or MCP body against `Input` and the
   constraints. The fake tool of `atip-check` serves its HTTP binding with them.
 - **The order of Table T10.** `check` (and `scripts/check-2.ts`) answers a recorded HTTP request for the first step of
   Table T10 it fails, with the session's `authentication` (`{credentials, open}`): an invalid credential before the
-  route, an unknown route or a group without a caller `401` where a caller is required, an open operation never refused
+  route, an unknown route, a path outside the base or a group without a caller `401` where a caller is required, an
+  open operation never refused
   for want of one, `413` judged on the body's length. `examples/2/http/precedence.json` records each adjacent pair, and
   `http/invalid/precedence-*` the same requests answered in the wrong order; every HTTP session declares its
   `authentication`. The registry of `acme` registers `INPUT_TOO_LARGE`'s reasons `TOO_MANY_BYTES` and
@@ -139,8 +141,8 @@ binding. It still depends only on zod and effect; the MCP framing is the package
   query string, the credential, the route, the caller, the size, the body (`spec/2/binding-http.md` 4.3 and core 4.4
   now state that order). `authenticate` returns `{ caller }`, `{ refused }` for a credential that is not valid, or
   `{ missing }` for a request without one, which goes on with no caller; `open` lists the operations that answer it
-  (typically `schema` and `skills_show`), and every other operation and an unknown route answer it `401`, reason
-  `MISSING`. `CoreErrors.INPUT_TOO_LARGE` registers its reasons `TOO_MANY_BYTES` and `TOO_MANY_ITEMS`.
+  (typically `schema` and `skills_show`), and every other operation, an unknown route and a path outside the base answer
+  it `401`, reason `MISSING`. `CoreErrors.INPUT_TOO_LARGE` registers its reasons `TOO_MANY_BYTES` and `TOO_MANY_ITEMS`.
 - **Wire shapes.** `Wire` holds the `atip/2` shapes in zod and `@journeykit/atip/validate` checks documents against
   them; a test holds them to the same verdict as `schema/2/` on every example. The `atip/1` shapes moved to
   `scripts/wire-1.ts`, which only the repository's `atip/1` checker uses.

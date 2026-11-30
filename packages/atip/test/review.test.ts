@@ -169,3 +169,35 @@ describe("an HTTP body is bounded before it is read", () => {
     expect(anonymous.status).toBe(401);
   });
 });
+
+describe("a path outside the base tells no more than an unknown route (Table T10)", () => {
+  const send = (fetch: (request: Request) => Promise<Response>, headers: Record<string, string> = {}) =>
+    fetch(new Request("https://acme.example/other", { method: "POST", headers }));
+  const authenticated = fetchHandler(acme(), {
+    base: "/api",
+    open: ["schema"],
+    authenticate: (request) =>
+      request.headers.get("authorization") === null ? { missing: { message: "no credential", reason: "MISSING" } } : { caller: "c" },
+  });
+
+  test("without a caller it is 401 MISSING, listing nothing", async () => {
+    const answer = await send(authenticated);
+    expect(answer.status).toBe(401);
+    const { error } = (await answer.json()) as { error: Record<string, unknown> };
+    expect(error).toMatchObject({ code: "AUTHENTICATION_REQUIRED", reason: "MISSING" });
+    expect(error["expected"]).toBeUndefined();
+  });
+
+  test("a caller, or a deployment open to anyone, gets 404 with the operation ids", async () => {
+    for (const answer of [await send(authenticated, { authorization: "Bearer t" }), await send(fetchHandler(acme(), { base: "/api" }))]) {
+      expect(answer.status).toBe(404);
+      const { error } = (await answer.json()) as { error: Record<string, unknown> };
+      expect(error).toMatchObject({ code: "OPERATION_NOT_FOUND" });
+      expect(error["expected"]).toContain("member_show");
+    }
+  });
+
+  test("its method is judged first, as for any route", async () => {
+    expect((await authenticated(new Request("https://acme.example/other"))).status).toBe(405);
+  });
+});

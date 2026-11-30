@@ -240,7 +240,7 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
             error: atip::HttpFraming::QueryString.error("no argument travels in the URL"),
         });
     }
-    let route = match atip::http::frame(catalog, BASE, &head) {
+    let route = match atip::http::frame(BASE, &head) {
         Ok(route) => route,
         Err(refusal) => return refused(refusal),
     };
@@ -263,7 +263,8 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
                 vec![("content-type", "application/linkset+json".to_string())],
             );
         }
-        Route::Operation(id) => id,
+        Route::Operation(id) => Some(id),
+        Route::Outside => None,
     };
     let token = std::env::var("FAKE_TOKEN").ok();
     let open = |id: &str| token.is_none() || OPEN.contains(&id);
@@ -282,6 +283,9 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
     let access = Access {
         caller,
         open: &open,
+    };
+    let Some(id) = id else {
+        return refused(atip::http::unknown(catalog, path, access));
     };
     if seeded("httpBodyBeforeLength") && catalog.operation(&id).is_some() {
         let body = read_body(reader, length);
