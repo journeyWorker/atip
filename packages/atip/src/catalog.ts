@@ -23,6 +23,7 @@ import {
   type ArgumentEntry,
   argumentEntries,
   type Constraint,
+  OPERATION_ID,
   type OutputSchema,
   reservedDocument,
   SAFE_INTEGER,
@@ -574,16 +575,17 @@ const dataSchema = (operation: CatalogOperation, target: (name: string) => strin
 export const MCP_TOOLS = ["read", "write", "destructive"] as const;
 export type McpTool = (typeof MCP_TOOLS)[number];
 
+const DISCOVER = 'Call read with {"operation":"schema"} to discover the operations.';
 const MCP_DESCRIPTIONS: Readonly<Record<McpTool, string>> = {
-  read: "Run an operation whose effect is read. {\"operation\": \"schema\"} describes every operation, argument and error.",
-  write: "Run an operation whose effect is write.",
-  destructive: "Run an operation whose effect is destructive: without commit it previews the plan; meta.next[0] commits it.",
+  read: `read: run an operation that only reads. ${DISCOVER}`,
+  write: `write: run an operation that writes. ${DISCOVER}`,
+  destructive: `destructive: run an operation that deletes or rewrites data; without commit it only previews. ${DISCOVER}`,
 };
 
 /**
- * The MCP `tools/list` entries (binding-mcp): the same three tools for every tool, `read`, `write` and `destructive`,
- * each taking `{operation, arguments}` and answering the envelope. The catalog is reached through `read` with
- * `{"operation": "schema"}`, not through `tools/list`.
+ * The MCP `tools/list` entries (binding-mcp 5.2): the same three tools for every tool, `read`, `write` and
+ * `destructive`, each taking `{operation, arguments}` and answering the envelope. The catalog is reached through `read`
+ * with `{"operation": "schema"}`, not through `tools/list`.
  */
 export const toolsList = (): ReadonlyArray<JsonObject> =>
   MCP_TOOLS.map((name) => ({
@@ -591,11 +593,11 @@ export const toolsList = (): ReadonlyArray<JsonObject> =>
     description: MCP_DESCRIPTIONS[name],
     inputSchema: {
       type: "object",
-      additionalProperties: false,
       required: ["operation"],
+      additionalProperties: false,
       properties: {
-        operation: { type: "string", description: `The id of an operation whose effect is ${name}` },
-        arguments: { type: "object", description: "The operation's input document" },
+        operation: { type: "string", pattern: OPERATION_ID.source },
+        arguments: { type: "object" },
       },
     },
     outputSchema: {

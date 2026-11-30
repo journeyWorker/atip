@@ -162,7 +162,7 @@ describe("MCP", () => {
       reason: "WRONG_TOOL",
       refused: true,
       field: "/operation",
-      hint: { text: "call member_purge through the tool destructive" },
+      hint: { text: "call member_purge through the destructive tool", operation: "member_purge", arguments: { team: "core", before: "2020-01-01" } },
     });
   });
 

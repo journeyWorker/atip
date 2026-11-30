@@ -8,7 +8,8 @@
  * `tools/list`, `tools/call`); `serveStdio` runs it over newline-delimited stdin and stdout.
  */
 import { MCP_TOOLS, type McpTool } from "./catalog.ts";
-import { failureEnvelope, failureOf, schemaVersionOf, unresolved } from "./core.ts";
+import type { FailureDetails } from "./codes.ts";
+import { failureEnvelope, failureOf, unresolved } from "./core.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
 
@@ -46,57 +47,78 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   const stdio = options.stdio ?? false;
   const catalog = tool.catalog("mcp", stdio);
   const level = catalog.level;
-  const instructions = `${tool.name}: call the tool \`read\` with {"operation": "schema"} to learn every operation, argument and error${
-    level === "L2" ? `, and with {"operation": "skills_show"} for the guide` : ""
-  }; run each operation through the tool of its effect (read, write, destructive). Every answer is one envelope in structuredContent.`;
+  const instructions = `${tool.name}: call the tool \`read\` with {"operation":"schema"} to learn every operation, argument and error${
+    level === "L2" ? `; the guide is \`read\` with {"operation":"skills_show"}` : ""
+  }. Every answer is one envelope in structuredContent.`;
+  const discover = { operation: "schema", arguments: {} };
+  const refusal = (operation: string | undefined, schemaVersion: string, code: string, details: FailureDetails) =>
+    failureEnvelope(tool.core, operation, schemaVersion, failureOf(code, details));
   const result = (id: Json, envelope: JsonObject): JsonRpcMessage => ({
     jsonrpc: "2.0",
     id,
     result: { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true },
   });
+  /** A `tools/call`, resolved in the order of binding-mcp 2.1.2: the tool, the operation, its group, its effect. */
   const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
     const name = params["name"];
     if (typeof name !== "string" || !(MCP_TOOLS as ReadonlyArray<string>).includes(name))
-      return rpcError(id, -32602, `Unknown tool: ${String(name)}; the tools are ${MCP_TOOLS.join(", ")}`);
+      return rpcError(
+        id,
+        -32602,
+        `Unknown tool: ${String(name)}`,
+        refusal(undefined, "1.0", "OPERATION_NOT_FOUND", {
+          message: `no MCP tool ${String(name)}: the tools are read, write and destructive`,
+          expected: MCP_TOOLS,
+          hint: { text: "call read with the operation schema to discover the operations", ...discover },
+        }),
+      );
     const input = params["arguments"] ?? {};
-    if (!isJsonObject(input) || typeof input["operation"] !== "string")
+    if (!isJsonObject(input))
+      return result(id, refusal(undefined, "1.0", "INPUT_INVALID", { message: "the tool arguments are an object", reason: "INVALID_VALUE", field: "" }));
+    const operationId = input["operation"];
+    if (typeof operationId !== "string")
       return result(
         id,
-        failureEnvelope(
-          tool.core,
+        refusal(
           undefined,
           "1.0",
-          failureOf("OPERATION_REQUIRED", {
-            message: `the tool ${name} takes {operation, arguments}`,
-            expected: [...catalog.operations.entries()].filter(([, operation]) => operation.document["effect"] === name).map(([op]) => op),
-          }),
+          "INPUT_INVALID",
+          operationId === undefined
+            ? { message: "the tool arguments need an operation", reason: "MISSING_ARGUMENT", field: "/operation", hint: { text: "name the operation, for example schema", ...discover } }
+            : { message: "operation must be a string", reason: "INVALID_VALUE", field: "/operation", received: operationId },
         ),
       );
     const extra = Object.keys(input).find((key) => key !== "operation" && key !== "arguments");
     if (extra !== undefined)
       return result(
         id,
-        failureEnvelope(tool.core, undefined, "1.0", failureOf("INPUT_INVALID", { message: `the tool ${name} takes no ${extra}`, reason: "SYNTAX", field: "" })),
+        refusal(undefined, "1.0", "INPUT_INVALID", {
+          message: `the tool arguments have no member ${extra}`,
+          reason: "UNKNOWN_ARGUMENT",
+          field: `/${extra.replaceAll("~", "~0").replaceAll("/", "~1")}`,
+          expected: ["operation", "arguments"],
+        }),
       );
-    const operationId = input["operation"];
     const operation = catalog.operations.get(operationId);
     if (operation === undefined) return result(id, unresolved(tool.core, catalog, operationId));
     const effect = operation.document["effect"] as McpTool;
-    if (effect !== name)
+    if (effect !== name) {
+      // the refusal names the version of the operation's output, as an answer of the operation would (core 5.8)
+      const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
       return result(
         id,
-        failureEnvelope(
-          tool.core,
-          operationId,
-          schemaVersionOf(operation),
-          failureOf("INPUT_INVALID", {
-            message: `${operationId} is a ${effect} operation, not one of the tool ${name}`,
-            reason: "WRONG_TOOL",
-            field: "/operation",
-            hint: { text: `call ${operationId} through the tool ${effect}` },
-          }),
-        ),
+        refusal(operationId, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0", "INPUT_INVALID", {
+          message: `${operationId} is a ${effect} operation: call it through the ${effect} tool`,
+          reason: "WRONG_TOOL",
+          field: "/operation",
+          hint: {
+            text: `call ${operationId} through the ${effect} tool`,
+            operation: operationId,
+            arguments: isJsonObject(input["arguments"]) ? input["arguments"] : {},
+          },
+        }),
       );
+    }
     const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
     const token = meta["progressToken"];
     const answer = await tool.handle(

@@ -137,10 +137,13 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
 - **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 for `initialize` (revisions `2026-07-28` and
   `2025-11-25`, with server `instructions` naming `read` with `{"operation": "schema"}` and, at L2,
   `{"operation": "skills_show"}`), `ping`, `tools/list` and `tools/call`. There are three MCP tools, named by effect:
-  `read`, `write` and `destructive`, each taking `{operation, arguments}`. An unknown tool name is JSON-RPC error
-  `-32602`; an operation called through the tool of another effect is refused with `INPUT_INVALID`, reason
-  `WRONG_TOOL`, `field` `/operation`, and a hint naming the right tool. An operation id the catalog lacks, or a group,
-  is the ordinary `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope. Operations run through
+  `read`, `write` and `destructive`, each taking `{operation, arguments}`. A call is resolved in the order of
+  `binding-mcp 2.1.2`: an unknown tool name is JSON-RPC error `-32602` with an `OPERATION_NOT_FOUND` envelope as `data`
+  (`expected` the three tool names); a missing or non-string `operation` is `INPUT_INVALID` (`MISSING_ARGUMENT` or
+  `INVALID_VALUE`, `field` `/operation`); an operation id the catalog lacks, or a group, is the ordinary
+  `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope; an operation called through the tool of another effect is
+  refused with `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation`, and a hint that is the same step, so its
+  rendering goes through the right tool. Operations run through
   `tool.handle("mcp", ...)` and return the envelope in both `result.structuredContent` and `result.content[0].text`,
   with `isError: envelope.ok !== true`. `renderMcpStep(catalog, step)` renders a step into that call.
 
