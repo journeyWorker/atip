@@ -88,7 +88,7 @@ of Table T10 it fails, in the table's order, so a request with two faults shows 
 (`precedence.json`); without `authentication` the deployment takes no credential. The status must follow Table T3 and
 T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST` (`Allow: GET, HEAD` on the two discovery routes).
 `openapi.json` records `GET` and `HEAD` on `{base}/openapi.json` and the api-catalog, with a query string or a body that
-they ignore.
+they ignore, and a `401` to an expired credential presented there.
 
 **MCP.** `request` and `response` are JSON-RPC objects. The server has three umbrella tools by effect, `read`, `write` and
 `destructive`; a `tools/call` request holds `params.name` (the effect of the operation), `params.arguments` as
@@ -125,6 +125,7 @@ Each file breaks one rule and the name says which. The rules a script can check,
 | the contract schemas: the 1.x shapes (`meta.command`, `{command, argv}` steps, a string hint, `exit`) | `core/invalid/report-*` |
 | each binding's table: exit, status, `isError`, framing, OpenAPI equal to the derivation, `tools/list` equal to the fixed list, progress | `cli|http|mcp/invalid/*` (MCP: the fixed `tools/list`, the effect-to-tool rule, `WRONG_TOOL`, `-32602`) |
 | the order of HTTP Table T10: a request with two faults is answered for the earlier step; an open operation answers without a credential | `http/invalid/precedence-*` |
+| a credential presented on a discovery route is read as on any other route (HTTP binding 5.2.2) | `http/invalid/openapi-invalid-credential-200` |
 | the same answer on three transports, and the rendering of a step | `…/invalid/scenario-envelope-differs`, `next-step-not-rendered` |
 
 Check that every example is as valid as it says with `TMPDIR=<scratch dir> scripts/validate.sh`.

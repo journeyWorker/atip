@@ -365,7 +365,8 @@ fn body(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
 /// `L0.http-authentication`: with the fixture's credential made invalid, the probe is `401` with
 /// `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED`; without a credential an operation the fixture does not
 /// list as open is `401`, reason `MISSING`, an open one is not refused for want of one, and an unknown route is `401`
-/// where any operation requires a caller (Table T10 steps 4 to 6). Every `401` carries `WWW-Authenticate`
+/// where any operation requires a caller (Table T10 steps 4 to 6). `GET openapi.json` with the invalid credential is
+/// `401` too, and without one answers where `schema` does (HTTP binding 5.2.2). Every `401` carries `WWW-Authenticate`
 /// ([`judge`]). Without credentials in the fixture the deployment takes none, which no catalog says: `unsupported`.
 /// The steps that held: the invalid credential, and the probe without one.
 fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
@@ -435,6 +436,49 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
         refusal_problems(&answer, 401, "AUTHENTICATION_REQUIRED", &["MISSING"])
     } else {
         refusal_problems(&answer, 404, "OPERATION_NOT_FOUND", &[])
+    };
+    expect(ctx, ID, &answer, problems);
+    // The discovery routes: an invalid credential is refused there too, and a request without one answers where `schema`
+    // does (HTTP binding 5.2.2).
+    let discovery = |credential: Credential| Raw {
+        method: "GET".to_string(),
+        target: "/openapi.json".to_string(),
+        content_type: None,
+        body: Vec::new(),
+        declared: None,
+        chunked: false,
+        credential,
+        limit: None,
+        operation: None,
+    };
+    let state = state(ctx);
+    let answer = ctx
+        .http()
+        .send_raw(&discovery(Credential::Invalid), state)?;
+    if status(&answer) != Some(200) {
+        ctx.seen(&answer);
+    }
+    let problems = refusal_problems(
+        &answer,
+        401,
+        "AUTHENTICATION_REQUIRED",
+        &["INVALID", "EXPIRED"],
+    );
+    expect(ctx, ID, &answer, problems);
+    let answer = ctx.http().send_raw(&discovery(Credential::Absent), state)?;
+    let problems = if open.iter().any(|id| id == "schema") {
+        if status(&answer) == Some(200) {
+            Vec::new()
+        } else {
+            ctx.seen(&answer);
+            vec![format!(
+                "GET openapi.json without a credential answered {} although schema is open: discovery is open where schema is",
+                answer.outcome_words()
+            )]
+        }
+    } else {
+        ctx.seen(&answer);
+        refusal_problems(&answer, 401, "AUTHENTICATION_REQUIRED", &["MISSING"])
     };
     expect(ctx, ID, &answer, problems);
     Ok((credential, caller && !probe_open))

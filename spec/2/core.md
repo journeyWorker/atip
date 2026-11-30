@@ -92,9 +92,16 @@ MAY offer higher-level features; what it offers MUST follow this document and it
 3.4. **Exceptions** (such as a CLI passthrough command or a hook whose stdin another program owns) MUST be declared
 through the output kind (12.5.4) and `effectNote` (12.5); there is no other exception mechanism.
 
-3.5. **Testing** (informative). Conformance is defined by the specification alone. `approaches/checker.md` describes
+3.5. **Parity across bindings.** A tool that serves two bindings MUST serve, for every operation reachable on both, the
+same operation document on both once the removals of 12.2.2 are made (an argument's `cli` member, `input.batch`,
+`input.maxItems`, batch and artifact outputs). The same request (`{operation, arguments}`) in the same state MUST
+answer the same envelope on both bindings, apart from the values that differ between two runs of that request on one
+binding (an id or a time the tool makes). A binding's own framing of the answer (an exit status, an HTTP status, a
+stream frame) is not part of the envelope.
+
+3.6. **Testing** (informative). Conformance is defined by the specification alone. `approaches/checker.md` describes
 `atip check`, a conformance checker that drives a built binary or server from outside through a per-binding driver and
-reports evidence for or against a claim, including parity across two bindings of the same tool.
+reports evidence for or against a claim, including the parity of two bindings of the same tool (3.5).
 
 ## 4. Operations and input
 
@@ -719,7 +726,9 @@ only) or `{operation, arguments?, missing?, text?}` (a recovery step):
 
 A caller MUST NOT automatically execute a `hint` that has `missing` (and a step in `meta.next` never has `missing`).
 Once the caller supplies a valid value for every argument named in `missing`, `{operation, arguments}` validates
-against the target operation's `Input` schema.
+against the target operation's `Input` schema. The one exception is the hint of `INPUT_INVALID` with reason
+`WRONG_TOOL` (`spec/2/binding-mcp.md` 2.1.3): the call was refused before its arguments were read, so the hint repeats
+them as given, without `missing`, and the right tool validates them when the caller follows it.
 
 11.3. **Transport neutrality.** Neither `meta.next` nor `error.hint` ever contains a shell command line, a URL or a
 transport-specific invocation string. Each binding defines the mechanical rule for rendering `{operation, arguments}`

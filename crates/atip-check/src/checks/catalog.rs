@@ -85,6 +85,8 @@ pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
     if has_tree {
         let mut catalog =
             Catalog::from_answers(answers.iter().filter_map(|answer| answer.envelope()));
+        // The MCP driver speaks stdio, where the server shares the caller's file system (core 12.2.2).
+        catalog.stdio = ctx.binding == atip::Binding::Mcp;
         if ctx.deep && ctx.level >= 1 {
             let mut more: Vec<Map<String, Value>> = Vec::new();
             for entry in catalog.entries() {
@@ -120,7 +122,9 @@ pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
 /// The checks of this module, in the order of the report.
 pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     unknown_operation(ctx)?;
-    bare(ctx)?;
+    if ctx.runs("L0.bare") {
+        bare(ctx)?;
+    }
     if ctx.runs("L1.tree") {
         tree(ctx);
     }

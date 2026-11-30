@@ -1,7 +1,8 @@
-//! Every check against the fake tool (approaches/checker.md 7.2): the conforming fake passes every check of L2 on the CLI
-//! and on HTTP, and for every check one seeded violation makes that check fail while every other MUST check still passes
-//! or does not apply. The seeds of the core checks run on the CLI, and a few of them on HTTP too, through the HTTP
-//! driver; the seeds of the HTTP binding run on HTTP.
+//! Every check against the fake tool (approaches/checker.md 7.2): the conforming fake passes every check of L2 on the CLI,
+//! on HTTP and on MCP, and the parity checks of its CLI with each server binding; for every check one seeded violation
+//! makes that check fail while every other MUST check still passes or does not apply. The seeds of the core checks run on
+//! the CLI, and a few of them on HTTP and MCP too, through those drivers; the seeds of a binding run on it, the seeds of
+//! the parity checks on the CLI with MCP.
 
 mod support;
 
@@ -77,7 +78,7 @@ const SEEDS: [(&str, &str); 63] = [
 ];
 
 /// Each seed of the fake tool's HTTP binding and the one check it fails.
-const HTTP_SEEDS: [(&str, &str); 15] = [
+const HTTP_SEEDS: [(&str, &str); 16] = [
     ("httpRefusalOk", "L0.outcome"),
     ("httpStaleStatus400", "L0.http-status"),
     ("httpTextContentType", "L0.http-content-type"),
@@ -85,6 +86,7 @@ const HTTP_SEEDS: [(&str, &str); 15] = [
     ("httpMediaIgnored", "L0.http-media-type"),
     ("httpQueryIgnored", "L0.http-query"),
     ("httpNoChallenge", "L0.http-authentication"),
+    ("httpDiscoveryOpen", "L0.http-authentication"),
     ("httpBodyBeforeLength", "L0.http-too-large"),
     ("httpNotObjectInvalid", "L0.http-body"),
     ("httpOrderSwapped", "L0.http-order"),
@@ -93,6 +95,36 @@ const HTTP_SEEDS: [(&str, &str); 15] = [
     ("httpHeadRefused", "L1.http-openapi"),
     ("httpAccepted200", "L2.http-accepted"),
     ("httpSseId", "L2.http-sse"),
+];
+
+/// Each seed of the fake tool's MCP binding and the one check it fails.
+const MCP_SEEDS: [(&str, &str); 9] = [
+    ("mcpIsErrorFalse", "L0.outcome"),
+    ("mcpToolsListOrder", "L0.mcp-tools-list"),
+    ("mcpTextDiffers", "L0.mcp-result"),
+    ("mcpUnknownToolResult", "L0.mcp-unknown-tool"),
+    ("mcpElicits", "L0.mcp-no-prompt"),
+    ("mcpInstructionsOld", "L1.mcp-instructions"),
+    ("mcpWrongToolRuns", "L1.mcp-resolution"),
+    ("mcpLegacyDiffers", "L1.mcp-revisions"),
+    ("mcpProgressWithoutToken", "L2.mcp-progress"),
+];
+
+/// Seeds of the core checks whose violation shows the same through the MCP driver.
+const CORE_ON_MCP: [(&str, &str); 7] = [
+    ("nullHint", "L0.no-null"),
+    ("refusalWrites", "L0.refusal-effects"),
+    ("schemaWrites", "L1.no-state"),
+    ("dataBreaksSchema", "L1.output-data"),
+    ("previewWrites", "L2.destructive-preview"),
+    ("keyIgnored", "L2.idempotency-key"),
+    ("readWrites", "L2.effects"),
+];
+
+/// Each seed of the parity checks, which makes the fake's MCP binding differ from its CLI, and the one check it fails.
+const PARITY_SEEDS: [(&str, &str); 2] = [
+    ("parityCatalogDiffers", "L1.parity-catalog"),
+    ("parityAnswerDiffers", "L1.parity-answers"),
 ];
 
 /// Seeds of the core checks whose violation shows the same through the HTTP driver: the checks of the groups "All" run
@@ -195,6 +227,18 @@ fn the_conforming_fake_tool_passes_every_check_of_l2_on_http() {
 }
 
 #[test]
+fn the_conforming_fake_tool_passes_every_check_of_l2_on_mcp() {
+    let all: Vec<(&str, &str)> = SEEDS.iter().chain(&MCP_SEEDS).copied().collect();
+    conforming("mcp", &all, &MCP_SEEDS);
+}
+
+#[test]
+fn the_conforming_fake_tool_has_parity_between_its_cli_and_each_server_binding() {
+    conforming("cli,http", &PARITY_SEEDS, &PARITY_SEEDS);
+    conforming("cli,mcp", &PARITY_SEEDS, &PARITY_SEEDS);
+}
+
+#[test]
 fn every_seed_fails_exactly_its_own_check() {
     each_seed("cli", &SEEDS);
 }
@@ -203,4 +247,15 @@ fn every_seed_fails_exactly_its_own_check() {
 fn every_http_seed_fails_exactly_its_own_check_on_http() {
     let seeds: Vec<(&str, &str)> = HTTP_SEEDS.iter().chain(&CORE_ON_HTTP).copied().collect();
     each_seed("http", &seeds);
+}
+
+#[test]
+fn every_mcp_seed_fails_exactly_its_own_check_on_mcp() {
+    let seeds: Vec<(&str, &str)> = MCP_SEEDS.iter().chain(&CORE_ON_MCP).copied().collect();
+    each_seed("mcp", &seeds);
+}
+
+#[test]
+fn every_parity_seed_fails_exactly_its_own_check() {
+    each_seed("cli,mcp", &PARITY_SEEDS);
 }

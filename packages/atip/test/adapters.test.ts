@@ -120,6 +120,27 @@ describe("HTTP", () => {
 describe("MCP", () => {
   const mcp = mcpHandler(acme(), { stdio: true });
 
+  test("both MCP eras: initialize agrees on 2025-11-25 only, and 2026-07-28 is served from _meta without a handshake", async () => {
+    const initialized = await mcp.handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2026-07-28", capabilities: {} } });
+    expect(initialized).toMatchObject({ result: { protocolVersion: "2025-11-25" } });
+    const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+    const discovered = await mcp.handle({ jsonrpc: "2.0", id: 2, method: "server/discover", params: { _meta: meta } });
+    expect(discovered).toMatchObject({ result: { supportedVersions: ["2026-07-28", "2025-11-25"], resultType: "complete" } });
+    const instructions = (discovered?.["result"] as { instructions: string }).instructions;
+    expect(instructions).toBe((initialized?.["result"] as { instructions: string }).instructions);
+    const call = (id: number, extra: object) =>
+      mcp.handle({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "read", arguments: { operation: "member_show", arguments: { number: 7 } }, ...extra } });
+    const now = await call(3, { _meta: meta });
+    const then = await call(4, {});
+    expect(now?.["result"]).toEqual({ ...(then?.["result"] as object), resultType: "complete" });
+    const listed = await mcp.handle({ jsonrpc: "2.0", id: 5, method: "tools/list", params: { _meta: meta } });
+    expect(listed).toMatchObject({ result: { resultType: "complete", cacheScope: "private" } });
+    expect(await mcp.handle({ jsonrpc: "2.0", id: 6, method: "tools/list", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } } })).toMatchObject({
+      error: { code: -32022, data: { supported: ["2026-07-28", "2025-11-25"], requested: "1900-01-01" } },
+    });
+    expect(await mcp.handle({ jsonrpc: "2.0", id: 7, method: "ping", params: { _meta: meta } })).toMatchObject({ error: { code: -32601 } });
+  });
+
   test("framing errors are JSON-RPC errors", async () => {
     expect(await mcp.handle("{not json")).toMatchObject({ error: { code: -32700 } });
     expect(await mcp.handle({ jsonrpc: "2.0", id: 1, method: "resources/list" })).toMatchObject({ error: { code: -32601 } });

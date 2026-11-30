@@ -110,6 +110,20 @@ pub fn instructions_line(tool: &str, level: Level) -> String {
     )
 }
 
+/// What keeps the server's `instructions` from pointing at discovery (MCP binding 5.1.3): its first line names the tool
+/// `read` with `{"operation":"schema"}`, and at L2 (`guide`) names `skills_show` too. `None` when it does.
+pub fn instructions_problem(instructions: &str, guide: bool) -> Option<String> {
+    let first = instructions.split('\n').next().unwrap_or_default();
+    let points = first.contains("`read`") && first.contains(r#"{"operation":"schema"}"#);
+    if !points || (guide && !first.contains("skills_show")) {
+        return Some(format!(
+            r#"the first line of the server instructions points at `read` with {{"operation":"schema"}}{}: {first:?}"#,
+            if guide { " and names skills_show" } else { "" }
+        ));
+    }
+    None
+}
+
 /// The refusal of `operation` called through the tool of `called` although its effect is `effect` (MCP binding 2.1.3):
 /// `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation` (a pointer into the tool's arguments), and a hint that is
 /// the same step, the operation with the `arguments` given, whose text names the right tool. The answer's
@@ -272,6 +286,12 @@ mod tests {
         assert_eq!(tool_effect("write"), Some(Effect::Write));
         assert_eq!(tool_effect("member_show"), None);
         assert!(instructions_line("acme", Level::L2).contains(r#"{"operation":"schema"}"#));
+        assert_eq!(
+            instructions_problem(&instructions_line("acme", Level::L2), true),
+            None
+        );
+        assert!(instructions_problem("acme: call the tool `schema`", false).is_some());
+        assert!(instructions_problem(&instructions_line("acme", Level::L1), true).is_some());
     }
 
     /// A catalog with the group `member` and the destructive operation `member_purge`.

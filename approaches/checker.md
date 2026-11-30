@@ -10,8 +10,10 @@ core. Tables T1 to T10 are the binding tables of the core. This page describes `
 
 One program, `atip check`, that drives a **built tool** from outside and checks the contract. It talks to the tool
 through a **driver**, one per binding, and every core check is written once against the driver's interface (§3). This
-version has two drivers: the CLI driver (argv in; stdout, stderr, exit status and the file system out) and the HTTP
-driver (the tool started as a server; a `POST` per request in; status, headers, body and the file system out). It knows
+version has three drivers: the CLI driver (argv in; stdout, stderr, exit status and the file system out), the HTTP
+driver (the tool started as a server; a `POST` per request in; status, headers, body and the file system out) and the
+MCP driver (the tool started as an MCP server over stdio; a `tools/call` per request in; the tool result, the
+notifications and the file system out). A run over two bindings compares them (parity, §3.6). It knows
 nothing about the tool's source, its argument parser or its framework. Every tool's CI builds its binary and runs the
 checker against it, so all tools are held to one implementation of the rules.
 
@@ -33,8 +35,9 @@ atip skills show [NAME] [--json]
 
 - `--level` is the claimed level; without it, the level the tool's own `schema` tree declares (L0 when it answers
   none). Levels are cumulative, so a tree at L2 meets an L1 claim; `L1.tree` fails a tree below the claim.
-- `--binding` is the binding to drive: `cli` (the default) or `http` (§3.4). A report lists the checks of its binding:
-  the core checks and that binding's own.
+- `--binding` is the binding to drive: `cli` (the default), `http` (§3.4) or `mcp` (§3.5). A report lists the checks of
+  its binding: the core checks and that binding's own. Two bindings, comma-separated (`--binding cli,http`), run the
+  parity checks of the pair instead (§3.6); its report is `cli+http`.
 - `--fixture` is the tool's fixture file (§5): the state to build and the requests the stateful checks need.
 - `--deep` runs every check of the level (§3.1). Without it, `atip check` runs only the interface checks.
 - `--jobs` is how many requests of a deep run may run at once (§3.2).
@@ -78,12 +81,13 @@ MUST check of that level is `unprovided`: a tool cannot pass by withholding fixt
 the tool's catalog (an operation without `batch` makes the batch check `unsupported`), never from the fixture: a
 fixture can name what to run, not declare a feature absent. One exception: whether an HTTP deployment takes a credential
 is the deployment's, and no catalog says it (HTTP binding 2.2.4), so `L0.http-authentication` is `unsupported` when the
-fixture's `serve` entry gives no `credentials`. A SHOULD check whose subject the run never met is
+fixture's `serve.http` entry gives no `credentials`. A SHOULD check whose subject the run never met is
 `unsupported`; a MUST check is never `unsupported` that way. `entailed` does not fail the level when every rule it names
 passed in the same run; it is never reported as `pass`, because nothing exercised the rule itself.
 
 Each finding names the request `{operation, arguments}` and the transport's rendering of it (on the CLI the argv words
-after the tool name in `argv`, on HTTP `METHOD target -> status` in `http`), the code the tool answered, and a `kind` when the finding is not a violation: `missing-fixture-entry`,
+after the tool name in `argv`, on HTTP `METHOD target -> status` in `http`, on MCP `tools/call <tool> {arguments} ->
+result|isError|error <code>` in `mcp`), the code the tool answered, and a `kind` when the finding is not a violation: `missing-fixture-entry`,
 `refused-precondition` or `ran-over-time-limit`.
 
 **One owner per pass condition.** Each pass condition belongs to exactly one check. Other checks that observe the same
@@ -108,13 +112,15 @@ request travels.
 - An **answer** is the request, the JSON documents the tool answered (one envelope, or the lines of a stream), the
   changes measured in the directory and `HOME`, the probe's report of remote state after it, and the **transport**
   facts: on the CLI the argv, the exit status or signal, stdout, stderr and how the run ended; on HTTP the request as
-  sent, the status, the headers and the body.
+  sent, the status, the headers and the body; on MCP the JSON-RPC request as sent, its response, and the notifications
+  and requests the server sent while it was open.
 - The driver sends one request, many in fresh copies at once, one after another in a copy kept from an earlier answer
   (a preview and its commit, a page and the next page), and several at the same moment in one copy (two requests with
   one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (Table T3) for an answer.
 - The checks of one binding alone reach the driver of that binding directly (on the CLI: the terminal runs, the flag
   form, the text mode; on HTTP: another method, another media type, a query string, a body that is not JSON or too
-  long, a missing or invalid credential).
+  long, a missing or invalid credential; on MCP: another tool, a missing operation, `arguments` that is no object, a
+  `progressToken`, `tools/list`, the other era).
 - No core check reads argv, stdout or an exit status. What differs by binding goes through the answer: whether the
   request asked for JSON, the bytes the documents came in (`L1.deterministic`, `L0.compact`), whether it ended before a
   document was due, and the binding's own outcome signal.
@@ -172,12 +178,12 @@ The report of a run is the same whatever N is, but for what the tool prints that
 
 ### 3.4 The HTTP driver
 
-`--binding http` drives the tool as an HTTP server. The fixture's `serve` entry (§5) says how to start it; the checker
-starts the binary under test with `serve.argv`:
+`--binding http` drives the tool as an HTTP server. The fixture's `serve.http` entry (§5) says how to start it; the
+checker starts the binary under test with `serve.http.argv`:
 
 - **Once per sequence.** Every sequence gets a fresh copy of the fixture state, as on the CLI, and a server of its own
   started in it (cwd the copy, `HOME` inside it, the environment of §3.1 plus `serve.env` and the request's variables,
-  such as a worker's outcome). The server lives as long as its sequence: a preview and its commit, a page and the next,
+  such as a worker's outcome; `env`, `url`, `ready` and `credentials` below are `serve.http`'s). The server lives as long as its sequence: a preview and its commit, a page and the next,
   accepted work and its monitor reach the same process, so a tool that keeps its state in memory is checked as one that
   keeps it in files. A sequence no later request continues has its server stopped, with its whole process group, when
   the next request starts; the kept ones and the shared one of the interface mode stop when the run ends. `setup` runs
@@ -210,6 +216,58 @@ A server that needs other programs to answer (a database, a queue) gets them fro
 the run. A deployed URL is not a target: the checker starts and stops what it checks, and the effects checks compare
 copies of the state.
 
+### 3.5 The MCP driver
+
+`--binding mcp` drives the tool as an MCP server over stdio (MCP binding 1.2). The fixture's `serve.mcp` entry (§5)
+says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp.env`.
+
+- **Once per sequence**, as on HTTP (§3.4): a server of its own in each fresh copy, living as long as its sequence and
+  stopped with its whole process group (stdin closed first). `setup` runs through a server started in the template;
+  before discovery the effects are unknown, so a setup request tries `read`, `write` and `destructive` until one is not
+  `WRONG_TOOL`.
+- **Two eras.** The checker is a client of both MCP eras (MCP `2026-07-28`, stdio backward compatibility): it probes
+  with `server/discover` and its version in `_meta`; a server that answers with `2026-07-28` among its
+  `supportedVersions` is spoken to statelessly, every request carrying `io.modelcontextprotocol/protocolVersion`,
+  `clientCapabilities` and `clientInfo` in `_meta`. Any other answer within 3 s, or none, makes it a server of the
+  `initialize` era: `initialize` with `2025-11-25` (the server must agree on it), then `notifications/initialized`. The
+  era the first server shows holds for the run. The handshake gives the server's `instructions`.
+- **Requests.** A request renders by Table T9: `tools/call` with `name` the effect of its operation (from the catalog;
+  `read` before discovery and for an id the catalog does not hold) and `arguments` `{operation, arguments}`; a request
+  that names no operation leaves `operation` out. Messages are one line each.
+- **Answers.** The envelope is `result.structuredContent`, or the `data` of a JSON-RPC error; the text block is the
+  bytes `L0.compact` and `L1.deterministic` read. The notifications and the requests the server sent between the
+  request and its response belong to the call; a request of the server is answered at once with the JSON-RPC error
+  `-32601`, so that a server waiting for an answer cannot hold the call. A line of stdout that is no JSON-RPC message is
+  kept for `L0.mcp-result`.
+- **Outcome.** Table T3: a call of an umbrella tool answers a result, `isError: true` exactly when `ok` is `false`
+  (`isError` omitted is `false`) (`L0.outcome`); the JSON-RPC error of an unknown tool is `L0.mcp-unknown-tool`'s.
+- **What MCP has not.** There is no bare request (a call without `operation` is `MISSING_ARGUMENT`, MCP binding 2.1.2),
+  so `L0.bare` does not run on MCP and `L1.mcp-resolution` owns that call. There is no stream frame: a stream
+  operation answers the `end` line's envelope (`L2.stream` judges it and the refusal before the stream), and its events
+  are progress notifications (`L2.mcp-progress`). The catalog is read as one served over stdio (core 12.2.2).
+
+```
+atip check --bin target/release/<tool> --binding mcp --fixture atip.fixture.json --level L2 --deep
+```
+
+### 3.6 Parity
+
+`--binding a,b` (two different bindings) runs the parity checks of the pair and nothing else; the conformance of each
+binding is its own run. Each binding's catalog is read whole (every `schema` answer, in either mode), then:
+
+Core 3.5 makes parity a rule: equal operation documents for every operation reachable on both bindings once the removals
+of core 12.2.2 are made, and the same envelope to the same request apart from what differs between two runs.
+
+- `L1.parity-catalog` compares the operation documents both catalogs hold, each read with the removals of core 12.2.2
+  made (no argument's `cli`, no `input.batch` or `input.maxItems`, no batch or artifact output). An
+  operation one catalog leaves out (one with a `path` argument over a remote transport) is not compared; the report
+  notes it.
+- `L1.parity-answers` sends each request the fixture lists to succeed (`ok`, `paged`, `preview`, the `async` start) of
+  an operation both hold, once on each binding, each in a fresh copy. Two envelopes that differ are compared again
+  without the places where a second run of the same request on the first binding answers otherwise (an id, a time).
+
+The level is the one claimed, else the lower of the two trees'. The report reads `ATIP 2.0 CLI+HTTP L2 parity met`.
+
 ## 4. The effects check
 
 The checker snapshots the request's directory and `HOME` (path, size, SHA-256 of every file) before and after it, and
@@ -241,7 +299,10 @@ which the driver renders for its binding:
   "timeoutSeconds": 20,
   "probe": {"operation": "status", "arguments": {}},
   "notRun": ["serve"],
-  "serve": {"argv": ["serve", "--json"], "env": {"FAKE_TOKEN": "fake-token"}, "credentials": {"authorization": "Bearer fake-token"}, "open": ["schema", "skills_show"]},
+  "serve": {
+    "http": {"argv": ["serve", "--json"], "env": {"FAKE_TOKEN": "fake-token"}, "credentials": {"authorization": "Bearer fake-token"}, "open": ["schema", "skills_show"]},
+    "mcp": {"argv": ["serve", "--json"], "env": {"FAKE_MCP": "1"}}
+  },
   "registry": "from-schema",
   "warnings": ["ITEM_SHADOWED"],
   "operations": {
@@ -274,7 +335,8 @@ which the driver renders for its binding:
 | `timeoutSeconds` | The time limit of one request (default 30). |
 | `probe` | A request that needs no state, used for the probes of `L0.unknown-argument`, `L0.json-mode` and `L0.no-env-switch`, and after a refusal to read remote state. Without it, when the tool answers a catalog, `schema` with no arguments is the probe, and no remote state is read. |
 | `notRun` | Operations that do not end on their own (a server). `L1.not-run` runs each once up to its first document; every other check leaves them out and names them in `skipped`. |
-| `serve` | How the HTTP driver starts the tool (§3.4): `argv` after the binary, `env`, `url` (`{port}` for a free port; without it the first `http://` URL on stdout), `ready` (the path a `GET` of answers once it listens, `/openapi.json`), `credentials` (the headers of a valid credential, sent with every request but the ones that check authentication) and `open` (the operations that answer a request without a caller). Required on HTTP, ignored on the CLI. |
+| `serve.http` | How the HTTP driver starts the tool (§3.4): `argv` after the binary, `env`, `url` (`{port}` for a free port; without it the first `http://` URL on stdout), `ready` (the path a `GET` of answers once it listens, `/openapi.json`), `credentials` (the headers of a valid credential, sent with every request but the ones that check authentication) and `open` (the operations that answer a request without a caller; the discovery routes answer without one where `schema` does). Required on HTTP. |
+| `serve.mcp` | How the MCP driver starts the tool as an MCP server over stdio (§3.5): `argv` after the binary and `env`. Required on MCP. |
 | `registry` | `"from-schema"` (the tool's `schema` registries, compared with nothing) or a list of `{code, refused, retryable, reasons?}` the tool's registry must equal. |
 | `warnings` | The warning codes the tool registers, when it answers no warning registry. |
 | `operations.<id>.ok` | Requests that succeed in the fixture state. |
@@ -307,12 +369,12 @@ only".
 | L0.no-null | M | I | Envelope | no `null` outside `data` | core 5.5 |
 | L0.compact | M | I | Envelope | every JSON document is one compact line | core 5 |
 | L0.contract | M | I | Envelope | every document declares `atip/2` and the minor `2.0` | core 5.6, 13.5 |
-| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`); a refusal carries no `data` | core 5.2, 5.4; cli 6.1; http 4.1 |
+| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | core 5.2, 5.4; cli 6.1; http 4.1; mcp 4.1 |
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | core 6.1.2, 6.2.2, 6.5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | core 6.5, 6.6, 6.7 |
 | L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, 7.2 |
 | L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected` the ids valid at that position, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | core 4.1.2; cli 2.1.1 |
-| L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` | core 4.1.2; cli 2.1.1 |
+| L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` (not on MCP, which has no bare request: `L1.mcp-resolution`) | core 4.1.2; cli 2.1.1 |
 | L0.unknown-argument | M | I | CLI only | the probe with an unknown option is refused as an input problem of the probe's operation | core 4.4; cli 6.4 |
 | L0.version | M | I | CLI only | `--version` exits 0, prints on stdout, nothing on stderr | cli 5.1.1 |
 | L0.version-format | S | I | CLI only | `--version` prints one line `<tool> <version>` | cli 5.1.1 |
@@ -328,9 +390,13 @@ only".
 | L0.http-method | M | I | HTTP only | `GET` and `PUT` on an operation route are `405` with `Allow: POST`, `INPUT_INVALID` `SYNTAX` at `""`; from L1, `POST` to `openapi.json` is `405` with `Allow: GET, HEAD` | http 2.2.1, 4.3 step 1 |
 | L0.http-media-type | M | I | HTTP only | a body of `text/plain`, and an empty chunked body without the JSON media type, is `415`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 4.3 step 2 |
 | L0.http-query | M | I | HTTP only | a query string on an operation route is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.1, 4.3 step 3 |
-| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; every `401` carries `WWW-Authenticate` | http 2.2.4, 4.3 steps 4-6; core 4.4 |
+| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate` | http 2.2.4, 4.3 steps 4-6, 5.2.2; core 4.4 |
 | L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 7 |
 | L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.2.2, 4.3 step 8 |
+| L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each with the fixed description, `inputSchema`, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`), and no `nextCursor` | mcp 5.2.1, 5.2.2 |
+| L0.mcp-result | M | I | MCP only | every call of an umbrella tool answers a result (`-32603` aside) whose `structuredContent` is the envelope and whose `content` is one text block holding the same JSON; no `nextCursor`; stdout holds JSON-RPC messages only | mcp 3.1, 3.2, 4.1 |
+| L0.mcp-unknown-tool | M | I | MCP only | a call of a tool that is none of the three (an operation id among them) is the JSON-RPC error `-32602` whose `data` is a refusal `OPERATION_NOT_FOUND` with `expected` the three names | mcp 2.1.2 step 1, 4.1 |
+| L0.mcp-no-prompt | M | I | MCP only | the server sends no request (`elicitation/create`, `sampling/createMessage`, any other) during a call | mcp 2.2.4 |
 | L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of Table T10: the method before the media type, the media type before the query string, the query string before the credential, an invalid credential before the route, a missing caller before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
 
 ### L1
@@ -366,6 +432,11 @@ only".
 | L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.1, 7.2 |
 | L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | cli 2.2, 2.3.2 |
 | L1.http-request | M | I | HTTP only | `schema` with an empty body and no `Content-Type`, and with `application/json; charset=utf-8`, answers its tree | http 2.2.2, 3.3 |
+| L1.mcp-instructions | M | I | MCP only | the first line of the `instructions` of `server/discover` or `initialize` names `read` with `{"operation":"schema"}`, and at L2 `skills_show` | mcp 5.1.3 |
+| L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4 |
+| L1.mcp-revisions | M | D | MCP only | a server whose `server/discover` lists `2025-11-25` too gives the same instructions and `tools/list` and the same envelope to `schema` and each fixture read with `initialize` as without it, apart from what varies between two runs; a server of one era is `unsupported` | mcp 1.2, 8.2 |
+| L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made | core 3.5, 12.2.2 |
+| L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 3.5 |
 | L1.http-openapi | M | D | HTTP only | `GET {base}/openapi.json` is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make | http 5.2 |
 
 ### L2
@@ -381,19 +452,20 @@ only".
 | L2.idempotency | M | D | Idempotency | a repeated `ok` write: `replay-safe` and `content-keyed` change nothing more, `once` is refused | core 7.3 |
 | L2.idempotency-key | M | D | Idempotency | a repeated key answers the first answer; a concurrent pair answers one result; another payload is `IDEMPOTENCY_KEY_CONFLICT` | core 7.4 |
 | L2.work | M | D | Work | accepted work leads with its monitor; driven to `done`, `failed` and the time limit, each ends as the core says; an unknown work id is a `NOT_FOUND` code | core 9; cli 6.2 |
-| L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems`; a refusal before the stream is one plain envelope | core 10; cli 8 |
+| L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | core 10; cli 8; mcp 6.1 |
 | L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | cli 7.5 |
 | L2.skills | M | D | Guide | `skills_show` answers each guide without state and changes nothing; an unknown name is refused at `/name` | core 12.8; cli 5.3 |
 | L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | core 12.7.1 |
 | L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | core 7.2 |
 | L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, without `Location` | http 7.1 |
+| L2.mcp-progress | M | D | MCP only | a stream operation called with a `progressToken` sends one `notifications/progress` per event with that token, `progress` 1, 2, … and `message` the event's data as compact JSON; no call without a token gets one | mcp 6.2 |
 | L2.http-sse | M | D | HTTP only | an event stream is `200` for an operation with a stream output and never a refusal; each event one `event:` naming the line's `type` and one `data:` line, no other field, ended by a blank line | http 6.1, 6.2 |
 
 ### Against §6.2 of the proposal
 
-Every row of the groups "All", "CLI" and "HTTP" of `proposals/atip-2.md` §6.2 has an owner above. The groups MCP only
-and Parity wait for the MCP driver (§8).
+Every row of `proposals/atip-2.md` §6.2 has an owner above. On MCP, "`isError` against `ok`" is `L0.outcome`'s, the
+binding's outcome signal as the status is on HTTP.
 
 ## 7. Details
 
@@ -414,11 +486,13 @@ A check that never fails proves nothing, so every check is tested against a seed
 checker's test suite has a **fake tool** (`crates/atip-check/fake-tool/`), an `atip/2` tool built on the crate `atip`
 whose catalog has every feature the checks need: paging, field selection, a destructive operation, accepted work, a
 stream, a batch, a server that does not end, a guide. `fake serve` serves the same operations over HTTP with the crate's
-`atip::http`, the credential `Bearer fake-token` and `schema` and `skills_show` open. With no seeds it passes every check
-of L2 on both bindings. A seed is a name in the file `<binary>.seeds` next to the binary; the test `seeds` copies the
-fake once per seed and asserts that the deep L2 run fails exactly the seed's check and every other MUST check passes or
-is `unsupported`. There is one seed per check: 63 on the CLI, and 14 on HTTP (the HTTP checks, and `L0.outcome` read
-from the status); 8 seeds of the core checks run on HTTP too. Examples:
+`atip::http`, the credential `Bearer fake-token` and `schema` and `skills_show` open; with `FAKE_MCP` set it serves them
+as an MCP server over stdio with `atip::mcp`, speaking both eras. With no seeds it passes every check of L2 on the three
+bindings and the parity checks of its CLI with each server binding. A seed is a name in the file `<binary>.seeds` next
+to the binary; the test `seeds` copies the fake once per seed and asserts that the deep L2 run fails exactly the seed's
+check and every other MUST check passes or is `unsupported`. There is one seed per check: 63 on the CLI, 16 on HTTP (the
+HTTP checks, and `L0.outcome` read from the status), 9 on MCP (the MCP checks, and `L0.outcome` read from `isError`)
+and 2 on the parity of the CLI with MCP; 8 seeds of the core checks run on HTTP too, and 7 on MCP. Examples:
 
 | Seed | Check that must fail |
 |---|---|
@@ -434,20 +508,11 @@ from the status); 8 seeds of the core checks run on HTTP too. Examples:
 | `readWrites`: a successful read writes a file its fixture does not allow | L2.effects |
 | `httpBodyBeforeLength`: the server reads the body before it holds `Content-Length` against `input.maxBytes` | L0.http-too-large |
 | `httpOrderSwapped`: the query string is judged before the media type | L0.http-order |
+| `mcpWrongToolRuns`: an operation called through the tool of another effect runs | L1.mcp-resolution |
+| `mcpProgressWithoutToken`: stream events are sent as progress without a token | L2.mcp-progress |
+| `parityAnswerDiffers`: the MCP binding answers `item_show` with another size | L1.parity-answers |
 
-## 8. What is next: the MCP driver
-
-Step 8 of `proposals/atip-2.md` §7.2 adds the MCP driver. The interface of §3 is what it implements; a check of the
-groups "All" then runs against it unchanged, as it does on HTTP (§3.4). It needs:
-
-- **MCP.** The same `serve` entry over stdio; requests as `tools/call` of the three tools of D50; T3 result mapping.
-  Its own checks: `tools/list` equal to the derivation, `structuredContent` and the mirrored text block, `isError`
-  against `ok`, an unknown tool as `-32602`, progress only with a token, the `instructions` line, no elicitation or
-  sampling during a call.
-- **Parity.** For a tool checked on two bindings, operation documents equal apart from `cli`, and each fixture request
-  answering the same envelope.
-
-## 9. What the tool's own tests must cover
+## 8. What the tool's own tests must cover
 
 A green checker run does not prove these. They are part of conformance, and the checker cannot see them, so the tool's
 own tests must cover them and its CI must show the evidence:

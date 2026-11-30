@@ -116,11 +116,37 @@ pub struct Search {
     pub expect: String,
 }
 
+/// How the drivers that start the tool as a server do it, one entry per binding (approaches/checker.md 3.4, 3.5).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Serve {
+    /// The HTTP server.
+    #[serde(default)]
+    pub http: Option<HttpServe>,
+    /// The MCP server over stdio.
+    #[serde(default)]
+    pub mcp: Option<McpServe>,
+}
+
+/// How the MCP driver starts the tool as an MCP server over stdio (MCP binding 1.2; approaches/checker.md 3.5): the binary
+/// under test with `argv`, in the copy of the fixture state its sequence runs in, with the fixture's variables and `env`
+/// (credentials over stdio come from the environment, MCP binding 2.2.3).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpServe {
+    /// The arguments after the binary that start the server (none for a binary that is an MCP server).
+    #[serde(default)]
+    pub argv: Vec<String>,
+    /// Variables the server gets besides the fixture's (also in the empty state of `L1.no-state`: they start it).
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
 /// How the HTTP driver starts the tool as a server (approaches/checker.md 3.4): the binary under test with `argv`, in
 /// the copy of the fixture state its sequence runs in, with the fixture's variables and `env`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct Serve {
+pub struct HttpServe {
     /// The arguments after the binary that start the server (none for a binary that is a server).
     #[serde(default)]
     pub argv: Vec<String>,
@@ -171,7 +197,7 @@ struct File {
     #[serde(default)]
     search: Vec<Search>,
     #[serde(default)]
-    serve: Option<Serve>,
+    serve: Serve,
 }
 
 /// The fixture, checked for shape.
@@ -193,8 +219,8 @@ pub struct Fixture {
     pub warnings: Option<Vec<String>>,
     pub operations: BTreeMap<String, Entries>,
     pub search: Vec<Search>,
-    /// How to start the tool as a server: what the HTTP driver needs.
-    pub serve: Option<Serve>,
+    /// How to start the tool as a server, per binding: what the HTTP and MCP drivers need.
+    pub serve: Serve,
 }
 
 impl Fixture {
@@ -211,7 +237,7 @@ impl Fixture {
             warnings: None,
             operations: BTreeMap::new(),
             search: Vec::new(),
-            serve: None,
+            serve: Serve::default(),
         }
     }
 
@@ -335,17 +361,17 @@ impl Fixture {
                 }
             }
         }
-        if let Some(serve) = &file.serve {
+        if let Some(serve) = &file.serve.http {
             let url = serve.url.as_deref().map(|url| url.replace("{port}", "1"));
             if url.is_some_and(|url| crate::wire::Origin::parse(&url).is_none()) {
                 return Err(shape(
-                    "serve.url is an http:// URL, {port} for the port the checker picks"
+                    "serve.http.url is an http:// URL, {port} for the port the checker picks"
                         .to_string(),
                 ));
             }
             if !serve.ready.starts_with('/') {
                 return Err(shape(
-                    "serve.ready is a path under the base, starting with /".to_string(),
+                    "serve.http.ready is a path under the base, starting with /".to_string(),
                 ));
             }
         }
@@ -392,8 +418,10 @@ mod tests {
             json!({"operations": {"item_list": {"oks": []}}}),
             json!({"registry": "from-schema", "warnings": []}),
             json!({"setup": [["item", "add"]]}),
-            json!({"serve": {"argv": ["serve"], "ready": "openapi.json"}}),
-            json!({"serve": {"argv": ["serve"], "url": "https://x"}}),
+            json!({"serve": {"http": {"argv": ["serve"], "ready": "openapi.json"}}}),
+            json!({"serve": {"http": {"argv": ["serve"], "url": "https://x"}}}),
+            json!({"serve": {"argv": ["serve"]}}),
+            json!({"serve": {"mcp": {"argv": ["mcp"], "url": "http://x"}}}),
         ] {
             let error = Fixture::from_value(document.clone()).expect_err("wrong shape");
             assert_eq!(

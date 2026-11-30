@@ -70,6 +70,10 @@ pub struct Detail {
     /// (`POST /api/item/list -> 400`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub http: Option<String>,
+    /// The transport's own rendering of that request on MCP: the method, the tool, its arguments and how it was answered
+    /// (`tools/call read {"operation":"item_list"} -> isError`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<String>,
     /// The registered error code the finding rests on (`refused-precondition`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
@@ -83,6 +87,7 @@ impl Detail {
             request: None,
             argv: None,
             http: None,
+            mcp: None,
             code: None,
         }
     }
@@ -96,6 +101,12 @@ impl Detail {
     #[must_use]
     pub fn with_http(mut self, rendering: String) -> Self {
         self.http = Some(rendering);
+        self
+    }
+
+    #[must_use]
+    pub fn with_mcp(mut self, rendering: String) -> Self {
+        self.mcp = Some(rendering);
         self
     }
 
@@ -178,7 +189,8 @@ impl Check {
 pub struct Report {
     /// `L0`, `L1` or `L2`.
     pub level: &'static str,
-    /// The binding the checks drove the tool through: `cli` or `http`.
+    /// The binding the checks drove the tool through: `cli`, `http` or `mcp`; two joined by `+` (`cli+http`) for a run of
+    /// the parity checks.
     pub binding: &'static str,
     /// The minor of `atip/2` the checks judge by.
     pub contract_version: &'static str,
@@ -200,7 +212,7 @@ impl Report {
     /// The report of a run of `checks` at `level` in `mode`; `deep_checks` are the checks of the level it left to `--deep`.
     pub fn new(
         level: &'static str,
-        binding: atip::Binding,
+        binding: &'static str,
         mode: Mode,
         checks: Vec<Check>,
         deep_checks: Vec<&'static str>,
@@ -208,7 +220,7 @@ impl Report {
         let passed = !checks.iter().any(Check::blocks_level);
         Self {
             level,
-            binding: binding.as_str(),
+            binding,
             contract_version: atip::CONTRACT_VERSION,
             mode,
             passed,
@@ -275,8 +287,14 @@ impl Report {
             (Mode::Interface, true) => "interface checks passed (--deep for the rest)",
             (Mode::Interface, false) => "interface checks failed",
         };
+        // a run of two bindings judges their parity, not a level of either
+        let parity = if self.binding.contains('+') {
+            " parity"
+        } else {
+            ""
+        };
         format!(
-            "ATIP {} {} {} {verdict}: {} MUST passed, {} MUST failed, {} MUST unprovided, {not_applicable} not applicable, {} SHOULD advisories",
+            "ATIP {} {} {}{parity} {verdict}: {} MUST passed, {} MUST failed, {} MUST unprovided, {not_applicable} not applicable, {} SHOULD advisories",
             self.contract_version,
             self.binding.to_ascii_uppercase(),
             self.level,
@@ -311,7 +329,7 @@ mod tests {
         let all = |result| {
             Report::new(
                 "L0",
-                atip::Binding::Cli,
+                "cli",
                 Mode::Deep,
                 vec![
                     check("L0.a", Strength::Must, CheckResult::Pass),
@@ -330,7 +348,7 @@ mod tests {
         );
         let advisory = Report::new(
             "L0",
-            atip::Binding::Cli,
+            "cli",
             Mode::Deep,
             vec![check("L0.a", Strength::Should, CheckResult::Fail)],
             Vec::new(),
@@ -344,7 +362,7 @@ mod tests {
         failing.reason = Some("it broke".to_string());
         let report = Report::new(
             "L0",
-            atip::Binding::Cli,
+            "cli",
             Mode::Deep,
             vec![check("L0.a", Strength::Should, CheckResult::Pass), failing],
             Vec::new(),
@@ -365,7 +383,7 @@ mod tests {
     fn an_interface_report_names_the_deep_checks_and_never_says_the_level_is_met() {
         let passing = Report::new(
             "L1",
-            atip::Binding::Cli,
+            "cli",
             Mode::Interface,
             vec![check("L0.a", Strength::Must, CheckResult::Pass)],
             vec!["L1.catalog", "L1.paging"],

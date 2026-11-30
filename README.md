@@ -9,8 +9,8 @@ convention ([decisions/D46](decisions/D46-beyond-the-cli.md)).
 ## Status
 
 Spec 1.6.2 (contract id `atip/1`, the CLI binding). Rust crate `atip` 0.3.2 (`atip/1`; 0.4.0, unreleased, speaks
-`atip/2`), checker `atip-check` 0.4.1 (command `atip`, `atip/1`; 0.5.0, unreleased, checks `atip/2` through its CLI
-and HTTP drivers), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0, unreleased, speaks `atip/2`).
+`atip/2`), checker `atip-check` 0.4.1 (command `atip`, `atip/1`; 0.5.0, unreleased, checks `atip/2` through its CLI,
+HTTP and MCP drivers), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0, unreleased, speaks `atip/2`).
 [CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
 their reasons.
 
@@ -28,12 +28,15 @@ bun add -g @journeykit/atip-check   # installs the command `atip`: atip check ..
 cargo install atip-check           # the same binary from source: atip check ...
 ```
 
-An HTTP server is checked the same way with `--binding http`: the fixture's `serve` entry says how `--bin` starts as a
-server, and the checker starts one per copy of the fixture state, sends `POST {base}/<words>` with a JSON body, and
-stops it with its process group.
+An HTTP server is checked the same way with `--binding http`: the fixture's `serve.http` entry says how `--bin` starts
+as a server, and the checker starts one per copy of the fixture state, sends `POST {base}/<words>` with a JSON body, and
+stops it with its process group. An MCP server is checked with `--binding mcp`: the `serve.mcp` entry starts it over
+stdio, and every request is a `tools/call` of the umbrella tool of its operation's effect. Two bindings at once
+(`--binding cli,mcp`) run the parity checks: the same operation documents and the same answers on both.
 
 ```sh
 atip check --bin target/release/<server> --binding http --fixture atip.fixture.json --level L2 --deep
+atip check --bin target/release/<server> --binding mcp --fixture atip.fixture.json --level L2 --deep
 ```
 
 The npm package carries static binaries for macOS arm64 and Linux x64 and arm64. A passing check is evidence for a
@@ -89,7 +92,7 @@ serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `re
 |---|---|
 | `spec/`, `schema/`, `examples/`, `approaches/`, `decisions/` | The documents above. |
 | `crates/atip/` | The Rust crate `atip` (`atip/2`). It embeds `crates/atip/schema/`, a copy of `schema/2/` that its test `schema_copy` keeps byte-identical. |
-| `crates/atip-check/` | The checker `atip check` (`atip/2`; it builds on the workspace crate `atip` with its feature `validate`), with its drivers (CLI and HTTP) and its test subject, a fake tool whose violations are seeds planted one per check and which serves its HTTP binding with `fake serve` (`fake-tool/`). |
+| `crates/atip-check/` | The checker `atip check` (`atip/2`; it builds on the workspace crate `atip` with its feature `validate`), with its drivers (CLI, HTTP and MCP) and the parity checks, and its test subject, a fake tool whose violations are seeds planted one per check and which serves its HTTP binding with `fake serve` and its MCP binding over stdio with `FAKE_MCP` set (`fake-tool/`). |
 | `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; its test and `scripts/check_no_jsonschema.sh` prove with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
 | `packages/atip/` | The TypeScript package `@journeykit/atip` (`atip/2`), with its own lockfile. |
 | `npm/` | The checker's npm packages: `atip-check` (`@journeykit/atip-check`, the launcher of the command `atip`) and `atip-check-<platform>` (the binaries, staged by the release workflow). |
@@ -132,8 +135,9 @@ just test       # cargo test --workspace
 just lint       # cargo clippy --workspace --all-targets -D warnings, and scripts/check_visibility.sh
 just fmt        # cargo fmt (just fmt-check fails instead of rewriting)
 just validate   # scripts/validate.sh: examples, schemas, spec references, plan digest vectors, regex parity
-just check      # the checker, `atip check` at L2, on its own fake tool, in the default mode, with `--deep`, and over HTTP
+just check      # the checker, `atip check` at L2, on its own fake tool: the default mode, `--deep`, over HTTP and MCP, and parity
 just check-http-acme  # the HTTP driver against the TypeScript fetchHandler serving acme (needs bun)
+just check-mcp-acme   # the MCP driver against the TypeScript mcpHandler serving acme over stdio (needs bun)
 just package    # cargo package of the published crates `atip` and `atip-check` (`just package --list` lists their files)
 just ci         # everything .github/workflows/ci.yml runs but `package`
 ```

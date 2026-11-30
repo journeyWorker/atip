@@ -74,7 +74,9 @@ and per-domain wrappers are prohibited.
 operation. This pointer, and the pointers of 2.1.2 step 2, point into the arguments of the tool call and not into the
 operation's input document. `error.hint` is the step `{operation, arguments}` of the same operation with the same
 `arguments` as given, so that its rendering (3.3) goes through the tool of the right effect, and `hint.text` names that
-tool. Nothing is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (`spec/2/core.md` 6.4.3).
+tool. The arguments are not read before this refusal: the hint repeats them even when they would not validate, has no
+`missing`, and the right tool refuses what is wrong in them once the caller follows it (`spec/2/core.md` 11.2). Nothing
+is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (`spec/2/core.md` 6.4.3).
 
 2.1.4. The split keeps what a host needs to decide a call before it is made: it may allow `read` without asking and ask
 its user per call of `destructive`.
@@ -112,7 +114,9 @@ envelope (`schema/2/envelope.schema.json`, `spec/2/core.md` 5) in two places sim
    `[{"type": "text", "text": "<compact UTF-8 JSON of the exact same envelope>"}]`, so that MCP hosts that forward only
    `content` text blocks to the model deliver the full envelope unchanged.
 
-`result._meta` carries no protocol fields.
+`atip/2` defines no member of `result._meta`. The members the MCP revision in use defines on a result (in `2026-07-28`
+`resultType`, `_meta["io.modelcontextprotocol/serverInfo"]`, and `ttlMs` and `cacheScope` on `tools/list`) are allowed
+on every result, `tools/list` included, and carry no `atip/2` meaning.
 
 ### 3.2. Preview, commit, paging and field selection (Tables T5, T6)
 
@@ -284,7 +288,7 @@ in `spec/2/core.md` 3.2.
 
 8.2. **What the checker verifies on MCP** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding mcp`, the checker starts the MCP server using the fixture's `serve` entry, runs the
-core checks (`spec/2/core.md` 3.5) through the MCP driver (rendering steps by 3.3), and additionally verifies:
+core checks (`spec/2/core.md` 3.6) through the MCP driver (rendering steps by 3.3), and additionally verifies:
 
 - equality of `tools/list` with the fixed list of 5.2: three entries in the order `read`, `write`, `destructive`, with
   their `description`, `inputSchema`, `outputSchema` and Table T3b `annotations`, and no `openWorldHint`, `title` or
@@ -303,5 +307,7 @@ core checks (`spec/2/core.md` 3.5) through the MCP driver (rendering steps by 3.
 - absence of server-initiated elicitation, sampling or input prompts during any `tools/call` (2.2.4);
 - identical answers with and without an `initialize` handshake when the server supports both MCP `2025-11-25` and
   `2026-07-28`;
-- when checked together with the CLI or HTTP binding of the same tool, parity of catalog operation documents (apart from
-  `cli`) and response envelopes across reachable operations.
+- when checked together with the CLI or HTTP binding of the same tool (`--binding cli,mcp`), the parity of
+  `spec/2/core.md` 3.5: equal operation documents for every operation reachable on both once the removals of
+  `spec/2/core.md` 12.2.2 are made, and the same envelope to the same request apart from the values that differ between
+  two runs.

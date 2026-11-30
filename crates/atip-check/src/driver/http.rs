@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 
 use super::{Answer, Driver, Request, State, Transport};
 use crate::exec::{Call, RunError, Runner, Setting};
-use crate::fixture::{Fixture, Serve};
+use crate::fixture::{Fixture, HttpServe};
 use crate::platform;
 use crate::snapshot::changed;
 use crate::wire::{self, Origin, Outgoing, Response, Until};
@@ -176,7 +176,7 @@ fn tail(bytes: &Mutex<Vec<u8>>) -> String {
 /// What every request of a run shares: the runner, the `serve` entry and the credential.
 struct Context<'a> {
     runner: &'a Runner,
-    serve: &'a Serve,
+    serve: &'a HttpServe,
     probe: Option<&'a Request>,
 }
 
@@ -379,6 +379,7 @@ impl Context<'_> {
             changes: Vec::new(),
             remote_after: None,
             sequence,
+            context: None,
         }
     }
 
@@ -439,7 +440,7 @@ impl Context<'_> {
 /// The HTTP driver over one binary and one fixture.
 pub struct HttpDriver {
     runner: Runner,
-    serve: Serve,
+    serve: HttpServe,
     probe: Option<Request>,
     /// The servers still running, by sequence: the kept ones, the shared one, and the last one until the next request.
     servers: BTreeMap<usize, Server>,
@@ -470,9 +471,9 @@ impl HttpDriver {
     /// When the fixture has no `serve` entry, a `prepare` program or a `setup` request fails, the server cannot be
     /// started, or the scratch space cannot be made.
     pub fn new(bin: &Path, fixture: &Fixture, jobs: usize) -> Result<Self, RunError> {
-        let serve = fixture.serve.clone().ok_or_else(|| {
+        let serve = fixture.serve.http.clone().ok_or_else(|| {
             RunError::Fixture(
-                "the HTTP binding starts the tool as a server: the fixture needs a serve entry"
+                "the HTTP binding starts the tool as a server: the fixture needs a serve.http entry"
                     .to_string(),
             )
         })?;

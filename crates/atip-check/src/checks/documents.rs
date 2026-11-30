@@ -1,6 +1,7 @@
 //! The checks of every document the run saw (core 5, 6), and the document rules of `atip::check` (core 5 to 11) given to
-//! the checks that own them. What a binding alone adds to every answer (CLI binding 4; HTTP binding 3, 4, 6) is judged by
-//! that binding's module, [`super::cli::judge`] and [`super::http::judge`].
+//! the checks that own them. What a binding alone adds to every answer (CLI binding 4; HTTP binding 3, 4, 6; MCP binding
+//! 2.2.4, 3, 6) is judged by that binding's module, [`super::cli::judge`], [`super::http::judge`] and
+//! [`super::mcp::judge`].
 
 use std::collections::BTreeSet;
 
@@ -28,6 +29,7 @@ pub fn run(ctx: &mut Ctx<'_>) {
         match &answer.transport {
             Transport::Cli(_) => super::cli::judge(ctx, answer),
             Transport::Http(_) => super::http::judge(ctx, answer),
+            Transport::Mcp(_) => super::mcp::judge(ctx, answer),
         }
         outcome(ctx, answer);
         error_class(ctx, answer);
@@ -135,7 +137,8 @@ fn contract_problems(document: &Value) -> Vec<String> {
 /// `L0.envelope`, `L0.no-null`, `L0.contract`: each document of a JSON-mode answer is a valid envelope or stream line,
 /// holds no `null` outside `data`, and carries the contract and the minor. A schema finding that is a `null` or a marker
 /// is reported by its own check. An answer with no document at all is `L0.json-mode`'s on the CLI and `L0.envelope`'s on
-/// HTTP, whose body is the envelope (HTTP binding 3.1).
+/// HTTP, whose body is the envelope (HTTP binding 3.1), and on MCP, whose result carries it (MCP binding 3.1); a call of
+/// a tool that is none of the three is `L0.mcp-unknown-tool`'s.
 fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.documents.is_empty() {
         if !answer.ended_early() {
@@ -150,6 +153,19 @@ fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
                     answer,
                     "the response body is not one JSON document",
                 ),
+                Transport::Mcp(exchange) => {
+                    let umbrella = exchange.request["params"]["name"]
+                        .as_str()
+                        .and_then(atip::mcp::tool_effect)
+                        .is_some();
+                    if umbrella {
+                        ctx.fail_at(
+                            "L0.envelope",
+                            answer,
+                            "the call answered no envelope in structuredContent",
+                        );
+                    }
+                }
             }
         }
         return;
@@ -192,7 +208,7 @@ fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
 }
 
 /// Whether `text` has no space, tab, CR or LF outside JSON strings.
-fn is_compact(text: &str) -> bool {
+pub fn is_compact(text: &str) -> bool {
     let mut in_string = false;
     let mut escaped = false;
     for c in text.chars() {
@@ -534,7 +550,7 @@ fn rules(ctx: &mut Ctx<'_>, answer: &Answer) {
         return;
     }
     let request = answer.request();
-    let lines = atip::check::envelope_problems(catalog, envelope, Some(&request));
+    let lines = atip::check::envelope_problems(catalog, envelope, request.as_ref());
     for line in lines {
         let Some(owner) = route(&line) else {
             continue;

@@ -1,5 +1,6 @@
 //! The checks of `atip/2` (approaches/checker.md 6), each written once against the [`Driver`] of the binding, and those
-//! of one binding alone against its driver: [`CliDriver`] for the CLI, [`HttpDriver`] for HTTP.
+//! of one binding alone against its driver: [`CliDriver`] for the CLI, [`HttpDriver`] for HTTP, [`McpDriver`] for MCP.
+//! A run over two bindings of one tool runs the parity checks alone ([`run_parity`]).
 //!
 //! A run discovers what the tool says of itself (the level its tree declares, its registries, and from L1 its catalog),
 //! then runs the checks of the claimed level in the order of [`CHECKS`], then the checks that judge every document the
@@ -9,10 +10,13 @@
 
 mod catalog;
 mod cli;
+mod compare;
 mod documents;
 mod exchange;
 mod http;
 mod input;
+mod mcp;
+mod parity;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -23,16 +27,19 @@ use serde_json::{json, Map, Value};
 use atip::{Catalog, Error};
 
 use crate::app::{run_failure, Stage};
-use crate::driver::{Answer, CliDriver, Driver, HttpDriver, Request, State};
+use crate::driver::{Answer, CliDriver, Driver, HttpDriver, McpDriver, Request, State};
 use crate::exec::RunError;
 use crate::fixture::Fixture;
 use crate::report::{Check, CheckResult, Detail, Mode, Report, Strength};
 
-/// The bindings a check runs on: every one (the core checks, through the driver), or one alone.
+/// The bindings a check runs on: every one (the core checks, through the driver), one alone, every one but one (a core
+/// rule whose form on that binding another check owns), or two at once (parity).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
     All,
     Only(atip::Binding),
+    Except(atip::Binding),
+    Parity,
 }
 
 /// One check: its id, the lowest level it belongs to, its strength, whether the interface mode runs it, the sections of
@@ -56,17 +63,51 @@ impl Def {
         }
     }
 
-    /// Whether the check runs on `binding`.
+    /// The same check, run on every binding but `binding`.
+    const fn except(self, binding: atip::Binding) -> Def {
+        Def {
+            scope: Scope::Except(binding),
+            ..self
+        }
+    }
+
+    /// The same check, run over two bindings at once.
+    const fn parity(self) -> Def {
+        Def {
+            scope: Scope::Parity,
+            ..self
+        }
+    }
+
+    /// Whether the check runs on `binding` alone.
     pub fn runs_on(&self, binding: atip::Binding) -> bool {
         match self.scope {
             Scope::All => true,
             Scope::Only(only) => only == binding,
+            Scope::Except(other) => other != binding,
+            Scope::Parity => false,
+        }
+    }
+
+    /// Whether the check runs in a run of `on`: one binding, or two (parity).
+    fn runs_in(&self, on: On) -> bool {
+        match on {
+            On::One(binding) => self.runs_on(binding),
+            On::Two => self.scope == Scope::Parity,
         }
     }
 }
 
+/// What a run drives: one binding, or two bindings of one tool for parity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum On {
+    One(atip::Binding),
+    Two,
+}
+
 const CLI: atip::Binding = atip::Binding::Cli;
 const HTTP: atip::Binding = atip::Binding::Http;
+const MCP: atip::Binding = atip::Binding::Mcp;
 
 const fn def(
     id: &'static str,
@@ -89,7 +130,7 @@ const M: Strength = Strength::Must;
 const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
-pub const CHECKS: [Def; 76] = [
+pub const CHECKS: [Def; 86] = [
     def("L0.envelope", 0, M, true, &["core 5", "core 10.1"]),
     def("L0.no-null", 0, M, true, &["core 5.5"]),
     def("L0.compact", 0, M, true, &["core 5"]),
@@ -99,7 +140,7 @@ pub const CHECKS: [Def; 76] = [
         0,
         M,
         true,
-        &["core 5.2", "core 5.4", "cli 6.1", "http 4.1"],
+        &["core 5.2", "core 5.4", "cli 6.1", "http 4.1", "mcp 4.1"],
     ),
     def(
         "L0.error-class",
@@ -123,7 +164,7 @@ pub const CHECKS: [Def; 76] = [
         true,
         &["core 4.1.2", "cli 2.1.1"],
     ),
-    def("L0.bare", 0, M, true, &["core 4.1.2", "cli 2.1.1"]),
+    def("L0.bare", 0, M, true, &["core 4.1.2", "cli 2.1.1"]).except(MCP),
     def("L0.unknown-argument", 0, M, true, &["core 4.4", "cli 6.4"]).on(CLI),
     def("L0.version", 0, M, true, &["cli 5.1.1"]).on(CLI),
     def("L0.version-format", 0, S, true, &["cli 5.1.1"]).on(CLI),
@@ -203,7 +244,7 @@ pub const CHECKS: [Def; 76] = [
     def("L2.idempotency", 2, M, false, &["core 7.3"]),
     def("L2.idempotency-key", 2, M, false, &["core 7.4"]),
     def("L2.work", 2, M, false, &["core 9", "cli 6.2"]),
-    def("L2.stream", 2, M, false, &["core 10", "cli 8"]),
+    def("L2.stream", 2, M, false, &["core 10", "cli 8", "mcp 6.1"]),
     def("L2.batch", 2, M, false, &["cli 7.5"]).on(CLI),
     def("L2.skills", 2, M, false, &["core 12.8", "cli 5.3"]),
     def(
@@ -277,6 +318,44 @@ pub const CHECKS: [Def; 76] = [
     def("L1.http-openapi", 1, M, false, &["http 5.2"]).on(HTTP),
     def("L2.http-accepted", 2, M, false, &["http 7.1"]).on(HTTP),
     def("L2.http-sse", 2, M, false, &["http 6.1", "http 6.2"]).on(HTTP),
+    def("L0.mcp-tools-list", 0, M, true, &["mcp 5.2.1", "mcp 5.2.2"]).on(MCP),
+    def(
+        "L0.mcp-result",
+        0,
+        M,
+        true,
+        &["mcp 3.1", "mcp 3.2", "mcp 4.1"],
+    )
+    .on(MCP),
+    def(
+        "L0.mcp-unknown-tool",
+        0,
+        M,
+        true,
+        &["mcp 2.1.2 step 1", "mcp 4.1"],
+    )
+    .on(MCP),
+    def("L0.mcp-no-prompt", 0, M, true, &["mcp 2.2.4"]).on(MCP),
+    def("L1.mcp-instructions", 1, M, true, &["mcp 5.1.3"]).on(MCP),
+    def(
+        "L1.mcp-resolution",
+        1,
+        M,
+        false,
+        &["mcp 2.1.2", "mcp 2.1.3", "mcp 2.2.1", "core 4.4"],
+    )
+    .on(MCP),
+    def("L1.mcp-revisions", 1, M, false, &["mcp 1.2", "mcp 8.2"]).on(MCP),
+    def("L2.mcp-progress", 2, M, false, &["mcp 6.2"]).on(MCP),
+    def(
+        "L1.parity-catalog",
+        1,
+        M,
+        true,
+        &["core 3.5", "core 12.2.2"],
+    )
+    .parity(),
+    def("L1.parity-answers", 1, M, false, &["core 3.5"]).parity(),
 ];
 
 /// The definition of the check `id`.
@@ -327,6 +406,8 @@ pub struct Ctx<'a> {
     driver: Box<dyn Driver + 'a>,
     /// The binding the driver speaks.
     pub binding: atip::Binding,
+    /// What the run drives: this binding, or it and another one (parity).
+    on: On,
     pub fixture: &'a Fixture,
     pub level: u8,
     pub deep: bool,
@@ -360,7 +441,7 @@ impl<'a> Ctx<'a> {
     /// only an interface check.
     pub fn runs(&self, id: &str) -> bool {
         let def = find(id);
-        def.runs_on(self.binding) && def.level <= self.level && (self.deep || def.interface)
+        def.runs_in(self.on) && def.level <= self.level && (self.deep || def.interface)
     }
 
     fn verdict(&mut self, id: &'static str) -> &mut Verdict {
@@ -490,6 +571,16 @@ impl<'a> Ctx<'a> {
         self.driver
             .http()
             .expect("the HTTP checks run on the HTTP binding")
+    }
+
+    /// The MCP driver, for the checks of the MCP binding.
+    ///
+    /// # Panics
+    /// When the run's driver is not the MCP one: the MCP checks run only on the MCP binding.
+    pub fn mcp(&mut self) -> &mut McpDriver {
+        self.driver
+            .mcp()
+            .expect("the MCP checks run on the MCP binding")
     }
 
     /// Gives the driver the catalog discovery read.
@@ -726,6 +817,50 @@ pub fn valid_value(argument: &Value, seen: &[&Map<String, Value>]) -> Option<Val
     Some(wrap(value))
 }
 
+/// The driver of `binding` over `bin` with `fixture`.
+fn driver<'a>(
+    bin: &Path,
+    fixture: &Fixture,
+    binding: atip::Binding,
+    jobs: usize,
+) -> Result<Box<dyn Driver + 'a>, Error> {
+    let preparing = |error| run_failure(error, Stage::Preparing);
+    Ok(match binding {
+        atip::Binding::Cli => Box::new(CliDriver::new(bin, fixture, jobs).map_err(preparing)?),
+        atip::Binding::Http => Box::new(HttpDriver::new(bin, fixture, jobs).map_err(preparing)?),
+        atip::Binding::Mcp => Box::new(McpDriver::new(bin, fixture, jobs).map_err(preparing)?),
+    })
+}
+
+/// A run in `mode` over `driver`, at `level` (the tool's own when `None`, read by discovery).
+fn context<'a>(
+    driver: Box<dyn Driver + 'a>,
+    binding: atip::Binding,
+    on: On,
+    bin: &Path,
+    fixture: &'a Fixture,
+    level: Option<&str>,
+    mode: Mode,
+) -> Ctx<'a> {
+    Ctx {
+        driver,
+        binding,
+        on,
+        fixture,
+        level: level.map_or(0, rank),
+        deep: mode == Mode::Deep,
+        catalog: None,
+        known: Known::default(),
+        answers: Vec::new(),
+        schema_answers: Vec::new(),
+        verdicts: BTreeMap::new(),
+        tool: String::new(),
+        executable: bin
+            .file_name()
+            .map_or_default(|name| name.to_string_lossy().into_owned()),
+    }
+}
+
 /// Runs every check of `level` (the tool's own when `None`) in `mode` against `bin` with `fixture`, through the driver of
 /// `binding`.
 ///
@@ -739,51 +874,77 @@ pub fn run(
     mode: Mode,
     jobs: usize,
 ) -> Result<Report, Error> {
-    let preparing = |error| run_failure(error, Stage::Preparing);
-    let driver: Box<dyn Driver> = match binding {
-        atip::Binding::Http => Box::new(HttpDriver::new(bin, fixture, jobs).map_err(preparing)?),
-        _ => Box::new(CliDriver::new(bin, fixture, jobs).map_err(preparing)?),
-    };
-    let executable = bin
-        .file_name()
-        .map_or_default(|name| name.to_string_lossy().into_owned());
-    let mut ctx = Ctx {
-        driver,
-        binding,
-        fixture,
-        level: level.map_or(0, rank),
-        deep: mode == Mode::Deep,
-        catalog: None,
-        known: Known::default(),
-        answers: Vec::new(),
-        schema_answers: Vec::new(),
-        verdicts: BTreeMap::new(),
-        tool: String::new(),
-        executable,
-    };
+    let driver = driver(bin, fixture, binding, jobs)?;
+    let mut ctx = context(driver, binding, On::One(binding), bin, fixture, level, mode);
     let checked = (|| -> Res<()> {
         catalog::discover(&mut ctx, level.is_none())?;
         validate_fixture(&ctx).map_err(RunError::Fixture)?;
         catalog::run(&mut ctx)?;
-        if ctx.binding == atip::Binding::Cli {
-            cli::run(&mut ctx)?;
-        }
-        if ctx.binding == atip::Binding::Http {
-            http::run(&mut ctx)?;
+        match ctx.binding {
+            atip::Binding::Cli => cli::run(&mut ctx)?,
+            atip::Binding::Http => http::run(&mut ctx)?,
+            atip::Binding::Mcp => mcp::run(&mut ctx)?,
         }
         input::run(&mut ctx)?;
         exchange::run(&mut ctx)?;
-        if ctx.binding == atip::Binding::Cli {
-            cli::run_after(&mut ctx)?;
-        }
-        if ctx.binding == atip::Binding::Http {
-            http::run_after(&mut ctx)?;
+        match ctx.binding {
+            atip::Binding::Cli => cli::run_after(&mut ctx)?,
+            atip::Binding::Http => http::run_after(&mut ctx)?,
+            atip::Binding::Mcp => mcp::run_after(&mut ctx)?,
         }
         documents::run(&mut ctx);
         Ok(())
     })();
     checked.map_err(|error| run_failure(error, Stage::Checking))?;
-    Ok(report(ctx, mode))
+    let label = binding.as_str();
+    Ok(report(ctx, mode, label))
+}
+
+/// Runs the parity checks of two bindings of one tool (proposal atip-2 6.2): each binding's catalog is read whole, then
+/// the operation documents and the answers to the fixture's requests are compared, at `level` (the lower of the two
+/// the tools declare when `None`).
+///
+/// # Errors
+/// As [`run`].
+pub fn run_parity(
+    bin: &Path,
+    fixture: &Fixture,
+    bindings: [atip::Binding; 2],
+    level: Option<&str>,
+    mode: Mode,
+    jobs: usize,
+) -> Result<Report, Error> {
+    let [one, two] = bindings;
+    let drivers = [
+        driver(bin, fixture, one, jobs)?,
+        driver(bin, fixture, two, jobs)?,
+    ];
+    let [first, second] = drivers;
+    // The catalogs are read whole in either mode: the documents are what the catalog check compares, and `schema` reads.
+    let mut first = context(first, one, On::Two, bin, fixture, level, Mode::Deep);
+    let mut second = context(second, two, On::Two, bin, fixture, level, Mode::Deep);
+    let checked = (|| -> Res<()> {
+        catalog::discover(&mut first, level.is_none())?;
+        catalog::discover(&mut second, level.is_none())?;
+        if level.is_none() {
+            first.level = first.level.min(second.level);
+        }
+        first.deep = mode == Mode::Deep;
+        validate_fixture(&first).map_err(RunError::Fixture)?;
+        validate_fixture(&second).map_err(RunError::Fixture)?;
+        parity::run(&mut first, &mut second)
+    })();
+    checked.map_err(|error| run_failure(error, Stage::Checking))?;
+    let label = match (one, two) {
+        (atip::Binding::Cli, atip::Binding::Http) => "cli+http",
+        (atip::Binding::Http, atip::Binding::Cli) => "http+cli",
+        (atip::Binding::Cli, atip::Binding::Mcp) => "cli+mcp",
+        (atip::Binding::Mcp, atip::Binding::Cli) => "mcp+cli",
+        (atip::Binding::Http, atip::Binding::Mcp) => "http+mcp",
+        (atip::Binding::Mcp, atip::Binding::Http) => "mcp+http",
+        _ => one.as_str(),
+    };
+    Ok(report(first, mode, label))
 }
 
 /// What the fixture names that the tool's catalog does not have: a fixture error, known only once the tool was asked.
@@ -821,10 +982,10 @@ fn validate_fixture(ctx: &Ctx<'_>) -> Result<(), String> {
             return Err(format!("notRun names {id}, the probe"));
         }
     }
-    for id in ctx.fixture.serve.iter().flat_map(|serve| &serve.open) {
+    for id in ctx.fixture.serve.http.iter().flat_map(|serve| &serve.open) {
         if !listed(id) {
             return Err(format!(
-                "serve.open names {id}, which the tool's catalog does not have"
+                "serve.http.open names {id}, which the tool's catalog does not have"
             ));
         }
     }
@@ -838,13 +999,13 @@ fn validate_fixture(ctx: &Ctx<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn report(ctx: Ctx<'_>, mode: Mode) -> Report {
+fn report(ctx: Ctx<'_>, mode: Mode, binding: &'static str) -> Report {
     let mut verdicts = ctx.verdicts;
     let level = ctx.level;
     let mut checks = Vec::new();
     let mut deep_checks = Vec::new();
     for def in &CHECKS {
-        if def.level > level || !def.runs_on(ctx.binding) {
+        if def.level > level || !def.runs_in(ctx.on) {
             continue;
         }
         if mode == Mode::Interface && !def.interface {
@@ -897,7 +1058,7 @@ fn report(ctx: Ctx<'_>, mode: Mode) -> Report {
         1 => "L1",
         _ => "L2",
     };
-    Report::new(level_name, ctx.binding, mode, checks, deep_checks)
+    Report::new(level_name, binding, mode, checks, deep_checks)
         .with_prepare(ctx.fixture.prepare.clone())
 }
 

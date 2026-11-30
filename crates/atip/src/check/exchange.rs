@@ -285,6 +285,44 @@ fn http_exchange(
     let route_path = path.split('?').next().unwrap_or_default();
     let discovery = route_path == openapi_path || route_path == "/.well-known/api-catalog";
     if matches!(request["method"].as_str(), Some("GET" | "HEAD")) && discovery {
+        // T10 steps 4 and 6 on a discovery route (HTTP binding 5.2.2): an invalid credential is refused, and a request
+        // without one answers where `schema` does
+        if authentication.is_object() {
+            let credential = request_headers.get("authorization");
+            let valid = |credential: &String| {
+                list(&authentication["credentials"])
+                    .iter()
+                    .any(|valid| text(valid) == credential.as_str())
+            };
+            let schema_open = list(&authentication["open"])
+                .iter()
+                .any(|open| open == "schema");
+            let refusal = match credential {
+                Some(credential) if !valid(credential) => Some(["INVALID", "EXPIRED"].as_slice()),
+                None if !schema_open => Some(["MISSING"].as_slice()),
+                _ => None,
+            };
+            if let Some(reasons) = refusal {
+                let error = &response["body"]["error"];
+                if response["status"] != 401
+                    || error["code"] != "AUTHENTICATION_REQUIRED"
+                    || !reasons.iter().any(|reason| error["reason"] == *reason)
+                {
+                    out.push(format!(
+                        "a discovery route answers this request 401 AUTHENTICATION_REQUIRED, reason {} (T10 step {}, HTTP binding 5.2.2)",
+                        reasons.join(" or "),
+                        if reasons[0] == "MISSING" { 6 } else { 4 }
+                    ));
+                }
+                if header("www-authenticate").is_none() {
+                    out.push("401 carries WWW-Authenticate".to_string());
+                }
+                if response["body"].is_object() {
+                    out.extend(envelope_problems(catalog, &response["body"], None));
+                }
+                return out;
+            }
+        }
         if response["status"] != 200 {
             out.push("discovery answers 200".to_string());
         }
@@ -588,13 +626,10 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
     }
     if request["method"] == "initialize" {
         let instructions = text(&response["result"]["instructions"]);
-        let first = instructions.split('\n').next().unwrap_or_default();
-        if !first.contains("`read`")
-            || !first.contains(r#"{"operation":"schema"}"#)
-            || (catalog.level() == "L2" && !first.contains("skills_show"))
-        {
-            out.push(r#"the first line of the server instructions points at read {"operation":"schema"} (and names skills_show at L2)"#.to_string());
-        }
+        out.extend(crate::mcp::instructions_problem(
+            &instructions,
+            catalog.level() == "L2",
+        ));
         return out;
     }
     if request["method"] == "tools/list" {
@@ -604,11 +639,10 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
         ) {
             out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)".to_string());
         }
-        if response["result"]
-            .as_object()
-            .is_some_and(|result| result.keys().any(|key| key != "tools"))
-        {
-            out.push("tools/list has no other member".to_string());
+        // the members the MCP revision defines (`ttlMs`, `cacheScope`, `resultType`, `_meta`) carry no atip meaning
+        // (MCP binding 3.1); the three tools are one page (5.2.1)
+        if response["result"].get("nextCursor").is_some() {
+            out.push("tools/list has no nextCursor".to_string());
         }
         return out;
     }
@@ -833,8 +867,28 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
             }
         }
     }
-    if !streams && !notes.is_empty() {
-        out.push("progress notifications on an operation that does not stream".to_string());
+    // a monitor's wait MAY report progress with the caller's token, never going back (MCP binding 7.1)
+    let waits = inner.get("wait") == Some(&Value::Bool(true))
+        && catalog
+            .operations
+            .values()
+            .any(|other| other["async"]["monitor"].as_str() == Some(operation));
+    if waits && token.is_some() {
+        let mut last = 0.0;
+        for (i, note) in notes.iter().enumerate() {
+            let progress = note["params"]["progress"].as_f64().unwrap_or(-1.0);
+            if note["params"]["progressToken"] != *token.unwrap_or(&Value::Null) || progress < last
+            {
+                out.push(format!(
+                    "notification {i} of a wait carries the caller's token and a progress that does not go back"
+                ));
+            }
+            last = progress;
+        }
+    } else if !streams && !notes.is_empty() {
+        out.push(
+            "progress notifications on an operation that neither streams nor waits".to_string(),
+        );
     }
     out
 }

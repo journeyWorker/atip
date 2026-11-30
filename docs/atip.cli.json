@@ -66,13 +66,18 @@
             "valueType": "enum"
           },
           {
-            "default": "cli",
-            "help": "The binding the checks drive the tool through: cli, or http (the fixture's serve entry starts the tool as a server)",
+            "cli": {
+              "commaList": true
+            },
+            "defaultNote": "cli; two different bindings run the parity checks of the pair instead of the checks of one",
+            "help": "The binding the checks drive the tool through: cli (the default), http or mcp (the fixture's serve entry starts the tool as a server); two of them, comma-separated, run the parity checks of the pair",
             "name": "binding",
             "possibleValues": [
               "cli",
-              "http"
+              "http",
+              "mcp"
             ],
+            "repeatable": true,
             "valueType": "enum"
           },
           {
@@ -252,6 +257,13 @@
               "kind": {
                 "type": "string"
               },
+              "mcp": {
+                "description": "The transport's own rendering of that request on MCP: the method, the tool, its arguments and how it was answered\n(`tools/call read {\"operation\":\"item_list\"} -> isError`).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "message": {
                 "description": "What `reason` is made of, whole.",
                 "type": "string"
@@ -274,13 +286,16 @@
                 "type": "string"
               },
               "binding": {
-                "default": "cli",
-                "description": "The binding the checks drive the tool through: cli, or http (the fixture's serve entry starts the tool as a server)",
-                "enum": [
-                  "cli",
-                  "http"
-                ],
-                "type": "string"
+                "description": "The binding the checks drive the tool through: cli (the default), http or mcp (the fixture's serve entry starts the tool as a server); two of them, comma-separated, run the parity checks of the pair",
+                "items": {
+                  "enum": [
+                    "cli",
+                    "http",
+                    "mcp"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
               },
               "deep": {
                 "description": "Run every check of the level, not only the interface checks",
@@ -324,7 +339,7 @@
             "description": "The run: the claimed level, the binding, the mode, whether it is passed, and every check.",
             "properties": {
               "binding": {
-                "description": "The binding the checks drove the tool through: `cli` or `http`.",
+                "description": "The binding the checks drove the tool through: `cli`, `http` or `mcp`; two joined by `+` (`cli+http`) for a run of\nthe parity checks.",
                 "type": "string"
               },
               "checks": {

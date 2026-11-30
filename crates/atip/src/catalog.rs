@@ -408,7 +408,7 @@ fn without(object: &Value, keys: &[&str]) -> Value {
 
 /// An operation document as a catalog served by HTTP or MCP holds it: no argument's `cli`, no `input.batch` or
 /// `input.maxItems`, no batch or artifact output (core 12.2.2).
-fn project_operation(operation: &Value) -> Value {
+pub fn project_operation(operation: &Value) -> Value {
     let mut out = operation.clone();
     if let Some(arguments) = out.get_mut("arguments").and_then(Value::as_array_mut) {
         for argument in arguments.iter_mut().filter(|argument| argument.is_object()) {
