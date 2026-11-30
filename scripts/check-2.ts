@@ -1522,7 +1522,10 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       if (isObject(d.hint)) out.push(...hintProblems(cat, d.hint, `error.details[${i}].hint`))
       out.push(...fieldProblems(cat, d, opId, request, `error.details[${i}]`))
     }
-    if (isObject(error.hint)) out.push(...hintProblems(cat, error.hint, "error.hint"))
+    // a WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (core 11.2, binding-mcp 2.1.3)
+    if (isObject(error.hint) && error.reason === "WRONG_TOOL") {
+      if (!cat.ops.has(String(error.hint.operation))) out.push(`error.hint: the hint's operation ${String(error.hint.operation)} is not in the catalog`)
+    } else if (isObject(error.hint)) out.push(...hintProblems(cat, error.hint, "error.hint"))
     out.push(...fieldProblems(cat, error, opId, request, "error"))
   }
 
@@ -2076,6 +2079,25 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   const routePath = path.split("?")[0]
   const discovery = routePath === `${base}/openapi.json` || routePath === "/.well-known/api-catalog"
   if ((req.method === "GET" || req.method === "HEAD") && discovery) {
+    // T10 steps 4 and 6 on a discovery route (HTTP binding 5.2.2): an invalid credential is refused, and a request without
+    // one answers where `schema` does
+    if (auth !== undefined) {
+      const credential = rh.authorization
+      const reasons =
+        credential !== undefined && !(auth.credentials ?? []).includes(credential)
+          ? ["INVALID", "EXPIRED"]
+          : credential === undefined && !(auth.open ?? []).includes("schema")
+            ? ["MISSING"]
+            : undefined
+      if (reasons !== undefined) {
+        const error = isObject(res.body) && isObject(res.body.error) ? res.body.error : {}
+        if (res.status !== 401 || error.code !== "AUTHENTICATION_REQUIRED" || !reasons.includes(String(error.reason)))
+          out.push(`a discovery route answers this request 401 AUTHENTICATION_REQUIRED, reason ${reasons.join(" or ")} (T10 step ${reasons[0] === "MISSING" ? 6 : 4}, HTTP binding 5.2.2)`)
+        if (sh["www-authenticate"] === undefined) out.push("401 carries WWW-Authenticate")
+        if (isObject(res.body)) out.push(...envelopeProblems(res.body, { cat }))
+        return out
+      }
+    }
     if (res.status !== 200) out.push("discovery answers 200")
     if (req.method === "HEAD") {
       if (res.body !== undefined) out.push("HEAD answers the headers of GET and no body (RFC 9110 9.3.2)")
@@ -2288,7 +2310,17 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
       if (typeof p.message !== "string" || !isCompact(p.message)) out.push(`notification ${i}: message is the event's data as compact JSON`)
     })
   }
-  if (!isStream && notes.length) out.push("progress notifications on an operation that does not stream")
+  // a monitor's wait MAY report progress with the caller's token, never going back (binding-mcp 7.1)
+  const waits = inner.wait === true && [...cat.ops.values()].some((other) => isObject(other.async) && other.async.monitor === operation)
+  if (waits && token !== undefined) {
+    let last = 0
+    notes.forEach((nt, i) => {
+      const p = isObject(nt.params) ? nt.params : {}
+      const progress = typeof p.progress === "number" ? p.progress : -1
+      if (p.progressToken !== token || progress < last) out.push(`notification ${i} of a wait carries the caller's token and a progress that does not go back`)
+      last = progress
+    })
+  } else if (!isStream && notes.length) out.push("progress notifications on an operation that neither streams nor waits")
   return out
 }
 

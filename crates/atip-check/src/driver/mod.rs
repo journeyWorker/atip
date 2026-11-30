@@ -6,15 +6,16 @@
 //! copy of the fixture state (or continues the copy an earlier answer left), and judges its binding's outcome signal
 //! ([`Driver::outcome_problems`], Table T3).
 //!
-//! Two drivers exist. [`cli::CliDriver`]: argv by Table T9, then stdout, stderr and the exit status.
+//! Three drivers exist. [`cli::CliDriver`]: argv by Table T9, then stdout, stderr and the exit status.
 //! [`http::HttpDriver`]: the tool started as a server per sequence, a `POST {base}/<words>` per request by Table T9,
-//! then the status, the headers and the body (an event stream read event by event). The checks of a binding alone reach
-//! its driver through [`Driver::cli`] or [`Driver::http`]. The MCP driver (`tools/call` of the umbrella tool of the
-//! operation's effect, `structuredContent` and `isError`) is the next one (proposal atip-2 7.2 step 8); it adds a
-//! [`Transport`] variant and changes no core check.
+//! then the status, the headers and the body (an event stream read event by event). [`mcp::McpDriver`]: the tool started
+//! as an MCP server over stdio per sequence, a `tools/call` of the umbrella tool of the operation's effect per request by
+//! Table T9, then `structuredContent`, the text block, `isError` and the notifications. The checks of a binding alone
+//! reach its driver through [`Driver::cli`], [`Driver::http`] or [`Driver::mcp`].
 
 pub mod cli;
 pub mod http;
+pub mod mcp;
 
 use std::rc::Rc;
 
@@ -25,6 +26,7 @@ use crate::report::Detail;
 
 pub use cli::CliDriver;
 pub use http::HttpDriver;
+pub use mcp::McpDriver;
 
 /// Which copy of the fixture state a request runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +132,9 @@ pub enum Transport {
     Cli(Box<crate::exec::Outcome>),
     /// An HTTP exchange: the request as sent, the status, the headers and the body ([`http::Exchange`]).
     Http(Box<http::Exchange>),
+    /// A JSON-RPC exchange with an MCP server: the request as sent, the response, and what the server sent while it was
+    /// open ([`mcp::Exchange`]).
+    Mcp(Box<mcp::Exchange>),
 }
 
 /// What the tool answered to one request.
@@ -150,6 +155,10 @@ pub struct Answer {
     pub remote_after: Option<Value>,
     /// The copy of the fixture state the request ran in.
     pub sequence: usize,
+    /// The request the document rules judge the answer against, when the driver decides it: a raw MCP call is judged as
+    /// far as it resolved, and with no request at all (`Some(None)`) when it named no operation. Else
+    /// [`Answer::request`] makes it of the answer's operation and arguments.
+    pub context: Option<Option<atip::check::Request>>,
 }
 
 impl Answer {
@@ -235,7 +244,9 @@ impl Answer {
     pub fn cli(&self) -> &crate::exec::Outcome {
         match &self.transport {
             Transport::Cli(outcome) => outcome,
-            Transport::Http(_) => panic!("an HTTP answer has no CLI facts"),
+            Transport::Http(_) | Transport::Mcp(_) => {
+                panic!("an answer over another binding has no CLI facts")
+            }
         }
     }
 
@@ -243,20 +254,28 @@ impl Answer {
     pub fn http(&self) -> Option<&http::Exchange> {
         match &self.transport {
             Transport::Http(exchange) => Some(exchange),
-            Transport::Cli(_) => None,
+            Transport::Cli(_) | Transport::Mcp(_) => None,
         }
     }
 
-    /// Whether the request asked for a JSON document: on the CLI `--json`, on HTTP always.
+    /// The MCP facts of the answer, when it came over MCP.
+    pub fn mcp(&self) -> Option<&mcp::Exchange> {
+        match &self.transport {
+            Transport::Mcp(exchange) => Some(exchange),
+            Transport::Cli(_) | Transport::Http(_) => None,
+        }
+    }
+
+    /// Whether the request asked for a JSON document: on the CLI `--json`, on HTTP and MCP always.
     pub fn json_mode(&self) -> bool {
         match &self.transport {
             Transport::Cli(outcome) => outcome.call.json_mode(),
-            Transport::Http(_) => true,
+            Transport::Http(_) | Transport::Mcp(_) => true,
         }
     }
 
     /// Whether the answer ended without a document to expect: on the CLI a signal, the time limit or the checker's own
-    /// signal; on HTTP no response, or a body read only in part.
+    /// signal; on HTTP no response, or a body read only in part; on MCP no response.
     pub fn ended_early(&self) -> bool {
         match &self.transport {
             Transport::Cli(outcome) => {
@@ -271,6 +290,7 @@ impl Answer {
                 .response
                 .as_ref()
                 .is_none_or(|response| !response.complete),
+            Transport::Mcp(exchange) => exchange.response.is_none(),
         }
     }
 
@@ -279,18 +299,20 @@ impl Answer {
         match &self.transport {
             Transport::Cli(outcome) => outcome.exit == crate::exec::Exit::TimedOut,
             Transport::Http(exchange) => exchange.timed_out,
+            Transport::Mcp(exchange) => exchange.timed_out,
         }
     }
 
-    /// Whether a request of an operation that does not end ended on its own (CLI); a response always ends on HTTP.
+    /// Whether a request of an operation that does not end ended on its own (CLI); a response always ends on HTTP and
+    /// MCP.
     pub fn ended_alone(&self) -> bool {
         match &self.transport {
             Transport::Cli(outcome) => outcome.ended_alone,
-            Transport::Http(_) => false,
+            Transport::Http(_) | Transport::Mcp(_) => false,
         }
     }
 
-    /// The bytes the documents came in: stdout on the CLI, the body on HTTP.
+    /// The bytes the documents came in: stdout on the CLI, the body on HTTP, the text block on MCP (MCP binding 3.1).
     pub fn raw(&self) -> &[u8] {
         match &self.transport {
             Transport::Cli(outcome) => &outcome.stdout,
@@ -298,6 +320,7 @@ impl Answer {
                 .response
                 .as_ref()
                 .map_or(&[][..], |response| &response.body),
+            Transport::Mcp(exchange) => exchange.text_block().map_or(&[][..], str::as_bytes),
         }
     }
 
@@ -316,34 +339,40 @@ impl Answer {
     }
 
     /// Whether the binding's own signal says the request was refused, whatever the envelope says: exit 2 on the CLI.
-    /// HTTP has none (a refusal's status can be 5xx, HTTP binding 4.2).
+    /// HTTP has none (a refusal's status can be 5xx, HTTP binding 4.2), nor MCP (`isError` is every failure).
     pub fn signals_refusal(&self) -> bool {
         match &self.transport {
             Transport::Cli(outcome) => outcome.exit == crate::exec::Exit::Code(2),
-            Transport::Http(_) => false,
+            Transport::Http(_) | Transport::Mcp(_) => false,
         }
     }
 
-    /// The transport's rendering of the request: the argv words on the CLI, `METHOD target` on HTTP.
+    /// The transport's rendering of the request: the argv words on the CLI, `METHOD target` on HTTP, `tools/call name
+    /// {arguments}` on MCP.
     pub fn rendering(&self) -> String {
         match &self.transport {
             Transport::Cli(outcome) => outcome.call.argv.join(" "),
             Transport::Http(exchange) => {
                 format!("{} {}", exchange.request.method, exchange.request.target)
             }
+            Transport::Mcp(exchange) => exchange.rendering(),
         }
     }
 
     /// The request the document rules of `atip::check` judge the answer against. A raw HTTP request stands for a fault
-    /// of the frame: whether its route resolved is that step's (judged by the HTTP checks), so it names no operation.
-    pub fn request(&self) -> atip::check::Request {
+    /// of the frame: whether its route resolved is that step's (judged by the HTTP checks), so it names no operation. A
+    /// raw MCP call is judged as far as it resolved, and with none when it named no operation ([`Answer::context`]).
+    pub fn request(&self) -> Option<atip::check::Request> {
+        if let Some(context) = &self.context {
+            return context.clone();
+        }
         let raw = matches!(&self.transport, Transport::Http(exchange) if !exchange.rendered);
-        atip::check::Request {
+        Some(atip::check::Request {
             operation: self.operation.clone().filter(|_| !raw),
             attempted: Some(self.operation.clone().unwrap_or_default()),
             arguments: self.arguments.clone(),
             batch: self.batch.clone(),
-        }
+        })
     }
 
     /// How the answer reads in a finding: the request, and what the transport sent.
@@ -352,6 +381,7 @@ impl Answer {
         detail = match &self.transport {
             Transport::Cli(outcome) => detail.with_argv(&outcome.call.argv),
             Transport::Http(exchange) => detail.with_http(exchange.rendering()),
+            Transport::Mcp(exchange) => detail.with_mcp(exchange.rendering()),
         };
         if let Some(operation) = &self.operation {
             detail =
@@ -396,6 +426,16 @@ impl Answer {
                         "no response: {}",
                         exchange.error.as_deref().unwrap_or("none arrived")
                     ),
+                },
+                Transport::Mcp(exchange) => match (&exchange.response, exchange.rpc_error()) {
+                    (None, _) => format!(
+                        "no response: {}",
+                        exchange.error.as_deref().unwrap_or("none arrived")
+                    ),
+                    (Some(_), Some(error)) => {
+                        format!("no envelope (JSON-RPC error {})", error["code"])
+                    }
+                    (Some(_), None) => "no envelope in structuredContent".to_string(),
                 },
             },
         }
@@ -454,6 +494,11 @@ pub trait Driver {
 
     /// The HTTP driver, for the checks of the HTTP binding alone.
     fn http(&mut self) -> Option<&mut HttpDriver> {
+        None
+    }
+
+    /// The MCP driver, for the checks of the MCP binding alone.
+    fn mcp(&mut self) -> Option<&mut McpDriver> {
         None
     }
 }

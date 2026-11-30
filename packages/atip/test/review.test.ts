@@ -218,6 +218,26 @@ describe("the discovery routes", () => {
       expect(refused.headers.get("allow")).toBe("GET, HEAD");
     }
   });
+
+  test("an invalid credential is refused there, and a request without one answers where schema does", async () => {
+    const authenticate = (request: Request) => {
+      const presented = request.headers.get("authorization");
+      if (presented === null) return { missing: { message: "no credential", reason: "MISSING" } };
+      return presented === "Bearer t" ? { caller: "c" } : { refused: { message: "not issued", reason: "INVALID" } };
+    };
+    const get = (fetch: (request: Request) => Promise<Response>, headers: Record<string, string> = {}) =>
+      fetch(new Request("https://acme.example/api/openapi.json", { headers }));
+    const schemaOpen = fetchHandler(acme(), { base: "/api", open: ["schema"], authenticate });
+    const invalid = await get(schemaOpen, { authorization: "Bearer x" });
+    expect(invalid.status).toBe(401);
+    expect(((await invalid.json()) as { error: unknown }).error).toMatchObject({ code: "AUTHENTICATION_REQUIRED", reason: "INVALID" });
+    expect((await get(schemaOpen)).status).toBe(200);
+    const closed = fetchHandler(acme(), { base: "/api", authenticate });
+    const anonymous = await get(closed);
+    expect(anonymous.status).toBe(401);
+    expect(((await anonymous.json()) as { error: unknown }).error).toMatchObject({ reason: "MISSING" });
+    expect((await get(closed, { authorization: "Bearer t" })).status).toBe(200);
+  });
 });
 
 describe("constraints and registries", () => {

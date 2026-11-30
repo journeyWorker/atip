@@ -6,8 +6,9 @@
 //! 1. to 3. [`frame`]: the method (`GET` or `HEAD` for the discovery routes, `POST` for an operation route), the media
 //!    type of a request that has a body and the query string, from the head alone; a discovery route is answered whatever
 //!    its query string, body and media type;
-//! 4. the credential, the deployment's own concern (core 14.3): one presented and not valid is
-//!    [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`, and a request that presents none has no caller;
+//! 4. the credential, the deployment's own concern (core 14.3), on every route, the discovery routes included: one
+//!    presented and not valid is [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`, and a request that presents
+//!    none has no caller; a discovery route then answers by [`discovery`];
 //! 5. to 7. [`resolve`]: the route (`OPERATION_REQUIRED`, `OPERATION_NOT_FOUND`, or `401` for a request without a caller
 //!    when the deployment requires one for any operation), the caller an operation requires ([`Access`]), and the body's
 //!    declared length against the operation's `input.maxBytes`;
@@ -208,6 +209,22 @@ pub fn frame(base: &str, head: &Head<'_>) -> Result<Route, Refusal> {
         ));
     }
     Ok(id.map_or(Route::Outside, Route::Operation))
+}
+
+/// Whether a discovery route answers a request with `access` once its credential was read (HTTP binding 5.2.2): a caller
+/// is required for discovery exactly where the operation `schema` requires one, since both serve the catalog, and a
+/// request without one then answers `401` `MISSING` (Table T10 step 6).
+///
+/// # Errors
+/// The refusal of a request without a caller where `schema` is not open.
+pub fn discovery(access: Access<'_>) -> Result<(), Refusal> {
+    if access.caller || (access.open)("schema") {
+        return Ok(());
+    }
+    Err(Refusal::unauthenticated(
+        "MISSING",
+        "the request has no credential and discovery takes a caller",
+    ))
 }
 
 /// The answer to a request for a route that names no operation or group, `what` (Table T10 step 5): `401`
@@ -517,6 +534,34 @@ mod tests {
             inside.error.expected_values(),
             ["member_list"],
             "the children of the deepest group that prefixes the id"
+        );
+    }
+
+    #[test]
+    fn a_discovery_route_takes_a_caller_where_schema_does() {
+        assert_eq!(discovery(Access::ANYONE), Ok(()));
+        let schema_only = |id: &str| id == "schema";
+        let none = |_: &str| false;
+        let open = Access {
+            caller: false,
+            open: &schema_only,
+        };
+        assert_eq!(discovery(open), Ok(()));
+        let closed = Access {
+            caller: false,
+            open: &none,
+        };
+        let refused = discovery(closed).expect_err("a caller is required");
+        assert_eq!(
+            (refused.status, refused.error.reason_name()),
+            (401, Some("MISSING"))
+        );
+        assert_eq!(
+            discovery(Access {
+                caller: true,
+                ..closed
+            }),
+            Ok(())
         );
     }
 

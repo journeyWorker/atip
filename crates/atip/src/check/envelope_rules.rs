@@ -597,7 +597,15 @@ fn error_problems(
             &format!("error.details[{i}]"),
         ));
     }
-    if error["hint"].is_object() {
+    if error["hint"].is_object() && error["reason"] == "WRONG_TOOL" {
+        // a reroute of arguments the tool never read: only its operation is judged (core 11.2, MCP binding 2.1.3)
+        let id = text(&error["hint"]["operation"]);
+        if catalog.operation(&id).is_none() {
+            out.push(format!(
+                "error.hint: the hint's operation {id} is not in the catalog"
+            ));
+        }
+    } else if error["hint"].is_object() {
         out.extend(hint_problems(catalog, &error["hint"], "error.hint"));
     }
     out.extend(field_problems(

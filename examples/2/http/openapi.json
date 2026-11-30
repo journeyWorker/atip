@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "The OpenAPI document derived from the catalog, and the api-catalog that links it",
+  "title": "The OpenAPI document derived from the catalog, and the api-catalog that links it; a credential presented on a discovery route is read as on any route",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -3147,6 +3147,42 @@
                 "$ref": "https://atip.dev/2/guide.schema.json"
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/openapi.json",
+        "headers": {
+          "authorization": "Bearer expired-token"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer realm=\"acme\""
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "AUTHENTICATION_REQUIRED",
+            "reason": "EXPIRED",
+            "message": "the credential has expired",
+            "retryable": false,
+            "refused": true,
+            "hint": {
+              "text": "obtain a new token"
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
           }
         }
       }

@@ -27,7 +27,8 @@ export interface FetchHandlerOptions {
   readonly authenticate?: (request: Request) => Authentication | Promise<Authentication>;
   /**
    * The operations that answer a request without a caller (typically `schema` and `skills_show`), with `authenticate`:
-   * the deployment's choice, not the catalog's. Every other operation requires a caller.
+   * the deployment's choice, not the catalog's. Every other operation requires a caller, and the discovery routes take
+   * one where `schema` does (binding-http 5.2.2).
    */
   readonly open?: ReadonlyArray<string>;
   /** The `WWW-Authenticate` challenge of a 401 (`Bearer realm="acme"`). */
@@ -51,10 +52,35 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
   const core = tool.core;
   const framing = (status: number, message: string, reason: string, headers: Record<string, string> = {}) =>
     json(status, failureEnvelope(core, undefined, "1.0", failureOf("INPUT_INVALID", { message, reason, field: "" })), headers);
-  /** A discovery answer: HEAD gets the status and headers of the GET, no body (RFC 9110). */
-  const discovery = (request: Request, label: string, answer: () => Response): Response => {
+  const unauthenticated = (details: FailureDetails, operation?: CatalogOperation) =>
+    json(
+      401,
+      failureEnvelope(core, operation?.document["operation"] as string | undefined, operation === undefined ? "1.0" : schemaVersionOf(operation), failureOf("AUTHENTICATION_REQUIRED", details)),
+      options.challenge === undefined ? {} : { "www-authenticate": options.challenge },
+    );
+  /** The credential of `request` (T10 step 4): its refusal, or who sent it and whether it presented none. */
+  const authenticate = async (request: Request) => {
+    const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
+    if (authentication !== undefined && "refused" in authentication) return { refused: unauthenticated(authentication.refused) };
+    const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
+    const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
+    return { missing, caller };
+  };
+  /** An operation answers a request without a caller when the deployment takes no credential or lists it open. */
+  const isOpen = (missing: FailureDetails | undefined, operation: string) => missing === undefined || (options.open ?? []).includes(operation);
+  /**
+   * A discovery answer (binding-http 5.2.2): the method, then the credential (T10 step 4) and, where `schema` takes a caller,
+   * the caller (step 6); HEAD gets the status and headers of the GET, no body (RFC 9110).
+   */
+  const discovery = async (request: Request, label: string, answer: () => Response): Promise<Response> => {
     if (request.method !== "GET" && request.method !== "HEAD") return framing(405, `${label} takes GET and HEAD`, "SYNTAX", { allow: "GET, HEAD" });
-    const response = answer();
+    const credential = await authenticate(request);
+    const response =
+      "refused" in credential
+        ? credential.refused
+        : credential.missing !== undefined && !isOpen(credential.missing, "schema")
+          ? unauthenticated(credential.missing)
+          : answer();
     return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
   };
   return async (request) => {
@@ -79,17 +105,10 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     const hasBody = Number(request.headers.get("content-length") ?? "0") > 0 || request.headers.has("transfer-encoding");
     if (media !== "application/json" && hasBody) return framing(415, "the body is application/json", "SYNTAX");
     if (url.search !== "") return framing(400, "no argument travels in a URL", "SYNTAX");
-    const unauthenticated = (details: FailureDetails, operation?: CatalogOperation) =>
-      json(
-        401,
-        failureEnvelope(core, operation?.document["operation"] as string | undefined, operation === undefined ? "1.0" : schemaVersionOf(operation), failureOf("AUTHENTICATION_REQUIRED", details)),
-        options.challenge === undefined ? {} : { "www-authenticate": options.challenge },
-      );
-    const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
-    if (authentication !== undefined && "refused" in authentication) return unauthenticated(authentication.refused);
-    const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
-    const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
-    const open = (operation: string) => missing === undefined || (options.open ?? []).includes(operation);
+    const credential = await authenticate(request);
+    if ("refused" in credential) return credential.refused;
+    const { missing, caller } = credential;
+    const open = (operation: string) => isOpen(missing, operation);
     // a path outside the base names nothing, and tells a request without a caller no more than an unknown route does:
     // no id of the catalog starts with `~`
     const outside = path !== base && !path.startsWith(`${base}/`);

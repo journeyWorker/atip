@@ -118,8 +118,8 @@ pub struct CheckArgs {
     pub fixture: PathBuf,
     /// The claimed level; `None` takes the level the tool's own `schema` tree declares, and L0 when it answers none.
     pub level: Option<String>,
-    /// The binding to drive the tool through.
-    pub binding: atip::Binding,
+    /// The bindings to drive the tool through: one, or two for the parity checks of the pair.
+    pub bindings: Vec<atip::Binding>,
     pub mode: Mode,
     pub jobs: usize,
 }
@@ -137,10 +137,13 @@ impl CheckArgs {
             bin: text("bin").unwrap_or_default(),
             fixture: PathBuf::from(text("fixture").unwrap_or_default()),
             level: text("level"),
-            binding: text("binding")
-                .as_deref()
-                .and_then(atip::Binding::parse)
-                .unwrap_or(atip::Binding::Cli),
+            bindings: match arguments.get("binding").and_then(Value::as_array) {
+                Some(names) => names
+                    .iter()
+                    .filter_map(|name| name.as_str().and_then(atip::Binding::parse))
+                    .collect(),
+                None => vec![atip::Binding::Cli],
+            },
             mode: if arguments.get("deep") == Some(&Value::Bool(true)) {
                 Mode::Deep
             } else {
@@ -216,14 +219,30 @@ pub fn check_binary(args: &CheckArgs) -> Result<Report, Error> {
     let bin = resolve_binary(&args.bin)
         .map_err(|message| output::error("BINARY_INVALID", message).field("/bin"))?;
     let fixture = crate::fixture::Fixture::read(&args.fixture)?;
-    crate::checks::run(
-        &bin,
-        &fixture,
-        args.binding,
-        args.level.as_deref(),
-        args.mode,
-        args.jobs,
-    )
+    match args.bindings.as_slice() {
+        [binding] => crate::checks::run(
+            &bin,
+            &fixture,
+            *binding,
+            args.level.as_deref(),
+            args.mode,
+            args.jobs,
+        ),
+        [one, two] if one != two => crate::checks::run_parity(
+            &bin,
+            &fixture,
+            [*one, *two],
+            args.level.as_deref(),
+            args.mode,
+            args.jobs,
+        ),
+        _ => Err(output::error(
+            "INPUT_INVALID",
+            "binding names one binding, or two different ones for the parity checks",
+        )
+        .reason("INVALID_VALUE")
+        .field("/binding")),
+    }
 }
 
 /// Where a run was when it stopped: building the fixture state, before any check ran, or later, while the checks ran (a

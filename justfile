@@ -53,7 +53,7 @@ validate:
 
 # Run the checker on its own fake tool at L2 in both modes, and on its HTTP binding: the fake tool with no seeds is a
 # conforming one.
-check: check-interface check-deep check-http
+check: check-interface check-deep check-http check-mcp check-parity
 
 # The default mode: the interface checks, a few requests on one shared copy of the fixture state.
 check-interface:
@@ -65,17 +65,35 @@ check-deep:
     cargo build --locked -p atip-check --features test-support
     {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --deep
 
-# `--binding http --deep`: every check of L2 through the HTTP driver; the fixture's `serve` entry starts `fake serve`, the
+# `--binding http --deep`: every check of L2 through the HTTP driver; the fixture's `serve.http` entry starts `fake serve`, the
 # fake's HTTP binding, once per sequence.
 check-http:
     cargo build --locked -p atip-check --features test-support
     {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --binding http --deep
 
-# The TypeScript adapter `fetchHandler` (packages/atip) serving `acme` behind `Bun.serve`, checked by the HTTP driver at
-# L2: the cross-implementation run. Needs bun and packages/atip/node_modules (`bun install --frozen-lockfile` there).
+# `--binding mcp --deep`: every check of L2 through the MCP driver; the fixture's `serve.mcp` entry starts `fake serve`
+# with `FAKE_MCP` set, the fake's MCP server over stdio, once per sequence.
+check-mcp:
+    cargo build --locked -p atip-check --features test-support
+    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --binding mcp --deep
+
+# `--binding cli,http` and `--binding cli,mcp`, `--deep`: the parity checks of the fake's CLI against each server
+# binding, over the operations both serve.
+check-parity:
+    cargo build --locked -p atip-check --features test-support
+    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --binding cli,http --deep
+    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --binding cli,mcp --deep
+
+# The TypeScript adapters (packages/atip) serving `acme`: `fetchHandler` behind `Bun.serve` checked by the HTTP driver,
+# and `mcpHandler` over stdio checked by the MCP driver, at L2: the cross-implementation runs. Needs bun and
+# packages/atip/node_modules (`bun install --frozen-lockfile` there).
 check-http-acme:
     cargo build --locked -p atip-check
-    {{ target }}/debug/atip check --bin packages/atip/test/http-serve.ts --level L2 --fixture packages/atip/test/acme-http.fixture.json --binding http --deep
+    {{ target }}/debug/atip check --bin packages/atip/test/serve.ts --level L2 --fixture packages/atip/test/acme.fixture.json --binding http --deep
+
+check-mcp-acme:
+    cargo build --locked -p atip-check
+    {{ target }}/debug/atip check --bin packages/atip/test/serve.ts --level L2 --fixture packages/atip/test/acme.fixture.json --binding mcp --deep
 
 # The checker's own claim, ATIP 2.0 CLI L2, checked with the release binary as CI's self-check job does: every check of
 # L2. The fixture's `ok` request of `check` checks `atip` itself, found on PATH.

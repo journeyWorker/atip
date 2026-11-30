@@ -49,10 +49,11 @@ pub fn command() -> Command {
         .arg(
             Arg::new("binding")
                 .long("binding")
-                .value_parser(["cli", "http"])
-                .default_value("cli")
+                .value_parser(["cli", "http", "mcp"])
+                .action(ArgAction::Append)
+                .value_delimiter(',')
                 .hide_possible_values(true)
-                .help("The binding the checks drive the tool through: cli, or http (the fixture's serve entry starts the tool as a server)"),
+                .help("The binding the checks drive the tool through: cli (the default), http or mcp (the fixture's serve entry starts the tool as a server); two of them, comma-separated, run the parity checks of the pair"),
         )
         .arg(
             Arg::new("deep")
@@ -323,7 +324,20 @@ mod tests {
             panic!("an operation");
         };
         assert_eq!(operation, "check");
-        assert_eq!(arguments["binding"], json!("cli"));
+        assert!(arguments.get("binding").is_none());
+        let Ok(Parsed::Operation { arguments, .. }) = parse(&args(&[
+            "check",
+            "--bin",
+            "a",
+            "--fixture",
+            "f.json",
+            "--binding",
+            "cli,mcp",
+            "--json",
+        ])) else {
+            panic!("a request");
+        };
+        assert_eq!(arguments["binding"], json!(["cli", "mcp"]));
     }
 
     #[test]

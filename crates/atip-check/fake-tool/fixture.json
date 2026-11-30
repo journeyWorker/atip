@@ -7,10 +7,16 @@
   "probe": {"operation": "status", "arguments": {}},
   "notRun": ["serve"],
   "serve": {
-    "argv": ["serve", "--json"],
-    "env": {"FAKE_TOKEN": "fake-token"},
-    "credentials": {"authorization": "Bearer fake-token"},
-    "open": ["schema", "skills_show"]
+    "http": {
+      "argv": ["serve", "--json"],
+      "env": {"FAKE_TOKEN": "fake-token"},
+      "credentials": {"authorization": "Bearer fake-token"},
+      "open": ["schema", "skills_show"]
+    },
+    "mcp": {
+      "argv": ["serve", "--json"],
+      "env": {"FAKE_MCP": "1"}
+    }
   },
   "registry": "from-schema",
   "operations": {

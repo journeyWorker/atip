@@ -719,7 +719,9 @@ only) or `{operation, arguments?, missing?, text?}` (a recovery step):
 
 A caller MUST NOT automatically execute a `hint` that has `missing` (and a step in `meta.next` never has `missing`).
 Once the caller supplies a valid value for every argument named in `missing`, `{operation, arguments}` validates
-against the target operation's `Input` schema.
+against the target operation's `Input` schema. The one exception is the hint of `INPUT_INVALID` with reason
+`WRONG_TOOL` (`spec/2/binding-mcp.md` 2.1.3): the call was refused before its arguments were read, so the hint repeats
+them as given, without `missing`, and the right tool validates them when the caller follows it.
 
 11.3. **Transport neutrality.** Neither `meta.next` nor `error.hint` ever contains a shell command line, a URL or a
 transport-specific invocation string. Each binding defines the mechanical rule for rendering `{operation, arguments}`

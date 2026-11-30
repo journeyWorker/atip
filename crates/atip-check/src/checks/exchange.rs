@@ -851,7 +851,8 @@ fn work(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L2.stream`: each request of a stream operation answers `start`, events and `end` by the rules of
-/// `atip::check::stream_problems`, and a refusal before the stream is one plain failure envelope (core 10, CLI binding 8).
+/// `atip::check::stream_problems` (on MCP, which has no stream frame, the `end` line's envelope), and a refusal before
+/// the stream is one plain failure envelope (core 10, CLI binding 8, MCP binding 6.1).
 fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.stream";
     let ops = operations_where(ctx, |op, _| {
@@ -881,13 +882,19 @@ fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
             continue;
         };
         let answer = ctx.send(&Request::new(op.clone(), base.clone()))?;
-        if !answer.is_stream() {
+        if ctx.binding == atip::Binding::Mcp {
+            // MCP has no stream frame: the result is the `end` line's envelope, the events are progress notifications
+            // (MCP binding 6), which `L2.mcp-progress` owns.
+            if ctx.listed_ok(ID, &answer) {
+                ctx.judged(ID);
+            }
+        } else if !answer.is_stream() {
             if ctx.listed_ok(ID, &answer) {
                 ctx.fail_at(ID, &answer, "a stream operation answered no stream");
             }
         } else {
             for problem in
-                atip::check::stream_problems(&catalog, &answer.documents, Some(&answer.request()))
+                atip::check::stream_problems(&catalog, &answer.documents, answer.request().as_ref())
             {
                 ctx.fail_at(ID, &answer, problem);
             }

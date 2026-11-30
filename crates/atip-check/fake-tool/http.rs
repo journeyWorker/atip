@@ -1,7 +1,8 @@
 //! The fake tool's HTTP binding: `fake serve` listens on the loopback interface under the base `/fake` and serves the
 //! same operations, on the same state (the working directory), with the `atip` crate's HTTP adapter (`atip::http`): the
 //! order of Table T10, the statuses of Table T3, event streams, and `openapi.json`. `FAKE_TOKEN` in the environment
-//! makes it take `Authorization: Bearer <token>`; `schema` and `skills_show` answer without one. Each seed named `http…`
+//! makes it take `Authorization: Bearer <token>` on every route, the discovery routes included; `schema`, `skills_show`
+//! and the discovery routes answer without one. Each seed named `http…`
 //! breaks one rule of the binding.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -285,6 +286,32 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
         Ok(route) => route,
         Err(refusal) => return refused(refusal),
     };
+    let token = std::env::var("FAKE_TOKEN").ok();
+    let open = |id: &str| token.is_none() || OPEN.contains(&id);
+    let caller = match (&token, received.header("authorization")) {
+        (Some(token), Some(credential)) => {
+            let discovering = matches!(route, Route::OpenApi | Route::ApiCatalog);
+            if credential != format!("Bearer {token}")
+                && !(discovering && seeded("httpDiscoveryOpen"))
+            {
+                return refused(Refusal::unauthenticated(
+                    "INVALID",
+                    "the bearer token is not the one fake issued",
+                ));
+            }
+            true
+        }
+        _ => false,
+    };
+    let access = Access {
+        caller,
+        open: &open,
+    };
+    if matches!(route, Route::OpenApi | Route::ApiCatalog) {
+        if let Err(refusal) = atip::http::discovery(access) {
+            return refused(refusal);
+        }
+    }
     let id = match route {
         Route::OpenApi => {
             let mut document = catalog.openapi();
@@ -306,24 +333,6 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
         }
         Route::Operation(id) => Some(id),
         Route::Outside => None,
-    };
-    let token = std::env::var("FAKE_TOKEN").ok();
-    let open = |id: &str| token.is_none() || OPEN.contains(&id);
-    let caller = match (&token, received.header("authorization")) {
-        (Some(token), Some(credential)) => {
-            if credential != format!("Bearer {token}") {
-                return refused(Refusal::unauthenticated(
-                    "INVALID",
-                    "the bearer token is not the one fake issued",
-                ));
-            }
-            true
-        }
-        _ => false,
-    };
-    let access = Access {
-        caller,
-        open: &open,
     };
     let Some(id) = id else {
         return refused(atip::http::unknown(catalog, path, access));

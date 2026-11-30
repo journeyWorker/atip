@@ -54,6 +54,12 @@ fn table() -> Table {
             ),
         )
         .argument(
+            "binding",
+            ArgRow::new().default_note(
+                "cli; two different bindings run the parity checks of the pair instead of the checks of one",
+            ),
+        )
+        .argument(
             "jobs",
             ArgRow::new()
                 .domain(json!({"minimum": 1, "maximum": MAX_JOBS}))

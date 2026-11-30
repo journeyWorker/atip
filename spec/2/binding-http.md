@@ -169,7 +169,7 @@ step 9 is its steps 2 and 3.
 | 1. Method | The method is not `POST`. The two discovery routes, `{base}/openapi.json` and `/.well-known/api-catalog`, take `GET` and `HEAD` instead, and answer a request whatever its query string or body (5.2); any other method on them fails | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | `Allow: POST` (`Allow: GET, HEAD` on the two discovery routes) |
 | 2. Media type | On a `POST` route, the request has a body (2.2.2) and `Content-Type` is not `application/json` | `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
 | 3. Query string | On a `POST` route, the URL has a non-empty query string; this holds for every path, so `POST /nope?a=1` is `400` | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
-| 4. Credential | A credential is presented and is invalid or expired. A request that presents none goes on with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate` |
+| 4. Credential | A credential is presented and is invalid or expired, on any route, the discovery routes (5.2.2) included. A request that presents none goes on with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate` |
 | 5. Route | The route names no operation: a group or `{base}` itself, or neither an operation nor a group, or a path outside `{base}` (2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller as above | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND`, with `expected`; `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401` |
 | 6. Caller | The operation requires a caller and the request has none. Which operations answer without a caller is the deployment's choice (2.2.4) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` |
 | 7. Size | The body exceeds the operation's `input.maxBytes`: judged on `Content-Length` before the body is read when the request declares it, else by reading at most `input.maxBytes + 1` bytes and refusing when that many arrive (4.4) | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""` | `Connection: close` (4.4) |
@@ -278,7 +278,10 @@ document with `Content-Type: application/json`. The OpenAPI document is a pure d
 5.2.2. **Discovery routes.** `GET {base}/openapi.json` answers the same document whatever its query string or body: the
 route takes no argument, and neither is judged (Table T10 steps 2 and 3 apply to `POST` routes). `HEAD` is allowed on it
 (RFC 9110 9.3.2): the same status and headers as `GET`, no body. Every other method answers `405` with
-`Allow: GET, HEAD`.
+`Allow: GET, HEAD`. Table T10 step 4 applies to the discovery routes as to every route: a credential presented and
+invalid or expired answers `401` with reason `INVALID` or `EXPIRED`. Step 6 applies where the deployment requires a
+caller for discovery: the discovery routes answer a request without a caller exactly when the operation `schema` does
+(2.2.4), since both serve the catalog; a request without a caller then answers `401` with reason `MISSING`.
 
 5.2.3. **Well-known API catalog (RFC 9727).** A deployment SHOULD serve `/.well-known/api-catalog` (RFC 9727) containing
 a `service-desc` link relation pointing to `{base}/openapi.json`, under the rules of 5.2.2. `atip/2` defines no custom

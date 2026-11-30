@@ -3,8 +3,12 @@
   "probe": {"operation": "member_list", "arguments": {"team": "core"}},
   "registry": "from-schema",
   "serve": {
-    "credentials": {"authorization": "Bearer example-token"},
-    "open": ["schema", "skills_show"]
+    "http": {
+      "argv": ["http"],
+      "credentials": {"authorization": "Bearer example-token"},
+      "open": ["schema", "skills_show"]
+    },
+    "mcp": {"argv": ["mcp"]}
   },
   "operations": {
     "member_list": {

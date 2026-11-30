@@ -74,7 +74,9 @@ and per-domain wrappers are prohibited.
 operation. This pointer, and the pointers of 2.1.2 step 2, point into the arguments of the tool call and not into the
 operation's input document. `error.hint` is the step `{operation, arguments}` of the same operation with the same
 `arguments` as given, so that its rendering (3.3) goes through the tool of the right effect, and `hint.text` names that
-tool. Nothing is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (`spec/2/core.md` 6.4.3).
+tool. The arguments are not read before this refusal: the hint repeats them even when they would not validate, has no
+`missing`, and the right tool refuses what is wrong in them once the caller follows it (`spec/2/core.md` 11.2). Nothing
+is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (`spec/2/core.md` 6.4.3).
 
 2.1.4. The split keeps what a host needs to decide a call before it is made: it may allow `read` without asking and ask
 its user per call of `destructive`.

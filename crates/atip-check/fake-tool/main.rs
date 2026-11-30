@@ -9,10 +9,11 @@
 //! Operations: `status` (the probe), `item list` (paged, fields), `item show`, `item add` (content-keyed, a batch, a dry
 //! run, a validator, a constraint), `item purge` (destructive: preview and commit), `job start` and `job show` (accepted
 //! work and its monitor, an idempotency key), `log tail` (a stream), `serve` (does not end: it serves the HTTP binding,
-//! [`http`]), `schema`, `skills show`. The state is the working directory: `items/<name>.json`, `jobs/<id>.json`,
-//! `keys/<key>.json`.
+//! [`http`], or with `FAKE_MCP` set the MCP binding over stdio, [`mcp`]), `schema`, `skills show`. The state is the
+//! working directory: `items/<name>.json`, `jobs/<id>.json`, `keys/<key>.json`.
 
 mod http;
+mod mcp;
 
 use std::collections::BTreeSet;
 use std::io::{IsTerminal, Write};
@@ -90,7 +91,7 @@ fn run_count() -> u64 {
 
 // ------------------------------------------------------------------------------------------------- registry
 
-const INPUT_INVALID_REASONS: [ReasonInfo; 12] = [
+const INPUT_INVALID_REASONS: [ReasonInfo; 13] = [
     ReasonInfo {
         reason: "BATCH_UNSUPPORTED",
         meaning: "an array or NDJSON for an operation without a batch",
@@ -150,6 +151,11 @@ const INPUT_INVALID_REASONS: [ReasonInfo; 12] = [
         reason: "UNREADABLE",
         meaning: "the --input file cannot be read",
         fix: "Give a readable file.",
+    },
+    ReasonInfo {
+        reason: "WRONG_TOOL",
+        meaning: "the operation was called through the MCP tool of another effect",
+        fix: "Call it through the tool of its effect: the hint is the same step.",
     },
 ];
 
@@ -965,15 +971,22 @@ fn run(operation: &str, request: &atip::input::Request, flags_only: bool) -> Rep
     }
 }
 
-/// The base URL of the HTTP binding, once `serve` listens: the process then answers on HTTP.
-static SERVING: OnceLock<String> = OnceLock::new();
+/// The binding the process serves once `serve` runs.
+enum Serving {
+    /// HTTP, at this base URL.
+    Http(String),
+    /// MCP over stdio.
+    Mcp,
+}
+
+static SERVING: OnceLock<Serving> = OnceLock::new();
 
 /// The catalog of the binding the process serves (core 12.2.2).
 fn catalog() -> &'static atip::Catalog {
-    if SERVING.get().is_some() {
-        &http::CATALOG
-    } else {
-        &DESCRIBED.catalog
+    match SERVING.get() {
+        Some(Serving::Http(_)) => &http::CATALOG,
+        Some(Serving::Mcp) => &mcp::CATALOG,
+        None => &DESCRIBED.catalog,
     }
 }
 
@@ -1010,6 +1023,13 @@ fn schema(args: &Map<String, Value>) -> Reply {
     }
     match catalog.schema_answer(args) {
         Ok(mut data) => {
+            if data["kind"] == "operation"
+                && data["operation"] == "item_show"
+                && seeded("parityCatalogDiffers")
+                && matches!(SERVING.get(), Some(Serving::Mcp))
+            {
+                data["summary"] = json!("Show one thing");
+            }
             if data["kind"] == "tree" && seeded("treeLevelL1") {
                 data["level"] = json!("L1");
             }
@@ -1542,10 +1562,18 @@ fn log_tail(args: &Map<String, Value>) -> Reply {
 }
 
 /// `serve`: on the CLI, listens on the loopback interface (`FAKE_LISTEN`, a free port by default), prints its envelope
-/// with the base URL and serves the HTTP binding until it is signalled; on HTTP, answers that it serves.
+/// with the base URL and serves the HTTP binding until it is signalled; with `FAKE_MCP` set, serves the MCP binding over
+/// stdin and stdout until stdin ends instead; on HTTP and MCP, answers that it serves.
 fn serve() -> Reply {
-    if let Some(url) = SERVING.get() {
-        return success("serve", json!({"serving": true, "url": url}));
+    match SERVING.get() {
+        Some(Serving::Http(url)) => return success("serve", json!({"serving": true, "url": url})),
+        Some(Serving::Mcp) => return success("serve", json!({"serving": true})),
+        None => {}
+    }
+    if std::env::var_os("FAKE_MCP").is_some() {
+        let _set = SERVING.set(Serving::Mcp);
+        mcp::serve();
+        return Reply::Stream(Vec::new(), 0);
     }
     let address = std::env::var("FAKE_LISTEN").unwrap_or_else(|_| "127.0.0.1:0".to_string());
     let listener = match std::net::TcpListener::bind(&address) {
@@ -1562,7 +1590,7 @@ fn serve() -> Reply {
         Err(error) => return failure(Some("serve"), Error::core("INTERNAL", error.to_string())),
     };
     let envelope = Envelope::success(json!({"serving": true, "url": url}), meta(Some("serve")));
-    let _set = SERVING.set(url);
+    let _set = SERVING.set(Serving::Http(url));
     println!("{}", atip::line(&envelope));
     let _flushed = std::io::stdout().flush();
     if seeded("serveEnds") {
