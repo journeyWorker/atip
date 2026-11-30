@@ -8,7 +8,8 @@
  * the whole runner, so the validators take part.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
+import { z } from "zod";
 import {
   ArgumentsError,
   type ConstraintDescription,
@@ -332,13 +333,13 @@ const audit = defineCommand(
     path: ["member", "audit"],
     summary: "Audit the roster",
     effect: { kind: "read" },
-    input: Schema.Struct({
+    input: z.object({
       alpha: switchOption("Alpha"),
       beta: switchOption("Beta"),
       gamma: switchOption("Gamma"),
       delta: switchOption("Delta"),
     }),
-    outputs: [report("Audit", "1.0", Schema.Struct({}))],
+    outputs: [report("Audit", "1.0", z.object({}))],
     errors: [],
     examples: ["acme member audit --alpha --json"],
   },

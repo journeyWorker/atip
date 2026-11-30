@@ -1,4 +1,4 @@
-# TypeScript and Effect 4: spec-first commands
+# TypeScript, Effect 4 and zod: spec-first commands
 
 Not normative. How a TypeScript tool built on Effect 4 can become ATIP conformant, and the shared package
 `@journeykit/atip` (`packages/atip`, on npm) that implements approach B. Section numbers ("spec 10.7") refer to
@@ -30,20 +30,26 @@ Weakness: **input typing is written twice.** The option record says `--round <N>
 parses the string into an integer itself; nothing ties the two. Such a spec tends to have no option type and
 defaults that are strings or prose, and every new option is two edits that a test cannot fully compare.
 
-## 3. Approach B: `defineCommand` (spec-first, Effect Schema as the input type)
+## 3. Approach B: `defineCommand` (spec-first, a zod object as the input type)
 
-One declaration per command. The input is an Effect Schema `Struct`; argv parsing, `--input` decoding, help text,
-the `schema` answer and the input JSON Schema are all derived from it, so the type exists once.
+One declaration per command. The input is a zod object (`z.object`); argv parsing, `--input` decoding, help text,
+the `schema` answer and the input JSON Schema are all derived from it, so the type exists once. Every schema on the
+TypeScript side is zod 4 ([D47](../decisions/D47-zod.md)): the inputs and outputs a tool declares, and the contract's
+own wire shapes. Effect stays where the runtime needs it: a handler returns an `Effect`, and its error channel is the
+declared errors' failures.
 
-**The package.** `@journeykit/atip` 0.1.0 (`packages/atip`, `bun add @journeykit/atip effect`) implements this section
+**The package.** `@journeykit/atip` 0.2.0 (`packages/atip`, `bun add @journeykit/atip effect zod`) implements this section
 for the minors 1.1 to 1.6: `defineCommand`, `defineError`, `defineWarning`, `defineTool`, the argv parser and the
 `--input` merge of §3.2, the documents and the `--schemas` answer, `schema` and `skills show`, the runner
 (`runCommandLine`) with the batch runner of §3.5, cursors bound by §3.8 (JCS and SHA-256), plan digests and
-`runDestructive`, and the JSON Schema validators (`@journeykit/atip/validate`). `defineTool` adds the contract's
+`runDestructive`, the wire shapes in zod (`Wire`, `CallerWire`: the envelope, the error object, the registry rows, the
+`schema` documents, the guide, the batch report, the `--input` document, the stream line) and their validators
+(`@journeykit/atip/validate`). `schema/*.schema.json` stays the normative form for Rust and every other language; the
+repository's `scripts/check.ts` holds the zod shapes to the same verdict on every example. `defineTool` adds the contract's
 options and codes as §3.1 says (`--json`, `--input` on writes, `--fields` where an output declares `fields`,
 `--commit` and `--plan-digest` with their relation and `PLAN_STALE`, `CURSOR_INVALID` with `--cursor`,
 `BATCH_INCOMPLETE` with a batch); a tool rewords them or names its finer codes in `profile.contract`. A pattern may use
-`\p{White_Space}` when the tool declares 1.5 or later. Where 0.1.0 differs from the sketch below:
+`\p{White_Space}` when the tool declares 1.5 or later. Where 0.2.0 differs from the sketch below:
 
 - Streams (§3.5's `stream` output), `async`'s report rules and `--operation` with an `OperationStore` are not in the
   package yet; `async: true` only marks the document.
@@ -51,6 +57,7 @@ options and codes as §3.1 says (`--json`, `--input` on writes, `--fields` where
   `runDestructive`, which computes the digest, previews with the commit line, and refuses `PLAN_STALE`.
 - The sketch's `path("dir")` is `Path`, a string with `format: "path"` (the kind is not recorded); `switchOption(help)`,
   `count(help)` and `json(schema?)` are as the sketch uses them.
+- `defineError` takes no `fields`: a failure carries the parts of the error object (spec 7.1).
 
 `packages/atip/README.md` has a complete one-command tool.
 
@@ -60,27 +67,27 @@ The sketch declares canon's `finding close` (`examples/schema-command-canon-find
 tool would.
 
 ```ts
-import { Effect, Schema } from "effect"
-import { defineCommand, defineError, defaulted, operand, path, report } from "@journeykit/atip"
+import { Effect } from "effect"
+import { z } from "zod"
+import { defineCommand, defineError, operand, path, report, switchOption } from "@journeykit/atip"
 
-const Disposition = Schema.Literals(["open", "fixed", "rejected", "deferred"])
+const Disposition = z.enum(["open", "fixed", "rejected", "deferred"])
 
 export const FindingNotFound = defineError({
   code: "FINDING_NOT_FOUND", // condition NOT_FOUND: exit 2, not retryable, derived (below)
   meaning: "No committed finding has this change, round and seq",
   fix: "List the change's findings: canon finding list --change <CHANGE_ID>",
-  fields: { change: Schema.String, round: Schema.Int, seq: Schema.Int },
-}) // a Schema.TaggedError class plus its registry row
+}) // a failure constructor plus its registry row
 
-const FindingCloseReport = Schema.Struct({
-  changeId: Schema.String,
-  round: Schema.Int,
-  seq: Schema.Int,
-  disposition: Schema.String,
-  from: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  staged: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  committed: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  unchanged: Schema.Boolean,
+const FindingCloseReport = z.object({
+  changeId: z.string(),
+  round: z.int(),
+  seq: z.int(),
+  disposition: z.string(),
+  from: z.string().nullable().optional(),
+  staged: z.string().nullable().optional(),
+  committed: z.string().nullable().optional(),
+  unchanged: z.boolean(),
 })
 
 export const findingClose = defineCommand(
@@ -88,17 +95,18 @@ export const findingClose = defineCommand(
     path: ["finding", "close"],
     summary: "Move an already-committed finding's disposition",
     effect: { kind: "write", idempotency: "replay-safe" },
-    operands: [operand("change", Schema.String, { valueName: "CHANGE_ID", help: "The change under review" })],
-    input: Schema.Struct({
-      round: Schema.Int.annotate({ valueName: "N", description: "Which review round raised it (1-based)" }),
-      seq: Schema.Int.annotate({ valueName: "N", description: "Its sequence number within the round" }),
-      disposition: Disposition.annotate({ valueName: "DISPOSITION", description: "Where it lands" }),
-      resolutionRev: Schema.optionalKey(
-        Schema.String.annotate({ valueName: "REV", description: "Commit that resolves it", defaultNote: "HEAD when fixed" }),
-      ),
-      reason: Schema.optionalKey(Schema.String.annotate({ valueName: "TEXT", description: "Why" })),
-      actor: defaulted(Schema.String, "canon").annotate({ valueName: "ACTOR_ID", description: "Actor" }),
-      repo: Schema.optionalKey(path("dir").annotate({ valueName: "DIR", flagOnly: true, description: "Repository" })),
+    operands: [operand("change", z.string(), { valueName: "CHANGE_ID", help: "The change under review" })],
+    input: z.object({
+      round: z.int().meta({ valueName: "N", description: "Which review round raised it (1-based)" }),
+      seq: z.int().meta({ valueName: "N", description: "Its sequence number within the round" }),
+      disposition: Disposition.meta({ valueName: "DISPOSITION", description: "Where it lands" }),
+      resolutionRev: z
+        .string()
+        .meta({ valueName: "REV", description: "Commit that resolves it", defaultNote: "HEAD when fixed" })
+        .optional(),
+      reason: z.string().meta({ valueName: "TEXT", description: "Why" }).optional(),
+      actor: z.string().default("canon").meta({ valueName: "ACTOR_ID", description: "Actor" }),
+      repo: path("dir").meta({ valueName: "DIR", flagOnly: true, description: "Repository" }).optional(),
       promote: switchOption("Promote this write in the same run"),
       noPromote: switchOption("Keep this write staged"),
     }),
@@ -118,7 +126,7 @@ export const findingClose = defineCommand(
     Effect.gen(function* () {
       // args: { operands: [string]; round: number; seq: number; disposition: "open" | …; actor: string; … }
       const ledger = yield* Ledger
-      return yield* ledger.closeFinding(args) // typed as FindingCloseReport's Type
+      return yield* ledger.closeFinding(args) // typed as FindingCloseReport's output
     }),
 )
 ```
@@ -182,32 +190,32 @@ with no value, is `USAGE` with `field` `--input` (spec 10.2), raised by the argv
 
 ### 3.2 What is generated from the declaration
 
-1. **Three schemas from one Struct.** The *argument* schema is the Struct as declared (required keys, defaults,
-   checks). Two all-optional decoders are derived from it, with defaults removed and every `Int`/`Finite` field
-   widened to its encoded form, a union of the number and a numeric string decoded to the number (in Effect 4,
-   `Schema.Union([Schema.Int, Schema.NumberFromString.check(Schema.isInt())])` or the equivalent codec; a test
-   pins the exact combinators):
+1. **Three schemas from one object.** The *argument* schema is the input object as declared (required keys,
+   defaults, checks). Two all-optional decoders are derived from it, with defaults removed and every integer and
+   number field widened to its encoded form, a union of the number and a numeric string decoded to the number (in zod
+   4, `z.union([z.int(), z.codec(z.string().regex(INTEGER), z.int(), { decode: Number, encode: String })])`, the
+   number's the same with `z.number()`; a test pins the refusals):
    - the **argv decoder** keeps every field, flag-only ones included (`repo`, `as`), because argv may carry them;
    - the **fragment** schema (spec 9.9.2) additionally drops the flag-only fields and, for a 1.3 tool, is what
-     `input.schemaRef` publishes (`Schema.toJsonSchemaDocument` of it); a 1.4 tool publishes nothing of it (item 9).
+     `input.schemaRef` publishes; a 1.4 tool publishes nothing of it (item 9).
    Each source is decoded by its own decoder; the two results are merged with provenance (spec 10.7 step 4).
    Field checks inside the domain profile (spec 9.7.4, Annex V1) become the argument's `domain` and are applied only to the
    merged arguments, by the argument schema (§3.3 lists the mapping). Neither source decoder carries them.
-   Integers in both decoders are refused outside ±(2^53-1), never rounded (spec 9.7.5, Annex V3): `Number.isSafeInteger`
-   after decoding catches the numeric string and the JSON literal alike, because `JSON.parse` turns
-   `9007199254740993` into `9007199254740992`, which is not a safe integer either.
+   Integers in both decoders are refused outside ±(2^53-1), never rounded (spec 9.7.5, Annex V3): `z.int()` accepts
+   safe integers only, after decoding, so it catches the numeric string and the JSON literal alike, because
+   `JSON.parse` turns `9007199254740993` into `9007199254740992`, which is not a safe integer either.
 2. **argv parser.** Options are the `input` fields: field `resolutionRev` → `--resolution-rev`. The parser follows
    spec 4.2 and builds a plain record from argv (`{ operands: ["add-login"], round: "1", repo: "." }`, values
    still strings) and decodes it with the argv decoder, which turns `"1"` into `1` and keeps `repo`. Neither
    decoder has `required`, so an argv that leaves required arguments to a document is not refused at this point:
    this is the relaxed first pass spec 10.7 step 3 needs.
 3. **`--input`, in the order of spec 10.7.** Read and frame; decode each document with the fragment schema
-   (`Schema.decodeUnknownEffect(fragment, { onExcessProperty: "error", errors: "all" })`; every `SchemaError` issue
-   becomes a `details[]` entry with its JSON pointer; a flag-only key is an excess property and is refused);
+   (a `z.strictObject` of optional keys; every zod issue becomes a `details[]` entry with its JSON pointer; a
+   flag-only key is an unknown key and is refused);
    compare each key also given on argv structurally after normalisation (`INPUT_CONFLICT`); merge; apply `env` and
    defaults; decode the merged record with the argument schema (domains included), check `constraints`, then run
    the declared validators (§3.3). The decoded merged record is the argument object of spec 10.7 step 6, and
-   `Schema.toJsonSchemaDocument` of the argument schema is what `input.argumentsRef` publishes: both have numbers
+   `z.toJSONSchema` of the argument schema (`io: "input"`) is what `input.argumentsRef` publishes: both have numbers
    where the document may have numeric strings, so the published schema never refuses an accepted spelling. The
    merged record never goes back through argv, so values starting with `-`, `{` or `[` and `json` values need no
    escaping, and `field` is the pointer from the start. `--json`, `--input`, `--commit` and `--plan-digest` are
@@ -216,16 +224,18 @@ with no value, is `USAGE` with `field` `--input` (spec 10.2), raised by the argv
 5. **`schema`.** Tree, group, command (§3.3 mapping), errors and error from the registry built from every
    `defineError` reachable from `commands`, with their `reasons`; warnings and warning from every `defineWarning`
    reachable the same way.
-6. **Output JSON Schemas.** `Schema.toJsonSchemaDocument(schema)` (draft 2020-12) of every output, with
-   `definitions` lifted into the command document's `schemas` (for a 1.3 tool; item 9 for 1.4) and refs rewritten to
-   `#/schemas/<Name>`. An artifact output declares its JSON representation Schema (`skills show` → `Guide`), a stream
-   output its event and result Schemas. A test that pins a published report schema compares it by meaning, never
-   byte for byte:
-   Effect 4.1 writes a nullable member as `anyOf: [X, {"type": "null"}]` where a hand-written schema says
-   `type: [..., "null"]` (both are the nullable forms of Annex F5), and gives `Schema.Int` a `maximum`, which the
-   safe-integer rule of Annex V3 already implies. Neither is a contract promise about bytes.
+6. **Output JSON Schemas.** `z.toJSONSchema(schema, { target: "draft-2020-12", io: "output" })` of every output,
+   its `$defs` (the schemas given `.meta({ id })`) lifted into the command document's `schemas` (for a 1.3 tool; item
+   9 for 1.4) and refs rewritten to `#/schemas/<Name>`. A definition zod names itself (`__schema0`, from a recursive
+   schema such as `z.json()`) is published as the output's name and a number (`Answer1`), since `schemas` keys are
+   names. The package's argument metadata (`valueName`, `flagOnly`, …) is no JSON Schema keyword and is left out;
+   zod writes a nullable member as `type: [X, "null"]`, and `z.int()`'s safe range is left implied, as Annex V3 states
+   it for every integer. An object's other members follow the zod object: `z.object` and `z.strictObject` publish
+   `additionalProperties: false`, `z.looseObject` `true`. An artifact output declares its JSON representation schema
+   (`skills show` → `Guide`), a stream output its event and result schemas. A test that pins a published report
+   schema compares it by meaning, never byte for byte: neither spelling is a contract promise about bytes.
 7. **Envelope and exit.** The handler's success becomes `{ok: true, data, meta}`; the output is checked against
-   its Schema (`onExcessProperty: "error"`) before printing, so a report can never drift from what `schema`
+   its zod schema before printing, so a report can never drift from what `schema`
    publishes; a typed failure becomes the error object, with its `reason` when it has one, and the registry's
    exit. `meta.contract` and `meta.contractVersion` come from one constant of the package
    (`CONTRACT_VERSION = "1.3"`), set on every envelope including the `result` of a stream's `end` line; a tool does
@@ -234,7 +244,7 @@ with no value, is `USAGE` with `field` `--input` (spec 10.2), raised by the argv
    `[]`, and a bracketed key for a name that is not an identifier (`attributes["http.status-code"]`, `attributes[""]`;
    only `\"` and `\\` escape inside the quotes, so it is not `JSON.parse`; U+0000 is refused, since argv cannot carry it). It rejects a bracketed identifier, so every member has one spelling
    and `meta.fields` compares as text; its writer is the inverse; the `--fields` value is split by a scanner that
-   ignores commas inside brackets. In a tool that declares 1.1, a map the output schema declares (`Schema.Record`) has selectable keys and is a cut
+   ignores commas inside brackets. In a tool that declares 1.1, a map the output schema declares (`z.record`) has selectable keys and is a cut
    node; a tool that declares 1.0 keeps it whole. A
    test round-trips every path of the examples and one with a quote, a backslash and a comma in the key.
 9. **The 1.4 form.** A tool that declares 1.4 maps the same declarations, and one serializer writes the document of
@@ -253,25 +263,27 @@ with no value, is `USAGE` with `field` `--input` (spec 10.2), raised by the argv
 
 ### 3.3 Schema → self-description mapping
 
-The mapping reads the field's JSON Schema (from `toJsonSchemaDocument`) plus the annotations, not Effect's AST,
-so it does not depend on AST node tags that may change between Effect minors.
+The mapping reads the field's JSON Schema (`z.toJSONSchema`, the `input` reading, so a defaulted member is optional)
+plus its metadata (`.meta`), not zod's internal definitions, so it does not depend on how zod represents a schema.
 
 | Field schema | valueType | required | repeatable | default | fragment encoding |
 |---|---|---|---|---|---|
-| `Schema.Boolean` (optional) | `switch` | false | false | `false` | boolean |
-| `Schema.Int` (JSON Schema `type: integer`) | `integer` | key not optional and no default | false | from `default` annotation | integer or `^-?(0\|[1-9][0-9]*)$` string |
-| `Schema.Finite` / `Schema.Number` | `number` | 〃 | false | 〃 | number or numeric string |
-| `Schema.String` | `string` | 〃 | false | 〃 | string |
-| `path(kind)` (a `String` with `format: "path"` annotation) | `path` | 〃 | false | 〃 | string |
-| `Schema.Literals([...])` (JSON Schema `enum`) | `enum`, `possibleValues` from `enum` | 〃 | false | 〃 | one of the literals |
-| `Schema.Array(X)` | valueType of `X` | `minItems ≥ 1` | true | array or `null` | array of `X`'s encoding |
-| `json()` (`Schema.Unknown`, or any Schema annotated `valueType: "json"`) | `json` | 〃 | false | any | any JSON value but a top-level `null` |
-| `count()` (`Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))` annotated `valueType: "count"`) | `count` | false | true | integer | non-negative integer |
-| `Schema.optionalKey(X)` | as `X` | false | as `X` | `null` unless `defaulted` | as `X` |
+| `z.boolean()` (optional) | `switch` | false | false | `false` | boolean |
+| `z.int()` (JSON Schema `type: integer`) | `integer` | key not optional and no default | false | from `.default(value)` | integer or `^-?(0\|[1-9][0-9]*)$` string |
+| `z.number()` | `number` | 〃 | false | 〃 | number or numeric string |
+| `z.string()` | `string` | 〃 | false | 〃 | string |
+| `Path` (a string with `format: "path"` metadata) | `path` | 〃 | false | 〃 | string |
+| `z.enum([...])` (JSON Schema `enum`) | `enum`, `possibleValues` from `enum` | 〃 | false | 〃 | one of the literals |
+| `z.array(X)` | valueType of `X` | `minItems ≥ 1` (`.min(1)`) | true | array or `null` | array of `X`'s encoding |
+| `json()` (`z.unknown()`, or any schema with `valueType: "json"` metadata) | `json` | 〃 | false | any | any JSON value but a top-level `null` |
+| `count()` (`z.int().min(0).default(0)` with `valueType: "count"` metadata) | `count` | false | true | integer | non-negative integer |
+| `X.optional()` | as `X` | false | as `X` | `null` unless `.default` | as `X` |
 
-Annotations read: `description` → `help`; `valueName`; `defaultNote`; `env`; `flagOnly` (left out of the fragment
-schema, spec 10.6); `short`. Requirements between fields are not annotations: they are the `constraints` of the
-declaration (spec 9.8), and `defineCommand` enforces them after the merge with the codes they declare.
+Metadata read (`.meta({...})`, before or after `.optional()` and `.default()`): `description` → `help`; `valueName`;
+`defaultNote`; `env`; `flagOnly` (left out of the fragment schema, spec 10.6); `short`; `commaList`;
+`domainDescription`. The package types these keys on zod's `GlobalMeta`. Requirements between fields are not
+metadata: they are the `constraints` of the declaration (spec 9.8), and `defineCommand` enforces them after the merge
+with the codes they declare.
 
 The wire member `then` of a `requires` or `forbids` rule (spec 9.8.1) gives every object that carries it a
 property named `then`, the name JavaScript uses to recognise a promise-like value; lints such as
@@ -284,38 +296,34 @@ Value checks become the argument's `domain` (spec 9.7.4, Annex V). The generator
 keeps only the profile keywords of the field's valueType, and moves them out of both source decoders. They stay in
 the argument schema, which applies them after the merge:
 
-| Effect 4 check | JSON Schema keyword in `domain` |
+| zod check | JSON Schema keyword in `domain` |
 |---|---|
-| `Schema.isGreaterThanOrEqualTo(n)`, `Schema.isGreaterThan(n)` | `minimum`, `exclusiveMinimum` |
-| `Schema.isLessThanOrEqualTo(n)`, `Schema.isLessThan(n)` | `maximum`, `exclusiveMaximum` |
-| `Schema.isMultipleOf(n)` | `multipleOf` |
-| `Schema.isMinLength(n)`, `Schema.isMaxLength(n)` | `minLength`, `maxLength` |
-| `Schema.isPattern(re)` | `pattern`, which must be `^…$` around the restricted I-Regexp of Annex V2 (no `&&` or `~~` inside a class; `\p{White_Space}` and `\P{White_Space}` only when the tool declares 1.5, never `\s`); the generator refuses any other regular expression at build time. It cannot see the Rust `regex` crate's size limit, which the checker's L1.patterns tests; keep counted repetitions of large classes short and put lengths in `maxLength` |
-| a `json()` field's Struct, Array, Literals or a union of JSON types | `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
+| `.min(n)` / `.gte(n)`, `.gt(n)` on a number | `minimum`, `exclusiveMinimum` |
+| `.max(n)` / `.lte(n)`, `.lt(n)` on a number | `maximum`, `exclusiveMaximum` |
+| `.multipleOf(n)` | `multipleOf` |
+| `.min(n)`, `.max(n)`, `.length(n)` on a string | `minLength`, `maxLength` |
+| `.regex(re)` | `pattern`, which must be `^…$` around the restricted I-Regexp of Annex V2 (no `&&` or `~~` inside a class; `\p{White_Space}` and `\P{White_Space}` only when the tool declares 1.5, never `\s`), and `re` must have the `u` flag and no other, since JSON Schema reads a pattern with it; the generator refuses any other regular expression at build time. It cannot see the Rust `regex` crate's size limit, which the checker's L1.patterns tests; keep counted repetitions of large classes short and put lengths in `maxLength` |
+| a `json()` field's object, array, enum or a union of JSON types | `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
 
-Any other check, such as `Schema.makeFilter` with a custom predicate, a union of two object shapes, or a check of
-one field against another, is outside the profile. The generator does not publish it in `domain`. It must be
+Any other check, such as `.refine` with a custom predicate, a string format (`z.email()`, `.url()`), an in-place
+transformation (`.trim()`), a union of two object shapes, or a check of one field against another (a `.refine` on the
+input object), is outside the profile. The generator does not publish it in `domain`. It must be
 declared as a validator with `validator({ arguments, code, description, rejects }, predicate)`. The validator runs
 after the argument schema, and its `rejects` invocations are part of the tool's own tests and of the checker's
 L1.validators; a 1.4 tool publishes them in the `--schemas` answer (spec 9.9.3), not in the command document. An
-undeclared check outside the profile fails the build. The check names above follow Effect 4.1's
-`Schema` module; a test pins the exact combinators, as for the numeric codec in §3.2.
+undeclared check outside the profile fails the build. The generator finds checks among zod 4's check kinds
+(`greater_than`, `less_than`, `multiple_of`, `number_format`, `min_length`, `max_length`, `length_equals`, and a
+`string_format` of `regex`); a test pins the refusals, as for the numeric codec in §3.2.
 
-### 3.4 The default helper
+### 3.4 Defaults
 
-`Schema.withDecodingDefault` takes the default as an `Effect`, so neither JSON Schema generation nor a spec
-generator can see the value. The helper applies both:
-
-```ts
-export const defaulted = <S extends Schema.Top>(schema: S, value: S["Encoded"]) =>
-  schema.pipe(Schema.withDecodingDefault(Effect.succeed(value))).annotate({ default: value })
-```
-
-The generator reads `default` from the annotation. `defineCommand` decodes `{}` through every field that declares a
-`default` when the command is defined, before any invocation, and refuses the definition when the decoder requires
-the key or yields another value than the annotation: the published `default` says the option may be left out, and a
-decoder that requires the key would refuse every invocation that does so. The two cannot drift. A default computed
-at run time is not `defaulted`: the field is `optionalKey` with a `defaultNote`, and the handler computes it.
+A default is zod's own `.default(value)`: the decoder fills it in, and `z.toJSONSchema` writes it as `default`, which
+the generator reads. `defineCommand` still decodes `{}` through every field described as optional when the command is
+defined, before any invocation, and refuses the definition when the decoder requires the key or yields another value
+than the published `default` (a `default` given only as metadata, `.meta({ default })`, is refused this way): the
+published `default` says the option may be left out, and a decoder that requires the key would refuse every invocation
+that does so. The two cannot drift. A default computed at run time is not `.default`: the field is `.optional()` with
+a `defaultNote`, and the handler computes it.
 
 ### 3.5 Operands, destructive commands, batches, long-running work
 
@@ -342,11 +350,11 @@ at run time is not `defaulted`: the field is `optionalKey` with a `defaultNote`,
 
 | | A (hand-written spec) | B (`defineCommand`) |
 |---|---|---|
-| Input type written | twice (option records + handler parsing) | once (the Struct) |
+| Input type written | twice (option records + handler parsing) | once (the zod object) |
 | Option `valueType`, typed defaults | must be added by hand to every record | derived |
 | `--input` and argv validation | same parser, but the typed decode is per handler | one decoder for both |
 | Handler error types vs `errors` list | test-checked | type-checked |
-| Framework | none | none (`effect` only) |
+| Framework | none | none (`effect` and `zod` only) |
 | Cost | none if it exists | the package, then a mechanical port of the records |
 
 B keeps A's best property (one hand-written source, no framework parser) and removes the duplicated typing.
@@ -421,10 +429,10 @@ should not stop there.
 
 ## 5. Adoption order
 
-1. `@journeykit/atip` ships as 0.1.0 (released by the tag `atip-ts-v0.1.0`): `defineCommand`, `defineError`,
-   `defineTool` with the contract's reserved options and codes, the envelope, the registries, `schema`/`skills show`,
-   the runner with batches, cursors and plan digests. Streams, `async` reports and `--operation` come in a later 0.x
-   release.
+1. `@journeykit/atip` shipped as 0.1.0 (released by the tag `atip-ts-v0.1.0`) with Effect Schema inputs; 0.2.0 takes a
+   zod object instead (CHANGELOG "TypeScript 0.2.0"): `defineCommand`, `defineError`, `defineTool` with the
+   contract's reserved options and codes, the wire shapes, the registries, `schema`/`skills show`, the runner with
+   batches, cursors and plan digests. Streams, `async` reports and `--operation` come in a later 0.x release.
 2. A tool with a hand-written spec ports its records to `defineCommand` one group at a time; handlers keep their
    bodies. Byte-compared generated files and seeded grammar tests stay and must stay green; the generated JSON
    changes only where atip/1 differs from the tool's earlier shape. A tool that keeps its own command records instead
@@ -435,7 +443,7 @@ should not stop there.
    `expected` and `suggestions` at the top of the error, `details` only for several errors; UPPER_SNAKE codes;
    `meta.tool`; nothing on stdout when a module fails to load, spec 5.5), then L1 through §4 or directly by
    porting families to `defineCommand`, then L2. Before porting it can already use the parts that need no
-   declaration: the envelope Schemas, `defineError`, plan digests, field paths, cursors and `@journeykit/atip/validate`.
+   declaration: the wire shapes, `defineError`, plan digests, field paths, cursors and `@journeykit/atip/validate`.
 4. Whatever the starting point, the contract changes that are not renames: a `--yes` or `--dry-run`-to-act flag
    on a destructive command becomes preview + `--commit --plan-digest` (spec 11.8); a digest lives at
    `data.planDigest`; an idempotency key option is `--operation` (spec 12.4); several values of one kind are a

@@ -11,9 +11,9 @@
  * runner provides as `SelfDescription` (`tool.bind`). The runner may provide `Given` too: how the arguments were
  * given, so that `schema` refuses the second of two registry options in the order the command line gave them.
  */
-import { Context, Effect, Result, Schema } from "effect";
+import { Context, Effect, type Result } from "effect";
 import type { ActHandler, Command } from "./command.ts";
-import type { ArgumentsGiven, OutputDeclaration } from "./declaration.ts";
+import type { AnyOutput, ArgumentsGiven } from "./declaration.ts";
 import type { CommandDescription } from "./description.ts";
 import {
   commandDocument,
@@ -24,13 +24,8 @@ import {
   type TreeCommand,
   treeDocument,
 } from "./document.ts";
-import {
-  codeNameProblems,
-  declaresAtLeast,
-  type RegistryEntry,
-  reservedRegistryProblems,
-  type WarningEntry,
-} from "./envelope.ts";
+import { codeNameProblems, declaresAtLeast, reservedRegistryProblems } from "./envelope.ts";
+import type { RegistryEntry, WarningEntry } from "./wire.ts";
 import { unregisteredCodeProblems, usageReplacementProblems } from "./registry-checks.ts";
 import type { AnyDefinedError, DefinedWarning } from "./errors.ts";
 import type { Json, JsonObject } from "./json.ts";
@@ -124,7 +119,7 @@ export interface Tool {
   readonly warnings: ReadonlyArray<WarningEntry>;
   readonly guides: ToolDeclaration["guides"];
   /** The command with `SelfDescription` (this tool) provided to its handler: how a runner runs a built-in. */
-  readonly bind: <Args, A, E, R, Outputs extends ReadonlyArray<OutputDeclaration<Schema.Top>>>(
+  readonly bind: <Args, A, E, R, Outputs extends ReadonlyArray<AnyOutput>>(
     command: Command<Args, ActHandler<Args, A, E, R>, Outputs>,
   ) => Command<Args, ActHandler<Args, A, E, Exclude<R, SelfDescription>>, Outputs>;
 }

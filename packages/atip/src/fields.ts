@@ -5,7 +5,8 @@
  * name) as a bracketed key `["…"]` in which only `\"` and `\\` are escapes. Each member has exactly one spelling, so
  * paths compare as text; a key holding U+0000 is not selectable (argv cannot carry it).
  */
-import { Result, Schema } from "effect";
+import { Result } from "effect";
+import { z } from "zod";
 
 export interface FieldStep {
   readonly name: string;
@@ -85,15 +86,16 @@ export const parseFieldPath = (path: string): Result.Result<ReadonlyArray<FieldS
  * A field path in its one spelling, as `meta.fields` lists it: parses ({@link parseFieldPath}) and is written as
  * {@link formatFieldPath} writes it. Every such path matches the 1.1 `fieldPath` pattern of `envelope.schema.json`.
  */
-export const FieldPath = Schema.String.check(
-  Schema.makeFilter((path: string) => {
-    const parsed = parseFieldPath(path);
-    if (Result.isFailure(parsed)) return parsed.failure;
-    return formatFieldPath(parsed.success) === path
+export const FieldPath = z.string().check((context) => {
+  const parsed = parseFieldPath(context.value);
+  const problem = Result.isFailure(parsed)
+    ? parsed.failure
+    : formatFieldPath(parsed.success) === context.value
       ? undefined
-      : `${path} is not in its one spelling`;
-  }),
-);
+      : `${context.value} is not in its one spelling`;
+  if (problem !== undefined)
+    context.issues.push({ code: "custom", message: problem, input: context.value });
+});
 
 /**
  * The paths of a `--fields` value: split at commas outside bracketed keys, trimmed, empty ones dropped, in order

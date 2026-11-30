@@ -5,7 +5,8 @@
  * makes its effects (spec 11.6); and a tool keeping records of its own describes a shared option from its field.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Exit } from "effect";
+import { z } from "zod";
 import {
   commandDocument,
   CONTRACT_VERSION,
@@ -22,21 +23,21 @@ import {
 import { schemaAnswerProblems } from "../src/validate.ts";
 import { ACME } from "./acme.ts";
 
-const Member = Schema.Struct({
-  number: Schema.Int,
-  name: Schema.String,
-  profile: Schema.Struct({ email: Schema.String, team: Schema.optionalKey(Schema.String) }),
-  tags: Schema.Array(Schema.String),
-  owners: Schema.Array(Schema.Struct({ name: Schema.String, since: Schema.String })),
-  attributes: Schema.Record(Schema.String, Schema.String),
-  "http.status": Schema.optionalKey(Schema.Int),
-  url: Schema.String,
+const Member = z.object({
+  number: z.int(),
+  name: z.string(),
+  profile: z.object({ email: z.string(), team: z.string().optional() }),
+  tags: z.array(z.string()),
+  owners: z.array(z.object({ name: z.string(), since: z.string() })),
+  attributes: z.record(z.string(), z.string()),
+  "http.status": z.int().optional(),
+  url: z.string(),
 });
 
-const Roster = Schema.Struct({
-  members: Schema.Array(Member),
-  total: Schema.Int,
-  nextCursor: Schema.optionalKey(Schema.String),
+const Roster = z.object({
+  members: z.array(Member),
+  total: z.int(),
+  nextCursor: z.string().optional(),
 });
 
 const listing = (fields: Parameters<typeof report>[3]) =>
@@ -45,7 +46,7 @@ const listing = (fields: Parameters<typeof report>[3]) =>
       path: ["member", "list"],
       summary: "List the members",
       effect: { kind: "read" },
-      input: Schema.Struct({}),
+      input: z.object({}),
       outputs: [report("Roster", "1.0", Roster, fields)],
       errors: [],
       examples: ["acme member list --json"],
@@ -164,10 +165,10 @@ const sweep = defineCommand(
     summary: "Sweep idle members",
     effect: { kind: "read" },
     operands: [
-      operand("team", Schema.String, { valueName: "TEAM", help: "The team", required: false }),
+      operand("team", z.string(), { valueName: "TEAM", help: "The team", required: false }),
     ],
-    input: Schema.Struct({
-      window: Schema.String.annotate({ valueName: "DURATION", description: "Idle for this long" }),
+    input: z.object({
+      window: z.string().meta({ valueName: "DURATION", description: "Idle for this long" }),
     }),
     validators: [
       {
@@ -185,7 +186,7 @@ const sweep = defineCommand(
             : args.window !== "soon",
       },
     ],
-    outputs: [report("Swept", "1.0", Schema.Struct({ swept: Schema.Int }))],
+    outputs: [report("Swept", "1.0", z.object({ swept: z.int() }))],
     errors: [Reasoned],
     examples: ["acme member sweep --window 6h --json"],
   },
@@ -278,13 +279,11 @@ describe("a plan whose digest a remote computed (spec 11.6)", () => {
 });
 
 describe("a shared option declared once as a field", () => {
-  test("describeOptions describes a Struct's fields as describe does, and refuses what it would", () => {
+  test("describeOptions describes an input object's fields as describe does, and refuses what it would", () => {
     expect(
       describeOptions(
-        Schema.Struct({
-          reason: Schema.optionalKey(
-            Schema.String.annotate({ valueName: "TEXT", description: "Why" }),
-          ),
+        z.object({
+          reason: z.string().meta({ valueName: "TEXT", description: "Why" }).optional(),
         }),
       ),
     ).toEqual([
@@ -300,12 +299,12 @@ describe("a shared option declared once as a field", () => {
       },
     ]);
     expect(() =>
-      describeOptions(Schema.Struct({ reason: Schema.String.annotate({ valueName: "TEXT" }) })),
+      describeOptions(z.object({ reason: z.string().meta({ valueName: "TEXT" }) })),
     ).toThrow(/--reason: no help/);
     expect(() =>
       describeOptions(
-        Schema.Struct({
-          reasonId: Schema.String.annotate({ valueName: "ID", description: "Which reason" }),
+        z.object({
+          reasonId: z.string().meta({ valueName: "ID", description: "Which reason" }),
         }),
       ),
     ).toThrow(/--reason-id ends in -id/);
@@ -315,8 +314,8 @@ describe("a shared option declared once as a field", () => {
 describe("the operands of a tool's own records", () => {
   test("describeOperands describes operands as describe does, and refuses what it would", () => {
     const operands = [
-      operand("team", Schema.String, { valueName: "TEAM", help: "The team" }),
-      operand("member", Schema.String, {
+      operand("team", z.string(), { valueName: "TEAM", help: "The team" }),
+      operand("member", z.string(), {
         valueName: "MEMBER",
         help: "Members to sweep",
         required: false,
@@ -335,8 +334,8 @@ describe("the operands of a tool's own records", () => {
           summary: "Assign members",
           effect: { kind: "read" },
           operands,
-          input: Schema.Struct({}),
-          outputs: [report("Assigned", "1.0", Schema.Struct({ assigned: Schema.Int }))],
+          input: z.object({}),
+          outputs: [report("Assigned", "1.0", z.object({ assigned: z.int() }))],
           errors: [],
           examples: ["acme member assign core ana --json"],
         },
@@ -344,10 +343,10 @@ describe("the operands of a tool's own records", () => {
       ).description.operands,
     );
     expect(() =>
-      describeOperands([operand("Team", Schema.String, { valueName: "TEAM", help: "The team" })]),
+      describeOperands([operand("Team", z.string(), { valueName: "TEAM", help: "The team" })]),
     ).toThrow(/<Team> is not a lower kebab-case name/);
     expect(() =>
-      describeOperands([operand("flag", Schema.Boolean, { valueName: "FLAG", help: "A flag" })]),
+      describeOperands([operand("flag", z.boolean(), { valueName: "FLAG", help: "A flag" })]),
     ).toThrow(/<flag>: an operand is never a switch/);
   });
 });
@@ -366,10 +365,11 @@ describe("how a validator's arguments were given (spec 10.7 step 5)", () => {
       path: ["member", "place"],
       summary: "Place a member",
       effect: { kind: "read" },
-      input: Schema.Struct({
-        run: Schema.optionalKey(
-          Schema.String.annotate({ valueName: "RUN", description: "The run", env: "ACME_RUN" }),
-        ),
+      input: z.object({
+        run: z
+          .string()
+          .meta({ valueName: "RUN", description: "The run", env: "ACME_RUN" })
+          .optional(),
       }),
       validators: [
         {
@@ -388,7 +388,7 @@ describe("how a validator's arguments were given (spec 10.7 step 5)", () => {
           },
         },
       ],
-      outputs: [report("Placed", "1.0", Schema.Struct({ placed: Schema.Int }))],
+      outputs: [report("Placed", "1.0", z.object({ placed: z.int() }))],
       errors: [Misplaced],
       examples: ["acme member place --json"],
     },

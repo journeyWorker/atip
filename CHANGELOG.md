@@ -1,5 +1,65 @@
 # Changelog
 
+## TypeScript 0.2.0 (unreleased)
+
+No spec change; the protocol stays `atip/1` with the minors 1.1 to 1.6. `@journeykit/atip` moves every schema from
+Effect Schema to zod 4 ([D47](decisions/D47-zod.md)). This is a breaking release for a tool author: the input and the
+outputs of every command are now zod schemas. Handlers still return an `Effect`, and their error channel is still
+typed by the declared errors.
+
+- **Install.** `bun add @journeykit/atip effect zod`. `zod` (^4.6.7) is a dependency of the package; `effect` stays a
+  peer. `ajv` is gone, and `@journeykit/atip/validate` needs no optional peer any more.
+- **`defineCommand` takes a zod object.** An option is a field of `z.object({...})`; what its type does not say is
+  `.meta({...})` (`description`, `valueName`, `defaultNote`, `env`, `flagOnly`, `short`, `commaList`,
+  `domainDescription`), an optional option is `.optional()`, and a default is zod's `.default(value)`. `defaulted`
+  is removed. `operand`, `report` and `artifact` take zod schemas, and the handler's arguments and result are typed
+  from zod's output types.
+
+  Before (0.1):
+
+  ```ts
+  input: Schema.Struct({
+    round: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ valueName: "N", description: "Round" }),
+    reason: Schema.optionalKey(Schema.String.annotate({ valueName: "TEXT", description: "Why" })),
+    actor: defaulted(Schema.String, "canon").annotate({ valueName: "ACTOR_ID", description: "Actor" }),
+    force: switchOption("Act without asking"),
+  }),
+  outputs: [report("Closed", "1.0", Schema.Struct({ round: Schema.Int, reason: Schema.NullOr(Schema.String) }))],
+  ```
+
+  After (0.2):
+
+  ```ts
+  input: z.object({
+    round: z.int().min(1).meta({ valueName: "N", description: "Round" }),
+    reason: z.string().meta({ valueName: "TEXT", description: "Why" }).optional(),
+    actor: z.string().default("canon").meta({ valueName: "ACTOR_ID", description: "Actor" }),
+    force: switchOption("Act without asking"),
+  }),
+  outputs: [report("Closed", "1.0", z.object({ round: z.int(), reason: z.string().nullable() }))],
+  ```
+
+- **Domains.** A zod check inside the domain profile becomes the option's `domain`: `.min`, `.max`, `.gt`, `.lt`,
+  `.multipleOf`, string lengths, and `.regex(re)` with the `u` flag and no other. Any other check (`.refine`, a string
+  format such as `z.email()`, `.trim()`, a `.refine` on the input object) is refused when the command is defined;
+  declare it as a validator.
+- **Published JSON Schemas.** They are `z.toJSONSchema` (draft 2020-12) of your schemas. A schema given
+  `.meta({ id: "Name" })` is published under that name; one zod names itself (a recursive `z.json()`) under the
+  output's name and a number. Integers no longer publish their safe range, nullable members are `type: [X, "null"]`,
+  and an object's other members follow the zod object (`z.looseObject` publishes `additionalProperties: true`).
+  `toolProfile`'s `reportExcessProperty` is removed: the object you declare says it.
+- **The wire shapes.** The envelope, the error object, the registry rows, the `schema` documents, the guide, the batch
+  report, the `--input` document and the stream line are one zod module, exported as `Wire` (a producer's reading)
+  and `CallerWire` (a caller's of an earlier minor, spec 15.6), with `wireProblems`. They replace the Effect envelope
+  Schemas (`SuccessEnvelope`, `FailureEnvelope`, `ErrorBody`, `ErrorDetail`, `Meta`, `NextStep`, `Warning`, `Page`,
+  `Truncated`, `Code`, `SchemaVersion`); the types `Meta`, `NextStep`, `Page`, `Truncated`, `ErrorObject`,
+  `RegistryEntry`, `ReasonEntry` and `WarningEntry` are their output types. `PlanDigest`, `PlanEffect`,
+  `PreviewMembers` and `FieldPath` are zod schemas too.
+- **`@journeykit/atip/validate`.** The same six functions, now checking against the wire shapes; a problem reads
+  `/pointer message`. The package no longer ships a copy of `schema/`.
+- **Errors.** `ArgumentsError` and `SelectionError` are `Data.TaggedError`s with the same members; an issue's message
+  is zod's, and an unknown key is reported at its own pointer.
+
 ## 1.6.2 (2026-11-30)
 
 A patch (15.1): no rule changes, so `meta.contractVersion` stays `"1.6"` and every tool and caller of 1.6 still

@@ -1,13 +1,13 @@
 /**
  * The parts of a command declaration that describing it reads (approaches/typescript.md §3.1): its outputs, its
- * constraints and validators, its input Struct and effect; and `describe`, which turns a declaration into its
+ * constraints and validators, its input object and effect; and `describe`, which turns a declaration into its
  * `CommandDescription` or throws when the description could not state it (an argument outside the domain profile, an
  * optional field that does not decode absent as described, a name or an extension key the contract does not allow, a
  * constraint's `in` value the argument does not take). `defineCommand` (command.ts) types the rest.
  */
-import type { Schema } from "effect";
+import type { z } from "zod";
 import type { AnyOperand } from "./argument.ts";
-import { describeInput, describeOperand, type InputFields } from "./derive.ts";
+import { describeInput, describeOperand } from "./derive.ts";
 import {
   type ArgumentDescription,
   type CommandDescription,
@@ -29,8 +29,8 @@ import { inValueProblem } from "./value.ts";
 
 // ---------------------------------------------------------------------------------------------------- outputs
 
-/** One form a command prints, with the Effect Schema of its `data` (spec 9.9). */
-export interface OutputDeclaration<S extends Schema.Top> {
+/** One form a command prints, with the zod schema of its `data` (spec 9.9). */
+export interface OutputDeclaration<S extends z.ZodType> {
   readonly kind: "report" | "artifact";
   readonly name: string;
   readonly schemaVersion: string;
@@ -43,13 +43,13 @@ export interface OutputDeclaration<S extends Schema.Top> {
   readonly ext?: JsonObject;
 }
 
-export type AnyOutput = OutputDeclaration<Schema.Top>;
+export type AnyOutput = OutputDeclaration<z.ZodType>;
 
 /**
  * A report output: an enveloped report whose `data` is `schema` (its JSON Schema is published as `name`). With
  * `fields` the command takes `--fields` (spec 6.10): its selectable paths are derived from `schema`.
  */
-export const report = <S extends Schema.Top>(
+export const report = <S extends z.ZodType>(
   name: string,
   schemaVersion: string,
   schema: S,
@@ -61,7 +61,7 @@ export const report = <S extends Schema.Top>(
 ): OutputDeclaration<S> => ({ kind: "report", name, schemaVersion, schema, ...options });
 
 /** An artifact output: bytes of `mediaType` in text mode, `schema` its `--json` form (spec 9.9.1). */
-export const artifact = <S extends Schema.Top>(
+export const artifact = <S extends z.ZodType>(
   name: string,
   schemaVersion: string,
   mediaType: string,
@@ -138,8 +138,8 @@ export const atLeastOne = group("atLeastOne");
 export const exactlyOne = group("exactlyOne");
 export const atMostOne = group("atMostOne");
 
-/** An input Struct: its fields are the command's options; it and each field decode with no service. */
-export type InputSchema = Schema.Decoder<object> & { readonly fields: InputFields };
+/** An input object (`z.object`): its fields are the command's options. */
+export type InputSchema = z.ZodObject;
 
 /** The reasons a defined error registers, as a union of names. */
 type ReasonOf<E> = E extends DefinedError<string, infer Reason, Carrier> ? Reason : never;
@@ -264,7 +264,7 @@ const declarationProblems = (
   operands: ReadonlyArray<OperandDescription>,
 ): ReadonlyArray<string> => {
   const names = new Set([
-    ...Object.keys(declared.input.fields),
+    ...Object.keys(declared.input.shape),
     ...operands.map((entry) => entry.name),
   ]);
   const codes = new Set(declared.errors.map((error) => error.code));
@@ -351,7 +351,7 @@ const batchOutput = (first: AnyOutput, version: string): OutputDescription => ({
 });
 
 /**
- * The options an input Struct gives (spec 9.7), as `describe` derives them, for a tool that keeps records of its own
+ * The options an input object gives (spec 9.7), as `describe` derives them, for a tool that keeps records of its own
  * beside its declared commands (a shared option declared once as a field); throws, listing every problem, as
  * `describe` does.
  */
@@ -438,7 +438,7 @@ export const describe = (declared: DeclarationView): CommandDescription => {
       kind: output.kind,
       name: output.name,
       schemaVersion: output.schemaVersion,
-      schema: { effect: output.schema },
+      schema: { zod: output.schema },
       ...(output.mediaType === undefined ? {} : { mediaType: output.mediaType }),
       ...(output.when === undefined ? {} : { when: output.when }),
       ...(selection?.ok === true ? { fields: selection.value } : {}),

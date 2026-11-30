@@ -1,14 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { z } from "zod";
 import { canonicalJson, planDigest } from "../src/index.ts";
 
 /** The specification's plan digest test vectors (spec 11.6), read in place from the repository's `examples/`. */
 const VECTORS = join(import.meta.dir, "..", "..", "..", "examples", "plan-digest");
 
-const Vector = Schema.Struct({ plan: Schema.Unknown, canonical: Schema.String, digest: Schema.String });
-const decodeVector = Schema.decodeUnknownSync(Schema.fromJsonString(Vector));
+const Vector = z.object({ plan: z.unknown(), canonical: z.string(), digest: z.string() });
+const decodeVector = (text: string) => Vector.parse(JSON.parse(text));
 
 const files = readdirSync(VECTORS)
   .filter((name) => name.endsWith(".json"))

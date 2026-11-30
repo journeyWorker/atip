@@ -44,15 +44,15 @@ digests and the envelope line. It supports the minors 1.0 to 1.6 of `atip/1`. Se
 
 ### Write a tool in TypeScript
 
-For tools on Effect 4:
+For tools on Effect 4 and zod 4:
 
 ```sh
-bun add @journeykit/atip effect
+bun add @journeykit/atip effect zod
 ```
 
-The package gives `defineCommand`, `defineError`, `defineTool`, the runner (`--input`, batches, validators,
-preconditions), cursors, plan digests and the envelope, and `@journeykit/atip/validate` for tests. It supports the
-minors 1.1 to 1.6. See [packages/atip/README.md](packages/atip/README.md) and
+The package gives `defineCommand` (a zod object as the input), `defineError`, `defineTool`, the runner (`--input`,
+batches, validators, preconditions), cursors, plan digests, the contract's wire shapes in zod, and
+`@journeykit/atip/validate` for tests. It supports the minors 1.1 to 1.6. See [packages/atip/README.md](packages/atip/README.md) and
 [approaches/typescript.md](approaches/typescript.md).
 
 ## Documents
@@ -85,9 +85,12 @@ minors 1.1 to 1.6. See [packages/atip/README.md](packages/atip/README.md) and
 
 ### Validate the spec and examples
 
-Needs `bun`. `scripts/check.ts` validates with ajv, which `scripts/validate.sh` installs into a scratch directory under
-`TMPDIR`, never into the repository. With `cargo`, the Rust regex check is built through the Cargo workspace (build
-output where `CARGO_TARGET_DIR` points); without it, that half is reported as skipped.
+Needs `bun`. `scripts/check.ts` validates with zod: the contract's shapes are the TypeScript package's wire shapes
+(`packages/atip/src/wire.ts`), and the JSON Schemas inside the examples (outputs, events, fragments, domains) are
+converted with `z.fromJSONSchema`. `scripts/validate.sh` installs the package's dependencies in `packages/atip` from its
+lock file when they are missing, never into the repository root, with Bun's cache under `TMPDIR`. With `cargo`, the
+Rust regex check is built through the Cargo workspace (build output where `CARGO_TARGET_DIR` points); without it, that
+half is reported as skipped.
 
 ```sh
 export TMPDIR=<a scratch directory>
@@ -131,13 +134,13 @@ Needs Bun 1.4.4; the smoke step needs Node too.
 cd packages/atip
 bun install --frozen-lockfile
 bun run typecheck   # tsc over src/ and test/ (test/define-types.test.ts holds the negative type tests)
-bun run test        # bun test, against the repository's schema/ and examples/ (the plan digest vectors included)
+bun run test        # bun test, against the repository's examples/ (the plan digest vectors included)
 bun run build       # dist/: ESM JavaScript and .d.ts
 bun run smoke       # the built package loaded by Node and by Bun
 ```
 
-After a schema edit, run `bun run schema:copy` to refresh `packages/atip/schema/`; its test fails while the copy
-differs.
+A schema edit in `schema/` is made in `packages/atip/src/wire.ts` too, its zod form; `scripts/validate.sh` holds the
+zod form to every example's verdict.
 
 ### Releases
 

@@ -1,6 +1,6 @@
 /**
- * `defineCommand` (approaches/typescript.md §3): one declaration per command. Its arguments are an Effect Schema
- * Struct and its operands; its outputs are its report schemas; its errors are `defineError` values. The handler gets
+ * `defineCommand` (approaches/typescript.md §3): one declaration per command. Its arguments are a zod object
+ * (`z.object`) and its operands; its outputs are its report schemas; its errors are `defineError` values. The handler gets
  * `{ operands, ...arguments }` typed from the declaration, so reading an argument the command does not declare does
  * not compile, and its error channel is the declared errors' failures, so failing with an undeclared one does not
  * compile either. A destructive command's handler is `{ plan, commit }` (§3.5, `runDestructive` in plan.ts).
@@ -8,7 +8,8 @@
  * The declaration is checked when it is defined (`describe`, declaration.ts): what the description could not state
  * throws, so a tool's tests fail on load rather than its `schema` answer lying.
  */
-import { Effect, Result, Schema } from "effect";
+import { Effect } from "effect";
+import type { z } from "zod";
 import type { AnyOperand, Operand } from "./argument.ts";
 import {
   type AnyOutput,
@@ -23,17 +24,30 @@ import {
 } from "./declaration.ts";
 import { type CommandDescription, optionName } from "./description.ts";
 import type { AnyDefinedError, CommandFailure, FailureOf } from "./errors.ts";
+import { tupleOf } from "./decode.ts";
 import { argumentIssues, ArgumentsError } from "./issues.ts";
 import type { JsonObject } from "./json.ts";
 import type { Plan, PlanHandler } from "./plan.ts";
 
 // ---------------------------------------------------------------------------------------------------- arguments
 
+/**
+ * A decoded value as a handler reads it and returns it: zod's output type with every array and object read-only, so a
+ * handler may return a `ReadonlyArray` it holds and cannot change the arguments it was given.
+ */
+export type Decoded<T> = T extends (...args: never) => unknown
+  ? T
+  : T extends ReadonlyArray<infer Element>
+    ? ReadonlyArray<Decoded<Element>>
+    : T extends object
+      ? { readonly [K in keyof T]: Decoded<T[K]> }
+      : T;
+
 type OperandValue<O> =
   O extends Operand<string, infer S, false, infer Required>
     ? Required extends true
-      ? S["Type"]
-      : S["Type"] | undefined
+      ? Decoded<z.output<S>>
+      : Decoded<z.output<S>> | undefined
     : never;
 
 /** The handler's `operands`: one value per operand, a variadic one's values last. */
@@ -42,19 +56,18 @@ export type OperandValues<O extends ReadonlyArray<AnyOperand>> = O extends reado
   ...infer Tail extends ReadonlyArray<AnyOperand>,
 ]
   ? Head extends Operand<string, infer S, true, boolean>
-    ? ReadonlyArray<S["Type"]>
+    ? ReadonlyArray<Decoded<z.output<S>>>
     : readonly [OperandValue<Head>, ...OperandValues<Tail>]
   : readonly [];
 
 /** What a handler gets: the operands and the decoded input (defaults applied). */
 export type Arguments<Input extends InputSchema, Operands extends ReadonlyArray<AnyOperand>> = {
   readonly operands: OperandValues<Operands>;
-} & Input["Type"];
+} & Decoded<z.output<Input>>;
 
 /** The names constraints and validators may use: the input's field names and the operands' names. */
 export type ArgumentName<Input extends InputSchema, Operands extends ReadonlyArray<AnyOperand>> =
-  | (keyof Input["fields"] & string)
-  | Operands[number]["name"];
+  (keyof Input["shape"] & string) | Operands[number]["name"];
 
 type ElementOf<T> = T extends ReadonlyArray<infer Element> ? Element : T;
 
@@ -64,9 +77,9 @@ export type ArgumentValue<
   Operands extends ReadonlyArray<AnyOperand>,
   Name,
 > = Exclude<
-  Name extends keyof Input["fields"]
-    ? ElementOf<Input["fields"][Name]["Encoded"]>
-    : Extract<Operands[number], { readonly name: Name }>["schema"]["Encoded"],
+  Name extends keyof Input["shape"]
+    ? ElementOf<z.input<Input["shape"][Name]>>
+    : z.input<Extract<Operands[number], { readonly name: Name }>["schema"]>,
   undefined
 >;
 
@@ -94,7 +107,7 @@ export interface Declaration<
   /** Exit 0 means accepted, not done (spec 12.2). */
   readonly async?: boolean;
   readonly operands?: Operands;
-  /** The options, one field each (`Schema.Struct({})` for none). */
+  /** The options, one field each (`z.object({})` for none). */
   readonly input: Input;
   readonly constraints?: ReadonlyArray<
     ConstraintDeclaration<
@@ -122,8 +135,9 @@ export interface Declaration<
 }
 
 /** The type of what an output list's handler returns: the data of one of its outputs. */
-export type OutputType<Outputs extends ReadonlyArray<AnyOutput>> =
-  Outputs[number]["schema"]["Type"];
+export type OutputType<Outputs extends ReadonlyArray<AnyOutput>> = Decoded<
+  z.output<Outputs[number]["schema"]>
+>;
 
 /** A read or write command's handler. */
 export type ActHandler<Args, A, E, R> = (args: Args) => Effect.Effect<A, E, R>;
@@ -173,9 +187,9 @@ export interface Command<
 > {
   readonly description: CommandDescription;
   readonly handler: Handler;
-  /** The outputs as declared, with their Effect Schemas: a tool encodes the handler's result with them. */
+  /** The outputs as declared, with their zod schemas: a tool checks the handler's result with them. */
   readonly outputs: Outputs;
-  /** The input Struct as declared: the argument schema of its options (spec 10.7 step 6). */
+  /** The input object as declared: the argument schema of its options (spec 10.7 step 6). */
   readonly input: InputSchema;
   readonly operands: ReadonlyArray<AnyOperand>;
   /**
@@ -195,14 +209,12 @@ export interface Command<
 export type ArgumentsOf<C> = C extends Command<infer Args, unknown> ? Args : never;
 
 /** The schema of the operands as the argument schema decodes them: each operand's own schema, a variadic one last. */
-const operandsSchema = (operands: ReadonlyArray<AnyOperand>): Schema.Decoder<unknown> => {
+const operandsSchema = (operands: ReadonlyArray<AnyOperand>): z.ZodType<ReadonlyArray<unknown>> => {
   const fixed = operands
     .filter((entry) => !entry.variadic)
-    .map((entry) => (entry.required ? entry.schema : Schema.optionalKey(entry.schema)));
+    .map((entry) => (entry.required ? entry.schema : entry.schema.optional()));
   const variadic = operands.find((entry) => entry.variadic);
-  return variadic === undefined
-    ? Schema.Tuple(fixed)
-    : Schema.TupleWithRest(Schema.Tuple(fixed), [variadic.schema]);
+  return tupleOf(fixed, variadic?.schema);
 };
 
 /**
@@ -215,8 +227,9 @@ const isOperandValues =
     (operands.some((entry) => entry.variadic) || values.length <= operands.length) &&
     operands.every((entry, index) =>
       entry.variadic
-        ? values.slice(index).every((value) => Schema.is(entry.schema)(value))
-        : (index >= values.length && !entry.required) || Schema.is(entry.schema)(values[index]),
+        ? values.slice(index).every((value) => entry.schema.safeParse(value).success)
+        : (index >= values.length && !entry.required) ||
+          entry.schema.safeParse(values[index]).success,
     );
 
 /**
@@ -269,8 +282,7 @@ export function defineCommand(
     throw new Error(
       `${description.path.join(" ")}: ${declaration.effect.kind === "destructive" ? "a destructive command's handler is { plan, commit }" : "a read or write command's handler is a function of its arguments"}`,
     );
-  const decodeOptions = Schema.decodeUnknownEffect(declaration.input, { errors: "all" });
-  const decodeOperands = Schema.decodeUnknownEffect(operandsSchema(operands), { errors: "all" });
+  const operandsDecoder = operandsSchema(operands);
   const isValues = isOperandValues(operands);
   return {
     description,
@@ -279,24 +291,24 @@ export function defineCommand(
     input: declaration.input,
     operands,
     toArguments: (options, values) =>
-      Effect.gen(function* () {
-        // failure-policy: both decodes run so that one refusal lists every refused value; any failure is refused below
-        const decoded = yield* Effect.result(decodeOptions(options));
-        const typed = yield* Effect.result(decodeOperands(values));
-        if (Result.isFailure(decoded) || Result.isFailure(typed))
-          return yield* new ArgumentsError({
-            source: "arguments",
-            issues: [
-              ...(Result.isFailure(decoded) ? argumentIssues(decoded.failure) : []),
-              ...(Result.isFailure(typed) ? argumentIssues(typed.failure, "/operands") : []),
-            ],
-          });
-        // the operands were decoded by their own schemas: a mismatch here is a bug of this module
-        if (!Array.isArray(typed.success) || !isValues(typed.success))
-          return yield* Effect.die(
-            `${description.path.join(" ")}: operands decoded to the wrong shape`,
+      Effect.suspend(() => {
+        // both decodes run so that one refusal lists every refused value
+        const decoded = declaration.input.safeParse(options);
+        const typed = operandsDecoder.safeParse(values);
+        if (!decoded.success || !typed.success)
+          return Effect.fail(
+            new ArgumentsError({
+              source: "arguments",
+              issues: [
+                ...(decoded.success ? [] : argumentIssues(decoded.error)),
+                ...(typed.success ? [] : argumentIssues(typed.error, "/operands")),
+              ],
+            }),
           );
-        return { ...decoded.success, operands: typed.success };
+        // the operands were decoded by their own schemas: a mismatch here is a bug of this module
+        if (!isValues(typed.data))
+          return Effect.die(`${description.path.join(" ")}: operands decoded to the wrong shape`);
+        return Effect.succeed({ ...decoded.data, operands: typed.data });
       }),
     validators: declaration.validators ?? [],
     errors: declaration.errors,

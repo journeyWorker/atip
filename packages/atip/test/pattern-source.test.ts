@@ -3,7 +3,8 @@
  * slash, which is no I-Regexp escape; the library publishes the pattern the RegExp means.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { z } from "zod";
 import { defineCommand, describeCommand, report } from "../src/index.ts";
 import { patternOfSource } from "../src/pattern.ts";
 
@@ -18,13 +19,16 @@ describe("patterns from RegExp sources", () => {
         path: ["note", "add"],
         summary: "Adds a note to a target",
         effect: { kind: "write", idempotency: "appends" },
-        input: Schema.Struct({
-          target: Schema.String.check(Schema.isPattern(/^[0-9]+\/F-[0-9]{3}$/u)).annotate({
-            description: "A finding as <run>/F-<n>",
-            valueName: "TARGET",
-          }),
+        input: z.object({
+          target: z
+            .string()
+            .regex(/^[0-9]+\/F-[0-9]{3}$/u)
+            .meta({
+              description: "A finding as <run>/F-<n>",
+              valueName: "TARGET",
+            }),
         }),
-        outputs: [report("NoteAdded", "1.0", Schema.Struct({ ok: Schema.Boolean }))],
+        outputs: [report("NoteAdded", "1.0", z.object({ ok: z.boolean() }))],
         errors: [],
         examples: ["acme note add --target 1/F-001 --json"],
       },

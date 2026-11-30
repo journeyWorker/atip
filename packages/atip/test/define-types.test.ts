@@ -5,7 +5,8 @@
  * sets a reason its code does not register does not compile. The runtime test only checks that the declarations load.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Data, Effect } from "effect";
+import { z } from "zod";
 import {
   defineCommand,
   defineError,
@@ -40,8 +41,8 @@ const Reasoned = defineError({
 });
 
 /** A use case's own failure that the tool's boundary maps to `CARRIED` (a carrier), and one it maps to nothing. */
-class StoreDown extends Schema.TaggedError<StoreDown>()("StoreDown", { reason: Schema.String }) {}
-class Unmapped extends Schema.TaggedError<Unmapped>()("Unmapped", { reason: Schema.String }) {}
+class StoreDown extends Data.TaggedError("StoreDown")<{ readonly reason: string }> {}
+class Unmapped extends Data.TaggedError("Unmapped")<{ readonly reason: string }> {}
 const Carried = defineError({
   code: "CARRIED",
   exit: 2,
@@ -51,15 +52,15 @@ const Carried = defineError({
   carriers: [StoreDown],
 });
 
-const Done = Schema.Struct({ done: Schema.Boolean });
+const Done = z.object({ done: z.boolean() });
 
 const declaration = {
   path: ["thing", "do"],
   summary: "Do a thing",
   effect: { kind: "write", idempotency: "replay-safe" },
-  operands: [operand("target", Schema.String, { valueName: "TARGET", help: "What to do it to" })],
-  input: Schema.Struct({
-    round: Schema.Int.annotate({ valueName: "N", description: "Which round" }),
+  operands: [operand("target", z.string(), { valueName: "TARGET", help: "What to do it to" })],
+  input: z.object({
+    round: z.int().meta({ valueName: "N", description: "Which round" }),
     force: switchOption("Do it anyway"),
   }),
   outputs: [report("Done", "1.0", Done)],
@@ -131,8 +132,8 @@ export const negatives = () => [
   defineCommand(
     {
       ...declaration,
-      input: Schema.Struct({
-        colour: Schema.Literals(["red", "blue"]).annotate({
+      input: z.object({
+        colour: z.enum(["red", "blue"]).meta({
           valueName: "COLOUR",
           description: "A colour",
         }),

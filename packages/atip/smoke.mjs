@@ -1,8 +1,16 @@
 // The built package as a user loads it: `node smoke.mjs` and `bun smoke.mjs` after `bun run build` (CI runs both).
 // It defines the README's `acme` tool from dist/ through the package's own name and checks what it answers.
 import { strict as assert } from "node:assert";
-import { Effect, Schema } from "effect";
-import { defineCommand, defineError, defineTool, operand, report, switchOption } from "@journeykit/atip";
+import { Effect } from "effect";
+import { z } from "zod";
+import {
+  defineCommand,
+  defineError,
+  defineTool,
+  operand,
+  report,
+  switchOption,
+} from "@journeykit/atip";
 import { schemaAnswerProblems } from "@journeykit/atip/validate";
 
 const Usage = defineError({
@@ -25,15 +33,15 @@ const MemberNotFound = defineError({
   fix: "List the members: acme member list --json",
 });
 
-const Member = Schema.Struct({ number: Schema.Int, name: Schema.String });
+const Member = z.object({ number: z.int(), name: z.string() });
 
 const memberShow = defineCommand(
   {
     path: ["member", "show"],
     summary: "Show one member",
     effect: { kind: "read" },
-    operands: [operand("number", Schema.Int, { valueName: "NUMBER", help: "The member's number" })],
-    input: Schema.Struct({ withTags: switchOption("Include the member's tags") }),
+    operands: [operand("number", z.int(), { valueName: "NUMBER", help: "The member's number" })],
+    input: z.object({ withTags: switchOption("Include the member's tags") }),
     outputs: [report("Member", "1.0", Member)],
     errors: [MemberNotFound],
     examples: ["acme member show 7 --json"],

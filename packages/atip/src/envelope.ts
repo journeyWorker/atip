@@ -1,10 +1,9 @@
 /**
- * The atip/1 envelope, error object, warnings and registry rows as Effect Schemas (spec 6, 7; the normative shapes are
- * the package's copy of `schema/*.schema.json`, which the tests hold these to). A tool decodes what it prints against them.
+ * The contract's identifier and minors, its reserved codes and reasons, and the registry rules of each minor (spec
+ * 6.6, 7.3, 15.5). The wire shapes themselves (the envelope, the error object, the registry rows) are wire.ts's.
  */
-import { Schema } from "effect";
 import { CONDITIONS, conditionOf, RETRYABLE_EITHER_WAY } from "./conditions.ts";
-import { FieldPath } from "./fields.ts";
+import type { RegistryEntry } from "./wire.ts";
 
 /** The contract identifier every envelope carries in `meta.contract` (spec 6.6). */
 export const CONTRACT = "atip/1";
@@ -25,139 +24,6 @@ export const CONTRACT_VERSION = "1.6" satisfies ContractMinor;
 /** Whether a tool that declares `declared` is held to the rules `since` added (Annex S2 rule 16). */
 export const declaresAtLeast = (declared: ContractMinor, since: ContractMinor): boolean =>
   CONTRACT_MINORS.indexOf(declared) >= CONTRACT_MINORS.indexOf(since);
-
-export const SchemaVersion = Schema.String.check(
-  Schema.isPattern(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
-);
-
-export const Code = Schema.String.check(Schema.isPattern(/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/));
-
-export const NextStep = Schema.Struct({
-  command: Schema.String,
-  argv: Schema.Array(Schema.String),
-  reason: Schema.optionalKey(Schema.String),
-});
-export type NextStep = typeof NextStep.Type;
-
-export const Warning = Schema.Struct({
-  code: Code,
-  message: Schema.String,
-  field: Schema.optionalKey(Schema.String),
-});
-
-/** Paging (spec 6.9): `nextCursor` is present exactly when more items follow. */
-export const Page = Schema.Struct({
-  returned: Schema.Int,
-  nextCursor: Schema.optionalKey(Schema.String),
-  total: Schema.optionalKey(Schema.Int),
-});
-export type Page = typeof Page.Type;
-
-/** An answer cut by size (spec 6.9). */
-export const Truncated = Schema.Struct({
-  path: Schema.String,
-  kept: Schema.Int,
-  total: Schema.optionalKey(Schema.Int),
-  bytes: Schema.optionalKey(Schema.Int),
-  maxBytes: Schema.optionalKey(Schema.Int),
-});
-export type Truncated = typeof Truncated.Type;
-
-const Scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
-
-export const Meta = Schema.Struct({
-  schemaVersion: SchemaVersion,
-  tool: Schema.String,
-  toolVersion: Schema.String,
-  command: Schema.optionalKey(Schema.String),
-  contract: Schema.optionalKey(Schema.Literal(CONTRACT)),
-  contractVersion: Schema.optionalKey(Schema.Literals(CONTRACT_MINORS)),
-  output: Schema.optionalKey(Schema.String),
-  context: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
-  next: Schema.optionalKey(Schema.Array(NextStep)),
-  warnings: Schema.optionalKey(Schema.Array(Warning)),
-  coverage: Schema.optionalKey(Schema.Record(Schema.String, Scalar)),
-  page: Schema.optionalKey(Page),
-  fields: Schema.optionalKey(Schema.Array(FieldPath)),
-  truncated: Schema.optionalKey(Truncated),
-});
-export type Meta = typeof Meta.Type;
-
-/**
- * One of several errors of one input (spec 7.1 `details`, `error.schema.json` `$defs/detail`): a code and a message,
- * with the same optional parts as the error itself and no `retryable`.
- */
-export const ErrorDetail = <C extends Schema.Top, R extends Schema.Top>(code: C, reason: R) =>
-  Schema.Struct({
-    code,
-    reason: Schema.optionalKey(reason),
-    message: Schema.String,
-    hint: Schema.optionalKey(Schema.String),
-    field: Schema.optionalKey(Schema.String),
-    expected: Schema.optionalKey(Schema.Array(Schema.String)),
-    received: Schema.optionalKey(Schema.String),
-    suggestions: Schema.optionalKey(Schema.Array(Schema.String)),
-  });
-
-/**
- * The error object (spec 7.1) over a tool's code set and reason set (7.6: a reason registered under the error's
- * code), with the tool's `x-<tool>` members (spec 9.10.2; `{}` for none). `details` is present only when one input
- * yields several errors (two or more, each a {@link ErrorDetail}); the error itself is the first of them.
- */
-export const ErrorBody = <
-  C extends Schema.Top,
-  R extends Schema.Top,
-  X extends Schema.Struct.Fields,
->(
-  code: C,
-  reason: R,
-  extensions: X,
-) =>
-  Schema.Struct({
-    code,
-    reason: Schema.optionalKey(reason),
-    message: Schema.String,
-    retryable: Schema.Boolean,
-    hint: Schema.optionalKey(Schema.String),
-    field: Schema.optionalKey(Schema.String),
-    expected: Schema.optionalKey(Schema.Array(Schema.String)),
-    received: Schema.optionalKey(Schema.String),
-    suggestions: Schema.optionalKey(Schema.Array(Schema.String)),
-    details: Schema.optionalKey(
-      Schema.Array(ErrorDetail(code, reason)).check(Schema.isMinLength(2)),
-    ),
-    ...extensions,
-  });
-
-export const SuccessEnvelope = <D extends Schema.Top>(data: D) =>
-  Schema.Struct({ ok: Schema.Literal(true), data, meta: Meta });
-
-export const FailureEnvelope = <E extends Schema.Top, D extends Schema.Top>(error: E, data: D) =>
-  Schema.Struct({ ok: Schema.Literal(false), error, meta: Meta, data: Schema.optionalKey(data) });
-
-/** A situation under one code that needs its own next action (spec 7.6). */
-export interface ReasonEntry {
-  readonly reason: string;
-  readonly meaning: string;
-  readonly fix: string;
-}
-
-/** One row of a tool's error registry (spec 7.4): the exit is the code's, never a call site's. */
-export interface RegistryEntry {
-  readonly code: string;
-  readonly exit: 1 | 2;
-  readonly retryable: boolean;
-  readonly meaning: string;
-  readonly fix: string;
-  readonly reasons?: ReadonlyArray<ReasonEntry>;
-}
-
-/** One row of a tool's warning registry (spec 7.5.2): no exit, no retryability. */
-export interface WarningEntry {
-  readonly code: string;
-  readonly meaning: string;
-  readonly fix: string;
-}
 
 /**
  * The reserved reasons of 1.1 (spec 7.3.3): the name a tool uses when it registers a reason for one of these situations

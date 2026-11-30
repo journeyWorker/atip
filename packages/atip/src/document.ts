@@ -187,12 +187,9 @@ const outputEntry = (output: OutputDescription, lean: boolean): JsonObject => ({
   ...output.ext,
 });
 
-const outputSchemas = (
-  output: OutputDescription,
-  tool: ToolProfile,
-): Readonly<Record<string, Json>> =>
-  "effect" in output.schema
-    ? schemasOf(output.name, output.schema.effect, tool.reportExcessProperty)
+const outputSchemas = (output: OutputDescription): Readonly<Record<string, Json>> =>
+  "zod" in output.schema
+    ? schemasOf(output.name, output.schema.zod)
     : { [output.name]: output.schema.json };
 
 /** The name of a command's fragment schema: its path words in PascalCase, then `Input` (`finding close` → `FindingCloseInput`). */
@@ -444,7 +441,7 @@ const commandDocument14 = (
 /** The command document of a tool that declares 1.3 or earlier (spec 15.7): every member, its schemas inside. */
 const commandDocument13 = (command: CommandDescription, tool: ToolProfile): JsonObject => {
   const schemas: Readonly<Record<string, Json>> = Object.fromEntries(
-    command.outputs.flatMap((output) => Object.entries(outputSchemas(output, tool))),
+    command.outputs.flatMap((output) => Object.entries(outputSchemas(output))),
   );
   const name = fragmentName(command);
   const batch = command.input.batch;
@@ -518,7 +515,7 @@ export const commandDocument = (
 export const schemasAnswer = (description: CommandDescription, tool: ToolProfile): JsonObject => {
   const command = toolDescription(description, tool);
   const schemas: Readonly<Record<string, Json>> = Object.fromEntries(
-    command.outputs.flatMap((output) => Object.entries(outputSchemas(output, tool))),
+    command.outputs.flatMap((output) => Object.entries(outputSchemas(output))),
   );
   return {
     kind: "schemas",

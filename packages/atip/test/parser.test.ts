@@ -6,12 +6,12 @@
  * options, moved operands) come from its profile.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
+import { z } from "zod";
 import {
   atLeastOne,
   type CommandDescription,
   count,
-  defaulted,
   defineCommand,
   documentField,
   forbids,
@@ -31,7 +31,7 @@ import {
 } from "../src/index.ts";
 import { ACME, ACME_TOOL_DECLARATION, memberPurge, memberShow, memberTag } from "./acme.ts";
 
-const Listed = Schema.Struct({ numbers: Schema.Array(Schema.Int) });
+const Listed = z.object({ numbers: z.array(z.int()) });
 
 /** A read with every kind of argument: a variadic operand, an enum, a repeatable, bounds, a number, JSON, a count. */
 const memberList = defineCommand(
@@ -40,33 +40,32 @@ const memberList = defineCommand(
     summary: "List members",
     effect: { kind: "read" },
     operands: [
-      operand("team", Schema.String, {
+      operand("team", z.string(), {
         valueName: "TEAM",
         help: "Teams",
         variadic: true,
         required: false,
       }),
     ],
-    input: Schema.Struct({
-      sort: Schema.optionalKey(
-        Schema.Literals(["name", "number"]).annotate({ valueName: "KEY", description: "Order" }),
-      ),
-      label: Schema.optionalKey(
-        Schema.Array(Schema.String).annotate({
+    input: z.object({
+      sort: z.enum(["name", "number"]).meta({ valueName: "KEY", description: "Order" }).optional(),
+      label: z
+        .array(z.string())
+        .meta({
           valueName: "LABEL",
           description: "A label",
           short: "l",
-        }),
-      ),
-      limit: defaulted(
-        Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
-        20,
-      ).annotate({ valueName: "N", description: "How many", env: "ACME_LIMIT" }),
-      ratio: Schema.optionalKey(
-        Schema.Finite.annotate({ valueName: "RATIO", description: "A share" }),
-      ),
-      where: Schema.optionalKey(json().annotate({ valueName: "JSON", description: "A filter" })),
-      verbose: count("More detail").annotate({ short: "v" }),
+        })
+        .optional(),
+      limit: z
+        .int()
+        .min(1)
+        .max(100)
+        .default(20)
+        .meta({ valueName: "N", description: "How many", env: "ACME_LIMIT" }),
+      ratio: z.number().meta({ valueName: "RATIO", description: "A share" }).optional(),
+      where: json().meta({ valueName: "JSON", description: "A filter" }).optional(),
+      verbose: count("More detail").meta({ short: "v" }),
     }),
     constraints: [forbids({ name: "sort", in: ["number"] }, ["label"])],
     outputs: [report("Listed", "1.0", Listed)],
@@ -82,7 +81,7 @@ const memberAudit = defineCommand(
     path: ["member", "audit"],
     summary: "Audit the roster",
     effect: { kind: "read" },
-    input: Schema.Struct({
+    input: z.object({
       mine: switchOption("Mine"),
       everyone: switchOption("Everyone"),
     }),
@@ -99,7 +98,7 @@ const status = defineCommand(
     path: ["status"],
     summary: "Show the roster's state",
     effect: { kind: "read" },
-    input: Schema.Struct({}),
+    input: z.object({}),
     outputs: [report("Listed", "1.0", Listed)],
     errors: [],
     examples: ["acme status --json"],
@@ -858,18 +857,12 @@ describe("flag-only keys since 1.2 (spec 10.6)", () => {
         path: ["member", "page"],
         summary: "Page the roster",
         effect: { kind: "write", idempotency: "replay-safe" },
-        input: Schema.Struct({
-          limit: defaulted(Schema.Int, 20).annotate({ valueName: "N", description: "Per page" }),
-          cursor: Schema.optionalKey(
-            Schema.String.annotate({ valueName: "CURSOR", description: "Continue" }),
-          ),
+        input: z.object({
+          limit: z.int().default(20).meta({ valueName: "N", description: "Per page" }),
+          cursor: z.string().meta({ valueName: "CURSOR", description: "Continue" }).optional(),
           all: switchOption("Every page"),
-          fields: Schema.optionalKey(
-            Schema.String.annotate({ valueName: "FIELDS", description: "Paths" }),
-          ),
-          team: Schema.optionalKey(
-            Schema.String.annotate({ valueName: "TEAM", description: "A team" }),
-          ),
+          fields: z.string().meta({ valueName: "FIELDS", description: "Paths" }).optional(),
+          team: z.string().meta({ valueName: "TEAM", description: "A team" }).optional(),
         }),
         outputs: [report("Listed", "1.0", Listed)],
         errors: [],

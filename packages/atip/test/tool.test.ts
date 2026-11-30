@@ -4,7 +4,8 @@
  * built-ins `schema` and `skills show` answer from the tool they run in, refusing with the tool's own errors.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Option, Schema } from "effect";
+import { Effect, Exit, Option } from "effect";
+import { z } from "zod";
 import {
   CONTRACT_RULES,
   CONTRACT_VERSION,
@@ -249,8 +250,8 @@ describe("defineTool: the documents and registries of acme", () => {
         path: ["member", "check"],
         summary: "Check members",
         effect: { kind: "read" },
-        input: Schema.Struct({}),
-        outputs: [report("Checked", "1.0", Schema.Struct({ ok: Schema.Boolean }))],
+        input: z.object({}),
+        outputs: [report("Checked", "1.0", z.object({ ok: z.boolean() }))],
         errors: [],
         batch: { maxItems: 5, report: "1.0" },
         examples: ["acme member check --json"],
@@ -313,18 +314,19 @@ describe("defineTool: the documents and registries of acme", () => {
   });
 
   test("--fields is added to a command whose output declares fields, and the codes of --cursor and --fields follow", () => {
-    const Page = Schema.Struct({
-      members: Schema.Array(Schema.Struct({ number: Schema.Int, name: Schema.String })),
+    const Page = z.object({
+      members: z.array(z.object({ number: z.int(), name: z.string() })),
     });
     const list = defineCommand(
       {
         path: ["member", "list"],
         summary: "List the members",
         effect: { kind: "read" },
-        input: Schema.Struct({
-          cursor: Schema.optionalKey(
-            Schema.String.annotate({ valueName: "CURSOR", description: "Continue a listing" }),
-          ),
+        input: z.object({
+          cursor: z
+            .string()
+            .meta({ valueName: "CURSOR", description: "Continue a listing" })
+            .optional(),
         }),
         outputs: [report("MemberPage", "1.0", Page, { fields: { records: "/members" } })],
         errors: [],

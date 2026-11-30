@@ -1,12 +1,13 @@
 /**
  * The three schemas of one declaration (approaches/typescript.md §3.2): the **argv decoder** and the **fragment**
  * decoder, all-optional with no defaults and no domains, whose integers and numbers accept the numeric string too; and
- * the **argument** schema, the input Struct as declared (required keys, defaults, domains), applied to the merged
- * record. Integers are refused outside ±(2^53-1), never rounded (spec 9.7.5, Annex V3): `Schema.Int` checks it after either
+ * the **argument** schema, the input object as declared (required keys, defaults, domains), applied to the merged
+ * record. Integers are refused outside ±(2^53-1), never rounded (spec 9.7.5, Annex V3): `z.int()` checks it after either
  * spelling is read. Every refusal is an `ArgumentsError` whose issues carry JSON pointers into the decoded record, which
  * is the `--input` document's own pointer for a document (spec 10.8).
  */
-import { Effect, Schema, SchemaTransformation } from "effect";
+import { Effect } from "effect";
+import { z } from "zod";
 import type { Command } from "./command.ts";
 import {
   type ArgumentDescription,
@@ -19,113 +20,122 @@ import {
 } from "./description.ts";
 import { argumentIssues, ArgumentsError } from "./issues.ts";
 
-const IntegerString = Schema.String.check(Schema.isPattern(new RegExp(INTEGER_PATTERN, "u"))).pipe(
-  Schema.decodeTo(Schema.Int, SchemaTransformation.numberFromString),
+/** An integer's canonical string (`"1"`) decoded to the integer; `z.int()` refuses one outside ±(2^53-1). */
+const IntegerString = z.codec(
+  z.string().regex(new RegExp(INTEGER_PATTERN, "u"), { message: "expected an integer" }),
+  z.int(),
+  { decode: Number, encode: String },
 );
-const NumberString = Schema.String.check(Schema.isPattern(new RegExp(NUMBER_PATTERN, "u"))).pipe(
-  Schema.decodeTo(Schema.Finite, SchemaTransformation.numberFromString),
+/** A number's string in JSON number syntax decoded to the number; `z.number()` refuses a non-finite one. */
+const NumberString = z.codec(
+  z.string().regex(new RegExp(NUMBER_PATTERN, "u"), { message: "expected a number" }),
+  z.number(),
+  { decode: Number, encode: String },
 );
 /** An integer or its canonical string (`1`, `"1"`), safe (spec 9.7.2, 9.7.5). */
-const IntegerValue = Schema.Union([Schema.Int, IntegerString]);
+const IntegerValue = z.union([z.int(), IntegerString]);
 /** A finite number or its string in JSON number syntax. */
-const NumberValue = Schema.Union([Schema.Finite, NumberString]);
-const NotNull = Schema.Unknown.check(
-  Schema.makeFilter((value: unknown) => value !== null, {
-    expected: "a JSON value other than null",
-  }),
-);
+const NumberValue = z.union([z.number(), NumberString]);
+const NotNull = z.unknown().refine((value) => value !== null && value !== undefined, {
+  message: "expected a JSON value other than null",
+});
 /** A `json` argument on argv: its JSON text, not `null`. */
-const JsonText = Schema.fromJsonString(NotNull);
+const JsonText = z
+  .string()
+  .transform((text, context): unknown => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      context.issues.push({ code: "custom", message: "expected JSON text", input: text });
+      return z.NEVER;
+    }
+  })
+  .pipe(NotNull);
 
-/** A schema that decodes a source's value with no service. */
-type ValueDecoder = Schema.Top & Schema.Decoder<unknown>;
+/**
+ * A tuple of `items`, then any number of `rest` when given. zod types a tuple's items as a non-empty literal tuple; the
+ * operands of a command are a list built at run time, possibly empty, which `z.tuple` takes as well.
+ */
+export const tupleOf = (
+  items: ReadonlyArray<z.ZodType>,
+  rest?: z.ZodType,
+): z.ZodType<ReadonlyArray<unknown>> => {
+  const fixed = items as unknown as readonly [z.ZodType];
+  return rest === undefined ? z.tuple(fixed) : z.tuple(fixed, rest);
+};
 
 /** One value of an argument as a source gives it: argv text, or a document's JSON value. */
-const valueDecoder = (argument: ArgumentDescription, source: "argv" | "document"): ValueDecoder => {
+const valueDecoder = (argument: ArgumentDescription, source: "argv" | "document"): z.ZodType => {
   switch (argument.valueType) {
     case "switch":
-      return Schema.Boolean;
+      return z.boolean();
     case "count":
       // a document gives a count as a non-negative integer (spec 9.7.2); argv as its occurrences, counted as text
       return source === "argv"
-        ? Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), IntegerString])
-        : Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+        ? z.union([z.int().min(0), IntegerString.pipe(z.int().min(0))])
+        : z.int().min(0);
     case "integer":
       return IntegerValue;
     case "number":
       return NumberValue;
     case "enum":
-      return Schema.Literals(argument.possibleValues ?? []);
+      return z.enum(argument.possibleValues ?? []);
     case "json":
       return source === "argv" ? JsonText : NotNull;
     default:
-      return Schema.String;
+      return z.string();
   }
 };
 
 /** A repeatable option's values; a document's list holds at least one, as the fragment says (`minItems: 1`). */
-const keyDecoder = (option: OptionDescription, source: "argv" | "document"): ValueDecoder => {
+const keyDecoder = (option: OptionDescription, source: "argv" | "document"): z.ZodType => {
   const one = valueDecoder(option, source);
   if (!option.repeatable || option.valueType === "count") return one;
-  const array = Schema.Array(one);
-  return source === "document" ? array.check(Schema.isMinLength(1)) : array;
+  const array = z.array(one);
+  return source === "document" ? array.min(1) : array;
 };
 
-const operandsDecoder = (
-  command: CommandDescription,
-  source: "argv" | "document",
-): ValueDecoder => {
+const operandsDecoder = (command: CommandDescription, source: "argv" | "document"): z.ZodType => {
   const operands = command.operands;
   const fixed = operands
     .filter((entry) => !entry.variadic)
-    .map((entry) => Schema.optionalKey(valueDecoder(entry, source)));
+    .map((entry) => valueDecoder(entry, source).optional());
   const variadic = operands.find((entry) => entry.variadic);
-  const tuple =
-    variadic === undefined
-      ? Schema.Tuple(fixed)
-      : Schema.TupleWithRest(Schema.Tuple(fixed), [valueDecoder(variadic, source)]);
-  return source === "document" ? tuple.check(Schema.isMinLength(1)) : tuple;
+  const tuple = tupleOf(fixed, variadic === undefined ? undefined : valueDecoder(variadic, source));
+  return source === "document" ? tuple.check(z.minLength(1)) : tuple;
 };
 
-const sourceFields = (
+/**
+ * The record decoder of a source, every key optional and no other taken (`z.strictObject`): the argv decoder keeps
+ * every option, flag-only ones included, as argv may carry them; a document's decoder (the fragment schema of spec
+ * 9.9.2) leaves the flag-only ones out, the tool's rules applied (since 1.2 `limit`, `cursor`, `all` and `fields`
+ * too), so a flag-only key is an excess key and refused. Keys are field names (`resolutionRev`), operands under
+ * `operands`; argv text is decoded to values (`"1"` → `1`, a `json` value's text to its JSON), a document's JSON
+ * values as they are (a numeric string still accepted).
+ */
+const sourceSchema = (command: CommandDescription, source: "argv" | "document") =>
+  z.strictObject({
+    ...Object.fromEntries(
+      command.options
+        .filter((option) => source === "argv" || !option.flagOnly)
+        .map((option) => [fieldName(option.name), keyDecoder(option, source).optional()]),
+    ),
+    ...(command.operands.length === 0
+      ? {}
+      : { operands: operandsDecoder(command, source).optional() }),
+  });
+
+/** A source's record decoded, or every refused value of it. */
+const decodeSource = (
   command: CommandDescription,
   source: "argv" | "document",
-): Readonly<Record<string, Schema.optionalKey<ValueDecoder>>> => ({
-  ...Object.fromEntries(
-    command.options
-      .filter((option) => source === "argv" || !option.flagOnly)
-      .map((option) => [fieldName(option.name), Schema.optionalKey(keyDecoder(option, source))]),
-  ),
-  ...(command.operands.length === 0
-    ? {}
-    : { operands: Schema.optionalKey(operandsDecoder(command, source)) }),
-});
-
-/**
- * The argv decoder: every option, flag-only ones included, all optional; argv text decoded to values (`"1"` → `1`,
- * a `json` value's text to its JSON). Keys are field names (`resolutionRev`), operands under `operands`.
- */
-const argvSchema = (command: Command<unknown, unknown>) =>
-  Schema.Struct(sourceFields(command.description, "argv"));
-
-/**
- * The fragment schema of one `--input` document (spec 9.9.2) of a command as its tool describes it: the argv decoder
- * without the flag-only options (the tool's rules applied: since 1.2 `limit`, `cursor`, `all` and `fields` too),
- * whose values are JSON values (a numeric string still accepted). An excess key is refused when it decodes. A command
- * whose every option is flag-only and that has no operands takes no key at all: a `Struct` without fields lets any key
- * through even with `onExcessProperty: "error"` (Effect 4.1), so every key is refused by its value instead.
- */
-const fragmentSchema = (command: CommandDescription) => {
-  const fields = sourceFields(command, "document");
-  return Object.keys(fields).length === 0
-    ? Schema.Record(Schema.String, Schema.Never)
-    : Schema.Struct(fields);
+  record: unknown,
+): Effect.Effect<{ readonly [key: string]: unknown }, ArgumentsError> => {
+  const decoded = sourceSchema(command, source).safeParse(record);
+  return decoded.success
+    ? Effect.succeed(decoded.data)
+    : Effect.fail(new ArgumentsError({ source, issues: argumentIssues(decoded.error) }));
 };
-
-const refused =
-  (source: ArgumentsError["source"]) =>
-  (error: Schema.SchemaError): ArgumentsError =>
-    new ArgumentsError({ source, issues: argumentIssues(error) });
 
 /** The decoded record split into its options and its operands. */
 const split = (decoded: { readonly [key: string]: unknown }) => {
@@ -223,11 +233,7 @@ export const decodeArguments: <Args>(
   options?: DecodeOptions,
 ) {
   const environed = withEnvironment(command, record, options?.env);
-  const typed = yield* Schema.decodeUnknownEffect(argvSchema(command), {
-    errors: "all",
-    onExcessProperty: "error",
-  })(environed.record).pipe(
-    Effect.mapError(refused("argv")),
+  const typed = yield* decodeSource(command.description, "argv", environed.record).pipe(
     Effect.mapError(naming(environed.fromEnv)),
   );
   const { options: given, operands } = split(typed);
@@ -246,6 +252,4 @@ export const decodeDocument = (
   command: CommandDescription,
   document: unknown,
 ): Effect.Effect<{ readonly [key: string]: unknown }, ArgumentsError> =>
-  Schema.decodeUnknownEffect(fragmentSchema(command), { errors: "all", onExcessProperty: "error" })(
-    document,
-  ).pipe(Effect.mapError(refused("document")));
+  decodeSource(command, "document", document);

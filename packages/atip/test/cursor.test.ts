@@ -6,13 +6,13 @@
  * arguments, a document's keys re-expressed as options.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
+import { z } from "zod";
 import {
   bindCursor,
   type CommandDescription,
   type ContractMinor,
   count,
-  defaulted,
   defineCommand,
   inputArgv,
   inputOption,
@@ -35,36 +35,32 @@ const memberList = defineCommand(
     path: ["member", "list"],
     summary: "List the members",
     effect: { kind: "read" },
-    input: Schema.Struct({
-      sort: defaulted(Schema.Literals(["name", "-name"]), "name").annotate({
+    input: z.object({
+      sort: z.enum(["name", "-name"]).default("name").meta({
         valueName: "KEY",
         description: "Order",
       }),
-      offset: Schema.optionalKey(
-        Schema.Int.annotate({ valueName: "N", description: "Start at this member" }),
-      ),
-      limit: defaulted(Schema.Int, 20).annotate({ valueName: "N", description: "Per page" }),
-      cursor: Schema.optionalKey(
-        Schema.String.annotate({ valueName: "CURSOR", description: "Continue" }),
-      ),
+      offset: z.int().meta({ valueName: "N", description: "Start at this member" }).optional(),
+      limit: z.int().default(20).meta({ valueName: "N", description: "Per page" }),
+      cursor: z.string().meta({ valueName: "CURSOR", description: "Continue" }).optional(),
       all: switchOption("Every remaining page"),
-      fields: Schema.optionalKey(
-        Schema.String.annotate({ valueName: "FIELDS", description: "Only these paths" }),
-      ),
+      fields: z.string().meta({ valueName: "FIELDS", description: "Only these paths" }).optional(),
       verbose: count("More detail"),
       active: switchOption("Only active members"),
-      site: Schema.optionalKey(
-        Schema.String.annotate({ valueName: "SITE", description: "The site", env: "ACME_SITE" }),
-      ),
-      repo: Schema.optionalKey(
-        Schema.String.annotate({
+      site: z
+        .string()
+        .meta({ valueName: "SITE", description: "The site", env: "ACME_SITE" })
+        .optional(),
+      repo: z
+        .string()
+        .meta({
           valueName: "REPO",
           description: "The roster's repository (changes the members listed)",
           flagOnly: true,
-        }),
-      ),
+        })
+        .optional(),
     }),
-    outputs: [report("Listed", "1.0", Schema.Struct({ numbers: Schema.Array(Schema.Int) }))],
+    outputs: [report("Listed", "1.0", z.object({ numbers: z.array(z.int()) }))],
     errors: [],
     examples: ["acme member list --json"],
   },

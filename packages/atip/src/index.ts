@@ -1,11 +1,12 @@
 /**
  * `@journeykit/atip`: the atip/1 contract, minors 1.1 to 1.6 (spec v1.6.1), keyed on the minor a tool declares, for a
- * TypeScript tool on Effect 4 — envelope and meta schemas, the core codes and reasons, the code-name conditions, next
- * steps with POSIX quoting, field paths with bracketed keys, cursors bound to their invocation, and destructive plans
- * with their digest and commit line — and the command library of approaches/typescript.md §3: `defineCommand` with an
- * Effect Schema input, `defineError` and `defineWarning`, the argument decoders, `defineTool` with the contract's
- * reserved options and codes, batches, the `schema` documents generated from the declarations, and the runner. A
- * tool's tests validate its output against the contract's JSON Schemas through `@journeykit/atip/validate`.
+ * TypeScript tool on Effect 4 and zod 4 — the wire shapes in zod (wire.ts: the envelope, the error object, the
+ * registry rows, the `schema` documents), the core codes and reasons, the code-name conditions, next steps with POSIX
+ * quoting, field paths with bracketed keys, cursors bound to their invocation, and destructive plans with their digest
+ * and commit line — and the command library of approaches/typescript.md §3: `defineCommand` with a zod object as its
+ * input, `defineError` and `defineWarning`, the argument decoders, `defineTool` with the contract's reserved options
+ * and codes, batches, the `schema` documents generated from the declarations, and the runner. A tool's tests validate
+ * its output against the wire shapes through `@journeykit/atip/validate`.
  *
  * The command library's surface is named here, one module at a time; what a module keeps to itself (the derivation
  * of argument records, the value decoders, the JSON Schema rewriting, the fragment and example builders) is not
@@ -17,12 +18,12 @@ export * from "./cursor.ts";
 export * from "./envelope.ts";
 export * from "./fields.ts";
 export * from "./plan.ts";
+export * from "./wire.ts";
 
 // declaring a command
 export {
   type AnyOperand,
   count,
-  defaulted,
   json,
   type Operand,
   operand,
@@ -40,6 +41,7 @@ export {
   type Command,
   type ConditionOf,
   type Declaration,
+  type Decoded,
   defineCommand,
   describeCommand,
   type HandlerFor,
@@ -126,7 +128,7 @@ export {
   treeDocument,
   type TreeCommand,
 } from "./document.ts";
-export { type ExcessProperty, isJson, isJsonObject, type Json, type JsonObject } from "./json.ts";
+export { isJson, isJsonObject, type Json, type JsonObject } from "./json.ts";
 export { patternAdmitsComma, patternProblem } from "./pattern.ts";
 export { domainProblem, inValueProblem } from "./value.ts";
 // the checks `defineTool` runs, for a tool that keeps its own command records

@@ -21,7 +21,8 @@
  * The printed cursor is the base64url of `{"v":2,"c":<backend cursor>,"b":<binding>}`; any other string, a cursor of
  * another format version included, is `FOREIGN`.
  */
-import { Result, Schema } from "effect";
+import { Result } from "effect";
+import { z } from "zod";
 import { Base64Url } from "effect/encoding";
 import { typedValue } from "./description.ts";
 import { type ContractMinor, declaresAtLeast } from "./envelope.ts";
@@ -30,10 +31,7 @@ import type { ParsedCommand } from "./parser.ts";
 import type { ArgvValue } from "./parser-checks.ts";
 import { canonicalJson, sha256Hex } from "./plan.ts";
 
-const Bound = Schema.Struct({ v: Schema.Literal(2), c: Schema.String, b: Schema.String });
-const BoundJson = Schema.fromJsonString(Bound);
-const decodeBound = Schema.decodeUnknownResult(BoundJson);
-const encodeBound = Schema.encodeSync(BoundJson);
+const Bound = z.object({ v: z.literal(2), c: z.string(), b: z.string() });
 
 /** The invocation a cursor is bound to: its command, its arguments as argv text, and which came from the environment. */
 export type PagedInvocation = Pick<ParsedCommand, "command" | "operands" | "options" | "fromEnv">;
@@ -157,7 +155,9 @@ export const pagingOf = (minor: ContractMinor, invocation: PagedInvocation): Pag
 
 /** The cursor to print: the backend's cursor bound to `binding` ({@link Paging.binding}). */
 export const bindCursor = (backend: string, binding: string): string =>
-  Base64Url.encode(encodeBound({ v: 2, c: backend, b: binding }));
+  Base64Url.encode(
+    JSON.stringify({ v: 2, c: backend, b: binding } satisfies z.input<typeof Bound>),
+  );
 
 /**
  * Why a given cursor is refused (`CURSOR_INVALID`), as its reserved reason (spec 7.3.3): not one the tool printed, or
@@ -172,9 +172,13 @@ export const unbindCursor = (
 ): Result.Result<string, CursorRefusal> => {
   const text = Base64Url.decodeString(cursor);
   if (Result.isFailure(text)) return Result.fail("FOREIGN");
-  const bound = decodeBound(text.success);
-  if (Result.isFailure(bound)) return Result.fail("FOREIGN");
-  return bound.success.b === binding
-    ? Result.succeed(bound.success.c)
-    : Result.fail("ARGUMENTS_CHANGED");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.success);
+  } catch {
+    return Result.fail("FOREIGN");
+  }
+  const bound = Bound.safeParse(parsed);
+  if (!bound.success) return Result.fail("FOREIGN");
+  return bound.data.b === binding ? Result.succeed(bound.data.c) : Result.fail("ARGUMENTS_CHANGED");
 };

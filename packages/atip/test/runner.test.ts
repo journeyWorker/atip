@@ -5,7 +5,8 @@
  * as the tool's bug and an interruption kept. The hooks record each call, so the order of the steps is what is tested.
  */
 import { describe, expect, test } from "bun:test";
-import { Cause, Effect, Exit, Result, Schema } from "effect";
+import { Cause, Effect, Exit, Result } from "effect";
+import { z } from "zod";
 import {
   type ArgvRefusal,
   argumentRecord,
@@ -18,7 +19,6 @@ import {
   report,
   type RunnerHooks,
   runCommandLine,
-  defaulted,
   defineError,
   pagingOf,
   type Paging,
@@ -221,17 +221,17 @@ const memberList = defineCommand(
     path: ["member", "list"],
     summary: "List the members",
     effect: { kind: "read" },
-    input: Schema.Struct({}),
+    input: z.object({}),
     outputs: [
       report(
         "Roster",
         "1.0",
-        Schema.Struct({
-          members: Schema.Array(
-            Schema.Struct({
-              number: Schema.Int,
-              name: Schema.optionalKey(Schema.String),
-              labels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+        z.object({
+          members: z.array(
+            z.object({
+              number: z.int(),
+              name: z.string().optional(),
+              labels: z.record(z.string(), z.string()).optional(),
             }),
           ),
         }),
@@ -546,17 +546,16 @@ describe("runCommandLine: a validator sees the invocation's paging (spec 6.9, 10
       path: ["member", "page"],
       summary: "Page the members",
       effect: { kind: "read" },
-      input: Schema.Struct({
-        sort: defaulted(Schema.Literals(["name", "-name"]), "name").annotate({
+      input: z.object({
+        sort: z.enum(["name", "-name"]).default("name").meta({
           valueName: "KEY",
           description: "Order",
         }),
-        cursor: Schema.optionalKey(
-          Schema.String.annotate({ valueName: "CURSOR", description: "Continue" }),
-        ),
-        site: Schema.optionalKey(
-          Schema.String.annotate({ valueName: "SITE", description: "The site", env: "ACME_SITE" }),
-        ),
+        cursor: z.string().meta({ valueName: "CURSOR", description: "Continue" }).optional(),
+        site: z
+          .string()
+          .meta({ valueName: "SITE", description: "The site", env: "ACME_SITE" })
+          .optional(),
       }),
       validators: [
         {
@@ -572,7 +571,7 @@ describe("runCommandLine: a validator sees the invocation's paging (spec 6.9, 10
           },
         },
       ],
-      outputs: [report("Paged", "1.0", Schema.Struct({ numbers: Schema.Array(Schema.Int) }))],
+      outputs: [report("Paged", "1.0", z.object({ numbers: z.array(z.int()) }))],
       errors: [CursorInvalid],
       examples: ["acme member page --json"],
     },

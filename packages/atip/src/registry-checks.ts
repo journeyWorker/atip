@@ -5,7 +5,7 @@
  * descriptions and registry. Each returns one sentence per problem.
  */
 import type { CommandDescription } from "./description.ts";
-import type { RegistryEntry } from "./envelope.ts";
+import type { RegistryEntry } from "./wire.ts";
 
 /** How a registry `meaning` says a code replaces `USAGE` (spec 7.3.2). */
 const REPLACES_USAGE = /\b(replaces?|instead of|in place of) `?USAGE\b/i;

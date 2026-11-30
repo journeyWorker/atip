@@ -6,7 +6,8 @@
  * reports by the contract's schema; a destructive command and a command without `batch` take no batch.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Exit } from "effect";
+import { z } from "zod";
 import {
   argumentRecord,
   ArgumentsError,
@@ -35,10 +36,10 @@ import {
   RosterReader,
 } from "./acme.ts";
 
-const MemberLabelled = Schema.Struct({
-  number: Schema.Int,
-  label: Schema.String,
-  unchanged: Schema.Boolean,
+const MemberLabelled = z.object({
+  number: z.int(),
+  label: z.string(),
+  unchanged: z.boolean(),
 });
 
 /** `acme member label <NUMBER> --label <LABEL>`: a replay-safe write that takes a batch of up to three documents. */
@@ -48,16 +49,19 @@ const memberLabel = defineCommand(
     summary: "Label a member",
     effect: { kind: "write", idempotency: "replay-safe" },
     operands: [
-      operand("number", Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), {
+      operand("number", z.int().min(1), {
         valueName: "NUMBER",
         help: "The member's number",
       }),
     ],
-    input: Schema.Struct({
-      label: Schema.String.check(Schema.isPattern(/^[a-z]+$/u)).annotate({
-        valueName: "LABEL",
-        description: "The label, lower-case letters",
-      }),
+    input: z.object({
+      label: z
+        .string()
+        .regex(/^[a-z]+$/u)
+        .meta({
+          valueName: "LABEL",
+          description: "The label, lower-case letters",
+        }),
     }),
     outputs: [report("MemberLabelled", "1.0", MemberLabelled)],
     errors: [MemberNotFound],
@@ -181,7 +185,8 @@ const hooks = (
       Effect.sync(() => {
         const built = batchReport(outcome, {
           item: (data) => ({
-            status: Schema.is(MemberLabelled)(data) && data.unchanged ? "unchanged" : "written",
+            status:
+              MemberLabelled.safeParse(data).data?.unchanged === true ? "unchanged" : "written",
             data,
           }),
           error: (failure) => failure,
@@ -354,8 +359,8 @@ describe("batches (spec 10.11)", () => {
           path: ["member", "drop"],
           summary: "Drop members",
           effect: { kind: "destructive", idempotency: "once" },
-          input: Schema.Struct({}),
-          outputs: [report("Dropped", "1.0", Schema.Struct({ dropped: Schema.Boolean }))],
+          input: z.object({}),
+          outputs: [report("Dropped", "1.0", z.object({ dropped: z.boolean() }))],
           errors: [],
           batch: { maxItems: 10, report: "1.0" },
           examples: ["acme member drop --json"],

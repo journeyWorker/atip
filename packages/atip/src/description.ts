@@ -3,7 +3,8 @@
  * `describeCommand` derives from a `defineCommand` declaration and what `commandDocument` prints. A tool with its own
  * command records can map them here to print its documents through the same generator.
  */
-import { Option, type Schema } from "effect";
+import { Option } from "effect";
+import type { z } from "zod";
 import { decodeJsonText, type Json, type JsonObject } from "./json.ts";
 
 export type EffectKind = "read" | "write" | "destructive";
@@ -100,8 +101,8 @@ export interface FieldsDescription {
   readonly default?: ReadonlyArray<string>;
 }
 
-/** An output's schema: an Effect Schema (its JSON Schema is generated) or a JSON Schema as it stands. */
-export type OutputSchema = { readonly effect: Schema.Top } | { readonly json: Json };
+/** An output's schema: a zod schema (its JSON Schema is generated) or a JSON Schema as it stands. */
+export type OutputSchema = { readonly zod: z.ZodType } | { readonly json: Json };
 
 /** One form the command prints (spec 9.9). */
 export interface OutputDescription {
