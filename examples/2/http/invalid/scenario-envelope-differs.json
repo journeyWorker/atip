@@ -1,0 +1,161 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "A read with paging and field selection, and the next-page step",
+  "base": "/api",
+  "exchanges": [
+    {
+      "scenario": "report-acme-member_list-page-1",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "limit": 2,
+          "fields": [
+            "profile.name",
+            "owners[].email"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "team": "core",
+            "members": [
+              {
+                "id": 1,
+                "profile": {
+                  "name": "Ada"
+                },
+                "owners": [
+                  {
+                    "email": "lead@example.org"
+                  }
+                ]
+              },
+              {
+                "id": 2,
+                "profile": {
+                  "name": "Grace"
+                },
+                "owners": []
+              }
+            ]
+          },
+          "meta": {
+            "operation": "member_list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "fields": [
+              "id",
+              "profile.name",
+              "owners[].email"
+            ],
+            "page": {
+              "returned": 2,
+              "nextCursor": "bWVtYmVyOjI",
+              "total": 3
+            },
+            "next": [
+              {
+                "operation": "member_show",
+                "arguments": {
+                  "number": 1
+                },
+                "reason": "the first member in full"
+              },
+              {
+                "operation": "member_list",
+                "arguments": {
+                  "team": "core",
+                  "limit": 2,
+                  "fields": [
+                    "profile.name",
+                    "owners[].email"
+                  ],
+                  "cursor": "bWVtYmVyOjI"
+                },
+                "reason": "the next page"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-member_list-page-2",
+      "from": {
+        "exchange": 0,
+        "next": 1
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "limit": 2,
+          "fields": [
+            "profile.name",
+            "owners[].email"
+          ],
+          "cursor": "bWVtYmVyOjI"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "team": "core",
+            "members": [
+              {
+                "id": 3,
+                "profile": {
+                  "name": "Alan"
+                },
+                "owners": []
+              }
+            ]
+          },
+          "meta": {
+            "operation": "member_list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "fields": [
+              "id",
+              "profile.name",
+              "owners[].email"
+            ],
+            "page": {
+              "returned": 1,
+              "total": 4
+            }
+          }
+        }
+      }
+    }
+  ]
+}

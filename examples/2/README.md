@@ -1,0 +1,122 @@
+# Examples for atip/2
+
+Documents and recorded exchanges that `scripts/check-2.ts` checks, run by `scripts/validate.sh`. Everything outside an
+`invalid/` directory must pass; everything inside one must be rejected, and the checker prints the first reason. A
+document is read with zod (`z.fromJSONSchema` over the schemas in `schema/2/`, their cross-file `$ref`s bundled), then
+through the rules a schema cannot state. The checker is a non-normative tool that tests documents; the specification
+(`spec/2/`) defines conformance.
+
+```
+examples/2/
+  core/          the documents of the core: `schema` answers, envelopes, streams, input documents
+  cli/           recorded exchanges of the CLI binding, and `--input` framing documents
+  http/          recorded exchanges of the HTTP binding
+  mcp/           recorded exchanges of the MCP binding
+  <each>/invalid/  one broken rule per file
+```
+
+## The reference tool: `acme`
+
+`acme` 1.0.0 is a synthetic tool that claims ATIP 2.0 CLI L2, HTTP L2 and MCP L2. Its **CLI catalog** is the reference,
+in `core/schema-*`: the full one, with every `cli` member and the batch of `member_tag`. The checker derives the catalog
+of the other bindings from it by the rule of `spec/2/core.md` 12.2.2: no `cli` member, no `input.batch`,
+`input.maxItems` or batch output, and no operation with a `path` argument unless the binding shares a file system with
+its caller. The HTTP catalog therefore lacks `lint`; the MCP examples run over stdio, so theirs keeps it.
+
+| Operation | What it witnesses |
+|---|---|
+| `member_list` | paging (`limit`, `cursor`, `all`), field selection with nested, bracketed and map-key paths, a shared argument (`team`), a constraint |
+| `member_show`, `member_export`, `member_roster` | a record with a nullable member, records under `/items/items` and under the escaped pointer `/member~1list`, a nullable report |
+| `member_find` | a domain pattern with `\P{White_Space}` |
+| `member_select` | a comma list (`cli.commaList`), an enum list, a required repeatable argument |
+| `member_tag` | a validator and its `rejects`, a domain, and the CLI batch with its report |
+| `member_purge` | a `destructive` operation: preview, commit, `PLAN_STALE` |
+| `deploy_start`, `deploy_status` | accepted work and its monitor (`wait`, `timeout`), an idempotency key, the code of each ending |
+| `build` | a stream (NDJSON, SSE, progress notifications) with a count argument |
+| `page_label` | `dryRun`, an extension member (`x-acme`), `STORE_UNAVAILABLE` (retryable refusal) |
+| `filter_test` | a `json` argument whose domain admits `true`, `false` and objects; a number bound of `1e20` |
+| `lint` | a `path` argument with a default, left out of the HTTP catalog |
+| `deploy_history` | a plain read with a required argument whose placeholder is not its name |
+| `schema`, `skills_show` | the self-description and the guide as ordinary operations of the catalog |
+
+## `core/`
+
+The file name says what a file is:
+
+| Name | Checked as |
+|---|---|
+| `schema-<kind>-acme[.<operation>]…json` | a `schema` answer: `catalog.schema.json`, then the catalog rules (Annex S2), the registries, and that an `error`, `warning` or search answer agrees with the catalog |
+| `report-*.json` | an envelope: `envelope.schema.json`, then the rules over `error`, `meta.next`, hints, paging, preview and commit, accepted work and projection, against the reference catalog |
+| `stream-*.ndjson` | a stream: `stream-line.schema.json`, order, agreement of the `start` and `end` lines, events against `eventRef` |
+| `input-acme.<operation>.<case>.json` | an input document: the operation's derived `Input` schema, its requirements and constraints |
+
+Every document in `core/` that is not an input document is stored compact. The scenario names (`report-acme-member_list-page-1`)
+are what the exchanges of the bindings refer to.
+
+## Recorded exchanges
+
+A file in `cli/`, `http/` or `mcp/` is one JSON object, one **session**: requests in order, with the answers.
+
+```json
+{"binding": "http", "tool": "acme", "title": "…", "base": "/api", "exchanges": [ … ]}
+```
+
+`base` is the URL prefix of an HTTP deployment (it never holds a version), and `"transport": "stdio"` marks an MCP server
+that shares a file system with its caller. Each exchange has a `request` and a `response`, and two optional members:
+
+- `scenario`: the name of a document in `core/` (`report-…` or `stream-…`). The envelope the exchange records must equal
+  that document on every binding: the same answer on three transports. A refusal that lists `expected` operations differs
+  between catalogs and names none.
+- `from`: `{exchange, next}` says that the request is the rendering (Table T9) of `meta.next[next]` of the answer of
+  exchange `exchange`. The checker renders the step and compares: a caller needs the binding rules, not the tool.
+
+**CLI.** `request.argv` holds the words after the tool name. `response` is `{exit, stdout, stderr?}`; `stdout` is the list
+of the documents printed, one per line: one envelope, or the lines of a stream. The checker reads `argv` with the catalog
+(shorts, `cli.position`, comma lists, counts, `--input`, `--commit`, …) to learn the input document the tool received, so
+that it can check a `field` pointer and the request a preview was made for. The exit must be the one of Table T3, and the
+flag form and `--input` must give one answer. Files named `input-acme.<operation>.<case>.json` hold a value of `--input`,
+checked against `cli-input.schema.json` and the operation's `Input`.
+
+**HTTP.** `request` is `{method, path, headers, body}` and `response` is `{status, headers, body}`. Header names are
+lower case. `body` is the parsed JSON value; for a server-sent stream it is the text of the event stream, one `event:` and
+one `data:` line per stream line. A string where a document is expected stands for text that is not JSON. The status must
+follow Table T3 and T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST`. `openapi.json` records
+`GET {base}/openapi.json` and the api-catalog.
+
+**MCP.** `request` and `response` are JSON-RPC objects; a `tools/call` request holds `params.name`, `params.arguments` and
+optionally `params._meta.progressToken`. A result holds `content` (one text block), `structuredContent` and `isError`;
+the text block must hold the same JSON, compact. An unknown tool is a JSON-RPC error `-32602` whose `data` is the failure
+envelope. `notifications` lists the `notifications/progress` messages sent before the response, in order. `tools-list.json`
+records the `initialize` result (its `instructions`) and `tools/list`.
+
+## What the checker derives
+
+The checker holds each derived surface equal to the function of the catalog, so that nobody writes them:
+
+| Surface | Derivation the checker applies |
+|---|---|
+| `Input` | an object, `additionalProperties: false`, one property per argument (`valueType`, `possibleValues`, `domain`; an `integer` also within ±(2^53−1); `help` as `description`; `default`; an array of that for a repeatable argument), `required` the required ones |
+| `tools/list` | per operation in catalog order: `name`, `description` (`summary`, then `effectNote` on a new line), `inputSchema` (`Input`), `outputSchema`, `annotations` (Table T3b) |
+| `outputSchema` | `{type: "object", required: ["ok", "meta"], properties: {ok, data, error, meta}, $defs}`: `data` the output schema (a `oneOf` of several), `error` and `meta` the members every answer has, `$defs` the schemas of the operation, `#/schemas/X` rewritten to `#/$defs/X`, with `required` removed from the cut nodes at and below the records of an output with `fields` |
+| OpenAPI | per operation in catalog order one `post`: `operationId`, `summary`, `description` (`effectNote`), `x-atip-effect`, `x-atip-idempotency`, `requestBody` (`Input`), a success response (`202` for `async`, a `text/event-stream` with `x-atip-stream` for a stream) and one failure response per HTTP status the operation's codes and the implied ones map to; `components.schemas` holds `FailureEnvelope` and each operation's schemas as `<operation>.<Name>` |
+
+## `invalid/`
+
+Each file breaks one rule and the name says which. The rules a script can check, with a witness in each directory:
+
+| Rule | Where |
+|---|---|
+| `refused` against the condition of the code and the registry; no `data` on a refusal; `retryable` against the registry | `core/invalid/report-failure-refused-*`, `-refusal-with-data`, `-retryable-mismatch` |
+| a code name of atip/1 (`USAGE`, `UNKNOWN_COMMAND`, `COMMAND_REQUIRED`, `OPERATION_REUSED`) in an envelope or a registry | `core/invalid/report-failure-code-*`, `schema-errors-acme.code-*` |
+| a step validates against the target's `Input`; no step with `missing` in `next`; a hint's `missing` and `arguments` | `core/invalid/report-acme-member_list-next-*`, `report-failure-hint-*` |
+| a `field` pointer resolves in the input document, or names a declared argument the document lacks | `core/invalid/report-failure-field-unresolved`, `cli|http|mcp/invalid/field-not-in-document` |
+| paging: `nextCursor` and the step with `cursor` come together | `core/invalid/report-acme-member_list-page-*` |
+| preview and commit; the stale plan leads with the preview | `core/invalid/report-acme-member_purge-*`, `report-failure-acme-member_purge-stale-*` |
+| accepted work: `meta.work`, the monitor step, the table of wait outcomes | `core/invalid/report-*deploy_start-accepted-*`, `report-*deploy_status-*` |
+| streams: order, agreement of start and end, event schema | `core/invalid/stream-*` |
+| the catalog: Annex S2, the registries, members at their default | `core/invalid/schema-*` |
+| the contract schemas: the 1.x shapes (`meta.command`, `{command, argv}` steps, a string hint, `exit`) | `core/invalid/report-*` |
+| each binding's table: exit, status, `isError`, framing, `tools/list` and OpenAPI equal to the derivation, progress | `cli|http|mcp/invalid/*` |
+| the same answer on three transports, and the rendering of a step | `…/invalid/scenario-envelope-differs`, `next-step-not-rendered` |
+
+Check that every example is as valid as it says with `TMPDIR=<scratch dir> scripts/validate.sh`.

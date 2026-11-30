@@ -1,0 +1,1 @@
+{"ok":true,"data":{"kind":"group","operation":"filter","summary":"Member filters: test","operations":[{"operation":"filter_test","summary":"Count the members a JSON filter matches (true matches everyone, false no one)","effect":"read"}]},"meta":{"operation":"schema","contract":"atip/2","contractVersion":"2.0","schemaVersion":"2.0","tool":"acme","toolVersion":"1.0.0"}}

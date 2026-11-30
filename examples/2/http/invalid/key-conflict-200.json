@@ -1,0 +1,152 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "An idempotency key: the repeat returns the first answer, another payload is refused",
+  "base": "/api",
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploy_start-accepted",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/start",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "staging",
+          "idempotencyKey": "release-42"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "deployment": "d-7f3a",
+            "environment": "staging",
+            "state": "accepted"
+          },
+          "meta": {
+            "operation": "deploy_start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working"
+            },
+            "next": [
+              {
+                "operation": "deploy_status",
+                "arguments": {
+                  "deployment": "d-7f3a",
+                  "wait": true
+                },
+                "reason": "wait for the deployment to end"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-deploy_start-accepted",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/start",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "staging",
+          "idempotencyKey": "release-42"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "deployment": "d-7f3a",
+            "environment": "staging",
+            "state": "accepted"
+          },
+          "meta": {
+            "operation": "deploy_start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working"
+            },
+            "next": [
+              {
+                "operation": "deploy_status",
+                "arguments": {
+                  "deployment": "d-7f3a",
+                  "wait": true
+                },
+                "reason": "wait for the deployment to end"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_start-key-conflict",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/start",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "production",
+          "idempotencyKey": "release-42"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "IDEMPOTENCY_KEY_CONFLICT",
+            "message": "the key release-42 was used with other arguments",
+            "retryable": false,
+            "refused": true,
+            "field": "/idempotencyKey",
+            "hint": {
+              "text": "use a new key"
+            }
+          },
+          "meta": {
+            "operation": "deploy_start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

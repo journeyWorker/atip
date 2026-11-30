@@ -1,0 +1,751 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Refusals: one status per condition, the framing failures, and a route that is not an operation",
+  "base": "/api",
+  "exchanges": [
+    {
+      "scenario": "report-failure-acme-member_show-not-found",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/show",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 41
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "body": {
+          "type": "https://example.org/problems/member-not-found",
+          "title": "Not found",
+          "status": 404,
+          "detail": "no member has number 41"
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-unknown-argument",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "bogus": true
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "UNKNOWN_ARGUMENT",
+            "message": "unknown argument bogus",
+            "retryable": false,
+            "refused": true,
+            "field": "/bogus",
+            "expected": [
+              "team",
+              "limit",
+              "cursor",
+              "all",
+              "fields"
+            ],
+            "hint": {
+              "text": "the schema operation lists the arguments",
+              "operation": "schema",
+              "arguments": {
+                "operation": "member_list"
+              }
+            }
+          },
+          "meta": {
+            "operation": "member_list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-missing-argument",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "MISSING_ARGUMENT",
+            "message": "team is required",
+            "retryable": false,
+            "refused": true,
+            "field": "/team",
+            "hint": {
+              "text": "give the team"
+            }
+          },
+          "meta": {
+            "operation": "member_list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_show-invalid-value",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/show",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": "seven"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "INVALID_VALUE",
+            "message": "number must be an integer",
+            "retryable": false,
+            "refused": true,
+            "field": "/number",
+            "received": "seven"
+          },
+          "meta": {
+            "operation": "member_show",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-details",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "bogus": true
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "MISSING_ARGUMENT",
+            "message": "the request has 2 problems",
+            "retryable": false,
+            "refused": true,
+            "field": "/team",
+            "details": [
+              {
+                "code": "INPUT_INVALID",
+                "reason": "MISSING_ARGUMENT",
+                "message": "team is required",
+                "field": "/team"
+              },
+              {
+                "code": "INPUT_INVALID",
+                "reason": "UNKNOWN_ARGUMENT",
+                "message": "unknown argument bogus",
+                "field": "/bogus",
+                "expected": [
+                  "team",
+                  "limit",
+                  "cursor",
+                  "all",
+                  "fields"
+                ]
+              }
+            ]
+          },
+          "meta": {
+            "operation": "member_list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-cursor",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "ops",
+          "cursor": "bWVtYmVyOjI"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "CURSOR_INVALID",
+            "reason": "ARGUMENTS_CHANGED",
+            "message": "the cursor was printed for another team",
+            "retryable": false,
+            "refused": true,
+            "field": "/cursor",
+            "hint": {
+              "text": "start again from the first page",
+              "operation": "member_list",
+              "arguments": {
+                "team": "ops"
+              }
+            }
+          },
+          "meta": {
+            "operation": "member_list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "next": [
+              {
+                "operation": "member_list",
+                "arguments": {
+                  "team": "ops"
+                },
+                "reason": "the first page"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_tag-reserved",
+      "request": {
+        "method": "POST",
+        "path": "/api/member/tag",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "number": 7,
+          "tag": "admin"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "TAG_INVALID",
+            "reason": "RESERVED",
+            "message": "admin is reserved for the directory",
+            "retryable": false,
+            "refused": true,
+            "field": "/tag"
+          },
+          "meta": {
+            "operation": "member_tag",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-page_label-unavailable",
+      "request": {
+        "method": "POST",
+        "path": "/api/page/label",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "page": "getting-started",
+          "label": [
+            "status:draft"
+          ]
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json",
+          "retry-after": "5"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "STORE_UNAVAILABLE",
+            "message": "the page store did not answer",
+            "retryable": true,
+            "refused": true,
+            "hint": {
+              "text": "try again in a few seconds"
+            }
+          },
+          "meta": {
+            "operation": "page_label",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/lst",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "OPERATION_NOT_FOUND",
+            "message": "no operation member/lst",
+            "retryable": false,
+            "refused": true,
+            "expected": [
+              "build",
+              "deploy_history",
+              "deploy_start",
+              "deploy_status",
+              "filter_test",
+              "member_export",
+              "member_find",
+              "member_list",
+              "member_purge",
+              "member_roster",
+              "member_select",
+              "member_show",
+              "member_tag",
+              "page_label",
+              "schema",
+              "skills_show"
+            ],
+            "suggestions": [
+              "member_list"
+            ],
+            "hint": {
+              "text": "the schema operation lists the operations",
+              "operation": "schema",
+              "arguments": {}
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-operation-required",
+      "request": {
+        "method": "POST",
+        "path": "/api/member",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "OPERATION_REQUIRED",
+            "message": "member is a group, not an operation",
+            "retryable": false,
+            "refused": true,
+            "expected": [
+              "member_export",
+              "member_find",
+              "member_list",
+              "member_purge",
+              "member_roster",
+              "member_select",
+              "member_show",
+              "member_tag"
+            ],
+            "hint": {
+              "text": "pick one of the operations of the group"
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 405,
+        "headers": {
+          "content-type": "application/json",
+          "allow": "POST"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "SYNTAX",
+            "message": "an operation route takes POST",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "text/plain"
+        },
+        "body": {
+          "team": "core"
+        }
+      },
+      "response": {
+        "status": 415,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "SYNTAX",
+            "message": "the body is application/json",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list?team=core",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "SYNTAX",
+            "message": "no argument travels in a URL",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": "{not json"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "NOT_JSON",
+            "message": "the body is not JSON",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": [
+          1
+        ]
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "NOT_OBJECT",
+            "message": "the body is not an object",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/list",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer realm=\"acme\""
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "AUTHENTICATION_REQUIRED",
+            "reason": "MISSING",
+            "message": "the request has no credential",
+            "retryable": false,
+            "refused": true,
+            "hint": {
+              "text": "send an Authorization header with a bearer token"
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      },
+      "scenario": "report-failure-acme-authentication"
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/lint",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "file": [
+            "acme.yaml"
+          ]
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "OPERATION_NOT_FOUND",
+            "message": "no operation lint",
+            "retryable": false,
+            "refused": true,
+            "expected": [
+              "build",
+              "deploy_history",
+              "deploy_start",
+              "deploy_status",
+              "filter_test",
+              "member_export",
+              "member_find",
+              "member_list",
+              "member_purge",
+              "member_roster",
+              "member_select",
+              "member_show",
+              "member_tag",
+              "page_label",
+              "schema",
+              "skills_show"
+            ],
+            "suggestions": [
+              "member_list"
+            ],
+            "hint": {
+              "text": "the schema operation lists the operations",
+              "operation": "schema",
+              "arguments": {}
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}
