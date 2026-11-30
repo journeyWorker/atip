@@ -1,16 +1,14 @@
-//! The code-name convention of spec 7.2 (a document that declares 1.3 or later): a tool's own error code is
-//! `<SUBJECT>_<CONDITION>`, and the condition fixes the exit and gives the default retryability.
+//! Codes and conditions (core 6.2, 6.4): the condition of a code fixes `refused` and the default `retryable`.
 //!
-//! [`Condition`] is the fifteen conditions of 7.2.2 with their exit and retryability, [`Condition::of_code`] reads a code's
-//! condition (and subject) out of its name, and [`code_name_problem`] is the check a tool's own tests and the checker's
-//! `L1.code-names` share. Whether a subject is a noun and not a verb is the author's judgement (`approaches/implementation.md`
-//! §7); nothing here decides it.
+//! [`Condition`] is the fifteen conditions with their `refused` and default retryability; [`CORE_CODES`] the twelve
+//! codes every tool shares; [`condition_of`] reads a code's condition (a core code's, else the `<SUBJECT>_<CONDITION>`
+//! suffix); [`registration_problem`] is the rule over one registry row (core 6.2.3, Annex S2 rule 13); and
+//! [`CodeInfo::of`] builds a tool's own row from its code and condition, so that `refused` and `retryable` are the
+//! condition's and never a call site's. Whether a subject is a noun and not a verb is the author's judgement.
 
-use crate::error::{CodeInfo, ReasonInfo, EXIT_FAILED, EXIT_REFUSED};
-use crate::minor::Minor;
-use crate::reserved::{reserved_code, RESERVED_CODES};
+use crate::error::{CodeInfo, ReasonInfo};
 
-/// One of the fifteen conditions of spec 7.2.2.
+/// One of the fifteen conditions of core 6.2.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Condition {
     Invalid,
@@ -31,7 +29,7 @@ pub enum Condition {
 }
 
 impl Condition {
-    /// Every condition, in the order of spec 7.2.2.
+    /// Every condition, in the order of core 6.2.2.
     pub const ALL: [Condition; 15] = [
         Condition::Invalid,
         Condition::Required,
@@ -71,12 +69,13 @@ impl Condition {
         }
     }
 
-    /// The exit the condition fixes: 1 for `FAILED`, `INCOMPLETE` and `TIMEOUT` (the command ran), 2 for every other (it refused).
-    pub const fn exit(self) -> u8 {
-        match self {
-            Condition::Failed | Condition::Incomplete | Condition::Timeout => EXIT_FAILED,
-            _ => EXIT_REFUSED,
-        }
+    /// Whether a code of this condition is a refusal: every condition but `FAILED`, `INCOMPLETE` and `TIMEOUT`, which
+    /// say the operation ran.
+    pub const fn refused(self) -> bool {
+        !matches!(
+            self,
+            Condition::Failed | Condition::Incomplete | Condition::Timeout
+        )
     }
 
     /// The default retryability: `UNAVAILABLE` and `TIMEOUT` are retryable, every other condition is not.
@@ -84,13 +83,10 @@ impl Condition {
         matches!(self, Condition::Unavailable | Condition::Timeout)
     }
 
-    /// Whether a code of this condition MAY be registered with either retryability (spec 7.2.3): `FAILED`, `INCOMPLETE` and
-    /// `TIMEOUT`, retryable exactly when repeating the same invocation is safe.
+    /// Whether a code of this condition MAY be registered with either retryability (core 6.2.3): `FAILED`, `INCOMPLETE`
+    /// and `TIMEOUT`, retryable exactly when repeating the same request is safe.
     pub const fn retryable_either_way(self) -> bool {
-        matches!(
-            self,
-            Condition::Failed | Condition::Incomplete | Condition::Timeout
-        )
+        !self.refused()
     }
 
     /// The condition whose [`suffix`](Self::suffix) is `word`.
@@ -100,44 +96,108 @@ impl Condition {
             .find(|condition| condition.suffix() == word)
     }
 
-    /// The subject and the condition of `code`, or `None` when the name does not follow the grammar of spec 7.2.1: a non-empty
-    /// subject (`UPPER *( UPPER / DIGIT ) *( "_" 1*( UPPER / DIGIT ) )`), an underscore and one of the fifteen conditions.
+    /// The subject and the condition of `code`, or `None` when the name does not follow the grammar of core 6.2.1: a
+    /// non-empty subject (`UPPER *( UPPER / DIGIT ) *( "_" 1*( UPPER / DIGIT ) )`), an underscore and one of the
+    /// fifteen conditions. A core code's name is read like any other here; [`condition_of`] gives a core code's own.
     pub fn of_code(code: &str) -> Option<(&str, Condition)> {
         Condition::ALL.into_iter().find_map(|condition| {
             let subject = code.strip_suffix(condition.suffix())?.strip_suffix('_')?;
-            is_subject(subject).then_some((subject, condition))
+            is_subject(subject.as_bytes()).then_some((subject, condition))
         })
     }
 }
 
-/// Whether `subject` is a subject of spec 7.2.1.
-fn is_subject(subject: &str) -> bool {
-    let mut words = subject.split('_');
-    let first = words.next().unwrap_or_default();
-    let mut chars = first.chars();
-    let starts_upper = chars.next().is_some_and(|c| c.is_ascii_uppercase());
-    starts_upper
-        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-        && words.all(|word| {
-            !word.is_empty()
-                && word
-                    .chars()
-                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-        })
+/// One of the twelve core codes of core 6.4.1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CoreCode {
+    pub code: &'static str,
+    /// The condition the code has; `INTERNAL` and `UNVERIFIABLE` have none.
+    pub condition: Option<Condition>,
+    pub refused: bool,
+    pub retryable: bool,
 }
 
-/// What is wrong with the name, exit and retryability of `code` for a document that declares `minor` (spec 7.2.3): `None` for a
-/// document that declares less than 1.3 (code names are the tool's own then), for a core code (7.3.1, which
-/// [`crate::registration_problem`] judges) and for a code that follows the convention with its condition's exit and retryability.
-/// An exit or retryability the registry does not state is `None` in the arguments and is never read as right.
-pub fn code_name_problem(
-    minor: Minor,
-    code: &str,
-    exit: Option<i64>,
-    retryable: Option<bool>,
-) -> Option<String> {
-    if !minor.at_least(Minor::V1_3) || reserved_code(code, minor).is_some() {
-        return None;
+const fn core(code: &'static str, condition: Condition) -> CoreCode {
+    CoreCode {
+        code,
+        condition: Some(condition),
+        refused: condition.refused(),
+        retryable: false,
+    }
+}
+
+/// The core codes every tool uses for their situations and registers when it can emit them (core 6.4.1), in the
+/// order of the spec's table.
+pub const CORE_CODES: [CoreCode; 12] = [
+    core("INPUT_INVALID", Condition::Invalid),
+    core("INPUT_CONFLICT", Condition::Conflict),
+    core("INPUT_TOO_LARGE", Condition::TooLarge),
+    core("OPERATION_NOT_FOUND", Condition::NotFound),
+    core("OPERATION_REQUIRED", Condition::Required),
+    core("AUTHENTICATION_REQUIRED", Condition::Required),
+    core("PLAN_STALE", Condition::Stale),
+    core("CURSOR_INVALID", Condition::Invalid),
+    core("IDEMPOTENCY_KEY_CONFLICT", Condition::Conflict),
+    core("BATCH_INCOMPLETE", Condition::Incomplete),
+    CoreCode {
+        code: "INTERNAL",
+        condition: None,
+        refused: false,
+        retryable: false,
+    },
+    CoreCode {
+        code: "UNVERIFIABLE",
+        condition: None,
+        refused: false,
+        retryable: false,
+    },
+];
+
+/// The core codes every error registry holds, whatever the tool offers (core 6.5.1).
+pub const UNIVERSAL_CODES: [&str; 6] = [
+    "INPUT_INVALID",
+    "INPUT_TOO_LARGE",
+    "OPERATION_NOT_FOUND",
+    "OPERATION_REQUIRED",
+    "AUTHENTICATION_REQUIRED",
+    "INTERNAL",
+];
+
+/// The core code named `code`.
+pub fn core_code(code: &str) -> Option<&'static CoreCode> {
+    CORE_CODES.iter().find(|core| core.code == code)
+}
+
+/// The condition of `code`: a core code's own (none for `INTERNAL` and `UNVERIFIABLE`), else the suffix of a name that
+/// follows the grammar of core 6.2.1. `None` also for a name that follows neither.
+pub fn condition_of(code: &str) -> Option<Condition> {
+    match core_code(code) {
+        Some(core) => core.condition,
+        None => Condition::of_code(code).map(|(_, condition)| condition),
+    }
+}
+
+/// Whether a failure with `code` is a refusal, as its condition fixes it: a core code's `refused`, else its condition's;
+/// `None` for a name the grammar does not read.
+pub fn is_refusal(code: &str) -> Option<bool> {
+    match core_code(code) {
+        Some(core) => Some(core.refused),
+        None => Condition::of_code(code).map(|(_, condition)| condition.refused()),
+    }
+}
+
+/// What is wrong with one row of the error registry (core 6.2.3, 6.4.1, 6.5.2; Annex S2 rule 13): a core code
+/// registered with another `refused` or `retryable` than the core table's; a tool's own code that is not
+/// `<SUBJECT>_<CONDITION>`; or one whose `refused` is not its condition's, or whose `retryable` is not the condition's
+/// default (a `FAILED`, `INCOMPLETE` or `TIMEOUT` code is registered either way). `None` when the row is right.
+pub fn registration_problem(code: &str, refused: bool, retryable: bool) -> Option<String> {
+    if let Some(core) = core_code(code) {
+        return (refused != core.refused || retryable != core.retryable).then(|| {
+            format!(
+                "{code} is registered refused {refused}, retryable {retryable}; the core code is refused {}, retryable {}",
+                core.refused, core.retryable
+            )
+        });
     }
     let Some((_, condition)) = Condition::of_code(code) else {
         return Some(format!(
@@ -145,45 +205,25 @@ pub fn code_name_problem(
             Condition::ALL.map(Condition::suffix).join(", ")
         ));
     };
-    let wrong_exit = exit != Some(i64::from(condition.exit()));
-    let wrong_retryable = match retryable {
-        None => true,
-        Some(flag) => !condition.retryable_either_way() && flag != condition.retryable(),
-    };
-    (wrong_exit || wrong_retryable).then(|| {
-        format!(
-            "{code} is exit {} retryable {}, its condition {} fixes exit {} and retryable {}{}",
-            exit.map_or("?".to_string(), |exit| exit.to_string()),
-            retryable.map_or("?".to_string(), |flag| flag.to_string()),
+    if refused != condition.refused() {
+        return Some(format!(
+            "{code} is registered refused {refused}, but its condition {} fixes {}",
             condition.suffix(),
-            condition.exit(),
-            condition.retryable(),
-            if condition.retryable_either_way() {
-                " or true (a FAILED, INCOMPLETE or TIMEOUT code is registered either way)"
-            } else {
-                ""
-            }
+            condition.refused()
+        ));
+    }
+    (!condition.retryable_either_way() && retryable != condition.retryable()).then(|| {
+        format!(
+            "{code} is registered retryable {retryable}, but its condition {} fixes {}",
+            condition.suffix(),
+            condition.retryable()
         )
     })
 }
 
-const fn bytes_equal(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut at = 0;
-    while at < a.len() {
-        if a[at] != b[at] {
-            return false;
-        }
-        at += 1;
-    }
-    true
-}
-
-/// [`is_subject`] for a `const` context: non-empty, starts with `A-Z`, then `A-Z`, `0-9` and single `_` between words, no
-/// `_` at either end.
-const fn is_subject_const(subject: &[u8]) -> bool {
+/// Whether `subject` is a subject of core 6.2.1: non-empty, starts with `A-Z`, then `A-Z`, `0-9` and single `_` between
+/// words, no `_` at either end. A `const fn`, so that [`CodeInfo::of`] checks a static table at compile time.
+const fn is_subject(subject: &[u8]) -> bool {
     if subject.is_empty() || !subject[0].is_ascii_uppercase() || subject[subject.len() - 1] == b'_'
     {
         return false;
@@ -200,7 +240,21 @@ const fn is_subject_const(subject: &[u8]) -> bool {
     true
 }
 
-/// Whether `code` is `<subject>_<suffix of condition>` with a subject of spec 7.2.1.
+const fn bytes_equal(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < a.len() {
+        if a[at] != b[at] {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// Whether `code` is `<subject>_<suffix of condition>` with a subject of core 6.2.1.
 const fn names_condition(code: &str, condition: Condition) -> bool {
     let (code, suffix) = (code.as_bytes(), condition.suffix().as_bytes());
     if code.len() <= suffix.len() + 1 || code[code.len() - suffix.len() - 1] != b'_' {
@@ -208,30 +262,30 @@ const fn names_condition(code: &str, condition: Condition) -> bool {
     }
     let (subject, tail) = code.split_at(code.len() - suffix.len() - 1);
     let (_, word) = tail.split_at(1);
-    bytes_equal(word, suffix) && is_subject_const(subject)
+    bytes_equal(word, suffix) && is_subject(subject)
 }
 
-/// Whether `code` is a core code (spec 7.3.1) of any minor: a tool's own code never takes one's name (spec 7.2.3).
-const fn is_core_name(code: &str) -> bool {
+/// The index of the core code `code` in [`CORE_CODES`], for a `const` context.
+const fn core_index(code: &str) -> Option<usize> {
     let mut at = 0;
-    while at < RESERVED_CODES.len() {
-        if bytes_equal(RESERVED_CODES[at].name.as_bytes(), code.as_bytes()) {
-            return true;
+    while at < CORE_CODES.len() {
+        if bytes_equal(CORE_CODES[at].code.as_bytes(), code.as_bytes()) {
+            return Some(at);
         }
         at += 1;
     }
-    false
+    None
 }
 
 impl CodeInfo {
-    /// The row of a tool's own error code `code`, which is `<SUBJECT>_<CONDITION>` (spec 7.2.1): its `exit` and its
-    /// `retryable` are the condition's (spec 7.2.2), never a call site's. A code that is not `<subject>_<suffix of condition>`,
-    /// whose subject breaks the grammar, or that takes a core code's name does not build: in a `const` or `static` initializer
-    /// that is a compile error, so a table of rows cannot hold one. A code whose condition may be registered either way
-    /// (`FAILED`, `INCOMPLETE`, `TIMEOUT`) and is retryable takes [`CodeInfo::of_retryable`].
+    /// The row of a tool's own error code `code`, which is `<SUBJECT>_<CONDITION>` (core 6.2.1): its `refused` and its
+    /// `retryable` are the condition's (core 6.2.2), never a call site's. A code that is not `<subject>_<suffix of
+    /// condition>`, whose subject breaks the grammar, or that takes a core code's name does not build: in a `const` or
+    /// `static` initializer that is a compile error, so a table of rows cannot hold one. A `FAILED`, `INCOMPLETE` or
+    /// `TIMEOUT` code registered with the other retryability takes [`CodeInfo::of_retryable`].
     ///
-    /// The name is written out in full because a `const` cannot join strings; naming the condition beside it is what lets the
-    /// compiler check the one against the other. Whether the subject is a noun is the author's (`approaches/implementation.md` §7).
+    /// The name is written out in full because a `const` cannot join strings; naming the condition beside it is what lets
+    /// the compiler check the one against the other.
     ///
     /// # Panics
     /// As above, when the arguments do not build a row (a compile error in a `const` context).
@@ -244,28 +298,28 @@ impl CodeInfo {
     ) -> CodeInfo {
         assert!(
             names_condition(code, condition),
-            "the code is not <SUBJECT>_<CONDITION> with the condition given (spec 7.2.1)"
+            "the code is not <SUBJECT>_<CONDITION> with the condition given (core 6.2.1)"
         );
         assert!(
-            !is_core_name(code),
-            "a tool's own code never takes a core code's name (spec 7.2.3)"
+            core_index(code).is_none(),
+            "a tool's own code never takes a core code's name (core 6.2.3)"
         );
         CodeInfo {
             code,
-            meaning,
-            exit: condition.exit(),
+            refused: condition.refused(),
             retryable: condition.retryable(),
+            meaning,
             fix,
             reasons,
         }
     }
 
-    /// [`CodeInfo::of`] for a `FAILED`, `INCOMPLETE` or `TIMEOUT` code with the retryability the tool registers: `true` when
-    /// repeating the same invocation is safe (it resumes, or an operation key reconciles it), else `false` (spec 7.2.3). Any
-    /// other condition has one retryability, so another value does not build.
+    /// [`CodeInfo::of`] for a `FAILED`, `INCOMPLETE` or `TIMEOUT` code with the retryability the tool registers: `true`
+    /// when repeating the same request is safe (it resumes, or an idempotency key reconciles it), else `false` (core
+    /// 6.2.3). Any other condition has one retryability, so another value does not build.
     ///
     /// # Panics
-    /// As [`CodeInfo::of`], and when the condition is not one of the three.
+    /// As [`CodeInfo::of`], and when the condition is a refusal and `retryable` is not its default.
     pub const fn of_retryable(
         code: &'static str,
         condition: Condition,
@@ -276,11 +330,35 @@ impl CodeInfo {
     ) -> CodeInfo {
         assert!(
             condition.retryable_either_way() || retryable == condition.retryable(),
-            "only a FAILED, INCOMPLETE or TIMEOUT code may differ from the default retryability of its condition (spec 7.2.3)"
+            "only a FAILED, INCOMPLETE or TIMEOUT code may differ from the default retryability of its condition (core 6.2.3)"
         );
         let mut row = CodeInfo::of(code, condition, meaning, fix, reasons);
         row.retryable = retryable;
         row
+    }
+
+    /// The row of the core code `code` (core 6.4.1), with the tool's own `meaning`, `fix` and reasons (the reserved
+    /// reasons of core 6.4.3 where the tool emits them). `refused` and `retryable` are the core table's.
+    ///
+    /// # Panics
+    /// When `code` is not a core code (a compile error in a `const` context).
+    pub const fn core(
+        code: &'static str,
+        meaning: &'static str,
+        fix: &'static str,
+        reasons: &'static [ReasonInfo],
+    ) -> CodeInfo {
+        let Some(at) = core_index(code) else {
+            panic!("the code is not a core code (core 6.4.1)")
+        };
+        CodeInfo {
+            code: CORE_CODES[at].code,
+            refused: CORE_CODES[at].refused,
+            retryable: CORE_CODES[at].retryable,
+            meaning,
+            fix,
+            reasons,
+        }
     }
 }
 
@@ -289,14 +367,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn atip_crate14_01_the_fifteen_conditions_fix_the_exit_and_the_default_retryability() {
-        assert_eq!(Condition::ALL.len(), 15);
-        let exit_1: Vec<&str> = Condition::ALL
+    fn the_fifteen_conditions_fix_refused_and_the_default_retryability() {
+        let ran: Vec<&str> = Condition::ALL
             .into_iter()
-            .filter(|condition| condition.exit() == 1)
+            .filter(|condition| !condition.refused())
             .map(Condition::suffix)
             .collect();
-        assert_eq!(exit_1, ["FAILED", "INCOMPLETE", "TIMEOUT"]);
+        assert_eq!(ran, ["FAILED", "INCOMPLETE", "TIMEOUT"]);
         let retryable: Vec<&str> = Condition::ALL
             .into_iter()
             .filter(|condition| condition.retryable())
@@ -307,18 +384,13 @@ mod tests {
             assert_eq!(Condition::parse(condition.suffix()), Some(condition));
         }
         assert_eq!(Condition::parse("REFUSED"), None);
-        assert_eq!(Condition::parse("invalid"), None);
     }
 
     #[test]
-    fn atip_crate14_02_a_code_is_read_as_subject_and_condition() {
+    fn a_code_is_read_as_subject_and_condition() {
         assert_eq!(
             Condition::of_code("FINDING_NOT_FOUND"),
             Some(("FINDING", Condition::NotFound))
-        );
-        assert_eq!(
-            Condition::of_code("QUERY_TOO_LARGE"),
-            Some(("QUERY", Condition::TooLarge))
         );
         assert_eq!(
             Condition::of_code("S3_BUCKET_UNAVAILABLE"),
@@ -330,67 +402,70 @@ mod tests {
             "_INVALID",
             "FINDING_",
             "PROMOTE_REFUSED",
-            "STOPPED_MIDWAY",
             "finding_invalid",
             "FINDING__INVALID",
             "3D_INVALID",
-            "FINDINGINVALID",
         ] {
             assert_eq!(Condition::of_code(bad), None, "{bad}");
         }
     }
 
     #[test]
-    fn atip_crate14_03_the_name_exit_and_retryability_are_judged_from_1_3_on() {
-        let problem =
-            |minor, code, exit, retryable| code_name_problem(minor, code, exit, retryable);
+    fn a_core_code_has_its_own_condition_and_refused() {
         assert_eq!(
-            problem(Minor::V1_3, "FINDING_NOT_FOUND", Some(2), Some(false)),
-            None
+            condition_of("AUTHENTICATION_REQUIRED"),
+            Some(Condition::Required)
         );
         assert_eq!(
-            problem(Minor::V1_4, "STORE_UNAVAILABLE", Some(2), Some(true)),
-            None
+            condition_of("BATCH_INCOMPLETE"),
+            Some(Condition::Incomplete)
         );
-        // A FAILED, INCOMPLETE or TIMEOUT code is registered either way.
+        assert_eq!(condition_of("INTERNAL"), None);
+        assert_eq!(is_refusal("INTERNAL"), Some(false));
+        assert_eq!(is_refusal("UNVERIFIABLE"), Some(false));
+        assert_eq!(is_refusal("BATCH_INCOMPLETE"), Some(false));
+        assert_eq!(is_refusal("IDEMPOTENCY_KEY_CONFLICT"), Some(true));
+        assert_eq!(is_refusal("LINT_FAILED"), Some(false));
+        assert_eq!(is_refusal("STOPPED_MIDWAY"), None);
+        assert!(UNIVERSAL_CODES.iter().all(|code| core_code(code).is_some()));
+    }
+
+    #[test]
+    fn a_registry_row_follows_its_condition() {
+        assert_eq!(registration_problem("FINDING_NOT_FOUND", true, false), None);
+        assert_eq!(registration_problem("STORE_UNAVAILABLE", true, true), None);
         for retryable in [false, true] {
             for code in [
                 "STORE_FAILED",
                 "DEPLOYMENT_INCOMPLETE",
                 "DEPLOYMENT_TIMEOUT",
             ] {
-                assert_eq!(problem(Minor::V1_3, code, Some(1), Some(retryable)), None);
+                assert_eq!(registration_problem(code, false, retryable), None);
             }
         }
-        assert!(
-            problem(Minor::V1_3, "PROMOTE_REFUSED", Some(1), Some(false))
-                .expect("no condition")
-                .contains("PROMOTE_REFUSED")
+        assert!(registration_problem("LINT_FAILED", true, false)
+            .is_some_and(|problem| problem.contains("fixes false")));
+        assert!(registration_problem("STORE_UNAVAILABLE", true, false).is_some());
+        assert!(registration_problem("PROMOTE_REFUSED", true, false).is_some());
+        assert!(registration_problem("USAGE", true, false).is_some());
+        assert_eq!(registration_problem("PLAN_STALE", true, false), None);
+        assert!(registration_problem("INTERNAL", true, false).is_some());
+    }
+
+    #[test]
+    fn a_row_takes_its_condition_s_refused_and_retryable() {
+        let row = CodeInfo::of("STORE_UNAVAILABLE", Condition::Unavailable, "m", "f", &[]);
+        assert!(row.refused && row.retryable);
+        let ran = CodeInfo::of_retryable(
+            "SYNC_INCOMPLETE",
+            Condition::Incomplete,
+            true,
+            "m",
+            "f",
+            &[],
         );
-        assert!(
-            problem(Minor::V1_3, "FINDING_NOT_FOUND", Some(1), Some(false))
-                .expect("wrong exit")
-                .contains("fixes exit 2")
-        );
-        assert!(problem(Minor::V1_3, "STORE_UNAVAILABLE", Some(2), Some(false)).is_some());
-        assert!(problem(Minor::V1_3, "FINDING_INVALID", Some(2), Some(true)).is_some());
-        assert!(problem(Minor::V1_3, "FINDING_INVALID", None, Some(false)).is_some());
-        assert!(problem(Minor::V1_3, "FINDING_INVALID", Some(2), None).is_some());
-        // `STOPPED_MIDWAY` ends in no condition once it is no core code.
-        assert!(problem(Minor::V1_3, "STOPPED_MIDWAY", Some(1), Some(false)).is_some());
-        assert_eq!(
-            problem(Minor::V1_2, "STOPPED_MIDWAY", Some(1), Some(false)),
-            None
-        );
-        // Core codes are `registration_problem`'s, whatever their names; earlier minors have no naming rule.
-        assert_eq!(problem(Minor::V1_4, "USAGE", Some(2), Some(false)), None);
-        assert_eq!(
-            problem(Minor::V1_4, "PLAN_STALE", Some(2), Some(false)),
-            None
-        );
-        assert_eq!(
-            problem(Minor::V1_2, "PROMOTE_REFUSED", Some(1), Some(false)),
-            None
-        );
+        assert!(!ran.refused && ran.retryable);
+        let core = CodeInfo::core("BATCH_INCOMPLETE", "m", "f", &[]);
+        assert!(!core.refused && !core.retryable);
     }
 }

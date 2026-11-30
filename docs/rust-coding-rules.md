@@ -18,7 +18,7 @@ their own. So `crates/atip/Cargo.toml` declares `rust-version = "1.99"`, below t
 `msrv` CI job (`just msrv`) reads that value and, on that release, builds `-p atip` with its default features and with
 `validate`, then runs its tests. The library uses no API newer than its floor: the `map(f).unwrap_or_default()` that
 clippy 1.100 asks to write as `map_or_default` (1.100) stays, under `#[expect(clippy::map_unwrap_or, reason = "MSRV
-1.99: map_or_default is 1.100")]` (`judge.rs`, `project::Relations::from_json`, two helpers of `tests/describe_acme.rs`).
+1.99: map_or_default is 1.100")]` (`judge.rs`).
 Raising the floor is a deliberate change of its own, recorded in the changelog, never a side effect of moving the
 development toolchain.
 
@@ -68,8 +68,8 @@ kept, under `#[expect(clippy::map_unwrap_or, reason = "MSRV 1.99: …")]`, becau
 A panic is a bug: library and binary code returns `Result`/`Option` and never calls `unwrap()` (the lint above). A panic
 inside `atip check` is caught once at the entry and reported as `INTERNAL` (exit 1) with a way to report it; nothing
 else catches a panic. The integration-test helpers under `crates/*/tests/support/` use `expect` with the reason.
-Narrowing casts are `cast_possible_truncation`, `cast_possible_wrap` and `cast_sign_loss` warnings. The four left (in
-`atip::judge`, `atip_check::l1::witness` and the fake tool's input) carry `#[expect(clippy::cast_…, reason)]` naming the
+Narrowing casts are `cast_possible_truncation`, `cast_possible_wrap` and `cast_sign_loss` warnings. The ones left (in
+`atip::judge`, `atip::input`, `atip::check`, `atip_check::l1::witness` and the fake tool's input) carry `#[expect(clippy::cast_…, reason)]` naming the
 range that makes them exact; the other `as` casts widen (an enum's discriminant as an index, `usize` as `u64`) and pass
 the lints. A count from the command line goes through `usize::try_from` (`--jobs`).
 

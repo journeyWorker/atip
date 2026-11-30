@@ -1,26 +1,34 @@
-//! Field selection (spec 6.10): the path grammar, the projection of a record, the declaration a command document
-//! publishes (`outputs[].fields`, spec 9.9.1) and the rules an output with `fields` must keep (Annex S2 rules 11, 15).
+//! Field selection (core 8.2, Annex F): the path grammar, the projection of a record, the selection the `fields` control
+//! argument makes against a declaration (`outputs[].fields`, core 12.5.4), and the rules a declaration must keep (Annex S2
+//! rules 10 and 14).
 //!
-//! One parser reads a path ([`FieldPath::parse`]) for both the `--fields` value and the declaration, and one writer
-//! ([`FieldPath`]'s `Display`) spells it, so a path in `meta.fields` compares as text: a member whose name is an
-//! identifier is written with a dot, never in brackets; any other name is a bracketed JSON-style key
-//! (`attributes["http.status-code"]`). [`split_list`] splits a `--fields` value at the commas outside a bracketed key.
+//! One parser reads a path: [`catalog::path_segments`] (Annex F1), which a [`FieldPath`] wraps for a `fields` item and
+//! a declared path alike, and one writer ([`FieldPath`]'s `Display`) spells it, so a path in `meta.fields` compares as
+//! text: a member whose name is an identifier is written with a dot, never in brackets; any other name is a bracketed
+//! JSON-style key (`attributes["http.status-code"]`). [`split_list`] splits a CLI `--fields` value at the commas outside
+//! a bracketed key; the `fields` control argument itself is an array of paths (core 4.3.1).
 //!
-//! The projection ([`project`]) keeps the kept paths and what covers or leads to them. [`check_declaration`] holds a
-//! declaration and the schemas it points at to the contract: every cut node is projectable, every path names a member
-//! of the record schema and goes through arrays only with `[]`. `projected_problems` (feature `validate`) validates a projected value
-//! against the output's schema with `required` reduced to the members that are present, which is the claim spec 6.10
-//! makes: a tool's tests hold its real answers to it.
+//! [`Declared::select`] reads the argument against a declaration: an item that is not a selectable path is refused with
+//! `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>` and `expected` the selectable paths (Annex F4 rule
+//! 6). The projection ([`project`], [`Projection`]) keeps the kept paths and what covers or leads to them (Annex F4 rules
+//! 2–4). [`declaration_problems`] holds a declaration and the schemas it points at to the contract: every cut node is
+//! projectable (Annex F5), every path names a member of the record schema and goes through arrays only with `[]`, and a
+//! member is written in brackets exactly when its name is not an identifier. A tool's tests run it for each output
+//! that declares `fields`.
 //!
-//! A schema is looked up by `$ref` in a document (`doc`): the command document's `{"schemas": {…}}` with refs
-//! `#/schemas/<Name>`, or a report schema's own root with its `$defs`. `root` is the schema node of the whole output.
+//! A schema is looked up by `#/schemas/<Name>` in the `schemas` of the operation's `schemas` answer (core 12.6). The
+//! walk through `$ref` and a null-admitting union is [`catalog::cut_node`], and the derived surfaces' relaxation of a
+//! projected schema is [`catalog::relaxed_schemas`]: a tool checks a projected answer against that.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
-use crate::minor::{Minor, UnknownMinor};
+use crate::catalog::{self, name_of_ref, path_segments, PathSegment};
+use crate::doc::Fields;
+use crate::error::{pointer, pointer_tokens, Error};
+use crate::help::nearest;
 
 /// Whether `name` is an identifier (`[A-Za-z_][A-Za-z0-9_]*`), which a path writes with a dot and never in brackets.
 pub fn is_identifier(name: &str) -> bool {
@@ -30,17 +38,6 @@ pub fn is_identifier(name: &str) -> bool {
         .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
-
-/// One step of a path: a member name, and whether the path goes into each element of the array there (`name[]`).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Step {
-    pub name: String,
-    pub each: bool,
-}
-
-/// A field path: the members to go through, from the record down.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct FieldPath(Vec<Step>);
 
 /// Why a string is not a field path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,169 +54,96 @@ impl fmt::Display for PathError {
 
 impl std::error::Error for PathError {}
 
+/// A field path in its one spelling: the members to go through, from the record down.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldPath(Vec<PathSegment>);
+
+/// The spelling of `segments`: an identifier after a dot, any other name as a bracketed JSON-style key, `[]` after an
+/// array.
+fn render(segments: &[PathSegment]) -> String {
+    let mut out = String::new();
+    for (at, segment) in segments.iter().enumerate() {
+        if is_identifier(&segment.key) {
+            if at > 0 {
+                out.push('.');
+            }
+            out.push_str(&segment.key);
+        } else {
+            out.push_str("[\"");
+            for c in segment.key.chars() {
+                if c == '"' || c == '\\' {
+                    out.push('\\');
+                }
+                out.push(c);
+            }
+            out.push_str("\"]");
+        }
+        if segment.array {
+            out.push_str("[]");
+        }
+    }
+    out
+}
+
 impl FieldPath {
-    /// The steps, from the record down.
-    pub fn steps(&self) -> &[Step] {
+    /// The segments, from the record down.
+    pub fn segments(&self) -> &[PathSegment] {
         &self.0
     }
 
     /// The member names only: `owners[].email` is `owners`, `email`.
     pub fn names(&self) -> Vec<&str> {
-        self.0.iter().map(|step| step.name.as_str()).collect()
+        self.0.iter().map(|segment| segment.key.as_str()).collect()
     }
 
-    /// The path of one member of the record: `name`, or the bracketed key when the name is not an identifier.
-    pub fn member(name: &str) -> FieldPath {
-        FieldPath(vec![Step {
-            name: name.to_string(),
-            each: false,
-        }])
-    }
-
-    /// Whether `other` goes through the same members as `self` and then possibly further (`self` equals or is an ancestor of `other`).
+    /// Whether `other` goes through the same members as `self` and then possibly further (`self` equals or is an
+    /// ancestor of `other`).
     pub fn covers(&self, other: &FieldPath) -> bool {
-        self.0.len() <= other.0.len() && self.0.iter().zip(&other.0).all(|(a, b)| a.name == b.name)
+        self.0.len() <= other.0.len() && self.0.iter().zip(&other.0).all(|(a, b)| a.key == b.key)
     }
 
-    /// Parses a path in its one spelling (Annex F1, `envelope.schema.json#/$defs/fieldPath`).
+    /// Parses a path in its one spelling (Annex F1, `schema/2/envelope.schema.json#/$defs/fieldPath`).
     ///
     /// # Errors
     /// When the text is not a path, or spells a member some other way than the one spelling: an identifier in brackets,
-    /// a leading dot, `[]` first, a doubled `[]`, a bracketed key with an unknown escape or a NUL.
+    /// or a name that is not an identifier written after a dot.
     pub fn parse(text: &str) -> Result<FieldPath, PathError> {
-        let fail = |why: &str| PathError {
+        let fail = |why: String| PathError {
             path: text.to_string(),
-            why: why.to_string(),
+            why,
         };
-        let chars: Vec<char> = text.chars().collect();
-        let mut steps = Vec::new();
-        let mut i = 0;
-        let mut after_dot = false;
-        loop {
-            let Some(&c) = chars.get(i) else {
-                return Err(fail(if steps.is_empty() {
-                    "it is empty"
+        let segments = path_segments(text)
+            .filter(|segments| !segments.is_empty())
+            .ok_or_else(|| {
+                fail("a path is `name`, `name.name`, `name[]`, or a bracketed key `[\"a.b\"]` (Annex F1)".to_string())
+            })?;
+        for segment in &segments {
+            if segment.bracket == is_identifier(&segment.key) {
+                return Err(fail(if segment.bracket {
+                    format!(
+                        "`{}` is an identifier: write it without brackets",
+                        segment.key
+                    )
                 } else {
-                    "a member name must follow the dot"
+                    format!(
+                        "`{}` is not an identifier: write it as a bracketed key",
+                        segment.key
+                    )
                 }));
-            };
-            let name = if c == '[' {
-                if after_dot {
-                    return Err(fail(
-                        "a dot is followed by an identifier, never by a bracketed key",
-                    ));
-                }
-                if chars.get(i + 1) == Some(&']') {
-                    return Err(fail("`[]` follows the name of an array and cannot start a path or follow another `[]`"));
-                }
-                i += 1;
-                if chars.get(i) != Some(&'"') {
-                    return Err(fail("a bracketed key is a quoted string: [\"name\"]"));
-                }
-                i += 1;
-                let mut key = String::new();
-                loop {
-                    match chars.get(i) {
-                        None => return Err(fail("the quoted key is not closed")),
-                        Some('"') => {
-                            i += 1;
-                            break;
-                        }
-                        Some('\\') => match chars.get(i + 1) {
-                            Some(&escaped @ ('"' | '\\')) => {
-                                key.push(escaped);
-                                i += 2;
-                            }
-                            _ => {
-                                return Err(fail(
-                                    "inside a quoted key only \\\" and \\\\ are escapes",
-                                ))
-                            }
-                        },
-                        Some('\0') => {
-                            return Err(fail(
-                                "a key with U+0000 cannot be selected: argv cannot carry it",
-                            ))
-                        }
-                        Some(&other) => {
-                            key.push(other);
-                            i += 1;
-                        }
-                    }
-                }
-                if chars.get(i) != Some(&']') {
-                    return Err(fail("the quoted key must be closed by `]`"));
-                }
-                i += 1;
-                if is_identifier(&key) {
-                    return Err(fail(&format!(
-                        "`{key}` is an identifier: write it without brackets"
-                    )));
-                }
-                key
-            } else if c.is_ascii_alphabetic() || c == '_' {
-                let start = i;
-                while chars
-                    .get(i)
-                    .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
-                {
-                    i += 1;
-                }
-                chars[start..i].iter().collect()
-            } else {
-                return Err(fail(&format!("`{c}` cannot start a member name (an identifier, or a bracketed key for any other name)")));
-            };
-            after_dot = false;
-            let each = chars.get(i) == Some(&'[') && chars.get(i + 1) == Some(&']');
-            if each {
-                i += 2;
-            }
-            steps.push(Step { name, each });
-            match chars.get(i) {
-                None => return Ok(FieldPath(steps)),
-                Some('.') => {
-                    after_dot = true;
-                    i += 1;
-                }
-                Some('[') => {}
-                Some(other) => {
-                    return Err(fail(&format!(
-                        "`{other}` cannot follow a member: expected `.`, `[` or the end"
-                    )))
-                }
             }
         }
+        Ok(FieldPath(segments))
     }
 }
 
 impl fmt::Display for FieldPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (at, step) in self.0.iter().enumerate() {
-            if is_identifier(&step.name) {
-                if at > 0 {
-                    f.write_str(".")?;
-                }
-                f.write_str(&step.name)?;
-            } else {
-                f.write_str("[\"")?;
-                for c in step.name.chars() {
-                    if c == '"' || c == '\\' {
-                        f.write_str("\\")?;
-                    }
-                    write!(f, "{c}")?;
-                }
-                f.write_str("\"]")?;
-            }
-            if step.each {
-                f.write_str("[]")?;
-            }
-        }
-        Ok(())
+        f.write_str(&render(&self.0))
     }
 }
 
-/// Splits a `--fields` value at the commas outside a bracketed key. Nothing is trimmed and an empty item stays
-/// (`a,` has two), so [`FieldPath::parse`] refuses what is not a path.
+/// Splits a CLI `--fields` value at the commas outside a bracketed key (Annex F1). Nothing is trimmed and an empty item
+/// stays (`a,` has two), so a caller refuses what is not a path.
 pub fn split_list(value: &str) -> Vec<String> {
     let chars: Vec<char> = value.chars().collect();
     let mut items = Vec::new();
@@ -256,9 +180,9 @@ pub fn split_list(value: &str) -> Vec<String> {
 
 // -------------------------------------------------------------------------------------------------- projection
 
-/// Projects one record to the kept paths (Annex F4 rules 2-4): a member a kept path covers stays whole, a member that
-/// leads to a kept path keeps only what leads on, an array on the way keeps every element, and a `null` stays `null`.
-/// A kept member the record does not have is not made.
+/// Projects one record to the kept paths (Annex F4 rules 2–4): a member a kept path covers stays whole, a member that
+/// leads to a kept path keeps only what leads on, an array on the way keeps every element, and a `null` stays `null`. A
+/// kept member the record does not have is not made.
 pub fn project(record: &Value, kept: &[FieldPath]) -> Value {
     let kept: Vec<Vec<&str>> = kept.iter().map(FieldPath::names).collect();
     project_at(record, &mut Vec::new(), &kept)
@@ -300,7 +224,7 @@ fn project_at(value: &Value, prefix: &mut Vec<String>, kept: &[Vec<&str>]) -> Va
 /// A projection ready to apply to an output's `data`: where the records are, and the paths kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Projection {
-    /// RFC 6901 pointer of the record array in `data` (`""` when `data` is the record).
+    /// RFC 6901 pointer of the record or the array of records in `data` (`""` when `data` is the record).
     pub records: String,
     pub kept: Vec<FieldPath>,
 }
@@ -327,19 +251,7 @@ impl Projection {
     }
 }
 
-/// The tokens of an RFC 6901 pointer, decoded (`~1` is `/`, `~0` is `~`); `None` when it is not a pointer.
-pub fn pointer_tokens(pointer: &str) -> Option<Vec<String>> {
-    if pointer.is_empty() {
-        return Some(Vec::new());
-    }
-    pointer.strip_prefix('/').map(|rest| {
-        rest.split('/')
-            .map(|token| token.replace("~1", "/").replace("~0", "~"))
-            .collect()
-    })
-}
-
-/// The value at `pointer`, going through object members only (Annex F2).
+/// The value at the RFC 6901 `pointer`, going through object members only (Annex F2).
 fn pointer_mut<'a>(data: &'a mut Value, pointer: &str) -> Option<&'a mut Value> {
     let mut at = data;
     for token in pointer_tokens(pointer)? {
@@ -348,38 +260,20 @@ fn pointer_mut<'a>(data: &'a mut Value, pointer: &str) -> Option<&'a mut Value> 
     Some(at)
 }
 
-// -------------------------------------------------------------------------------------------------- declaration
+// -------------------------------------------------------------------------------------------------- selection
 
-/// What a command document declares for an output (`outputs[].fields`, spec 9.9.1): the paths a caller may select.
+/// What an output declares (`outputs[].fields`, core 12.5.4): the paths a caller may select, in parsed form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
-    pub records: String,
-    pub paths: Vec<FieldPath>,
-    pub keep: Vec<FieldPath>,
-    pub default: Vec<FieldPath>,
-    /// The declared paths whose schema is a map: their keys are selectable too (since 1.1).
-    pub maps: Vec<FieldPath>,
+    records: String,
+    paths: Vec<FieldPath>,
+    keep: Vec<FieldPath>,
+    default: Vec<FieldPath>,
+    /// The declared paths whose schema is a map: their keys are selectable too (Annex F3).
+    maps: Vec<FieldPath>,
 }
 
-/// Why a `--fields` value is refused: `USAGE`, `field` `--fields`, `expected` the selectable paths.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SelectError {
-    pub message: String,
-    /// The selectable paths, each in its one spelling.
-    pub expected: Vec<String>,
-    /// The part of the value that was refused.
-    pub received: String,
-}
-
-impl fmt::Display for SelectError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for SelectError {}
-
-/// What `--fields` (or the declared default) selected.
+/// What the `fields` argument (or the declared default) selected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selection {
     /// The paths of the answer: the always-kept ones, then the selected, each once.
@@ -387,6 +281,47 @@ pub struct Selection {
 }
 
 impl Declared {
+    /// The declaration `fields` with the declared paths whose keys are selectable (`maps`, found by
+    /// [`Declared::of_output`] from the schemas).
+    ///
+    /// # Errors
+    /// The first path of the declaration that is not a path in its one spelling.
+    pub fn new(fields: &Fields, maps: Vec<FieldPath>) -> Result<Declared, PathError> {
+        let parse = |list: &[String]| -> Result<Vec<FieldPath>, PathError> {
+            list.iter().map(|text| FieldPath::parse(text)).collect()
+        };
+        Ok(Declared {
+            records: fields.records.clone(),
+            paths: parse(&fields.paths)?,
+            keep: parse(&fields.keep)?,
+            default: parse(&fields.default)?,
+            maps,
+        })
+    }
+
+    /// The declaration `fields` of the output whose schema is `schema_ref` (`#/schemas/<Name>`) in `schemas`, with the
+    /// declared paths whose schema is a map (Annex F3) found there.
+    ///
+    /// # Errors
+    /// As [`Declared::new`].
+    pub fn of_output(
+        fields: &Fields,
+        schemas: &Map<String, Value>,
+        schema_ref: &str,
+    ) -> Result<Declared, PathError> {
+        let declared = Declared::new(fields, Vec::new())?;
+        let maps = match record_schema(schemas, schema_ref, &fields.records) {
+            Some(record) => declared
+                .paths
+                .iter()
+                .filter(|path| schema_at(schemas, record, &path.0).is_some_and(is_map))
+                .cloned()
+                .collect(),
+            None => Vec::new(),
+        };
+        Ok(Declared { maps, ..declared })
+    }
+
     /// The selectable paths, each in its one spelling: what a refusal's `expected` lists.
     pub fn expected(&self) -> Vec<String> {
         self.paths.iter().map(ToString::to_string).collect()
@@ -397,35 +332,41 @@ impl Declared {
             || self.maps.iter().any(|map| {
                 path.0.len() == map.0.len() + 1
                     && path.0[..map.0.len()] == map.0[..]
-                    && !path.0[map.0.len()].each
+                    && !path.0[map.0.len()].array
             })
     }
 
-    /// The paths a `--fields` value names (Annex F4 rule 6).
+    /// The paths the `fields` argument names (Annex F4 rule 6): `requested` is its array of paths, `None` when it was
+    /// not given.
     ///
-    /// `None`, or a declaration without `default`: no selection is made and the answer is the whole record, without
-    /// `meta.fields`. `None` with a `default`: the answer is projected to it.
+    /// `None` with a declared `default`: the answer is projected to it. `None` without one: no selection is made and the
+    /// answer is the whole record, without `meta.fields`.
     ///
     /// # Errors
-    /// An empty value, an item that is not a path, a path that is not declared (nor a key of a declared map), a path that is one of the
-    /// always-kept paths.
-    pub fn select(&self, value: Option<&str>) -> Result<Option<Selection>, SelectError> {
-        let refuse = |message: String, received: &str| SelectError {
-            message,
-            expected: self.expected(),
-            received: received.to_string(),
-        };
-        let Some(value) = value else {
+    /// `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>`, `received` the item, `expected` the selectable
+    /// paths and `suggestions` the nearest, for an item that is not a path in its one spelling, not declared (nor a key of
+    /// a declared map), or one of the always-kept paths.
+    pub fn select(&self, requested: Option<&[String]>) -> Result<Option<Selection>, Error> {
+        let Some(requested) = requested else {
             return Ok((!self.default.is_empty()).then(|| self.selection_of(&self.default)));
         };
         let mut selected: Vec<FieldPath> = Vec::new();
-        for item in split_list(value) {
-            let path = FieldPath::parse(&item).map_err(|error| refuse(error.to_string(), &item))?;
+        for (index, item) in requested.iter().enumerate() {
+            let refuse = |why: String| {
+                let expected = self.expected();
+                let suggestions = nearest(item, &expected);
+                Error::core("INPUT_INVALID", why)
+                    .reason("INVALID_VALUE")
+                    .field(pointer(["fields", &index.to_string()]))
+                    .received(item.as_str())
+                    .expected(expected)
+                    .suggestions(suggestions)
+            };
+            let path = FieldPath::parse(item).map_err(|error| refuse(error.to_string()))?;
             if self.keep.contains(&path) {
-                return Err(refuse(
-                    format!("`{item}` is always kept: it cannot be selected"),
-                    &item,
-                ));
+                return Err(refuse(format!(
+                    "`{item}` is always kept: it cannot be selected"
+                )));
             }
             if !self.is_selectable(&path) {
                 let why = if self
@@ -437,7 +378,7 @@ impl Declared {
                 } else {
                     format!("there is no field `{item}` to select")
                 };
-                return Err(refuse(why, &item));
+                return Err(refuse(why));
             }
             if !selected.contains(&path) {
                 selected.push(path);
@@ -463,6 +404,35 @@ impl Declared {
             kept: selection.kept.clone(),
         }
     }
+
+    /// Selects with `requested` and projects `data`: the `meta.fields` of the answer, or `None` when nothing was
+    /// selected and `data` is left whole.
+    ///
+    /// # Errors
+    /// As [`Declared::select`]; `data` is not changed then.
+    pub fn apply(
+        &self,
+        requested: Option<&[String]>,
+        data: &mut Value,
+    ) -> Result<Option<Vec<String>>, Error> {
+        let Some(selection) = self.select(requested)? else {
+            return Ok(None);
+        };
+        let projection = self.projection(&selection);
+        projection.apply(data);
+        Ok(Some(projection.meta_fields()))
+    }
+}
+
+/// The `fields` argument of a request, as the array of paths [`Declared::select`] reads; `None` when it is absent or
+/// not an array of strings.
+pub fn requested(arguments: &Map<String, Value>) -> Option<Vec<String>> {
+    arguments
+        .get("fields")?
+        .as_array()?
+        .iter()
+        .map(|item| item.as_str().map(str::to_string))
+        .collect()
 }
 
 // -------------------------------------------------------------------------------------------------- schemas
@@ -499,10 +469,6 @@ const FORBIDDEN: [&str; 17] = [
     "uniqueItems",
 ];
 
-fn resolve<'a>(doc: &'a Value, reference: &str) -> Option<&'a Value> {
-    doc.pointer(reference.strip_prefix('#')?)
-}
-
 fn is_null_schema(node: &Value) -> bool {
     node.as_object().is_some_and(|object| {
         object.get("type").and_then(Value::as_str) == Some("null")
@@ -526,15 +492,28 @@ fn is_array_node(node: &Value) -> bool {
         || (node.get("items").is_some() && !types_of(node).contains(&"object"))
 }
 
-/// Strips `$ref` and a null-admitting union from `node` and checks each wrapper as a cut node's wrapper must be
-/// (`$ref` alone, or `anyOf` of exactly two with one `{"type": "null"}`, each with annotations at most). Returns the
-/// schema underneath; `None` when the wrappers lead nowhere.
-fn unwrap<'a>(
-    doc: &'a Value,
-    node: &'a Value,
+/// An object schema whose `additionalProperties` is a schema (`true` included) and whose `properties` is absent or empty
+/// (Annex F3).
+fn is_map(node: &Value) -> bool {
+    types_of(node).contains(&"object")
+        && node
+            .get("additionalProperties")
+            .is_some_and(|extra| extra.is_object() || *extra == Value::Bool(true))
+        && node
+            .get("properties")
+            .and_then(Value::as_object)
+            .is_none_or(Map::is_empty)
+}
+
+/// Strips `$ref` and a null-admitting union from `node` and checks each wrapper as a cut node's wrapper must be (`$ref`
+/// alone, or `anyOf` of exactly two with one `{"type": "null"}`, each with annotations at most). Returns the schema
+/// underneath; `None` when the wrappers lead nowhere.
+fn unwrap<'s>(
+    schemas: &'s Map<String, Value>,
+    node: &'s Value,
     label: &str,
     problems: &mut Vec<String>,
-) -> Option<&'a Value> {
+) -> Option<&'s Value> {
     let mut node = node;
     for _ in 0..32 {
         let Some(object) = node.as_object() else {
@@ -552,10 +531,10 @@ fn unwrap<'a>(
             }
             let Some(target) = reference
                 .as_str()
-                .and_then(|reference| resolve(doc, reference))
+                .and_then(|reference| schemas.get(name_of_ref(reference)))
             else {
                 problems.push(format!(
-                    "{label} refers to {reference}, which is not in the document"
+                    "{label} refers to {reference}, which is not in `schemas`"
                 ));
                 return None;
             };
@@ -622,233 +601,135 @@ fn check_cut(node: &Value, label: &str, problems: &mut Vec<String>) {
     }
 }
 
-/// An object schema whose `additionalProperties` is a schema and whose `properties` is absent or empty (Annex F3).
-fn is_map(node: &Value) -> bool {
-    types_of(node).contains(&"object")
-        && node.get("additionalProperties").is_some_and(|extra| {
-            !extra.is_boolean() || extra.as_bool() == Some(true) || extra.is_object()
-        })
-        && node
-            .get("properties")
-            .and_then(Value::as_object)
-            .is_none_or(Map::is_empty)
+/// The schema of one record of the output `schema_ref`: the schema at `records` (the root when it is `""`), or its items
+/// when that is an array, resolved through `$ref` and a null-admitting union (leniently, as [`catalog::cut_node`]).
+fn record_schema<'s>(
+    schemas: &'s Map<String, Value>,
+    schema_ref: &str,
+    records: &str,
+) -> Option<&'s Value> {
+    let mut at = catalog::cut_node(schemas, schemas.get(name_of_ref(schema_ref)))?;
+    for token in pointer_tokens(records)? {
+        at = catalog::cut_node(schemas, at.get("properties")?.get(&token))?;
+    }
+    if is_array_node(at) {
+        at = catalog::cut_node(schemas, at.get("items"))?;
+    }
+    Some(at)
 }
 
-/// How a declaration is held to the contract (Annex S2 rules 11, 15, 16): by the minor the command document declares.
-/// Built by [`Rules::at`] or [`Rules::for_minor`], never by its field:
-///
-/// ```compile_fail,E0451
-/// let _ = atip::fields::Rules { v11: true };
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Rules {
-    /// The document declares 1.1 or later (Annex S2 rule 16, "since 1.1" rules hold for every later minor): a bracketed
-    /// path and map keys are allowed, and a declared map is a cut node.
-    v11: bool,
-}
-
-impl Rules {
-    /// The rules of a document that declares `minor`: 1.1 to 1.4 keep the same rules, 1.0 has no bracketed path, no map key and no map cut node.
-    pub const fn at(minor: Minor) -> Self {
-        Self {
-            v11: minor.at_least(Minor::V1_1),
+/// The schema `path` names below `record`, resolved leniently: a member, then for `[]` the items of its array.
+fn schema_at<'s>(
+    schemas: &'s Map<String, Value>,
+    record: &'s Value,
+    path: &[PathSegment],
+) -> Option<&'s Value> {
+    let mut at = record;
+    for segment in path {
+        at = catalog::cut_node(schemas, at.get("properties")?.get(&segment.key))?;
+        if segment.array {
+            at = catalog::cut_node(schemas, at.get("items"))?;
         }
     }
-
-    /// The rules of a document that declares the minor written `minor` (`"1.2"`), or [`UnknownMinor`] for any other text.
-    pub fn for_minor(minor: &str) -> Result<Self, UnknownMinor> {
-        Minor::parse(minor).map(Self::at)
-    }
+    Some(at)
 }
 
-/// The problems of one `fields` declaration and the schemas it points at; empty when it keeps the contract.
-///
-/// `root` is the schema node of all of `data` (the one `schemaRef` names) and `doc` the document its `$ref`s are read in.
-/// A path is declared in `paths`, `keep` or `default`, each as a string, as the document writes it.
-pub fn check_declaration(
-    doc: &Value,
-    root: &Value,
-    records: &str,
-    paths: &[String],
-    keep: &[String],
-    default: &[String],
-    rules: Rules,
+/// The problems of one `fields` declaration of the output `schema_ref` and the `schemas` it points at (Annex S2 rules 10
+/// and 14, Annex F5); empty when it keeps the contract: every path is a path, written as its one spelling, declared once
+/// and naming a member of the record schema through arrays only with `[]` (or a key of a declared map), `default` is
+/// among `paths`, `keep` and `paths` are disjoint, `records` is `""` or leads through declared object members, and every
+/// cut node is projectable.
+pub fn declaration_problems(
+    schemas: &Map<String, Value>,
+    schema_ref: &str,
+    fields: &Fields,
 ) -> Vec<String> {
     let mut problems = Vec::new();
-    let parse = |what: &str, list: &[String], problems: &mut Vec<String>| -> Vec<FieldPath> {
-        let mut seen = BTreeSet::new();
-        list.iter()
-            .filter_map(|text| match FieldPath::parse(text) {
-                Ok(path) if !rules.v11 && text.contains('[') && !text.contains("[]") => {
-                    problems.push(format!("`{what}` holds the bracketed key `{text}`, which a document that declares 1.0 cannot have"));
-                    Some(path)
-                }
-                Ok(path) => {
-                    if !seen.insert(text.clone()) {
-                        problems.push(format!("`{what}` lists `{text}` twice"));
-                    }
-                    Some(path)
-                }
-                Err(error) => {
-                    problems.push(format!("`{what}`: {error}"));
-                    None
-                }
-            })
-            .collect()
-    };
-    let declared_paths = parse("paths", paths, &mut problems);
-    let declared_keep = parse("keep", keep, &mut problems);
-    let declared_default = parse("default", default, &mut problems);
-    if paths.is_empty() {
+    let paths = declared("paths", &fields.paths, &mut problems);
+    let keep = declared("keep", &fields.keep, &mut problems);
+    declared("default", &fields.default, &mut problems);
+    if fields.paths.is_empty() {
         problems.push(
             "`paths` is empty: an output with `fields` has at least one selectable path"
                 .to_string(),
         );
     }
-    for path in &declared_default {
-        if !declared_paths.contains(path) {
+    for path in &fields.default {
+        if !fields.paths.contains(path) {
             problems.push(format!("`default` has `{path}`, which is not in `paths`"));
         }
     }
-    for path in &declared_keep {
-        if declared_paths.contains(path) {
+    for path in &fields.keep {
+        if fields.paths.contains(path) {
             problems.push(format!(
                 "`{path}` is in both `keep` and `paths`: a kept path is not selectable"
             ));
         }
     }
-    let Some(tokens) = pointer_tokens(records) else {
+    let Some(tokens) = pointer_tokens(&fields.records) else {
         problems.push(format!(
-            "`records` is `{records}`, which is not an RFC 6901 pointer"
+            "`records` is `{}`, which is not an RFC 6901 pointer",
+            fields.records
         ));
-        return problems;
-    };
-
-    // The cut nodes above and at the record.
-    let cut = |node: &Value, label: &str, problems: &mut Vec<String>| -> Option<Value> {
-        let target = unwrap(doc, node, label, problems)?;
-        check_cut(target, label, problems);
-        Some(target.clone())
-    };
-    let Some(mut at) = cut(root, "the root schema", &mut problems) else {
         return dedup(problems);
     };
-    for (index, token) in tokens.iter().enumerate() {
-        let label = format!("the schema of `{token}` on the way to the records");
-        let Some(member) = at
-            .get("properties")
-            .and_then(|properties| properties.get(token))
-        else {
-            problems.push(format!(
-                "`records` goes through `{token}`, which the schema does not declare as a member"
-            ));
-            return dedup(problems);
+    let Some(root) = schemas.get(name_of_ref(schema_ref)) else {
+        problems.push(format!("`{schema_ref}` is not in `schemas`"));
+        return dedup(problems);
+    };
+    let Some(record) = record_cut(schemas, root, &tokens, &mut problems) else {
+        return dedup(problems);
+    };
+    let texts: Vec<&str> = fields.paths.iter().map(String::as_str).collect();
+    for (text, segments) in fields
+        .paths
+        .iter()
+        .zip(&paths)
+        .chain(fields.keep.iter().zip(&keep))
+    {
+        let Some(segments) = segments else {
+            continue;
         };
-        let Some(next) = cut(member, &label, &mut problems) else {
-            return dedup(problems);
-        };
-        at = next;
-        if index + 1 == tokens.len() && is_array_node(&at) {
-            let Some(items) = at.get("items").cloned() else {
-                problems.push("the schema at `records` is an array without `items`".to_string());
-                return dedup(problems);
-            };
-            let Some(record) = cut(&items, "the record schema", &mut problems) else {
-                return dedup(problems);
-            };
-            at = record;
-        } else if index + 1 < tokens.len() && is_array_node(&at) {
-            problems.push(format!("`records` goes through `{token}`, an array: the pointer goes through object members only"));
-            return dedup(problems);
-        }
-    }
-    if tokens.is_empty() && is_array_node(&at) {
-        problems.push(
-            "`records` is \"\" but the root schema is an array: the root is the record".to_string(),
-        );
-        return dedup(problems);
-    }
-    if is_array_node(&at) {
-        problems.push("the record schema is an array".to_string());
-        return dedup(problems);
-    }
-    let record = at;
-
-    // Every declared path: a member of the record schema, through arrays only with `[]`; the ancestors are cut nodes.
-    let all: Vec<&FieldPath> = declared_paths.iter().chain(&declared_keep).collect();
-    for path in &all {
-        let steps = path.steps();
-        let mut cur = record.clone();
-        for (index, step) in steps.iter().enumerate() {
-            let last = index + 1 == steps.len();
-            let so_far = FieldPath(steps[..=index].to_vec());
-            let label = format!("the schema of `{so_far}`");
-            let member = cur
-                .get("properties")
-                .and_then(|properties| properties.get(&step.name))
-                .cloned();
-            let Some(member) = member else {
-                // A key of a declared map.
-                let prefix = FieldPath(steps[..index].to_vec());
-                let is_key =
-                    rules.v11 && last && !step.each && declared_paths.contains(&prefix) && {
-                        let mut ignore = Vec::new();
-                        schema_at(doc, &record, &prefix, &mut ignore)
-                            .is_some_and(|schema| is_map(&schema))
-                    };
-                if !is_key {
-                    problems.push(format!(
-                        "`{path}` names `{}`, which the record schema does not declare",
-                        step.name
-                    ));
-                }
-                break;
-            };
-            let mut ignore = Vec::new();
-            let Some(target) = unwrap(doc, &member, &label, &mut ignore) else {
-                problems.push(format!("`{path}`: {}", ignore.join("; ")));
-                break;
-            };
-            if step.each {
-                if !is_array_node(target) {
-                    problems.push(format!(
-                        "`{path}` goes into `{}[]`, which is not an array",
-                        step.name
-                    ));
-                    break;
-                }
-            } else if !last && is_array_node(target) {
-                problems.push(format!(
-                    "`{path}` goes through the array `{}` without `[]`",
-                    step.name
-                ));
-                break;
-            }
-            if last && !step.each && !is_array_node(target) && is_map(target) && rules.v11 {
-                cut(&member, &label, &mut problems);
-            }
-            if last {
-                break;
-            }
-            // `path` goes on below this member: it is a cut node, and so are the items of an array.
-            let Some(inner) = cut(&member, &label, &mut problems) else {
-                break;
-            };
-            cur = inner;
-            if step.each {
-                let Some(items) = cur.get("items").cloned() else {
-                    problems.push(format!("`{so_far}` is an array without `items`"));
-                    break;
-                };
-                let Some(item) = cut(&items, &format!("the items of `{so_far}`"), &mut problems)
-                else {
-                    break;
-                };
-                cur = item;
-            }
-        }
+        path_problems(schemas, record, text, segments, &texts, &mut problems);
     }
     dedup(problems)
+}
+
+/// The segments of each declared path of `list` (`None` for one that is not a path), with the problems of how it is
+/// written: not a path, listed twice, a member in brackets that is an identifier or the other way round (rule 14).
+fn declared(
+    what: &str,
+    list: &[String],
+    problems: &mut Vec<String>,
+) -> Vec<Option<Vec<PathSegment>>> {
+    let mut seen = BTreeSet::new();
+    list.iter()
+        .map(|text| {
+            let Some(segments) = path_segments(text).filter(|segments| !segments.is_empty()) else {
+                problems.push(format!(
+                    "`{what}` holds `{text}`, which is not a field path (Annex F1)"
+                ));
+                return None;
+            };
+            if !seen.insert(text.as_str()) {
+                problems.push(format!("`{what}` lists `{text}` twice"));
+            }
+            for segment in &segments {
+                if segment.bracket == is_identifier(&segment.key) {
+                    problems.push(format!(
+                        "`{what}`: `{text}` writes {} {} (Annex S2 rule 14)",
+                        segment.key,
+                        if segment.bracket {
+                            "in brackets although it is an identifier"
+                        } else {
+                            "without brackets although it is not an identifier"
+                        }
+                    ));
+                }
+            }
+            Some(segments)
+        })
+        .collect()
 }
 
 fn dedup(problems: Vec<String>) -> Vec<String> {
@@ -859,270 +740,219 @@ fn dedup(problems: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// The schema `path` names below `record`, wrappers stripped (leniently).
-fn schema_at(
-    doc: &Value,
-    record: &Value,
-    path: &FieldPath,
+/// `node` as a cut node: its wrappers off and checked, then the schema underneath checked.
+fn cut<'s>(
+    schemas: &'s Map<String, Value>,
+    node: &'s Value,
+    label: &str,
     problems: &mut Vec<String>,
-) -> Option<Value> {
-    let mut cur = record.clone();
-    let mut found = None;
-    for step in path.steps() {
-        let member = cur.get("properties")?.get(&step.name)?;
-        let mut target = unwrap(doc, member, "a member", problems)?.clone();
-        if step.each {
-            let items = target.get("items")?.clone();
-            target = unwrap(doc, &items, "an item", problems)?.clone();
-        }
-        found = Some(target.clone());
-        cur = target;
-    }
-    found
+) -> Option<&'s Value> {
+    let target = unwrap(schemas, node, label, problems)?;
+    check_cut(target, label, problems);
+    Some(target)
 }
 
-/// The schema of one record of the output (the schema at `records`, or its items; the root when `records` is `""`), wrappers stripped.
-pub fn record_schema(doc: &Value, root: &Value, records: &str) -> Option<Value> {
-    let mut ignore = Vec::new();
-    let tokens = pointer_tokens(records)?;
-    let mut at = unwrap(doc, root, "the root", &mut ignore)?.clone();
+/// The record schema of the output whose root schema is `root`, walking `records` (`tokens`) through declared object
+/// members, each a cut node; `None` with the problem when the walk leaves the declared members.
+fn record_cut<'s>(
+    schemas: &'s Map<String, Value>,
+    root: &'s Value,
+    tokens: &[String],
+    problems: &mut Vec<String>,
+) -> Option<&'s Value> {
+    let mut at = cut(schemas, root, "the root schema", problems)?;
     for (index, token) in tokens.iter().enumerate() {
-        let member = at.get("properties")?.get(token)?.clone();
-        at = unwrap(doc, &member, "a member", &mut ignore)?.clone();
-        if index + 1 == tokens.len() && is_array_node(&at) {
-            let items = at.get("items")?.clone();
-            at = unwrap(doc, &items, "the record", &mut ignore)?.clone();
+        let label = format!("the schema of `{token}` on the way to the records");
+        let Some(member) = at.get("properties").and_then(|members| members.get(token)) else {
+            problems.push(format!(
+                "`records` goes through `{token}`, which the schema does not declare as a member"
+            ));
+            return None;
+        };
+        at = cut(schemas, member, &label, problems)?;
+        if index + 1 == tokens.len() && is_array_node(at) {
+            let Some(items) = at.get("items") else {
+                problems.push("the schema at `records` is an array without `items`".to_string());
+                return None;
+            };
+            at = cut(schemas, items, "the record schema", problems)?;
+        } else if index + 1 < tokens.len() && is_array_node(at) {
+            problems.push(format!("`records` goes through `{token}`, an array: the pointer goes through object members only"));
+            return None;
         }
+    }
+    if tokens.is_empty() && is_array_node(at) {
+        problems.push(
+            "`records` is \"\" but the root schema is an array: the root is the record".to_string(),
+        );
+        return None;
+    }
+    if is_array_node(at) {
+        problems.push("the record schema is an array".to_string());
+        return None;
     }
     Some(at)
 }
 
-/// The member names the record schema declares, in the order it lists them.
-pub fn member_names(doc: &Value, root: &Value, records: &str) -> Vec<String> {
-    record_schema(doc, root, records)
-        .and_then(|record| {
-            record
-                .get("properties")
-                .and_then(Value::as_object)
-                .map(|properties| properties.keys().cloned().collect())
-        })
-        .unwrap_or_default()
-}
-
-/// The declared paths of `paths` (as strings) whose schema, below `record`, is a map (Annex F3): the keys of each are selectable.
-pub fn declared_maps(doc: &Value, root: &Value, records: &str, paths: &[String]) -> Vec<FieldPath> {
-    let mut ignore = Vec::new();
-    let Some(record) = record_schema(doc, root, records) else {
-        return Vec::new();
-    };
-    paths
-        .iter()
-        .filter_map(|text| FieldPath::parse(text).ok())
-        .filter(|path| {
-            schema_at(doc, &record, path, &mut ignore).is_some_and(|schema| {
-                !is_array_node(&schema) && is_map(&schema)
-                    || path.steps().last().is_some_and(|step| step.each) && is_map(&schema)
-            })
-        })
-        .collect()
-}
-
-// -------------------------------------------------------------------------------------------------- reduced schema
-
-/// `root` with `required` reduced to the members present, in every object cut node at or below the record (Annex F5,
-/// "Projected schema"). The result is self-contained apart from the references it keeps to leaves and members kept
-/// whole; `projected_problems` (feature `validate`) puts the document back around it.
-pub fn reduced(doc: &Value, root: &Value, records: &str, kept: &[FieldPath]) -> Value {
-    let kept: Vec<Vec<String>> = kept
-        .iter()
-        .map(|path| path.names().into_iter().map(str::to_string).collect())
-        .collect();
-    let tokens = pointer_tokens(records).unwrap_or_default();
-    reduce_above(doc, root, &tokens, &kept)
-}
-
-fn deref<'a>(doc: &'a Value, node: &'a Value) -> &'a Value {
-    let mut node = node;
-    for _ in 0..32 {
-        match node
-            .get("$ref")
-            .and_then(Value::as_str)
-            .and_then(|reference| resolve(doc, reference))
-        {
-            Some(target) => node = target,
-            None => break,
-        }
-    }
-    node
-}
-
-/// The `anyOf` of a null-admitting union: the index of the branch that is not null.
-fn nullable_branch(node: &Value) -> Option<usize> {
-    let branches = node.get("anyOf")?.as_array()?;
-    match branches.as_slice() {
-        [first, second] if is_null_schema(second) && !is_null_schema(first) => Some(0),
-        [first, second] if is_null_schema(first) && !is_null_schema(second) => Some(1),
-        _ => None,
-    }
-}
-
-fn map_through(doc: &Value, node: &Value, f: &mut dyn FnMut(&Value) -> Value) -> Value {
-    let node = deref(doc, node);
-    if let Some(index) = nullable_branch(node) {
-        let mut out = node.clone();
-        if let Some(branches) = out.get_mut("anyOf").and_then(Value::as_array_mut) {
-            let inner = deref(doc, &branches[index].clone()).clone();
-            branches[index] = map_through(doc, &inner, f);
-        }
-        return out;
-    }
-    f(node)
-}
-
-fn reduce_above(doc: &Value, node: &Value, tokens: &[String], kept: &[Vec<String>]) -> Value {
-    map_through(doc, node, &mut |node| {
-        let mut out = node.clone();
-        match tokens.split_first() {
-            None => {
-                return if is_array_node(node) {
-                    if let Some(items) = node.get("items") {
-                        out["items"] = reduce_at(doc, items, &mut Vec::new(), kept);
-                    }
-                    out
-                } else {
-                    reduce_at(doc, node, &mut Vec::new(), kept)
-                };
+/// One declared path below `record`: a member of the record schema, through arrays only with `[]`; the ancestors, and a
+/// declared map, are cut nodes. `selectable` are the texts of `paths`, whose maps give their keys.
+fn path_problems<'s>(
+    schemas: &'s Map<String, Value>,
+    record: &'s Value,
+    text: &str,
+    segments: &[PathSegment],
+    selectable: &[&str],
+    problems: &mut Vec<String>,
+) {
+    let mut at = record;
+    for (index, segment) in segments.iter().enumerate() {
+        let last = index + 1 == segments.len();
+        let so_far = render(&segments[..=index]);
+        let label = format!("the schema of `{so_far}`");
+        let Some(member) = at
+            .get("properties")
+            .and_then(|members| members.get(&segment.key))
+        else {
+            // A key of a declared map.
+            let prefix = render(&segments[..index]);
+            let is_key = last
+                && !segment.array
+                && selectable.contains(&prefix.as_str())
+                && schema_at(schemas, record, &segments[..index]).is_some_and(is_map);
+            if !is_key {
+                problems.push(format!(
+                    "`{text}` names `{}`, which the record schema does not declare",
+                    segment.key
+                ));
             }
-            Some((token, rest)) => {
-                if let Some(member) = node.get("properties").and_then(|p| p.get(token)) {
-                    out["properties"][token] = reduce_above(doc, member, rest, kept);
+            return;
+        };
+        let mut ignore = Vec::new();
+        let Some(target) = unwrap(schemas, member, &label, &mut ignore) else {
+            problems.push(format!("`{text}`: {}", ignore.join("; ")));
+            return;
+        };
+        if segment.array {
+            if !is_array_node(target) {
+                problems.push(format!(
+                    "`{text}` goes into `{}[]`, which is not an array",
+                    segment.key
+                ));
+                return;
+            }
+        } else if !last && is_array_node(target) {
+            problems.push(format!(
+                "`{text}` goes through the array `{}` without `[]`",
+                segment.key
+            ));
+            return;
+        }
+        if last {
+            // The last member is a cut node when it is a declared map, or an array of them.
+            if segment.array {
+                let items = target
+                    .get("items")
+                    .and_then(|items| catalog::cut_node(schemas, Some(items)));
+                if items.is_some_and(is_map) {
+                    cut(schemas, member, &label, problems);
                 }
+            } else if is_map(target) {
+                cut(schemas, member, &label, problems);
             }
+            return;
         }
-        out
-    })
-}
-
-fn present(path: &[String], kept: &[Vec<String>]) -> bool {
-    kept.iter().any(|k| {
-        (k.len() <= path.len() && k.iter().zip(path).all(|(a, b)| a == b))
-            || (k.len() > path.len() && path.iter().zip(k).all(|(a, b)| a == b))
-    })
-}
-
-fn covered(path: &[String], kept: &[Vec<String>]) -> bool {
-    kept.iter()
-        .any(|k| k.len() <= path.len() && k.iter().zip(path).all(|(a, b)| a == b))
-}
-
-fn reduce_at(doc: &Value, node: &Value, rel: &mut Vec<String>, kept: &[Vec<String>]) -> Value {
-    map_through(doc, node, &mut |node| {
-        let mut out = node.clone();
-        if is_array_node(node) {
-            if let Some(items) = node.get("items") {
-                out["items"] = reduce_at(doc, items, rel, kept);
-            }
-            return out;
-        }
-        if let Some(required) = node.get("required").and_then(Value::as_array) {
-            let keep: Vec<Value> = required
-                .iter()
-                .filter(|name| {
-                    name.as_str().is_some_and(|name| {
-                        rel.push(name.to_string());
-                        let keeps = present(rel, kept);
-                        rel.pop();
-                        keeps
-                    })
-                })
-                .cloned()
-                .collect();
-            if keep.is_empty() {
-                if let Some(map) = out.as_object_mut() {
-                    map.remove("required");
-                }
-            } else {
-                out["required"] = Value::Array(keep);
-            }
-        }
-        if let Some(properties) = node.get("properties").and_then(Value::as_object) {
-            for (name, member) in properties {
-                rel.push(name.clone());
-                if !covered(rel, kept) && present(rel, kept) {
-                    out["properties"][name] = reduce_at(doc, member, rel, kept);
-                }
-                rel.pop();
-            }
-        }
-        out
-    })
-}
-
-/// The problems of `data` against the output's schema with `required` reduced for `kept` (Annex F5): empty when the
-/// projected value is one the contract allows. The schema is `root`, its `$ref`s read in `doc`.
-#[cfg(feature = "validate")]
-pub fn projected_problems(
-    doc: &Value,
-    root: &Value,
-    records: &str,
-    kept: &[FieldPath],
-    data: &Value,
-) -> Vec<String> {
-    let mut schema = reduced(doc, root, records, kept);
-    if !schema.is_object() {
-        return vec!["the output schema is not an object schema".to_string()];
-    }
-    for key in ["schemas", "$defs"] {
-        if let Some(defs) = doc.get(key) {
-            schema[key] = defs.clone();
+        // The path goes on below this member: it is a cut node, and so are the items of an array.
+        let Some(inner) = cut(schemas, member, &label, problems) else {
+            return;
+        };
+        at = inner;
+        if segment.array {
+            let Some(items) = at.get("items") else {
+                problems.push(format!("`{so_far}` is an array without `items`"));
+                return;
+            };
+            let Some(item) = cut(
+                schemas,
+                items,
+                &format!("the items of `{so_far}`"),
+                problems,
+            ) else {
+                return;
+            };
+            at = item;
         }
     }
-    match jsonschema::validator_for(&schema) {
-        Ok(validator) => validator
-            .iter_errors(data)
-            .map(|error| format!("{error} at {}", error.instance_path()))
-            .collect(),
-        Err(error) => vec![format!("the reduced schema does not compile: {error}")],
-    }
-}
-
-/// `{"schemas": …}`, the document a command document's `$ref`s are read in.
-pub fn schemas_document(schemas: &Map<String, Value>) -> Value {
-    json!({ "schemas": schemas })
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn path(text: &str) -> FieldPath {
         FieldPath::parse(text).unwrap_or_else(|error| panic!("{error}"))
     }
 
-    #[test]
-    fn a_path_is_written_in_the_one_spelling_it_was_read_in() {
-        for text in [
-            "id",
-            "profile.name",
-            "tags[]",
-            "owners[].email",
-            "a.b[].c.d",
-            "attributes[\"http.status-code\"]",
-            "attributes[\"\"]",
-            "[\"x.y\"].value",
-            "[\"display-name\"]",
-            "labels[].region",
-            "a[\"q\\\"uote\"]",
-            "a[\"back\\\\slash\"][]",
-            "[\"a b\"][\"c d\"]",
-            "a[\"\n\"]",
-        ] {
-            assert_eq!(path(text).to_string(), text, "{text}");
+    /// The schemas of a member listing: records under `/members`, a nested object, an array of objects, a map.
+    fn schemas() -> Map<String, Value> {
+        json!({
+            "MemberList": {"type": "object", "required": ["team", "members"], "properties": {
+                "team": {"type": "string"},
+                "members": {"type": "array", "items": {"$ref": "#/schemas/Member"}}}},
+            "Member": {"type": "object", "required": ["id", "profile", "owners"], "properties": {
+                "id": {"type": "integer"},
+                "profile": {"$ref": "#/schemas/Profile"},
+                "owners": {"type": "array", "items": {"type": "object", "required": ["email"],
+                    "properties": {"email": {"type": "string"}, "name": {"type": "string"}}}},
+                "attributes": {"type": "object", "additionalProperties": {"type": "string"}},
+                "notes": {"anyOf": [{"type": "null"}, {"type": "string"}]}}},
+            "Profile": {"type": "object", "required": ["name"], "properties": {
+                "name": {"type": "string"}, "bio": {"type": "string"}}}
+        })
+        .as_object()
+        .cloned()
+        .expect("an object")
+    }
+
+    fn fields(paths: &[&str], keep: &[&str], default: &[&str]) -> Fields {
+        let own = |list: &[&str]| list.iter().map(|text| (*text).to_string()).collect();
+        Fields {
+            records: "/members".to_string(),
+            paths: own(paths),
+            keep: own(keep),
+            default: own(default),
         }
     }
 
+    fn declared() -> Declared {
+        let fields = fields(
+            &[
+                "profile.name",
+                "profile.bio",
+                "owners[].email",
+                "owners",
+                "attributes",
+                "notes",
+            ],
+            &["id"],
+            &[],
+        );
+        Declared::of_output(&fields, &schemas(), "#/schemas/MemberList").expect("a declaration")
+    }
+
     #[test]
-    fn what_is_not_the_one_spelling_is_refused() {
+    fn a_path_has_one_spelling_and_a_comma_inside_a_bracketed_key_does_not_split() {
+        for text in [
+            "id",
+            "profile.name",
+            "owners[].email",
+            "attributes[\"http.status-code\"]",
+            "[\"x.y\"].value",
+            "attributes[\"\"]",
+        ] {
+            assert_eq!(path(text).to_string(), text);
+        }
         for text in [
             "",
             ".a",
@@ -1130,508 +960,258 @@ mod tests {
             "a..b",
             "[]",
             "a[][]",
-            "a[]b",
-            "a[\"b\"",
-            "[\"b\"",
-            "a.[\"b\"]",
-            "a[\"b\"c]",
-            "[\"id\"]",
-            "a[\"name\"]",
-            "a[\"x\\ny\"]",
-            "a[\"\\u0041.\"]",
-            "a b",
-            "1a",
+            "[\"abc\"]",
+            "a.[\"b c\"]",
+            "a.b c",
+            "a[\"b\\n\"]",
             "a-b",
-            "a[\"\0\"]",
-            "a[0]",
-            "a[ ]",
         ] {
-            assert!(
-                FieldPath::parse(text).is_err(),
-                "`{text}` should be refused"
-            );
+            assert!(FieldPath::parse(text).is_err(), "{text}");
         }
-    }
-
-    #[test]
-    fn the_value_splits_at_the_commas_outside_a_bracketed_key() {
-        assert_eq!(split_list("a,b"), ["a", "b"]);
-        assert_eq!(split_list("a[\"x,y\"],b"), ["a[\"x,y\"]", "b"]);
-        assert_eq!(split_list("[\"a\\\",b\"],c"), ["[\"a\\\",b\"]", "c"]);
-        assert_eq!(split_list("a[],b"), ["a[]", "b"]);
-        assert_eq!(split_list(""), [""]);
+        assert_eq!(
+            split_list("profile.name,owners[].email,attributes[\"a,b\"],id"),
+            [
+                "profile.name",
+                "owners[].email",
+                "attributes[\"a,b\"]",
+                "id"
+            ]
+        );
         assert_eq!(split_list("a,"), ["a", ""]);
-        assert_eq!(split_list("[\"a,b"), ["[\"a,b"]);
-    }
-
-    fn kept(list: &[&str]) -> Vec<FieldPath> {
-        list.iter().map(|text| path(text)).collect()
-    }
-
-    fn record() -> Value {
-        json!({
-            "id": 1,
-            "name": "Ada",
-            "display-name": "Ada L.",
-            "profile": { "name": "Ada", "email": "a@x", "timezone": "UTC" },
-            "owners": [ { "name": "Bo", "email": "b@x" }, { "name": "Cy", "email": "c@x" } ],
-            "tags": ["x", "y"],
-            "attributes": { "region": "eu", "http.status-code": 200, "": "blank" },
-            "labels": [ { "region": "eu", "tier": "a" }, {} ],
-            "settings": { "theme": "dark" }
-        })
-    }
-
-    #[test]
-    fn a_covered_member_stays_whole_and_an_ancestor_keeps_only_what_leads_on() {
-        let out = project(
-            &record(),
-            &kept(&["id", "profile.name", "owners[].email", "tags"]),
-        );
         assert_eq!(
-            out,
-            json!({ "id": 1, "profile": { "name": "Ada" }, "owners": [ { "email": "b@x" }, { "email": "c@x" } ], "tags": ["x", "y"] })
-        );
-        let whole = project(&record(), &kept(&["profile", "profile.name"]));
-        assert_eq!(
-            whole,
-            json!({ "profile": { "name": "Ada", "email": "a@x", "timezone": "UTC" } }),
-            "selecting profile and profile.name keeps all of profile"
+            split_list("attributes[\"a\\\",b\"],x"),
+            ["attributes[\"a\\\",b\"]", "x"]
         );
     }
 
     #[test]
-    fn a_bracketed_key_and_a_map_key_select_one_member() {
-        let out = project(
-            &record(),
-            &kept(&[
-                "id",
-                "[\"display-name\"]",
-                "attributes.region",
-                "attributes[\"http.status-code\"]",
-                "attributes[\"\"]",
-                "labels[].region",
-                "settings.theme",
-            ]),
-        );
-        assert_eq!(
-            out,
-            json!({
-                "id": 1,
-                "display-name": "Ada L.",
-                "attributes": { "region": "eu", "http.status-code": 200, "": "blank" },
-                "labels": [ { "region": "eu" }, {} ],
-                "settings": { "theme": "dark" }
-            })
-        );
-        let unselected = project(&record(), &kept(&["attributes.region"]));
-        assert_eq!(
-            unselected,
-            json!({ "attributes": { "region": "eu" } }),
-            "a map key that was not selected is left out, the empty key included"
-        );
-    }
-
-    #[test]
-    fn a_member_the_record_lacks_is_not_made_and_a_null_ancestor_stays_null() {
-        let out = project(
-            &json!({ "id": 1, "profile": null }),
-            &kept(&["id", "profile.name", "badge"]),
-        );
-        assert_eq!(out, json!({ "id": 1, "profile": null }));
-        assert_eq!(project(&json!(5), &kept(&["id"])), json!(5));
-    }
-
-    #[test]
-    fn a_projection_applies_to_each_record_at_the_pointer_and_to_the_whole_data_at_the_root() {
-        let projection = Projection {
-            records: "/rows".into(),
-            kept: kept(&["id"]),
-        };
-        let mut data = json!({ "team": "core", "rows": [ { "id": 1, "name": "a" }, { "id": 2, "name": "b" } ] });
-        projection.apply(&mut data);
+    fn selecting_projects_to_the_kept_paths_and_lists_them_in_meta() {
+        let declared = declared();
+        let mut data = json!({"team": "core", "members": [
+            {"id": 1, "profile": {"name": "Ada", "bio": "x"}, "owners": [{"email": "a@x", "name": "A"}], "attributes": {"k": "v"}, "notes": null},
+            {"id": 2, "profile": null, "owners": []}]});
+        let requested = ["profile.name".to_string(), "owners[].email".to_string()];
+        let meta = declared
+            .apply(Some(&requested), &mut data)
+            .expect("selects");
         assert_eq!(
             data,
-            json!({ "team": "core", "rows": [ { "id": 1 }, { "id": 2 } ] })
+            json!({"team": "core", "members": [
+                {"id": 1, "profile": {"name": "Ada"}, "owners": [{"email": "a@x"}]},
+                {"id": 2, "profile": null, "owners": []}]}),
+            "the records are projected, the rest of data is untouched, an array on the way keeps every element, null stays null"
         );
-        let root = Projection {
-            records: String::new(),
-            kept: kept(&["a"]),
-        };
-        let mut whole = json!({ "a": 1, "b": 2 });
-        root.apply(&mut whole);
-        assert_eq!(whole, json!({ "a": 1 }));
-        assert_eq!(projection.meta_fields(), ["id"]);
+        assert_eq!(
+            meta,
+            Some(vec![
+                "id".to_string(),
+                "profile.name".to_string(),
+                "owners[].email".to_string()
+            ])
+        );
+        let mut whole = json!({"team": "core", "members": [{"id": 1, "owners": []}]});
+        assert_eq!(
+            declared.apply(None, &mut whole),
+            Ok(None),
+            "no default: the whole record, no meta.fields"
+        );
+        assert_eq!(whole["members"][0], json!({"id": 1, "owners": []}));
     }
 
-    fn declared() -> Declared {
-        Declared {
-            records: "/rows".into(),
-            paths: kept(&[
-                "name",
-                "profile",
+    #[test]
+    fn a_default_is_what_an_unspecified_selection_projects_to() {
+        let fields = fields(&["profile.name", "profile.bio"], &["id"], &["profile.name"]);
+        let declared =
+            Declared::of_output(&fields, &schemas(), "#/schemas/MemberList").expect("declared");
+        let mut data =
+            json!({"members": [{"id": 1, "profile": {"name": "Ada", "bio": "x"}, "owners": []}]});
+        let meta = declared.apply(None, &mut data).expect("default");
+        assert_eq!(
+            meta,
+            Some(vec!["id".to_string(), "profile.name".to_string()])
+        );
+        assert_eq!(
+            data["members"][0],
+            json!({"id": 1, "profile": {"name": "Ada"}})
+        );
+    }
+
+    #[test]
+    fn an_unknown_path_is_refused_by_its_index_with_the_selectable_paths() {
+        let declared = declared();
+        let requested = ["profile.name".to_string(), "profile.nam".to_string()];
+        let error = declared.select(Some(&requested)).expect_err("unknown");
+        assert_eq!(
+            (error.code(), error.reason_name(), error.refused()),
+            ("INPUT_INVALID", Some("INVALID_VALUE"), true)
+        );
+        assert_eq!(error.field_pointer(), Some("/fields/1"));
+        assert_eq!(error.received_value(), Some(&json!("profile.nam")));
+        assert_eq!(
+            error.expected_values(),
+            [
                 "profile.name",
+                "profile.bio",
                 "owners[].email",
-                "attributes",
-            ]),
-            keep: kept(&["id"]),
-            default: kept(&["name"]),
-            maps: kept(&["attributes"]),
-        }
-    }
-
-    #[test]
-    fn a_selection_is_the_kept_paths_then_the_selected_each_once() {
-        let selection = declared()
-            .select(Some("name,profile.name,name"))
-            .unwrap()
-            .unwrap();
-        let written: Vec<String> = selection.kept.iter().map(ToString::to_string).collect();
-        assert_eq!(written, ["id", "name", "profile.name"]);
-        assert_eq!(
-            declared().select(None).unwrap().unwrap().kept,
-            kept(&["id", "name"]),
-            "the default applies without --fields"
-        );
-        let mut no_default = declared();
-        no_default.default.clear();
-        assert_eq!(
-            no_default.select(None).unwrap(),
-            None,
-            "without a default the answer is the whole record"
-        );
-    }
-
-    #[test]
-    fn a_map_key_is_selectable_through_a_declared_map_only() {
-        let select = |text: &str| declared().select(Some(text));
-        select("attributes.region").unwrap();
-        select("attributes[\"http.status-code\"]").unwrap();
-        select("attributes[\"\"]").unwrap();
-        select("profile.email").unwrap_err();
-        select("attributes.region.deeper").unwrap_err();
-        select("name.region").unwrap_err();
-    }
-
-    #[test]
-    fn a_refusal_names_the_selectable_paths() {
-        for (value, why) in [
-            ("nosuch", "there is no field"),
-            ("id", "always kept"),
-            ("", "empty"),
-            ("name[]", "no field"),
-            ("owners.email", "no field"),
-            ("owners", "not a path of its own"),
-            ("name,", "empty"),
-            ("[\"name\"]", "identifier"),
-        ] {
-            let error = declared().select(Some(value)).expect_err(value);
-            assert!(error.message.contains(why), "{value}: {error}");
-            assert_eq!(
-                error.expected,
-                [
-                    "name",
-                    "profile",
-                    "profile.name",
-                    "owners[].email",
-                    "attributes"
-                ]
-            );
-        }
-    }
-
-    fn schemas() -> Value {
-        json!({ "schemas": {
-            "Report": { "type": "object", "required": ["team", "rows"], "properties": { "team": { "type": "string" }, "rows": { "type": "array", "items": { "$ref": "#/schemas/Row" } } }, "additionalProperties": false },
-            "Row": { "type": "object", "required": ["id", "name", "profile", "owners"], "properties": {
-                "id": { "type": "integer" }, "name": { "type": "string" },
-                "profile": { "anyOf": [ { "$ref": "#/schemas/Profile" }, { "type": "null" } ] },
-                "owners": { "type": "array", "items": { "$ref": "#/schemas/Owner" } },
-                "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
-                "display-name": { "type": "string" }
-            }, "additionalProperties": false },
-            "Profile": { "type": "object", "required": ["name", "email"], "properties": { "name": { "type": "string" }, "email": { "type": "string" }, "timezone": { "enum": ["UTC"] } } },
-            "Owner": { "type": "object", "required": ["name", "email"], "properties": { "name": { "type": "string" }, "email": { "type": "string" } } }
-        } })
-    }
-
-    fn strings(list: &[&str]) -> Vec<String> {
-        list.iter().map(ToString::to_string).collect()
-    }
-
-    fn check(doc: &Value, paths: &[&str], keep: &[&str], default: &[&str]) -> Vec<String> {
-        check_declaration(
-            doc,
-            &json!({ "$ref": "#/schemas/Report" }),
-            "/rows",
-            &strings(paths),
-            &strings(keep),
-            &strings(default),
-            Rules::at(Minor::V1_2),
-        )
-    }
-
-    #[test]
-    fn atip_crate12_10_rules_follow_the_declared_minor_and_1_1_and_1_2_agree() {
-        let doc = json!({ "schemas": { "Report": { "type": "object", "properties": { "rows": { "type": "array", "items": { "$ref": "#/schemas/Row" } } } }, "Row": { "type": "object", "properties": { "attributes": { "type": "object", "additionalProperties": { "type": "string" }, "minProperties": 1 } } } } });
-        let declaration = |rules: Rules| {
-            check_declaration(
-                &doc,
-                &json!({ "$ref": "#/schemas/Report" }),
-                "/rows",
-                &strings(&["attributes"]),
-                &[],
-                &[],
-                rules,
-            )
-        };
-        let bracketed = |rules: Rules| {
-            check_declaration(
-                &doc,
-                &json!({ "$ref": "#/schemas/Report" }),
-                "/rows",
-                &strings(&["attributes", "attributes[\"x.y\"]"]),
-                &[],
-                &[],
-                rules,
-            )
-        };
-        // 1.0 keeps a map whole, so its `minProperties` is no problem, and has no bracketed key.
-        let one_zero = Rules::for_minor("1.0").expect("1.0 is a minor");
-        assert_eq!(declaration(one_zero), Vec::<String>::new());
-        assert!(
-            bracketed(one_zero)
-                .iter()
-                .any(|problem| problem.contains("bracketed key")),
-            "{:?}",
-            bracketed(one_zero)
-        );
-        // 1.1 and 1.2 are the same rules: the map is a cut node, which `minProperties` breaks, and a bracketed key is allowed.
-        for text in ["1.1", "1.2"] {
-            let rules = Rules::for_minor(text).expect("a known minor");
-            assert!(
-                declaration(rules)
-                    .iter()
-                    .any(|problem| problem.contains("minProperties")),
-                "{text}"
-            );
-            assert!(
-                !bracketed(rules)
-                    .iter()
-                    .any(|problem| problem.contains("bracketed key")),
-                "{text}"
-            );
-        }
-        assert_eq!(Rules::for_minor("1.1"), Rules::for_minor("1.2"));
-        assert_eq!(
-            Rules::at(Minor::V1_2),
-            Rules::for_minor("1.2").expect("known")
-        );
-        assert_ne!(Rules::at(Minor::V1_0), Rules::at(Minor::V1_1));
-    }
-
-    #[test]
-    fn atip_crate12_11_a_minor_the_crate_does_not_know_is_refused_never_read_as_the_nearest_one() {
-        for text in ["1.9", "1.7", "2.0", "", "1"] {
-            assert_eq!(
-                Rules::for_minor(text),
-                Err(UnknownMinor(text.to_string())),
-                "{text:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_declaration_that_keeps_the_contract_has_no_problem() {
-        let problems = check(
-            &schemas(),
-            &[
-                "name",
-                "profile",
-                "profile.name",
                 "owners",
-                "owners[].email",
                 "attributes",
-                "[\"display-name\"]",
+                "notes"
+            ]
+        );
+        assert_eq!(
+            error.suggested().first().map(String::as_str),
+            Some("profile.name"),
+            "the nearest first"
+        );
+        for (text, why) in [
+            ("id", "always kept"),
+            ("profile", "not a path of its own"),
+            ("owners.email", "there is no field"),
+            ("[\"profile\"].name", "identifier"),
+            ("", "not a field path"),
+        ] {
+            let error = declared.select(Some(&[text.to_string()])).expect_err(text);
+            assert_eq!(error.field_pointer(), Some("/fields/0"), "{text}");
+            assert!(error.message().contains(why), "{text}: {}", error.message());
+        }
+    }
+
+    #[test]
+    fn the_keys_of_a_declared_map_are_selectable_one_deep() {
+        let declared = declared();
+        let mut data =
+            json!({"members": [{"id": 1, "attributes": {"region": "eu", "tier": "x"}}, {"id": 2}]});
+        let requested = ["attributes.region".to_string()];
+        let meta = declared
+            .apply(Some(&requested), &mut data)
+            .expect("a key of the map");
+        assert_eq!(
+            meta,
+            Some(vec!["id".to_string(), "attributes.region".to_string()])
+        );
+        assert_eq!(
+            data["members"],
+            json!([{"id": 1, "attributes": {"region": "eu"}}, {"id": 2}]),
+            "a key the record does not have is absent"
+        );
+        for deeper in ["attributes.region.x", "attributes[]"] {
+            assert!(
+                declared.select(Some(&[deeper.to_string()])).is_err(),
+                "{deeper}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sound_declaration_has_no_problem_and_each_broken_rule_is_named() {
+        let schemas = schemas();
+        let check =
+            |fields: Fields| declaration_problems(&schemas, "#/schemas/MemberList", &fields);
+        let sound = fields(
+            &[
+                "profile.name",
+                "profile.bio",
+                "owners[].email",
+                "owners",
+                "attributes",
+                "attributes.region",
+                "notes",
             ],
             &["id"],
-            &["name"],
+            &["profile.name"],
         );
-        assert_eq!(problems, Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_path_outside_the_record_schema_or_through_an_array_without_brackets_is_a_problem() {
-        let problems = check(
-            &schemas(),
-            &[
-                "nosuch",
-                "owners.email",
-                "name[]",
-                "profile[].name",
-                "[\"id\"]",
-            ],
-            &[],
-            &[],
-        );
-        let text = problems.join("\n");
-        assert!(text.contains("`nosuch` names `nosuch`"), "{text}");
-        assert!(
-            text.contains("goes through the array `owners` without `[]`"),
-            "{text}"
-        );
-        assert!(
-            text.contains("`name[]` goes into `name[]`, which is not an array"),
-            "{text}"
-        );
-        assert!(text.contains("identifier"), "{text}");
-    }
-
-    #[test]
-    fn default_outside_paths_and_keep_overlapping_paths_are_problems() {
-        let problems = check(&schemas(), &["name", "id"], &["id"], &["profile"]);
-        let text = problems.join("\n");
-        assert!(text.contains("`default` has `profile`"), "{text}");
-        assert!(
-            text.contains("`id` is in both `keep` and `paths`"),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn a_cut_node_that_can_reject_a_projection_is_a_problem() {
-        for (what, patch) in [
+        assert_eq!(check(sound), Vec::<String>::new());
+        let cases: Vec<(Fields, &str)> = vec![
             (
-                "root const",
-                ("Report", json!({ "const": { "team": "x" } })),
+                fields(&["profile.nam"], &[], &[]),
+                "which the record schema does not declare",
             ),
+            (fields(&["owners.email"], &[], &[]), "without `[]`"),
             (
-                "root allOf",
-                ("Report", json!({ "allOf": [ { "required": ["team"] } ] })),
+                fields(&["profile[].name"], &[], &[]),
+                "which is not an array",
             ),
-            ("record enum", ("Row", json!({ "enum": [ { "id": 1 } ] }))),
+            (fields(&["id", "id"], &[], &[]), "twice"),
+            (fields(&["id"], &["id"], &[]), "both `keep` and `paths`"),
+            (fields(&["id"], &[], &["profile.name"]), "not in `paths`"),
+            (fields(&["[\"id\"]"], &[], &[]), "Annex S2 rule 14"),
             (
-                "record oneOf",
-                ("Row", json!({ "oneOf": [ { "required": ["id"] } ] })),
+                fields(&["attributes[\"region\"]"], &[], &[]),
+                "in brackets although it is an identifier",
             ),
-            (
-                "record minProperties",
-                ("Row", json!({ "minProperties": 1 })),
-            ),
-            (
-                "ancestor const",
-                ("Profile", json!({ "const": { "name": "a" } })),
-            ),
-        ] {
-            let mut doc = schemas();
-            for (key, value) in patch.1.as_object().unwrap() {
-                doc["schemas"][patch.0][key] = value.clone();
-            }
-            let problems = check(&doc, &["name", "profile.name"], &["id"], &[]);
-            assert!(!problems.is_empty(), "{what} must be refused");
+            (fields(&[], &[], &[]), "`paths` is empty"),
+            (fields(&["a..b"], &[], &[]), "not a field path"),
+        ];
+        for (declaration, expected) in cases {
+            let problems = check(declaration);
+            assert!(
+                problems.iter().any(|problem| problem.contains(expected)),
+                "{expected}: {problems:?}"
+            );
         }
-        let mut doc = schemas();
-        doc["schemas"]["Row"]["properties"]["owners"]["uniqueItems"] = json!(true);
+        let mut wrong_records = fields(&["id"], &[], &[]);
+        wrong_records.records = "/team".to_string();
+        assert!(check(wrong_records)
+            .iter()
+            .any(|p| p.contains("a record") || p.contains("records") || p.contains("cut node")));
+        let mut missing_member = fields(&["id"], &[], &[]);
+        missing_member.records = "/nosuch".to_string();
+        assert!(check(missing_member)
+            .iter()
+            .any(|p| p.contains("does not declare as a member")));
+    }
+
+    #[test]
+    fn a_cut_node_that_could_reject_a_projection_is_named() {
+        let mut broken = schemas();
+        broken.insert(
+            "Profile".to_string(),
+            json!({"type": "object", "required": ["name"], "minProperties": 1, "properties": {"name": {"type": "string"}, "bio": {"type": "string"}}}),
+        );
+        let problems = declaration_problems(
+            &broken,
+            "#/schemas/MemberList",
+            &fields(&["profile.name"], &[], &[]),
+        );
         assert!(
-            check(&doc, &["owners[].email"], &[], &[])
+            problems
                 .iter()
-                .any(|p| p.contains("uniqueItems")),
-            "uniqueItems on an array cut node"
+                .any(|problem| problem.contains("`minProperties`")),
+            "{problems:?}"
         );
-        let mut boolean = schemas();
-        boolean["schemas"]["Owner"] = json!(true);
-        assert!(check(&boolean, &["owners[].email"], &[], &[])
-            .iter()
-            .any(|p| p.contains("boolean schema")));
-        let mut untyped = schemas();
-        untyped["schemas"]["Owner"] = json!({ "properties": { "email": { "type": "string" } } });
-        assert!(check(&untyped, &["owners[].email"], &[], &[])
-            .iter()
-            .any(|p| p.contains("no `type`")));
+        let mut union = schemas();
+        union.insert(
+            "Member".to_string(),
+            json!({"oneOf": [{"type": "object"}, {"type": "object"}]}),
+        );
+        let problems =
+            declaration_problems(&union, "#/schemas/MemberList", &fields(&["id"], &[], &[]));
+        assert!(!problems.is_empty());
     }
 
     #[test]
-    fn a_member_kept_whole_may_use_what_a_cut_node_may_not() {
-        let mut doc = schemas();
-        // `timezone` is an enum on a leaf under a cut node, `owners` is selected whole: both are unrestricted.
-        doc["schemas"]["Row"]["properties"]["owners"]["uniqueItems"] = json!(true);
+    fn the_fields_argument_is_read_from_a_request() {
+        let arguments = json!({"team": "core", "fields": ["a", "b[].c"]});
         assert_eq!(
-            check(&doc, &["owners", "profile.name"], &[], &[]),
-            Vec::<String>::new()
+            requested(arguments.as_object().expect("object")),
+            Some(vec!["a".to_string(), "b[].c".to_string()])
         );
-    }
-
-    #[test]
-    fn a_declared_map_is_a_cut_node_in_1_1_only() {
-        let mut doc = schemas();
-        doc["schemas"]["Row"]["properties"]["attributes"]["minProperties"] = json!(1);
-        let bad = check(&doc, &["attributes"], &[], &[]);
-        assert!(bad.iter().any(|p| p.contains("minProperties")), "{bad:?}");
-        let old = check_declaration(
-            &doc,
-            &json!({ "$ref": "#/schemas/Report" }),
-            "/rows",
-            &strings(&["attributes"]),
-            &[],
-            &[],
-            Rules::at(Minor::V1_0),
-        );
-        assert_eq!(old, Vec::<String>::new(), "a 1.0 map is kept whole");
         assert_eq!(
-            declared_maps(
-                &doc,
-                &json!({ "$ref": "#/schemas/Report" }),
-                "/rows",
-                &strings(&["attributes", "name"])
-            ),
-            kept(&["attributes"])
+            requested(json!({"team": "core"}).as_object().expect("object")),
+            None
         );
     }
 
+    #[cfg(feature = "validate")]
     #[test]
-    fn a_projected_value_passes_the_schema_with_required_reduced_and_a_leak_or_a_wrong_member_does_not(
-    ) {
-        let doc = schemas();
-        let root = json!({ "$ref": "#/schemas/Report" });
-        let data = json!({ "team": "core", "rows": [ { "id": 1, "profile": { "name": "Ada" }, "owners": [ { "email": "b@x" } ] } ] });
-        let fine = projected_problems(
-            &doc,
-            &root,
-            "/rows",
-            &kept(&["id", "profile.name", "owners[].email"]),
-            &data,
-        );
-        assert_eq!(fine, Vec::<String>::new());
-        // Above the record `required` stays: dropping `team` is not a projection.
-        let no_team = json!({ "rows": [ { "id": 1 } ] });
-        assert!(!projected_problems(&doc, &root, "/rows", &kept(&["id"]), &no_team).is_empty());
-        // A selected member that is missing from the record's required, below the record, is a problem; one never selected is not.
-        let missing = json!({ "team": "core", "rows": [ { "profile": { "name": "Ada" } } ] });
-        assert!(
-            !projected_problems(
-                &doc,
-                &root,
-                "/rows",
-                &kept(&["id", "profile.name"]),
-                &missing
-            )
-            .is_empty(),
-            "id is kept and required: it must be there"
-        );
-        let wrong = json!({ "team": "core", "rows": [ { "id": "one" } ] });
-        assert!(!projected_problems(&doc, &root, "/rows", &kept(&["id"]), &wrong).is_empty());
-    }
-
-    #[test]
-    fn a_record_that_is_the_whole_data_reduces_required_at_the_root() {
-        let doc = json!({ "schemas": { "Status": { "type": "object", "required": ["a", "b"], "properties": { "a": { "type": "integer" }, "b": { "type": "string" } } } } });
-        let root = json!({ "$ref": "#/schemas/Status" });
+    fn the_error_of_a_refused_path_is_a_valid_error_object() {
+        let requested = ["nosuch".to_string()];
+        let error = declared().select(Some(&requested)).expect_err("unknown");
+        let value = serde_json::to_value(&error).expect("JSON");
         assert_eq!(
-            projected_problems(&doc, &root, "", &kept(&["a"]), &json!({ "a": 1 })),
-            Vec::<String>::new()
-        );
-        assert!(
-            !projected_problems(&doc, &root, "", &kept(&["a"]), &json!({ "b": "x" })).is_empty()
+            crate::schema::problems(crate::schema::Shape::Error, &value),
+            Vec::<String>::new(),
+            "{value}"
         );
     }
 }

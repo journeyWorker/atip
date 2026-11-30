@@ -1,50 +1,30 @@
-//! The error value a command speaks.
+//! The error object (core 6.1) and the registry rows a tool keeps (core 6.5–6.7).
 //!
-//! A refusal or an operational failure is a [`CliError`]: a stable
-//! SCREAMING_SNAKE `code` (the thing a caller branches on), a `message`, an
-//! optional `hint` (a working invocation or the next step), whether a retry can
-//! succeed, and the process exit code. The exit code and `retryable` are not
-//! chosen at the site that builds the error: they come from the code's row in
-//! the tool's table of [`CodeInfo`] rows ([`CliError::from_row`]), so one code
-//! has one exit everywhere and nothing overrides it at a call site (spec 7.4.2).
-//! A situation that needs another exit needs another code.
+//! A failure is an [`Error`]: a stable `code` (what a caller branches on), `refused` (whether the operation started),
+//! `retryable`, a `message`, and the optional members of core 6.1.1: `reason`, `field` (an RFC 6901 JSON Pointer into
+//! the input document), `hint` ([`Hint`], prose or a recovery step), `expected`, `received`, `suggestions` and
+//! `details`. `refused` and `retryable` are never chosen where the error is built: they come from the code's row in the
+//! tool's table of [`CodeInfo`] rows ([`Error::new`]) or, for a core code, from the core table ([`Error::core`]), so one
+//! code has one outcome on every binding (core 6.5.2).
 //!
-//! The crate owns the shape and the tool owns the table: which codes exist,
-//! what they mean, which exit each carries, and how a tool turns an error into
-//! its failure envelope.
-//!
-//! - text mode, on stderr: [`CliError::human`], `<tool>: <CODE>: <message>`,
-//!   then indented `field:`, `expected:`, `suggestions:` and `hint:` lines
-//!   for the members the error has (approaches/implementation.md §6);
-//! - JSON mode: [`CliError::body_with`], the failure envelope's `error` member
-//!   ([`ErrorBody`]): `code`, `reason` (one of the reasons registered under the
-//!   code, since 1.1), `message`, `retryable`, then `field` (the argument or
-//!   JSON pointer refused), `expected` (the valid set when there is one),
-//!   `received` (the refused value, secrets redacted; `""` when the caller
-//!   sent an empty value), `suggestions` and `hint`. When one input yields
-//!   several errors (spec 7.1.1) the first is the error itself and
-//!   [`CliError::details`] lists every one as `details`. A member with no value
-//!   is absent, never `null` and never `[]` (spec 6.5).
-//!
-//! Exit codes: `0` ok; `1` the command ran and its answer is negative or
-//! incomplete ([`EXIT_FAILED`]); `2` the command refused to run
-//! ([`EXIT_REFUSED`]). Nothing else is a registry exit; a signal exit (128+n)
-//! is outside the registry.
+//! The crate owns the shapes and the tool owns the table: which codes exist, what they mean and fix, and their reasons.
+//! A row of a tool's own code is built with [`CodeInfo::of`], which takes `refused` and `retryable` from the code's
+//! condition; a core code's with [`CodeInfo::core`].
 
 use std::collections::BTreeMap;
+use std::fmt;
 
-use schemars::JsonSchema;
-use serde::Serialize;
-use serde_json::Value;
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
+use serde_json::{Map, Value};
 
-/// A finding, a failed check or an operational failure.
-pub const EXIT_FAILED: u8 = 1;
-/// A refusal or a usage error.
-pub const EXIT_REFUSED: u8 = 2;
+use crate::condition::core_code;
+use crate::outcome::Outcome;
+use crate::step::Step;
 
-/// One reason registered under an error code (spec 7.6): a situation under the
-/// code that needs another next action. It shares its code's exit and retryability.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One reason registered under an error code (core 6.7): a situation under the code that needs another recovery. It
+/// shares its code's `refused` and `retryable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ReasonInfo {
     /// UPPER_SNAKE_CASE, unique within its code.
     pub reason: &'static str,
@@ -53,23 +33,26 @@ pub struct ReasonInfo {
     pub fix: &'static str,
 }
 
-/// One row of a tool's error-code table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One row of a tool's error registry (core 6.5.1): `{code, refused, retryable, meaning, fix, reasons?}`, serialized
+/// as `schema/2/registry-entry.schema.json`. Build a tool's own row with [`CodeInfo::of`] and a core code's with
+/// [`CodeInfo::core`], so that `refused` and `retryable` are the condition's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct CodeInfo {
     pub code: &'static str,
-    pub meaning: &'static str,
-    /// The process exit code the code carries (`1` or `2`).
-    pub exit: u8,
-    /// True only where running the same command again can succeed.
+    /// True when the operation did not start and nothing changed; fixed by the code's condition.
+    pub refused: bool,
+    /// True only where repeating the same request unchanged can succeed.
     pub retryable: bool,
+    pub meaning: &'static str,
     /// One imperative sentence telling the caller what to do about the code.
     pub fix: &'static str,
     /// The reasons registered under the code, sorted by name (empty: the code has none).
+    #[serde(skip_serializing_if = "<[ReasonInfo]>::is_empty")]
     pub reasons: &'static [ReasonInfo],
 }
 
-/// One row of a tool's warning-code table (spec 7.5.2): no exit and no retryability.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One row of a tool's warning registry (core 6.6): no `refused` and no retryability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct WarningInfo {
     pub code: &'static str,
     pub meaning: &'static str,
@@ -78,7 +61,7 @@ pub struct WarningInfo {
 }
 
 /// The row of `code` in `table`, which MUST be sorted by code.
-pub fn find_code(table: &'static [CodeInfo], code: &str) -> Option<&'static CodeInfo> {
+pub fn find_code<'t>(table: &'t [CodeInfo], code: &str) -> Option<&'t CodeInfo> {
     table
         .binary_search_by(|info| info.code.cmp(code))
         .ok()
@@ -86,7 +69,7 @@ pub fn find_code(table: &'static [CodeInfo], code: &str) -> Option<&'static Code
 }
 
 /// The row of `code` in the warning `table`, which MUST be sorted by code.
-pub fn find_warning(table: &'static [WarningInfo], code: &str) -> Option<&'static WarningInfo> {
+pub fn find_warning<'t>(table: &'t [WarningInfo], code: &str) -> Option<&'t WarningInfo> {
     table
         .binary_search_by(|info| info.code.cmp(code))
         .ok()
@@ -101,8 +84,9 @@ impl CodeInfo {
 }
 
 impl ReasonInfo {
-    /// The reason that stands for the code of `row` (spec 8.3.2): the name is the code, the meaning and the fix are the row's.
-    /// A `const fn`, so a static table can build a reason from another row of the same crate's tables.
+    /// The reason that stands for the code of `row`: an operation stopped part-way reports the code it would have
+    /// refused with as the `reason` of its `<SUBJECT>_INCOMPLETE` code (core 6.3.2). The name is the code; the meaning and
+    /// the fix are the row's. A `const fn`, so a static table can build it from another row.
     pub const fn from_code(row: &CodeInfo) -> ReasonInfo {
         ReasonInfo {
             reason: row.code,
@@ -110,21 +94,6 @@ impl ReasonInfo {
             fix: row.fix,
         }
     }
-}
-
-const fn str_eq(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut at = 0;
-    while at < a.len() {
-        if a[at] != b[at] {
-            return false;
-        }
-        at += 1;
-    }
-    true
 }
 
 /// Whether `a` sorts before `b`, byte by byte: the order `str::cmp` and the tables' sort use.
@@ -140,12 +109,12 @@ const fn str_lt(a: &str, b: &str) -> bool {
     a.len() < b.len()
 }
 
-/// How many rows of `rows` carry `exit`: the `N` of [`reasons_with_exit`].
-pub const fn count_with_exit(rows: &[CodeInfo], exit: u8) -> usize {
+/// How many rows of `rows` are refusals: the `N` of [`refusal_reasons`].
+pub const fn count_refusals(rows: &[CodeInfo]) -> usize {
     let mut count = 0;
     let mut at = 0;
     while at < rows.len() {
-        if rows[at].exit == exit {
+        if rows[at].refused {
             count += 1;
         }
         at += 1;
@@ -153,28 +122,28 @@ pub const fn count_with_exit(rows: &[CodeInfo], exit: u8) -> usize {
     count
 }
 
-/// The reasons that stand for every row of `rows` with `exit`, sorted by name, whatever the order of `rows`: for the
-/// `STOPPED_MIDWAY` row, whose reasons are the tool's exit-2 codes (spec 8.3.2). `N` is [`count_with_exit`]`(rows, exit)`;
-/// any other length stops the evaluation, so the table does not compile.
+/// The reasons that stand for every refusal of `rows`, sorted by name whatever the order of `rows`: the reasons of a
+/// `<SUBJECT>_INCOMPLETE` code, whose `reason` names the code the operation would have refused with before its work
+/// (core 6.3.2). `N` is [`count_refusals`]`(rows)`; any other length stops the evaluation, so the table does not compile.
 ///
-/// `rows` is the table of the codes the reasons come from, without the row that holds them (a row cannot read the
-/// table that contains it). [`with_row`] then puts that row into the table.
+/// `rows` is the table of the codes the reasons come from, without the row that holds them (a row cannot read the table
+/// that contains it). [`with_row`] then puts that row into the table.
 ///
 /// ```
-/// use atip::{count_with_exit, reasons_with_exit, CodeInfo, ReasonInfo};
+/// use atip::{count_refusals, refusal_reasons, CodeInfo, Condition, ReasonInfo};
 ///
 /// const REFUSALS: &[CodeInfo] = &[
-///     CodeInfo { code: "LEASE_HELD", meaning: "m", exit: 2, retryable: true, fix: "f", reasons: &[] },
-///     CodeInfo { code: "WRITE_FAILED", meaning: "m", exit: 1, retryable: false, fix: "f", reasons: &[] },
-///     CodeInfo { code: "PLAN_STALE", meaning: "m", exit: 2, retryable: false, fix: "f", reasons: &[] },
+///     CodeInfo::of("LEASE_UNAVAILABLE", Condition::Unavailable, "m", "f", &[]),
+///     CodeInfo::of("WRITE_FAILED", Condition::Failed, "m", "f", &[]),
+///     CodeInfo::core("PLAN_STALE", "m", "f", &[]),
 /// ];
-/// const REASONS: [ReasonInfo; count_with_exit(REFUSALS, 2)] = reasons_with_exit(REFUSALS, 2);
-/// assert_eq!(REASONS.map(|reason| reason.reason), ["LEASE_HELD", "PLAN_STALE"]);
+/// const REASONS: [ReasonInfo; count_refusals(REFUSALS)] = refusal_reasons(REFUSALS);
+/// assert_eq!(REASONS.map(|reason| reason.reason), ["LEASE_UNAVAILABLE", "PLAN_STALE"]);
 /// ```
-pub const fn reasons_with_exit<const N: usize>(rows: &[CodeInfo], exit: u8) -> [ReasonInfo; N] {
+pub const fn refusal_reasons<const N: usize>(rows: &[CodeInfo]) -> [ReasonInfo; N] {
     assert!(
-        count_with_exit(rows, exit) == N,
-        "the length of the reasons is not the number of rows with that exit"
+        count_refusals(rows) == N,
+        "the length of the reasons is not the number of refusals"
     );
     let mut out = [ReasonInfo {
         reason: "",
@@ -184,7 +153,7 @@ pub const fn reasons_with_exit<const N: usize>(rows: &[CodeInfo], exit: u8) -> [
     let mut filled = 0;
     let mut at = 0;
     while at < rows.len() {
-        if rows[at].exit == exit {
+        if rows[at].refused {
             // Insertion sort by name: the result does not depend on the order of `rows`.
             let reason = ReasonInfo::from_code(&rows[at]);
             let mut place = filled;
@@ -200,29 +169,12 @@ pub const fn reasons_with_exit<const N: usize>(rows: &[CodeInfo], exit: u8) -> [
     out
 }
 
-/// The reason that stands for the row of `code` in `rows`. A code that `rows` does not hold stops the evaluation, so a
-/// reason of a code the table lacks does not compile:
-///
-/// ```compile_fail,E0080
-/// const MISSING: atip::ReasonInfo = atip::reason_of_code(&[], "NOT_IN_THE_TABLE");
-/// ```
-pub const fn reason_of_code(rows: &[CodeInfo], code: &str) -> ReasonInfo {
-    let mut at = 0;
-    while at < rows.len() {
-        if str_eq(rows[at].code, code) {
-            return ReasonInfo::from_code(&rows[at]);
-        }
-        at += 1;
-    }
-    panic!("the table has no row of that code, so no reason stands for it")
-}
-
-/// `rows` with `row` put in its place by code, so a table sorted by code stays sorted ([`find_code`]). `N` is
-/// `rows.len() + 1`; a row whose code `rows` already holds, or any other length, stops the evaluation.
+/// `rows` with `row` inserted in code order: the whole table, once the row whose reasons come from `rows` is built.
+/// `N` is `rows.len() + 1`, and `rows` is sorted by code.
 pub const fn with_row<const N: usize>(rows: &[CodeInfo], row: CodeInfo) -> [CodeInfo; N] {
     assert!(
-        N == rows.len() + 1,
-        "the length of the table is not the number of rows plus one"
+        rows.len() + 1 == N,
+        "the table is the rows and the one row added"
     );
     let mut out = [row; N];
     let mut place = 0;
@@ -230,10 +182,6 @@ pub const fn with_row<const N: usize>(rows: &[CodeInfo], row: CodeInfo) -> [Code
         out[place] = rows[place];
         place += 1;
     }
-    assert!(
-        place == rows.len() || !str_eq(rows[place].code, row.code),
-        "the table already has a row of that code"
-    );
     out[place] = row;
     while place < rows.len() {
         out[place + 1] = rows[place];
@@ -242,126 +190,211 @@ pub const fn with_row<const N: usize>(rows: &[CodeInfo], row: CodeInfo) -> [Code
     out
 }
 
-/// One refusal or operational failure.
+/// The RFC 6901 JSON Pointer of a sequence of tokens: each token escaped (`~` → `~0`, `/` → `~1`) after a `/`;
+/// no tokens give `""`, the input document as a whole. `["tags", "0"]` → `/tags/0`.
+pub fn pointer<I, S>(tokens: I) -> String
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut out = String::new();
+    for token in tokens {
+        out.push('/');
+        for c in token.as_ref().chars() {
+            match c {
+                '~' => out.push_str("~0"),
+                '/' => out.push_str("~1"),
+                c => out.push(c),
+            }
+        }
+    }
+    out
+}
+
+/// The tokens of an RFC 6901 JSON Pointer, unescaped; `None` when it is neither `""` nor starts with `/`, or holds a
+/// `~` not followed by `0` or `1`.
+pub fn pointer_tokens(pointer: &str) -> Option<Vec<String>> {
+    if pointer.is_empty() {
+        return Some(Vec::new());
+    }
+    pointer
+        .strip_prefix('/')?
+        .split('/')
+        .map(|token| {
+            let mut out = String::with_capacity(token.len());
+            let mut chars = token.chars();
+            while let Some(c) = chars.next() {
+                if c == '~' {
+                    match chars.next() {
+                        Some('0') => out.push('~'),
+                        Some('1') => out.push('/'),
+                        _ => return None,
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            Some(out)
+        })
+        .collect()
+}
+
+/// The hint of an error (core 11.2): prose for a reader, a recovery step `{operation, arguments?, missing?}`, or both.
+/// A hint with `missing` names arguments the tool could not fill, so a caller never runs it as it stands.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hint {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// The recovery operation, an id of the catalog.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+    /// The arguments the tool knows for `operation`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<Map<String, Value>>,
+    /// The required arguments of `operation` the tool could not fill; never also in `arguments`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
+    /// The tool's own members (`x-<tool>`).
+    #[serde(flatten)]
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl Hint {
+    /// A hint of prose only.
+    pub fn text(text: impl Into<String>) -> Hint {
+        Hint {
+            text: Some(text.into()),
+            ..Hint::default()
+        }
+    }
+
+    /// A hint that names a recovery operation and the arguments known for it.
+    pub fn operation(operation: impl Into<String>, arguments: Map<String, Value>) -> Hint {
+        Hint {
+            operation: Some(operation.into()),
+            arguments: (!arguments.is_empty()).then_some(arguments),
+            ..Hint::default()
+        }
+    }
+
+    /// The same hint with prose beside the step.
+    pub fn with_text(mut self, text: impl Into<String>) -> Hint {
+        self.text = Some(text.into());
+        self
+    }
+
+    /// The same hint naming the required arguments the caller supplies before running it.
+    pub fn missing<I, S>(mut self, names: I) -> Hint
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.missing = names.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The hint as a runnable step: its operation and arguments, when it names an operation and nothing is missing.
+    pub fn step(&self) -> Option<Step> {
+        if !self.missing.is_empty() {
+            return None;
+        }
+        let operation = self.operation.clone()?;
+        Some(Step::new(
+            operation,
+            self.arguments.clone().unwrap_or_default(),
+        ))
+    }
+}
+
+impl From<Step> for Hint {
+    fn from(step: Step) -> Hint {
+        Hint {
+            text: step.reason,
+            operation: Some(step.operation),
+            arguments: (!step.arguments.is_empty()).then_some(step.arguments),
+            missing: Vec::new(),
+            extensions: BTreeMap::new(),
+        }
+    }
+}
+
+/// One refusal or failure (core 6.1.1).
 ///
-/// The members every error has stay inline; the optional ones that most errors
-/// leave empty live in one boxed [`CliErrorDetail`], so the `Err` side of a
-/// `Result<_, CliError>` stays small.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CliError {
-    pub code: &'static str,
-    pub message: String,
-    /// Whether running the same command again, unchanged, can succeed
-    /// (the code's table row).
-    pub retryable: bool,
-    /// The process exit code: the code's table row, `1` or `2`.
-    pub exit: u8,
-    detail: Option<Box<CliErrorDetail>>,
+/// The members every error has stay inline; the optional ones most errors leave empty live in one boxed detail, so the
+/// `Err` side of a `Result<_, Error>` stays small.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Error {
+    code: &'static str,
+    message: String,
+    refused: bool,
+    retryable: bool,
+    detail: Option<Box<Detail>>,
 }
 
-/// The optional members of a [`CliError`], read through its accessors and set
-/// through its builder methods.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct CliErrorDetail {
-    /// Which of the situations registered under the code this is (spec 7.6).
+/// The optional members of an [`Error`].
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Detail {
     reason: Option<&'static str>,
-    hint: Option<String>,
-    /// The argument or record field that was refused (`--to`, `--kind`).
     field: Option<String>,
-    /// The values `field` accepts, when the refusal is about a closed set.
-    expected: Option<Vec<String>>,
-    /// The refused value as given, `""` included (a value the caller did not send is `None`); redacted when it is rendered ([`redact`]).
-    received: Option<String>,
-    /// The nearest valid words, closest first.
+    hint: Option<Hint>,
+    expected: Vec<String>,
+    received: Option<Value>,
     suggestions: Vec<String>,
-    /// Tool extension members of the error object (`x-<tool>`, spec 9.10.2): name and value.
+    details: Vec<Error>,
     extensions: BTreeMap<String, Value>,
-    /// Every error of an input that yields several, the first included (spec 7.1.1); empty for an error alone.
-    details: Vec<CliError>,
 }
 
-/// The `error` member of a failure envelope. Field order is the document
-/// order: `code` first. An optional member with no value is left out of the
-/// document, so the body validates against the contract's error schema.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ErrorBody {
-    /// Stable SCREAMING_SNAKE code a caller branches on, registered in the tool's error registry.
-    pub code: String,
-    /// Which of the situations registered under `code` this is (since 1.1); registered in the code's row.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    pub message: String,
-    /// True only where running the same command again can succeed; equal to the registry row's.
-    pub retryable: bool,
-    /// The refused argv name (`--scenario`) or an RFC 6901 JSON pointer into `--input`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field: Option<String>,
-    /// The valid values of `field`, when it takes a closed set.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expected: Option<Vec<String>>,
-    /// The value that was refused, with secrets redacted; `""` for an empty value the caller sent (1.1).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub received: Option<String>,
-    /// The nearest valid commands, options or values.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub suggestions: Vec<String>,
-    /// A working invocation or the next step.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hint: Option<String>,
-    /// The tool's own members (`x-canon`); the contract's error schema allows any `x-<tool>` member.
-    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
-    #[schemars(skip)]
-    pub extensions: BTreeMap<String, Value>,
-    /// Every error of an input that yields several, in the order the tool found them (spec 7.1.1); absent for one error.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub details: Option<Vec<ErrorDetailBody>>,
-}
-
-/// One item of `details` (spec 7.1.1): the members of [`ErrorBody`] except `retryable` and `details`.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ErrorDetailBody {
-    pub code: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub field: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub expected: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub received: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub suggestions: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hint: Option<String>,
-    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
-    #[schemars(skip)]
-    pub extensions: BTreeMap<String, Value>,
-}
-
-impl CliError {
-    /// An error for `code` with the exit and retryability of its table `row`.
-    /// A code with no row is a refusal that cannot be retried.
-    pub fn from_row(
-        code: &'static str,
-        message: impl Into<String>,
-        row: Option<&CodeInfo>,
-    ) -> Self {
-        let (exit, retryable) =
-            row.map_or((EXIT_REFUSED, false), |info| (info.exit, info.retryable));
-        Self {
-            code,
+impl Error {
+    /// An error with the code, `refused` and `retryable` of the tool's registry `row`.
+    pub fn new(row: &CodeInfo, message: impl Into<String>) -> Error {
+        Error {
+            code: row.code,
             message: message.into(),
-            retryable,
-            exit,
+            refused: row.refused,
+            retryable: row.retryable,
             detail: None,
         }
     }
 
-    fn detail_mut(&mut self) -> &mut CliErrorDetail {
+    /// An error with the core code `code` (core 6.4.1), its `refused` and `retryable` from the core table.
+    ///
+    /// # Panics
+    /// When `code` is not a core code: the caller names a code, so this is a bug.
+    pub fn core(code: &'static str, message: impl Into<String>) -> Error {
+        let core = core_code(code).expect("Error::core names a core code (core 6.4.1)");
+        Error {
+            code: core.code,
+            message: message.into(),
+            refused: core.refused,
+            retryable: core.retryable,
+            detail: None,
+        }
+    }
+
+    fn detail_mut(&mut self) -> &mut Detail {
         self.detail.get_or_insert_with(Box::default)
+    }
+
+    pub fn code(&self) -> &'static str {
+        self.code
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    /// Whether the operation refused before starting (core 6.1.2).
+    pub fn refused(&self) -> bool {
+        self.refused
+    }
+
+    pub fn retryable(&self) -> bool {
+        self.retryable
+    }
+
+    /// The outcome of a failure with this error.
+    pub fn outcome(&self) -> Outcome {
+        Outcome::of(false, self.refused)
     }
 
     /// The reason, if the error has one.
@@ -369,72 +402,40 @@ impl CliError {
         self.detail.as_deref()?.reason
     }
 
-    /// The hint, if the error has one.
-    pub fn hint_text(&self) -> Option<&str> {
-        self.detail.as_deref()?.hint.as_deref()
-    }
-
-    /// The refused argument or field, if the error names one.
-    pub fn field_name(&self) -> Option<&str> {
+    /// The JSON Pointer of the argument at fault, if the error names one (`""` is the input document as a whole).
+    pub fn field_pointer(&self) -> Option<&str> {
         self.detail.as_deref()?.field.as_deref()
     }
 
-    /// The values the refused field accepts, if the error lists them.
-    pub fn expected_values(&self) -> Option<&[String]> {
-        self.detail.as_deref()?.expected.as_deref()
+    /// The hint, if the error has one.
+    pub fn hint_value(&self) -> Option<&Hint> {
+        self.detail.as_deref()?.hint.as_ref()
+    }
+
+    /// The values the refused argument accepts, empty when the error lists none.
+    pub fn expected_values(&self) -> &[String] {
+        self.detail
+            .as_deref()
+            .map_or(&[], |detail| detail.expected.as_slice())
     }
 
     /// The refused value as given, before redaction.
-    pub fn received_value(&self) -> Option<&str> {
-        self.detail.as_deref()?.received.as_deref()
+    pub fn received_value(&self) -> Option<&Value> {
+        self.detail.as_deref()?.received.as_ref()
     }
 
-    /// The nearest-word suggestions set on the error, closest first.
+    /// The close matches set on the error, best first.
     pub fn suggested(&self) -> &[String] {
         self.detail
             .as_deref()
             .map_or(&[], |detail| detail.suggestions.as_slice())
     }
 
-    /// Which of the situations registered under the error's code this is (spec 7.6). The reason
-    /// MUST be registered in the code's row: a tool checks that where it renders the error.
-    pub fn reason(mut self, reason: &'static str) -> Self {
-        self.detail_mut().reason = Some(reason);
-        self
-    }
-
-    /// The next step the caller can take.
-    pub fn hint(mut self, hint: impl Into<String>) -> Self {
-        self.detail_mut().hint = Some(hint.into());
-        self
-    }
-
-    /// Names the refused argument or field (`--to`, `--kind`).
-    pub fn field(mut self, field: impl Into<String>) -> Self {
-        self.detail_mut().field = Some(field.into());
-        self
-    }
-
-    /// Lists the values the refused field accepts.
-    pub fn expected<I, S>(mut self, expected: I) -> Self
-    where
-        I: IntoIterator<Item = S>,
-        S: Into<String>,
-    {
-        self.detail_mut().expected = Some(expected.into_iter().map(Into::into).collect());
-        self
-    }
-
-    /// The value that was refused. It is redacted when rendered.
-    pub fn received(mut self, received: impl Into<String>) -> Self {
-        self.detail_mut().received = Some(received.into());
-        self
-    }
-
-    /// Sets the tool extension member `name` (`x-canon`) of the error object to `value`.
-    pub fn extension(mut self, name: impl Into<String>, value: Value) -> Self {
-        self.detail_mut().extensions.insert(name.into(), value);
-        self
+    /// The errors listed with [`Error::details`].
+    pub fn detail_errors(&self) -> &[Error] {
+        self.detail
+            .as_deref()
+            .map_or(&[], |detail| detail.details.as_slice())
     }
 
     /// The tool extension members the error carries, by name.
@@ -445,8 +446,50 @@ impl CliError {
             .filter(|extensions| !extensions.is_empty())
     }
 
-    /// Replaces the nearest-word suggestions.
-    pub fn suggestions<I, S>(mut self, suggestions: I) -> Self
+    /// Which of the situations registered under the code this is (core 6.7). The reason MUST be registered under the
+    /// code: [`CodeInfo::find_reason`] is the check a tool's tests run.
+    pub fn reason(mut self, reason: &'static str) -> Error {
+        self.detail_mut().reason = Some(reason);
+        self
+    }
+
+    /// Names the argument or element at fault by its JSON Pointer into the input document (`/round`, `/tags/0`, `""` for
+    /// the document as a whole, `/<index>/…` in a CLI batch).
+    pub fn field(mut self, pointer: impl Into<String>) -> Error {
+        self.detail_mut().field = Some(pointer.into());
+        self
+    }
+
+    /// Names the argument `name` at fault: the pointer `/<name>`.
+    pub fn argument(self, name: &str) -> Error {
+        self.field(pointer([name]))
+    }
+
+    /// How the caller recovers (core 11.2).
+    pub fn hint(mut self, hint: Hint) -> Error {
+        self.detail_mut().hint = Some(hint);
+        self
+    }
+
+    /// Lists the values the refused argument accepts, when a closed set applies.
+    pub fn expected<I, S>(mut self, expected: I) -> Error
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.detail_mut().expected = expected.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The value that was refused (any JSON value but `null`). It is redacted when the error is serialized ([`redact`]).
+    pub fn received(mut self, received: impl Into<Value>) -> Error {
+        let received = received.into();
+        self.detail_mut().received = (!received.is_null()).then_some(received);
+        self
+    }
+
+    /// The close matches from `expected`, best first.
+    pub fn suggestions<I, S>(mut self, suggestions: I) -> Error
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
@@ -455,128 +498,138 @@ impl CliError {
         self
     }
 
-    /// Lists every error of an input that yields several (spec 7.1.1), the error itself first. The body carries
-    /// them as `details` when there are two or more.
-    pub fn details(mut self, errors: Vec<CliError>) -> Self {
+    /// Lists every error of an input that yields several (core 6.1.1), the error itself first. The object carries them
+    /// as `details` when there are two or more.
+    pub fn details(mut self, errors: Vec<Error>) -> Error {
         self.detail_mut().details = errors;
         self
     }
 
-    /// The errors listed with [`CliError::details`].
-    pub fn detail_errors(&self) -> &[CliError] {
-        self.detail
-            .as_deref()
-            .map_or(&[], |detail| detail.details.as_slice())
+    /// Sets the tool extension member `name` (`x-<tool>`, core 12.7.2) of the error object to `value`.
+    pub fn extension(mut self, name: impl Into<String>, value: Value) -> Error {
+        self.detail_mut().extensions.insert(name.into(), value);
+        self
     }
 
-    /// The stderr text: `<tool>: <CODE>: <message>`, then one indented line for
-    /// each of `field`, `expected`, `suggestions` and `hint` the error has
-    /// (approaches/implementation.md §6). `tool` is the executable name (`canon`). `field` is the
-    /// name as the tool states it in the document (see [`CliError::body_with`]).
-    pub fn human(&self, tool: &str, field: Option<&str>, suggestions: &[String]) -> String {
+    /// The stderr text of text mode: `<tool>: <CODE>: <message>`, then one indented line for each of `field`,
+    /// `expected`, `suggestions`, `hint` and every detail. Outside the protocol.
+    pub fn human(&self, tool: &str) -> String {
         let mut text = format!("{tool}: {}: {}", self.code, self.message);
-        if let Some(field) = field {
+        if let Some(field) = self.field_pointer().filter(|field| !field.is_empty()) {
             text.push_str(&format!("\n  field: {field}"));
         }
-        if let Some(expected) = self
-            .expected_values()
-            .filter(|expected| !expected.is_empty())
-        {
-            text.push_str(&format!("\n  expected: {}", expected.join(", ")));
+        if !self.expected_values().is_empty() {
+            text.push_str(&format!(
+                "\n  expected: {}",
+                self.expected_values().join(", ")
+            ));
         }
-        if !suggestions.is_empty() {
-            text.push_str(&format!("\n  suggestions: {}", suggestions.join(", ")));
+        if !self.suggested().is_empty() {
+            text.push_str(&format!("\n  suggestions: {}", self.suggested().join(", ")));
         }
-        if let Some(hint) = self.hint_text() {
+        if let Some(hint) = self.hint_value().and_then(|hint| hint.text.as_deref()) {
             text.push_str(&format!("\n  hint: {hint}"));
         }
         for item in self.detail_errors() {
             text.push_str(&format!(
                 "\n  problem: {}: {}",
-                item.field_name().unwrap_or_default(),
+                item.field_pointer().unwrap_or_default(),
                 item.message
             ));
         }
         text
     }
 
-    /// The `error` member of the failure envelope, with the `field` as the
-    /// tool names it in the document (`field`; an input pointer for a tool that
-    /// has `--input`) and the `suggestions` the tool computed. `received` is
-    /// redacted by the error's own `field`.
-    pub fn body_with(&self, field: Option<String>, suggestions: Vec<String>) -> ErrorBody {
-        ErrorBody {
-            code: self.code.to_string(),
-            reason: self.reason_name().map(str::to_string),
-            message: self.message.clone(),
-            retryable: self.retryable,
-            field: field.filter(|field| !field.is_empty()),
-            expected: self
-                .expected_values()
-                .filter(|expected| !expected.is_empty())
-                .map(<[String]>::to_vec),
-            received: self
-                .received_value()
-                .map(|received| redact(self.field_name(), received)),
-            suggestions,
-            hint: self
-                .hint_text()
-                .filter(|hint| !hint.is_empty())
-                .map(str::to_string),
-            extensions: self.extensions().cloned().unwrap_or_default(),
-            details: (self.detail_errors().len() > 1).then(|| {
-                self.detail_errors()
-                    .iter()
-                    .map(CliError::detail_body)
-                    .collect()
-            }),
+    /// Serializes the members an error and a detail share; `whole` adds `refused`, `retryable` and `details`.
+    fn serialize_members<S: SerializeMap>(&self, map: &mut S, whole: bool) -> Result<(), S::Error> {
+        map.serialize_entry("code", self.code)?;
+        if let Some(reason) = self.reason_name() {
+            map.serialize_entry("reason", reason)?;
         }
-    }
-
-    /// This error as one item of `details`: the item's own `field` and suggestions, `received` redacted by that field.
-    fn detail_body(&self) -> ErrorDetailBody {
-        ErrorDetailBody {
-            code: self.code.to_string(),
-            reason: self.reason_name().map(str::to_string),
-            message: self.message.clone(),
-            field: self
-                .field_name()
-                .filter(|field| !field.is_empty())
-                .map(str::to_string),
-            expected: self
-                .expected_values()
-                .filter(|expected| !expected.is_empty())
-                .map(<[String]>::to_vec),
-            received: self
-                .received_value()
-                .map(|received| redact(self.field_name(), received)),
-            suggestions: self.suggested().to_vec(),
-            hint: self
-                .hint_text()
-                .filter(|hint| !hint.is_empty())
-                .map(str::to_string),
-            extensions: self.extensions().cloned().unwrap_or_default(),
+        map.serialize_entry("message", &self.message)?;
+        if whole {
+            map.serialize_entry("retryable", &self.retryable)?;
+            map.serialize_entry("refused", &self.refused)?;
         }
+        if let Some(field) = self.field_pointer() {
+            map.serialize_entry("field", field)?;
+        }
+        if !self.expected_values().is_empty() {
+            map.serialize_entry("expected", self.expected_values())?;
+        }
+        if let Some(received) = self.received_value() {
+            map.serialize_entry("received", &redact(self.field_pointer(), received))?;
+        }
+        if !self.suggested().is_empty() {
+            map.serialize_entry("suggestions", self.suggested())?;
+        }
+        if let Some(hint) = self.hint_value() {
+            map.serialize_entry("hint", hint)?;
+        }
+        if whole && self.detail_errors().len() > 1 {
+            let details: Vec<DetailView<'_>> =
+                self.detail_errors().iter().map(DetailView).collect();
+            map.serialize_entry("details", &details)?;
+        }
+        for (name, value) in self.extensions().into_iter().flatten() {
+            map.serialize_entry(name, value)?;
+        }
+        Ok(())
     }
 }
 
-/// `<CODE>: <message>`: the form for logs and `?` chains, without the command
-/// prefix or the hint. Every user-visible rendering goes through
-/// [`CliError::human`] or the envelope ([`CliError::body_with`]) instead, never
-/// through this.
-impl std::fmt::Display for CliError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+/// An error as one item of `details`: no `refused`, `retryable` or `details` of its own.
+struct DetailView<'e>(&'e Error);
+
+impl Serialize for DetailView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        self.0.serialize_members(&mut map, false)?;
+        map.end()
+    }
+}
+
+/// The `error` member of a failure envelope (`schema/2/error.schema.json`): absent members left out, `received`
+/// redacted, `details` only when two or more errors are listed.
+impl Serialize for Error {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        self.serialize_members(&mut map, true)?;
+        map.end()
+    }
+}
+
+/// `<CODE>: <message>`: the form for logs and `?` chains. Every rendering a caller sees goes through the envelope or
+/// [`Error::human`] instead.
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.code, self.message)
     }
 }
 
-impl std::error::Error for CliError {}
+impl std::error::Error for Error {}
 
-/// What a `received` value may keep: argument names that carry secrets lose the
-/// whole value, `NAME=value` environment assignments keep only the name, and a
-/// token-shaped word (a well-known prefix, or 24 or more mixed-case letters and
-/// digits) is replaced. A digest is lowercase hex and passes.
-pub fn redact(field: Option<&str>, received: &str) -> String {
+const REDACTED: &str = "<redacted>";
+
+/// What a `received` value may keep (core 14.1): an argument named for a secret (the last token of `field` holds
+/// `token`, `secret`, `password`, `key`, … and does not end in `file`) loses its whole value; in a string, a
+/// `NAME=value` environment assignment keeps only the name, and a token-shaped word (a well-known prefix, a bearer
+/// credential, or 24 or more mixed-case letters and digits) is replaced; a string over 200 characters is cut. Arrays
+/// and objects are redacted member by member, an object member named for a secret losing its value.
+pub fn redact(field: Option<&str>, received: &Value) -> Value {
+    let name = field.and_then(pointer_tokens).and_then(|tokens| {
+        tokens
+            .into_iter()
+            .rev()
+            .find(|token| token.parse::<usize>().is_err())
+    });
+    if name.as_deref().is_some_and(names_secret) {
+        return Value::String(REDACTED.to_string());
+    }
+    redact_value(received)
+}
+
+fn names_secret(name: &str) -> bool {
     const SECRET_NAMES: [&str; 8] = [
         "token",
         "secret",
@@ -587,6 +640,33 @@ pub fn redact(field: Option<&str>, received: &str) -> String {
         "credential",
         "auth",
     ];
+    let name = name.to_ascii_lowercase();
+    // An argument *named* for a secret; `signatureFile` names a path, which is not one.
+    SECRET_NAMES.iter().any(|secret| name.contains(secret)) && !name.ends_with("file")
+}
+
+fn redact_value(value: &Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(redact_text(text)),
+        Value::Array(items) => Value::Array(items.iter().map(redact_value).collect()),
+        Value::Object(members) => Value::Object(
+            members
+                .iter()
+                .map(|(name, member)| {
+                    let kept = if names_secret(name) {
+                        Value::String(REDACTED.to_string())
+                    } else {
+                        redact_value(member)
+                    };
+                    (name.clone(), kept)
+                })
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn redact_text(received: &str) -> String {
     const TOKEN_PREFIXES: [&str; 9] = [
         "sk-",
         "ghp_",
@@ -598,14 +678,6 @@ pub fn redact(field: Option<&str>, received: &str) -> String {
         "AKIA",
         "eyJ",
     ];
-    const REDACTED: &str = "<redacted>";
-    if let Some(field) = field {
-        let field = field.to_ascii_lowercase();
-        // A flag or key *named* for a secret; `--signature-file` names a path, which is not one.
-        if SECRET_NAMES.iter().any(|name| field.contains(name)) && !field.ends_with("file") {
-            return REDACTED.to_string();
-        }
-    }
     if let Some((name, value)) = received.split_once('=') {
         let env_name = name.starts_with(|c: char| c.is_ascii_uppercase())
             && name
@@ -640,294 +712,129 @@ pub fn redact(field: Option<&str>, received: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        count_with_exit, find_code, reason_of_code, reasons_with_exit, redact, with_row, CliError,
-        CodeInfo, ReasonInfo, EXIT_FAILED, EXIT_REFUSED,
-    };
+    use serde_json::json;
 
-    const TABLE: &[CodeInfo] = &[
-        CodeInfo {
-            code: "GATE_VIOLATIONS",
-            meaning: "m",
-            exit: EXIT_FAILED,
-            retryable: false,
-            fix: "f",
-            reasons: &[],
-        },
-        CodeInfo {
-            code: "LOCKED",
-            meaning: "m",
-            exit: EXIT_REFUSED,
-            retryable: true,
-            fix: "f",
-            reasons: &[],
-        },
-        CodeInfo {
-            code: "USAGE",
-            meaning: "m",
-            exit: EXIT_REFUSED,
-            retryable: false,
-            fix: "f",
-            reasons: &[ReasonInfo {
-                reason: "SHAPE",
-                meaning: "m",
-                fix: "f",
-            }],
-        },
-    ];
+    use super::*;
+    use crate::condition::Condition;
+
+    const NOT_FOUND: CodeInfo = CodeInfo::of(
+        "MEMBER_NOT_FOUND",
+        Condition::NotFound,
+        "No member has that number.",
+        "List the members.",
+        &[],
+    );
 
     #[test]
-    fn display_is_code_and_message_only_and_the_human_form_has_its_own_lines() {
-        let error = CliError::from_row("USAGE", "bad flag", find_code(TABLE, "USAGE"))
-            .hint("pass --x")
-            .expected(["--x", "--y"]);
-        assert_eq!(error.to_string(), "USAGE: bad flag");
-        assert_eq!(error.human("canon", Some("--z"), &["--x".to_string()]), "canon: USAGE: bad flag\n  field: --z\n  expected: --x, --y\n  suggestions: --x\n  hint: pass --x");
+    fn an_error_takes_refused_and_retryable_from_its_row_and_serializes_without_absent_members() {
+        let error = Error::new(&NOT_FOUND, "no member 41")
+            .argument("number")
+            .received(41);
+        assert!(error.refused() && !error.retryable());
+        assert_eq!(error.outcome(), Outcome::Refused);
         assert_eq!(
-            CliError::from_row("USAGE", "bad", None).human("canon", None, &[]),
-            "canon: USAGE: bad"
+            serde_json::to_value(&error).expect("JSON"),
+            json!({"code": "MEMBER_NOT_FOUND", "message": "no member 41", "retryable": false, "refused": true,
+                "field": "/number", "received": 41})
         );
-        let as_error: &dyn std::error::Error = &error;
-        assert!(as_error.source().is_none());
+        let core = Error::core("BATCH_INCOMPLETE", "item 1 failed").field("/1");
+        assert!(!core.refused());
     }
 
     #[test]
-    fn an_error_takes_its_exit_and_retryability_from_its_row() {
+    fn a_hint_is_prose_or_a_step_and_details_need_two_errors() {
+        let hint = Hint::operation(
+            "schema",
+            Map::from_iter([("operation".to_string(), json!("member_show"))]),
+        )
+        .with_text("use schema");
+        let error = Error::core("INPUT_INVALID", "--help is text")
+            .field("")
+            .hint(hint.clone())
+            .details(vec![Error::core("INPUT_INVALID", "one")]);
+        let value = serde_json::to_value(&error).expect("JSON");
         assert_eq!(
-            CliError::from_row("GATE_VIOLATIONS", "x", find_code(TABLE, "GATE_VIOLATIONS")).exit,
-            EXIT_FAILED
+            value["hint"],
+            json!({"text": "use schema", "operation": "schema", "arguments": {"operation": "member_show"}})
         );
+        assert!(value.get("details").is_none());
         assert_eq!(
-            CliError::from_row("USAGE", "x", find_code(TABLE, "USAGE")).exit,
-            EXIT_REFUSED
+            hint.step().map(|step| step.operation),
+            Some("schema".to_string())
         );
-        assert!(CliError::from_row("LOCKED", "x", find_code(TABLE, "LOCKED")).retryable);
-        let unlisted = CliError::from_row("NOPE", "x", find_code(TABLE, "NOPE"));
+        assert_eq!(hint.missing(["number"]).step(), None);
+        let two = Error::core("INPUT_INVALID", "two problems").details(vec![
+            Error::core("INPUT_INVALID", "a").argument("tag"),
+            Error::core("INPUT_INVALID", "b").argument("by"),
+        ]);
+        let value = serde_json::to_value(&two).expect("JSON");
         assert_eq!(
-            (unlisted.exit, unlisted.retryable),
-            (EXIT_REFUSED, false),
-            "a code with no row is a refusal that cannot be retried"
-        );
-        assert!(!CliError::from_row("USAGE", "x", None).retryable);
-    }
-
-    #[test]
-    fn the_body_carries_the_builder_members_and_redacts_by_the_raw_field() {
-        let error = CliError::from_row("USAGE", "bad", None)
-            .field("--api-token")
-            .expected(["a", "b"])
-            .received("hunter2")
-            .suggestions(["a"])
-            .hint("try a");
-        assert_eq!(error.field_name(), Some("--api-token"));
-        assert_eq!(
-            error.expected_values(),
-            Some(["a".to_string(), "b".to_string()].as_slice())
-        );
-        assert_eq!(error.received_value(), Some("hunter2"));
-        assert_eq!(error.suggested(), ["a"]);
-        let body = error.body_with(Some("/apiToken".to_string()), vec!["b".to_string()]);
-        assert_eq!(
-            serde_json::to_string(&body).expect("a body serializes"),
-            r#"{"code":"USAGE","message":"bad","retryable":false,"field":"/apiToken","expected":["a","b"],"received":"<redacted>","suggestions":["b"],"hint":"try a"}"#
-        );
-        let bare = CliError::from_row("USAGE", "bad", None).body_with(None, Vec::new());
-        assert_eq!(
-            serde_json::to_string(&bare).expect("a body serializes"),
-            r#"{"code":"USAGE","message":"bad","retryable":false}"#,
-            "a member with no value is absent, never null or empty"
-        );
-        assert!(CliError::from_row("USAGE", "bad", None)
-            .suggested()
-            .is_empty());
-    }
-
-    #[test]
-    fn a_reason_follows_the_code_and_an_empty_received_is_kept() {
-        let row = find_code(TABLE, "USAGE").expect("a row");
-        assert_eq!(
-            row.find_reason("SHAPE").map(|reason| reason.meaning),
-            Some("m")
-        );
-        assert!(row.find_reason("OTHER").is_none());
-        let error = CliError::from_row("USAGE", "bad", Some(row))
-            .reason("SHAPE")
-            .field("--x")
-            .received("");
-        assert_eq!(error.reason_name(), Some("SHAPE"));
-        let body = error.body_with(None, Vec::new());
-        assert_eq!(
-            serde_json::to_string(&body).expect("a body serializes"),
-            r#"{"code":"USAGE","reason":"SHAPE","message":"bad","retryable":false,"received":""}"#,
-            "`received` keeps an empty value the caller sent; a value never sent is absent"
+            value["details"],
+            json!([{"code": "INPUT_INVALID", "message": "a", "field": "/tag"},
+            {"code": "INPUT_INVALID", "message": "b", "field": "/by"}])
         );
     }
 
     #[test]
-    fn a_received_value_is_redacted_when_it_looks_like_a_secret() {
-        assert_eq!(redact(Some("--api-token"), "abc"), "<redacted>");
+    fn a_pointer_escapes_its_tokens_and_reads_back() {
+        assert_eq!(pointer(["member/list", "a~b", "0"]), "/member~1list/a~0b/0");
+        assert_eq!(pointer::<[&str; 0], &str>([]), "");
         assert_eq!(
-            redact(None, "CANON_SECRET=hunter2"),
-            "CANON_SECRET=<redacted>"
+            pointer_tokens("/member~1list/a~0b/0"),
+            Some(vec!["member/list".into(), "a~b".into(), "0".into()])
         );
-        assert_eq!(redact(None, "ghp_0123456789abcdef"), "<redacted>");
-        assert_eq!(redact(None, "Ab3dEf6hIj9kLm2nOp5qRs8tUv1"), "<redacted>");
-        assert_eq!(redact(Some("--kind"), "evidence"), "evidence");
-        let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        assert_eq!(
-            redact(Some("--plan-digest"), digest),
-            digest,
-            "a digest is not a secret"
-        );
-        assert_eq!(
-            redact(Some("--signature-file"), "approval.sig"),
-            "approval.sig"
-        );
-    }
-
-    const ROWS: &[CodeInfo] = &[
-        CodeInfo {
-            code: "A_REFUSED",
-            meaning: "a refusal",
-            exit: EXIT_REFUSED,
-            retryable: false,
-            fix: "fix a",
-            reasons: &[],
-        },
-        CodeInfo {
-            code: "LEASE_HELD",
-            meaning: "another run holds the lease",
-            exit: EXIT_REFUSED,
-            retryable: true,
-            fix: "wait for the lease",
-            reasons: &[],
-        },
-        CodeInfo {
-            code: "WRITE_FAILED",
-            meaning: "a write failed",
-            exit: EXIT_FAILED,
-            retryable: false,
-            fix: "fix write",
-            reasons: &[],
-        },
-        CodeInfo {
-            code: "ZED_REFUSED",
-            meaning: "z refusal",
-            exit: EXIT_REFUSED,
-            retryable: false,
-            fix: "fix z",
-            reasons: &[],
-        },
-    ];
-    /// The same rows in another order.
-    const SHUFFLED: &[CodeInfo] = &[ROWS[3], ROWS[2], ROWS[0], ROWS[1]];
-    const REASONS: [ReasonInfo; count_with_exit(ROWS, EXIT_REFUSED)] =
-        reasons_with_exit(ROWS, EXIT_REFUSED);
-    const REASONS_SHUFFLED: [ReasonInfo; count_with_exit(SHUFFLED, EXIT_REFUSED)] =
-        reasons_with_exit(SHUFFLED, EXIT_REFUSED);
-    const STOPPED_MIDWAY: CodeInfo = CodeInfo {
-        code: "STOPPED_MIDWAY",
-        meaning: "m",
-        exit: EXIT_FAILED,
-        retryable: false,
-        fix: "f",
-        reasons: &REASONS,
-    };
-    static WITH_STOPPED: [CodeInfo; ROWS.len() + 1] = with_row(ROWS, STOPPED_MIDWAY);
-    const ONLY_FAILED: [ReasonInfo; count_with_exit(ROWS, EXIT_FAILED)] =
-        reasons_with_exit(ROWS, EXIT_FAILED);
-
-    #[test]
-    fn atip_crate12_08_a_row_in_a_static_table_gets_its_reasons_from_the_other_rows_whatever_their_order(
-    ) {
-        let names: Vec<&str> = REASONS.iter().map(|reason| reason.reason).collect();
-        assert_eq!(
-            names,
-            ["A_REFUSED", "LEASE_HELD", "ZED_REFUSED"],
-            "every exit-2 row, sorted by name, and no exit-1 row"
-        );
-        assert_eq!(
-            REASONS[1],
-            ReasonInfo {
-                reason: "LEASE_HELD",
-                meaning: "another run holds the lease",
-                fix: "wait for the lease"
-            },
-            "the meaning and the fix are the row's"
-        );
-        assert_eq!(
-            REASONS, REASONS_SHUFFLED,
-            "the result does not depend on the order of the table"
-        );
-        assert_eq!(ONLY_FAILED.map(|reason| reason.reason), ["WRITE_FAILED"]);
-        // The row that holds them sits in the table in its place, so the table stays sorted for `find_code`.
-        let codes: Vec<&str> = WITH_STOPPED.iter().map(|row| row.code).collect();
-        assert_eq!(
-            codes,
-            [
-                "A_REFUSED",
-                "LEASE_HELD",
-                "STOPPED_MIDWAY",
-                "WRITE_FAILED",
-                "ZED_REFUSED"
-            ]
-        );
-        let found = find_code(&WITH_STOPPED, "STOPPED_MIDWAY").expect("a row");
-        assert_eq!(
-            (found.exit, found.retryable, found.reasons.len()),
-            (EXIT_FAILED, false, 3)
-        );
-        assert_eq!(found.find_reason("LEASE_HELD"), Some(&REASONS[1]));
-        assert!(
-            find_code(&WITH_STOPPED, "ZED_REFUSED").is_some()
-                && find_code(&WITH_STOPPED, "A_REFUSED").is_some(),
-            "the others keep their rows"
-        );
-        // A reason of one named row, made on its own.
-        assert_eq!(reason_of_code(ROWS, "ZED_REFUSED"), REASONS[2]);
-        assert_eq!(ReasonInfo::from_code(&ROWS[0]), REASONS[0]);
+        assert_eq!(pointer_tokens(""), Some(vec![]));
+        assert_eq!(pointer_tokens("x"), None);
+        assert_eq!(pointer_tokens("/a~2"), None);
     }
 
     #[test]
-    fn atip_crate12_09_a_reason_of_a_code_the_table_does_not_hold_stops_the_evaluation() {
-        let missing = std::panic::catch_unwind(|| reason_of_code(ROWS, "NOT_IN_THE_TABLE"));
-        assert!(missing.is_err(), "a code the table lacks has no reason");
-        let empty = std::panic::catch_unwind(|| reason_of_code(&[], "A_REFUSED"));
-        assert!(empty.is_err(), "an empty table holds no code");
-        // A row of a code the table holds, and a length other than the count, stop the evaluation too.
-        let twice = std::panic::catch_unwind(|| with_row::<5>(ROWS, ROWS[1]));
-        assert!(twice.is_err(), "a table does not hold one code twice");
-        let wrong_length = std::panic::catch_unwind(|| reasons_with_exit::<2>(ROWS, EXIT_REFUSED));
-        assert!(
-            wrong_length.is_err(),
-            "the length of the reasons is the count of the rows"
+    fn a_secret_is_redacted() {
+        assert_eq!(redact(Some("/apiToken"), &json!("abc")), json!(REDACTED));
+        assert_eq!(
+            redact(Some("/signatureFile"), &json!("a.sig")),
+            json!("a.sig")
         );
-        let wrong_table_length = std::panic::catch_unwind(|| with_row::<9>(ROWS, STOPPED_MIDWAY));
-        assert!(
-            wrong_table_length.is_err(),
-            "the length of the table is the number of rows plus one"
+        assert_eq!(
+            redact(Some("/env/0"), &json!("GITHUB_TOKEN=x")),
+            json!("GITHUB_TOKEN=<redacted>")
         );
+        assert_eq!(redact(None, &json!("ghp_abcdef")), json!(REDACTED));
+        assert_eq!(
+            redact(None, &json!({"password": "p", "name": "n"})),
+            json!({"password": REDACTED, "name": "n"})
+        );
+        assert_eq!(redact(None, &json!("sha256:9f2c")), json!("sha256:9f2c"));
     }
 
     #[test]
-    fn several_errors_of_one_input_are_details_and_one_error_has_none() {
-        let first = CliError::from_row("USAGE", "a is wrong", None)
-            .field("/a")
-            .reason("SHAPE");
-        let second = CliError::from_row("USAGE", "b is wrong", None)
-            .field("/api-token")
-            .received("hunter2")
-            .suggestions(["c"]);
-        let several = first.clone().details(vec![first.clone(), second]);
-        assert_eq!(several.detail_errors().len(), 2);
-        let body = several.body_with(Some("/a".to_string()), Vec::new());
+    fn refusal_reasons_are_the_refused_codes_sorted() {
+        const ROWS: &[CodeInfo] = &[
+            CodeInfo::of("WRITE_FAILED", Condition::Failed, "m", "f", &[]),
+            CodeInfo::core("PLAN_STALE", "m", "f", &[]),
+            CodeInfo::of("LEASE_UNAVAILABLE", Condition::Unavailable, "m", "f", &[]),
+        ];
+        const REASONS: [ReasonInfo; count_refusals(ROWS)] = refusal_reasons(ROWS);
         assert_eq!(
-            serde_json::to_string(&body).expect("a body serializes"),
-            r#"{"code":"USAGE","reason":"SHAPE","message":"a is wrong","retryable":false,"field":"/a","details":[{"code":"USAGE","reason":"SHAPE","message":"a is wrong","field":"/a"},{"code":"USAGE","message":"b is wrong","field":"/api-token","received":"<redacted>","suggestions":["c"]}]}"#
+            REASONS.map(|reason| reason.reason),
+            ["LEASE_UNAVAILABLE", "PLAN_STALE"]
         );
-        assert_eq!(several.human("canon", Some("/a"), &[]), "canon: USAGE: a is wrong\n  field: /a\n  problem: /a: a is wrong\n  problem: /api-token: b is wrong");
-        // one item is not "several": the member is absent
-        let one = first.clone().details(vec![first]);
-        assert!(one.body_with(None, Vec::new()).details.is_none());
+        const SORTED: &[CodeInfo] = &[
+            CodeInfo::of("LEASE_UNAVAILABLE", Condition::Unavailable, "m", "f", &[]),
+            CodeInfo::core("PLAN_STALE", "m", "f", &[]),
+        ];
+        const TABLE: [CodeInfo; 3] = with_row(
+            SORTED,
+            CodeInfo::of("RUN_INCOMPLETE", Condition::Incomplete, "m", "f", &REASONS),
+        );
+        assert_eq!(
+            TABLE.map(|row| row.code),
+            ["LEASE_UNAVAILABLE", "PLAN_STALE", "RUN_INCOMPLETE"]
+        );
+        assert!(find_code(&TABLE, "PLAN_STALE").is_some());
+        assert_eq!(
+            serde_json::to_value(TABLE[0]).expect("JSON"),
+            json!({"code": "LEASE_UNAVAILABLE", "refused": true, "retryable": true, "meaning": "m", "fix": "f"})
+        );
     }
 }

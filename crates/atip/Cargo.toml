@@ -1,6 +1,6 @@
 [package]
 name = "atip"
-version = "0.3.2"
+version = "0.4.0"
 edition.workspace = true
 # The library's own floor, below the workspace's toolchain (docs/rust-coding-rules.md): CI's `msrv` job builds and tests
 # it on this release.
@@ -8,12 +8,12 @@ rust-version = "1.99"
 license.workspace = true
 repository.workspace = true
 publish = true
-description = "The atip/1 contract pieces a command-line tool shares, up to 1.6: the generic projection of a clap tree onto the self-description documents and their serializer for the minor a tool declares, the error value and its redaction, the error-code row type and the code-name convention, JSON-mode detection and the one-line envelope output, the shell quoting and splitting of next-step commands, and the contract's own JSON Schemas with a validator for envelopes."
+description = "The atip/2 contract pieces a tool shares, on the CLI, HTTP and MCP bindings: operation ids, the error object with refused and its registry rows, the condition and outcome tables (exit, HTTP status, isError), steps and their renderings, the envelope, the projection of a clap tree onto the catalog documents, the derived Input, OpenAPI 3.1 and MCP tools/list, cursors, plan digests, field projection, domains, the CLI --input handling, and the contract's own JSON Schemas with validators."
 readme = "README.md"
-keywords = ["cli", "json", "clap", "agent", "contract"]
+keywords = ["cli", "mcp", "openapi", "agent", "contract"]
 categories = ["command-line-interface"]
 # The published crate: the sources and the schemas they embed. The tests read the repository around the crate
-# (`../../examples`, `../../schema`) and stay in the repository.
+# (`../../examples/2`, `../../schema/2`) and stay in the repository.
 include = ["/src/**", "/schema/*.json", "/README.md"]
 
 [lib]
@@ -24,17 +24,18 @@ path = "src/lib.rs"
 clap = { workspace = true }
 serde = { workspace = true }
 # `float_roundtrip`: a number written with digits is read as the nearest double, so a digest of it is the same as every other
-# implementation's (spec 11.6, the plan digest vectors). The feature is additive and applies to every crate of the workspace.
+# implementation's (core 7.5.2, the plan digest vectors). The feature is additive and applies to every crate of the workspace.
+# Not `preserve_order`: it would change the published atip 0.3 that atip-check links in this workspace; an object's member
+# order carries no meaning anywhere in the contract.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
-schemars = { workspace = true }
-# A JSON Schema validator, only with the feature `validate`: the checks of the contract's schemas (`schema::envelope_problems`
-# and the other `*_problems`), the validation of a projected answer (`fields::projected_problems`) and the compiled domain
-# (`domain::compile`). A tool that only builds documents and refuses arguments does not link it.
+# A JSON Schema validator, only with the feature `validate`: the contract's schemas (`schema::problems`), the rules of
+# `check` (a derived `Input`, an operation's output schemas) and the compiled domain (`domain::compile`). A tool that only
+# builds documents and refuses arguments does not link it.
 jsonschema = { version = "0.47.0", default-features = false, optional = true }
 # The Rust reading of a domain `pattern` (Annex V2): a pattern must compile with the crate's default limits, and
 # `domain::admits` judges a `pattern` with it.
 regex = "1"
-# The syntax tree of a domain `pattern`, to tell whether it can match a `,` (a comma list's domain cannot, spec 9.7.6).
+# The syntax tree of a domain `pattern`, to tell whether it can match a `,` (a comma list's domain cannot, CLI binding 9.2).
 regex-syntax = "0.8"
 # The SHA-256 of a cursor's binding and of a plan digest (`cursor`, `plan`).
 sha2 = { workspace = true }
@@ -47,7 +48,7 @@ validate = ["dep:jsonschema"]
 [dev-dependencies]
 # The crate's own `validate` feature, for its tests (`cargo test -p atip` tests the validators too).
 atip = { path = ".", features = ["validate"] }
-# The synthetic tree of `examples/describe_bench.rs` names its options at run time.
+# The synthetic tree of `examples/project_bench.rs` names its options at run time.
 clap = { workspace = true, features = ["string"] }
 
 [lints]

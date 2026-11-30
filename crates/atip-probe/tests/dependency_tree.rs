@@ -93,18 +93,25 @@ fn the_checker_turns_the_feature_on() {
 
 #[test]
 fn the_probe_does_what_a_tool_without_a_validator_does() {
+    let mut arguments = serde_json::Map::new();
+    arguments.insert("team".to_string(), json!("core"));
+    arguments.insert("limit".to_string(), json!(2));
     assert_eq!(
-        atip_probe::words(&atip_probe::next_command(
-            "acme",
-            &["member", "tag", "it's"]
-        )),
-        ["acme", "member", "tag", "it's"]
+        atip_probe::next_argv("member_list", arguments),
+        [
+            "member",
+            "list",
+            "--limit=2",
+            r#"--input={"team":"core"}"#,
+            "--json"
+        ]
     );
-    assert_eq!(atip_probe::reserved_exit("BATCH_INCOMPLETE"), Some(1));
+    assert_eq!(atip_probe::outcome_of("BATCH_INCOMPLETE"), Some((1, 500)));
+    assert_eq!(atip_probe::outcome_of("PLAN_STALE"), Some((2, 409)));
     assert_eq!(
-        atip_probe::reserved_exit("STOPPED_MIDWAY"),
+        atip_probe::outcome_of("STOPPED_MIDWAY"),
         None,
-        "no core code since 1.3"
+        "no core code and no condition"
     );
     assert_eq!(
         atip_probe::refuses(&json!({ "minimum": 1 }), &json!(0)),

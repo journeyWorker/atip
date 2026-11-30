@@ -43,7 +43,8 @@ test-support = []
 
 [dependencies]
 # The checker validates every document it reads against the contract's schemas, so it needs the validators of `atip`.
-atip = { workspace = true, features = ["validate"] }
+# It speaks atip/1 until its own cutover, so it links the published atip/1 crate, not the workspace's atip/2 one.
+atip = { version = "0.3", features = ["validate"] }
 # The command line (`check`, `schema`): the clap tree the `atip` crate projects onto `atip schema`'s documents.
 clap = { workspace = true }
 # The JSON Schema of the check report, which `atip schema check --schemas` serves.
