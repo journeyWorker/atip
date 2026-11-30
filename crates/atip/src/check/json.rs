@@ -69,11 +69,6 @@ pub(crate) fn omit(value: &Value, names: &[&str]) -> Value {
     }
 }
 
-/// An object's members, none for any other value.
-pub(crate) fn members(value: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    value.as_object().into_iter().flatten()
-}
-
 /// Whether a document's text holds no white space outside strings (every document of the contract is compact).
 pub(crate) fn is_compact(text: &str) -> bool {
     let mut in_string = false;
@@ -124,14 +119,17 @@ pub(crate) fn pointer_get<'v>(document: &'v Value, pointer: &str) -> Option<&'v 
 }
 
 fn is_index(token: &str) -> bool {
-    token == "0" || (!token.starts_with('0') && !token.is_empty() && token.bytes().all(|b| b.is_ascii_digit()))
+    token == "0"
+        || (!token.starts_with('0')
+            && !token.is_empty()
+            && token.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Whether `doc` gives the argument `name`: present, and not the default of a boolean (`false`).
 pub(crate) fn given(doc: &Value, name: &str) -> bool {
-    doc.get(name).is_some_and(|value| *value != Value::Bool(false))
+    doc.get(name)
+        .is_some_and(|value| *value != Value::Bool(false))
 }
-
 
 /// `[A-Za-z_][A-Za-z0-9_]*`.
 pub(crate) fn is_identifier(word: &str) -> bool {

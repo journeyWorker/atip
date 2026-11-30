@@ -28,9 +28,7 @@ fn cached(
     {
         return hit.clone();
     }
-    let made = build()
-        .and_then(|schema| compile(&schema))
-        .map(Arc::new);
+    let made = build().and_then(|schema| compile(&schema)).map(Arc::new);
     CACHE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -107,7 +105,10 @@ fn rewritten(schema: &Value, schemas: &Map<String, Value>) -> Result<Value, Stri
     walk_schemas_mut(&mut copy, &mut |node| {
         // The profile of the checker (scripts/check-2.ts reads schemas with zod): no conditional schemas. Draft 2020-12
         // allows them, so this is stricter than core 12.6.
-        if ["if", "then", "else"].iter().any(|keyword| node.contains_key(*keyword)) {
+        if ["if", "then", "else"]
+            .iter()
+            .any(|keyword| node.contains_key(*keyword))
+        {
             failure.get_or_insert_with(|| {
                 "Conditional schemas (if/then/else) are not supported".to_string()
             });
@@ -150,7 +151,10 @@ pub(crate) fn user_validator(
             return Err(format!("can't resolve reference #/schemas/{name}"));
         }
         let mut root = Map::new();
-        root.insert("$ref".to_string(), Value::String(format!("#/$defs/S__{name}")));
+        root.insert(
+            "$ref".to_string(),
+            Value::String(format!("#/$defs/S__{name}")),
+        );
         root.insert("$defs".to_string(), Value::Object(defs));
         Ok(Value::Object(root))
     })

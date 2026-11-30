@@ -9,12 +9,12 @@ use super::input::input_problems;
 use super::json::{
     given, has, is_true, list, omit, pointer_get, pointer_tokens, same, text, texts,
 };
+use super::validator::describe;
 use super::validator::{contract_rejection, named_rejection};
 use super::Request;
 use crate::catalog::{name_of_ref, path_segments, relaxed_schemas, Catalog};
 use crate::condition::{condition_of, is_refusal, Condition};
 use crate::schema::{def_problems, Shape};
-use super::validator::describe;
 
 /// Why a contract schema rejects `value`; an envelope, a stream line or a catalog answer is read through the branch its
 /// own member selects, so the reason names the member at fault.
@@ -108,7 +108,9 @@ fn hint_problems(catalog: &Catalog, hint: &Value, place: &str) -> Vec<String> {
     );
     for argument in &full {
         let name = text(&argument["name"]);
-        if is_true(&argument["required"]) && !has(arguments, &name) && !missing.iter().any(|m| *m == *name)
+        if is_true(&argument["required"])
+            && !has(arguments, &name)
+            && !missing.iter().any(|m| *m == *name)
         {
             out.push(format!(
                 "{place}: required {name} is neither given nor in missing"
@@ -129,13 +131,16 @@ fn field_problems(
     let Some(field) = error["field"].as_str() else {
         return Vec::new();
     };
-    let names: Vec<String> = operation.and_then(|id| catalog.operation(id)).map_or_else(Vec::new, |op| {
-        catalog
-            .full_arguments(op)
-            .iter()
-            .map(|a| text(&a["name"]).into_owned())
-            .collect()
-    });
+    let names: Vec<String> =
+        operation
+            .and_then(|id| catalog.operation(id))
+            .map_or_else(Vec::new, |op| {
+                catalog
+                    .full_arguments(op)
+                    .iter()
+                    .map(|a| text(&a["name"]).into_owned())
+                    .collect()
+            });
     let tokens = pointer_tokens(field);
     let reason = text(&error["reason"]);
     let frame = [
@@ -204,7 +209,12 @@ fn field_problems(
 
 /// Whether a record is covered by the selected paths (Annex F4, simplified): no member outside the kept paths, every
 /// kept path present.
-fn projection_problems(output: &Value, data: &Value, fields_meta: &[String], place: &str) -> Vec<String> {
+fn projection_problems(
+    output: &Value,
+    data: &Value,
+    fields_meta: &[String],
+    place: &str,
+) -> Vec<String> {
     let fields = &output["fields"];
     if !fields.is_object() {
         return vec![format!(
@@ -291,7 +301,11 @@ pub(crate) fn output_of<'o>(operation: &'o Value, meta: &Value) -> Option<&'o Va
 /// All the rules over one envelope in the context of its tool's catalog, and of the request it answers when that is
 /// known (core 5 to 11): one line per problem, empty when the envelope is right. The first line is the contract's own
 /// reason when the envelope breaks `envelope.schema.json`; nothing else is judged then.
-pub fn envelope_problems(catalog: &Catalog, envelope: &Value, request: Option<&Request>) -> Vec<String> {
+pub fn envelope_problems(
+    catalog: &Catalog,
+    envelope: &Value,
+    request: Option<&Request>,
+) -> Vec<String> {
     if let Some(why) = contract_problem(Shape::Envelope, envelope) {
         return vec![why];
     }
@@ -309,7 +323,11 @@ pub fn envelope_problems(catalog: &Catalog, envelope: &Value, request: Option<&R
     let operation_id = meta["operation"].as_str();
     let operation = operation_id.and_then(|id| catalog.operation(id));
     if meta["tool"] != *catalog.tool {
-        out.push(format!("meta.tool {} is not {}", text(&meta["tool"]), catalog.tool));
+        out.push(format!(
+            "meta.tool {} is not {}",
+            text(&meta["tool"]),
+            catalog.tool
+        ));
     }
     if meta["toolVersion"] != *catalog.tool_version {
         out.push(format!(
@@ -319,7 +337,9 @@ pub fn envelope_problems(catalog: &Catalog, envelope: &Value, request: Option<&R
         ));
     }
     if let (Some(id), None) = (operation_id, operation) {
-        out.push(format!("meta.operation {id} is not an operation of the catalog"));
+        out.push(format!(
+            "meta.operation {id} is not an operation of the catalog"
+        ));
     }
     let code = error.map(|error| text(&error["code"]).into_owned());
     let unresolved = [
@@ -330,12 +350,18 @@ pub fn envelope_problems(catalog: &Catalog, envelope: &Value, request: Option<&R
         "INTERNAL",
         "INPUT_INVALID",
     ];
-    if operation_id.is_none() && !code.as_deref().is_some_and(|code| unresolved.contains(&code)) {
+    if operation_id.is_none()
+        && !code
+            .as_deref()
+            .is_some_and(|code| unresolved.contains(&code))
+    {
         out.push("meta.operation is absent although an operation resolved".to_string());
     }
     if let (Some(id), Some(code)) = (operation_id, code.as_deref()) {
         if id != "schema" && matches!(code, "OPERATION_NOT_FOUND" | "OPERATION_REQUIRED") {
-            out.push(format!("{code} names no operation, yet meta.operation is {id}"));
+            out.push(format!(
+                "{code} names no operation, yet meta.operation is {id}"
+            ));
         }
     }
 
@@ -349,11 +375,23 @@ pub fn envelope_problems(catalog: &Catalog, envelope: &Value, request: Option<&R
     }
 
     if let (Some(error), Some(code)) = (error, code.as_deref()) {
-        error_problems(catalog, envelope, error, code, operation_id, request, &mut out);
+        error_problems(
+            catalog,
+            envelope,
+            error,
+            code,
+            operation_id,
+            request,
+            &mut out,
+        );
     }
 
     for warning in list(&meta["warnings"]).iter().filter(|w| w.is_object()) {
-        if !catalog.warnings.iter().any(|known| known["code"] == warning["code"]) {
+        if !catalog
+            .warnings
+            .iter()
+            .any(|known| known["code"] == warning["code"])
+        {
             out.push(format!(
                 "warning {} is not in the warning registry",
                 text(&warning["code"])
@@ -401,7 +439,9 @@ fn error_problems(
                 ));
             }
             if has(error, "reason")
-                && !reasons_of(entry).iter().any(|r| r["reason"] == error["reason"])
+                && !reasons_of(entry)
+                    .iter()
+                    .any(|r| r["reason"] == error["reason"])
             {
                 out.push(format!(
                     "error.reason {} is not registered under {code}",
@@ -415,7 +455,11 @@ fn error_problems(
             out.push(format!(
                 "error.refused {} contradicts the condition of {code} ({})",
                 text(&error["refused"]),
-                if expected { "a refusal" } else { "not a refusal" }
+                if expected {
+                    "a refusal"
+                } else {
+                    "not a refusal"
+                }
             ));
         }
     }
@@ -455,7 +499,9 @@ fn error_problems(
             )),
             Some(entry) => {
                 if has(detail, "reason")
-                    && !reasons_of(entry).iter().any(|r| r["reason"] == detail["reason"])
+                    && !reasons_of(entry)
+                        .iter()
+                        .any(|r| r["reason"] == detail["reason"])
                 {
                     out.push(format!(
                         "error.details[{i}].reason {} is not registered under {}",
@@ -466,14 +512,30 @@ fn error_problems(
             }
         }
         if detail["hint"].is_object() {
-            out.extend(hint_problems(catalog, &detail["hint"], &format!("error.details[{i}].hint")));
+            out.extend(hint_problems(
+                catalog,
+                &detail["hint"],
+                &format!("error.details[{i}].hint"),
+            ));
         }
-        out.extend(field_problems(catalog, detail, operation_id, request, &format!("error.details[{i}]")));
+        out.extend(field_problems(
+            catalog,
+            detail,
+            operation_id,
+            request,
+            &format!("error.details[{i}]"),
+        ));
     }
     if error["hint"].is_object() {
         out.extend(hint_problems(catalog, &error["hint"], "error.hint"));
     }
-    out.extend(field_problems(catalog, error, operation_id, request, "error"));
+    out.extend(field_problems(
+        catalog,
+        error,
+        operation_id,
+        request,
+        "error",
+    ));
 }
 
 fn data_problems(
@@ -493,7 +555,9 @@ fn data_problems(
     }
     let data = envelope.get("data");
     let is_batch = data.is_some_and(|data| data["items"].is_array())
-        && list(&operation["outputs"]).iter().any(|o| is_true(&o["batch"]));
+        && list(&operation["outputs"])
+            .iter()
+            .any(|o| is_true(&o["batch"]));
     if is_batch {
         return batch_problems(catalog, operation, envelope, request);
     }
@@ -507,7 +571,10 @@ fn data_problems(
             .filter(|o| o.is_object() && !is_true(&o["batch"]))
             .count();
         if plain > 1 {
-            out.push("meta.output names none of the operation's outputs (more than one is declared)".to_string());
+            out.push(
+                "meta.output names none of the operation's outputs (more than one is declared)"
+                    .to_string(),
+            );
         } else if has(meta, "output") {
             out.push(format!(
                 "meta.output {} names none of the operation's outputs",
@@ -594,9 +661,16 @@ fn preview_problems(operation: &Value, envelope: &Value, request: Option<&Reques
                     out.push("PLAN_STALE's meta.next[0] is the preview: the operation without commit and planDigest".to_string());
                 }
                 if let Some(args) = &args {
-                    let own = if step_args.is_object() { step_args.clone() } else { Value::Null };
+                    let own = if step_args.is_object() {
+                        step_args.clone()
+                    } else {
+                        Value::Null
+                    };
                     if !same(&own, &omit(args, &["commit", "planDigest"])) {
-                        out.push("PLAN_STALE's preview step repeats the request's other arguments".to_string());
+                        out.push(
+                            "PLAN_STALE's preview step repeats the request's other arguments"
+                                .to_string(),
+                        );
                     }
                 }
             }
@@ -618,9 +692,9 @@ fn page_problems(operation: &Value, envelope: &Value, request: Option<&Request>)
         .filter(|step| has(&step["arguments"], "cursor") && step["arguments"].is_object())
         .collect();
     if let Some(next_cursor) = page["nextCursor"].as_str() {
-        let step = cursor_steps
-            .iter()
-            .find(|step| step["operation"] == meta["operation"] && step["arguments"]["cursor"] == next_cursor);
+        let step = cursor_steps.iter().find(|step| {
+            step["operation"] == meta["operation"] && step["arguments"]["cursor"] == next_cursor
+        });
         match (step, request) {
             (None, _) => out.push("meta.page.nextCursor is present, but meta.next holds no step of this operation with that cursor".to_string()),
             (Some(step), Some(request)) => {
@@ -670,14 +744,18 @@ fn work_problems(
     let first_step = list(&meta["next"]).first();
     if operation["async"].is_object() && ok {
         if work.is_none_or(|work| work["state"] != "working") {
-            out.push("an accepted answer carries meta.work with state working, never done".to_string());
+            out.push(
+                "an accepted answer carries meta.work with state working, never done".to_string(),
+            );
         }
         let monitor = &operation["async"]["monitor"];
         let arguments = first_step.map(|step| &step["arguments"]);
         if !first_step.is_some_and(|step| step["operation"] == *monitor)
             || !arguments.is_some_and(|a| a["wait"] == true)
         {
-            out.push("an accepted answer's meta.next[0] is the monitor step with wait: true".to_string());
+            out.push(
+                "an accepted answer's meta.next[0] is the monitor step with wait: true".to_string(),
+            );
         } else if let (Some(work), Some(arguments)) = (work, arguments) {
             if let Some(target) = catalog.operation(&text(monitor)) {
                 let required: Vec<Value> = catalog
@@ -699,7 +777,8 @@ fn work_problems(
             out.push("a refused monitor call carries no meta.work".to_string());
         }
         if let Some(work) = work {
-            let waiting = request.map(|request| request.arguments.get("wait") == Some(&Value::Bool(true)));
+            let waiting =
+                request.map(|request| request.arguments.get("wait") == Some(&Value::Bool(true)));
             let code = envelope["error"]["code"].as_str();
             let condition = code.and_then(condition_of);
             let state = work["state"].as_str().unwrap_or_default();
@@ -715,7 +794,10 @@ fn work_problems(
                     out.push("a failed answer never reports state done".to_string());
                 }
                 if state == "working" && condition != Some(Condition::Timeout) {
-                    out.push("a wait that ends with state working is the tool's TIMEOUT code".to_string());
+                    out.push(
+                        "a wait that ends with state working is the tool's TIMEOUT code"
+                            .to_string(),
+                    );
                 }
                 if condition == Some(Condition::Timeout) {
                     if state != "working" {
@@ -724,14 +806,19 @@ fn work_problems(
                     if envelope["error"]["retryable"] != true {
                         out.push("a TIMEOUT is retryable".to_string());
                     }
-                    if !first_step.is_some_and(|step| step["operation"] == *id && step["arguments"]["wait"] == true) {
+                    if !first_step.is_some_and(|step| {
+                        step["operation"] == *id && step["arguments"]["wait"] == true
+                    }) {
                         out.push("a TIMEOUT's meta.next[0] is the same wait".to_string());
                     }
                 }
                 if matches!(state, "failed" | "cancelled")
                     && !matches!(condition, Some(Condition::Failed | Condition::Incomplete))
                 {
-                    out.push("a wait that ends with failed or cancelled is a FAILED or INCOMPLETE code".to_string());
+                    out.push(
+                        "a wait that ends with failed or cancelled is a FAILED or INCOMPLETE code"
+                            .to_string(),
+                    );
                 }
                 if waiting == Some(false) && !refused {
                     out.push("a monitor without wait succeeds in every state".to_string());
@@ -739,7 +826,9 @@ fn work_problems(
             }
         }
     } else if work.is_some() && !operation["async"].is_object() {
-        out.push("meta.work on an operation that is neither accepted work nor a monitor".to_string());
+        out.push(
+            "meta.work on an operation that is neither accepted work nor a monitor".to_string(),
+        );
     }
     out
 }
@@ -768,9 +857,14 @@ fn batch_problems(
         _ => 2,
     };
     if items.windows(2).any(|pair| rank(&pair[1]) < rank(&pair[0])) {
-        out.push("items are written or unchanged, then at most one failed, then skipped".to_string());
+        out.push(
+            "items are written or unchanged, then at most one failed, then skipped".to_string(),
+        );
     }
-    let failed: Vec<&Value> = items.iter().filter(|item| item["status"] == "failed").collect();
+    let failed: Vec<&Value> = items
+        .iter()
+        .filter(|item| item["status"] == "failed")
+        .collect();
     if failed.len() > 1 {
         out.push("at most one item failed".to_string());
     }
@@ -792,10 +886,17 @@ fn batch_problems(
         if item["error"].is_object() {
             let error = &item["error"];
             match catalog.error_entry(&text(&error["code"])) {
-                None => out.push(format!("item {index}: {} is not in the registry", text(&error["code"]))),
+                None => out.push(format!(
+                    "item {index}: {} is not in the registry",
+                    text(&error["code"])
+                )),
                 Some(entry) => {
-                    if entry["refused"] != error["refused"] || entry["retryable"] != error["retryable"] {
-                        out.push(format!("item {index}: refused or retryable differs from the registry"));
+                    if entry["refused"] != error["refused"]
+                        || entry["retryable"] != error["retryable"]
+                    {
+                        out.push(format!(
+                            "item {index}: refused or retryable differs from the registry"
+                        ));
                     }
                 }
             }
@@ -810,7 +911,9 @@ fn batch_problems(
             let schemas = answer["schemas"].as_object().cloned().unwrap_or_default();
             let schema_ref = text(&single["schemaRef"]);
             if let Some(why) = named_rejection(&schemas, name_of_ref(&schema_ref), data) {
-                out.push(format!("item {index}: data does not follow {schema_ref}: {why}"));
+                out.push(format!(
+                    "item {index}: data does not follow {schema_ref}: {why}"
+                ));
             }
         }
     }
@@ -822,7 +925,9 @@ fn batch_problems(
                 && error["refused"] == false
         });
         if !right {
-            out.push("a failed item means BATCH_INCOMPLETE, refused false, field /<index>".to_string());
+            out.push(
+                "a failed item means BATCH_INCOMPLETE, refused false, field /<index>".to_string(),
+            );
         }
     }
     let ok = is_true(&envelope["ok"]);
@@ -834,4 +939,3 @@ fn batch_problems(
     }
     out
 }
-

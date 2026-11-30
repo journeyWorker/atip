@@ -5,138 +5,45 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
-use super::iregexp::iregexp_problem;
 use super::input::input_problems;
-use super::json::{
-    has, is_identifier, is_true, list, members, pointer_tokens, same, text, texts,
-};
+use super::json::{has, is_identifier, is_true, list, pointer_tokens, same, text, texts};
 use super::validator::{rejection, user_validator};
 use crate::catalog::{
     cut_node, derive_input, implied_codes, is_repeatable, name_of_ref, output_refs, path_segments,
-    reach, reserved_argument, value_schema, value_type_of, Catalog, SAFE_INTEGER,
+    reach, reserved_argument, value_schema, value_type_of, Catalog,
 };
-use crate::condition::registration_problem;
+use crate::condition::{registration_problem, UNIVERSAL_CODES};
+use crate::doc::ValueType;
+use crate::domain::profile_problems;
 
 /// The code names of atip/1 that atip/2 no longer has: a tool that uses one is refused, never an alias (core 6.4).
-pub(crate) const RETIRED_CODES: [&str; 4] =
-    ["USAGE", "UNKNOWN_COMMAND", "COMMAND_REQUIRED", "OPERATION_REUSED"];
-
-/// Core codes every `errors` answer holds; the codes of a feature an operation offers are added by [`required_codes`].
-const ALWAYS_CODES: [&str; 6] = [
-    "INPUT_INVALID",
-    "INPUT_TOO_LARGE",
-    "OPERATION_NOT_FOUND",
-    "OPERATION_REQUIRED",
-    "AUTHENTICATION_REQUIRED",
-    "INTERNAL",
+pub(crate) const RETIRED_CODES: [&str; 4] = [
+    "USAGE",
+    "UNKNOWN_COMMAND",
+    "COMMAND_REQUIRED",
+    "OPERATION_REUSED",
 ];
 
 /// The names no operation defines an argument under (core 4.3).
 const FORBIDDEN_NAMES: [&str; 4] = ["json", "input", "help", "version"];
 
-const NUMERIC_KEYWORDS: [&str; 5] = [
-    "minimum",
-    "maximum",
-    "exclusiveMinimum",
-    "exclusiveMaximum",
-    "multipleOf",
-];
-const STRING_KEYWORDS: [&str; 3] = ["minLength", "maxLength", "pattern"];
-const STRUCTURAL_KEYWORDS: [&str; 7] = [
-    "type",
-    "enum",
-    "const",
-    "properties",
-    "required",
-    "additionalProperties",
-    "items",
-];
-const DOMAIN_ANNOTATIONS: [&str; 4] = ["title", "description", "$comment", "format"];
-
-/// The keywords a domain of a value type may use (Annex V1); `None` for a type that has no domain.
-fn domain_keywords(value_type: &str) -> Option<Vec<&'static str>> {
-    match value_type {
-        "integer" | "number" => Some(NUMERIC_KEYWORDS.to_vec()),
-        "string" | "path" => Some(STRING_KEYWORDS.to_vec()),
-        "json" => Some(
-            NUMERIC_KEYWORDS
-                .iter()
-                .chain(&STRING_KEYWORDS)
-                .chain(&STRUCTURAL_KEYWORDS)
-                .copied()
-                .collect(),
+/// Annex V: a domain keeps to its value type's profile, patterns have the restricted I-Regexp form and the Rust `regex`
+/// crate compiles them, integer bounds are safe ([`crate::domain::profile_problems`]).
+fn domain_problems(value_type: &str, domain: &Value, place: &str, out: &mut Vec<String>) {
+    match ValueType::parse(value_type) {
+        Some(value_type) => out.extend(
+            profile_problems(value_type, domain)
+                .into_iter()
+                .map(|problem| format!("{place}: {problem}")),
         ),
-        _ => None,
-    }
-}
-
-/// Annex V: a domain keeps to its value type's profile; patterns have the I-Regexp form; integer bounds are safe.
-fn domain_problems(
-    value_type: &str,
-    domain: &Map<String, Value>,
-    place: &str,
-    out: &mut Vec<String>,
-    nested: bool,
-) {
-    let Some(allowed) = domain_keywords(value_type) else {
-        out.push(format!("{place}: a {value_type} argument has no domain"));
-        return;
-    };
-    for (key, value) in domain {
-        if DOMAIN_ANNOTATIONS.contains(&key.as_str()) {
-            continue;
-        }
-        if !allowed.contains(&key.as_str()) {
-            out.push(format!(
-                "{place}: domain keyword {key} is outside the profile of {value_type} (Annex V1)"
-            ));
-            continue;
-        }
-        if key == "pattern" {
-            let pattern = text(value);
-            let body = (pattern.starts_with('^') && pattern.ends_with('$') && pattern.len() >= 2)
-                .then(|| &pattern[1..pattern.len() - 1]);
-            let problem = match body {
-                None => Some("is not ^…$".to_string()),
-                Some(body) => iregexp_problem(body),
-            };
-            if let Some(problem) = problem {
-                out.push(format!("{place}: pattern {pattern} {problem} (Annex V2)"));
-            }
-        }
-        if value_type == "integer"
-            && NUMERIC_KEYWORDS.contains(&key.as_str())
-            && key != "multipleOf"
-            && value
-                .as_f64()
-                .is_none_or(|number| number.abs() > SAFE_INTEGER as f64)
-        {
-            out.push(format!(
-                "{place}: integer bound {key} {} is outside ±(2^53-1) (Annex V3)",
-                text(value)
-            ));
-        }
-        if value_type == "json" {
-            if !nested && key == "properties" {
-                for (name, child) in members(value) {
-                    if let Some(child) = child.as_object() {
-                        domain_problems("json", child, &format!("{place}.{name}"), out, true);
-                    }
-                }
-            }
-            if matches!(key.as_str(), "items" | "additionalProperties") {
-                if let Some(child) = value.as_object() {
-                    domain_problems("json", child, &format!("{place}.{key}"), out, true);
-                }
-            }
-        }
+        None => out.push(format!("{place}: a {value_type} argument has no domain")),
     }
 }
 
 /// The codes an operation document must leave implied and the registry must hold, for the features the catalog offers
 /// (core 6.5.1, 12.5.2).
 fn required_codes(catalog: &Catalog) -> Vec<String> {
-    let mut codes: Vec<String> = ALWAYS_CODES.iter().map(ToString::to_string).collect();
+    let mut codes: Vec<String> = UNIVERSAL_CODES.iter().map(ToString::to_string).collect();
     let mut add = |code: &str| {
         if !codes.iter().any(|known| known == code) {
             codes.push(code.to_string());
@@ -184,7 +91,11 @@ fn argument_problems(catalog: &Catalog, argument: &Value, place: &str, out: &mut
             out.push(format!(
                 "{place}: reserved argument {name} has its fixed shape ({}{}), not {value_type}",
                 reserved.value_type.as_str(),
-                if reserved.repeatable { ", repeatable" } else { "" }
+                if reserved.repeatable {
+                    ", repeatable"
+                } else {
+                    ""
+                }
             ));
         }
         if let Some(minimum) = reserved.minimum {
@@ -200,9 +111,7 @@ fn argument_problems(catalog: &Catalog, argument: &Value, place: &str, out: &mut
         }
     }
     let has_default = has(argument, "default");
-    if value_type == "boolean"
-        && (has_default || is_true(&argument["required"]) || repeatable)
-    {
+    if value_type == "boolean" && (has_default || is_true(&argument["required"]) || repeatable) {
         out.push(format!(
             "{place}: a boolean argument is never required or repeatable and has no default"
         ));
@@ -231,8 +140,8 @@ fn argument_problems(catalog: &Catalog, argument: &Value, place: &str, out: &mut
         Some(single) if !repeatable => vec![single],
         _ => Vec::new(),
     };
-    if let Some(domain) = argument["domain"].as_object() {
-        domain_problems(value_type, domain, place, out, false);
+    if argument["domain"].is_object() {
+        domain_problems(value_type, &argument["domain"], place, out);
         if !argument["default"].is_null() {
             for default in each_default {
                 if let Some(why) = element_rejection(argument, default) {
@@ -268,8 +177,7 @@ fn argument_problems(catalog: &Catalog, argument: &Value, place: &str, out: &mut
             ));
         }
         if is_true(&cli["commaList"]) {
-            if !repeatable
-                || !["string", "integer", "number", "path", "enum"].contains(&value_type)
+            if !repeatable || !["string", "integer", "number", "path", "enum"].contains(&value_type)
             {
                 out.push(format!(
                     "{place}: cli.commaList needs a repeatable string, integer, number, path or enum argument"
@@ -371,7 +279,8 @@ fn fields_problems(
                 break;
             };
             let properties = node["properties"].as_object();
-            let declared = properties.is_some_and(|properties| properties.contains_key(&segment.key));
+            let declared =
+                properties.is_some_and(|properties| properties.contains_key(&segment.key));
             if segment.bracket == is_identifier(&segment.key) {
                 problems.push(format!(
                     "{place}: {path} writes {} {} (Annex S2 rule 14)",
@@ -435,11 +344,22 @@ fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
     }
     let mut arguments: Vec<(String, &Value)> = list(&catalog.tree["arguments"])
         .iter()
-        .map(|argument| (format!("tree argument {}", text(&argument["name"])), argument))
+        .map(|argument| {
+            (
+                format!("tree argument {}", text(&argument["name"])),
+                argument,
+            )
+        })
         .collect();
     for (id, operation) in &catalog.operations {
-        for argument in list(&operation["arguments"]).iter().filter(|a| a.is_object()) {
-            arguments.push((format!("{id} argument {}", text(&argument["name"])), argument));
+        for argument in list(&operation["arguments"])
+            .iter()
+            .filter(|a| a.is_object())
+        {
+            arguments.push((
+                format!("{id} argument {}", text(&argument["name"])),
+                argument,
+            ));
         }
         for output in list(&operation["outputs"]) {
             if output["kind"] == "report" {
@@ -470,8 +390,7 @@ fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
                 "default",
                 argument.get("default").is_some_and(Value::is_null)
                     || (value_type == "boolean" && argument["default"] == false)
-                    || (cli.is_some_and(|cli| is_true(&cli["count"]))
-                        && argument["default"] == 0),
+                    || (cli.is_some_and(|cli| is_true(&cli["count"])) && argument["default"] == 0),
             ),
         ];
         for (member, at_default) in defaults {
@@ -566,7 +485,9 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             out.push(format!("{id} is in the tree and has no operation document"));
         }
         if entry["kind"] == "group" && !catalog.groups.contains_key(&id) {
-            out.push(format!("group {id} is in the tree and has no group document"));
+            out.push(format!(
+                "group {id} is in the tree and has no group document"
+            ));
         }
     }
     for (id, group) in &catalog.groups {
@@ -613,7 +534,9 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
     }
     for id in catalog.operations.keys() {
         if !ids.contains(&id.as_str()) {
-            out.push(format!("{id} has an operation document and is not in the tree"));
+            out.push(format!(
+                "{id} has an operation document and is not in the tree"
+            ));
         }
     }
 
@@ -803,9 +726,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             ));
         }
         if binding != "cli" && outputs.iter().any(|output| output["kind"] == "artifact") {
-            out.push(format!(
-                "{id}: an artifact output is a CLI text-mode fact"
-            ));
+            out.push(format!("{id}: an artifact output is a CLI text-mode fact"));
         }
 
         // outputs
@@ -894,10 +815,11 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                 }
             }
         }
-        let twice = constraints
-            .iter()
-            .enumerate()
-            .any(|(at, relation)| constraints[..at].iter().any(|earlier| same(earlier, relation)));
+        let twice = constraints.iter().enumerate().any(|(at, relation)| {
+            constraints[..at]
+                .iter()
+                .any(|earlier| same(earlier, relation))
+        });
         if twice {
             out.push(format!(
                 "{id}: a relation is stated twice (Annex S2 rule 5)"
@@ -1052,11 +974,9 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
                 "registry: {code} is a code name of atip/1 and no atip/2 code (core: errors)"
             ));
         }
-        if let Some(problem) = registration_problem(
-            &code,
-            entry["refused"] == true,
-            entry["retryable"] == true,
-        ) {
+        if let Some(problem) =
+            registration_problem(&code, entry["refused"] == true, entry["retryable"] == true)
+        {
             out.push(format!("registry: {problem} (Annex S2 rule 13)"));
         }
         let reasons: Vec<String> = list(&entry["reasons"])

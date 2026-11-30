@@ -44,7 +44,10 @@ fn parse(text: &str) -> Result<Value, String> {
 
 /// The operation an `input-<tool>.<operation>.<case>.json` file (or `cli-input-…`) is for.
 fn input_operation(name: &str) -> Option<&str> {
-    let rest = name.strip_prefix("cli-").unwrap_or(name).strip_prefix("input-")?;
+    let rest = name
+        .strip_prefix("cli-")
+        .unwrap_or(name)
+        .strip_prefix("input-")?;
     let mut parts = rest.split('.');
     let (_tool, operation, _case) = (parts.next()?, parts.next()?, parts.next()?);
     Some(operation)
@@ -102,7 +105,8 @@ fn core_file(dir: &Path, name: &str, catalog: &Catalog, invalid: bool) -> Vec<St
         }
         if !lines.iter().all(|line| compact(line)) {
             return vec![
-                "a stream line holds white space outside strings (every document is compact)".to_string(),
+                "a stream line holds white space outside strings (every document is compact)"
+                    .to_string(),
             ];
         }
         return stream_problems(catalog, &parsed, None);
@@ -123,7 +127,8 @@ fn core_file(dir: &Path, name: &str, catalog: &Catalog, invalid: bool) -> Vec<St
     }
     if !compact(text.trim_end()) {
         return vec![
-            "the document holds white space outside strings (every document is compact)".to_string(),
+            "the document holds white space outside strings (every document is compact)"
+                .to_string(),
         ];
     }
     if name.starts_with("schema-") {
@@ -141,7 +146,10 @@ fn core_file(dir: &Path, name: &str, catalog: &Catalog, invalid: bool) -> Vec<St
         if data["kind"] == "tree" && data.get("query").is_some() {
             let known = catalog.operation_ids();
             for entry in data["operations"].as_array().into_iter().flatten() {
-                if !entry["operation"].as_str().is_some_and(|id| known.contains(&id)) {
+                if !entry["operation"]
+                    .as_str()
+                    .is_some_and(|id| known.contains(&id))
+                {
                     out.push(format!(
                         "the search answer lists {}, which the catalog lacks",
                         entry["operation"]
@@ -207,7 +215,9 @@ impl Verdicts {
         if must_pass != passed {
             self.wrong.push(format!(
                 "{relative}: {}",
-                found.first().map_or("accepted, but it must be rejected", String::as_str)
+                found
+                    .first()
+                    .map_or("accepted, but it must be rejected", String::as_str)
             ));
         }
         if !must_pass && !passed {
@@ -219,7 +229,10 @@ impl Verdicts {
 #[test]
 fn every_example_gets_the_verdict_its_directory_says() {
     let root = examples();
-    let mut verdicts = Verdicts { wrong: Vec::new(), count: 0 };
+    let mut verdicts = Verdicts {
+        wrong: Vec::new(),
+        count: 0,
+    };
 
     // schema/2: the files load, their `$id`s are where the contract puts them
     for shape in Shape::ALL {
@@ -233,7 +246,11 @@ fn every_example_gets_the_verdict_its_directory_says() {
         }
         // compiling the shape is what `problems` does first
         let _ = problems(shape, &json!(null));
-        verdicts.report(&format!("schema/2/{}.schema.json", shape.stem()), true, &found);
+        verdicts.report(
+            &format!("schema/2/{}.schema.json", shape.stem()),
+            true,
+            &found,
+        );
     }
 
     // the reference catalog, from the valid `schema-*` answers of core/
@@ -244,20 +261,36 @@ fn every_example_gets_the_verdict_its_directory_says() {
         .map(|name| serde_json::from_str(&read(&core.join(name))).expect("an example is JSON"))
         .collect();
     let catalog = Catalog::from_answers(&answers);
-    let mut reference = Reference { catalog: catalog.clone(), ..Reference::default() };
+    let mut reference = Reference {
+        catalog: catalog.clone(),
+        ..Reference::default()
+    };
     for name in files(&core) {
-        let stem = name.trim_end_matches(".ndjson").trim_end_matches(".json").to_string();
+        let stem = name
+            .trim_end_matches(".ndjson")
+            .trim_end_matches(".json")
+            .to_string();
         let text = read(&core.join(&name));
         if name.ends_with(".ndjson") {
             let lines = text.split('\n').filter(|line| !line.is_empty());
-            reference
-                .streams
-                .insert(stem, lines.map(|line| serde_json::from_str(line).expect("a stream line is JSON")).collect());
+            reference.streams.insert(
+                stem,
+                lines
+                    .map(|line| serde_json::from_str(line).expect("a stream line is JSON"))
+                    .collect(),
+            );
         } else if !name.starts_with("input-") {
-            reference.envelopes.insert(stem, serde_json::from_str(&text).expect("an example is JSON"));
+            reference.envelopes.insert(
+                stem,
+                serde_json::from_str(&text).expect("an example is JSON"),
+            );
         }
     }
-    verdicts.report("core/ the reference catalog of acme", true, &catalog_problems(&catalog));
+    verdicts.report(
+        "core/ the reference catalog of acme",
+        true,
+        &catalog_problems(&catalog),
+    );
     for (binding, stdio) in [(Binding::Http, false), (Binding::Mcp, true)] {
         verdicts.report(
             &format!("the {} catalog projected from it", binding.as_str()),
@@ -267,18 +300,30 @@ fn every_example_gets_the_verdict_its_directory_says() {
     }
 
     for name in files(&core) {
-        verdicts.report(&format!("core/{name}"), true, &core_file(&core, &name, &catalog, false));
+        verdicts.report(
+            &format!("core/{name}"),
+            true,
+            &core_file(&core, &name, &catalog, false),
+        );
     }
     let invalid = core.join("invalid");
     for name in files(&invalid) {
-        verdicts.report(&format!("core/invalid/{name}"), false, &core_file(&invalid, &name, &catalog, true));
+        verdicts.report(
+            &format!("core/invalid/{name}"),
+            false,
+            &core_file(&invalid, &name, &catalog, true),
+        );
     }
     // `examples/2/mcp/` is not walked: the MCP binding's examples and rules wait for the follow-up change that moves MCP to
     // the umbrella tools `read`, `write` and `destructive`.
     for binding in ["cli", "http"] {
         let dir = root.join(binding);
         for name in files(&dir) {
-            verdicts.report(&format!("{binding}/{name}"), true, &exchange_file(&dir, &name, &catalog, &reference));
+            verdicts.report(
+                &format!("{binding}/{name}"),
+                true,
+                &exchange_file(&dir, &name, &catalog, &reference),
+            );
         }
         let invalid = dir.join("invalid");
         for name in files(&invalid) {

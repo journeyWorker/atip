@@ -34,11 +34,15 @@ fn number_or_text(word: &str) -> Value {
     match parsed {
         Some(number) => {
             if number.fract() == 0.0 && number.abs() < 9.0e15 {
-                #[expect(clippy::cast_possible_truncation, reason = "an integral value below 9e15 fits an i64")]
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "an integral value below 9e15 fits an i64"
+                )]
                 let whole = number as i64;
                 Value::from(whole)
             } else {
-                Number::from_f64(number).map_or_else(|| Value::String(word.to_string()), Value::Number)
+                Number::from_f64(number)
+                    .map_or_else(|| Value::String(word.to_string()), Value::Number)
             }
         }
         None => Value::String(word.to_string()),
@@ -71,13 +75,23 @@ impl Reading<'_> {
         if value_type == "boolean" {
             self.document.insert(name, Value::Bool(true));
         } else if is_true(&cli["count"]) {
-            let count = self.document.get(&name).and_then(Value::as_f64).unwrap_or(0.0) + 1.0;
-            #[expect(clippy::cast_possible_truncation, reason = "a count of repeated flags is small")]
+            let count = self
+                .document
+                .get(&name)
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                + 1.0;
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a count of repeated flags is small"
+            )]
             let count = count as i64;
             self.document.insert(name, Value::from(count));
         } else if let Some(word) = word {
             let values: Vec<Value> = if is_true(&cli["commaList"]) {
-                word.split(',').map(|part| self.one(&value_type, part)).collect()
+                word.split(',')
+                    .map(|part| self.one(&value_type, part))
+                    .collect()
             } else {
                 vec![self.one(&value_type, word)]
             };
@@ -108,13 +122,20 @@ impl Reading<'_> {
 /// or an array: a batch). A flag the operation does not know is kept under its name, so that the tool's refusal can point
 /// at it.
 pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
-    let ids: Vec<&String> = catalog.operations.keys().chain(catalog.groups.keys()).collect();
+    let ids: Vec<&String> = catalog
+        .operations
+        .keys()
+        .chain(catalog.groups.keys())
+        .collect();
     let mut words: Vec<&str> = Vec::new();
     let mut at = 0;
     while at < argv.len() && !argv[at].starts_with('-') {
         let joined = [words.as_slice(), &[argv[at].as_str()]].concat().join("_");
         let prefix = format!("{joined}_");
-        if ids.iter().any(|id| **id == joined || id.starts_with(&prefix)) {
+        if ids
+            .iter()
+            .any(|id| **id == joined || id.starts_with(&prefix))
+        {
             words.push(&argv[at]);
             at += 1;
         } else {
@@ -162,15 +183,18 @@ pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
                 });
                 match raw.map(serde_json::from_str::<Value>) {
                     Some(Ok(parsed)) => input = Some(parsed),
-                    Some(Err(error)) => reading.problems.push(format!("--input is not JSON: {error}")),
+                    Some(Err(error)) => reading
+                        .problems
+                        .push(format!("--input is not JSON: {error}")),
                     None => reading.problems.push("--input has no value".to_string()),
                 }
                 continue;
             }
             let Some(argument) = reading.find(&name).cloned() else {
-                reading
-                    .document
-                    .insert(name, value.map_or(Value::Bool(true), |v| Value::String(v.to_string())));
+                reading.document.insert(
+                    name,
+                    value.map_or(Value::Bool(true), |v| Value::String(v.to_string())),
+                );
                 continue;
             };
             if Reading::flag_takes_no_value(&argument) {
@@ -190,10 +214,9 @@ pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
                         .insert("fields".to_string(), Value::Array(split.collect()));
                 }
             }
-        } else if let Some(letters) = word
-            .strip_prefix('-')
-            .filter(|letters| !letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic()))
-        {
+        } else if let Some(letters) = word.strip_prefix('-').filter(|letters| {
+            !letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic())
+        }) {
             let chars: Vec<char> = letters.chars().collect();
             for (n, letter) in chars.iter().enumerate() {
                 let found = reading
@@ -202,7 +225,9 @@ pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
                     .find(|argument| argument["cli"]["short"].as_str() == Some(&letter.to_string()))
                     .cloned();
                 let Some(argument) = found else {
-                    reading.document.insert(letter.to_string(), Value::Bool(true));
+                    reading
+                        .document
+                        .insert(letter.to_string(), Value::Bool(true));
                     continue;
                 };
                 if Reading::flag_takes_no_value(&argument) {
@@ -236,7 +261,9 @@ pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
     }
     let surplus: Vec<&str> = rest.collect();
     if !surplus.is_empty() && operation.is_some() {
-        reading.problems.push(format!("unexpected operands {}", surplus.join(" ")));
+        reading
+            .problems
+            .push(format!("unexpected operands {}", surplus.join(" ")));
     }
     let Reading {
         document,
@@ -251,7 +278,10 @@ pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
         Some(Value::Object(given)) => {
             let mut merged = document.clone();
             for (name, value) in given {
-                if document.get(&name).is_some_and(|earlier| !same(earlier, &value)) {
+                if document
+                    .get(&name)
+                    .is_some_and(|earlier| !same(earlier, &value))
+                {
                     problems.push(format!(
                         "INPUT_CONFLICT: {name} is given twice with different values"
                     ));

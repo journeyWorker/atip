@@ -12,7 +12,11 @@ use crate::schema::Shape;
 /// The rules over the lines of one stream: each line is a `stream-line`, the order is `start`, events, one `end` whose
 /// result is an envelope the rules of [`envelope_problems`] accept (with `request` when it is known), the start line agrees
 /// with the end result, and each event's `data` follows the output's `eventRef`.
-pub fn stream_problems(catalog: &Catalog, lines: &[Value], request: Option<&Request>) -> Vec<String> {
+pub fn stream_problems(
+    catalog: &Catalog,
+    lines: &[Value],
+    request: Option<&Request>,
+) -> Vec<String> {
     for (i, line) in lines.iter().enumerate() {
         if let Some(why) = contract_problem(Shape::StreamLine, line) {
             return vec![format!("line {i}: {why}")];
@@ -47,9 +51,18 @@ pub fn stream_problems(catalog: &Catalog, lines: &[Value], request: Option<&Requ
         .filter(|output| output["kind"] == "stream")
         .collect();
     if streams.is_empty() {
-        out.push(format!("{} declares no stream output", text(&start["operation"])));
+        out.push(format!(
+            "{} declares no stream output",
+            text(&start["operation"])
+        ));
     }
-    for key in ["tool", "toolVersion", "contract", "contractVersion", "schemaVersion"] {
+    for key in [
+        "tool",
+        "toolVersion",
+        "contract",
+        "contractVersion",
+        "schemaVersion",
+    ] {
         if start.get(key) != meta.get(key) {
             out.push(format!(
                 "the start line's {key} {} differs from the end result's {}",
@@ -65,7 +78,10 @@ pub fn stream_problems(catalog: &Catalog, lines: &[Value], request: Option<&Requ
         out.push("the start line's output differs from the end result's".to_string());
     }
     if streams.len() > 1 && start.get("output").is_none() {
-        out.push("start.output names the stream output when the operation declares more than one output".to_string());
+        out.push(
+            "start.output names the stream output when the operation declares more than one output"
+                .to_string(),
+        );
     }
     let output = match start.get("output") {
         None => (streams.len() == 1).then(|| streams[0]),
@@ -75,7 +91,10 @@ pub fn stream_problems(catalog: &Catalog, lines: &[Value], request: Option<&Requ
             .find(|output| name_of_ref(&text(&output["schemaRef"])) == text(name)),
     };
     let Some(output) = output else {
-        out.push(format!("start.output {} names none of the stream outputs", text(&start["output"])));
+        out.push(format!(
+            "start.output {} names none of the stream outputs",
+            text(&start["output"])
+        ));
         return out;
     };
     if let Some(answer) = catalog.schemas.get(&*text(&start["operation"])) {
@@ -83,7 +102,8 @@ pub fn stream_problems(catalog: &Catalog, lines: &[Value], request: Option<&Requ
         let event_ref = text(&output["eventRef"]);
         for (i, line) in lines.iter().enumerate() {
             if line["type"] == "event" {
-                if let Some(why) = named_rejection(&schemas, name_of_ref(&event_ref), &line["data"]) {
+                if let Some(why) = named_rejection(&schemas, name_of_ref(&event_ref), &line["data"])
+                {
                     out.push(format!(
                         "line {i}: event data does not follow {event_ref}: {why}"
                     ));

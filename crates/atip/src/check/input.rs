@@ -12,21 +12,26 @@ use crate::schema::Shape;
 /// `planDigest` together. `arguments` is the operation's full argument set.
 fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value) -> Vec<String> {
     let mut out = Vec::new();
-    for constraint in list(&operation["constraints"]).iter().filter(|c| c.is_object()) {
+    for constraint in list(&operation["constraints"])
+        .iter()
+        .filter(|c| c.is_object())
+    {
         let names = texts(&constraint["names"]);
         let n = names.iter().filter(|name| given(document, name)).count();
         match constraint["rule"].as_str() {
             Some("atLeastOne") if n < 1 => {
-                out.push(format!("none of {} is given (atLeastOne)", names.join(", ")));
+                out.push(format!(
+                    "none of {} is given (atLeastOne)",
+                    names.join(", ")
+                ));
             }
             Some("exactlyOne") if n != 1 => out.push(format!(
                 "{n} of {} are given (exactlyOne)",
                 names.join(", ")
             )),
-            Some("atMostOne") if n > 1 => out.push(format!(
-                "{n} of {} are given (atMostOne)",
-                names.join(", ")
-            )),
+            Some("atMostOne") if n > 1 => {
+                out.push(format!("{n} of {} are given (atMostOne)", names.join(", ")))
+            }
             Some(rule @ ("requires" | "forbids")) if constraint["if"].is_object() => {
                 let condition = &constraint["if"];
                 let name = text(&condition["name"]);

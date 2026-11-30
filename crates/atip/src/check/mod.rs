@@ -24,7 +24,6 @@ mod catalog_rules;
 mod envelope_rules;
 mod exchange;
 mod input;
-mod iregexp;
 mod json;
 mod stream;
 mod validator;
@@ -100,12 +99,16 @@ mod tests {
     #[test]
     fn a_destructive_operation_that_lacks_the_plan_digest_is_refused() {
         let mut catalog = acme();
-        let purge = catalog.operations.get_mut("member_purge").expect("member_purge");
+        let purge = catalog
+            .operations
+            .get_mut("member_purge")
+            .expect("member_purge");
         let arguments = purge["arguments"].as_array_mut().expect("arguments");
         arguments.retain(|argument| *argument != json!("planDigest"));
         let problems = catalog_problems(&catalog);
         assert!(
-            problems.iter().any(|problem| problem.contains("member_purge: a destructive operation takes commit and planDigest")),
+            problems.iter().any(|problem| problem
+                .contains("member_purge: a destructive operation takes commit and planDigest")),
             "{problems:?}"
         );
     }
