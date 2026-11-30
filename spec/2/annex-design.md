@@ -81,3 +81,7 @@ shared tree arguments and reserved arguments it names by string, and the reserve
 17. On a binding without a shared file system (always on HTTP, and on MCP unless served over stdio), no operation in
     the catalog has an argument with `valueType: "path"` (`spec/2/core.md` 12.2.2). On every binding other than the
     CLI, no argument in the catalog carries `cli` (`spec/2/core.md` 12.5.1).
+18. Every JSON Schema a catalog publishes, in outputs, events, domains and the `schemas` answer, stays within the
+    subset of draft 2020-12 that tools such as zod read: no `if`, `then` or `else`, no `unevaluatedProperties` or
+    `unevaluatedItems`, and no `dependentRequired`, `dependentSchemas` or `dependencies`. A conditional rule is a `oneOf` of closed
+    branches.

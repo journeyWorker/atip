@@ -1237,8 +1237,18 @@ function schemasProblems(cat: Catalog, id: string, op: JO, answer: JO, args: JO[
   const reached = reach(schemas, roots)
   for (const name of Object.keys(schemas)) if (name !== "Input" && !reached.has(name)) out.push(`${where}: ${name} is reached by no ref (Annex S2 rule 2)`)
   if (roots.includes("Input")) out.push(`${where}: no ref takes the name Input`)
-  for (const name of Object.keys(schemas)) {
+  const subsetBroken = new Set<string>()
+  for (const [name, schema] of Object.entries(schemas)) {
     if (name === "Input") continue
+    walkSchemas(schema as J, (node, path) => {
+      for (const key of FORBIDDEN) if (key in node) {
+        out.push(`${where}: ${name} ${path} uses ${key}, outside the zod-readable subset (Annex S2 rule 18)`)
+        subsetBroken.add(name)
+      }
+    })
+  }
+  for (const name of Object.keys(schemas)) {
+    if (name === "Input" || subsetBroken.has(name)) continue
     try {
       compileUser({ $ref: `#/schemas/${name}` }, schemas)
     } catch (e) {
@@ -1344,6 +1354,7 @@ function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, reques
   const names = op ? fullArguments(op, cat.tree).map((a) => String(a.name)) : []
   const tokens = pointerTokens(field)
   const frame = ["SYNTAX", "NOT_JSON", "NOT_OBJECT", "EMPTY", "UNREADABLE", "STDIN_TTY", "BATCH_UNSUPPORTED"].includes(String(error.reason))
+  if (error.reason === "NOT_OBJECT" && cat.binding === "mcp" && opId !== undefined) return field === "/arguments" ? [] : [`${where}: NOT_OBJECT on an MCP tool call names the arguments member: field "/arguments"`]
   if (field === "" ) return []
   if (frame) return [`${where}: a framing failure names the document as a whole ("")`]
   if (request) {
@@ -1408,13 +1419,14 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   if (isObject(env.error) && RETIRED_CODES.includes(String(env.error.code))) return [`error.code ${String(env.error.code)} is a code name of atip/1 and no atip/2 code (core: errors)`]
   const opId = typeof meta.operation === "string" ? meta.operation : undefined
   const op = opId ? cat.ops.get(opId) : undefined
+  const error = isObject(env.error) ? env.error : undefined
   if (meta.tool !== cat.tool) out.push(`meta.tool ${String(meta.tool)} is not ${cat.tool}`)
   if (meta.toolVersion !== cat.toolVersion) out.push(`meta.toolVersion ${String(meta.toolVersion)} is not ${cat.toolVersion}`)
-  if (opId !== undefined && !op) out.push(`meta.operation ${opId} is not an operation of the catalog`)
-  const error = isObject(env.error) ? env.error : undefined
+  if (opId !== undefined && !op && !(error && error.code === "OPERATION_REQUIRED" && cat.groups.has(opId))) out.push(`meta.operation ${opId} is not an operation of the catalog`)
   const unresolved = ["OPERATION_NOT_FOUND", "OPERATION_REQUIRED", "AUTHENTICATION_REQUIRED", "INPUT_TOO_LARGE", "INTERNAL", "INPUT_INVALID"]
   if (opId === undefined && !(error && unresolved.includes(String(error.code)))) out.push("meta.operation is absent although an operation resolved")
-  if (opId !== undefined && opId !== "schema" && error && ["OPERATION_NOT_FOUND", "OPERATION_REQUIRED"].includes(String(error.code))) out.push(`${String(error.code)} names no operation, yet meta.operation is ${opId}`)
+  if (opId !== undefined && opId !== "schema" && error && error.code === "OPERATION_NOT_FOUND") out.push(`OPERATION_NOT_FOUND names no operation, yet meta.operation is ${opId}`)
+  if (op && error && error.code === "OPERATION_REQUIRED") out.push(`OPERATION_REQUIRED names a group or nothing, yet meta.operation is the operation ${opId}`)
 
   const steps = asList(meta.next) as JO[]
   for (const [i, step] of steps.entries()) {
@@ -1858,13 +1870,28 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
     if (step && isObject(step)) {
       const rendered = renderRequest(file, step, base, cat)
       const actual = requestOf(file, ex)
-      if (!same(rendered, actual)) out.push(`${where}: the request is not the rendering of the step it follows (T9): expected ${JSON.stringify(rendered)}`)
+      if (!sameRequest(rendered, actual)) out.push(`${where}: the request is not the rendering of the step it follows (T9): expected ${JSON.stringify(rendered)}`)
     }
     if (ex.scenario) out.push(...scenarioProblems(file, ex, ref, where))
   })
   return out
 }
 
+/** Two requests are the same; the members inside a CLI `--input=<json>` word carry no meaning, so that word is compared as parsed JSON. */
+function sameRequest(a: J, b: J): boolean {
+  if (Array.isArray(a) && Array.isArray(b) && a.every(isStr) && b.every(isStr)) {
+    const word = (w: string) => {
+      if (!w.startsWith("--input=")) return w
+      try {
+        return canonical(JSON.parse(w.slice(8)))
+      } catch {
+        return w
+      }
+    }
+    return a.length === b.length && a.every((w, i) => word(w as string) === word(b[i] as string))
+  }
+  return same(a, b)
+}
 function renderRequest(file: ExchangeFile, step: JO, base: string, cat: Catalog): J {
   if (file.binding === "cli") return step.operation === undefined ? [] : renderCli(step)
   if (file.binding === "http") return { method: "POST", path: `${base}/${String(step.operation).split("_").join("/")}`, body: step.arguments ?? {} }
@@ -2110,6 +2137,7 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
   if (typeof operation !== "string") return fail("INPUT_INVALID", operation === undefined ? "MISSING_ARGUMENT" : "INVALID_VALUE")
   if (!op) return fail(cat.groups.has(operation) ? "OPERATION_REQUIRED" : "OPERATION_NOT_FOUND")
   const inner = isObject(toolArguments.arguments) ? toolArguments.arguments : {}
+  const notObject = toolArguments.arguments !== undefined && !isObject(toolArguments.arguments)
   if (op.effect !== tool) {
     // the tool of another effect (MCP binding 2.1.3): refused, and the hint renders through the right tool
     const hint = err && isObject(err.hint) ? err.hint : undefined
@@ -2119,6 +2147,15 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
     return out
   }
   if (err && err.reason === "WRONG_TOOL") out.push("WRONG_TOOL for an operation called through the tool of its effect")
+  if (notObject) {
+    // `arguments` present and not an object (MCP binding 2.2.1): the whole call is refused, `received` the value unless it is null
+    const given = toolArguments.arguments
+    if (!err || err.code !== "INPUT_INVALID" || err.reason !== "NOT_OBJECT" || err.refused !== true) out.push("an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused")
+    else if (given === null ? err.received !== undefined : !same(err.received, given)) out.push("NOT_OBJECT carries received, the value given, unless it is null")
+    if (err && err.field !== "/arguments") out.push('NOT_OBJECT on an MCP tool call names the arguments member: field "/arguments"')
+    out.push(...envelopeProblems(sc, { cat }))
+    return out
+  }
   const ctx: Ctx = { cat, request: { operation, arguments: inner } }
   if (opIsSchema(op) && sc.ok === true) {
     const shapeP = contractProblem("catalog", sc)

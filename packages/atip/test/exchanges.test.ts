@@ -8,6 +8,22 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { fetchHandler, mcpHandler, renderCliStep, renderHttpStep, renderMcpStep, runCli, type StepLike } from "../src/index.ts";
 import { type JsonObject, sortedJson } from "../src/json.ts";
+
+/** A `--input=<json>` word with its members in key order; any other word as it is. */
+function inputWordAsJson(word: string): string {
+  if (!word.startsWith("--input=")) return word;
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(sorted)
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)]))
+        : value;
+  try {
+    return `--input=${JSON.stringify(sorted(JSON.parse(word.slice("--input=".length))))}`;
+  } catch {
+    return word;
+  }
+}
 import { acme, type AcmeWorld, newWorld } from "./acme.ts";
 
 const EXAMPLES = new URL("../../../examples/2/", import.meta.url);
@@ -122,7 +138,9 @@ for (const binding of ["cli", "http", "mcp"] as const)
                 : binding === "http"
                   ? { method: request["method"], path: request["path"], body: request["body"] ?? {} }
                   : { name: (request["params"] as JsonObject)["name"], arguments: (request["params"] as JsonObject)["arguments"] };
-            same(rendered, actual, `${where} rendering of the step it follows`);
+            // the members inside a CLI `--input=<json>` word carry no meaning (binding-cli 7.4): the word is compared as parsed JSON
+            const asJson = (value: unknown) => (binding === "cli" ? (value as ReadonlyArray<string>).map(inputWordAsJson) : value);
+            same(asJson(rendered), asJson(actual), `${where} rendering of the step it follows`);
           }
           if (binding === "cli") {
             const capture = captureIo();

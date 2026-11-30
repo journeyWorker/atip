@@ -153,6 +153,16 @@ fn field_problems(
             });
     let tokens = pointer_tokens(field);
     let reason = text(&error["reason"]);
+    if reason == "NOT_OBJECT" && operation.is_some() && catalog.tree["binding"] == "mcp" {
+        // the `arguments` member of an MCP tool call (MCP binding 2.2.1)
+        return if field == "/arguments" {
+            Vec::new()
+        } else {
+            vec![format!(
+                "{place}: NOT_OBJECT on an MCP tool call names the arguments member: field \"/arguments\""
+            )]
+        };
+    }
     let frame = [
         "SYNTAX",
         "NOT_JSON",
@@ -346,12 +356,15 @@ pub fn envelope_problems(
             catalog.tool_version
         ));
     }
-    if let (Some(id), None) = (operation_id, operation) {
-        out.push(format!(
-            "meta.operation {id} is not an operation of the catalog"
-        ));
-    }
     let code = error.map(|error| text(&error["code"]).into_owned());
+    if let (Some(id), None) = (operation_id, operation) {
+        // a group id is what OPERATION_REQUIRED resolved before it refused (core 5.6)
+        if !(code.as_deref() == Some("OPERATION_REQUIRED") && catalog.groups.contains_key(id)) {
+            out.push(format!(
+                "meta.operation {id} is not an operation of the catalog"
+            ));
+        }
+    }
     let unresolved = [
         "OPERATION_NOT_FOUND",
         "OPERATION_REQUIRED",
@@ -368,9 +381,14 @@ pub fn envelope_problems(
         out.push("meta.operation is absent although an operation resolved".to_string());
     }
     if let (Some(id), Some(code)) = (operation_id, code.as_deref()) {
-        if id != "schema" && matches!(code, "OPERATION_NOT_FOUND" | "OPERATION_REQUIRED") {
+        if id != "schema" && code == "OPERATION_NOT_FOUND" {
             out.push(format!(
-                "{code} names no operation, yet meta.operation is {id}"
+                "OPERATION_NOT_FOUND names no operation, yet meta.operation is {id}"
+            ));
+        }
+        if operation.is_some() && code == "OPERATION_REQUIRED" {
+            out.push(format!(
+                "OPERATION_REQUIRED names a group or nothing, yet meta.operation is the operation {id}"
             ));
         }
     }

@@ -24,6 +24,18 @@ pub(crate) const RETIRED_CODES: [&str; 4] = [
     "OPERATION_REUSED",
 ];
 
+/// The keywords a published schema never uses: zod does not read them (Annex S2 rule 18).
+const OUTSIDE_SUBSET: [&str; 8] = [
+    "if",
+    "then",
+    "else",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "dependentRequired",
+    "dependentSchemas",
+    "dependencies",
+];
+
 /// The names no operation defines an argument under (core 4.3).
 const FORBIDDEN_NAMES: [&str; 4] = ["json", "input", "help", "version"];
 
@@ -928,7 +940,23 @@ fn schemas_problems(
     if roots.iter().any(|root| root == "Input") {
         out.push(format!("{place}: no ref takes the name Input"));
     }
-    for name in schemas.keys().filter(|name| *name != "Input") {
+    let mut outside_subset: HashSet<&String> = HashSet::new();
+    for (name, schema) in schemas.iter().filter(|(name, _)| *name != "Input") {
+        crate::catalog::walk_schemas(schema, &mut |node| {
+            for key in OUTSIDE_SUBSET {
+                if node.contains_key(key) {
+                    out.push(format!(
+                        "{place}: {name} uses {key}, outside the zod-readable subset (Annex S2 rule 18)"
+                    ));
+                    outside_subset.insert(name);
+                }
+            }
+        });
+    }
+    for name in schemas
+        .keys()
+        .filter(|name| *name != "Input" && !outside_subset.contains(name))
+    {
         if let Err(error) = user_validator(schemas, name) {
             out.push(format!(
                 "{place}: {name} does not compile: {error} (Annex S2 rule 2)"

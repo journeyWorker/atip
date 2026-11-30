@@ -63,9 +63,10 @@ and per-domain wrappers are prohibited.
    envelope `INPUT_INVALID`, reason `MISSING_ARGUMENT` or `INVALID_VALUE`, `field` `"/operation"`.
 3. `operation` is not in the MCP catalog, or names a group: a tool result with `isError: true` and an ordinary failure
    envelope, `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED`, `error.refused: true`, `error.expected` listing the
-   operations (or the group's children), and no `meta.operation`.
+   operations (or the group's children). `meta.operation` is omitted on `OPERATION_NOT_FOUND`; on `OPERATION_REQUIRED` it
+   is omitted or is the group id (`spec/2/core.md` 5.6).
 4. The operation's `effect` is not the tool's name: the refusal of 2.1.3.
-5. The operation runs: `arguments` is validated against the operation's `Input` schema and the rules of
+5. The operation runs: `arguments` that is present and not an object is refused with `NOT_OBJECT` (2.2.1); otherwise it is validated against the operation's `Input` schema and the rules of
    `spec/2/core.md` 4.4, with the pointers of the input document.
 
 2.1.3. **Wrong tool.** An operation called through the tool of another effect is refused before any other check with
@@ -82,7 +83,9 @@ its user per call of `destructive`.
 
 2.2.1. **Arguments.** A caller invokes an operation by sending a JSON-RPC `tools/call` request with `params.name` set to
 the tool of the operation's effect and `params.arguments` set to `{operation, arguments}`, where `arguments` is the input
-document (`spec/2/core.md` 4.2). An omitted `arguments` member MUST be accepted as the empty input document `{}`.
+document (`spec/2/core.md` 4.2). An omitted `arguments` member MUST be accepted as the empty input document `{}`. Any other value that is not a JSON
+object (an array, a string, a number, `null`) is refused with `INPUT_INVALID`, reason `NOT_OBJECT`, `field`
+`"/arguments"` (a pointer into the tool call's arguments, 2.1.3), and `received` the value unless it is `null`.
 
 2.2.2. **Control and reserved arguments.** All arguments—including the six control arguments (`commit`, `planDigest`,
 `limit`, `cursor`, `all`, `fields`) and the other reserved arguments (`dryRun`, `idempotencyKey`, `wait`, `timeout`)—are
@@ -164,7 +167,8 @@ changed.
 | `params.name` none of `read`, `write`, `destructive` in `tools/call` | JSON-RPC `error` `-32602` (`Invalid params`), `error.data` holding the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
 | `params.arguments.operation` missing or not a string; an unknown operation or a group; the tool of another effect | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID` with `MISSING_ARGUMENT` or `INVALID_VALUE`; `OPERATION_NOT_FOUND`; `OPERATION_REQUIRED`; `INPUT_INVALID` with `WRONG_TOOL`, 2.1) |
 | The serialised input document exceeds `input.maxBytes` | `tools/call` result with `isError: true` and failure envelope (`INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""`) |
-| The input document is not a JSON object, or fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID` or declared code, with JSON Pointer in `error.field`) |
+| `params.arguments.arguments` is present and is not a JSON object | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/arguments"`, `received` unless the value is `null`) |
+| The input document fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID` or declared code, with JSON Pointer in `error.field`) |
 | Unhandled crash before an envelope can be built | JSON-RPC `error` `-32603` (`Internal error`) |
 
 ## 5. Discovery, the fixed `tools/list` and annotations
