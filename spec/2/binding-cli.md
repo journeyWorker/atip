@@ -96,7 +96,7 @@ never strings (`spec/2/core.md` 4.2.1).
 | Member | Type | Default | Meaning |
 |---|---|---|---|
 | `position` | integer ≥ 0 | absent | Zero-based positional operand index (`0`, `1`, …). When absent, the argument is a flag option. |
-| `variadic` | boolean | `false` | Only on the highest-numbered `position`: the operand accepts one or more positional words as an array. |
+| `variadic` | boolean | `false` | Only on the highest-numbered `position` (which MUST also have `repeatable: true`): the operand accepts one or more positional words as an array. |
 | `short` | string (`^[a-zA-Z]$`) | absent | One-letter short flag (`-s`). Prohibited when `position` is present. |
 | `valueName` | string | Upper-case snake name (`FOR_AGENT`) | Placeholder shown in `--help` (`^[A-Z0-9_\|:=@.-]*[A-Z][A-Z0-9_\|:=@.-]*$`). Omitted for `boolean` and `cli.count`. |
 | `env` | string (`^[A-Z][A-Z0-9_]*$`) | absent | Environment variable read when the argument is given neither on argv nor in `--input`. Prohibited when `position` is present. |
@@ -306,7 +306,7 @@ with `INPUT_INVALID`, reason `BATCH_UNSUPPORTED`, `field` `""`.
 7.3.1. The six control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`, `spec/2/core.md` 4.3.2)
 and the transport flags (`json`, `input`, `help`, `version`) MUST NOT appear as keys inside an `--input` object or batch
 item. If any control argument key appears in `--input`, the tool refuses with `INPUT_INVALID`, reason
-`CONTROL_IN_DOCUMENT`, `field` `" /<key>"` (without spaces: `"/commit"`, `"/limit"`).
+`CONTROL_IN_DOCUMENT`, `field` `"/<key>"` (`"/commit"`, `"/limit"`).
 
 7.3.2. **Processing and merge with argv.** Steps 1–6 read no workspace state; the first failure answers with exit 2 and
 nothing changed:
@@ -317,7 +317,7 @@ nothing changed:
    that `--input` may supply required arguments). Malformed argv refuses here with `INPUT_INVALID`.
 3. **Compare and merge** explicit arguments given on argv with those in the `--input` document: if an argument is given
    explicitly on both argv and `--input` with different normalised values (arrays compared in element order, objects by
-   members), refuse with `INPUT_CONFLICT`, `field` `" /<name>"` (`"/round"`). If both give the exact same value, merge
+   members), refuse with `INPUT_CONFLICT`, `field` `"/<name>"` (`"/round"`). If both give the exact same value, merge
    them.
 4. **Fill absent arguments** from declared `cli.env` environment variables, then from declared `default` values. Values
    from `cli.env` or `default` are not considered explicitly given for `constraints` (`spec/2/core.md` 12.5.3).
@@ -416,9 +416,10 @@ Normative at L1, complementing `spec/2/annex-design.md`.
 In addition to `spec/2/annex-design.md` S2, every `schema` catalog with `binding: "cli"` satisfies:
 
 1. **Positions.** Within an operation's full argument set, `cli.position` values (when present) form a contiguous
-   sequence `0, 1, …, k − 1`. Only the argument at position `k − 1` may have `cli.variadic: true`. An argument with
-   `cli.position` never has `cli.short`, `cli.env`, `cli.commaList` or `cli.count`, and its `valueType` is never
-   `boolean`.
+   sequence `0, 1, …, k − 1`. Only the argument at position `k − 1` may have `cli.variadic: true`, and an argument with
+   `cli.position` has `repeatable: true` if and only if `cli.variadic` is `true` (so `Input` derives an array property
+   from `repeatable` alone on every binding). An argument with `cli.position` never has `cli.short`, `cli.env`,
+   `cli.commaList` or `cli.count`, and its `valueType` is never `boolean`.
 2. **Short letters and `cli.env`.** `cli.short` letters are unique within an operation's full argument set (and never
    `h` or `V`).
 3. **Counts and booleans.** `cli.count: true` appears only on an argument with `valueType: "integer"`, `required:

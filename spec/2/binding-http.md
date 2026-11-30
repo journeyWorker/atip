@@ -187,9 +187,10 @@ document with `Content-Type: application/json`. The OpenAPI document is a pure d
    - `openapi`: `"3.1.1"`.
    - `info.title`: the tool name (`meta.tool`).
    - `info.version`: the tool version (`meta.toolVersion`).
-   - `info.description`: MUST name the `schema` operation in its first line (and `skills_show` at L2) as the
-     authoritative ATIP self-description endpoint.
-   - `x-atip`: `{"contract": "atip/2", "contractVersion": "<declared minor>", "level": "<L1|L2>"}`.
+   - `info.description`: MUST name the `schema` operation in its first sentence (and `skills_show` at L2) as the
+     authoritative ATIP self-description endpoint (`"<tool> over HTTP: every operation is a POST with a JSON body. The
+     operation schema describes every operation, argument and error; the guide is the operation skills_show."`).
+   - `info.x-atip`: `{"contract": "atip/2", "contractVersion": "<declared minor>", "level": "<L1|L2>"}`.
 2. **Paths (`paths`)**: One path entry `/{words joined by "/"}` per operation in `tree.operations` (groups have no path
    entry), in the exact order of `tree.operations`, each holding a single `post` operation object:
    - `operationId`: the operation id (`finding_close`).
@@ -200,20 +201,28 @@ document with `Content-Type: application/json`. The OpenAPI document is a pure d
    - `requestBody`: `{"required": true, "content": {"application/json": {"schema": <derived Input schema>}}}`, where
      `<derived Input schema>` is the operation's `Input` schema from `schema` (`{"operation": "<id>", "schemas": true}`).
 3. **Responses (`responses`)**:
-   - **Success response**: status `"202"` when the operation declares `async` (7.1), otherwise `"200"`.
-     - For a `report` output: `"content": {"application/json": {"schema": <success envelope schema>}}`, where `data` in
-       the success envelope is bound to the output's `schemaRef` schema (or a `oneOf` of the report output schemas when
-       the operation declares more than one report output; for an output with `fields`, `required` is omitted in its cut
-       nodes so projected responses validate).
-     - For a `stream` output: status `"200"` with `"content": {"text/event-stream": {"schema": {"type": "string"}}}`,
-       and `"x-atip-stream": {"eventRef": "<eventRef>", "schemaRef": "<schemaRef>"}`.
-   - **Error responses**: one response entry for each HTTP status code that the operation's possible error codes
-     (its declared `errors` plus its implied core codes, `spec/2/core.md` 12.5.2) map to under Table T3 (4.1), with
+   - **Success response**: status `"202"` when the operation declares `async` (7.1), otherwise `"200"`, with fixed
+     `description` (`"Success"` for `200`, `"Accepted: the work was started and is not done"` for `202`):
+     - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
+       "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
+       `<dataSchema>` is `{"$ref": "#/components/schemas/<operationId>.<Name>"}` for a single report output or
+       `{"oneOf": [...]}` for several report outputs.
+     - For a `stream` output: status `"200"` with `"content": {"text/event-stream": {"schema": {"type": "string"},
+       "x-atip-stream": {"eventRef": "#/components/schemas/<operationId>.<EventName>", "schemaRef":
+       "#/components/schemas/<operationId>.<ResultName>"}}}`.
+   - **Error responses**: one response entry (in ascending status order) for each HTTP status code that the operation's
+     declared `errors` plus its implied core codes (`spec/2/core.md` 12.5.2, excluding the CLI-only `INPUT_CONFLICT`
+     and `BATCH_INCOMPLETE`; every operation therefore includes at least `400`, `401`, `404`, `413` and `500`) map to
+     under Table T3 (4.1), with fixed `description` per status and
      `"content": {"application/json": {"schema": {"$ref": "#/components/schemas/FailureEnvelope"}}}`.
-4. **Components (`components.schemas`)**: holds the shared `FailureEnvelope` (and envelope `$defs`) plus each
-   operation's output and event schemas from `schemas`. Because OpenAPI 3.1 uses JSON Schema draft 2020-12, the tool's
-   schemas are embedded unchanged (with `#/schemas/<Name>` internal references rewritten to the corresponding
-   `#/components/schemas/...` pointer).
+4. **Components (`components.schemas`)**: holds `FailureEnvelope`
+   (`{"type": "object", "required": ["ok", "error", "meta"], "properties": {"ok": {"const": false}, "error":
+   <ErrorFragment>, "meta": <MetaFragment>}}`, where `<ErrorFragment>` requires `["code", "message", "retryable",
+   "refused"]` and `<MetaFragment>` requires `["contract", "contractVersion", "schemaVersion", "tool", "toolVersion"]`
+   with `contract: {"const": "atip/2"}`), followed by each operation's schemas from `schemas` (excluding `Input`) under
+   the key `"<operationId>.<Name>"`, with internal `#/schemas/<X>` references rewritten to
+   `"#/components/schemas/<operationId>.<X>"` and `required` removed from object cut nodes at and below the records of
+   any output declaring `fields` (`spec/2/annex-fields.md` F5).
 
 5.2.2. **Well-known API catalog (RFC 9727).** A deployment SHOULD serve `/.well-known/api-catalog` (RFC 9727) containing
 a `service-desc` link relation pointing to `{base}/openapi.json`. `atip/2` defines no custom `/.well-known/` URI of its

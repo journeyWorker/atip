@@ -41,9 +41,9 @@ shared tree arguments and reserved arguments it names by string, and the reserve
    operation declares `validators`. Every member compiles under JSON Schema draft 2020-12; no two outputs share a
    `schemaRef`.
 3. The `Input` schema in the `schemas` answer equals the schema derived from the operation's full argument set
-   (`spec/2/core.md` 4.2.2, 12.6): an object with `additionalProperties: false`, one property per argument from its
-   `valueType`, `repeatable` (or `cli.variadic`), `possibleValues` and `domain`, and `required` listing the required
-   arguments.
+   (`spec/2/core.md` 4.2.2, 12.6): `{type: "object", additionalProperties: false, properties, required?}`, with one
+   property per argument from its `valueType`, `repeatable`, `possibleValues`, `domain`, `help` (as `description`) and
+   `default`, and `required` listing the required arguments.
 4. Defaults, `in` values and domains are valid: an `enum` default is in `possibleValues`; an `in` value in a constraint
    is a valid value of its argument within its `domain`, never on a `boolean` argument (or one with `cli.count`); a
    `domain` keeps to its `valueType`'s profile and bounds (`spec/2/annex-domains.md`) and holds for any non-null
@@ -79,5 +79,5 @@ shared tree arguments and reserved arguments it names by string, and the reserve
 16. When the tree declares `pathShape`, no operation id has more words than `pathShape` has labels (`spec/2/core.md`
     4.1.1).
 17. On a binding without a shared file system (always on HTTP, and on MCP unless served over stdio), no operation in
-    the catalog has an argument with `valueType: "path"`, and no argument in the catalog carries `cli`
-    (`spec/2/core.md` 12.5.4).
+    the catalog has an argument with `valueType: "path"` (`spec/2/core.md` 12.2.2). On every binding other than the
+    CLI, no argument in the catalog carries `cli` (`spec/2/core.md` 12.5.1).

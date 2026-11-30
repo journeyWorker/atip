@@ -120,8 +120,9 @@ carry no other rule; in a shorter id only the last word has a fixed role, the ve
 
 4.1.2. A node in the catalog is either a group (an id prefix, such as `finding`) or an operation (`finding_close`),
 never both. A request that names a group or names no operation is refused with `OPERATION_REQUIRED`, with `expected`
-listing the operations under that group (or at the root). A request that names an id outside the catalog is refused
-with `OPERATION_NOT_FOUND`, with `expected` listing the valid ids or words at that position.
+listing the operation ids under that group (or the top-level operation and group ids of that binding's catalog). A
+request that names an id outside the catalog is refused with `OPERATION_NOT_FOUND`, with `expected` listing the valid
+operation or group ids of that binding's catalog at that position.
 
 4.1.3. The first words `schema` and `skills` are reserved: `schema` is the self-description operation (12.1) and
 `skills` is the group of the guide operation `skills_show` (12.8). A tool MUST NOT define any other operation or group
@@ -147,15 +148,30 @@ no `null` value except inside a `json` argument's value. Every argument has a co
 | `path` | A JSON string naming a file-system path | Only where tool and caller share a file system (12.2.2) |
 | `json` | Any JSON value except a top-level `null` | Domain keywords in `spec/2/annex-domains.md` V1 |
 
-A repeatable argument (`repeatable: true`, or `cli.variadic: true` on the CLI) takes a non-empty JSON array of values
-of its `valueType`; omitting the key passes no values. An argument with `cli.count: true` (`spec/2/binding-cli.md`
-2.3) has `valueType: "integer"`, a non-negative integer domain (`minimum: 0`), and default `0`.
+A repeatable argument (`repeatable: true`, including a CLI variadic operand, `spec/2/binding-cli.md` 2.3.1) takes a
+non-empty JSON array of values of its `valueType`; omitting the key passes no values. An argument with
+`cli.count: true` (`spec/2/binding-cli.md` 2.3) has `valueType: "integer"`, a non-negative integer domain
+(`minimum: 0`), and default `0`.
 
 4.2.2. **Derived `Input` schema.** Each operation has one derived JSON Schema (draft 2020-12), **`Input`**: an object
-schema with `type: "object"`, `additionalProperties: false`, one property per argument in the operation's full argument
-set (constructed from the argument's `valueType`, `repeatable` or `cli.variadic`, `possibleValues` and `domain`), and
-`required` listing the arguments with `required: true` (omitted when none are required). Multi-argument `constraints`
-and `validators` (12.5.3) are not encoded in `Input`; the tool enforces them and the operation document states them.
+schema `{type: "object", additionalProperties: false, properties, required?}` derived solely from the operation's full
+argument set (`spec/2/annex-design.md` S2):
+
+- For each argument, its value schema is built from its `valueType` (`"boolean"` → `{type: "boolean"}`; `"integer"` →
+  `{type: "integer", minimum: -9007199254740991, maximum: 9007199254740991}` unless `domain` supplies its own lower or
+  upper bound; `"number"` → `{type: "number"}`; `"string"` and `"path"` → `{type: "string"}`; `"enum"` →
+  `{type: "string", enum: possibleValues}`; `"json"` →
+  `{type: ["string", "number", "boolean", "object", "array"]}` unless `domain` supplies `type`) merged with the
+  keywords of `domain` when present.
+- When `repeatable` is `true`, the property schema wraps that value schema in
+  `{type: "array", items: <value schema>}`, adding `minItems: 1` when `required` is `true`; otherwise the property
+  schema is the value schema itself.
+- If `help` is present on the argument object (absent on reserved arguments referenced by name), `description` is set to
+  `help`; if `default` is present, `default` is copied to the property schema.
+- `required` lists the arguments with `required: true` in argument order, and is omitted when none are required.
+
+Multi-argument `constraints` and `validators` (12.5.3) are not encoded in `Input`; the tool enforces them and the
+operation document states them.
 
 ### 4.3. Reserved and control arguments
 
@@ -237,9 +253,9 @@ as its output schema declares.
 | `contract`, `contractVersion` | Always | `"atip/2"` and the declared minor (`"2.0"`, 13.5) |
 | `schemaVersion` | Always | Version `<major>.<minor>` of the output schema `data` follows (5.8); on a `schema` answer, the declared minor |
 | `tool`, `toolVersion` | Always | The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string |
-| `operation` | Once an operation or group resolved | The operation id (`finding_close`), or the group id resolved before `OPERATION_REQUIRED` |
+| `operation` | Once an operation or group resolved (omitted only on failures with `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `INPUT_TOO_LARGE`, `INPUT_INVALID` or `INTERNAL` before resolution) | The operation id (`finding_close`), or the group id resolved before `OPERATION_REQUIRED` |
 | `output` | With `data`, when the operation declares more than one output | Which output schema in `schemas` `data` follows |
-| `work` | On an accepted async answer and every answer of a monitor operation | `{id, state}` of the asynchronous work (9.1) |
+| `work` | On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`) | `{id, state}` of the asynchronous work (9.1) |
 | `context` | OPTIONAL | Resolved context arguments the operation used (5.7) |
 | `next` | OPTIONAL | Runnable follow-up steps (`schema/2/step.schema.json`), best first (11.1) |
 | `warnings` | OPTIONAL | Non-fatal warning objects `{code, message, field?}` (6.6) |
@@ -420,7 +436,11 @@ situations:
 ### 6.5. The error registry
 
 6.5.1. A tool has one error registry (`schema/2/registry-entry.schema.json`), holding every code it can emit as an
-error. Each entry is `{code, refused, retryable, meaning, fix, reasons?}`. A code is never reused with another meaning.
+error: always the six universal core codes (`INPUT_INVALID`, `INPUT_TOO_LARGE`, `OPERATION_NOT_FOUND`,
+`OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `INTERNAL`), the core code of every reserved feature any operation in
+the catalog offers (`PLAN_STALE`, `CURSOR_INVALID`, `IDEMPOTENCY_KEY_CONFLICT`, and on the CLI `INPUT_CONFLICT` and
+`BATCH_INCOMPLETE`), and every operation's declared `errors` and validator/constraint codes. Each entry is
+`{code, refused, retryable, meaning, fix, reasons?}`. A code is never reused with another meaning.
 
 6.5.2. A failure's `error.refused` and `error.retryable` MUST equal its code's registered `refused` and `retryable` in
 the error registry and are never overridden at a call site. A `reason` changes neither `refused` nor `retryable`.
@@ -592,10 +612,10 @@ reports or waits for the started work. When an operation with `async` accepts wo
 
 A failure to start the work is an ordinary refusal or failure envelope with no `meta.work`.
 
-9.2. **Monitor operation.** Every answer of the monitor operation carries `meta.work: {id, state}`, where `state` is one
-of `"working"`, `"done"`, `"failed"` or `"cancelled"` (a caller treats any unknown string in `state` as `"working"`,
-13.4). A monitor operation SHOULD accept the reserved arguments `wait` (`boolean`) and `timeout` (duration string,
-4.3.1):
+9.2. **Monitor operation.** Every non-refusal answer of the monitor operation carries `meta.work: {id, state}`, where
+`state` is one of `"working"`, `"done"`, `"failed"` or `"cancelled"` (a caller treats any unknown string in `state` as
+`"working"`, 13.4; a refusal such as an unknown work id or invalid argument carries no `meta.work`). A monitor
+operation SHOULD accept the reserved arguments `wait` (`boolean`) and `timeout` (duration string, 4.3.1):
 
 - **Without `wait` (or `wait: false`)**: the monitor is a point-in-time read of the work's state. It succeeds
   (`ok: true`) in every state (`working`, `done`, `failed`, `cancelled`); the caller learns how the work ended from
@@ -663,17 +683,20 @@ Shape: `schema/2/step.schema.json`, `schema/2/error.schema.json`.
 Every step in `meta.next` MUST resolve to an operation in the catalog and its `arguments` MUST validate against that
 operation's `Input` schema and constraints so that a caller can execute it as it stands without filling placeholders.
 
-11.2. **Hints (`error.hint`).** `error.hint` is an object `{text?, operation?, arguments?, missing?}` with at least one
-of `text` or `operation`:
+11.2. **Hints (`error.hint`).** `error.hint` is a closed union (`schema/2/error.schema.json`): either `{text}` (prose
+only) or `{operation, arguments?, missing?, text?}` (a recovery step):
 
-- `text` (OPTIONAL): one sentence of guidance for a reader.
-- `operation` (OPTIONAL): a suggested recovery operation id.
-- `arguments` (OPTIONAL): known arguments for `operation`.
-- `missing` (OPTIONAL): non-empty array of argument names (only when `operation` is present) that the tool could not
-  fill.
+- `text` (REQUIRED when `operation` is absent; OPTIONAL when `operation` is present): one sentence of guidance for a
+  reader.
+- `operation` (REQUIRED in the step branch): a suggested recovery operation id in the catalog.
+- `arguments` (OPTIONAL, step branch only): input document of known arguments for `operation`.
+- `missing` (OPTIONAL, step branch only): non-empty array of unique argument names declared by `operation` that the tool
+  could not fill. No name in `missing` may also appear in `arguments`, and the union of keys in `arguments` and names in
+  `missing` MUST cover every `required` argument of `operation`.
 
-A caller MUST NOT automatically execute a `hint` that has `missing`; once the caller supplies every argument named in
-`missing`, `{operation, arguments}` validates against the target operation's `Input` schema.
+A caller MUST NOT automatically execute a `hint` that has `missing` (and a step in `meta.next` never has `missing`).
+Once the caller supplies a valid value for every argument named in `missing`, `{operation, arguments}` validates
+against the target operation's `Input` schema.
 
 11.3. **Transport neutrality.** Neither `meta.next` nor `error.hint` ever contains a shell command line, a URL or a
 transport-specific invocation string. Each binding defines the mechanical rule for rendering `{operation, arguments}`
@@ -825,19 +848,22 @@ registered refusal code (`refused: true`), and `description` states the rule cle
 valid value. The `schemas` answer for the operation (12.6) carries `rejects`: one non-empty array of input documents per
 validator, in the same order, where each document passes `Input` and `constraints` and is refused by that validator.
 
-12.5.4. **Outputs.** `outputs` lists every output shape the operation produces:
+12.5.4. **Outputs.** `outputs` lists every output shape the operation produces, as one of three closed branches
+(`schema/2/catalog.schema.json`):
 
-- `kind` (OPTIONAL, default `"report"`): `"report"`, `"stream"` (10), or on the CLI `"artifact"`
-  (`spec/2/binding-cli.md` 3.2).
-- `schemaRef` (REQUIRED): `"#/schemas/<Name>"`, resolving in the operation's `schemas` answer (12.6) to the JSON Schema
-  of `data` (or `result.data` of a stream's `end` item, or `items[].data` of a CLI batch report).
-- `schemaVersion` (OPTIONAL, default `"1.0"`): `<major>.<minor>` version of `schemaRef`.
-- `eventRef` (REQUIRED when `kind` is `"stream"`, omitted otherwise): `"#/schemas/<Name>"` for the `data` of stream
-  `event` items.
-- `when` (OPTIONAL): condition distinguishing multiple report outputs.
-- `fields` (OPTIONAL): `{records, paths, keep?, default?}` declaring field selection (8.2, `spec/2/annex-fields.md`).
-- `mediaType` and `batch` (OPTIONAL, CLI catalog only): text-mode media type for an artifact, and batch output marker
-  (`spec/2/binding-cli.md` 3.2, 7.5).
+- **Report output** (`kind: "report"`, the default, omitted): `{kind?, schemaRef, schemaVersion?, batch?, when?,
+  fields?}`. `schemaRef` (`"#/schemas/<Name>"`, REQUIRED) resolves in the operation's `schemas` answer (12.6) to the
+  JSON Schema of `data` (or `items[].data` of a CLI batch report when `batch: true`). `schemaVersion` defaults to
+  `"1.0"` (omitted at default). `when` (OPTIONAL) states in words which request arguments select this output when an
+  operation has more than one output. `fields` (OPTIONAL, `{records, paths, keep?, default?}`) declares field selection
+  (8.2, `spec/2/annex-fields.md`). `batch: true` (OPTIONAL, CLI catalog only) marks a CLI batch report output
+  (`spec/2/binding-cli.md` 7.5).
+- **Stream output** (`kind: "stream"`, REQUIRED; at most one stream output per operation): `{kind: "stream", schemaRef,
+  eventRef, schemaVersion?, when?}`. `eventRef` (`"#/schemas/<Name>"`, REQUIRED) is the JSON Schema of stream `event`
+  item `data`, and `schemaRef` is the JSON Schema of the `end` item's `result.data` (10.1).
+- **Artifact output** (`kind: "artifact"`, REQUIRED, CLI catalog only): `{kind: "artifact", schemaRef, mediaType,
+  schemaVersion?, when?}`. `mediaType` (`^[a-z]+/[a-zA-Z0-9.+-]+$`, REQUIRED) is the media type of the raw bytes printed
+  in CLI text mode, while `schemaRef` is the JSON Schema of `data` in JSON mode (`spec/2/binding-cli.md` 3.2).
 
 ### 12.6. `schemas`
 

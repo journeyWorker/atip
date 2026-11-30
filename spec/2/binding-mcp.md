@@ -176,10 +176,14 @@ and `skills_show`.
 2. `description`: the operation's `summary` when `effectNote` is absent, or `summary + "\n" + effectNote` when
    `effectNote` is present.
 3. `inputSchema`: the operation's derived `Input` JSON Schema (`spec/2/core.md` 4.2.2, 12.6).
-4. `outputSchema`: a JSON Schema (`type: "object"`) describing the ATIP response envelope for this operation, with
-   `properties` for `ok`, `data`, `error` and `meta`, and the operation's output schemas from `schemas` placed under
-   `$defs` (with `#/schemas/<Name>` pointers rewritten to `#/$defs/<Name>`; for an output that declares `fields`,
-   `required` is omitted in its cut nodes so projected responses validate against `outputSchema`).
+4. `outputSchema`: a JSON Schema
+   `{"type": "object", "required": ["ok", "meta"], "properties": {"ok": {"type": "boolean"}, "data": <dataSchema>,
+   "error": <ErrorFragment>, "meta": <MetaFragment>}, "$defs": <operationSchemas>}`, where `<dataSchema>` is
+   `{"$ref": "#/$defs/<Name>"}` for one report output (or `{"oneOf": [...]}` for several), `<ErrorFragment>` requires
+   `["code", "message", "retryable", "refused"]`, `<MetaFragment>` requires `["contract", "contractVersion",
+   "schemaVersion", "tool", "toolVersion"]` with `contract: {"const": "atip/2"}`, and `$defs` holds every schema of the
+   operation's `schemas` answer except `Input` (with `#/schemas/<X>` rewritten to `#/$defs/<X>`, and `required` removed
+   from object cut nodes at and below the records of any output that declares `fields`, `spec/2/annex-fields.md` F5).
 5. `annotations`: derived from `effect` and `idempotency` according to Table T3b (5.2.2).
 6. Neither `title` nor `execution` is emitted on the `tools/list` entry.
 
