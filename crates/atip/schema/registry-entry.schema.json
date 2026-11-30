@@ -1,29 +1,28 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/1/registry-entry.schema.json",
-  "title": "atip/1 error registry entry",
-  "description": "One row of a tool's error registry (spec section 7.4). The exit of an error is fixed here, never at the call site. Closed for tools of the current minor; callers read it open (spec 15.6).",
+  "$id": "https://atip.dev/2/registry-entry.schema.json",
+  "title": "atip/2 error registry entry",
+  "description": "One row of a tool's error registry (core: errors). `refused` is fixed here, never at the call site: true means the operation did not start and nothing changed, false means it ran and the answer is negative or incomplete. It follows from the code's condition, which scripts/check-2.ts checks. Closed for tools of the current minor; callers read it open.",
   "type": "object",
-  "required": ["code", "exit", "retryable", "meaning", "fix"],
+  "required": ["code", "refused", "retryable", "meaning", "fix"],
   "properties": {
-    "code": { "$ref": "error.schema.json#/$defs/code" },
-    "exit": {
-      "description": "1: the command ran and the answer is negative or incomplete. 2: refused before doing it. Signal exits (128+n) are not registry entries.",
-      "enum": [1, 2]
+    "code": { "$ref": "https://atip.dev/2/error.schema.json#/$defs/code" },
+    "refused": {
+      "description": "true: refused before doing anything. false: the operation ran and the answer is negative or incomplete.",
+      "type": "boolean"
     },
     "retryable": {
-      "description": "true only when repeating the same invocation unchanged can succeed.",
+      "description": "true only when repeating the same request unchanged can succeed.",
       "type": "boolean"
     },
     "meaning": { "type": "string", "minLength": 1 },
     "fix": {
-      "description": "What the caller does next, in one or two sentences; a runnable command when there is one.",
+      "description": "What the caller does next, in one or two sentences.",
       "type": "string",
       "minLength": 1
     },
     "reasons": {
-      "description": "The situations under this code that need different next actions (spec 7.6). Each reason is unique within the code (spec Annex S2 rule 14) and shares the code's exit and retryable.",
-      "x-atip-since": "1.1",
+      "description": "The situations under this code that need different next actions. Each reason is unique within the code and shares the code's `refused` and `retryable`.",
       "type": "array",
       "items": { "$ref": "#/$defs/reason" },
       "minItems": 1
@@ -38,10 +37,10 @@
       "type": "object",
       "required": ["reason", "meaning", "fix"],
       "properties": {
-        "reason": { "$ref": "error.schema.json#/$defs/reason" },
+        "reason": { "$ref": "https://atip.dev/2/error.schema.json#/$defs/reason" },
         "meaning": { "type": "string", "minLength": 1 },
         "fix": {
-          "description": "What the caller does next in this situation, in one or two sentences; a runnable command when there is one.",
+          "description": "What the caller does next in this situation, in one or two sentences.",
           "type": "string",
           "minLength": 1
         }

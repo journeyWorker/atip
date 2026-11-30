@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/1/stream-line.schema.json",
-  "title": "atip/1 stream line",
-  "description": "One NDJSON line of a stream command in JSON mode (spec 13): a start line first, event lines, an end line last. An event's `data` follows the output's eventRef. The order is a rule over the whole stream, checked by scripts/check.ts.",
+  "$id": "https://atip.dev/2/stream-line.schema.json",
+  "title": "atip/2 stream line",
+  "description": "One line of a stream output (core: streams): a `start` line first, `event` lines, an `end` line last. An event's `data` follows the output's eventRef. The CLI prints a line as one NDJSON line and HTTP sends it as one server-sent event whose `event:` is the line's `type`; MCP has no frame and answers the `end` line's envelope. The order is a rule over the whole stream, checked by scripts/check-2.ts.",
   "oneOf": [
     { "$ref": "#/$defs/start" },
     { "$ref": "#/$defs/event" },
@@ -11,19 +11,18 @@
   "$defs": {
     "start": {
       "type": "object",
-      "required": ["type", "contract", "tool", "toolVersion", "command", "schemaVersion"],
+      "required": ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],
       "properties": {
         "type": { "const": "start" },
-        "contract": { "const": "atip/1" },
-        "contractVersion": { "x-atip-since": "1.1", "$ref": "envelope.schema.json#/$defs/meta/properties/contractVersion" },
-        "tool": { "$ref": "envelope.schema.json#/$defs/meta/properties/tool" },
-        "toolVersion": { "type": "string", "minLength": 1 },
-        "command": { "$ref": "envelope.schema.json#/$defs/meta/properties/command" },
-        "schemaVersion": { "$ref": "envelope.schema.json#/$defs/schemaVersion" },
+        "contract": { "$ref": "https://atip.dev/2/envelope.schema.json#/$defs/contract" },
+        "contractVersion": { "$ref": "https://atip.dev/2/envelope.schema.json#/$defs/contractVersion" },
+        "tool": { "$ref": "https://atip.dev/2/envelope.schema.json#/$defs/tool" },
+        "toolVersion": { "$ref": "https://atip.dev/2/envelope.schema.json#/$defs/toolVersion" },
+        "operation": { "$ref": "https://atip.dev/2/step.schema.json#/$defs/operationId" },
+        "schemaVersion": { "$ref": "https://atip.dev/2/envelope.schema.json#/$defs/schemaVersion" },
         "output": {
-          "description": "The stream output that runs; required when the command declares more than one output (spec 13.1).",
-          "type": "string",
-          "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+          "description": "The stream output that runs; required when the operation declares more than one output.",
+          "$ref": "https://atip.dev/2/envelope.schema.json#/$defs/outputName"
         }
       },
       "patternProperties": { "^x-[a-z][a-z0-9-]*$": true },
@@ -44,7 +43,7 @@
       "required": ["type", "result"],
       "properties": {
         "type": { "const": "end" },
-        "result": { "$ref": "envelope.schema.json" }
+        "result": { "$ref": "https://atip.dev/2/envelope.schema.json" }
       },
       "additionalProperties": false
     }

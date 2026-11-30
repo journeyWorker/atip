@@ -1,72 +1,62 @@
-//! The documents `<tool> schema --json` answers with (spec 9), as typed values.
+//! The documents the `schema` operation answers (core 12, `schema/2/catalog.schema.json`), typed for a tool that
+//! builds them: [`TreeDoc`], [`GroupDoc`], [`OperationDoc`] with its [`Argument`]s (and their [`Cli`] member),
+//! [`Constraint`]s, [`Validator`]s and [`Output`]s, and [`SchemasDoc`].
 //!
-//! The members and their order are the contract's (`schema/schema-doc.schema.json`,
-//! `examples/schema-command-*.json`). Every type derives `JsonSchema`, so a tool
-//! can publish the schema of its own `schema` answer. A member a document does
-//! not have is absent, never `null` (spec 6.5). Tool extensions (`x-<tool>`,
-//! spec 9.10.2) ride in `extensions` and are written beside the contract's own
-//! members.
-//!
-//! [`crate::project`] builds the parts that come from a clap tree; the tool
-//! fills in what clap cannot say (effect, errors, outputs, examples).
+//! Each serializes in the form core 12.5.2 asks for: a member that holds its default is left out (`required: false`,
+//! `repeatable: false`, `valueType: "string"`, a `null` default, `false` on a boolean, `0` on a count, a tree entry's
+//! `kind: "operation"`, an output's `kind: "report"` and `schemaVersion: "1.0"`, `input.batch: false`, an empty array).
+//! [`crate::catalog::Catalog`] reads the serialized documents and derives what the bindings publish from them.
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
-use serde::Serialize;
-use serde_json::Value;
+use serde::ser::SerializeMap;
+use serde::{Serialize, Serializer};
+use serde_json::{Map, Value};
 
-/// The `valueType` of an option or an operand (spec 9.7.2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+/// A binding (core 2.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ValueType {
-    /// `--name`, a boolean.
-    Switch,
-    /// `--name`, once per occurrence.
-    Count,
-    /// Any text.
-    String,
-    /// A whole number within ±(2^53-1).
-    Integer,
-    /// A finite number.
-    Number,
-    /// A path, relative to the working directory.
-    Path,
-    /// One of `possibleValues`.
-    Enum,
-    /// Any JSON value.
-    Json,
+pub enum Binding {
+    Cli,
+    Http,
+    Mcp,
 }
 
-impl ValueType {
-    pub fn as_str(self) -> &'static str {
+impl Binding {
+    pub const fn as_str(self) -> &'static str {
         match self {
-            ValueType::Switch => "switch",
-            ValueType::Count => "count",
-            ValueType::String => "string",
-            ValueType::Integer => "integer",
-            ValueType::Number => "number",
-            ValueType::Path => "path",
-            ValueType::Enum => "enum",
-            ValueType::Json => "json",
+            Binding::Cli => "cli",
+            Binding::Http => "http",
+            Binding::Mcp => "mcp",
         }
+    }
+
+    /// The binding named `name`.
+    pub fn parse(name: &str) -> Option<Binding> {
+        [Binding::Cli, Binding::Http, Binding::Mcp]
+            .into_iter()
+            .find(|binding| binding.as_str() == name)
     }
 }
 
-/// What running a command does to the repository and the machine (spec 11.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+/// The level a tree declares (core 3.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+pub enum Level {
+    L1,
+    L2,
+}
+
+/// An operation's effect (core 7.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {
-    /// Writes nothing (stdout and stderr only).
     Read,
-    /// Writes or stages files or records; nothing existing is destroyed.
     Write,
-    /// Permanently removes data.
     Destructive,
 }
 
 impl Effect {
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Effect::Read => "read",
             Effect::Write => "write",
@@ -75,408 +65,846 @@ impl Effect {
     }
 }
 
-/// What a repeat of a writing command with the same arguments does (spec 11.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+/// The idempotency class of a `write` or `destructive` operation (core 7.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Idempotency {
-    /// A repeat is a no-op, reported `unchanged`.
     ReplaySafe,
-    /// Identical content is a no-op; different content under the same key is refused.
     ContentKeyed,
-    /// Every call adds a record.
     Appends,
-    /// A repeat is refused with exit 2 and changes nothing.
     Once,
 }
 
-/// The form an output takes on stdout (spec 9.9.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+/// An argument's core value type (core 4.2.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum OutputKind {
-    /// An enveloped report.
-    Report,
-    /// Bytes as they are in text mode; `--json` envelopes them.
-    Artifact,
-    /// The stream protocol of spec 13.
-    Stream,
+pub enum ValueType {
+    Boolean,
+    Integer,
+    Number,
+    String,
+    Path,
+    Enum,
+    Json,
 }
 
-/// Whether a tree entry is a group or a command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
+impl ValueType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ValueType::Boolean => "boolean",
+            ValueType::Integer => "integer",
+            ValueType::Number => "number",
+            ValueType::String => "string",
+            ValueType::Path => "path",
+            ValueType::Enum => "enum",
+            ValueType::Json => "json",
+        }
+    }
+
+    /// The value type named `name`.
+    pub fn parse(name: &str) -> Option<ValueType> {
+        [
+            ValueType::Boolean,
+            ValueType::Integer,
+            ValueType::Number,
+            ValueType::String,
+            ValueType::Path,
+            ValueType::Enum,
+            ValueType::Json,
+        ]
+        .into_iter()
+        .find(|value_type| value_type.as_str() == name)
+    }
+}
+
+/// The CLI facts of an argument (CLI binding 2.3), in the CLI catalog only. A member at its default is left out, and
+/// an empty `cli` is left out of the argument.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cli {
+    /// The zero-based operand index; absent for a flag option.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
+    /// The last operand takes one or more words.
+    #[serde(skip_serializing_if = "is_false")]
+    pub variadic: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short: Option<char>,
+    /// The `--help` placeholder, when it is not the name in `UPPER_SNAKE_CASE`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_name: Option<String>,
+    /// The environment variable read when the argument is given neither on argv nor in `--input`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub env: Option<String>,
+    /// One value is split on `,`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub comma_list: bool,
+    /// Each `--name` adds one to an integer from `0`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub count: bool,
+    #[serde(flatten)]
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl Cli {
+    /// Whether every member is at its default, so the argument carries no `cli`.
+    pub fn is_empty(&self) -> bool {
+        *self == Cli::default()
+    }
+}
+
+/// For `skip_serializing_if`, which passes a reference.
+fn is_false(flag: &bool) -> bool {
+    !*flag
+}
+
+/// One argument object (core 12.5.1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Argument {
+    /// The lower camelCase key in the input document.
+    pub name: String,
+    pub value_type: ValueType,
+    /// The values of an `enum` argument.
+    pub possible_values: Vec<String>,
+    pub required: bool,
+    pub repeatable: bool,
+    /// The typed default; `None` for none.
+    pub default: Option<Value>,
+    /// How a runtime-computed default is found, when `default` is absent.
+    pub default_note: Option<String>,
+    /// The value restriction (Annex V).
+    pub domain: Option<Value>,
+    pub help: String,
+    pub cli: Option<Cli>,
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl Argument {
+    /// A `string` argument named `name`, neither required nor repeatable, with no default.
+    pub fn new(name: impl Into<String>, help: impl Into<String>) -> Argument {
+        Argument {
+            name: name.into(),
+            value_type: ValueType::String,
+            possible_values: Vec::new(),
+            required: false,
+            repeatable: false,
+            default: None,
+            default_note: None,
+            domain: None,
+            help: help.into(),
+            cli: None,
+            extensions: BTreeMap::new(),
+        }
+    }
+
+    /// Whether `default` holds the value a document leaves out: `null`, `false` on a boolean, `0` on a count.
+    fn default_is_implied(&self, default: &Value) -> bool {
+        default.is_null()
+            || (self.value_type == ValueType::Boolean && *default == Value::Bool(false))
+            || (self.cli.as_ref().is_some_and(|cli| cli.count) && default.as_i64() == Some(0))
+    }
+}
+
+impl Serialize for Argument {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("name", &self.name)?;
+        if self.value_type != ValueType::String {
+            map.serialize_entry("valueType", &self.value_type)?;
+        }
+        if !self.possible_values.is_empty() {
+            map.serialize_entry("possibleValues", &self.possible_values)?;
+        }
+        if self.required {
+            map.serialize_entry("required", &true)?;
+        }
+        if self.repeatable {
+            map.serialize_entry("repeatable", &true)?;
+        }
+        if let Some(default) = self
+            .default
+            .as_ref()
+            .filter(|default| !self.default_is_implied(default))
+        {
+            map.serialize_entry("default", default)?;
+        }
+        if let Some(note) = &self.default_note {
+            map.serialize_entry("defaultNote", note)?;
+        }
+        if let Some(domain) = &self.domain {
+            map.serialize_entry("domain", domain)?;
+        }
+        map.serialize_entry("help", &self.help)?;
+        if let Some(cli) = self.cli.as_ref().filter(|cli| !cli.is_empty()) {
+            map.serialize_entry("cli", cli)?;
+        }
+        for (name, value) in &self.extensions {
+            map.serialize_entry(name, value)?;
+        }
+        map.end()
+    }
+}
+
+/// One entry of an operation's `arguments`: an argument defined here, or the name of a shared argument of the tree or
+/// of a reserved argument (core 12.5.1).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ArgumentItem {
+    Defined(Box<Argument>),
+    Named(String),
+}
+
+/// What a tree entry is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
     Group,
-    Command,
+    Operation(Effect),
 }
 
-fn is_false(value: &bool) -> bool {
-    !*value
+/// One entry of `tree.operations` or `group.operations` (core 12.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeEntry {
+    pub operation: String,
+    pub summary: String,
+    pub kind: EntryKind,
 }
 
-/// The `default` of an option or an operand: typed by the argument's `valueType`, so its JSON type is one of these.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(untagged)]
-pub enum DefaultValue {
-    Switch(bool),
-    Integer(i64),
-    Number(f64),
-    Text(String),
-    List(Vec<DefaultValue>),
-    None(()),
+impl Serialize for TreeEntry {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("operation", &self.operation)?;
+        match self.kind {
+            EntryKind::Group => {
+                map.serialize_entry("kind", "group")?;
+                map.serialize_entry("summary", &self.summary)?;
+            }
+            EntryKind::Operation(effect) => {
+                map.serialize_entry("summary", &self.summary)?;
+                map.serialize_entry("effect", &effect)?;
+            }
+        }
+        map.end()
+    }
 }
 
-/// The `domain` of an argument: a JSON Schema in the profile of Annex V1. Only the members a domain of a number or a text may
-/// carry are typed here; which of them fit which `valueType`, the safe-integer bounds and the I-Regexp form of `pattern` are
-/// checked by [`crate::domain::profile_problems`].
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+/// The `tree` document (core 12.3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TreeDoc {
+    pub binding: Binding,
+    pub level: Level,
+    /// One label per word of a full-length id (core 4.1.1); empty for none.
+    pub path_shape: Vec<String>,
+    /// The arguments operations share by name.
+    pub arguments: Vec<Argument>,
+    /// The task of a `search` answer.
+    pub query: Option<String>,
+    /// The entries, each group before its operations.
+    pub operations: Vec<TreeEntry>,
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl Serialize for TreeDoc {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("kind", "tree")?;
+        map.serialize_entry("binding", &self.binding)?;
+        map.serialize_entry("level", &self.level)?;
+        if !self.path_shape.is_empty() {
+            map.serialize_entry("pathShape", &self.path_shape)?;
+        }
+        if !self.arguments.is_empty() {
+            map.serialize_entry("arguments", &self.arguments)?;
+        }
+        if let Some(query) = &self.query {
+            map.serialize_entry("query", query)?;
+        }
+        map.serialize_entry("operations", &self.operations)?;
+        for (name, value) in &self.extensions {
+            map.serialize_entry(name, value)?;
+        }
+        map.end()
+    }
+}
+
+/// A `group` document (core 12.4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupDoc {
+    pub operation: String,
+    pub summary: String,
+    /// The tree entries of its direct children.
+    pub operations: Vec<TreeEntry>,
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl Serialize for GroupDoc {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("kind", "group")?;
+        map.serialize_entry("operation", &self.operation)?;
+        map.serialize_entry("summary", &self.summary)?;
+        map.serialize_entry("operations", &self.operations)?;
+        for (name, value) in &self.extensions {
+            map.serialize_entry(name, value)?;
+        }
+        map.end()
+    }
+}
+
+/// A rule of `constraints` (core 12.5.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[schemars(extend("minProperties" = 1))]
-pub struct DomainSchema {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub minimum: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub maximum: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub exclusive_minimum: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub exclusive_maximum: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub multiple_of: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min_length: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_length: Option<u64>,
-    /// `^`, an I-Regexp body and `$`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pattern: Option<String>,
-}
-
-/// A value an `if.in` list holds: an integer or a text (the valid values of an `enum`, `string` or `integer` argument).
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[serde(untagged)]
-pub enum ConditionValue {
-    Integer(i64),
-    Text(String),
-}
-
-/// The five rules of a constraint (spec 9.8.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum RuleKind {
-    /// At least one of `names` is given.
+pub enum Rule {
     AtLeastOne,
-    /// Exactly one of `names` is given.
     ExactlyOne,
-    /// At most one of `names` is given.
     AtMostOne,
-    /// When `if` holds, every name in `then` is given.
     Requires,
-    /// When `if` holds, no name in `then` is given.
     Forbids,
 }
 
-impl RuleKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RuleKind::AtLeastOne => "atLeastOne",
-            RuleKind::ExactlyOne => "exactlyOne",
-            RuleKind::AtMostOne => "atMostOne",
-            RuleKind::Requires => "requires",
-            RuleKind::Forbids => "forbids",
+/// The condition of a `requires` or `forbids` rule: the argument `name` is given, with a value in `in` when `in` is
+/// not empty.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct When {
+    pub name: String,
+    #[serde(rename = "in", skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<Value>,
+}
+
+/// One stateless relation between arguments (core 12.5.3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Constraint {
+    pub rule: Rule,
+    /// The arguments of `atLeastOne`, `exactlyOne` and `atMostOne`.
+    pub names: Vec<String>,
+    /// The condition of `requires` and `forbids`.
+    pub when: Option<When>,
+    /// The arguments `requires` asks for or `forbids` refuses.
+    pub then: Vec<String>,
+    /// The registered refusal code; `INPUT_INVALID` with reason `CONSTRAINT` when absent.
+    pub code: Option<String>,
+    pub help: Option<String>,
+    pub extensions: BTreeMap<String, Value>,
+}
+
+/// Whether `document` gives the argument `name`: present, and not the `false` of a boolean (core 12.5.3).
+pub fn is_given(document: &Map<String, Value>, name: &str) -> bool {
+    document
+        .get(name)
+        .is_some_and(|value| *value != Value::Bool(false))
+}
+
+impl Constraint {
+    fn of_names<I, S>(rule: Rule, names: I) -> Constraint
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Constraint {
+            rule,
+            names: names.into_iter().map(Into::into).collect(),
+            when: None,
+            then: Vec::new(),
+            code: None,
+            help: None,
+            extensions: BTreeMap::new(),
+        }
+    }
+
+    fn of_if<I, S>(rule: Rule, name: impl Into<String>, values: Vec<Value>, then: I) -> Constraint
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Constraint {
+            rule,
+            names: Vec::new(),
+            when: Some(When {
+                name: name.into(),
+                values,
+            }),
+            then: then.into_iter().map(Into::into).collect(),
+            code: None,
+            help: None,
+            extensions: BTreeMap::new(),
+        }
+    }
+
+    /// At least one of `names` is given.
+    pub fn at_least_one<I: IntoIterator<Item = S>, S: Into<String>>(names: I) -> Constraint {
+        Constraint::of_names(Rule::AtLeastOne, names)
+    }
+
+    /// Exactly one of `names` is given.
+    pub fn exactly_one<I: IntoIterator<Item = S>, S: Into<String>>(names: I) -> Constraint {
+        Constraint::of_names(Rule::ExactlyOne, names)
+    }
+
+    /// At most one of `names` is given.
+    pub fn at_most_one<I: IntoIterator<Item = S>, S: Into<String>>(names: I) -> Constraint {
+        Constraint::of_names(Rule::AtMostOne, names)
+    }
+
+    /// When `name` is given (with a value in `values`, when it is not empty), every argument of `then` is.
+    pub fn requires<I: IntoIterator<Item = S>, S: Into<String>>(
+        name: impl Into<String>,
+        values: Vec<Value>,
+        then: I,
+    ) -> Constraint {
+        Constraint::of_if(Rule::Requires, name, values, then)
+    }
+
+    /// When `name` is given (with a value in `values`, when it is not empty), no argument of `then` is.
+    pub fn forbids<I: IntoIterator<Item = S>, S: Into<String>>(
+        name: impl Into<String>,
+        values: Vec<Value>,
+        then: I,
+    ) -> Constraint {
+        Constraint::of_if(Rule::Forbids, name, values, then)
+    }
+
+    /// The same constraint refused with the registered code `code`.
+    pub fn code(mut self, code: impl Into<String>) -> Constraint {
+        self.code = Some(code.into());
+        self
+    }
+
+    /// The same constraint with its description.
+    pub fn help(mut self, help: impl Into<String>) -> Constraint {
+        self.help = Some(help.into());
+        self
+    }
+
+    /// Every argument the constraint names.
+    pub fn members(&self) -> Vec<&str> {
+        self.names
+            .iter()
+            .chain(self.when.iter().map(|when| &when.name))
+            .chain(&self.then)
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// Whether `document` breaks the constraint. An argument filled from a default or an environment variable is not
+    /// given: `document` holds only what the caller gave.
+    pub fn is_broken(&self, document: &Map<String, Value>) -> bool {
+        let given = self
+            .names
+            .iter()
+            .filter(|name| is_given(document, name))
+            .count();
+        match self.rule {
+            Rule::AtLeastOne => given < 1,
+            Rule::ExactlyOne => given != 1,
+            Rule::AtMostOne => given > 1,
+            Rule::Requires | Rule::Forbids => {
+                let Some(when) = &self.when else {
+                    return false;
+                };
+                let holds = is_given(document, &when.name)
+                    && (when.values.is_empty()
+                        || document.get(&when.name).is_some_and(|value| match value {
+                            Value::Array(items) => {
+                                items.iter().any(|item| when.values.contains(item))
+                            }
+                            value => when.values.contains(value),
+                        }));
+                holds
+                    && self
+                        .then
+                        .iter()
+                        .any(|name| is_given(document, name) == (self.rule == Rule::Forbids))
+            }
         }
     }
 }
 
-/// The `if` of a `requires` or `forbids` rule: `{name}` holds when the argument is given, `{name, in}` when it is given and
-/// one of its values is in `in`.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-pub struct ConditionDoc {
-    pub name: String,
-    #[serde(rename = "in", skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<Vec<ConditionValue>>")]
-    pub values: Option<Vec<Value>>,
+impl Serialize for Constraint {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("rule", &self.rule)?;
+        if let Some(when) = &self.when {
+            map.serialize_entry("if", when)?;
+            map.serialize_entry("then", &self.then)?;
+        } else {
+            map.serialize_entry("names", &self.names)?;
+        }
+        if let Some(code) = &self.code {
+            map.serialize_entry("code", code)?;
+        }
+        if let Some(help) = &self.help {
+            map.serialize_entry("help", help)?;
+        }
+        for (name, value) in &self.extensions {
+            map.serialize_entry(name, value)?;
+        }
+        map.end()
+    }
 }
 
-/// One rule of a command's `constraints` (spec 9.8.1).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-pub struct ConstraintDoc {
-    pub rule: RuleKind,
-    /// The operands and options of an `atLeastOne`, `exactlyOne` or `atMostOne`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub names: Option<Vec<String>>,
-    /// When a `requires` or `forbids` applies.
-    #[serde(rename = "if", skip_serializing_if = "Option::is_none")]
-    pub when: Option<ConditionDoc>,
-    /// What a `requires` demands and a `forbids` refuses.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub then: Option<Vec<String>>,
-    /// The registered code a violation produces; absent: `USAGE`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-    /// One sentence saying what the rule means in the command's own words.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub help: Option<String>,
-    /// Tool extensions (`x-<tool>`, spec 9.10.2), written beside the members above.
-    #[serde(flatten)]
-    #[schemars(skip)]
-    pub extensions: BTreeMap<String, Value>,
-}
-
-/// One stateless check a domain and the five rules cannot say (spec 9.8.2).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-pub struct ValidatorDoc {
-    /// The names of the operands and options it reads.
+/// A stateless check outside the domain profile and the constraints (core 12.5.3).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Validator {
+    /// The arguments it inspects.
     pub arguments: Vec<String>,
-    /// The registered code its failure produces, with exit 2.
+    /// A registered refusal code.
     pub code: String,
-    /// What it checks, in one or two plain sentences.
+    /// The rule, clearly enough for a caller to build a valid value.
     pub description: String,
-    /// Complete invocations that satisfy every requirement, constraint and domain and that this validator refuses.
-    pub rejects: Vec<String>,
-    /// Tool extensions (`x-<tool>`, spec 9.10.2), written beside the members above.
     #[serde(flatten)]
-    #[schemars(skip)]
     pub extensions: BTreeMap<String, Value>,
 }
 
-/// One embedded JSON Schema of a command document (`schemas`): an object, or a boolean.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[schemars(schema_with = "embedded_schema")]
-pub struct EmbeddedSchema(pub Value);
-
-fn embedded_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({ "type": ["object", "boolean"] })
-}
-
-/// One complete, valid `--input` document (`input.example`): an object whose keys are the command's option names.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-#[schemars(schema_with = "input_example")]
-pub struct InputExample(pub Value);
-
-fn input_example(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-    schemars::json_schema!({ "type": "object" })
-}
-
-/// One option of a command (spec 9.7).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OptionDoc {
-    /// The long name without `--`.
-    pub name: String,
-    /// The one-letter short option, when the option has one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub short: Option<String>,
-    /// The placeholder help shows; absent for a switch and a count.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value_name: Option<String>,
-    pub value_type: ValueType,
-    /// The members of an `enum`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub possible_values: Option<Vec<String>>,
-    pub required: bool,
-    pub repeatable: bool,
-    /// True when one argv value of this repeatable option is a comma-separated list, split on `,` (spec 9.7.6; since 1.6).
-    #[serde(skip_serializing_if = "is_false")]
-    pub comma_list: bool,
-    /// The typed value used when the option is absent; `null` when there is none or it is computed.
-    #[schemars(with = "DefaultValue")]
-    pub default: Value,
-    /// How a computed default is found.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_note: Option<String>,
-    /// The environment variable the parser reads when the option is absent.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub env: Option<String>,
-    /// True when the option cannot be given in an `--input` document.
-    #[serde(skip_serializing_if = "is_false")]
-    pub flag_only: bool,
-    /// The restrictions of the option's own value beyond its `valueType` (spec 9.7.4).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<DomainSchema>")]
-    pub domain: Option<Value>,
-    pub help: String,
-}
-
-/// One operand of a command (spec 9.6).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OperandDoc {
-    /// A kebab-case word naming the operand.
-    pub name: String,
-    /// The placeholder help shows (`CHANGE_ID`).
-    pub value_name: String,
-    pub value_type: ValueType,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub possible_values: Option<Vec<String>>,
-    pub required: bool,
-    /// Whether the operand takes several values.
-    pub variadic: bool,
-    #[schemars(with = "DefaultValue")]
-    pub default: Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_note: Option<String>,
-    /// The restrictions of each value of the operand beyond its `valueType` (spec 9.7.4).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<DomainSchema>")]
-    pub domain: Option<Value>,
-    pub help: String,
-}
-
-/// One output of a command (spec 9.9).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OutputDoc {
-    pub kind: OutputKind,
-    /// `#/schemas/<Name>`: the JSON Schema of `data` in JSON mode.
-    pub schema_ref: String,
-    pub schema_version: String,
-    /// The media type of an artifact's bytes in text mode.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub media_type: Option<String>,
-    /// A stream's event schema.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event_ref: Option<String>,
-    /// The report a batch `--input` returns.
-    #[serde(skip_serializing_if = "is_false")]
-    pub batch: bool,
-    /// The invocation that selects this output when there are several.
-    #[serde(rename = "when", skip_serializing_if = "Option::is_none")]
-    pub when: Option<String>,
-    /// The field paths `--fields` may select from this output (spec 6.10).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fields: Option<FieldsDoc>,
-}
-
-/// The field selection an output declares (spec 9.9.1): where the records are and which paths a caller may select.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct FieldsDoc {
-    /// RFC 6901 pointer of the record array in `data`, or `""` when `data` is the record.
+/// The field selection an output offers (core 8.2, Annex F).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Fields {
+    /// The JSON Pointer into `data` of the record or the array of records.
     pub records: String,
-    /// The selectable paths, each in its one spelling (Annex F1).
+    /// The selectable paths.
     pub paths: Vec<String>,
-    /// The paths always kept; they are not selectable.
+    /// The paths every projection keeps.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub keep: Vec<String>,
-    /// The selection without `--fields`, a subset of `paths`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default: Option<Vec<String>>,
+    /// The paths kept when the caller selects none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub default: Vec<String>,
 }
 
-/// The `--input` declaration of a command (spec 9.9.2).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+/// One output of an operation (core 12.5.4).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Output {
+    /// A report: `data` follows `schemaRef`.
+    Report {
+        schema_ref: String,
+        schema_version: String,
+        /// A CLI batch report (CLI catalog only).
+        batch: bool,
+        when: Option<String>,
+        fields: Option<Fields>,
+    },
+    /// A stream: events follow `eventRef`, the end's `data` follows `schemaRef`.
+    Stream {
+        schema_ref: String,
+        event_ref: String,
+        schema_version: String,
+        when: Option<String>,
+    },
+    /// Raw bytes of `mediaType` in CLI text mode; `data` follows `schemaRef` in JSON mode (CLI catalog only).
+    Artifact {
+        schema_ref: String,
+        media_type: String,
+        schema_version: String,
+        when: Option<String>,
+    },
+}
+
+/// `#/schemas/<name>`: the reference of the schema `name` in the operation's `schemas` answer.
+pub fn schema_ref(name: &str) -> String {
+    format!("#/schemas/{name}")
+}
+
+impl Output {
+    /// A report output whose `data` follows the schema `name`, at schema version `1.0`.
+    pub fn report(name: &str) -> Output {
+        Output::Report {
+            schema_ref: schema_ref(name),
+            schema_version: "1.0".to_string(),
+            batch: false,
+            when: None,
+            fields: None,
+        }
+    }
+
+    /// A stream output: events follow the schema `event`, the end's `data` the schema `result`.
+    pub fn stream(result: &str, event: &str) -> Output {
+        Output::Stream {
+            schema_ref: schema_ref(result),
+            event_ref: schema_ref(event),
+            schema_version: "1.0".to_string(),
+            when: None,
+        }
+    }
+}
+
+impl Serialize for Output {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        let (schema_version, when) = match self {
+            Output::Report {
+                schema_ref,
+                schema_version,
+                batch,
+                when,
+                fields,
+            } => {
+                map.serialize_entry("schemaRef", schema_ref)?;
+                if *batch {
+                    map.serialize_entry("batch", &true)?;
+                }
+                if let Some(fields) = fields {
+                    map.serialize_entry("fields", fields)?;
+                }
+                (schema_version, when)
+            }
+            Output::Stream {
+                schema_ref,
+                event_ref,
+                schema_version,
+                when,
+            } => {
+                map.serialize_entry("kind", "stream")?;
+                map.serialize_entry("schemaRef", schema_ref)?;
+                map.serialize_entry("eventRef", event_ref)?;
+                (schema_version, when)
+            }
+            Output::Artifact {
+                schema_ref,
+                media_type,
+                schema_version,
+                when,
+            } => {
+                map.serialize_entry("kind", "artifact")?;
+                map.serialize_entry("schemaRef", schema_ref)?;
+                map.serialize_entry("mediaType", media_type)?;
+                (schema_version, when)
+            }
+        };
+        if schema_version != "1.0" {
+            map.serialize_entry("schemaVersion", schema_version)?;
+        }
+        if let Some(when) = when {
+            map.serialize_entry("when", when)?;
+        }
+        map.end()
+    }
+}
+
+/// `input` of an operation (core 12.5): the size bound, and the CLI batch where offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InputDoc {
-    /// Always `--input`.
-    pub option: &'static str,
-    /// The fragment schema of one document: no `required`, flag-only options absent.
-    pub schema_ref: String,
-    /// The informative schema of the merged argument object.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub arguments_ref: Option<String>,
-    pub batch: bool,
     pub max_bytes: u64,
+    #[serde(skip_serializing_if = "is_false")]
+    pub batch: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_items: Option<u64>,
-    /// One complete, valid document.
-    #[schemars(with = "InputExample")]
-    pub example: Value,
 }
 
-/// One row of the tree, and one child of a group (spec 9.3).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-pub struct TreeEntry {
-    pub command: String,
-    pub path: Vec<String>,
-    pub kind: EntryKind,
-    pub summary: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub effect: Option<Effect>,
-    /// Tool extensions (`x-<tool>`, spec 9.10.2), written beside the members above.
-    #[serde(flatten)]
-    #[schemars(skip)]
-    pub extensions: BTreeMap<String, Value>,
-}
-
-/// `schema --json`: every group and command of the tool (spec 9.3).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-pub struct TreeDoc {
-    #[schemars(extend("const" = "tree"))]
-    pub kind: &'static str,
-    /// The conformance level the tool claims: `L1` or `L2`.
-    pub level: String,
-    pub commands: Vec<TreeEntry>,
-    /// Tool extensions (`x-<tool>`, spec 9.10.2): a tool that filters its tree (9.2) says so here.
-    #[serde(flatten)]
-    #[schemars(skip)]
-    pub extensions: BTreeMap<String, Value>,
-}
-
-/// `schema <GROUP> --json` (spec 9.4).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-pub struct GroupDoc {
-    #[schemars(extend("const" = "group"))]
-    pub kind: &'static str,
-    pub command: String,
-    pub path: Vec<String>,
-    pub summary: String,
-    /// The group's direct children.
-    pub commands: Vec<TreeEntry>,
-    /// Tool extensions (`x-<tool>`, spec 9.10.2), written beside the members above.
-    #[serde(flatten)]
-    #[schemars(skip)]
-    pub extensions: BTreeMap<String, Value>,
-}
-
-/// `schema <COMMAND> --json` (spec 9.5).
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct CommandDoc {
-    #[schemars(extend("const" = "command"))]
-    pub kind: &'static str,
-    pub command: String,
-    pub path: Vec<String>,
+/// An `operation` document (core 12.5).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OperationDoc {
+    pub operation: String,
     pub summary: String,
     pub effect: Effect,
-    /// Absent for a `read`.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Required for `write` and `destructive`, absent for `read`.
     pub idempotency: Option<Idempotency>,
-    /// Every effect the effect class does not say.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub effect_note: Option<String>,
-    /// True when exit 0 means accepted, not done (spec 12.2); absent when false.
-    #[serde(rename = "async", skip_serializing_if = "is_false")]
-    pub is_async: bool,
-    pub operands: Vec<OperandDoc>,
-    pub options: Vec<OptionDoc>,
-    /// Every relation between arguments the parser or the command enforces without reading state (spec 9.8.1); absent when there is none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub constraints: Vec<ConstraintDoc>,
-    /// The stateless checks neither a domain nor a constraint can say (spec 9.8.2); absent when there is none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub validators: Vec<ValidatorDoc>,
-    /// Every error code the command can emit, reserved codes included.
+    /// `async.monitor`: the read operation that reports the work this operation accepts.
+    pub monitor: Option<String>,
+    pub arguments: Vec<ArgumentItem>,
+    pub constraints: Vec<Constraint>,
+    pub validators: Vec<Validator>,
+    /// The codes it can emit besides the implied ones.
     pub errors: Vec<String>,
-    pub outputs: Vec<OutputDoc>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub input: Option<InputDoc>,
-    pub examples: Vec<String>,
-    /// Every JSON Schema the command's refs name, keyed by name.
-    #[schemars(with = "BTreeMap<String, EmbeddedSchema>")]
-    pub schemas: BTreeMap<String, Value>,
-    /// Tool extensions (`x-<tool>`, spec 9.10.2), written beside the members above.
-    #[serde(flatten)]
-    #[schemars(skip)]
+    pub outputs: Vec<Output>,
+    pub input: InputDoc,
+    /// Complete valid input documents.
+    pub examples: Vec<Map<String, Value>>,
     pub extensions: BTreeMap<String, Value>,
 }
 
-impl TreeDoc {
-    pub const KIND: &'static str = "tree";
+impl Serialize for OperationDoc {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("kind", "operation")?;
+        map.serialize_entry("operation", &self.operation)?;
+        map.serialize_entry("summary", &self.summary)?;
+        map.serialize_entry("effect", &self.effect)?;
+        if let Some(idempotency) = &self.idempotency {
+            map.serialize_entry("idempotency", idempotency)?;
+        }
+        if let Some(note) = &self.effect_note {
+            map.serialize_entry("effectNote", note)?;
+        }
+        if let Some(monitor) = &self.monitor {
+            let mut asynchronous = Map::new();
+            asynchronous.insert("monitor".to_string(), Value::String(monitor.clone()));
+            map.serialize_entry("async", &asynchronous)?;
+        }
+        if !self.arguments.is_empty() {
+            map.serialize_entry("arguments", &self.arguments)?;
+        }
+        if !self.constraints.is_empty() {
+            map.serialize_entry("constraints", &self.constraints)?;
+        }
+        if !self.validators.is_empty() {
+            map.serialize_entry("validators", &self.validators)?;
+        }
+        if !self.errors.is_empty() {
+            map.serialize_entry("errors", &self.errors)?;
+        }
+        map.serialize_entry("outputs", &self.outputs)?;
+        map.serialize_entry("input", &self.input)?;
+        map.serialize_entry("examples", &self.examples)?;
+        for (name, value) in &self.extensions {
+            map.serialize_entry(name, value)?;
+        }
+        map.end()
+    }
 }
 
-impl GroupDoc {
-    pub const KIND: &'static str = "group";
+/// A `schemas` document (core 12.6): the output schemas, everything they reach, the derived `Input`, and one `rejects`
+/// list per validator.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SchemasDoc {
+    pub operation: String,
+    /// By name; `Input` is the derived input schema.
+    pub schemas: Map<String, Value>,
+    /// Per validator, in order: input documents that pass `Input` and the constraints and that validator refuses.
+    pub rejects: Vec<Vec<Map<String, Value>>>,
 }
 
-impl CommandDoc {
-    pub const KIND: &'static str = "command";
+impl Serialize for SchemasDoc {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("kind", "schemas")?;
+        map.serialize_entry("operation", &self.operation)?;
+        map.serialize_entry("schemas", &self.schemas)?;
+        if !self.rejects.is_empty() {
+            map.serialize_entry("rejects", &self.rejects)?;
+        }
+        map.end()
+    }
+}
+
+/// The `data` of the `errors` answer: `{kind: "errors", errors}` (core 6.5.3).
+pub fn errors_doc(rows: &[crate::error::CodeInfo]) -> Value {
+    let mut map = Map::new();
+    map.insert("kind".to_string(), Value::String("errors".to_string()));
+    map.insert(
+        "errors".to_string(),
+        serde_json::to_value(rows).expect("registry rows serialize"),
+    );
+    Value::Object(map)
+}
+
+/// The `data` of the `warnings` answer: `{kind: "warnings", warnings}` (core 6.6.2).
+pub fn warnings_doc(rows: &[crate::error::WarningInfo]) -> Value {
+    let mut map = Map::new();
+    map.insert("kind".to_string(), Value::String("warnings".to_string()));
+    map.insert(
+        "warnings".to_string(),
+        serde_json::to_value(rows).expect("warning rows serialize"),
+    );
+    Value::Object(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn an_argument_leaves_out_every_member_at_its_default() {
+        let mut verbose = Argument::new("verbose", "More detail");
+        verbose.value_type = ValueType::Integer;
+        verbose.default = Some(json!(0));
+        verbose.domain = Some(json!({"minimum": 0, "maximum": 2}));
+        verbose.cli = Some(Cli {
+            short: Some('v'),
+            count: true,
+            ..Cli::default()
+        });
+        assert_eq!(
+            serde_json::to_value(&verbose).expect("JSON"),
+            json!({"name": "verbose", "valueType": "integer", "domain": {"minimum": 0, "maximum": 2},
+                "help": "More detail", "cli": {"short": "v", "count": true}})
+        );
+        let mut quiet = Argument::new("quiet", "Quiet");
+        quiet.value_type = ValueType::Boolean;
+        quiet.default = Some(json!(false));
+        quiet.cli = Some(Cli::default());
+        assert_eq!(
+            serde_json::to_value(&quiet).expect("JSON"),
+            json!({"name": "quiet", "valueType": "boolean", "help": "Quiet"})
+        );
+    }
+
+    #[test]
+    fn a_constraint_serializes_by_its_rule_and_judges_a_document() {
+        let at_most = Constraint::at_most_one(["limit", "all"]);
+        assert_eq!(
+            serde_json::to_value(&at_most).expect("JSON"),
+            json!({"rule": "atMostOne", "names": ["limit", "all"]})
+        );
+        let doc = |value: Value| value.as_object().cloned().expect("an object");
+        assert!(at_most.is_broken(&doc(json!({"limit": 2, "all": true}))));
+        assert!(!at_most.is_broken(&doc(json!({"limit": 2, "all": false}))));
+        let requires = Constraint::requires("format", vec![json!("csv")], ["delimiter"])
+            .code("FORMAT_INVALID");
+        assert_eq!(
+            serde_json::to_value(&requires).expect("JSON"),
+            json!({"rule": "requires", "if": {"name": "format", "in": ["csv"]}, "then": ["delimiter"], "code": "FORMAT_INVALID"})
+        );
+        assert!(requires.is_broken(&doc(json!({"format": "csv"}))));
+        assert!(!requires.is_broken(&doc(json!({"format": "json"}))));
+        assert!(!requires.is_broken(&doc(json!({"format": "csv", "delimiter": ";"}))));
+        assert_eq!(requires.members(), ["format", "delimiter"]);
+    }
+
+    #[test]
+    fn documents_carry_their_kind_and_omit_defaults() {
+        let tree = TreeDoc {
+            binding: Binding::Cli,
+            level: Level::L2,
+            path_shape: Vec::new(),
+            arguments: Vec::new(),
+            query: None,
+            operations: vec![
+                TreeEntry {
+                    operation: "member".into(),
+                    summary: "Members".into(),
+                    kind: EntryKind::Group,
+                },
+                TreeEntry {
+                    operation: "member_show".into(),
+                    summary: "Show".into(),
+                    kind: EntryKind::Operation(Effect::Read),
+                },
+            ],
+            extensions: BTreeMap::new(),
+        };
+        assert_eq!(
+            serde_json::to_value(&tree).expect("JSON"),
+            json!({"kind": "tree", "binding": "cli", "level": "L2", "operations": [
+                {"operation": "member", "kind": "group", "summary": "Members"},
+                {"operation": "member_show", "summary": "Show", "effect": "read"}]})
+        );
+        let op = OperationDoc {
+            operation: "member_show".into(),
+            summary: "Show".into(),
+            effect: Effect::Read,
+            idempotency: None,
+            effect_note: None,
+            monitor: None,
+            arguments: vec![ArgumentItem::Named("team".into())],
+            constraints: Vec::new(),
+            validators: Vec::new(),
+            errors: Vec::new(),
+            outputs: vec![Output::report("Member")],
+            input: InputDoc {
+                max_bytes: 4096,
+                batch: false,
+                max_items: None,
+            },
+            examples: vec![Map::new()],
+            extensions: BTreeMap::new(),
+        };
+        assert_eq!(
+            serde_json::to_value(&op).expect("JSON"),
+            json!({"kind": "operation", "operation": "member_show", "summary": "Show", "effect": "read",
+                "arguments": ["team"], "outputs": [{"schemaRef": "#/schemas/Member"}], "input": {"maxBytes": 4096},
+                "examples": [{}]})
+        );
+    }
 }

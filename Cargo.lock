@@ -84,8 +84,24 @@ dependencies = [
 [[package]]
 name = "atip"
 version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0cc90aaea94e75548b62b460e70c47c46ef1c8a01ccfedf8618e1084f60604e2"
 dependencies = [
- "atip",
+ "clap",
+ "jsonschema",
+ "regex",
+ "regex-syntax",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "atip"
+version = "0.4.0"
+dependencies = [
+ "atip 0.4.0",
  "clap",
  "jsonschema",
  "regex",
@@ -100,7 +116,7 @@ dependencies = [
 name = "atip-check"
 version = "0.4.1"
 dependencies = [
- "atip",
+ "atip 0.3.2",
  "atip-check",
  "clap",
  "jsonschema",
@@ -119,7 +135,7 @@ dependencies = [
 name = "atip-probe"
 version = "0.1.0"
 dependencies = [
- "atip",
+ "atip 0.4.0",
  "serde_json",
 ]
 

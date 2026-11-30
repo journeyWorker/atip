@@ -1,45 +1,497 @@
-//! A document as one line.
+//! The response envelope (core 5) and the lines of a stream (core 10), and printing a document as one compact line.
 //!
-//! The envelope's members (`ok`, `data` or `error`, `meta`) belong to the tool
-//! that builds it; what is shared is how it leaves the process: compact JSON,
-//! one line, on stdout.
+//! An [`Envelope`] is `{ok: true, data, meta}` or `{ok: false, error, data?, meta}`; [`Meta`] holds the members of core
+//! 5.6: the contract, the versions, the tool, `operation` once an operation resolved, `output`, accepted `work`
+//! ([`Work`]), `context`, the next steps ([`Step`]), `warnings`, `coverage`, `page`, `truncated` and `fields`. A
+//! [`StreamLine`] is one `start`, `event` or `end` item. Every document a tool emits is compact UTF-8 JSON ([`line`]).
 
-use serde::Serialize;
+use std::collections::BTreeMap;
 
-/// `document` as compact JSON on one line, without the trailing newline.
-///
-/// # Panics
-/// When `document` does not serialize: a typed document always does, so a
-/// failure is a bug in the caller's types.
-pub fn line<T: Serialize + ?Sized>(document: &T) -> String {
-    serde_json::to_string(document).expect("a document serializes")
+use serde::ser::SerializeMap;
+use serde::{Serialize, Serializer};
+use serde_json::{Map, Value};
+
+use crate::error::Error;
+use crate::outcome::Outcome;
+use crate::schema::{CONTRACT, CONTRACT_VERSION};
+use crate::step::Step;
+
+/// The state of accepted work (core 9.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkState {
+    Working,
+    Done,
+    Failed,
+    Cancelled,
 }
 
-/// Prints `line` on stdout, ended by one newline.
+/// `meta.work` (core 9): the work an `async` operation accepted, on its accepted answer and on every non-refusal answer
+/// of its monitor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Work {
+    pub id: String,
+    pub state: WorkState,
+}
+
+/// `meta.page` (core 8.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Page {
+    /// The number of items in this page.
+    pub returned: u64,
+    /// Present exactly when more items follow; `meta.next` then holds the next-page step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+    /// The number of items across all pages, when known exactly.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+}
+
+/// `meta.truncated` (core 8.1.3): a list or value of `data` cut by a size bound.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Truncated {
+    /// The JSON Pointer into `data` of what was cut.
+    pub path: String,
+    /// The number of items or bytes kept.
+    pub kept: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
+}
+
+/// One item of `meta.warnings` (core 6.6.1): a registered warning code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Warning {
+    pub code: String,
+    pub message: String,
+    /// The JSON Pointer into the input document the warning is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+}
+
+/// The `meta` member of every envelope (core 5.6). `contract` is always `atip/2` and `contractVersion` the minor the
+/// crate implements; the rest is the tool's.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Meta {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+    pub contract: &'static str,
+    pub contract_version: &'static str,
+    pub schema_version: String,
+    pub tool: String,
+    pub tool_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work: Option<Work>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<Map<String, Value>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<Step>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Warning>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<Page>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<Truncated>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
+    /// The tool's own members (`x-<tool>`, core 12.7.2).
+    #[serde(flatten)]
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl Meta {
+    /// The `meta` of an answer of `tool` at `tool_version`, whose `data` follows an output schema of `schema_version`
+    /// (`"1.0"` before an operation resolves, the declared minor `"2.0"` on a `schema` answer; core 5.8).
+    pub fn new(
+        tool: impl Into<String>,
+        tool_version: impl Into<String>,
+        schema_version: impl Into<String>,
+    ) -> Meta {
+        Meta {
+            operation: None,
+            contract: CONTRACT,
+            contract_version: CONTRACT_VERSION,
+            schema_version: schema_version.into(),
+            tool: tool.into(),
+            tool_version: tool_version.into(),
+            output: None,
+            work: None,
+            context: None,
+            next: Vec::new(),
+            warnings: Vec::new(),
+            coverage: None,
+            page: None,
+            truncated: None,
+            fields: Vec::new(),
+            extensions: BTreeMap::new(),
+        }
+    }
+
+    /// The operation (or the group, before `OPERATION_REQUIRED`) the request resolved to.
+    pub fn operation(mut self, operation: impl Into<String>) -> Meta {
+        self.operation = Some(operation.into());
+        self
+    }
+
+    /// The output `data` follows, when the operation declares more than one: the schema's name in `schemas`.
+    pub fn output(mut self, output: impl Into<String>) -> Meta {
+        self.output = Some(output.into());
+        self
+    }
+
+    /// The accepted work this answer reports.
+    pub fn work(mut self, id: impl Into<String>, state: WorkState) -> Meta {
+        self.work = Some(Work {
+            id: id.into(),
+            state,
+        });
+        self
+    }
+
+    /// The context arguments the operation used, by name (core 5.7).
+    pub fn context(mut self, context: Map<String, Value>) -> Meta {
+        self.context = (!context.is_empty()).then_some(context);
+        self
+    }
+
+    /// Adds a next step after the ones already listed (best first).
+    pub fn next(mut self, step: Step) -> Meta {
+        self.next.push(step);
+        self
+    }
+
+    /// Adds a warning.
+    pub fn warning(mut self, warning: Warning) -> Meta {
+        self.warnings.push(warning);
+        self
+    }
+
+    /// What a check or a listing examined (core 6.3.3).
+    pub fn coverage(mut self, coverage: Value) -> Meta {
+        self.coverage = Some(coverage);
+        self
+    }
+
+    /// The page this answer holds.
+    pub fn page(mut self, page: Page) -> Meta {
+        self.page = Some(page);
+        self
+    }
+
+    /// What a size bound cut.
+    pub fn truncated(mut self, truncated: Truncated) -> Meta {
+        self.truncated = Some(truncated);
+        self
+    }
+
+    /// The field paths a projected answer kept, `keep` paths included (core 8.2).
+    pub fn fields<I, S>(mut self, paths: I) -> Meta
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.fields = paths.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Sets the tool extension member `name` (`x-<tool>`).
+    pub fn extension(mut self, name: impl Into<String>, value: Value) -> Meta {
+        self.extensions.insert(name.into(), value);
+        self
+    }
+}
+
+/// The one document every operation answers on every binding (core 5.1): the CLI stdout line, the HTTP body, the MCP
+/// `structuredContent`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Envelope<T = Value> {
+    /// `{ok: true, data, meta}`.
+    Success { data: T, meta: Meta },
+    /// `{ok: false, error, data?, meta}`: `data` is a partial report, never on a refusal (core 5.4).
+    Failure {
+        error: Error,
+        data: Option<T>,
+        meta: Meta,
+    },
+}
+
+impl<T> Envelope<T> {
+    /// A success.
+    pub fn success(data: T, meta: Meta) -> Envelope<T> {
+        Envelope::Success { data, meta }
+    }
+
+    /// A failure without `data`.
+    pub fn failure(error: Error, meta: Meta) -> Envelope<T> {
+        Envelope::Failure {
+            error,
+            data: None,
+            meta,
+        }
+    }
+
+    /// A failure of an operation that ran, with its partial report (core 5.4).
+    ///
+    /// # Panics
+    /// When `error` is a refusal: a refusal carries no `data`, so passing one is a bug of the caller.
+    pub fn failure_with_data(error: Error, data: T, meta: Meta) -> Envelope<T> {
+        assert!(
+            !error.refused(),
+            "a refusal carries no data (core 5.4): {}",
+            error.code()
+        );
+        Envelope::Failure {
+            error,
+            data: Some(data),
+            meta,
+        }
+    }
+
+    /// Whether the operation succeeded.
+    pub fn ok(&self) -> bool {
+        matches!(self, Envelope::Success { .. })
+    }
+
+    pub fn meta(&self) -> &Meta {
+        match self {
+            Envelope::Success { meta, .. } | Envelope::Failure { meta, .. } => meta,
+        }
+    }
+
+    pub fn meta_mut(&mut self) -> &mut Meta {
+        match self {
+            Envelope::Success { meta, .. } | Envelope::Failure { meta, .. } => meta,
+        }
+    }
+
+    /// The error of a failure.
+    pub fn error(&self) -> Option<&Error> {
+        match self {
+            Envelope::Success { .. } => None,
+            Envelope::Failure { error, .. } => Some(error),
+        }
+    }
+
+    /// What happened: success, a failure after the operation ran, or a refusal.
+    pub fn outcome(&self) -> Outcome {
+        match self {
+            Envelope::Success { .. } => Outcome::Success,
+            Envelope::Failure { error, .. } => error.outcome(),
+        }
+    }
+
+    /// The CLI exit status of this answer (CLI binding 6.1).
+    pub fn exit(&self) -> u8 {
+        self.outcome().exit()
+    }
+
+    /// The MCP `isError` of this answer (MCP binding 4.1).
+    pub fn is_error(&self) -> bool {
+        self.outcome().is_error()
+    }
+
+    /// The HTTP status of this answer (HTTP binding 4.1): `202` for a success of an operation with `async` (`accepted`),
+    /// `200` for another success, a failure's status by its code.
+    pub fn http_status(&self, accepted: bool) -> u16 {
+        match self {
+            Envelope::Success { .. } => crate::outcome::http_success(accepted),
+            Envelope::Failure { error, .. } => crate::outcome::http_status(error.code()),
+        }
+    }
+}
+
+impl<T: Serialize> Serialize for Envelope<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        match self {
+            Envelope::Success { data, meta } => {
+                map.serialize_entry("ok", &true)?;
+                map.serialize_entry("data", data)?;
+                map.serialize_entry("meta", meta)?;
+            }
+            Envelope::Failure { error, data, meta } => {
+                map.serialize_entry("ok", &false)?;
+                map.serialize_entry("error", error)?;
+                if let Some(data) = data {
+                    map.serialize_entry("data", data)?;
+                }
+                map.serialize_entry("meta", meta)?;
+            }
+        }
+        map.end()
+    }
+}
+
+/// One item of a stream (core 10.1): a `start` line first, `event` lines, an `end` line last that carries the final
+/// envelope.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StreamLine<T = Value, E = Value> {
+    /// `{type: "start", contract, contractVersion, tool, toolVersion, operation, schemaVersion, output?}`, which agrees
+    /// with the `meta` of the end's envelope.
+    Start {
+        operation: String,
+        tool: String,
+        tool_version: String,
+        schema_version: String,
+        output: Option<String>,
+    },
+    /// `{type: "event", data}`: `data` follows the stream output's `eventRef`.
+    Event(E),
+    /// `{type: "end", result}`.
+    End(Box<Envelope<T>>),
+}
+
+impl<T, E> StreamLine<T, E> {
+    /// The `start` line of a stream whose end will carry `meta`: the same tool, versions, operation and output.
+    ///
+    /// # Panics
+    /// When `meta` names no operation: a stream starts only once its operation resolved.
+    pub fn start(meta: &Meta) -> StreamLine<T, E> {
+        StreamLine::Start {
+            operation: meta
+                .operation
+                .clone()
+                .expect("a stream starts once its operation resolved"),
+            tool: meta.tool.clone(),
+            tool_version: meta.tool_version.clone(),
+            schema_version: meta.schema_version.clone(),
+            output: meta.output.clone(),
+        }
+    }
+}
+
+impl<T: Serialize, E: Serialize> Serialize for StreamLine<T, E> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        match self {
+            StreamLine::Start {
+                operation,
+                tool,
+                tool_version,
+                schema_version,
+                output,
+            } => {
+                map.serialize_entry("type", "start")?;
+                map.serialize_entry("contract", CONTRACT)?;
+                map.serialize_entry("contractVersion", CONTRACT_VERSION)?;
+                map.serialize_entry("tool", tool)?;
+                map.serialize_entry("toolVersion", tool_version)?;
+                map.serialize_entry("operation", operation)?;
+                map.serialize_entry("schemaVersion", schema_version)?;
+                if let Some(output) = output {
+                    map.serialize_entry("output", output)?;
+                }
+            }
+            StreamLine::Event(data) => {
+                map.serialize_entry("type", "event")?;
+                map.serialize_entry("data", data)?;
+            }
+            StreamLine::End(result) => {
+                map.serialize_entry("type", "end")?;
+                map.serialize_entry("result", result)?;
+            }
+        }
+        map.end()
+    }
+}
+
+/// A document as one compact JSON line, without the newline (core 5: no space, tab, CR or LF outside strings).
+///
+/// # Panics
+/// When `document` does not serialize to JSON (a map with non-string keys): a bug of the document's type.
+pub fn line<T: Serialize + ?Sized>(document: &T) -> String {
+    serde_json::to_string(document).expect("a protocol document serializes to JSON")
+}
+
+/// Prints `line` on stdout, ended by one newline (CLI binding 4.1).
 pub fn print_line(line: &str) {
     println!("{line}");
 }
 
 #[cfg(test)]
 mod tests {
-    use serde::Serialize;
+    use serde_json::json;
 
-    use super::line;
+    use super::*;
 
-    #[derive(Serialize)]
-    struct Document {
-        ok: bool,
-        data: Vec<u8>,
+    fn meta() -> Meta {
+        Meta::new("acme", "1.0.0", "1.0").operation("deploy_start")
     }
 
     #[test]
-    fn a_document_is_one_compact_line_in_member_order() {
-        assert_eq!(
-            line(&Document {
-                ok: true,
-                data: vec![1, 2]
-            }),
-            r#"{"ok":true,"data":[1,2]}"#
+    fn a_success_and_a_failure_serialize_as_the_envelope_schema_says() {
+        let accepted = Envelope::success(
+            json!({"deployment": "d-7f3a"}),
+            meta().work("d-7f3a", WorkState::Working).next(
+                Step::new("deploy_status", Map::new())
+                    .with("deployment", "d-7f3a")
+                    .with("wait", true),
+            ),
         );
+        assert_eq!(
+            serde_json::to_value(&accepted).expect("JSON"),
+            json!({"ok": true, "data": {"deployment": "d-7f3a"}, "meta": {"operation": "deploy_start",
+                "contract": "atip/2", "contractVersion": "2.0", "schemaVersion": "1.0", "tool": "acme",
+                "toolVersion": "1.0.0", "work": {"id": "d-7f3a", "state": "working"},
+                "next": [{"operation": "deploy_status", "arguments": {"deployment": "d-7f3a", "wait": true}}]}})
+        );
+        assert_eq!(
+            (
+                accepted.exit(),
+                accepted.http_status(true),
+                accepted.is_error()
+            ),
+            (0, 202, false)
+        );
+        let refused: Envelope = Envelope::failure(
+            Error::core("PLAN_STALE", "the plan changed").argument("planDigest"),
+            meta(),
+        );
+        assert_eq!(
+            (
+                refused.exit(),
+                refused.http_status(false),
+                refused.is_error()
+            ),
+            (2, 409, true)
+        );
+        let text = line(&refused);
+        assert!(!text.contains(' ') || text.contains("the plan changed"));
+        assert!(text.starts_with(r#"{"ok":false,"error":{"code":"PLAN_STALE""#));
+    }
+
+    #[test]
+    #[should_panic(expected = "a refusal carries no data")]
+    fn a_refusal_with_data_is_a_bug() {
+        let _refused =
+            Envelope::failure_with_data(Error::core("INPUT_INVALID", "no"), json!({}), meta());
+    }
+
+    #[test]
+    fn a_stream_starts_with_the_end_s_meta() {
+        let meta = Meta::new("acme", "1.0.0", "1.0").operation("build");
+        let start: StreamLine = StreamLine::start(&meta);
+        assert_eq!(
+            serde_json::to_value(&start).expect("JSON"),
+            json!({"type": "start", "contract": "atip/2", "contractVersion": "2.0", "tool": "acme",
+                "toolVersion": "1.0.0", "operation": "build", "schemaVersion": "1.0"})
+        );
+        let event: StreamLine = StreamLine::Event(json!({"step": "compile"}));
+        assert_eq!(
+            line(&event),
+            r#"{"type":"event","data":{"step":"compile"}}"#
+        );
+        let end: StreamLine = StreamLine::End(Box::new(Envelope::success(json!({}), meta)));
+        assert!(line(&end).starts_with(r#"{"type":"end","result":{"ok":true"#));
     }
 }

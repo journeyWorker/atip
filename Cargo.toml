@@ -24,9 +24,9 @@ repository = "https://github.com/journeyWorker/atip"
 publish = false
 
 [workspace.dependencies]
-# Internal crates. The checker builds against the shared crate of the same checkout; its published manifest depends on
-# `atip` by this version, so a checker release needs that `atip` release on crates.io first.
-atip = { path = "crates/atip", version = "0.3.2" }
+# Internal crates. `atip` is the atip/2 crate of this checkout; `atip-probe` builds against it. The checker `atip-check`
+# still speaks atip/1 and depends on the published `atip` 0.3 instead (crates/atip-check/Cargo.toml) until its cutover.
+atip = { path = "crates/atip", version = "0.4.0" }
 
 # CLI
 clap = { version = "4.5", features = ["derive", "env"] }
