@@ -208,9 +208,18 @@ CLI transport flags (`spec/2/binding-cli.md` 3, 5, 7).
 
 On every binding, a request is processed in this order, and steps 1–3 read no state:
 
-1. **Decode and frame** the transport request into `{operation, arguments}`, enforcing `input.maxBytes` before parsing
-   where declared (`INPUT_TOO_LARGE`) and refusing malformed frames or unknown operations (`OPERATION_REQUIRED`,
-   `OPERATION_NOT_FOUND`, or `INPUT_INVALID` with a framing reason).
+1. **Decode and frame** the transport request into `{operation, arguments}`, in this order:
+   1. the binding's own framing checks (`INPUT_INVALID` with a framing reason);
+   2. on a binding that carries a credential with the request, the credential: one presented and invalid or expired is
+      refused with `AUTHENTICATION_REQUIRED` (reason `INVALID` or `EXPIRED`), and a request that presents none goes on
+      with no caller;
+   3. the operation: a group or no operation is `OPERATION_REQUIRED`, an id outside the catalog `OPERATION_NOT_FOUND`;
+      a binding MAY answer both with `AUTHENTICATION_REQUIRED` (reason `MISSING`) when the request has no caller and the
+      deployment requires one for any operation, so that a caller without a credential cannot enumerate the catalog;
+   4. a caller, when the resolved operation requires one and the request has none (`AUTHENTICATION_REQUIRED`, reason
+      `MISSING`);
+   5. `input.maxBytes` before parsing where declared (`INPUT_TOO_LARGE`), then the input document itself
+      (`INPUT_INVALID` with a framing reason).
 2. **Validate against `Input`**: check unknown argument keys (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`), argument
    types and `possibleValues` (`INVALID_VALUE`), `required` arguments (`MISSING_ARGUMENT`), and each argument's
    `domain` (`INVALID_VALUE`), after filling any absent arguments from declared CLI `env` variables or defaults where
@@ -218,11 +227,12 @@ On every binding, a request is processed in this order, and steps 1–3 read no 
    (6.1.1).
 3. **Check `constraints` and `validators`** (12.5.3) on the complete argument set, refusing violations with the
    declared error code (or `INPUT_INVALID`, reason `CONSTRAINT` when a constraint declares no code).
-4. **Authenticate, resolve context and objects, check preconditions** (6.3), reserve `idempotencyKey` when given (7.4),
-   and execute the operation.
+4. **Resolve context and objects, check preconditions** (6.3), reserve `idempotencyKey` when given (7.4), and execute
+   the operation. A tool that reads its credential from its own state (a CLI login) authenticates here.
 
 The first failure stops processing and returns a failure envelope. Because steps 1–3 precede any state read or mutation,
-every failure in steps 1–3 is a refusal (`error.refused: true`) and leaves state unchanged.
+every failure in steps 1–3 is a refusal (`error.refused: true`) and leaves state unchanged. Which operations require a
+caller is a deployment's choice and not part of the catalog.
 
 ### 4.5. Operation and argument design
 

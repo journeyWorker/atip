@@ -3,6 +3,15 @@
   "tool": "acme",
   "title": "Preview, commit, a stale plan, and the preview again",
   "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
   "exchanges": [
     {
       "scenario": "report-acme-member_purge-preview",

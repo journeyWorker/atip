@@ -472,7 +472,22 @@ fn destructive(ctx: &mut Ctx<'_>) -> Res<()> {
                     ),
                 );
             } else if committed.changes.is_empty() {
-                ctx.fail_at(IDS[3], &committed, "the commit changed nothing");
+                // The effects may live where no snapshot reaches (a server's memory, a database): the plan the same
+                // preview answers after the commit is then the evidence that the commit did something.
+                let again = ctx.send_after(
+                    &preview,
+                    &Request::new(op.clone(), preview.arguments.clone()),
+                )?;
+                let replanned = again
+                    .data()
+                    .is_some_and(|after| after["planDigest"] != data["planDigest"]);
+                if !replanned {
+                    ctx.fail_at(
+                        IDS[3],
+                        &committed,
+                        "the commit changed no file and the same preview after it answers the same plan",
+                    );
+                }
             }
         }
     }

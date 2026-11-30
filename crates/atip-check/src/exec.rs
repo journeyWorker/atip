@@ -527,7 +527,7 @@ impl Runner {
     }
 
     /// Makes the directory of the reserved sequence `number`: a fresh copy of the template, or an empty one for a call in the empty state.
-    fn make(&self, number: usize, empty: bool) -> Result<PathBuf, RunError> {
+    pub fn make(&self, number: usize, empty: bool) -> Result<PathBuf, RunError> {
         let sequence = self.sequence_dir(number);
         let scratch = |error: std::io::Error| RunError::Scratch(error.to_string());
         if empty {
@@ -688,15 +688,7 @@ impl Runner {
             "a call that needs a copy of its own cannot run in the shared one: {:?}",
             call.argv
         );
-        let number = match self.shared {
-            Some(number) => number,
-            None => {
-                let (number, _) = self.sequence(false)?;
-                self.shared = Some(number);
-                number
-            }
-        };
-        let sequence = self.sequence_dir(number);
+        let (number, sequence, _) = self.shared_sequence()?;
         let mut outcome = self
             .execute(call, &sequence)
             .map_err(|error| RunError::Spawn(format!("{}: {error}", self.bin.display())))?;
@@ -758,6 +750,61 @@ impl Runner {
         Ok(format!("{state:?}"))
     }
 
+    /// The root of the template (its `work` and `home`): the HTTP driver builds the fixture's state in it through a
+    /// server of its own, then calls [`Runner::retake_template`].
+    pub fn template_root(&self) -> &Path {
+        &self.template
+    }
+
+    /// Takes the template's files again, once something other than the runner's own `setup` changed them.
+    pub fn retake_template(&mut self) -> Result<(), RunError> {
+        self.template_files = Template::take(&[
+            (&self.template.join("work"), "."),
+            (&self.template.join("home"), "~"),
+        ])
+        .map_err(|error| RunError::Scratch(error.to_string()))?;
+        Ok(())
+    }
+
+    /// A sequence of its own for a server (the HTTP driver): the finished sequences no one kept are removed, then a fresh
+    /// copy of the template is made (an empty directory when `empty`). It is finished in turn once the next sequence
+    /// opens, unless [kept](Runner::keep).
+    pub fn open(&self, empty: bool) -> Result<(usize, PathBuf), RunError> {
+        self.settle();
+        let number = self.reserve(1);
+        self.lock().finished.push(number);
+        Ok((number, self.make(number, empty)?))
+    }
+
+    /// Reserves `count` sequences numbered in order, after removing the finished ones no one kept: each is made by
+    /// [`Runner::make`] and removed by [`Runner::release_now`] once its request has ended.
+    pub fn reserve_many(&self, count: usize) -> usize {
+        self.settle();
+        self.reserve(count)
+    }
+
+    /// Removes sequence `number` now, unless it is kept or shared.
+    pub fn release_now(&self, number: usize) {
+        self.release(&mut self.lock(), number);
+    }
+
+    /// The one sequence every shared request uses, made at the first: its number, its directory, and whether it was made
+    /// now.
+    pub fn shared_sequence(&mut self) -> Result<(usize, PathBuf, bool), RunError> {
+        if let Some(number) = self.shared {
+            return Ok((number, self.sequence_dir(number), false));
+        }
+        let (number, sequence) = self.sequence(false)?;
+        self.shared = Some(number);
+        Ok((number, sequence, true))
+    }
+
+    /// The files of the directory and `HOME` of sequence `number` now.
+    pub fn snapshot(&self, number: usize) -> Result<Snapshot, RunError> {
+        self.both(number)
+            .map_err(|error| RunError::Scratch(error.to_string()))
+    }
+
     /// Runs `call` with stdin and stdout on one terminal (canonical input, no echo, output untranslated), in its
     /// own fresh copy. A process still running after `deadline` gets the end-of-file character at the start of a
     /// line and two more seconds; [`Outcome::at_deadline`] says what it did.
@@ -775,7 +822,10 @@ impl Runner {
         Ok(outcome)
     }
 
-    fn command(&self, call: &Call, root: &Path) -> Command {
+    /// The process of `call` in the sequence at `root`: the binary (or the call's program) with its argv, in `root`'s
+    /// `work` with `HOME` its `home`, the environment of the module's rules, stdin closed unless the call gives it, stderr
+    /// piped, in a process group of its own. The HTTP driver starts its servers with it.
+    pub fn command(&self, call: &Call, root: &Path) -> Command {
         let mut command = match &call.program {
             Some(program) => Command::new(program),
             None => Command::new(&self.bin),
@@ -1144,7 +1194,7 @@ fn reader<R: Read + Send + 'static>(mut source: R) -> JoinHandle<Vec<u8>> {
 /// process holds the file open for writing, and a process that forked while another thread was writing the file (a build, a test that copies the
 /// binary, `cp` itself) holds its copy of that descriptor until it execs, a moment later. The condition ends by itself; a binary that stays busy is
 /// reported as one that cannot be started, as before.
-fn spawn(command: &mut Command) -> std::io::Result<Child> {
+pub fn spawn(command: &mut Command) -> std::io::Result<Child> {
     let mut tries = 0;
     loop {
         match command.spawn() {

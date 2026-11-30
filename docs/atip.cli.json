@@ -67,10 +67,11 @@
           },
           {
             "default": "cli",
-            "help": "The binding the checks drive the tool through: cli",
+            "help": "The binding the checks drive the tool through: cli, or http (the fixture's serve entry starts the tool as a server)",
             "name": "binding",
             "possibleValues": [
-              "cli"
+              "cli",
+              "http"
             ],
             "valueType": "enum"
           },
@@ -91,7 +92,7 @@
           }
         ],
         "effect": "read",
-        "effectNote": "Runs the binary under test, and the fixture's prepare programs and setup requests, in scratch copies of the fixture state under TMPDIR, and removes the copies before it ends; it writes nothing else.",
+        "effectNote": "Runs the binary under test (on HTTP as a server, stopped with its process group), and the fixture's prepare programs and setup requests, in scratch copies of the fixture state under TMPDIR, and removes the copies before it ends; it writes nothing else.",
         "errors": [
           "BINARY_INVALID",
           "FIXTURE_INVALID",
@@ -225,7 +226,7 @@
             "description": "One thing a check found, as `data.checks[].findings[]` lists it. `kind` names the condition the check judges, or one\nof `missing-fixture-entry`, `refused-precondition`, `ran-over-time-limit`.",
             "properties": {
               "argv": {
-                "description": "The transport's own rendering of that request: on the CLI, the argv words after the tool name.",
+                "description": "The transport's own rendering of that request on the CLI: the argv words after the tool name.",
                 "items": {
                   "type": "string"
                 },
@@ -236,6 +237,13 @@
               },
               "code": {
                 "description": "The registered error code the finding rests on (`refused-precondition`).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "http": {
+                "description": "The transport's own rendering of that request on HTTP: the method, the request target and the status answered\n(`POST /api/item/list -> 400`).",
                 "type": [
                   "string",
                   "null"
@@ -267,9 +275,10 @@
               },
               "binding": {
                 "default": "cli",
-                "description": "The binding the checks drive the tool through: cli",
+                "description": "The binding the checks drive the tool through: cli, or http (the fixture's serve entry starts the tool as a server)",
                 "enum": [
-                  "cli"
+                  "cli",
+                  "http"
                 ],
                 "type": "string"
               },
@@ -315,7 +324,7 @@
             "description": "The run: the claimed level, the binding, the mode, whether it is passed, and every check.",
             "properties": {
               "binding": {
-                "description": "The binding the checks drove the tool through: `cli`.",
+                "description": "The binding the checks drove the tool through: `cli` or `http`.",
                 "type": "string"
               },
               "checks": {

@@ -137,7 +137,7 @@ describe("an HTTP body is bounded before it is read", () => {
     fetchHandler(acme(), {
       base: "/api",
       authenticate: (request) =>
-        request.headers.get("authorization") === null ? { refused: { message: "no credential", reason: "MISSING" } } : { caller: "c" },
+        request.headers.get("authorization") === null ? { missing: { message: "no credential", reason: "MISSING" } } : { caller: "c" },
     });
 
   test("a Content-Length over input.maxBytes is 413 before any byte is read", async () => {

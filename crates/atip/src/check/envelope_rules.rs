@@ -214,7 +214,9 @@ fn field_problems(
                 && names.contains(&inner[0])
                 && operation
                     .and_then(|id| catalog.operation(id))
-                    .is_some_and(|op| addable_arguments(op, &base, error).contains(&inner[0]));
+                    .is_some_and(|op| {
+                        addable_arguments(op, &names, &base, error).contains(&inner[0])
+                    });
             if addable {
                 return Vec::new();
             }

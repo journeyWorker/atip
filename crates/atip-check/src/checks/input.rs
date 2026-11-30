@@ -180,13 +180,30 @@ fn domain_values(argument: &Value) -> (Vec<Value>, Vec<Value>) {
         }
     };
     let step = if integer { 1.0 } else { 0.5 };
+    // Past a magnitude of 2^53 a step of 0.5 is lost to rounding: the next double outside the bound is then the witness.
+    let below = |bound: f64| {
+        let value = bound - step;
+        if value < bound {
+            value
+        } else {
+            bound.next_down()
+        }
+    };
+    let above = |bound: f64| {
+        let value = bound + step;
+        if value > bound {
+            value
+        } else {
+            bound.next_up()
+        }
+    };
     if let Some(minimum) = domain["minimum"].as_f64() {
-        outside.push(number(minimum - step));
+        outside.push(number(below(minimum)));
         inside.push(number(minimum));
     }
     if let Some(maximum) = domain["maximum"].as_f64() {
         if maximum < 9_007_199_254_740_991.0 {
-            outside.push(number(maximum + step));
+            outside.push(number(above(maximum)));
         }
         inside.push(number(maximum));
     }
@@ -587,4 +604,24 @@ fn check_order(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> R
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::domain_values;
+
+    #[test]
+    fn a_bound_too_large_for_a_half_step_gets_the_next_double_outside_it() {
+        let argument = json!({"name": "weight", "valueType": "number", "domain": {"minimum": -1e20, "maximum": 1e20}});
+        let (outside, inside) = domain_values(&argument);
+        assert_eq!(inside, [json!(-1e20), json!(1e20)]);
+        // A maximum past 2^53 gets no witness above it; the minimum gets the next double below.
+        assert_eq!(outside.len(), 1);
+        assert!(outside[0].as_f64().is_some_and(|value| value < -1e20));
+        let small =
+            json!({"name": "ratio", "valueType": "number", "domain": {"minimum": 0, "maximum": 1}});
+        assert_eq!(domain_values(&small).0, [json!(-0.5), json!(1.5)]);
+    }
 }

@@ -52,7 +52,9 @@ without ambiguity.
 2.1.3. A `POST` request to a route under `{base}` that names a group prefix (`POST {base}/finding`) or `{base}` itself
 (`POST {base}` or `POST {base}/`) is refused with HTTP 400 and a failure envelope carrying `OPERATION_REQUIRED` and
 `expected`. A `POST` request to a route under `{base}` that is neither an operation nor a group in the HTTP catalog is
-refused with HTTP 404 and a failure envelope carrying `OPERATION_NOT_FOUND` and `expected`.
+refused with HTTP 404 and a failure envelope carrying `OPERATION_NOT_FOUND` and `expected`. Both answers take their
+place in the order of Table T10 (4.3): on a deployment that requires authentication, a request without a caller gets
+`401` instead, so that it cannot enumerate the routes.
 
 ### 2.2. HTTP method and request parts (Table T2)
 
@@ -72,7 +74,11 @@ members of the JSON request body. No protocol-defined HTTP header (such as `If-M
 `Range`) is used to carry them.
 
 2.2.4. **Credentials.** Credentials arrive through HTTP authentication headers (such as `Authorization: Bearer <token>`,
-RFC 9110) and never as members of the JSON request body (`spec/2/core.md` 14.3).
+RFC 9110) and never as members of the JSON request body (`spec/2/core.md` 14.3). A request that presents a valid
+credential has a **caller**; a request that presents none has no caller and is processed on (an operation that requires a
+caller refuses it, step 6 of Table T10); a request that presents an invalid or expired credential is refused (step 4).
+Which operations answer a request without a caller (typically `schema` and `skills_show`) is the deployment's choice; the
+catalog does not record it.
 
 ## 3. Response framing, step rendering and exchanges
 
@@ -146,21 +152,26 @@ A caller renders a core step `{operation, arguments}` into an HTTP request by:
    verdict inside `data` with `ok: true` and HTTP `200`, rather than failing with a `<SUBJECT>_FAILED` code (which maps
    to HTTP `500`, `spec/2/core.md` 6.2.2).
 
-### 4.3. HTTP framing failures (Table T10)
+### 4.3. Request processing order (Table T10)
 
-Every framing failure handled by the tool's HTTP adapter MUST return a compact failure envelope with
-`Content-Type: application/json`:
+A server evaluates a request in the order of Table T10. The first step that fails answers, and no later step is
+evaluated, so a request with two faults is answered for the earlier one. Every answer of the table has a compact failure
+envelope with `Content-Type: application/json`. The steps up to 8 are step 1 of `spec/2/core.md` 4.4 on this binding;
+step 9 is its steps 2 and 3.
 
-| Framing failure | HTTP status | `error.code` and `reason` | Additional headers / fields |
-|---|---|---|---|
-| HTTP method other than `POST` on an operation route (or other than `GET` on `{base}/openapi.json`) | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | `Allow: POST` (or `Allow: GET` on `{base}/openapi.json`) |
-| Non-empty request body without `Content-Type: application/json` | `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
-| Non-empty URL query string on any operation route | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
-| Request body exceeds `input.maxBytes` | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""` | — |
-| Request body is not valid UTF-8 JSON | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON`, `field` `""` | — |
-| Request body is valid JSON but not a JSON object (e.g. an array, string, number or `null`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `""` | — |
-| Unknown argument key, wrong value type, missing required argument, domain/constraint/validator violation | Status of the code (`400` for `INPUT_INVALID`) | `INPUT_INVALID` (or declared code) with its reason (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`) | `error.field` set to the JSON Pointer |
-| Unhandled crash before an envelope can be constructed | `500 Internal Server Error` | Any body | — |
+| Step | Fails when | HTTP status | `error.code` and `reason` | Additional headers / fields |
+|---|---|---|---|---|
+| 1. Method | The method is not `POST` on a route under `{base}`. `GET {base}/openapi.json` and `GET /.well-known/api-catalog` are exempt, and another method on them fails | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | `Allow: POST` (`Allow: GET` on the two discovery routes) |
+| 2. Media type | The body is not empty and `Content-Type` is not `application/json` | `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
+| 3. Query string | The URL has a non-empty query string | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
+| 4. Credential | A credential is presented and is invalid or expired. A request that presents none goes on with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate` |
+| 5. Route | The route names no operation: a group or `{base}` itself, or neither an operation nor a group (2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller as above | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND`, with `expected`; `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401` |
+| 6. Caller | The operation requires a caller and the request has none. Which operations answer without a caller is the deployment's choice (2.2.4) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` |
+| 7. Size | The body exceeds the operation's `input.maxBytes`, judged on `Content-Length` before the body is read when the request declares it | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""` | — |
+| 8. Body | The body is not UTF-8 JSON; the body is JSON and not an object (an array, a string, a number or `null`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON`; `INPUT_INVALID`, reason `NOT_OBJECT`; `field` `""` | — |
+| 9. Input | An unknown argument, a wrong value type, a missing required argument, a domain, constraint or validator violation (`spec/2/core.md` 4.4 steps 2 and 3) | Status of the code (`400` for `INPUT_INVALID`) | `INPUT_INVALID` (or the declared code) with its reason (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`) | `error.field` set to the JSON Pointer |
+
+An unhandled crash before an envelope can be constructed answers `500 Internal Server Error` with any body.
 
 ## 5. Discovery and derived OpenAPI 3.1
 
@@ -277,10 +288,12 @@ core checks (`spec/2/core.md` 3.5) through the HTTP driver (rendering steps by 3
 
 - every Table T3 status code mapping against `ok`, `error.refused` and the error code's condition (4.1), and
   `Content-Type: application/json` on every non-stream 2xx, 4xx and 5xx response (3.1);
-- Table T10 framing refusals: `405 Method Not Allowed` with `Allow: POST` on non-`POST` requests, `415 Unsupported Media
+- each step of Table T10: `405 Method Not Allowed` with `Allow: POST` on non-`POST` requests, `415 Unsupported Media
   Type` on wrong media types, `400 Bad Request` (`INPUT_INVALID`, reason `SYNTAX`) when a query string is present on an
-  operation route or when JSON is malformed (`NOT_JSON`, `NOT_OBJECT`), `413 Content Too Large` when the body exceeds
-  `input.maxBytes`, and `401 Unauthorized` with `WWW-Authenticate` on `AUTHENTICATION_REQUIRED` (4.3);
+  operation route, `401 Unauthorized` with `WWW-Authenticate` for an invalid credential and for a missing one where the
+  deployment requires a caller, `413 Content Too Large` when the body exceeds `input.maxBytes` (on `Content-Length`,
+  before the body is sent), and `400 Bad Request` when JSON is malformed (`NOT_JSON`, `NOT_OBJECT`); and their order,
+  with two faults in one request (4.3);
 - `202 Accepted` on `async` start and `200`/`500`/`504`/`404` on the monitor operation (7);
 - `200 OK` with `Content-Type: text/event-stream` and `start`/`event`/`end` SSE events on stream operations, plus JSON
   failure responses when a stream refuses before starting (6);

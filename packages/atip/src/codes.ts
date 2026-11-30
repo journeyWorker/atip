@@ -286,6 +286,10 @@ export const coreErrors = (tool: string) => ({
     code: "INPUT_TOO_LARGE",
     meaning: "The request is over input.maxBytes or input.maxItems",
     fix: "Send a smaller document",
+    reasons: {
+      TOO_MANY_BYTES: { meaning: "The body or --input value is over input.maxBytes", fix: "Send a smaller document" },
+      TOO_MANY_ITEMS: { meaning: "The batch is over input.maxItems", fix: "Send fewer items" },
+    },
   }),
   OPERATION_NOT_FOUND: defineError({
     code: "OPERATION_NOT_FOUND",

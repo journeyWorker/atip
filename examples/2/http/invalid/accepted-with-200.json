@@ -3,6 +3,15 @@
   "tool": "acme",
   "title": "Accepted work and its monitor: working, done, failed, cancelled, timeout, unknown",
   "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
   "exchanges": [
     {
       "scenario": "report-acme-deploy_start-accepted",

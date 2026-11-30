@@ -9,7 +9,6 @@ use atip::Catalog;
 
 use super::{plain, rank, Ctx, Res};
 use crate::driver::{Request, State};
-use crate::exec::{Call, Exit};
 use crate::fixture::Registry;
 use crate::report::{CheckResult, Detail};
 
@@ -111,7 +110,7 @@ pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
             asked.extend(more);
             answers.extend(found);
         }
-        ctx.cli().set_catalog(catalog.clone());
+        ctx.set_catalog(&catalog);
         ctx.catalog = Some(catalog);
     }
     ctx.schema_answers = asked.into_iter().zip(answers).collect();
@@ -217,8 +216,8 @@ fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.tree`: `schema` with no arguments answers a valid `tree` of the CLI binding at the claimed level or above, as the
-/// operation `schema` with `meta.schemaVersion` the declared minor (core 12.1, 12.3, 3.2).
+/// `L1.tree`: `schema` with no arguments answers a valid `tree` of the run's binding at the claimed level or above, as
+/// the operation `schema` with `meta.schemaVersion` the declared minor (core 12.1, 12.3, 3.2).
 fn tree(ctx: &mut Ctx<'_>) {
     const ID: &str = "L1.tree";
     let Some((_, answer)) = ctx.schema_answers.first().cloned() else {
@@ -244,11 +243,12 @@ fn tree(ctx: &mut Ctx<'_>) {
         );
         return;
     }
-    if data["binding"] != "cli" {
+    let binding = ctx.binding.as_str();
+    if data["binding"] != binding {
         ctx.fail_at(
             ID,
             &answer,
-            format!("the tree's binding is {}, not cli", data["binding"]),
+            format!("the tree's binding is {}, not {binding}", data["binding"]),
         );
     }
     let declared = rank(data["level"].as_str().unwrap_or_default());
@@ -426,7 +426,8 @@ fn no_state(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.deterministic`: the tree and each operation document are the same bytes twice (core 12.2.1).
+/// `L1.deterministic`: the tree and each operation document are the same bytes twice (core 12.2.1): stdout on the CLI,
+/// the body on HTTP.
 fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.deterministic";
     let earlier: Vec<_> = ctx
@@ -443,7 +444,7 @@ fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
         .collect();
     let again = ctx.send_many(&requests)?;
     for ((args, first), second) in earlier.into_iter().zip(again) {
-        if first.cli().stdout != second.cli().stdout {
+        if first.raw() != second.raw() {
             ctx.fail_at(
                 ID,
                 &second,
@@ -580,8 +581,9 @@ fn examples(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.not-run`: each `notRun` operation runs once, up to its first JSON document, which is an envelope; the run is ended
-/// by the checker's signal (core 3.4). Its document joins the checks of every envelope.
+/// `L1.not-run`: each `notRun` operation runs once, up to its first JSON document, which is an envelope; the request is
+/// then ended: on the CLI by the checker's signal, on HTTP by closing the connection (core 3.4). Its document joins the
+/// checks of every envelope.
 fn not_run(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.not-run";
     if ctx.fixture.not_run.is_empty() {
@@ -610,17 +612,14 @@ fn not_run(ctx: &mut Ctx<'_>) -> Res<()> {
             );
             continue;
         };
-        let call = Call::new(crate::driver::cli::render(&id, &arguments)).until_first_document();
-        let answer = ctx.cli().run(&call)?;
-        ctx.seen(&answer);
-        let outcome = answer.cli();
-        if outcome.ended_alone {
+        let answer = ctx.send(&Request::new(id.clone(), arguments).until_first_document())?;
+        if answer.ended_alone() {
             ctx.fail_at(
                 ID,
                 &answer,
                 format!("{id} ended on its own: it belongs in no notRun"),
             );
-        } else if outcome.exit == Exit::TimedOut || answer.envelope().is_none() {
+        } else if answer.timed_out() || answer.envelope().is_none() {
             ctx.fail_at(
                 ID,
                 &answer,

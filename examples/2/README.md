@@ -79,9 +79,13 @@ checked against `cli-input.schema.json` and the operation's `Input`.
 
 **HTTP.** `request` is `{method, path, headers, body}` and `response` is `{status, headers, body}`. Header names are
 lower case. `body` is the parsed JSON value; for a server-sent stream it is the text of the event stream, one `event:` and
-one `data:` line per stream line. A string where a document is expected stands for text that is not JSON. The status must
-follow Table T3 and T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST`. `openapi.json` records
-`GET {base}/openapi.json` and the api-catalog.
+one `data:` line per stream line. A string where a document is expected stands for text that is not JSON; a request
+without `body` sent none. The session's `authentication` is `{credentials, open}`: the `Authorization` values the
+deployment accepts, and the operations that answer a request without a caller. A request is answered for the first step
+of Table T10 it fails, in the table's order, so a request with two faults shows their precedence
+(`precedence.json`); without `authentication` the deployment takes no credential. The status must follow Table T3 and
+T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST`. `openapi.json` records `GET {base}/openapi.json`
+and the api-catalog.
 
 **MCP.** `request` and `response` are JSON-RPC objects. The server has three umbrella tools by effect, `read`, `write` and
 `destructive`; a `tools/call` request holds `params.name` (the effect of the operation), `params.arguments` as
@@ -117,6 +121,7 @@ Each file breaks one rule and the name says which. The rules a script can check,
 | the catalog: Annex S2, the registries, members at their default | `core/invalid/schema-*` |
 | the contract schemas: the 1.x shapes (`meta.command`, `{command, argv}` steps, a string hint, `exit`) | `core/invalid/report-*` |
 | each binding's table: exit, status, `isError`, framing, OpenAPI equal to the derivation, `tools/list` equal to the fixed list, progress | `cli|http|mcp/invalid/*` (MCP: the fixed `tools/list`, the effect-to-tool rule, `WRONG_TOOL`, `-32602`) |
+| the order of HTTP Table T10: a request with two faults is answered for the earlier step; an open operation answers without a credential | `http/invalid/precedence-*` |
 | the same answer on three transports, and the rendering of a step | `…/invalid/scenario-envelope-differs`, `next-step-not-rendered` |
 
 Check that every example is as valid as it says with `TMPDIR=<scratch dir> scripts/validate.sh`.

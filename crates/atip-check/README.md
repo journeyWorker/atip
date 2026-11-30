@@ -1,9 +1,11 @@
 # atip-check
 
 `atip check`: the conformance checker of [ATIP](https://github.com/journeyWorker/atip) (`atip/2`). It drives a built
-tool from outside through the driver of a binding and checks the contract. This version has the CLI driver: argv in;
-stdout, stderr, exit status and file-system changes out. It knows nothing about the tool's source or framework. What it
-reports is evidence for or against a conformance claim such as "ATIP 2.0 CLI L2", never the definition of one. `atip`
+tool from outside through the driver of a binding and checks the contract. This version has the CLI driver (argv in;
+stdout, stderr, exit status and file-system changes out) and the HTTP driver (the tool started as a server per copy of
+the state; `POST {base}/<words>` in; status, headers, body and file-system changes out). It knows nothing about the
+tool's source or framework. What it reports is evidence for or against a conformance claim such as "ATIP 2.0 CLI L2" or
+"ATIP 2.0 HTTP L2", never the definition of one. `atip`
 itself is ATIP 2.0 CLI L2, and CI checks that claim with `atip check`.
 
 Tools that still speak `atip/1` stay on `atip-check` 0.4.
@@ -23,11 +25,13 @@ cargo install atip-check                   # from source, any unix
 ```sh
 atip check --bin target/release/<tool> --fixture atip.fixture.json --level L2
 atip check --bin target/release/<tool> --fixture atip.fixture.json --level L2 --deep --json
+atip check --bin target/release/<server> --fixture atip.fixture.json --level L2 --binding http --deep
 ```
 
 `--level` is the claimed level (L0, L1, L2; default the level of the tool's `schema` tree), `--fixture` the tool's
 fixture file (the state to build and the requests, as `{operation, arguments}` invocations, that the stateful checks
-need), `--binding` the binding to drive (`cli`, the one this version has), and `--deep` runs every check of the level
+need), `--binding` the binding to drive (`cli`, the default, or `http`, which starts `--bin` as the fixture's `serve`
+entry says), and `--deep` runs every check of the level
 instead of the interface checks only. `--jobs N` lets a deep run have up to N independent requests running at once,
 each in its own copy of the state (default: half the processors, at most 4; `--jobs 1` runs one at a time); the
 requests that continue another one's state, the timed and terminal runs and the `notRun` operations still run alone,
@@ -46,6 +50,6 @@ atip skills show                      # the guide for agents, built into the bin
 ```
 
 0.5.0 is the cutover to `atip/2`: the fixture names requests as invocations under `operations`, `--contract` is gone
-(atip/2 has one minor, 2.0), and `--binding` names the driver.
+(atip/2 has one minor, 2.0), and `--binding` names the driver: `cli` or `http`.
 
 MIT.

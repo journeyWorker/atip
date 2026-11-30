@@ -10,9 +10,10 @@ core. Tables T1 to T10 are the binding tables of the core. This page describes `
 
 One program, `atip check`, that drives a **built tool** from outside and checks the contract. It talks to the tool
 through a **driver**, one per binding, and every core check is written once against the driver's interface (§3). This
-version has the CLI driver: argv in; stdout, stderr, exit status and the file system out. It knows nothing about the
-tool's source, its argument parser or its framework. Every tool's CI builds its binary and runs the checker against it,
-so all tools are held to one implementation of the rules.
+version has two drivers: the CLI driver (argv in; stdout, stderr, exit status and the file system out) and the HTTP
+driver (the tool started as a server; a `POST` per request in; status, headers, body and the file system out). It knows
+nothing about the tool's source, its argument parser or its framework. Every tool's CI builds its binary and runs the
+checker against it, so all tools are held to one implementation of the rules.
 
 The reference checker is a Rust binary named `atip`, built from the crate `atip-check` of this repository and
 published on its own: on npm as `@journeykit/atip-check` (prebuilt for macOS arm64, Linux x64 and Linux arm64) and on
@@ -32,7 +33,8 @@ atip skills show [NAME] [--json]
 
 - `--level` is the claimed level; without it, the level the tool's own `schema` tree declares (L0 when it answers
   none). Levels are cumulative, so a tree at L2 meets an L1 claim; `L1.tree` fails a tree below the claim.
-- `--binding` is the binding to drive: `cli`, the one binding this version has a driver for, and its default.
+- `--binding` is the binding to drive: `cli` (the default) or `http` (§3.4). A report lists the checks of its binding:
+  the core checks and that binding's own.
 - `--fixture` is the tool's fixture file (§5): the state to build and the requests the stateful checks need.
 - `--deep` runs every check of the level (§3.1). Without it, `atip check` runs only the interface checks.
 - `--jobs` is how many requests of a deep run may run at once (§3.2).
@@ -74,12 +76,14 @@ verdict) or `SHOULD` (an advisory; reported, never failing). Each run reports, p
 A level is passed (the checker's verdict, evidence for a claim and not the claim) when no MUST check fails **and** no
 MUST check of that level is `unprovided`: a tool cannot pass by withholding fixtures. `unsupported` is decided from
 the tool's catalog (an operation without `batch` makes the batch check `unsupported`), never from the fixture: a
-fixture can name what to run, not declare a feature absent. A SHOULD check whose subject the run never met is
+fixture can name what to run, not declare a feature absent. One exception: whether an HTTP deployment takes a credential
+is the deployment's, and no catalog says it (HTTP binding 2.2.4), so `L0.http-authentication` is `unsupported` when the
+fixture's `serve` entry gives no `credentials`. A SHOULD check whose subject the run never met is
 `unsupported`; a MUST check is never `unsupported` that way. `entailed` does not fail the level when every rule it names
 passed in the same run; it is never reported as `pass`, because nothing exercised the rule itself.
 
 Each finding names the request `{operation, arguments}` and the transport's rendering of it (on the CLI the argv words
-after the tool name), the code the tool answered, and a `kind` when the finding is not a violation: `missing-fixture-entry`,
+after the tool name in `argv`, on HTTP `METHOD target -> status` in `http`), the code the tool answered, and a `kind` when the finding is not a violation: `missing-fixture-entry`,
 `refused-precondition` or `ran-over-time-limit`.
 
 **One owner per pass condition.** Each pass condition belongs to exactly one check. Other checks that observe the same
@@ -103,12 +107,17 @@ request travels.
   them (the state before `setup`: the stateless checks of core 4.4 read no state).
 - An **answer** is the request, the JSON documents the tool answered (one envelope, or the lines of a stream), the
   changes measured in the directory and `HOME`, the probe's report of remote state after it, and the **transport**
-  facts: on the CLI the argv, the exit status or signal, stdout, stderr and how the run ended.
+  facts: on the CLI the argv, the exit status or signal, stdout, stderr and how the run ended; on HTTP the request as
+  sent, the status, the headers and the body.
 - The driver sends one request, many in fresh copies at once, one after another in a copy kept from an earlier answer
   (a preview and its commit, a page and the next page), and several at the same moment in one copy (two requests with
   one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (Table T3) for an answer.
 - The checks of one binding alone reach the driver of that binding directly (on the CLI: the terminal runs, the flag
-  form, the text mode).
+  form, the text mode; on HTTP: another method, another media type, a query string, a body that is not JSON or too
+  long, a missing or invalid credential).
+- No core check reads argv, stdout or an exit status. What differs by binding goes through the answer: whether the
+  request asked for JSON, the bytes the documents came in (`L1.deterministic`, `L0.compact`), whether it ended before a
+  document was due, and the binding's own outcome signal.
 
 ### 3.1 The CLI driver
 
@@ -161,6 +170,46 @@ most 4 and at least 1. Requests run alongside each other only where they are ind
 
 The report of a run is the same whatever N is, but for what the tool prints that varies between runs.
 
+### 3.4 The HTTP driver
+
+`--binding http` drives the tool as an HTTP server. The fixture's `serve` entry (§5) says how to start it; the checker
+starts the binary under test with `serve.argv`:
+
+- **Once per sequence.** Every sequence gets a fresh copy of the fixture state, as on the CLI, and a server of its own
+  started in it (cwd the copy, `HOME` inside it, the environment of §3.1 plus `serve.env` and the request's variables,
+  such as a worker's outcome). The server lives as long as its sequence: a preview and its commit, a page and the next,
+  accepted work and its monitor reach the same process, so a tool that keeps its state in memory is checked as one that
+  keeps it in files. A sequence no later request continues has its server stopped, with its whole process group, when
+  the next request starts; the kept ones and the shared one of the interface mode stop when the run ends. `setup` runs
+  through a server started in the template, which is stopped before the first copy is made.
+- **Where it listens.** `serve.url` is the base URL, `{port}` standing for a free port the checker picks (also replaced
+  in `argv` and `env`); without it the base URL is the first `http://` URL the server prints on stdout, which it must
+  write at once rather than leave in a buffer. The server is ready once a `GET` of `serve.ready` (default
+  `/openapi.json`) under the base answers, whatever the status, within the fixture's time limit.
+- **Requests.** A request renders by Table T9: `POST {base}/<words>` (the base itself for a request that names no
+  operation) with the arguments as the compact JSON body, `Content-Type: application/json`, and the headers of
+  `serve.credentials`. The checker speaks HTTP/1.1 itself, one request per connection, so that it can send what a
+  client library would not: a `Content-Length` with no body behind it, a body that is not JSON, a method other than
+  `POST`.
+- **Answers.** The status, the headers and the body; a JSON body is one document, an event stream is read event by
+  event, each `data:` one document. A `notRun` operation is read up to its first event. What a request changed in the
+  copy is measured as on the CLI (from the moment the server was ready), and the probe reads remote state after a
+  refusal.
+- **Outcome.** Table T3: a success is `200` or `202`, a failure a `4xx` or `5xx` status (`L0.outcome`); which status
+  within the class is `L0.http-status`'s and `L2.http-accepted`'s, and an event stream's `200` is `L2.http-sse`'s.
+- **Effects out of reach.** A commit's effects may live where no snapshot sees them (the server's memory, a database):
+  `L2.destructive-commit` then takes the plan the same preview answers after the commit, which must differ.
+
+A tool's CI builds its server and runs the released checker against it, with the fixture its repository keeps:
+
+```
+atip check --bin target/release/<tool> --binding http --fixture atip.fixture.json --level L2 --deep
+```
+
+A server that needs other programs to answer (a database, a queue) gets them from `prepare` or from the CI job around
+the run. A deployed URL is not a target: the checker starts and stops what it checks, and the effects checks compare
+copies of the state.
+
 ## 4. The effects check
 
 The checker snapshots the request's directory and `HOME` (path, size, SHA-256 of every file) before and after it, and
@@ -192,6 +241,7 @@ which the driver renders for its binding:
   "timeoutSeconds": 20,
   "probe": {"operation": "status", "arguments": {}},
   "notRun": ["serve"],
+  "serve": {"argv": ["serve", "--json"], "env": {"FAKE_TOKEN": "fake-token"}, "credentials": {"authorization": "Bearer fake-token"}, "open": ["schema", "skills_show"]},
   "registry": "from-schema",
   "warnings": ["ITEM_SHADOWED"],
   "operations": {
@@ -224,6 +274,7 @@ which the driver renders for its binding:
 | `timeoutSeconds` | The time limit of one request (default 30). |
 | `probe` | A request that needs no state, used for the probes of `L0.unknown-argument`, `L0.json-mode` and `L0.no-env-switch`, and after a refusal to read remote state. Without it, when the tool answers a catalog, `schema` with no arguments is the probe, and no remote state is read. |
 | `notRun` | Operations that do not end on their own (a server). `L1.not-run` runs each once up to its first document; every other check leaves them out and names them in `skipped`. |
+| `serve` | How the HTTP driver starts the tool (§3.4): `argv` after the binary, `env`, `url` (`{port}` for a free port; without it the first `http://` URL on stdout), `ready` (the path a `GET` of answers once it listens, `/openapi.json`), `credentials` (the headers of a valid credential, sent with every request but the ones that check authentication) and `open` (the operations that answer a request without a caller). Required on HTTP, ignored on the CLI. |
 | `registry` | `"from-schema"` (the tool's `schema` registries, compared with nothing) or a list of `{code, refused, retryable, reasons?}` the tool's registry must equal. |
 | `warnings` | The warning codes the tool registers, when it answers no warning registry. |
 | `operations.<id>.ok` | Requests that succeed in the fixture state. |
@@ -256,7 +307,7 @@ only".
 | L0.no-null | M | I | Envelope | no `null` outside `data` | core 5.5 |
 | L0.compact | M | I | Envelope | every JSON document is one compact line | core 5 |
 | L0.contract | M | I | Envelope | every document declares `atip/2` and the minor `2.0` | core 5.6, 13.5 |
-| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused`; a refusal carries no `data` | core 5.2, 5.4; cli 6.1 |
+| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`); a refusal carries no `data` | core 5.2, 5.4; cli 6.1; http 4.1 |
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | core 6.1.2, 6.2.2, 6.5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | core 6.5, 6.6, 6.7 |
 | L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, 7.2 |
@@ -272,12 +323,21 @@ only".
 | L0.stderr-quiet | S | I | CLI only | stderr of a JSON-mode answer is empty | cli 4.2 |
 | L0.no-prompt | M | I | CLI only | a request leaving a required value out is refused at once with stdin at end of file, and (deep) on a terminal | cli 4.4 |
 | L0.no-env-switch | M | D | CLI only | the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`, `TERM` set and on a terminal, in JSON and text mode | cli 3.1.3 |
+| L0.http-status | M | I | HTTP only | a success of an operation without `async` is `200`; a failure has the status of its code's condition in Table T3 | http 4.1, 4.2 |
+| L0.http-content-type | M | I | HTTP only | every response that is not an event stream is `application/json` | http 3.1.1, 6.1 |
+| L0.http-method | M | I | HTTP only | `GET` and `PUT` on an operation route are `405` with `Allow: POST`, `INPUT_INVALID` `SYNTAX` at `""`; from L1, `POST` to `openapi.json` is `405` with `Allow: GET` | http 2.2.1, 4.3 step 1 |
+| L0.http-media-type | M | I | HTTP only | a body of `text/plain` is `415`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 4.3 step 2 |
+| L0.http-query | M | I | HTTP only | a query string on an operation route is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.1, 4.3 step 3 |
+| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; every `401` carries `WWW-Authenticate` | http 2.2.4, 4.3 steps 4-6; core 4.4 |
+| L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 7 |
+| L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.2.2, 4.3 step 8 |
+| L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of Table T10: the method before the media type, the media type before the query string, the query string before the credential, an invalid credential before the route, a missing caller before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
 
 ### L1
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L1.tree | M | I | Catalog | `schema` answers a valid tree of the binding at the claimed level or above, as the operation `schema` | core 12.1, 12.3, 3.2 |
+| L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | core 12.1, 12.3, 3.2 |
 | L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (Annex S2, the derived `Input`, examples, schemas, registries, cli 9) | core 12; Annex S2; cli 9 |
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | core 12.1, 6.5.3, 6.6.2 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, 7.2 |
@@ -305,6 +365,8 @@ only".
 | L1.control-in-document | M | D | CLI only | a control argument inside `--input` is `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT` | core 4.3.2; cli 7.3.1 |
 | L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.1, 7.2 |
 | L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | cli 2.2, 2.3.2 |
+| L1.http-request | M | I | HTTP only | `schema` with an empty body and no `Content-Type`, and with `application/json; charset=utf-8`, answers its tree | http 2.2.2, 3.3 |
+| L1.http-openapi | M | D | HTTP only | `GET {base}/openapi.json` is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make | http 5.2 |
 
 ### L2
 
@@ -314,7 +376,7 @@ only".
 | L2.destructive-preview | M | D | Destructive | a preview answers its plan and changes nothing | core 7.5.1, 7.2 |
 | L2.destructive-stale | M | D | Destructive | the commit step with a digest changed by one character is `PLAN_STALE`, leading with the preview | core 7.5.3 |
 | L2.destructive-half | M | D | Destructive | half a commit (`commit` without `planDigest`, or the reverse) is refused | core 7.5.3 |
-| L2.destructive-commit | M | D | Destructive | the commit step commits and its effects happen | core 7.5.3 |
+| L2.destructive-commit | M | D | Destructive | the commit step commits and its effects happen: files change, or the same preview after it answers another plan | core 7.5.3 |
 | L2.dry-run | M | D | Destructive | `dryRun: true` succeeds and changes nothing | core 7.6, 7.2 |
 | L2.idempotency | M | D | Idempotency | a repeated `ok` write: `replay-safe` and `content-keyed` change nothing more, `once` is refused | core 7.3 |
 | L2.idempotency-key | M | D | Idempotency | a repeated key answers the first answer; a concurrent pair answers one result; another payload is `IDEMPOTENCY_KEY_CONFLICT` | core 7.4 |
@@ -325,11 +387,13 @@ only".
 | L2.guide-commands | M | D | Guide | every fenced line of a guide that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | core 12.7.1 |
 | L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | core 7.2 |
+| L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, without `Location` | http 7.1 |
+| L2.http-sse | M | D | HTTP only | an event stream is `200` for an operation with a stream output and never a refusal; each event one `event:` naming the line's `type` and one `data:` line, no other field, ended by a blank line | http 6.1, 6.2 |
 
 ### Against §6.2 of the proposal
 
-Every row of the groups "All" and "CLI" of `proposals/atip-2.md` §6.2 has an owner above. The groups HTTP only, MCP
-only and Parity wait for their drivers (§8).
+Every row of the groups "All", "CLI" and "HTTP" of `proposals/atip-2.md` §6.2 has an owner above. The groups MCP only
+and Parity wait for the MCP driver (§8).
 
 ## 7. Details
 
@@ -344,10 +408,12 @@ for first. A line with a shell operator outside quotes is not a command line and
 A check that never fails proves nothing, so every check is tested against a seeded violation of its rule. The
 checker's test suite has a **fake tool** (`crates/atip-check/fake-tool/`), an `atip/2` tool built on the crate `atip`
 whose catalog has every feature the checks need: paging, field selection, a destructive operation, accepted work, a
-stream, a batch, a server that does not end, a guide. With no seeds it passes every check of L2. A seed is a name in the
-file `<binary>.seeds` next to the binary; the test `seeds` copies the fake once per seed and asserts that the deep L2 run
-fails exactly the seed's check and every other MUST check passes or is `unsupported`. There is one seed per check, 63
-in all. Examples:
+stream, a batch, a server that does not end, a guide. `fake serve` serves the same operations over HTTP with the crate's
+`atip::http`, the credential `Bearer fake-token` and `schema` and `skills_show` open. With no seeds it passes every check
+of L2 on both bindings. A seed is a name in the file `<binary>.seeds` next to the binary; the test `seeds` copies the
+fake once per seed and asserts that the deep L2 run fails exactly the seed's check and every other MUST check passes or
+is `unsupported`. There is one seed per check: 63 on the CLI, and 14 on HTTP (the HTTP checks, and `L0.outcome` read
+from the status); 8 seeds of the core checks run on HTTP too. Examples:
 
 | Seed | Check that must fail |
 |---|---|
@@ -361,17 +427,14 @@ in all. Examples:
 | `halfCommits`: `commit` without `planDigest` commits | L2.destructive-half |
 | `streamNoEnd`: the stream stops without `end` | L2.stream |
 | `readWrites`: a successful read writes a file its fixture does not allow | L2.effects |
+| `httpBodyBeforeLength`: the server reads the body before it holds `Content-Length` against `input.maxBytes` | L0.http-too-large |
+| `httpOrderSwapped`: the query string is judged before the media type | L0.http-order |
 
-## 8. What is next: the HTTP and MCP drivers
+## 8. What is next: the MCP driver
 
-Steps 7 and 8 of `proposals/atip-2.md` §7.2 add a driver each. The interface of §3 is what they implement; a check of
-the groups "All" then runs against them unchanged. Each needs:
+Step 8 of `proposals/atip-2.md` §7.2 adds the MCP driver. The interface of §3 is what it implements; a check of the
+groups "All" then runs against it unchanged, as it does on HTTP (§3.4). It needs:
 
-- **HTTP.** A fixture `serve` entry (the arguments that start the binary as a server and the sign that it is ready);
-  the checker starts it once per sequence in a fresh copy so the effects check still compares snapshots. Requests by
-  T1 and T2, answers with the status, headers and body; T3 statuses for `L0.outcome`. Its own checks: each T3 status,
-  `Content-Type`, 405 with `Allow`, 415, 413, 401 with `WWW-Authenticate`, a query string refused, 202 for accepted
-  work, SSE framing and the refusal before a stream, `openapi.json` equal to `atip::catalog::Catalog::openapi`.
 - **MCP.** The same `serve` entry over stdio; requests as `tools/call` of the three tools of D50; T3 result mapping.
   Its own checks: `tools/list` equal to the derivation, `structuredContent` and the mirrored text block, `isError`
   against `ok`, an unknown tool as `-32602`, progress only with a token, the `instructions` line, no elicitation or

@@ -3,6 +3,15 @@
   "tool": "acme",
   "title": "The OpenAPI document derived from the catalog, and the api-catalog that links it",
   "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
   "exchanges": [
     {
       "request": {

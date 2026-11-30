@@ -8,25 +8,40 @@ checker builds on the workspace crate `atip` 0.4 with its feature `validate` (th
 documents. `approaches/checker.md` is rewritten for `atip/2`.
 
 - **Drivers.** The checks send requests `{operation, arguments}` to a driver and read answers: the JSON documents, the
-  measured changes and the transport facts. This version has the CLI driver, which renders a request by Table T9; the
-  HTTP and MCP drivers of `proposals/atip-2.md` §7.2 steps 7 and 8 implement the same interface.
+  measured changes and the transport facts. The CLI driver renders a request by Table T9 as argv. The HTTP driver
+  (`--binding http`) starts the tool as a server once per sequence in that sequence's copy of the fixture state, sends
+  `POST {base}/<words>` with the arguments as the JSON body and the fixture's credential headers, reads the status, the
+  headers and the body (an event stream event by event), and stops the server with its process group. The core checks
+  of the groups "All" run unchanged on both: none of them reads argv, stdout or an exit status. The MCP driver of
+  `proposals/atip-2.md` §7.2 step 8 implements the same interface.
 - **Command line.** `--contract` is gone (`atip/2` has one minor, 2.0); `--binding` names the driver (`cli`, the
-  default). `--level`, `--deep`, `--jobs` and `--json` are unchanged.
+  default, or `http`). `--level`, `--deep`, `--jobs` and `--json` are unchanged. The report names its `binding`, the
+  summary line reads `ATIP 2.0 HTTP L2 …` on HTTP, and an HTTP finding names `METHOD target -> status` in `http`.
 - **Fixture.** Every request is an invocation `{operation, arguments}`: `setup`, `probe` and the entries under
   `operations.<id>` (`ok`, `missingValue`, `paged`, `fields`, `domainRejects`, `preview`, `allowedEffects`,
   `batchFailsAt`, `async`). `contractVersion`, `commands`, `globalOptions` and argv arrays are gone. A fixture of 0.4
-  is refused with `FIXTURE_INVALID`, reason `WRONG_SHAPE`.
-- **Checks.** 63 checks, one per pass condition, cover the groups "All" and "CLI" of `proposals/atip-2.md` §6.2: the
-  envelope, outcome and registry at L0; the catalog, the input checks, steps, paging and fields at L1; the destructive
-  exchange, dry run, idempotency and keys, accepted work, streams, batches and the guide at L2; and the CLI's argv
-  grammar, JSON mode, stdout and stderr, terminal and environment runs, the help line and the `--input` framing. The
-  check ids are new; `approaches/checker.md` §6 lists them.
+  is refused with `FIXTURE_INVALID`, reason `WRONG_SHAPE`. `serve` tells the HTTP driver how to start the server:
+  `argv`, `env`, `url` (with `{port}` for a free port the checker picks; without it the first `http://` URL the server
+  prints on stdout), `ready` (the path whose `GET` answers once it listens, `/openapi.json`), `credentials` (the
+  headers of a valid credential) and `open` (the operations that answer without a caller).
+- **Checks.** 76 checks, one per pass condition, cover the groups "All", "CLI" and "HTTP" of `proposals/atip-2.md`
+  §6.2: the envelope, outcome and registry at L0; the catalog, the input checks, steps, paging and fields at L1; the
+  destructive exchange, dry run, idempotency and keys, accepted work, streams, batches and the guide at L2; the CLI's
+  argv grammar, JSON mode, stdout and stderr, terminal and environment runs, the help line and the `--input` framing;
+  and HTTP's statuses of Table T3, `Content-Type`, each step of Table T10 (405 with `Allow`, 415, the query string, 401
+  with `WWW-Authenticate` for an invalid credential and a missing one, 413 on `Content-Length` before the body,
+  `NOT_JSON` and `NOT_OBJECT`) and its order with two faults in one request, an empty body and a `charset` parameter,
+  `openapi.json` equal to `atip::catalog::Catalog::openapi`, 202 for accepted work, and the framing of an event stream.
+  A report lists the checks of its binding. The check ids are new; `approaches/checker.md` §6 lists them.
 - **atip itself.** `atip` is an ATIP 2.0 CLI L2 tool: its operations are `check`, `schema` and `skills_show`, every
   one takes `--input`, and its refusals are the core codes (`INPUT_INVALID` with a reason, `OPERATION_NOT_FOUND`,
   `OPERATION_REQUIRED`) instead of `USAGE`, `UNKNOWN_COMMAND` and `COMMAND_REQUIRED`. CI checks the claim with
   `atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep`.
-- **Tests.** The fake tool is an `atip/2` tool with one seed per check; the test `seeds` runs a deep L2 check per seed
-  and asserts it fails exactly its owner.
+- **Tests.** The fake tool is an `atip/2` tool with one seed per check; `fake serve` serves its HTTP binding with the
+  crate's `atip::http`. The test `seeds` runs a deep L2 check per seed, on the CLI and, for the seeds of HTTP and a
+  sample of the core ones, on HTTP, and asserts it fails exactly its owner. `just check-http` runs the conforming fake on
+  HTTP, and `packages/atip/test/http-serve.ts` with `acme-http.fixture.json` puts the TypeScript `fetchHandler` under the
+  same driver.
 
 ## Crate atip 0.4.0 (unreleased)
 
@@ -70,6 +85,21 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
   names an argument the caller can add to satisfy a constraint the request breaks (core 12.5.3), and judges a `schema`
   request that breaks the `schema` operation's own rules (`schemas` without `operation`) as an input refusal before any
   lookup. `examples/2/cli/schema.json` records that refusal (`field` `/operation`), with two invalid variants.
+- **HTTP.** `http` processes a request in the order of Table T10 without a server: `frame` (the method, with the two
+  discovery routes taking `GET`, the media type of a non-empty body, the query string), `resolve` (the route, a caller
+  an operation requires (`Access`), and `input.maxBytes` on the declared length before the body is read), `body`
+  (`NOT_JSON`, `NOT_OBJECT`) and `sse_event`; `input::document` validates an HTTP or MCP body against `Input` and the
+  constraints. The fake tool of `atip-check` serves its HTTP binding with them.
+- **The order of Table T10.** `check` (and `scripts/check-2.ts`) answers a recorded HTTP request for the first step of
+  Table T10 it fails, with the session's `authentication` (`{credentials, open}`): an invalid credential before the
+  route, an unknown route or a group without a caller `401` where a caller is required, an open operation never refused
+  for want of one, `413` judged on the body's length. `examples/2/http/precedence.json` records each adjacent pair, and
+  `http/invalid/precedence-*` the same requests answered in the wrong order; every HTTP session declares its
+  `authentication`. The registry of `acme` registers `INPUT_TOO_LARGE`'s reasons `TOO_MANY_BYTES` and
+  `TOO_MANY_ITEMS`.
+- **Half a commit.** `check` (and `scripts/check-2.ts`) accepts on a refusal of half a commit a `field` naming the half
+  the request lacks also when the operation declares no `requires` constraints, as the implicit pairing of `commit`
+  and `planDigest` (core 7.5.3) refuses it.
 - **Unchanged.** JCS and the `sha256:` plan digest (`examples/plan-digest/`), Annex F paths and projection, Annex V
   domains and patterns, the library's floor `rust-version = "1.99"`.
 
@@ -102,6 +132,12 @@ binding. It still depends only on zod and effect; the MCP framing is the package
   or a store of your own.
 - **`defineTool`** takes `operations`, `groups` (summaries by group id), `errors`, `warnings` and `guides`; `commands`
   and `profile` are gone. The runner `runCommandLine` is `runCli(tool, argv)`.
+- **HTTP.** `fetchHandler` answers a request for the first step of Table T10 it fails: the method, the media type, the
+  query string, the credential, the route, the caller, the size, the body (`spec/2/binding-http.md` 4.3 and core 4.4
+  now state that order). `authenticate` returns `{ caller }`, `{ refused }` for a credential that is not valid, or
+  `{ missing }` for a request without one, which goes on with no caller; `open` lists the operations that answer it
+  (typically `schema` and `skills_show`), and every other operation and an unknown route answer it `401`, reason
+  `MISSING`. `CoreErrors.INPUT_TOO_LARGE` registers its reasons `TOO_MANY_BYTES` and `TOO_MANY_ITEMS`.
 - **Wire shapes.** `Wire` holds the `atip/2` shapes in zod and `@journeykit/atip/validate` checks documents against
   them; a test holds them to the same verdict as `schema/2/` on every example. The `atip/1` shapes moved to
   `scripts/wire-1.ts`, which only the repository's `atip/1` checker uses.

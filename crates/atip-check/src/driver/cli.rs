@@ -74,11 +74,6 @@ impl CliDriver {
         })
     }
 
-    /// Reads raw argv as requests of `catalog` from now on.
-    pub fn set_catalog(&mut self, catalog: Catalog) {
-        self.catalog = Some(catalog);
-    }
-
     /// The fixture's time limit of one request.
     pub fn timeout(&self) -> Duration {
         self.runner.timeout()
@@ -88,6 +83,9 @@ impl CliDriver {
         let mut call = Call::new(render(&request.operation, &request.arguments));
         call.env.clone_from(&request.env);
         call.measure = request.measure;
+        if request.served {
+            call = call.until_first_document();
+        }
         match request.state {
             State::Empty => call.in_empty_state(),
             State::WithoutSetup => call.without_setup(),
@@ -299,6 +297,11 @@ impl Driver for CliDriver {
                 answer.outcome_words()
             )]
         }
+    }
+
+    /// Reads raw argv as requests of `catalog` from now on.
+    fn set_catalog(&mut self, catalog: &Catalog) {
+        self.catalog = Some(catalog.clone());
     }
 
     fn cli(&mut self) -> Option<&mut CliDriver> {

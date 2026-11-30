@@ -1,0 +1,38 @@
+{
+  "timeoutSeconds": 20,
+  "probe": {"operation": "member_list", "arguments": {"team": "core"}},
+  "registry": "from-schema",
+  "serve": {
+    "credentials": {"authorization": "Bearer example-token"},
+    "open": ["schema", "skills_show"]
+  },
+  "operations": {
+    "member_list": {
+      "ok": [{"operation": "member_list", "arguments": {"team": "core"}}],
+      "paged": [{"operation": "member_list", "arguments": {"team": "core", "limit": 1}}]
+    },
+    "member_show": {
+      "ok": [{"operation": "member_show", "arguments": {"number": 7}}]
+    },
+    "member_purge": {
+      "preview": [{"operation": "member_purge", "arguments": {"team": "core", "before": "2020-01-01"}}]
+    },
+    "build": {
+      "ok": [{"operation": "build", "arguments": {"verbose": 1}}]
+    },
+    "page_label": {
+      "ok": [{"operation": "page_label", "arguments": {"page": "getting-started", "label": ["status:draft"], "dryRun": true}}]
+    },
+    "member_tag": {
+      "ok": [{"operation": "member_tag", "arguments": {"number": 7, "tag": "core"}}]
+    },
+    "deploy_start": {
+      "async": {
+        "start": {"operation": "deploy_start", "arguments": {"environment": "staging", "idempotencyKey": "release-42"}},
+        "worker": "ACME_WORKER",
+        "outcomes": ["done"]
+      }
+    }
+  },
+  "search": [{"query": "list the members", "expect": "member_list"}]
+}

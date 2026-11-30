@@ -6,6 +6,12 @@
   "timeoutSeconds": 20,
   "probe": {"operation": "status", "arguments": {}},
   "notRun": ["serve"],
+  "serve": {
+    "argv": ["serve", "--json"],
+    "env": {"FAKE_TOKEN": "fake-token"},
+    "credentials": {"authorization": "Bearer fake-token"},
+    "open": ["schema", "skills_show"]
+  },
   "registry": "from-schema",
   "operations": {
     "item_list": {

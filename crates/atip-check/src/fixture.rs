@@ -116,6 +116,36 @@ pub struct Search {
     pub expect: String,
 }
 
+/// How the HTTP driver starts the tool as a server (approaches/checker.md 3.4): the binary under test with `argv`, in
+/// the copy of the fixture state its sequence runs in, with the fixture's variables and `env`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Serve {
+    /// The arguments after the binary that start the server (none for a binary that is a server).
+    #[serde(default)]
+    pub argv: Vec<String>,
+    /// Variables the server gets besides the fixture's (also in the empty state of `L1.no-state`: they start it).
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// The server's base URL, `http://host:port/base`, `{port}` standing for a free port the checker picks (also in
+    /// `argv` and `env`). Without it, the first `http://` URL the server prints on stdout is the base URL.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// The path under the base whose `GET` answers once the server is ready, whatever the status (`/openapi.json`).
+    #[serde(default = "default_ready")]
+    pub ready: String,
+    /// The headers of a valid credential, sent with every request but the ones that check authentication.
+    #[serde(default)]
+    pub credentials: BTreeMap<String, String>,
+    /// The operations that answer a request without a caller: the deployment's choice (HTTP binding 2.2.4).
+    #[serde(default)]
+    pub open: Vec<String>,
+}
+
+fn default_ready() -> String {
+    "/openapi.json".to_string()
+}
+
 /// The fixture file as written.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -140,6 +170,8 @@ struct File {
     operations: BTreeMap<String, Entries>,
     #[serde(default)]
     search: Vec<Search>,
+    #[serde(default)]
+    serve: Option<Serve>,
 }
 
 /// The fixture, checked for shape.
@@ -161,6 +193,8 @@ pub struct Fixture {
     pub warnings: Option<Vec<String>>,
     pub operations: BTreeMap<String, Entries>,
     pub search: Vec<Search>,
+    /// How to start the tool as a server: what the HTTP driver needs.
+    pub serve: Option<Serve>,
 }
 
 impl Fixture {
@@ -177,6 +211,7 @@ impl Fixture {
             warnings: None,
             operations: BTreeMap::new(),
             search: Vec::new(),
+            serve: None,
         }
     }
 
@@ -300,6 +335,20 @@ impl Fixture {
                 }
             }
         }
+        if let Some(serve) = &file.serve {
+            let url = serve.url.as_deref().map(|url| url.replace("{port}", "1"));
+            if url.is_some_and(|url| crate::wire::Origin::parse(&url).is_none()) {
+                return Err(shape(
+                    "serve.url is an http:// URL, {port} for the port the checker picks"
+                        .to_string(),
+                ));
+            }
+            if !serve.ready.starts_with('/') {
+                return Err(shape(
+                    "serve.ready is a path under the base, starting with /".to_string(),
+                ));
+            }
+        }
         Ok(Self {
             prepare: file.prepare,
             setup: file.setup,
@@ -311,6 +360,7 @@ impl Fixture {
             warnings: file.warnings,
             operations: file.operations,
             search: file.search,
+            serve: file.serve,
         })
     }
 }
@@ -342,6 +392,8 @@ mod tests {
             json!({"operations": {"item_list": {"oks": []}}}),
             json!({"registry": "from-schema", "warnings": []}),
             json!({"setup": [["item", "add"]]}),
+            json!({"serve": {"argv": ["serve"], "ready": "openapi.json"}}),
+            json!({"serve": {"argv": ["serve"], "url": "https://x"}}),
         ] {
             let error = Fixture::from_value(document.clone()).expect_err("wrong shape");
             assert_eq!(

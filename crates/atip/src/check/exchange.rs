@@ -251,7 +251,15 @@ fn headers(value: &Value) -> HashMap<String, String> {
         .collect()
 }
 
-fn http_exchange(exchange: &Value, catalog: &Catalog, base: &str) -> Vec<String> {
+/// One request and response of the HTTP binding (HTTP binding 2 to 6): discovery, the order of Table T10 with the
+/// session's `authentication` (`{credentials, open}`: the `Authorization` values the deployment accepts and the operations
+/// that answer without a caller; without it the deployment takes no credential), then the outcome of Table T3.
+fn http_exchange(
+    exchange: &Value,
+    catalog: &Catalog,
+    base: &str,
+    authentication: &Value,
+) -> Vec<String> {
     let mut out = Vec::new();
     let (request, response) = (&exchange["request"], &exchange["response"]);
     let (request_headers, response_headers) =
@@ -347,32 +355,65 @@ fn http_exchange(exchange: &Value, catalog: &Catalog, base: &str) -> Vec<String>
     }
     let error = body.get("error").filter(|error| error.is_object());
     let request_body = request.get("body");
+    let discovery = path == openapi_path || path == "/.well-known/api-catalog";
+    // Table T10, in its order: the first step that fails answers
+    let declared = authentication.is_object();
+    let credential = request_headers.get("authorization");
+    let caller = credential.is_some_and(|credential| {
+        list(&authentication["credentials"])
+            .iter()
+            .any(|valid| text(valid) == credential.as_str())
+    });
+    let open = |id: &str| list(&authentication["open"]).iter().any(|open| open == id);
+    let requires_caller = declared && catalog.operation_ids().iter().any(|id| !open(id));
+    let has_body = request_body.is_some();
+    let length = match request_body {
+        None => 0,
+        Some(Value::String(text)) => text.len(),
+        Some(document) => document.to_string().len(),
+    };
+    let max = operation
+        .and_then(|op| op["input"]["maxBytes"].as_u64())
+        .unwrap_or(u64::MAX);
+    let media = request_headers
+        .get("content-type")
+        .and_then(|value| value.split(';').next())
+        .map(|media| media.trim().to_lowercase());
     let mut want_code = "INPUT_INVALID";
-    let mut want_reason = Some("SYNTAX");
-    let expected: Option<u16> = if request["method"] != "POST" {
+    let mut want_reasons: &[&str] = &["SYNTAX"];
+    let expected: Option<u16> = if request["method"] != "POST" || discovery {
         Some(405)
-    } else if request_headers.get("content-type").map(String::as_str) != Some("application/json") {
+    } else if has_body && media.as_deref() != Some("application/json") {
         Some(415)
     } else if query.is_some() {
         Some(400)
-    } else if operation.is_none() && catalog.groups.contains_key(&id) {
-        (want_code, want_reason) = ("OPERATION_REQUIRED", None);
+    } else if declared && credential.is_some() && !caller {
+        (want_code, want_reasons) = ("AUTHENTICATION_REQUIRED", &["INVALID", "EXPIRED"]);
+        Some(401)
+    } else if operation.is_none() && !caller && requires_caller {
+        (want_code, want_reasons) = ("AUTHENTICATION_REQUIRED", &["MISSING"]);
+        Some(401)
+    } else if operation.is_none() && (id.is_empty() || catalog.groups.contains_key(&id)) {
+        (want_code, want_reasons) = ("OPERATION_REQUIRED", &[]);
         Some(400)
     } else if operation.is_none() {
-        (want_code, want_reason) = ("OPERATION_NOT_FOUND", None);
+        (want_code, want_reasons) = ("OPERATION_NOT_FOUND", &[]);
         Some(404)
+    } else if declared && !caller && !open(&id) {
+        (want_code, want_reasons) = ("AUTHENTICATION_REQUIRED", &["MISSING"]);
+        Some(401)
+    } else if u64::try_from(length).unwrap_or(u64::MAX) > max {
+        (want_code, want_reasons) = ("INPUT_TOO_LARGE", &["TOO_MANY_BYTES"]);
+        Some(413)
     } else if request_body.is_some_and(Value::is_string) {
-        want_reason = Some("NOT_JSON");
+        want_reasons = &["NOT_JSON"];
         Some(400)
     } else if request_body.is_some_and(|body| !body.is_object()) {
-        want_reason = Some("NOT_OBJECT");
+        want_reasons = &["NOT_OBJECT"];
         Some(400)
     } else {
         None
     };
-    if expected == Some(405) && header_of(&response_headers, "allow") != Some("POST") {
-        out.push("405 carries Allow: POST".to_string());
-    }
     if let Some(expected) = expected {
         let Some(error) = error else {
             out.push("a request that cannot be answered gets a failure envelope".to_string());
@@ -380,18 +421,27 @@ fn http_exchange(exchange: &Value, catalog: &Catalog, base: &str) -> Vec<String>
         };
         if error["code"] != want_code {
             out.push(format!(
-                "the framing failure {expected} is {want_code}, not {}",
+                "the failure of T10 {expected} is {want_code}, not {} (the first step that fails answers)",
                 text(&error["code"])
             ));
         }
-        if error.get("reason").and_then(Value::as_str) != want_reason {
+        let reason = error.get("reason").and_then(Value::as_str);
+        let reason_ok = match reason {
+            Some(reason) => want_reasons.contains(&reason),
+            None => want_reasons.is_empty(),
+        };
+        if !reason_ok {
             out.push(format!(
-                "the framing failure {expected} has reason {}, not {}",
-                want_reason.unwrap_or("undefined"),
-                text(&error["reason"])
+                "the failure of T10 {expected} has reason {}, not {}",
+                if want_reasons.is_empty() {
+                    "undefined".to_string()
+                } else {
+                    want_reasons.join(" or ")
+                },
+                reason.unwrap_or("undefined")
             ));
         }
-        if want_code == "INPUT_INVALID" && error["field"] != "" {
+        if matches!(want_code, "INPUT_INVALID" | "INPUT_TOO_LARGE") && error["field"] != "" {
             out.push(format!(
                 "a framing failure names the document as a whole: field \"\" (T10), not {}",
                 error
@@ -406,12 +456,27 @@ fn http_exchange(exchange: &Value, catalog: &Catalog, base: &str) -> Vec<String>
                 text(&response["status"])
             ));
         }
+        let allow = if discovery { "GET" } else { "POST" };
+        if expected == 405 && header_of(&response_headers, "allow") != Some(allow) {
+            out.push(format!("405 carries Allow: {allow}"));
+        }
+        if expected == 401 && header("www-authenticate").is_none() {
+            out.push("401 carries WWW-Authenticate".to_string());
+        }
         if header("content-type") != Some("application/json") {
             out.push("the response has Content-Type application/json".to_string());
         }
         return out;
     }
     out.extend(answer_problems(catalog, operation, body, &context, false));
+    if body["error"]["code"] == "AUTHENTICATION_REQUIRED"
+        && declared
+        && (caller || (credential.is_none() && open(&id)))
+    {
+        out.push(format!(
+            "{id} answers this request without a caller or has one: AUTHENTICATION_REQUIRED is not its answer (T10 steps 4 to 6)"
+        ));
+    }
     let status = if is_true(&body["ok"]) {
         http_success(operation.is_some_and(|op| has(op, "async")))
     } else {
@@ -951,7 +1016,7 @@ pub fn exchange_problems(reference: &Reference, file: &Value) -> Vec<String> {
         }
         let problems = match binding {
             Binding::Cli => cli_exchange(exchange, &catalog),
-            Binding::Http => http_exchange(exchange, &catalog, base),
+            Binding::Http => http_exchange(exchange, &catalog, base, &file["authentication"]),
             Binding::Mcp => mcp_exchange(exchange, &catalog),
         };
         out.extend(
