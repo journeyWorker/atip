@@ -4,7 +4,7 @@ Normative where `spec/atip-1.md` 9.7.4 and 9.7.5 refer to it. A `domain` (spec 9
 argument's own value, beyond its valueType, that the command enforces without reading state. It is a subset of JSON
 Schema draft 2020-12 that clap-based and Effect-based tools can turn into parser checks and back and that a caller
 can check locally. Why each restriction exists, and the cross-engine evidence: `approaches/implementation.md` §5,
-`scripts/regex-cases.json`. [Appendix A D17, D18, D41]
+`scripts/regex-cases.json`.
 
 ## V1. Keywords
 

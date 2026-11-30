@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.2 (2026-11-30)
+
+A patch (15.1): no rule changes, so `meta.contractVersion` stays `"1.6"` and every tool and caller of 1.6 still
+conforms.
+
+- **Name.** ATIP now expands to Agent Transport-Independent Protocol ([D45](decisions/D45-name-transport-independent.md)).
+  The acronym, the contract id `atip/1`, "ATIP L1 conformant", `atip check`, `@journeykit/atip` and the `atip` crate
+  keep their names.
+- **Decisions left the spec.** The spec and its annexes carry no decision: Appendix A (Decisions) and every citation of
+  a decision are gone, and each decision, D1 to D48, is a record in [`decisions/`](decisions/README.md)
+  ([D48](decisions/D48-decisions-outside-the-spec.md)). The citations in this file and in `approaches/` now link there.
+- **Appendix B is Appendix A.** Prior art took the first appendix letter; no section number changed.
+- **Directions recorded, not yet in the spec.** One protocol over the CLI, MCP and an HTTP API
+  ([D46](decisions/D46-beyond-the-cli.md)), and zod instead of ajv in the TypeScript code
+  ([D47](decisions/D47-zod.md)). Neither changes a rule or the code of this release.
+- **Check.** `scripts/check.ts` checks the section references of the whole spec, Appendix A included, since no
+  appendix of decisions exists to special-case.
+
 ## TypeScript 0.1.1 (2026-11-18)
 
 - **Option order.** The options the package adds (`--input`, `--fields`, `--commit`, `--plan-digest`) now stand
@@ -138,7 +156,7 @@ A patch (15.1) from implementer feedback on 1.6. No rule changes; `meta.contract
 
 ## 1.6.0 (2026-11-13)
 
-A minor (15.1) from implementer feedback (D42-D44). Its two optional members and the scoped one-meaning rule bind only
+A minor (15.1) from implementer feedback ([D42](decisions/D42-comma-lists.md)-[D44](decisions/D44-option-scope.md)). Its two optional members and the scoped one-meaning rule bind only
 documents that declare `meta.contractVersion` `"1.6"`; a tool that declares 1.0 to 1.5 stays conforming as that minor,
 held to that minor's release text (15.7, which now names `v1.5.0`). No document changes shape.
 
@@ -150,7 +168,7 @@ held to that minor's release text (15.7, which now names `v1.5.0`). No document 
   piece is refused like an invalid value, with the piece as `received`. `default` and `--input` are typed arrays and
   are not split; the derived fragment schema is unchanged. Without the member a comma is part of the value. A tool may
   write either form, a caller may give either.
-- **Path shape (4.1.1, 9.3, Annex S2 rule 19).** The two-word SHOULD (D11.14) is withdrawn. A tree may declare
+- **Path shape (4.1.1, 9.3, Annex S2 rule 19).** The two-word SHOULD ([D11.14](decisions/D11-revision-1-questions.md)) is withdrawn. A tree may declare
   `pathShape`, one kebab-case label per word of a full-length path (`["product", "noun", "verb"]`); no path is longer
   (rule 19); in a shorter path only the last word, the verb, has a fixed role. A tree without one SHOULD keep paths to
   three words.
@@ -159,10 +177,10 @@ held to that minor's release text (15.7, which now names `v1.5.0`). No document 
   switch or count keep one meaning tool-wide. Across groups a name may mean different things, and then uses a different
   value name (`--group MEMBER_GROUP`, `--group DEPLOY_GROUP`); the same value name means one thing in every group.
   A caller of 1.5 reads each command's options from that command's own document, as before, so nothing it does changes
-  (D44, 15.10).
+  ([D44](decisions/D44-option-scope.md), 15.10).
 - **Versioning (15.1, 15.7, 15.10).** 15.7 gains the row 1.0-1.5; 15.10 says what 1.6 means for callers: a 1.5 caller
   ignores both members and gives values one per occurrence, which every 1.6 tool accepts, and its domain check refuses
-  a value with a comma rather than letting the tool split it. D32's reference to 15.10 now names the 1.2 text.
+  a value with a comma rather than letting the tool split it. [D32](decisions/D32-paging-and-selection.md)'s reference to 15.10 now names the 1.2 text.
 - **Schemas, `scripts/check.ts`, examples.** `schema-doc.schema.json`: `commaList` on an option (requires `repeatable`
   and a single-value valueType) and the tree's `pathShape`, both `x-atip-since: "1.6"`. `check.ts` knows 1.6, splits an
   example's comma-list values (an empty piece fails), refuses both members below 1.6, checks rules 18 and 19, and now
@@ -188,7 +206,7 @@ held to that minor's release text (15.7, which now names `v1.5.0`). No document 
 
 ## 1.5.0 (2026-11-05)
 
-A minor (15.1) from implementer feedback (D41, issue #12). Its one addition binds only documents that declare
+A minor (15.1) from implementer feedback ([D41](decisions/D41-white-space-pattern.md), issue #12). Its one addition binds only documents that declare
 `meta.contractVersion` `"1.5"`; a tool that declares 1.0 to 1.4 stays conforming as that minor, held to that minor's
 release text (15.7, which now names `v1.4.2`). No member, option, code or document kind is added, and no document
 changes shape.
@@ -225,7 +243,7 @@ changes shape.
 
 ## 1.4.2 (2026-11-04)
 
-A patch (15.1) from implementer feedback on 1.4 (D40). No rule changes strength; `meta.contractVersion` stays
+A patch (15.1) from implementer feedback on 1.4 ([D40](decisions/D40-patch-1-4-2.md)). No rule changes strength; `meta.contractVersion` stays
 `"1.4"`.
 
 - **None for a repeatable option (10.5).** A caller writes none by omitting the key, as for `operands`; a 1.4 tool may
@@ -239,7 +257,7 @@ A patch (15.1) from implementer feedback on 1.4 (D40). No rule changes strength;
 
 ## 1.4.1 (2026-11-04)
 
-A patch (15.1) from implementer feedback and round 23 (D39). No rule changes strength; `meta.contractVersion` stays
+A patch (15.1) from implementer feedback and round 23 ([D39](decisions/D39-patch-1-4-1.md)). No rule changes strength; `meta.contractVersion` stays
 `"1.4"`, and a tool or caller that conformed to 1.4.0 still conforms.
 
 - **Compactness is whitespace only (5.1).** A compact document has no space, tab, CR or LF outside strings; number
@@ -256,7 +274,7 @@ A patch (15.1) from implementer feedback and round 23 (D39). No rule changes str
 
 ## 1.4.0 (2026-11-04)
 
-A minor (15.1): a small, compact self-description for agents, and distinct roles for `--help` and `schema` (D38). Its
+A minor (15.1): a small, compact self-description for agents, and distinct roles for `--help` and `schema` ([D38](decisions/D38-compact-self-description.md)). Its
 new MUSTs bind only documents that declare `meta.contractVersion` `"1.4"`; a tool that declares 1.0 to 1.3 stays
 conforming as that minor, held to that minor's release text (15.7). Envelopes, registries and stream lines keep their
 shape and are only compact. The tree, group and command documents change shape, but every member 1.4 leaves out
@@ -337,7 +355,7 @@ documents 28,267 → 12,499 bytes.
 
 ## 1.3.1 (2026-11-03)
 
-A patch (15.1) from the reference checker's L2 questions (D37). No member, option, rule strength or document kind is
+A patch (15.1) from the reference checker's L2 questions ([D37](decisions/D37-checker-description.md)). No member, option, rule strength or document kind is
 added; `meta.contractVersion` stays `"1.3"`, and a tool or caller that conformed to 1.3.0 still conforms.
 
 - **Spec 7.2.2.** The `INVALID` row's caller action: "changes the value `field` names (with no `field`, as `hint`
@@ -367,7 +385,7 @@ added; `meta.contractVersion` stays `"1.3"`, and a tool or caller that conformed
 
 ## 1.3.0 (2026-11-03)
 
-A minor (15.1) that restates the contract as a protocol (D36). It adds no member, option, document kind or enum
+A minor (15.1) that restates the contract as a protocol ([D36](decisions/D36-protocol.md)). It adds no member, option, document kind or enum
 value, and no schema changes shape. Its new MUSTs bind only a document that declares `meta.contractVersion` `"1.3"`;
 a tool that declares 1.0, 1.1 or 1.2 stays conforming as that minor, held to that minor's release text (15.7), and
 a 1.2 caller reads every 1.3 document (15.8). Section numbers below are 1.3's; `approaches/migration.md` §8 maps the
@@ -380,8 +398,8 @@ a 1.2 caller reads every 1.3 document (15.8). Section numbers below are 1.3's; `
   exchange; 12 long-running work; 13 streams. Sections 1-16 are about 720 lines and 7,400 words against 1,584 lines
   and 20,000 words in 1.2.1, with
   algorithms, profiles and rule lists in three normative annexes (Annex F field selection, Annex V domains and
-  numbers, Annex S command design and self-description rules) and rationale and history in Appendix A and
-  `approaches/`. It gains the code-name convention, the exchange table and the earlier-minor table.
+  numbers, Annex S command design and self-description rules) and rationale and history in the decisions appendix (now
+  `decisions/`) and `approaches/`. It gains the code-name convention, the exchange table and the earlier-minor table.
 - **Conformance is defined by the spec (3).** A claim is that the tool follows the rules of its level for its minor
   (3.5); the checker is a tool that tests the spec and gathers evidence (3.7, `approaches/checker.md`), no longer the
   definition of a level (1.2's 3.5 and 17 are gone).
@@ -422,8 +440,8 @@ a 1.2 caller reads every 1.3 document (15.8). Section numbers below are 1.3's; `
   `DEPLOYMENT_TIMEOUT`, `DEPLOYMENT_DENIED`, `DEPLOYMENT_INCOMPLETE` in place of `STOPPED_MIDWAY`, `TAG_INVALID`);
   canon and ledger stay 1.0 and tally 1.1. `check.ts` knows 1.3: code names, condition exits and retryability, warning
   codes in the warning registry; `STOPPED_MIDWAY` is reserved only in a 1.2 document. New invalid examples break each
-  1.3 rule; `caller-*` examples now model a later minor as 1.4. The spec's cross-reference check reads Appendix A's
-  Where column, while the decision texts keep the section numbers of their own release; a second check verifies
+  1.3 rule; `caller-*` examples now model a later minor as 1.4. The spec's cross-reference check read the decisions appendix's
+  Where column (the appendix is now `decisions/`), while the decision texts keep the section numbers of their own release; a second check verifies
   every `spec <N.N>` and `Annex <X><n>` reference in the annexes, `approaches/` and the READMEs.
 - **Approaches.** `approaches/checker.md` is a conformance tool that tests the spec: `L1.code-names` and the 1.3
   halves of the registry and warning checks; the 1.2 rows that 1.3 made recommendations are advisories for a 1.3
@@ -435,7 +453,7 @@ a 1.2 caller reads every 1.3 document (15.8). Section numbers below are 1.3's; `
 
 A patch (15.1): examples, approaches and checker rows from implementer feedback. No member, option, rule strength or
 document kind is added; `meta.contractVersion` stays `"1.2"`, and a tool that conformed to 1.2.0 still conforms
-(D35).
+([D35](decisions/D35-patch-1-2-1.md)).
 
 - **Plan digest test vectors (12.6, `examples/plan-digest/`).** Nine plan documents with their RFC 8785 canonical
   text and `sha256:` digest, for 12.6's recommended form: number spellings (`1.0`, `1e2`, negative zero, exponent
@@ -468,7 +486,7 @@ bind only a tool that declares `meta.contractVersion` `"1.2"`; a tool that decla
 without a change (10.13 rule 16; 15.1's MINOR row now names the declaration of the minor as what such rules
 govern), and nothing a 1.1 caller that reads the tool's self-description relied on changes (15.10).
 
-- **Cursor binding (6.9, D32).** In a 1.2 tool a cursor is bound to every argument except the reserved options that
+- **Cursor binding (6.9, [D32](decisions/D32-paging-and-selection.md)).** In a 1.2 tool a cursor is bound to every argument except the reserved options that
   never change the result set, `--json`, `--limit`, `--all`, `--cursor` and `--fields`. An argument given
   explicitly with its default value is given, except a switch given `false` or a count given `0`, which are absent
   (10.7.2). A value taken from an `env` variable is bound too, though it is not given. The next-page `next` carries
@@ -476,19 +494,19 @@ govern), and nothing a 1.1 caller that reads the tool's self-description relied 
   default or an `env` value, so it continues in the same environment. The one relaxation, continuing a page after
   `--all` or `--json` changed, keeps the result set, so callers already handle it (15.1, 15.10).
   `approaches/typescript.md` §3.8: the 1.2 digest and next-page entry.
-- **`--fields` without `--json` (6.10, D32).** A 1.2 tool parses and validates `--fields` the same in both modes;
+- **`--fields` without `--json` (6.10, [D32](decisions/D32-paging-and-selection.md)).** A 1.2 tool parses and validates `--fields` the same in both modes;
   what it does to text is the tool's.
-- **Flag-only paging and selection (9.8, 11.6, 10.13 rule 8, D32).** In a 1.2 tool `limit`, `cursor`, `all` and
+- **Flag-only paging and selection (9.8, 11.6, 10.13 rule 8, [D32](decisions/D32-paging-and-selection.md)).** In a 1.2 tool `limit`, `cursor`, `all` and
   `fields` are flag-only, like `json`, `input`, `commit` and `plan-digest`.
-- **Order of the stateless checks (11.7 step 6, D32).** In a 1.2 tool argv parse failures come first, the one at the
+- **Order of the stateless checks (11.7 step 6, [D32](decisions/D32-paging-and-selection.md)).** In a 1.2 tool argv parse failures come first, the one at the
   earliest argv position among several; then `required`, domains, constraints and validators, in that order:
   operands in order and then options in declaration order for `required` and domains, declaration order for
   constraints and validators. The first failure answers.
-- **A constraint's argument at fault (10.8.1, D32).** In a 1.2 document `field` names: for `requires` the first
+- **A constraint's argument at fault (10.8.1, [D32](decisions/D32-paging-and-selection.md)).** In a 1.2 document `field` names: for `requires` the first
   missing `then` name; for `forbids` the first given `then` name; for `atMostOne`, and `exactlyOne` with several
   given, the first given name; for `atLeastOne`, and `exactlyOne` with none given, the first name. For every minor,
   "first" follows the rule's own order, never argv's.
-- **`STOPPED_MIDWAY` (7.2.1, 7.2.3, 8.3.2, 10.13 rule 14, D33).** A reserved code (exit 1, not retryable) for a
+- **`STOPPED_MIDWAY` (7.2.1, 7.2.3, 8.3.2, 10.13 rule 14, [D33](decisions/D33-stopped-midway.md)).** A reserved code (exit 1, not retryable) for a
   command that works in steps and stops after a step made effects, because a later step meets what the command
   refuses before its work; `reason` is that refusal's code alone (its own reason is not carried), `meta.next`
   SHOULD read what was done. SHOULD for a 1.2 tool, so a tool with a code of its own stays conforming; a 1.2 tool
@@ -496,7 +514,7 @@ govern), and nothing a 1.1 caller that reads the tool's self-description relied 
   1.2 (in an earlier document the code is the tool's own). `BATCH_INCOMPLETE` stays the batch's code; a stopped item
   is `failed` with `STOPPED_MIDWAY`. Reserved reason `PLAN_STALE` for a commit that detects a changed plan between
   effects (12.7).
-- **Wording a patch could carry (D34).** A check that reads an option's `env` value is a validator; a configured
+- **Wording a patch could carry ([D34](decisions/D34-patch-wording-1-2.md)).** A check that reads an option's `env` value is a validator; a configured
   role is a precondition (10.8.1). Rules stated for a document or tool that declares 1.1 now say "1.1 or later"
   (6.10, 7.1.2, 7.5.2, 11.2), as rule 16 already read them.
 - **Approaches.** `typescript.md`: report schemas compare by meaning (Effect 4.1's `anyOf` nullable form and
@@ -531,7 +549,7 @@ govern), and nothing a 1.1 caller that reads the tool's self-description relied 
 
 A patch (15.1): wording, approaches and checker rows from implementer feedback and the round-12 notes. No member,
 option, rule strength or document kind is added; `meta.contractVersion` stays `"1.1"`, and a tool that conformed to
-1.1.1 still conforms (D31). Which arguments bind a cursor is unchanged and left for 1.2.0.
+1.1.1 still conforms ([D31](decisions/D31-patch-1-1-2.md)). Which arguments bind a cursor is unchanged and left for 1.2.0.
 
 - **Stated where it could be read two ways.** A caller pages with the `next` entry's arguments, changing at most `--limit` and `--fields` (6.9).
   `--all` asks for every remaining item, a `--limit` without a bound (9.8). A batch input selects the batch output,
@@ -565,7 +583,7 @@ option, rule strength or document kind is added; `meta.contractVersion` stays `"
 
 A patch (15.1): wording, the schema pattern of `meta.contractVersion`, approaches and checker rows, from implementer
 feedback. No member, option, rule strength or document kind is added; `meta.contractVersion` stays `"1.1"`, and a
-tool that conformed to 1.1.0 still conforms (D30).
+tool that conformed to 1.1.0 still conforms ([D30](decisions/D30-patch-1-1-1.md)).
 
 - **Schema.** `meta.contractVersion` (and a stream start line's) matches `^1\.[1-9][0-9]*$`: `"1.0"` is never
   written, as 6.6 already said (absent means 1.0). New invalid example
@@ -606,40 +624,40 @@ Optional additions and SHOULD/MAY rules from implementer feedback from two early
 contract is versioned. A tool that conformed to 1.0.0 still conforms, as a 1.0 tool; a tool that uses anything new
 declares `meta.contractVersion: "1.1"`.
 
-- **Versioning (15, D20).** Versions are `MAJOR.MINOR.PATCH`, with three change classes (15.1). Callers ignore
+- **Versioning (15, [D20](decisions/D20-versions.md)).** Versions are `MAJOR.MINOR.PATCH`, with three change classes (15.1). Callers ignore
   unknown members in every object the contract defines, not only in reports, and do not reject a document for an
   unknown enum value (15.6). A tool declares the minor it implements in `meta.contractVersion` and emits only what
   that minor defines (15.7, 10.13 rule 16). The schemas stay closed for tools; callers read them open; members added
   after 1.0 carry `"x-atip-since": "1.1"` (15.8). **This release breaks 1.0.0's promise once:** a 1.0 caller that
   validated output against the closed 1.0 schemas rejects the new members, and a warning code may live only in the
   new warning registry. The exception and its reason are in 15.9; it is not repeated in a later 1.x.
-- **Reasons (7.1, 7.2.3, 7.6, D21).** `error.reason`, an optional sub-reason registered under its code in
+- **Reasons (7.1, 7.2.3, 7.6, [D21](decisions/D21-error-reasons.md)).** `error.reason`, an optional sub-reason registered under its code in
   `reasons: [{reason, meaning, fix}]`; reserved reason names for `INPUT_INVALID`, `INPUT_TOO_LARGE` and
   `CURSOR_INVALID`.
-- **Warning registry (7.5, D22).** `schema --warnings` and `schema --warning <CODE>`, entries `{code, meaning,
+- **Warning registry (7.5, [D22](decisions/D22-warning-registry.md)).** `schema --warnings` and `schema --warning <CODE>`, entries `{code, meaning,
   fix}`; new `data.kind` values `warnings` and `warning`; `schema/warning-entry.schema.json`.
-- **Field paths (6.10, D23).** Bracketed keys for member names that are not identifiers
+- **Field paths (6.10, [D23](decisions/D23-field-path-brackets.md)).** Bracketed keys for member names that are not identifiers
   (`attributes["http.status-code"]`); keys of a declared map are selectable.
-- **New SHOULD and MAY rules (D25).** An L0 tool SHOULD offer `schema --errors` (7.3.4), and the checker compares it
+- **New SHOULD and MAY rules ([D25](decisions/D25-should-and-may-rules.md)).** An L0 tool SHOULD offer `schema --errors` (7.3.4), and the checker compares it
   with the fixture (17.3); tool-wide options SHOULD be accepted after group words (9.13); a write whose failure
   point cannot be shown to precede the work MAY report it with its during-the-work code (8.3.1).
-- **Clarifications (D26).** `USAGE` SHOULD carry `field` (7.1.3); hint forms (7.1.2); text-mode stdout for refusals
+- **Clarifications ([D26](decisions/D26-clarifications.md)).** `USAGE` SHOULD carry `field` (7.1.3); hint forms (7.1.2); text-mode stdout for refusals
   and exit 1 (5.3); `--input` given twice or without a value is `USAGE` (11.2); stage names of precondition and
   during-the-work codes (8.3); a code with two exits is split (7.3.2); a batch report is its own output (6.6);
   signals as a wait status or a launcher's 128+n (8.4); a report may keep its own paging members (6.9).
-- **Declined (D24).** No per-command member saying whether a command accepts `--json`: `options` already says it.
+- **Declined ([D24](decisions/D24-no-json-member.md)).** No per-command member saying whether a command accepts `--json`: `options` already says it.
 - **A 1.0 tool is untouched.** The rules that are meanings rather than members apply only to a tool that declares
   1.1: map keys and map cut nodes (6.10), command-line hints (7.1.2), `--input` twice as `USAGE` (11.2); dual
   warning/error registration applies only to a tool with a warning registry (7.5.3). A second synthetic tool,
   `ledger`, stays on 1.0 in the examples to show it.
 - **Callers keep what they understand.** A caller leaves out an argument, output, tree entry or batch item of an
   unknown variant, drops the completeness rules its view can then no longer meet, and never rejects a document for
-  what it left out; a listed member that is not a string is still a wrong type (15.6, 15.8, D28).
+  what it left out; a listed member that is not a string is still a wrong type (15.6, 15.8, [D28](decisions/D28-caller-view.md)).
 - **Every listed value has a caller treatment.** One table in 15.6 covers every string member whose values the
   contract lists (kinds, effect, idempotency, level, valueType, constraint rule, input option, domain keywords and
   types, output kind, batch status, stream line type): leave it out, use the most cautious known value, the part is
-  unusable, or (another major) refuse. `scripts/check.ts` fails when a schema lists values without a row (D29).
-- **Map keys with NUL** are not selectable, since argv cannot carry them (6.10, D28).
+  unusable, or (another major) refuse. `scripts/check.ts` fails when a schema lists values without a row ([D29](decisions/D29-unknown-values.md)).
+- **Map keys with NUL** are not selectable, since argv cannot carry them (6.10, [D28](decisions/D28-caller-view.md)).
 - **Examples and validator.** The synthetic tool `acme` now declares 1.1: registry reasons, a warning registry,
   map and escaped field paths. `examples/caller-*.json` are documents of a later minor that a caller must read;
   `scripts/check.ts` validates them against the schemas read open and checks every tool document against the

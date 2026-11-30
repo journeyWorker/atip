@@ -2,8 +2,8 @@
  * The first failure of a bad invocation (spec 10.7 step 6 since 1.2, 9.8.1's `field` table) on the example tool
  * `acme`, declared as 1.3, 1.2 and 1.1. A 1.2 tool answers with the earliest argv parse failure by position
  * (with `--input`, after the document is read and validated), then `required`, domains, constraints and validators,
- * operands before options; a 1.1 tool keeps 1.1's order; a 1.3 tool keeps 1.2's (1.3 relaxes it to a recommendation, Appendix A
- * D36, and this library keeps it) and names an unknown option `OPTION_INVALID` and a missing operand `OPERAND_REQUIRED`
+ * operands before options; a 1.1 tool keeps 1.1's order; a 1.3 tool keeps 1.2's (1.3 relaxes it to a recommendation, decisions/D36,
+ * and this library keeps it) and names an unknown option `OPTION_INVALID` and a missing operand `OPERAND_REQUIRED`
  * (spec 7.3.2). Each case pairs two failure kinds in one invocation and runs
  * the whole runner, so the validators take part.
  */

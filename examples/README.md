@@ -50,7 +50,7 @@ that `argumentsRef` also states (`TAG_INVALID`, reason `RESERVED`), argument `do
 `pattern`, `json` structure with a data member named `$ref`, a `format` annotation, a count with a bound), a batch
 command whose own batch schema is deliberately permissive, a stream command with two stream outputs (one whose
 event schema is the boolean schema `false`), a failed stream, and a stream refused before it began. Its `-v` count
-option goes against the advice not to add new counts (Appendix A D11.3); it exists only to witness a count with a
+option goes against the advice not to add new counts ([decisions/D11.3](../decisions/D11-revision-1-questions.md)); it exists only to witness a count with a
 domain. Nothing in it describes a real tool.
 
 | File | Proposed | Not verified |

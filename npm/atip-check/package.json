@@ -1,7 +1,7 @@
 {
   "name": "@journeykit/atip-check",
   "version": "0.0.0",
-  "description": "atip check: the conformance checker of ATIP (atip/1), the Agent Terminal Invocation Protocol. It runs a built binary and checks the contract from outside.",
+  "description": "atip check: the conformance checker of ATIP (atip/1), the Agent Transport-Independent Protocol. It runs a built binary and checks the contract from outside.",
   "keywords": [
     "atip",
     "cli",

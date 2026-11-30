@@ -2,7 +2,7 @@
 
 Normative where `spec/atip-1.md` 6.10 refers to it. It defines the field paths a command declares in
 `outputs[].fields` (spec 9.9.1), how a selection projects `data`, and the schema the projected `data` validates
-against. [Appendix A D11.5, D16.2, D23]
+against.
 
 ## F1. Paths
 
