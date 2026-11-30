@@ -31,6 +31,9 @@ fi
 bun run "$repo/scripts/check.ts" "$repo"
 
 echo
+bun run "$repo/scripts/check-2.ts" "$repo"
+
+echo
 bun run "$repo/scripts/plan-digest.ts" "$repo"
 
 echo

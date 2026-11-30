@@ -1,0 +1,175 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "A read with paging and field selection, and the next-page step",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-acme-member_list-page-1",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "member_list",
+          "arguments": {
+            "team": "core",
+            "limit": 2,
+            "fields": [
+              "profile.name",
+              "owners[].email"
+            ]
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"members\":[{\"id\":1,\"profile\":{\"name\":\"Ada\"},\"owners\":[{\"email\":\"lead@example.org\"}]},{\"id\":2,\"profile\":{\"name\":\"Grace\"},\"owners\":[]}]},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"fields\":[\"id\",\"profile.name\",\"owners[].email\"],\"page\":{\"returned\":2,\"nextCursor\":\"bWVtYmVyOjI\",\"total\":9},\"next\":[{\"operation\":\"member_show\",\"arguments\":{\"number\":1},\"reason\":\"the first member in full\"},{\"operation\":\"member_list\",\"arguments\":{\"team\":\"core\",\"limit\":2,\"fields\":[\"profile.name\",\"owners[].email\"],\"cursor\":\"bWVtYmVyOjI\"},\"reason\":\"the next page\"}]}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": true,
+            "data": {
+              "team": "core",
+              "members": [
+                {
+                  "id": 1,
+                  "profile": {
+                    "name": "Ada"
+                  },
+                  "owners": [
+                    {
+                      "email": "lead@example.org"
+                    }
+                  ]
+                },
+                {
+                  "id": 2,
+                  "profile": {
+                    "name": "Grace"
+                  },
+                  "owners": []
+                }
+              ]
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "fields": [
+                "id",
+                "profile.name",
+                "owners[].email"
+              ],
+              "page": {
+                "returned": 2,
+                "nextCursor": "bWVtYmVyOjI",
+                "total": 9
+              },
+              "next": [
+                {
+                  "operation": "member_show",
+                  "arguments": {
+                    "number": 1
+                  },
+                  "reason": "the first member in full"
+                },
+                {
+                  "operation": "member_list",
+                  "arguments": {
+                    "team": "core",
+                    "limit": 2,
+                    "fields": [
+                      "profile.name",
+                      "owners[].email"
+                    ],
+                    "cursor": "bWVtYmVyOjI"
+                  },
+                  "reason": "the next page"
+                }
+              ]
+            }
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-member_list-page-2",
+      "from": {
+        "exchange": 0,
+        "next": 1
+      },
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "member_list",
+          "arguments": {
+            "team": "core",
+            "limit": 2,
+            "fields": [
+              "profile.name",
+              "owners[].email"
+            ],
+            "cursor": "bWVtYmVyOjI"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"members\":[{\"id\":3,\"profile\":{\"name\":\"Alan\"},\"owners\":[]}]},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"fields\":[\"id\",\"profile.name\",\"owners[].email\"],\"page\":{\"returned\":1,\"total\":3}}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": true,
+            "data": {
+              "team": "core",
+              "members": [
+                {
+                  "id": 3,
+                  "profile": {
+                    "name": "Alan"
+                  },
+                  "owners": []
+                }
+              ]
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "fields": [
+                "id",
+                "profile.name",
+                "owners[].email"
+              ],
+              "page": {
+                "returned": 1,
+                "total": 3
+              }
+            }
+          },
+          "isError": false
+        }
+      }
+    }
+  ]
+}

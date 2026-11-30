@@ -2351,7 +2351,7 @@ function checkCallerCoverage(): string[] {
     if (values.some((v) => typeof v === "string") && !pointer.includes("/domainNode/")) found.push(`${file}#${pointer}`)
     for (const [k, v] of Object.entries(node)) if (!SKIP.has(k) && k !== "examples" && k !== "default") walk(v, `${pointer}/${k}`, file)
   }
-  for (const f of readdirSync(join(repo, "schema"))) walk(JSON.parse(readFileSync(join(repo, "schema", f), "utf8")) as JsonValue, "", f)
+  for (const f of readdirSync(join(repo, "schema")).filter((f) => f.endsWith(".json"))) walk(JSON.parse(readFileSync(join(repo, "schema", f), "utf8")) as JsonValue, "", f)
   return found.filter((f) => !CALLER_COVERED[f]).map((f) => `${f} lists string values, but the caller table of spec 15.4 has no row for it`)
 }
 

@@ -1,0 +1,403 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Accepted work and its monitor: working, done, failed, cancelled, timeout, unknown",
+  "base": "/api",
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploy_start-accepted",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/start",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "staging",
+          "idempotencyKey": "release-42"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "deployment": "d-7f3a",
+            "environment": "staging",
+            "state": "accepted"
+          },
+          "meta": {
+            "operation": "deploy_start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working"
+            },
+            "next": [
+              {
+                "operation": "deploy_status",
+                "arguments": {
+                  "deployment": "d-7f3a",
+                  "wait": true
+                },
+                "reason": "wait for the deployment to end"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-deploy_status-working",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/status",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "deployment": "d-7f3a"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "deployment": "d-7f3a",
+            "environment": "staging",
+            "state": "running"
+          },
+          "meta": {
+            "operation": "deploy_status",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working"
+            },
+            "next": [
+              {
+                "operation": "deploy_status",
+                "arguments": {
+                  "deployment": "d-7f3a",
+                  "wait": true
+                },
+                "reason": "wait for the deployment to end"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-deploy_status-done",
+      "from": {
+        "exchange": 0,
+        "next": 0
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/status",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "deployment": "d-7f3a",
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "deployment": "d-7f3a",
+            "environment": "staging",
+            "state": "done"
+          },
+          "meta": {
+            "operation": "deploy_status",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "done"
+            }
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_status-failed",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/status",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "deployment": "d-9a10",
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_FAILED",
+            "message": "the deployment failed: the health check timed out",
+            "retryable": false,
+            "refused": false
+          },
+          "data": {
+            "deployment": "d-9a10",
+            "environment": "production",
+            "state": "failed"
+          },
+          "meta": {
+            "operation": "deploy_status",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-9a10",
+              "state": "failed"
+            },
+            "next": [
+              {
+                "operation": "deploy_history",
+                "arguments": {
+                  "group": "production"
+                },
+                "reason": "the earlier deployments"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_status-cancelled",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/status",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "deployment": "d-5b22",
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_INCOMPLETE",
+            "reason": "CANCELLED",
+            "message": "the deployment was cancelled while it ran",
+            "retryable": false,
+            "refused": false
+          },
+          "data": {
+            "deployment": "d-5b22",
+            "environment": "staging",
+            "state": "cancelled"
+          },
+          "meta": {
+            "operation": "deploy_status",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-5b22",
+              "state": "cancelled"
+            }
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_status-timeout",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/status",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "deployment": "d-7f3a",
+          "wait": true,
+          "timeout": "30s"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_TIMEOUT",
+            "message": "the deployment had not ended after 30s",
+            "retryable": true,
+            "refused": false
+          },
+          "data": {
+            "deployment": "d-7f3a",
+            "environment": "staging",
+            "state": "running"
+          },
+          "meta": {
+            "operation": "deploy_status",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working"
+            },
+            "next": [
+              {
+                "operation": "deploy_status",
+                "arguments": {
+                  "deployment": "d-7f3a",
+                  "wait": true,
+                  "timeout": "30s"
+                },
+                "reason": "wait again"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_status-not-found",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/status",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "deployment": "d-0000",
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_NOT_FOUND",
+            "message": "no deployment has the identifier d-0000",
+            "retryable": false,
+            "refused": true,
+            "field": "/deployment"
+          },
+          "meta": {
+            "operation": "deploy_status",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_start-incomplete",
+      "request": {
+        "method": "POST",
+        "path": "/api/deploy/start",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "staging"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_INCOMPLETE",
+            "reason": "DEPLOYMENT_DENIED",
+            "message": "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
+            "retryable": false,
+            "refused": false
+          },
+          "meta": {
+            "operation": "deploy_start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "next": [
+              {
+                "operation": "deploy_status",
+                "arguments": {
+                  "deployment": "d-7f3a"
+                },
+                "reason": "see the recorded deployment the stop left"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

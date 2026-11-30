@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "data": {
+    "member": {
+      "id": 7,
+      "name": "Ada Lovelace",
+      "profile": {
+        "name": "Ada Lovelace",
+        "email": "ada@example.org",
+        "timezone": "Europe/Berlin"
+      },
+      "tags": [
+        "core"
+      ],
+      "owners": [
+        {
+          "name": "Grace",
+          "email": "lead@example.org"
+        }
+      ]
+    }
+  },
+  "meta": {
+    "operation": "member_show",
+    "contract": "atip/2",
+    "contractVersion": "2.0",
+    "schemaVersion": "1.0",
+    "tool": "acme",
+    "toolVersion": "1.0.0"
+  }
+}
