@@ -48,9 +48,11 @@
 // lists them, as an object or as the reserved name.
 //
 // The command documents and registries of the valid examples (examples/schema-*.json) are the reference that
-// reports, inputs and streams are checked against. Every document is validated against its JSON Schema before
-// it is read, so the types below describe documents that already passed that schema.
-import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js"
+// reports, inputs and streams are checked against. Every document is validated against its wire shape (packages/atip/src/wire.ts: the
+// contract JSON Schemas of schema/, written in zod) before it is read, so the types below describe documents that already passed it. The
+// JSON Schemas inside a command document (`schemas`, argument domains, the fragment) are read with `z.fromJSONSchema` (compileSchema).
+import { z } from "../packages/atip/node_modules/zod/index.js"
+import { CallerWire, Wire, problemsOf } from "../packages/atip/src/wire.ts"
 import { readFileSync, readdirSync } from "node:fs"
 import { basename, join } from "node:path"
 
@@ -174,45 +176,24 @@ type StreamLine = {
 }
 
 const repo = process.argv[2]
-// Formats are annotations in draft 2020-12 unless a vocabulary asserts them; tools use their own (`uint`).
-const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: false })
-for (const f of readdirSync(join(repo, "schema"))) ajv.addSchema(JSON.parse(readFileSync(join(repo, "schema", f), "utf8")))
-const contractSchema = (name: string): ValidateFunction => {
-  const v = ajv.getSchema(`https://atip.dev/1/${name}`)
-  if (!v) throw new Error(`schema/${name} is missing`)
-  return v
-}
-const V = {
-  envelope: contractSchema("envelope.schema.json"),
-  schemaDoc: contractSchema("schema-doc.schema.json"),
-  input: contractSchema("input-document.schema.json"),
-  stream: contractSchema("stream-line.schema.json"),
-  batch: contractSchema("batch-report.schema.json"),
-}
 
 /**
- * The contract schemas read open, as a caller reads them (spec 15.6): every `additionalProperties: false` dropped, and
- * the completeness rules that a caller's view can no longer meet once it has left out what it does not understand
- * (`minItems`, `contains`, and the conditional `if`/`then`/`else`): those are the producer's obligations, which the
- * tool checks above enforce. Types, `required` members and listed values stay.
+ * The contract schema files and their wire shapes. `Wire` is a producer's reading (closed, every rule); `CallerWire` is a caller's
+ * (spec 15.6): every object open, and `minItems`, `contains` and the conditional rules dropped, which are the producer's obligations
+ * that the tool checks below enforce. Types, `required` members and listed values stay in both.
  */
-const CALLER_DROPS = new Set(["minItems", "contains", "if", "then", "else"])
-const openAjv = new Ajv2020({ strict: false, allErrors: true, validateFormats: false })
-const opened = (node: unknown): unknown => {
-  if (Array.isArray(node)) return node.map(opened)
-  if (typeof node !== "object" || node === null) return node
-  return Object.fromEntries(
-    Object.entries(node)
-      .filter(([k, v]) => !(k === "additionalProperties" && v === false) && !CALLER_DROPS.has(k))
-      .map(([k, v]) => [k, opened(v)]),
-  )
-}
-for (const f of readdirSync(join(repo, "schema"))) openAjv.addSchema(opened(JSON.parse(readFileSync(join(repo, "schema", f), "utf8"))) as object)
-const openSchema = (name: string): ValidateFunction => {
-  const v = openAjv.getSchema(`https://atip.dev/1/${name}`)
-  if (!v) throw new Error(`schema/${name} is missing`)
-  return v
-}
+const CONTRACT_FILES = {
+  "envelope.schema.json": "envelope",
+  "error.schema.json": "errorObject",
+  "registry-entry.schema.json": "registryEntry",
+  "warning-entry.schema.json": "warningEntry",
+  "guide.schema.json": "guide",
+  "input-document.schema.json": "inputDocument",
+  "batch-report.schema.json": "batchReport",
+  "stream-line.schema.json": "streamLine",
+  "schema-doc.schema.json": "schemaAnswer",
+} as const
+const contractShape = (reading: typeof Wire, file: keyof typeof CONTRACT_FILES): z.ZodType => reading[CONTRACT_FILES[file]]
 
 /** The contract minors this repository describes; a tool declares one of them (spec 15.5). */
 const MINORS = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"]
@@ -279,14 +260,19 @@ const DOMAIN_KEYWORDS: Record<string, string[]> = {
   json: [...NUMERIC_KEYWORDS, ...STRING_KEYWORDS, ...STRUCTURAL_KEYWORDS],
 }
 
-/** The deepest errors first: under oneOf, the shallow ones only say that no branch matched. */
-function ajvErrors(v: ValidateFunction): string {
-  return [...(v.errors ?? [])]
-    .filter((e: ErrorObject) => !["oneOf", "if", "anyOf"].includes(e.keyword))
-    .sort((a, b) => b.instancePath.split("/").length - a.instancePath.split("/").length)
+/** A zod schema's problems for a value it rejected, the deepest pointers first (under a union the shallow ones only say that no branch matched), two at most. */
+function errorsOf(error: z.ZodError): string {
+  return problemsOf(error.issues)
+    .toSorted((a, b) => b.pointer.split("/").length - a.pointer.split("/").length)
     .slice(0, 2)
-    .map((e) => `${e.instancePath || "/"} ${e.message}`)
+    .map((p) => `${p.pointer || "/"} ${p.message}`)
     .join("; ")
+}
+
+/** Why `schema` rejects `value`, or undefined when it accepts it. */
+function rejection(schema: z.ZodType, value: unknown): string | undefined {
+  const result = schema.safeParse(value)
+  return result.success ? undefined : errorsOf(result.error)
 }
 
 const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -294,12 +280,178 @@ const refName = (ref: string) => ref.replace("#/schemas/", "")
 const camel = (kebab: string) => kebab.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase())
 const hasSchema = (doc: { schemas: Record<string, SchemaNode> }, ref: string) => Object.prototype.hasOwnProperty.call(doc.schemas, refName(ref))
 
+// ---- the JSON Schemas of a command document, read with zod ----
+// A command document carries JSON Schemas of its own (the output `schemas`, `eventRef` and `argumentsRef` ones, the fragment, argument
+// domains). `z.fromJSONSchema` reads them, and it is not a draft 2020-12 validator: `rewrite` first puts each schema into a form it
+// reads as the draft does, by rewrites that keep the schema's meaning and relax nothing. What zod refuses (`if`/`then`/`else`,
+// `unevaluated*`, `dependent*`) stays refused, so such a schema does not compile.
+
+const CONTRACT_URL = /^https:\/\/atip\.dev\/1\/([a-z-]+\.schema\.json)$/
+
+/**
+ * A command schema may name a contract schema by URL (`{"$ref": "https://atip.dev/1/batch-report.schema.json"}`). Those files hold
+ * if/then/else, which zod refuses, and stay as they are (schema/ is normative), so the ref is read as the contract's wire shape
+ * (`Wire`, which holds the same verdict on every example). That works where the shape stands alone: as the root of the schema, or as a
+ * member of its root `allOf`, whose other members bind the same value (the result is an intersection). `refTarget` refuses it anywhere else.
+ */
+function takeContractShapes(node: SchemaNode): { shapes: z.ZodType[]; rest: SchemaNode } {
+  if (typeof node === "boolean") return { shapes: [], rest: node }
+  const shape = (ref: JsonValue | undefined): z.ZodType | undefined => {
+    const file = typeof ref === "string" ? CONTRACT_URL.exec(ref)?.[1] : undefined
+    if (file === undefined) return undefined
+    if (!Object.hasOwn(CONTRACT_FILES, file)) throw new Error(`can't resolve reference ${String(ref)}`)
+    return contractShape(Wire, file as keyof typeof CONTRACT_FILES)
+  }
+  const shapes: z.ZodType[] = []
+  const { $ref, allOf, ...others } = node
+  const rest: JsonObject = { ...others }
+  const own = shape($ref)
+  if (own) shapes.push(own)
+  else if ($ref !== undefined) rest.$ref = $ref
+  if (Array.isArray(allOf)) {
+    const kept = allOf.filter((member) => {
+      const named = isObject(member) && Object.keys(member).length === 1 ? shape(member.$ref) : undefined
+      if (named) shapes.push(named)
+      return !named
+    })
+    if (kept.length) rest.allOf = kept
+  } else if (allOf !== undefined) rest.allOf = allOf
+  return { shapes, rest }
+}
+
+/** The `$defs` pointer of a command schema `#/schemas/<Name>`, which `reach` has put into the bundle; any other ref is refused. */
+function refTarget(ref: string, reach: (name: string) => void): string {
+  const name = /^#\/schemas\/([^/]+)$/.exec(ref)?.[1]
+  if (name === undefined) {
+    if (CONTRACT_URL.test(ref)) throw new Error(`${ref}: a contract schema is named only as the root of a schema or as a member of its root allOf`)
+    throw new Error(`can't resolve reference ${ref}`)
+  }
+  reach(name)
+  return `#/$defs/${name.replaceAll("~", "~0")}`
+}
+
+const JSON_TYPES = ["null", "boolean", "object", "array", "number", "string"]
+// The keywords whose value is a number.
+const LIMITS = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"]
+// The keywords the draft applies to instances of one type only, and lets every other instance pass.
+const TYPED_KEYWORDS = [
+  "properties", "required", "additionalProperties", "patternProperties", "propertyNames", "minProperties", "maxProperties",
+  "items", "prefixItems", "minItems", "maxItems", "uniqueItems", "contains", "minContains", "maxContains",
+  "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+]
+
+/** `value` as a schema that only it satisfies: zod reads `const` and `enum` by identity, which no object or array has. */
+const only = (value: JsonValue): SchemaNode =>
+  Array.isArray(value)
+    ? { type: "array", minItems: value.length, prefixItems: value.map(only), items: false }
+    : isObject(value)
+      ? { type: "object", required: Object.keys(value), properties: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, only(v)])), additionalProperties: false }
+      : { const: value }
+
+/**
+ * The schema as zod reads it as the draft does. The gaps of `z.fromJSONSchema` that the rewrites close:
+ *  - `$ref` with sibling keywords, an `anyOf`, `oneOf` or `allOf` beside another one, and `enum` or `const` beside `type`, `properties`,
+ *    …: zod keeps one of them and drops the rest. Each keyword becomes a member of one conjunction (below).
+ *  - `not`: zod refuses all but `{}`. `not S` is `oneOf [S, true]`: exactly one matches, and `true` always does, so S must not.
+ *  - `enum` and `const` of an object or array: zod compares by identity. `only` spells the value as a schema.
+ *  - `properties`, `items`, `required`, `pattern`, … without a `type`: zod reads the schema as `any`, and the draft applies each keyword to
+ *    the instances of its own type. The schema gets every JSON type, so each keyword meets its own instances.
+ *  - `required` names that `properties` lacks: zod ignores them. They become properties that accept anything.
+ *  - `minItems` and `maxItems` without `items` or `prefixItems`: zod drops them. `items: true` makes it read them.
+ *  - `format`: an annotation here (formats are not asserted, spec Annex V1), but zod asserts the formats it knows. It is left out.
+ *  - `allOf`: zod's z.intersection merges the members' results, and then a key that a closed member (`additionalProperties: false`,
+ *    `propertyNames`) refuses is no error when another member knows it. The draft judges the keys of each member by that member alone.
+ *    The members are joined without z.intersection: A and B hold when `oneOf [anyOf [not A, not B], true]` does (`not` as above).
+ *  - a keyword whose value is of the wrong kind (`maximum: null`, `required: "a"`): zod reads the schema as if the keyword were absent;
+ *    the draft's meta-schema refuses it, so does `rewrite`.
+ *  - the `u` flag of `pattern`: see withUnicodePatterns.
+ * Left as zod reads them, since no example reaches the difference: an `integer` is a safe integer (the draft's is any number without a
+ * fraction; Annex V3 admits safe integers only, and zod refuses more), and `multipleOf` is approximate for large magnitudes.
+ */
+function rewrite(node: SchemaNode, reach: (name: string) => void): SchemaNode {
+  if (typeof node === "boolean") return node
+  if (!isObject(node)) throw new Error("a schema is an object or a boolean")
+  const sub = (child: JsonValue) => rewrite(child as SchemaNode, reach)
+  const parts: SchemaNode[] = []
+  const own: JsonObject = {}
+  for (const [key, value] of Object.entries(node)) {
+    if (ANNOTATIONS.includes(key) || key === "format") continue
+    if (LIMITS.includes(key) ? !(typeof value === "number" && Number.isFinite(value)) : key === "pattern" ? typeof value !== "string" : key === "required" && !(Array.isArray(value) && value.every((name) => typeof name === "string")))
+      throw new Error(`${key} is not of the kind the draft allows`)
+    if (key === "$ref") parts.push({ $ref: refTarget(String(value), reach) })
+    else if (key === "anyOf" || key === "oneOf") parts.push({ [key]: (value as JsonValue[]).map(sub) })
+    else if (key === "allOf") parts.push(...(value as JsonValue[]).map(sub))
+    else if (key === "not") parts.push({ oneOf: [sub(value), true] })
+    else if (key === "const") parts.push(only(value))
+    else if (key === "enum") parts.push((value as JsonValue[]).every((v) => v === null || typeof v !== "object") ? { enum: value } : { anyOf: (value as JsonValue[]).map(only) })
+    else if (key === "properties" || key === "patternProperties") own[key] = Object.fromEntries(Object.entries(value as JsonObject).map(([name, child]) => [name, sub(child)]))
+    else if (key === "items" || key === "additionalProperties" || key === "contains" || key === "propertyNames") own[key] = sub(value)
+    else if (key === "prefixItems") own[key] = (value as JsonValue[]).map(sub)
+    else own[key] = value
+  }
+  if (Array.isArray(own.required)) {
+    const properties = isObject(own.properties) ? own.properties : (own.properties = {})
+    for (const name of own.required) if (!Object.hasOwn(properties, String(name))) properties[String(name)] = true
+  }
+  if (own.patternProperties !== undefined && isObject(own.additionalProperties)) throw new Error("zod ignores an additionalProperties schema beside patternProperties")
+  if (own.type === undefined && Object.keys(own).some((k) => TYPED_KEYWORDS.includes(k))) own.type = JSON_TYPES
+  if (own.items === undefined && own.prefixItems === undefined && (own.minItems !== undefined || own.maxItems !== undefined)) own.items = true
+  if (Object.keys(own).length) parts.push(own)
+  return parts.length === 0 ? {} : parts.length === 1 ? parts[0] : { oneOf: [{ anyOf: parts.map((part) => ({ oneOf: [part, true] })) }, true] }
+}
+
+/**
+ * Runs `convert` with `new RegExp(source)` reading the source as the draft does, as ECMAScript with the `u` flag (Annex V2 patterns use
+ * `\p{White_Space}`). zod builds a `pattern` without the flag, so the class escapes would match their own letters.
+ */
+function withUnicodePatterns<T>(convert: () => T): T {
+  const Native = RegExp
+  globalThis.RegExp = new Proxy(Native, {
+    construct: (target, args) => Reflect.construct(target, args.length === 1 && typeof args[0] === "string" ? [args[0], "u"] : args),
+  })
+  try {
+    return convert()
+  } finally {
+    globalThis.RegExp = Native
+  }
+}
+
+/**
+ * The validator of a JSON Schema whose `#/schemas/<Name>` refs resolve in `schemas`. It throws when a ref does not
+ * resolve (`can't resolve reference …`) or the schema is not one zod reads.
+ */
+function compileSchema(root: SchemaNode, schemas: Record<string, SchemaNode> = {}): z.ZodType {
+  const defs: Record<string, SchemaNode> = {}
+  const reach = (name: string) => {
+    if (Object.hasOwn(defs, name)) return
+    if (!Object.hasOwn(schemas, name)) throw new Error(`can't resolve reference #/schemas/${name}`)
+    defs[name] = {} // a schema that reaches itself finds this placeholder
+    const node = rewrite(schemas[name], reach)
+    defs[name] = node === true ? {} : node === false ? { not: {} } : node
+  }
+  // A root that is a ref to one named schema is that schema, and a contract schema stands at its root.
+  const named = isObject(root) && Object.keys(root).length === 1 ? /^#\/schemas\/([^/]+)$/.exec(String(root.$ref))?.[1] : undefined
+  const { shapes, rest } = takeContractShapes(named !== undefined && Object.hasOwn(schemas, named) ? schemas[named] : root)
+  const node = rewrite(shapes.length ? rest : root, reach)
+  const bare = node === true || (isObject(node) && Object.keys(node).length === 0)
+  const read = () => withUnicodePatterns(() => z.fromJSONSchema({ allOf: [node], $defs: defs } as Parameters<typeof z.fromJSONSchema>[0], { registry: z.registry() }))
+  const parts = [...(shapes.length && bare ? [] : [read()]), ...shapes]
+  // Every part holds: an `allOf`. z.intersection is not that (see rewrite: it forgives a key that one closed side flags and the other knows).
+  return parts.length === 1
+    ? parts[0]
+    : z.unknown().check((payload) => {
+        for (const part of parts) {
+          const result = part.safeParse(payload.value)
+          if (!result.success) payload.issues.push(...result.error.issues.map((issue) => ({ ...issue, input: payload.value })))
+        }
+      })
+}
+
 /** A validator for one named schema; `#/schemas/X` resolves against `doc.schemas`. */
-let compiled = 0
-function commandSchema(doc: { schemas: Record<string, SchemaNode> }, ref: string, mutate?: (schemas: Record<string, SchemaNode>) => void): ValidateFunction {
+function commandSchema(doc: { schemas: Record<string, SchemaNode> }, ref: string, mutate?: (schemas: Record<string, SchemaNode>) => void): z.ZodType {
   const schemas = structuredClone(doc.schemas)
   mutate?.(schemas)
-  return ajv.compile({ $id: `https://atip.dev/check/${++compiled}`, $ref: ref, schemas })
+  return compileSchema({ $ref: ref }, schemas)
 }
 
 /** Splits a documented command line into argv words: whitespace, '…' and "…" quoting, backslash escapes. */
@@ -624,12 +776,12 @@ function domainProblems(arg: Arg, node: JsonValue, at: string, minor: string, pr
 }
 
 /** The compiled `domain` of an argument (Annex V1), cached per argument object. */
-const domains = new WeakMap<Arg, ValidateFunction>()
-function domainOf(arg: Arg): ValidateFunction | undefined {
+const domains = new WeakMap<Arg, z.ZodType>()
+function domainOf(arg: Arg): z.ZodType | undefined {
   if (!arg.domain) return undefined
   let v = domains.get(arg)
   if (!v) {
-    v = ajv.compile(arg.domain)
+    v = compileSchema(arg.domain)
     domains.set(arg, v)
   }
   return v
@@ -639,7 +791,8 @@ function checkValue(where: string, arg: Arg, v: JsonValue, problems: string[]) {
   if (typeof v === "string" && PLACEHOLDER.test(v)) problems.push(`${where}: placeholder ${v}`)
   if (!validValue(arg, v)) return void problems.push(`${where}: ${JSON.stringify(v)} is not a valid ${arg.valueType} value`)
   const domain = domainOf(arg)
-  if (domain && !domain(normalise(arg.valueType, v))) problems.push(`${where}: ${JSON.stringify(v)} is outside the domain of ${arg.name}: ${ajvErrors(domain)}`)
+  const outside = domain && rejection(domain, normalise(arg.valueType, v))
+  if (outside !== undefined) problems.push(`${where}: ${JSON.stringify(v)} is outside the domain of ${arg.name}: ${outside}`)
 }
 
 /** Each operand value against its operand (the last one takes the rest when variadic). */
@@ -754,7 +907,7 @@ function argumentObject(doc: CommandDoc, args: Args): JsonObject {
  * Step 6 of 10.7 on the merged arguments: requirements, constraints, and the informative `argumentsRef` (9.9.2). A
  * validator's `rejects` invocation skips `argumentsRef`, which may describe that very validator (Annex S2 rule 13).
  */
-const argumentSchemas = new WeakMap<CommandDoc, ValidateFunction>()
+const argumentSchemas = new WeakMap<CommandDoc, z.ZodType>()
 function checkArguments(doc: CommandDoc, args: Args, where: string, problems: string[], withArgumentsRef = true) {
   checkRequirements(doc, args, where, problems)
   if (!withArgumentsRef) return
@@ -765,7 +918,8 @@ function checkArguments(doc: CommandDoc, args: Args, where: string, problems: st
     validate = commandSchema(doc, ref)
     argumentSchemas.set(doc, validate)
   }
-  if (!validate(argumentObject(doc, args))) problems.push(`${where}: the argument object fails argumentsRef: ${ajvErrors(validate)}`)
+  const failure = rejection(validate, argumentObject(doc, args))
+  if (failure !== undefined) problems.push(`${where}: the argument object fails argumentsRef: ${failure}`)
 }
 
 /** Compares a document's arguments with argv's and merges them (spec 10.7 steps 3-4). */
@@ -899,7 +1053,8 @@ function inlineDocuments(doc: CommandDoc, text: string, where: string, problems:
   } catch {
     return void problems.push(`${where}: not JSON`)
   }
-  if (!V.input(parsed)) return void problems.push(`${where}: ${ajvErrors(V.input)}`)
+  const refusal = rejection(Wire.inputDocument, parsed)
+  if (refusal !== undefined) return void problems.push(`${where}: ${refusal}`)
   const value = parsed as JsonObject | JsonObject[]
   if (Array.isArray(value)) {
     if (!doc.input.batch) return void problems.push(`${where}: a batch, but ${doc.command} takes no batch (spec 10.4)`)
@@ -908,7 +1063,8 @@ function inlineDocuments(doc: CommandDoc, text: string, where: string, problems:
   const fragment = fragmentValidator(doc)
   return (Array.isArray(value) ? value : [value]).map((item, i) => {
     const at = Array.isArray(value) ? `${where} /${i}` : where
-    if (!fragment(item)) problems.push(`${at}: fragment: ${ajvErrors(fragment)}`)
+    const misfit = rejection(fragment, item)
+    if (misfit !== undefined) problems.push(`${at}: fragment: ${misfit}`)
     return documentArgs(doc, item, at, problems)
   })
 }
@@ -1115,7 +1271,7 @@ function mapKeyOf(doc: CommandDoc, output: Output, path: string): string | undef
  * inlined (cloned) so shared definitions are not changed, and null-admitting unions are kept around the projected
  * branch.
  */
-function projectedSchema(doc: CommandDoc, output: Output, trie: Trie): ValidateFunction {
+function projectedSchema(doc: CommandDoc, output: Output, trie: Trie): z.ZodType {
   return commandSchema(doc, output.schemaRef, (schemas) => {
     const project = (node: SchemaNode | undefined, keep: Trie): SchemaNode | undefined => {
       const target = structuredClone(deref(schemas, node))
@@ -1323,11 +1479,11 @@ function deriveFragment(doc: RawCommandDoc, treeOptions: Map<string, RawArg>): J
 }
 
 /** The validator of a command's fragment schema: derived in 1.4, the declared `input.schemaRef` before. */
-const fragmentValidators = new WeakMap<CommandDoc, ValidateFunction>()
-function fragmentValidator(doc: CommandDoc): ValidateFunction {
+const fragmentValidators = new WeakMap<CommandDoc, z.ZodType>()
+function fragmentValidator(doc: CommandDoc): z.ZodType {
   let v = fragmentValidators.get(doc)
   if (!v) {
-    v = doc.fragment ? ajv.compile(doc.fragment) : commandSchema(doc, doc.input?.schemaRef ?? "")
+    v = doc.fragment ? compileSchema(doc.fragment) : commandSchema(doc, doc.input?.schemaRef ?? "")
     fragmentValidators.set(doc, v)
   }
   return v
@@ -1733,7 +1889,8 @@ function checkCommandDoc(raw: RawCommandDoc, tool: string, problems: string[], v
   for (const example of doc.examples) parseInvocation(doc, tool, example, problems)
   if (doc.input) {
     const fragment = fragmentValidator(doc)
-    if (!fragment(doc.input.example)) problems.push(`input.example fails the fragment schema: ${ajvErrors(fragment)}`)
+    const misfit = rejection(fragment, doc.input.example)
+    if (misfit !== undefined) problems.push(`input.example fails the fragment schema: ${misfit}`)
     checkArguments(doc, documentArgs(doc, doc.input.example, "/input/example", problems), "input.example", problems)
   }
 }
@@ -1804,16 +1961,14 @@ function codeNameProblems(e: RegistryEntry, problems: string[]) {
 
 // ---- per-kind checks ----
 function checkSchemaAnswer(value: unknown, problems: string[]) {
-  const answer = value // ajv's guard narrows its argument to never on failure; inspect the alias instead
-  if (!V.schemaDoc(value)) {
-    // Report the errors of the branch `data.kind` selects, not of every oneOf branch.
-    const data = answer && typeof answer === "object" && "data" in answer ? answer.data : undefined
+  const answer = Wire.schemaAnswer.safeParse(value)
+  if (!answer.success) {
+    // Report the errors of the branch `data.kind` selects, not of every branch.
+    const data = value && typeof value === "object" && "data" in value ? value.data : undefined
     const kind = data && typeof data === "object" && "kind" in data ? data.kind : undefined
-    const branch = typeof kind === "string" && ["tree", "group", "command", "schemas", "errors", "error", "warnings", "warning"].includes(kind)
-      ? ajv.compile({ $ref: `https://atip.dev/1/schema-doc.schema.json#/$defs/${kind}` })
-      : undefined
-    const detail = branch && !branch(data) ? `/data: ${ajvErrors(branch)}` : ajvErrors(V.schemaDoc)
-    return void problems.push(`schema-doc: ${detail}`)
+    const branch = typeof kind === "string" && Object.hasOwn(Wire.documents, kind) ? Wire.documents[kind as keyof typeof Wire.documents] : undefined
+    const inBranch = branch && rejection(branch, data)
+    return void problems.push(`schema-doc: ${inBranch ? `/data: ${inBranch}` : errorsOf(answer.error)}`)
   }
   const { data, meta } = value as { data: SchemaData; meta: Meta }
   const v11 = minorOf(meta, problems)
@@ -1896,7 +2051,8 @@ function checkSchemaAnswer(value: unknown, problems: string[]) {
 }
 
 function checkInput(file: string, value: unknown, problems: string[]) {
-  if (!V.input(value)) return void problems.push(`input-document: ${ajvErrors(V.input)}`)
+  const refusal = rejection(Wire.inputDocument, value)
+  if (refusal !== undefined) return void problems.push(`input-document: ${refusal}`)
   const stem = basename(file).replace(/^input-/, "").replace(/\.json$/, "")
   const key = [...commandDocs.keys()].find((k) => stem === k.replace(/ /g, "-") || stem.startsWith(`${k.replace(/ /g, "-")}-`))
   const doc = key ? commandDocs.get(key) : undefined
@@ -1910,7 +2066,8 @@ function checkInput(file: string, value: unknown, problems: string[]) {
   // A complete document is validated as an invocation: argumentsRef sees its normalised argument object (S1).
   items.forEach((item, i) => {
     const where = Array.isArray(document) ? `/${i}` : ""
-    if (!fragment(item)) problems.push(`${where || "/"} fragment: ${ajvErrors(fragment)}`)
+    const misfit = rejection(fragment, item)
+    if (misfit !== undefined) problems.push(`${where || "/"} fragment: ${misfit}`)
     const args = documentArgs(doc, item, where, problems)
     if (complete) checkArguments(doc, args, where || "/", problems)
   })
@@ -1998,7 +2155,8 @@ function checkError(meta: Meta, error: ErrorBody, v11: boolean, at: string, prob
 }
 
 function checkEnvelope(value: unknown, problems: string[], stream?: { output?: Output }) {
-  if (!V.envelope(value)) return void problems.push(`envelope: ${ajvErrors(V.envelope)}`)
+  const parsed = Wire.envelope.safeParse(value)
+  if (!parsed.success) return void problems.push(`envelope: ${errorsOf(parsed.error)}`)
   const env = value as Envelope
   const meta = env.meta
   const v11 = minorOf(meta, problems)
@@ -2031,7 +2189,7 @@ function checkEnvelope(value: unknown, problems: string[], stream?: { output?: O
   if (stream?.output && stream.output !== output) problems.push("the end result names another output than the stream's")
   if (meta.schemaVersion !== output.schemaVersion)
     problems.push(`meta.schemaVersion ${meta.schemaVersion} is not ${output.schemaVersion} of ${refName(output.schemaRef)} (spec 6.11)`)
-  let schema: ValidateFunction | undefined = commandSchema(doc, output.schemaRef)
+  let schema: z.ZodType = commandSchema(doc, output.schemaRef)
   if (meta.fields) {
     const declared = output.fields
     if (!declared) return void problems.push("meta.fields on an output without fields")
@@ -2050,14 +2208,16 @@ function checkEnvelope(value: unknown, problems: string[], stream?: { output?: O
     for (const f of found) problems.push(`unselected member ${f} present (Annex F4)`)
     schema = projectedSchema(doc, output, trie)
   }
-  if (!schema(env.data)) problems.push(`data fails ${refName(output.schemaRef)}${meta.fields ? " (projected)" : ""}: ${ajvErrors(schema)}`)
+  const misfit = rejection(schema, env.data)
+  if (misfit !== undefined) problems.push(`data fails ${refName(output.schemaRef)}${meta.fields ? " (projected)" : ""}: ${misfit}`)
   if (output.batch) checkBatch(env, doc, v11, problems)
 }
 
 /** Spec 10.11: the generic batch shape, one ordered status per item, nested errors registered, BATCH_INCOMPLETE exactly with a failed item. */
 function checkBatch(env: Envelope, doc: CommandDoc, v11: boolean, problems: string[]) {
   // The generic batch report applies whatever the command's own batch schema says.
-  if (!V.batch(env.data)) problems.push(`data fails batch-report.schema.json: ${ajvErrors(V.batch)}`)
+  const report = rejection(Wire.batchReport, env.data)
+  if (report !== undefined) problems.push(`data fails batch-report.schema.json: ${report}`)
   const data = env.data as { items?: BatchItem[] }
   if (!isObject(data) || !Array.isArray(data.items)) return
   const statuses = data.items.map((i) => i.status).join(" ")
@@ -2087,14 +2247,15 @@ function checkStream(text: string, problems: string[]) {
     return
   }
   lines.forEach((line, i) => {
-    const l: StreamLine = line // ajv's guard narrows its argument to never on failure; inspect the alias instead
-    if (V.stream(line)) return
+    const parsed = Wire.streamLine.safeParse(line)
+    if (parsed.success) return
     // Report the errors of the branch `type` selects, then of the end line's envelope.
-    const branch = typeof l.type === "string" && ["start", "event", "end"].includes(l.type)
-      ? ajv.compile({ $ref: `https://atip.dev/1/stream-line.schema.json#/$defs/${l.type}` })
-      : undefined
-    if (l.type === "end" && l.result !== undefined && !V.envelope(l.result)) problems.push(`line ${i + 1}: end result is not an envelope: ${ajvErrors(V.envelope)}`)
-    else problems.push(`line ${i + 1}: ${branch && !branch(l) ? ajvErrors(branch) : ajvErrors(V.stream)}`)
+    const l: StreamLine = line
+    const branch = l.type === "start" ? Wire.streamStart : l.type === "event" ? Wire.streamEvent : l.type === "end" ? Wire.streamEnd : undefined
+    const end = l.type === "end" && l.result !== undefined ? rejection(Wire.envelope, l.result) : undefined
+    const inBranch = branch && rejection(branch, l)
+    if (end !== undefined) problems.push(`line ${i + 1}: end result is not an envelope: ${end}`)
+    else problems.push(`line ${i + 1}: ${inBranch ? inBranch : errorsOf(parsed.error)}`)
   })
   const [first, last] = [lines[0], lines.at(-1)]
   if (first?.type !== "start") problems.push("first line is not start")
@@ -2112,7 +2273,10 @@ function checkStream(text: string, problems: string[]) {
   if (output && first.schemaVersion !== output.schemaVersion) problems.push(`start schemaVersion ${first.schemaVersion} is not ${output.schemaVersion}`)
   if (doc && output?.eventRef) {
     const events = commandSchema(doc, output.eventRef)
-    lines.slice(1).forEach((l, i) => l.type === "event" && !events(l.data) && problems.push(`event ${i + 1} fails ${refName(output.eventRef ?? "")}: ${ajvErrors(events) || "no event allowed"}`))
+    lines.slice(1).forEach((l, i) => {
+      const misfit = l.type === "event" ? rejection(events, l.data) : undefined
+      if (misfit !== undefined) problems.push(`event ${i + 1} fails ${refName(output.eventRef ?? "")}: ${misfit}`)
+    })
   }
   if (last?.type !== "end" || !last.result) return
   const result = last.result
@@ -2320,10 +2484,13 @@ function checkCallerDocument(name: string, text: string, problems: string[]) {
   if (name.endsWith(".ndjson")) {
     const lines = text.split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l) as JsonValue)
     const kept = lines.filter((l, i) => !isObject(l) || knownValue(l.type, KNOWN.lineTypes, `line ${i + 1} type`, problems, true) || void notes.push(`line ${i + 1} of unknown type left out`))
-    const open = openSchema("stream-line.schema.json")
-    kept.forEach((l, i) => open(l) || problems.push(`a caller reading stream-line.schema.json open rejects kept line ${i + 1}: ${ajvErrors(open)}`))
+    const open = contractShape(CallerWire, "stream-line.schema.json")
+    kept.forEach((l, i) => {
+      const misfit = rejection(open, l)
+      if (misfit !== undefined) problems.push(`a caller reading stream-line.schema.json open rejects kept line ${i + 1}: ${misfit}`)
+    })
     if (!isObject(kept[0]) || kept[0].type !== "start" || !isObject(kept.at(-1)) || (kept.at(-1) as JsonObject).type !== "end") problems.push("the kept lines do not run from start to end")
-    if (lines.every((l) => V.stream(l))) problems.push("every line passes stream-line.schema.json closed, so it carries nothing a caller must ignore")
+    if (lines.every((l) => Wire.streamLine.safeParse(l).success)) problems.push("every line passes stream-line.schema.json closed, so it carries nothing a caller must ignore")
     return
   }
   const value = JSON.parse(text) as JsonValue
@@ -2331,24 +2498,25 @@ function checkCallerDocument(name: string, text: string, problems: string[]) {
   const file = schemaAnswer ? "schema-doc.schema.json" : "envelope.schema.json"
   const view = schemaAnswer ? schemaAnswerView(value, notes, problems) : name.startsWith("caller-batch-") ? batchView(value, notes, problems) : value
   const unusable = notes.some((n) => n.endsWith("data unusable"))
-  const open = openSchema(unusable ? "envelope.schema.json" : file)
-  const seen: JsonValue = view // ajv's guard narrows its argument to never on failure; inspect the alias instead
-  if (!open(view)) {
+  const open = contractShape(CallerWire, unusable ? "envelope.schema.json" : file)
+  const openError = rejection(open, view)
+  if (openError !== undefined) {
     // Report the errors of the branch `data.kind` selects, as checkSchemaAnswer does.
-    const data = isObject(seen) ? seen.data : undefined
+    const data = isObject(view) ? view.data : undefined
     const kind = isObject(data) && typeof data.kind === "string" && KNOWN.kinds.includes(data.kind) ? data.kind : undefined
-    const branch = schemaAnswer && !unusable && kind ? openAjv.compile({ $ref: `https://atip.dev/1/schema-doc.schema.json#/$defs/${kind}` }) : undefined
-    const detail = branch && !branch(data) ? `/data: ${ajvErrors(branch)}` : ajvErrors(open)
-    problems.push(`a caller reading ${file} open rejects it: ${detail}`)
+    const branch = schemaAnswer && !unusable && kind ? CallerWire.documents[kind as keyof typeof CallerWire.documents] : undefined
+    const inBranch = branch && rejection(branch, data)
+    problems.push(`a caller reading ${file} open rejects it: ${inBranch ? `/data: ${inBranch}` : openError}`)
   }
   if (name.startsWith("caller-batch-")) {
-    const batch = openSchema("batch-report.schema.json")
-    const data = isObject(seen) ? seen.data : undefined
-    if (!batch(data)) problems.push(`a caller reading batch-report.schema.json open rejects its data: ${ajvErrors(batch)}`)
-    if (V.batch(isObject(value) ? value.data : undefined) && contractSchema(file)(value)) problems.push("it passes the schemas closed, so it carries nothing a caller must ignore")
+    const data = isObject(view) ? view.data : undefined
+    const batch = rejection(CallerWire.batchReport, data)
+    if (batch !== undefined) problems.push(`a caller reading batch-report.schema.json open rejects its data: ${batch}`)
+    if (Wire.batchReport.safeParse(isObject(value) ? value.data : undefined).success && contractShape(Wire, file).safeParse(value).success)
+      problems.push("it passes the schemas closed, so it carries nothing a caller must ignore")
     return
   }
-  if (contractSchema(file)(value)) problems.push(`it passes ${file} closed, so it carries nothing a caller must ignore`)
+  if (contractShape(Wire, file).safeParse(value).success) problems.push(`it passes ${file} closed, so it carries nothing a caller must ignore`)
 }
 
 /**
