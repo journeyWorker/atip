@@ -513,7 +513,8 @@
             "reason": "SYNTAX",
             "message": "an operation route takes POST",
             "retryable": false,
-            "refused": true
+            "refused": true,
+            "field": ""
           },
           "meta": {
             "contract": "atip/2",
@@ -549,7 +550,8 @@
             "reason": "SYNTAX",
             "message": "the body is application/json",
             "retryable": false,
-            "refused": true
+            "refused": true,
+            "field": ""
           },
           "meta": {
             "contract": "atip/2",
@@ -666,7 +668,8 @@
             "reason": "NOT_JSON",
             "message": "the body is not JSON",
             "retryable": false,
-            "refused": true
+            "refused": true,
+            "field": ""
           },
           "meta": {
             "contract": "atip/2",
@@ -702,7 +705,8 @@
             "reason": "NOT_OBJECT",
             "message": "the body is not an object",
             "retryable": false,
-            "refused": true
+            "refused": true,
+            "field": ""
           },
           "meta": {
             "contract": "atip/2",
