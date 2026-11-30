@@ -149,7 +149,8 @@ no `null` value except inside a `json` argument's value. Every argument has a co
 | `json` | Any JSON value except a top-level `null` | Domain keywords in `spec/2/annex-domains.md` V1 |
 
 A repeatable argument (`repeatable: true`, including a CLI variadic operand, `spec/2/binding-cli.md` 2.3.1) takes a
-non-empty JSON array of values of its `valueType`; omitting the key passes no values. An argument with
+JSON array of values of its `valueType`. The array is non-empty when the argument is `required` and may be empty
+otherwise; an empty array passes no values, as omitting the key does. An argument with
 `cli.count: true` (`spec/2/binding-cli.md` 2.3) has `valueType: "integer"`, a non-negative integer domain
 (`minimum: 0`), and default `0`.
 
@@ -422,7 +423,8 @@ situations:
     operation route).
   - `NOT_JSON`: the payload or `--input` source is not valid JSON.
   - `NOT_OBJECT`: the input document is JSON but not an object (or, on the CLI, not an array/NDJSON where a batch is
-    allowed).
+    allowed). On MCP the `arguments` member of a tool call is not an object and `field` is `"/arguments"`
+    (`spec/2/binding-mcp.md` 2.2.1); a framing failure elsewhere has `field` `""`.
   - `EMPTY`: the input source is empty.
   - `UNKNOWN_ARGUMENT`: an argument key in the input document (or CLI option) is not declared by the operation.
   - `MISSING_ARGUMENT`: a `required` argument is absent.

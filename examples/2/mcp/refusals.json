@@ -1,7 +1,7 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "Refusals: isError with the failure envelope, an operation called through the tool of another effect, an unknown operation, and an unknown MCP tool name as -32602 with the envelope as data",
+  "title": "Refusals: isError with the failure envelope, an operation called through the tool of another effect, an unknown operation, arguments that are not an object, and an unknown MCP tool name as -32602 with the envelope as data",
   "transport": "stdio",
   "exchanges": [
     {
@@ -973,6 +973,146 @@
               }
             },
             "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": []
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"the tool's arguments member is the input document, a JSON object\",\"retryable\":false,\"refused\":true,\"field\":\"/arguments\",\"received\":[]},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "the tool's arguments member is the input document, a JSON object",
+              "retryable": false,
+              "refused": true,
+              "field": "/arguments",
+              "received": []
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 19,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": "bad"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 19,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"the tool's arguments member is the input document, a JSON object\",\"retryable\":false,\"refused\":true,\"field\":\"/arguments\",\"received\":\"bad\"},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "the tool's arguments member is the input document, a JSON object",
+              "retryable": false,
+              "refused": true,
+              "field": "/arguments",
+              "received": "bad"
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": null
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"the tool's arguments member is the input document, a JSON object\",\"retryable\":false,\"refused\":true,\"field\":\"/arguments\"},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "the tool's arguments member is the input document, a JSON object",
+              "retryable": false,
+              "refused": true,
+              "field": "/arguments"
+            },
+            "meta": {
+              "operation": "member_list",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

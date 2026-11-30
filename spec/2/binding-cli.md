@@ -40,7 +40,8 @@ arguments}` into argv.
 written as its `_`-separated words (`<tool> finding close`, `<tool> billing invoice send`, `<tool> schema`,
 `<tool> skills show`). A request that stops at a group word or runs the bare executable without an operation is refused
 with `OPERATION_REQUIRED` (exit 2), `expected` the operations under that group (or at the root). An unknown command word
-is refused with `OPERATION_NOT_FOUND` (exit 2), `expected` the valid words at that position.
+is refused with `OPERATION_NOT_FOUND` (exit 2), `expected` the operation ids (and group ids) of the catalog at that
+position, as `spec/2/core.md` 4.1.2 says.
 
 2.1.2. Every non-positional argument (`cli.position` absent) has a long option flag derived from its camelCase name
 (`spec/2/core.md` 4.1.4) by converting each uppercase ASCII letter `A`–`Z` to `-` followed by its lowercase letter and
@@ -344,7 +345,8 @@ applying this rule:
    - `all: true` → `--all`
    - `fields: ["<a>", "<b>"]` → `--fields=<a>,<b>`
 3. Let `rest` be `arguments` with those six control keys removed. If `rest` has at least one key, append
-   `--input=<compact JSON of rest>`.
+   `--input=<compact JSON of rest>`. The order of the members inside that word carries no meaning: a tool and a
+   checker read it as parsed JSON.
 4. Append `--json`.
 
 For example, the commit step `{"operation": "purge", "arguments": {"before": "2020-01-01", "commit": true, "planDigest":

@@ -591,6 +591,39 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
     if error.is_some_and(|error| error["reason"] == "WRONG_TOOL") {
         out.push("WRONG_TOOL for an operation called through the tool of its effect".to_string());
     }
+    if let Some(given) = tool_arguments
+        .get("arguments")
+        .filter(|given| !given.is_object())
+    {
+        // `arguments` present and not an object (MCP binding 2.2.1): the whole call is refused, `received` the value unless it is null
+        match error {
+            Some(error)
+                if error["code"] == "INPUT_INVALID"
+                    && error["reason"] == "NOT_OBJECT"
+                    && error["refused"] == true =>
+            {
+                let received_ok = if given.is_null() {
+                    error.get("received").is_none()
+                } else {
+                    error
+                        .get("received")
+                        .is_some_and(|received| same(received, given))
+                };
+                if !received_ok {
+                    out.push(
+                        "NOT_OBJECT carries received, the value given, unless it is null"
+                            .to_string(),
+                    );
+                }
+            }
+            _ => out.push(
+                "an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused"
+                    .to_string(),
+            ),
+        }
+        out.extend(envelope_problems(catalog, envelope, None));
+        return out;
+    }
     out.extend(answer_problems(
         catalog,
         Some(document),
