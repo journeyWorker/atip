@@ -1,7 +1,7 @@
 {
   "name": "@journeykit/atip",
-  "version": "0.2.0",
-  "description": "The atip/1 contract for TypeScript tools on Effect 4 and zod 4: defineCommand, defineError, defineTool, the schema documents, the envelope, the runner",
+  "version": "0.3.0",
+  "description": "The atip/2 contract for TypeScript tools on Effect 4 and zod 4: defineOperation, defineTool, one transport-free core, and the CLI, HTTP and MCP adapters",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -9,7 +9,7 @@
     "directory": "packages/atip"
   },
   "homepage": "https://github.com/journeyWorker/atip/tree/main/packages/atip#readme",
-  "keywords": ["atip", "cli", "agents", "effect", "zod", "json-schema"],
+  "keywords": ["atip", "cli", "http", "mcp", "agents", "effect", "zod", "json-schema"],
   "type": "module",
   "sideEffects": false,
   "exports": {

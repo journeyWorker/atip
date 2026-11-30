@@ -1,459 +1,312 @@
-# TypeScript, Effect 4 and zod: spec-first commands
+# TypeScript, Effect 4 and zod: one core across CLI, HTTP and MCP
 
-Not normative. How a TypeScript tool built on Effect 4 can become ATIP conformant, and the shared package
-`@journeykit/atip` (`packages/atip`, on npm) that implements approach B. Section numbers ("spec 10.7") refer to
-`spec/atip-1.md`, version 1.4.0; the sections cited here kept their numbers through 1.6.1.
+Not normative. How `@journeykit/atip` 0.3.0 (`packages/atip`) implements `atip/2` (contract version `2.0`) for
+TypeScript tools built on Effect 4 and zod 4. Normative rules live in `spec/2/core.md` (`core`),
+`spec/2/binding-cli.md` (`binding-cli`), `spec/2/binding-http.md` (`binding-http`), `spec/2/binding-mcp.md`
+(`binding-mcp`), and the annexes `spec/2/annex-fields.md` (Annex F), `spec/2/annex-domains.md` (Annex V) and
+`spec/2/annex-design.md` (Annex S). Tools that implement `atip/1` stay on `@journeykit/atip` 0.2.
 
-## 1. Where a TypeScript tool starts
+## 1. Why a zod object is the single source of an operation's input
 
-Two starting points are common:
+A tool that writes its catalog by hand and parses inputs separately states every argument twice: once in the published
+description (`valueType`, `required`, `default`, `domain`, CLI flags) and once in the decoder or handler. Whenever one
+side drifts, callers that trust `schema` construct requests the handler refuses, or the handler accepts values the
+published schema says are invalid.
 
-| | Hand-written command spec | `effect/cli` |
-|---|---|---|
-| Parser | A pure `parse(commands, argv, env)` over typed command records | `effect/cli` (`Command`, `Flag`, `Argument`) |
-| Self-description | Rendered from the same records | None beyond help text and completions |
-| Input types | Option records say an option is valued; each handler parses the string itself | Flag types (`Int`, `Choice`, …) in the parser, but no published JSON Schema |
+In `@journeykit/atip` 0.3.0, each operation is declared once with `defineOperation(spec, handler)`. Its `input` is a
+`z.ZodObject`, one property per named argument (`core 4.2`). Every schema on the TypeScript side uses zod 4
+([D47](../decisions/D47-zod.md)). Effect 4 is used where execution needs typed error channels and effects: a handler
+returns `Effect.Effect<D | Answer<D>, FailureOf<E> | CoreFailure>`, so failing with an error code absent from `errors`
+(other than a core code in `CoreErrors`) is a compile-time type error (`test/define-types.test.ts`).
 
-Approach A (§2) describes the first; approach B (§3) is what both should end up with; §4 is an interim for the
-second.
+### 1.1 Deriving the catalog argument object from zod
 
-## 2. Approach A: a hand-written spec
+`deriveArgument(name, schema)` (`src/operation.ts`) inspects each property of `spec.input.shape` without coupling to
+zod's internal check AST:
 
-Each command is a record: id, summary, operands, options (`name`, `valueName`, `required`, `repeatable`, `default`,
-`possibleValues`, relations), effect, output, errors, examples. A pure parser reads the records; a
-`defineLeaf(id, outputSchema, useCase, renderText)` binds a handler; `schema`, help and the guide are rendered from
-the same records, and tests byte-compare the generated files and seed a violation of every grammar rule.
+1. **Unwrapping wrappers.** It walks outer wrappers (`.optional()`, `.default(value)`, `.readonly()`, `.nonoptional()`,
+   and one `z.array(element)` wrapper for repeatable arguments), collecting metadata registered via `.meta()` or
+   `.describe()` in `z.globalRegistry` at any layer.
+2. **Reading value type and domain from JSON Schema.** For the inner element schema, it calls
+   `z.toJSONSchema(current, { io: "input", unrepresentable: "any" })`.
+   - `type: "string"` with `enum` becomes `valueType: "enum"` and `possibleValues: [...]`.
+   - `type: "boolean" | "number" | "string"` becomes that `valueType` (with `"string"` omitted in the catalog document
+     because it is the default, `core 12.5.1`).
+   - `type: "integer"` (`z.int()`) becomes `valueType: "integer"`. Zod's own safe-integer bounds (`±9007199254740991`)
+     are stripped from `domain` because `atip/2` implies the IEEE 754 safe-integer range for every integer (Annex V3).
+   - Remaining JSON Schema keywords (`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`,
+     `minLength`, `maxLength`, `pattern`, `format`, …) become the argument's `domain` when non-empty.
+3. **Tags for value types and sharing outside zod's primitives.** A `WeakMap` keyed by `schema._zod.def` (so tags
+   survive `.meta()` and `.describe()` clones) marks four special cases:
+   - `pathArgument()` tags a `z.string()` as `valueType: "path"`.
+   - `jsonArgument(domain)` tags a custom non-null JSON schema with `valueType: "json"` and its catalog `domain` object.
+   - `sharedArgument(name, schema)` tags an argument shared across operations (`core 12.3`): the operation document
+     lists `"name"` as a string reference, and `buildCatalog` lifts the derived `ArgumentDocument` into `tree.arguments`.
+   - `reserved.<name>` tags one of the fixed-shape reserved arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`,
+     `dryRun`, `idempotencyKey`, `wait`, `timeout`, `core 4.3.1`), which the operation document also lists by string
+     name. If an operation needs a custom default or help text on a reserved name (for example `limit` with
+     `.default(50)` or `timeout` with `.default("10m")`), it declares a regular zod field under that name;
+     `argumentEntries` verifies that its derived `valueType` still matches the reserved definition.
+4. **CLI metadata in `.meta({ cli })`.** Command-line facts (`position`, `variadic`, `short`, `valueName`, `env`,
+   `commaList`, `count`, `binding-cli 2.3`) live in `.meta({ cli: { ... } })`. `cliWithoutDefaults` strips default
+   values (`variadic: false`, `commaList: false`, `count: false`, and `valueName` when equal to the argument's
+   `UPPER_SNAKE` name) before emitting the CLI catalog (`binding-cli 9.2` rule 4).
 
-Strengths: one source for parser and description; no framework dependency; easy to test.
+### 1.2 Deriving `Input` and running step 2 validation
 
-Weakness: **input typing is written twice.** The option record says `--round <N>` is valued, and the handler then
-parses the string into an integer itself; nothing ties the two. Such a spec tends to have no option type and
-defaults that are strings or prose, and every new option is two edits that a test cannot fully compare.
+In `atip/2`, an operation's `Input` JSON Schema in `schema` (`schemas: true`) and in HTTP `openapi.json` is a
+mechanical function of its full argument set (`core 4.2.2`). `deriveInput(args)` (`src/catalog.ts`)
+builds that exact draft 2020-12 object schema (`type: "object"`, `additionalProperties: false`, `properties`,
+`required`) from the catalog argument objects—including shared arguments, reserved arguments, and the `fields` argument
+implied when an output declares field selection.
 
-## 3. Approach B: `defineCommand` (spec-first, a zod object as the input type)
+At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `core 4.4` in order:
 
-One declaration per command. The input is a zod object (`z.object`); argv parsing, `--input` decoding, help text,
-the `schema` answer and the input JSON Schema are all derived from it, so the type exists once. Every schema on the
-TypeScript side is zod 4 ([D47](../decisions/D47-zod.md)): the inputs and outputs a tool declares, and the contract's
-own wire shapes. Effect stays where the runtime needs it: a handler returns an `Effect`, and its error channel is the
-declared errors' failures.
+1. **Step 2 (input document against `Input`).** It checks that the input is a JSON object, collects every missing
+   required argument (`MISSING_ARGUMENT`), every unknown key (`UNKNOWN_ARGUMENT`, with `expected` and a `schema` hint),
+   and every type or domain violation (`INVALID_VALUE`, checked by `checkValue` in `src/schema-check.ts` against the
+   derived property schema). When an input has two or more step-2 problems, all of them are returned together in
+   `error.details` (`core 6.1.1`).
+2. **Step 3 (constraints, zod decode, validators, field paths).**
+   - Stateless constraints (`atLeastOne`, `exactlyOne`, `atMostOne`, `requires`, `forbids`, plus the implied mutual
+     `requires` between `commit` and `planDigest`) are checked against the explicitly given arguments (excluding arguments
+     filled from `cli.env`).
+   - `spec.input.safeParse(document)` runs to fill zod `.default(...)` values and produce the typed `values` object for
+     the handler.
+   - Each declared validator (`spec.validators`) runs against `values` and refuses with its declared error code and
+     reason when `check(values)` returns a problem.
+   - If the operation's report output declares `fields`, any requested `fields` paths are checked with `selectable`
+     (`src/fields.ts`, Annex F3) before the handler runs.
 
-**The package.** `@journeykit/atip` 0.2.0 (`packages/atip`, `bun add @journeykit/atip effect zod`) implements this section
-for the minors 1.1 to 1.6: `defineCommand`, `defineError`, `defineWarning`, `defineTool`, the argv parser and the
-`--input` merge of §3.2, the documents and the `--schemas` answer, `schema` and `skills show`, the runner
-(`runCommandLine`) with the batch runner of §3.5, cursors bound by §3.8 (JCS and SHA-256), plan digests and
-`runDestructive`, the wire shapes in zod (`Wire`, `CallerWire`: the envelope, the error object, the registry rows, the
-`schema` documents, the guide, the batch report, the `--input` document, the stream line) and their validators
-(`@journeykit/atip/validate`). `schema/*.schema.json` stays the normative form for Rust and every other language; the
-repository's `scripts/check.ts` holds the zod shapes to the same verdict on every example. `defineTool` adds the contract's
-options and codes as §3.1 says (`--json`, `--input` on writes, `--fields` where an output declares `fields`,
-`--commit` and `--plan-digest` with their relation and `PLAN_STALE`, `CURSOR_INVALID` with `--cursor`,
-`BATCH_INCOMPLETE` with a batch); a tool rewords them or names its finer codes in `profile.contract`. A pattern may use
-`\p{White_Space}` when the tool declares 1.5 or later. Where 0.2.0 differs from the sketch below:
+## 2. One transport-free core with thin adapters
 
-- Streams (§3.5's `stream` output), `async`'s report rules and `--operation` with an `OperationStore` are not in the
-  package yet; `async: true` only marks the document.
-- The runner does not run a destructive command's `{ plan, commit }` itself: the tool's `execute` hook calls
-  `runDestructive`, which computes the digest, previews with the commit line, and refuses `PLAN_STALE`.
-- The sketch's `path("dir")` is `Path`, a string with `format: "path"` (the kind is not recorded); `switchOption(help)`,
-  `count(help)` and `json(schema?)` are as the sketch uses them.
-- `defineError` takes no `fields`: a failure carries the parts of the error object (spec 7.1).
+`atip/2` separates the protocol core from transport framing (`core 1.2`). In the package, `defineTool` builds the CLI
+catalog once, projects the HTTP and MCP catalogs from it, and exposes one transport-free `handle(core, catalog, request,
+context)` function (`src/core.ts`).
 
-`packages/atip/README.md` has a complete one-command tool.
-
-### 3.1 Sketch
-
-The sketch declares canon's `finding close` (`examples/schema-command-canon-finding-close.json`) as a TypeScript
-tool would.
-
-```ts
-import { Effect } from "effect"
-import { z } from "zod"
-import { defineCommand, defineError, operand, path, report, switchOption } from "@journeykit/atip"
-
-const Disposition = z.enum(["open", "fixed", "rejected", "deferred"])
-
-export const FindingNotFound = defineError({
-  code: "FINDING_NOT_FOUND", // condition NOT_FOUND: exit 2, not retryable, derived (below)
-  meaning: "No committed finding has this change, round and seq",
-  fix: "List the change's findings: canon finding list --change <CHANGE_ID>",
-}) // a failure constructor plus its registry row
-
-const FindingCloseReport = z.object({
-  changeId: z.string(),
-  round: z.int(),
-  seq: z.int(),
-  disposition: z.string(),
-  from: z.string().nullable().optional(),
-  staged: z.string().nullable().optional(),
-  committed: z.string().nullable().optional(),
-  unchanged: z.boolean(),
-})
-
-export const findingClose = defineCommand(
-  {
-    path: ["finding", "close"],
-    summary: "Move an already-committed finding's disposition",
-    effect: { kind: "write", idempotency: "replay-safe" },
-    operands: [operand("change", z.string(), { valueName: "CHANGE_ID", help: "The change under review" })],
-    input: z.object({
-      round: z.int().meta({ valueName: "N", description: "Which review round raised it (1-based)" }),
-      seq: z.int().meta({ valueName: "N", description: "Its sequence number within the round" }),
-      disposition: Disposition.meta({ valueName: "DISPOSITION", description: "Where it lands" }),
-      resolutionRev: z
-        .string()
-        .meta({ valueName: "REV", description: "Commit that resolves it", defaultNote: "HEAD when fixed" })
-        .optional(),
-      reason: z.string().meta({ valueName: "TEXT", description: "Why" }).optional(),
-      actor: z.string().default("canon").meta({ valueName: "ACTOR_ID", description: "Actor" }),
-      repo: path("dir").meta({ valueName: "DIR", flagOnly: true, description: "Repository" }).optional(),
-      promote: switchOption("Promote this write in the same run"),
-      noPromote: switchOption("Keep this write staged"),
-    }),
-    constraints: [
-      requires({ name: "disposition", in: ["rejected", "deferred"] }, ["reason"], FindingReasonRequired),
-      forbids({ name: "disposition", in: ["open", "rejected", "deferred"] }, ["resolutionRev"], FindingResolutionRevUnexpected),
-      atMostOne(["promote", "noPromote"]),
-    ],
-    outputs: [report("FindingCloseReport", "1.1", FindingCloseReport)],
-    errors: [FindingNotFound, FindingReasonRequired, FindingResolutionRevUnexpected, ConfigMissing],
-    batch: { maxItems: 10_000, report: "1.0" }, // adds BatchFindingCloseReport (spec 10.11)
-    maxBytes: 8 * 1024 * 1024,
-    examples: ["canon finding close add-login --round 1 --seq 1 --disposition fixed --json"],
-    ext: { "x-canon": { roles: ["reviewer"] } },
-  },
-  (args) =>
-    Effect.gen(function* () {
-      // args: { operands: [string]; round: number; seq: number; disposition: "open" | …; actor: string; … }
-      const ledger = yield* Ledger
-      return yield* ledger.closeFinding(args) // typed as FindingCloseReport's output
-    }),
-)
+```
+defineOperation(...) ──► buildCatalog(spec) ──► projectCatalog(cli, binding, stdio)
+                                │                        │
+                                ▼                        ├──► schema / skills_show
+                           Core (handle)                 ├──► openApi(httpCatalog)
+                                ▲                        └──► toolsList() (three effect tools)
+          ┌─────────────────────┼─────────────────────┐
+          │                     │                     │
+       runCli             fetchHandler           mcpHandler
+    (src/cli.ts)          (src/http.ts)         (src/mcp.ts)
 ```
 
-`defineCommand` returns a value; the tool's root is `defineTool({ name, version, level, commands: [...], groups:
-[...], guides })`, which also adds `schema`, `skills show`, `--json`, `--input` and, for destructive commands,
-`--commit`/`--plan-digest` (a 1.4 document lists them, as reserved names). The handler's error channel is typed: it can only fail with the declared error classes
-(or defects, mapped to `INTERNAL`), so `errors` in the self-description is exact by construction. Constraint names
-are field names of `input` (or operand names), checked by the type of `requires`/`forbids`/`atMostOne`.
+### 2.1 Catalog projection across bindings
 
-**Reasons and warnings (since 1.1).** `defineError` takes `reasons`, an object keyed by reason name, and the failure
-constructor takes `reason` typed as the union of that error's keys, so a reason that is not registered under the
-code does not type-check. A reason has no exit of its own: it shares its code's (spec 7.6).
+`buildCatalog` constructs the full CLI catalog (`binding: "cli"`). `projectCatalog(cli, binding, stdio)`
+(`src/catalog.ts`) derives the HTTP and MCP catalogs by applying the projection rules of `core 12.2.2`:
 
-```ts
-export const InputInvalid = defineError({
-  code: "INPUT_INVALID",
-  meaning: "--input cannot be read or framed, or a document fails its fragment schema",
-  fix: "Run <tool> schema <COMMAND> --json and send a document that matches input.schemaRef",
-  reasons: {
-    NOT_JSON: { meaning: "The source is not JSON", fix: "Quote the document so the shell keeps its quotes" },
-    UNREADABLE: { meaning: "The file named by --input cannot be read", fix: "Check the path, relative to the working directory" },
-  },
-})
+- Every argument's `cli` member is stripped (both in `operation.arguments` and in `tree.arguments`).
+- Batch outputs (`batch: true`), `input.batch`, `input.maxItems`, and `artifact` outputs are removed, and `schemas`
+  retains only `Input` and the output schemas reachable from the remaining outputs.
+- Any operation that takes an argument with `valueType: "path"` is omitted unless the caller shares the local file
+  system (`binding === "cli"` or `binding === "mcp"` with `stdio: true`). Groups that lose all of their operations are
+  removed from `tree.operations` and `groups`.
 
-InputInvalid.fail({ message: "…", field: "--input", reason: "NOT_JSON" })  // type-checks
-InputInvalid.fail({ message: "…", field: "--input", reason: "NOT_OBJECT" }) // does not: not a key of `reasons`
+From the projected catalog, `openApi` (`src/catalog.ts`) derives the OpenAPI 3.1.1 document (`binding-http 5.2`),
+where `surfaceSchemas` runs `relaxSchemas` (`src/fields.ts`) to drop `required` from object cut nodes at and below
+`fields.records` so projected responses validate against the published output schema (Annex F5). MCP's `tools/list`
+depends on no catalog: it is always the three tools `read`, `write` and `destructive` (`toolsList()`), with a generic
+`{operation, arguments}` input schema, the envelope as output schema and annotations by effect.
 
-export const LegacyAlias = defineWarning({
-  code: "LEGACY_ALIAS",
-  meaning: "A deprecated spelling of an option was used",
-  fix: "Use the current option name: <tool> schema <COMMAND> --json",
-})
-```
+### 2.2 What the three adapters do
 
-`defineWarning({ code, meaning, fix })` returns the value a handler puts into `meta.warnings`, so a warning code
-that is not defined cannot be emitted. `defineTool` collects every defined warning reachable from `commands` into
-the warning registry printed by `schema --warnings --json` and `schema --warning <CODE> --json` (spec 7.5.2), and
-answers `schema --error <CODE>` for a warning-only code with `USAGE`, `field` `--error`, and the hint
-`<tool> schema --warning <CODE> --json`. A situation that is a warning in some invocations and an error in others
-is defined as both, with one `meaning`; a test compares the two. Reserved reason names (spec 7.3.3) ship as
-ready-made `reasons` objects the tool spreads into its own `INPUT_INVALID` definition.
+Each adapter translates between its wire transport and `tool.handle(binding, { operation, arguments }, context)`:
 
-**Code names (1.3).** A tool's own code is `<SUBJECT>_<CONDITION>` (spec 7.2) and the condition fixes the exit and the
-retryability, so `defineError` takes them from the condition and the author writes neither: `exit` and `retryable`
-are optional and, when given, must equal the condition's (a mismatch fails at definition time). `defineError` checks
-the `code` string against the grammar of spec 7.2.1 when the module loads and refuses a name that ends in no
-condition (`PROMOTE_REFUSED`), a code of the tool's own that takes a core code's name, and a `retryable` other than the
-condition's default on any condition but `FAILED`, `INCOMPLETE` and `TIMEOUT` (spec 7.2.3). The core codes (`USAGE`, `INTERNAL`, `PLAN_STALE`, …) are
-ready-made definitions in the package with their exit and retryability as spec 7.3.1 gives them. `STOPPED_MIDWAY` is
-one of them only when `CONTRACT_VERSION` is `"1.2"`; a 1.3 tool reports a stop part-way with its own
-`<SUBJECT>_INCOMPLETE` definition whose `reasons` include the refused code (spec 8.3.2). That a subject is a noun is
-the author's judgement (approaches/implementation.md §7), not the package's. A tool that declares 1.2 or earlier
-writes `exit` and `retryable` out as before; the package then applies the 1.2.1 rules to it (spec 15.7).
+- **CLI (`runCli` in `src/cli.ts`).** Resolves leading command words to the longest matching operation or group id
+  (`member show` → `member_show`), handles `--help`/`-h` and `--version`/`-V` (refusing them in `--json` mode with a
+  hint pointing to `schema`, `binding-cli 5.2`), parses flags and positional operands (`binding-cli 2.2`), reads
+  `--input` from inline JSON, a file or `-` (stdin, refused when `stdinIsTty` is true), refuses control arguments inside
+  `--input` documents (`CONTROL_IN_DOCUMENT`, `binding-cli 7.3.1`), checks for conflicts between argv and `--input`
+  (`INPUT_CONFLICT`), fills absent arguments from `cli.env` (recording them in `context.filled` so constraints only test
+  caller-supplied arguments), and calls `tool.handle("cli", ...)` or `tool.handleBatch(...)`. It maps `ok` and
+  `error.refused` to exit codes `0`, `1` and `2` (`binding-cli 6.1`).
+- **HTTP (`fetchHandler` in `src/http.ts`).** Serves `GET /.well-known/api-catalog` (RFC 9727 linkset to
+  `{base}/openapi.json`) and `GET {base}/openapi.json`. For operation routes under `{base}`, it enforces `POST`,
+  `Content-Type: application/json` (when the body is non-empty), and an empty query string (`binding-http 2.2`), runs the
+  optional `authenticate` hook (returning HTTP 401 with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate` on refusal),
+  maps `/a/b` to `a_b`, checks `input.maxBytes` before JSON parsing (HTTP 413), and passes `{ operation, arguments }` to
+  `tool.handle("http", ...)`. Envelopes map to HTTP 200 (or 202 when the operation declares `async`), or to the HTTP
+  status of the error code's condition (Table T3 in `httpStatus`, with `Retry-After` on 503 when `retryAfter` is set).
+  Streams return `200 OK` with `Content-Type: text/event-stream`.
+- **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 for `initialize` (revisions `2026-07-28` and
+  `2025-11-25`, with server `instructions` naming `read` with `{"operation": "schema"}` and, at L2,
+  `{"operation": "skills_show"}`), `ping`, `tools/list` and `tools/call`. There are three MCP tools, named by effect:
+  `read`, `write` and `destructive`, each taking `{operation, arguments}`. A call is resolved in the order of
+  `binding-mcp 2.1.2`: an unknown tool name is JSON-RPC error `-32602` with an `OPERATION_NOT_FOUND` envelope as `data`
+  (`expected` the three tool names); a missing or non-string `operation` is `INPUT_INVALID` (`MISSING_ARGUMENT` or
+  `INVALID_VALUE`, `field` `/operation`); an operation id the catalog lacks, or a group, is the ordinary
+  `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope; an operation called through the tool of another effect is
+  refused with `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation`, and a hint that is the same step, so its
+  rendering goes through the right tool. Operations run through
+  `tool.handle("mcp", ...)` and return the envelope in both `result.structuredContent` and `result.content[0].text`,
+  with `isError: envelope.ok !== true`. `renderMcpStep(catalog, step)` renders a step into that call.
 
-**Parser behaviour that is a contract.** Tool-wide options (`--json`, `--repo`, `--actor`, any option declared on
-`defineTool`) are accepted after group words as well as after commands (Annex S1 item 9), so
-`canon finding --repo . --json` is answered with `COMMAND_REQUIRED`. `--input` given twice, or as the last word
-with no value, is `USAGE` with `field` `--input` (spec 10.2), raised by the argv parser before any decoder runs;
-`INPUT_INVALID` is only for a value that was given.
+## 3. How protocol exchanges map onto handler results
 
-### 3.2 What is generated from the declaration
+Handlers return an `Effect` yielding either raw output `data` or `answer(data, extras)` (`Answer<D>`), or failing with a
+`ToolFailure` created by `DefinedError.fail(details)`. The core constructs the envelope, `meta` fields, projections and
+follow-up steps (`meta.next`) uniformly across all bindings.
 
-1. **Three schemas from one object.** The *argument* schema is the input object as declared (required keys,
-   defaults, checks). Two all-optional decoders are derived from it, with defaults removed and every integer and
-   number field widened to its encoded form, a union of the number and a numeric string decoded to the number (in zod
-   4, `z.union([z.int(), z.codec(z.string().regex(INTEGER), z.int(), { decode: Number, encode: String })])`, the
-   number's the same with `z.number()`; a test pins the refusals):
-   - the **argv decoder** keeps every field, flag-only ones included (`repo`, `as`), because argv may carry them;
-   - the **fragment** schema (spec 9.9.2) additionally drops the flag-only fields and, for a 1.3 tool, is what
-     `input.schemaRef` publishes; a 1.4 tool publishes nothing of it (item 9).
-   Each source is decoded by its own decoder; the two results are merged with provenance (spec 10.7 step 4).
-   Field checks inside the domain profile (spec 9.7.4, Annex V1) become the argument's `domain` and are applied only to the
-   merged arguments, by the argument schema (§3.3 lists the mapping). Neither source decoder carries them.
-   Integers in both decoders are refused outside ±(2^53-1), never rounded (spec 9.7.5, Annex V3): `z.int()` accepts
-   safe integers only, after decoding, so it catches the numeric string and the JSON literal alike, because
-   `JSON.parse` turns `9007199254740993` into `9007199254740992`, which is not a safe integer either.
-2. **argv parser.** Options are the `input` fields: field `resolutionRev` → `--resolution-rev`. The parser follows
-   spec 4.2 and builds a plain record from argv (`{ operands: ["add-login"], round: "1", repo: "." }`, values
-   still strings) and decodes it with the argv decoder, which turns `"1"` into `1` and keeps `repo`. Neither
-   decoder has `required`, so an argv that leaves required arguments to a document is not refused at this point:
-   this is the relaxed first pass spec 10.7 step 3 needs.
-3. **`--input`, in the order of spec 10.7.** Read and frame; decode each document with the fragment schema
-   (a `z.strictObject` of optional keys; every zod issue becomes a `details[]` entry with its JSON pointer; a
-   flag-only key is an unknown key and is refused);
-   compare each key also given on argv structurally after normalisation (`INPUT_CONFLICT`); merge; apply `env` and
-   defaults; decode the merged record with the argument schema (domains included), check `constraints`, then run
-   the declared validators (§3.3). The decoded merged record is the argument object of spec 10.7 step 6, and
-   `z.toJSONSchema` of the argument schema (`io: "input"`) is what `input.argumentsRef` publishes: both have numbers
-   where the document may have numeric strings, so the published schema never refuses an accepted spelling. The
-   merged record never goes back through argv, so values starting with `-`, `{` or `[` and `json` values need no
-   escaping, and `field` is the pointer from the start. `--json`, `--input`, `--commit` and `--plan-digest` are
-   argv-only and are handled by `defineTool` before either decoder runs.
-4. **Help.** Usage line, the agent line (spec 4.4.2), operands, options with value names and defaults.
-5. **`schema`.** Tree, group, command (§3.3 mapping), errors and error from the registry built from every
-   `defineError` reachable from `commands`, with their `reasons`; warnings and warning from every `defineWarning`
-   reachable the same way.
-6. **Output JSON Schemas.** `z.toJSONSchema(schema, { target: "draft-2020-12", io: "output" })` of every output,
-   its `$defs` (the schemas given `.meta({ id })`) lifted into the command document's `schemas` (for a 1.3 tool; item
-   9 for 1.4) and refs rewritten to `#/schemas/<Name>`. A definition zod names itself (`__schema0`, from a recursive
-   schema such as `z.json()`) is published as the output's name and a number (`Answer1`), since `schemas` keys are
-   names. The package's argument metadata (`valueName`, `flagOnly`, …) is no JSON Schema keyword and is left out;
-   zod writes a nullable member as `type: [X, "null"]`, and `z.int()`'s safe range is left implied, as Annex V3 states
-   it for every integer. An object's other members follow the zod object: `z.object` and `z.strictObject` publish
-   `additionalProperties: false`, `z.looseObject` `true`. An artifact output declares its JSON representation schema
-   (`skills show` → `Guide`), a stream output its event and result schemas. A test that pins a published report
-   schema compares it by meaning, never byte for byte: neither spelling is a contract promise about bytes.
-7. **Envelope and exit.** The handler's success becomes `{ok: true, data, meta}`; the output is checked against
-   its zod schema before printing, so a report can never drift from what `schema`
-   publishes; a typed failure becomes the error object, with its `reason` when it has one, and the registry's
-   exit. `meta.contract` and `meta.contractVersion` come from one constant of the package
-   (`CONTRACT_VERSION = "1.3"`), set on every envelope including the `result` of a stream's `end` line; a tool does
-   not write the minor itself (spec 15.5).
-8. **Field paths.** `--fields` and the projection share one parser for field paths (spec 6.10, Annex F1): dotted names,
-   `[]`, and a bracketed key for a name that is not an identifier (`attributes["http.status-code"]`, `attributes[""]`;
-   only `\"` and `\\` escape inside the quotes, so it is not `JSON.parse`; U+0000 is refused, since argv cannot carry it). It rejects a bracketed identifier, so every member has one spelling
-   and `meta.fields` compares as text; its writer is the inverse; the `--fields` value is split by a scanner that
-   ignores commas inside brackets. In a tool that declares 1.1, a map the output schema declares (`z.record`) has selectable keys and is a cut
-   node; a tool that declares 1.0 keeps it whole. A
-   test round-trips every path of the examples and one with a quote, a backslash and a comma in the key.
-9. **The 1.4 form.** A tool that declares 1.4 maps the same declarations, and one serializer writes the document of
-   spec 9 (approaches/implementation.md §8): it omits every member at its default and the options and codes the
-   document implies (`--json`, `--input` with `input`, `--fields` with `fields`; `USAGE`, its registered finer
-   replacements, `INTERNAL` and the feature codes), and prints compact JSON. A destructive command lists `--commit`
-   and `--plan-digest` as reserved names, since they are not implied. It collects the shared options from the
-   declarations, an option with the same definition on two or more commands going into the tree's `options` and each
-   command naming it. The lifted `schemas` of item 6 are served by `schema <path> --schemas --json`, holding the
-   schemas the command's refs reach and those they reference, and the command document has no `schemas`, `path`,
-   `input.schemaRef`, `input.option` or `validators[].rejects`. The same answer holds the fragment schema of item 1
-   under the name `Input` when the command has `input` (a reader may derive it from the options instead, spec 9.9.2;
-   `defineTool` keeps using it to decode documents), and `rejects`, one list per declared validator in order (§3.3).
-   `--help --json` and `--version --json` are refused with `USAGE`, `field` `--help` or `--version` (spec 4.4.1), after
-   the path is resolved, so an unknown word is `UNKNOWN_COMMAND`.
+### 3.1 Destructive operations: the `{ plan, commit }` two-halves design
 
-### 3.3 Schema → self-description mapping
+A destructive operation (`effect: "destructive"`) takes a `DestructiveHandler<Args, D, F>` with two methods (`src/operation.ts`,
+`src/core.ts`):
 
-The mapping reads the field's JSON Schema (`z.toJSONSchema`, the `input` reading, so a defaulted member is optional)
-plus its metadata (`.meta`), not zod's internal definitions, so it does not depend on how zod represents a schema.
+- `plan(args, context)` computes the preview without changing state and returns `Plan<D>`: `{ data, effects, digest?,
+  staleMessage? }`. Its type omits `committed`, `planDigest` and `effects` from `data` so the handler cannot set them
+  inconsistently.
+- `commit(args, plan, context)` executes the previewed plan and returns the report data (without `committed` and
+  `planDigest`).
 
-| Field schema | valueType | required | repeatable | default | fragment encoding |
-|---|---|---|---|---|---|
-| `z.boolean()` (optional) | `switch` | false | false | `false` | boolean |
-| `z.int()` (JSON Schema `type: integer`) | `integer` | key not optional and no default | false | from `.default(value)` | integer or `^-?(0\|[1-9][0-9]*)$` string |
-| `z.number()` | `number` | 〃 | false | 〃 | number or numeric string |
-| `z.string()` | `string` | 〃 | false | 〃 | string |
-| `Path` (a string with `format: "path"` metadata) | `path` | 〃 | false | 〃 | string |
-| `z.enum([...])` (JSON Schema `enum`) | `enum`, `possibleValues` from `enum` | 〃 | false | 〃 | one of the literals |
-| `z.array(X)` | valueType of `X` | `minItems ≥ 1` (`.min(1)`) | true | array or `null` | array of `X`'s encoding |
-| `json()` (`z.unknown()`, or any schema with `valueType: "json"` metadata) | `json` | 〃 | false | any | any JSON value but a top-level `null` |
-| `count()` (`z.int().min(0).default(0)` with `valueType: "count"` metadata) | `count` | false | true | integer | non-negative integer |
-| `X.optional()` | as `X` | false | as `X` | `null` unless `.default` | as `X` |
+In `execute` (`src/core.ts`), the core always runs `plan(values, context)` first—both on a preview request and on a
+commit request:
 
-Metadata read (`.meta({...})`, before or after `.optional()` and `.default()`): `description` → `help`; `valueName`;
-`defaultNote`; `env`; `flagOnly` (left out of the fragment schema, spec 10.6); `short`; `commaList`;
-`domainDescription`. The package types these keys on zod's `GlobalMeta`. Requirements between fields are not
-metadata: they are the `constraints` of the declaration (spec 9.8), and `defineCommand` enforces them after the merge
-with the codes they declare.
+1. From the returned `Plan`, it takes `plan.digest` (when a remote backend computed one) or computes
+   `planDigest({ operation, arguments: previewArgs, effects: plan.effects, data: plan.data })` (`src/plan.ts`, `sha256:`
+   plus lower-case hex SHA-256 of RFC 8785 JCS canonical JSON, implemented synchronously in pure TypeScript with no
+   external crypto or I/O dependency).
+2. If `values.commit !== true`, it returns a preview envelope: `data` has `{ ...plan.data, committed: false, planDigest:
+   digest, effects: plan.effects }`, and `meta.next[0]` is the commit step `{ operation, arguments: { ...previewArgs,
+   commit: true, planDigest: digest }, reason: "carry out exactly this plan" }` (`core 7.5.2`).
+3. If `values.commit === true`, it compares `values.planDigest` against `digest`. On mismatch, `commit` is never called;
+   the core refuses with `PLAN_STALE` (`field: "/planDigest"`, `received`, a recovery `hint` and `meta.next[0]` set to a
+   fresh preview step). On match, it runs `commit(values, plan, context)` and merges `{ ...plan.data, committed: true,
+   ...result.data }`.
 
-The wire member `then` of a `requires` or `forbids` rule (spec 9.8.1) gives every object that carries it a
-property named `then`, the name JavaScript uses to recognise a promise-like value; lints such as
-`unicorn/no-thenable` reject it, and an object whose `then` were ever a function would be called by `await`. Keep
-the rule records under another field name (`targets`; the helpers above take it positionally) and write `then` only
-when the command document is emitted; parse an incoming document back into the same in-memory shape. The wire name
-cannot change within `atip/1`.
+Because `commit` and `planDigest` are in the operation's `input`, `constraintFailure` automatically enforces their
+mutual `requires` relation (`core 7.5.1`) before `execute` runs.
 
-Value checks become the argument's `domain` (spec 9.7.4, Annex V). The generator reads them from the field's JSON Schema,
-keeps only the profile keywords of the field's valueType, and moves them out of both source decoders. They stay in
-the argument schema, which applies them after the merge:
+### 3.2 Paging and field selection
 
-| zod check | JSON Schema keyword in `domain` |
-|---|---|
-| `.min(n)` / `.gte(n)`, `.gt(n)` on a number | `minimum`, `exclusiveMinimum` |
-| `.max(n)` / `.lte(n)`, `.lt(n)` on a number | `maximum`, `exclusiveMaximum` |
-| `.multipleOf(n)` | `multipleOf` |
-| `.min(n)`, `.max(n)`, `.length(n)` on a string | `minLength`, `maxLength` |
-| `.regex(re)` | `pattern`, which must be `^…$` around the restricted I-Regexp of Annex V2 (no `&&` or `~~` inside a class; `\p{White_Space}` and `\P{White_Space}` only when the tool declares 1.5, never `\s`), and `re` must have the `u` flag and no other, since JSON Schema reads a pattern with it; the generator refuses any other regular expression at build time. It cannot see the Rust `regex` crate's size limit, which the checker's L1.patterns tests; keep counted repetitions of large classes short and put lengths in `maxLength` |
-| a `json()` field's object, array, enum or a union of JSON types | `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
+- **Paging (`core 8.1`).** A paged handler returns `answer(data, { page: { returned, nextCursor?, total? } })`. When
+  `nextCursor` is present, `successEnvelope` appends `{ operation, arguments: { ...validated.echo, cursor: nextCursor },
+  reason: "the next page" }` to `meta.next`. Using `validated.echo` (the caller's explicit arguments without filled
+  defaults) keeps the step minimal and faithful to what the caller sent. If a handler detects that filter arguments
+  changed across a cursor, it fails with `CoreErrors.CURSOR_INVALID.fail({ reason: "ARGUMENTS_CHANGED", field: "/cursor",
+  ... })`.
+- **Field selection (`core 8.2`, Annex F).** When a report output declares `fields: { records, keep?, paths, default? }`,
+  `validate` resolves the active path list (`document.fields ?? fields.default`), unions it with `fields.keep`, and
+  stores `kept` on `Validated`. After the handler succeeds, `successEnvelope` calls `project(data, records, kept)`
+  (`src/fields.ts`), which walks to the RFC 6901 pointer `records`, builds a prefix trie of the parsed field steps
+  (`parseFieldPath`), projects every record object (preserving array order and `null` cut nodes, Annex F4), and records
+  `meta.fields = kept`.
 
-Any other check, such as `.refine` with a custom predicate, a string format (`z.email()`, `.url()`), an in-place
-transformation (`.trim()`), a union of two object shapes, or a check of one field against another (a `.refine` on the
-input object), is outside the profile. The generator does not publish it in `domain`. It must be
-declared as a validator with `validator({ arguments, code, description, rejects }, predicate)`. The validator runs
-after the argument schema, and its `rejects` invocations are part of the tool's own tests and of the checker's
-L1.validators; a 1.4 tool publishes them in the `--schemas` answer (spec 9.9.3), not in the command document. An
-undeclared check outside the profile fails the build. The generator finds checks among zod 4's check kinds
-(`greater_than`, `less_than`, `multiple_of`, `number_format`, `min_length`, `max_length`, `length_equals`, and a
-`string_format` of `regex`); a test pins the refusals, as for the numeric codec in §3.2.
+### 3.3 Accepted work and monitors
 
-### 3.4 Defaults
+- **Start operation (`core 9.1`).** An operation with `async: { monitor, reason? }` must return `answer(data, { work: {
+  id } })` on success (returning no `work` is an `INTERNAL` failure). `successEnvelope` sets `meta.work` to `{ id,
+  state: "working" }` and unshifts the monitor step `{ operation: monitor, arguments: { [workArgument]: id, wait: true },
+  reason }` onto `meta.next`, where `workArgument` is the monitor operation's single required argument (such as
+  `deployment` on `deploy_status`).
+- **Monitor operation (`core 9.2`).** When a monitor returns `answer(data, { work: { id, state } })` with `state:
+  "working"` and the request did not pass `wait: true`, `successEnvelope` unshifts the `wait: true` step onto
+  `meta.next`. When a monitor fails with a `TIMEOUT` condition code (such as `DEPLOYMENT_TIMEOUT`) and includes `work` in
+  its failure details, `operationFailure` adds `{ operation, arguments: validated.echo, reason: "wait again" }` to
+  `meta.next` and preserves partial `data` and `meta.work` on the failure envelope.
 
-A default is zod's own `.default(value)`: the decoder fills it in, and `z.toJSONSchema` writes it as `default`, which
-the generator reads. `defineCommand` still decodes `{}` through every field described as optional when the command is
-defined, before any invocation, and refuses the definition when the decoder requires the key or yields another value
-than the published `default` (a `default` given only as metadata, `.meta({ default })`, is refused this way): the
-published `default` says the option may be left out, and a decoder that requires the key would refuse every invocation
-that does so. The two cannot drift. A default computed at run time is not `.default`: the field is `.optional()` with
-a `defaultNote`, and the handler computes it.
+### 3.4 Streams
 
-### 3.5 Operands, destructive commands, batches, long-running work
+An operation with a `stream` output receives `context.emit(event)` (`src/core.ts`). `handle` creates an async queue
+(`channel()`) and races the running handler against the first `context.emit` call:
 
-- `operand(name, schema, opts)` declares one operand; `variadic: true` takes an `Array`. In `--input` they are the
-  `operands` array, decoded with a tuple schema built from the operand list, each element in its fragment encoding
-  (spec 10.5): a `json` operand takes any JSON value.
-- `effect: { kind: "destructive", … }` makes `defineTool` add `--commit` and `--plan-digest` (listed in a 1.4 document),
-  refuse `batch`, and
-  require the handler to have the shape `{ plan: (args) => Effect<Plan>, commit: (args, plan) => Effect<Report> }`.
-  `plan` runs with no write capability in its environment (no `FileSystem` write layer, no store writer), so a
-  preview cannot make an effect (spec 11.2). The library computes the digest (JCS + SHA-256), prints the preview
-  with the commit argv built from the normalised arguments (spec 11.5), and refuses `PLAN_STALE`.
-- `batch: { maxItems, report }` adds the batch output (`Batch<Name>Report`, `allOf` the contract's
-  `batch-report.schema.json`) and the runner of spec 10.11: preflight is steps 1-6 for every item, with the
-  handler's environment holding no state services, so preflight cannot read state; an item whose handler refuses
-  (a named object does not exist) stops the batch with `BATCH_INCOMPLETE`.
-- `async: true` and `operation: true` add the spec 12.2 report rules and the `--operation <KEY>` option with the
-  replay store of spec 12.4 (an `OperationStore` service the tool provides, which must reserve a key atomically,
-  for example a unique-key insert, and keep the payload hash with it).
-- Constraints with `in` on a repeatable option hold when any of its values is in `in` (spec 9.8).
-- An output of kind `stream` gets a `Stream` handler; the library writes the start, event and end lines (spec 13).
+- If the handler finishes without calling `context.emit` and its envelope is a refusal (`error.refused: true`), `handle`
+  returns `{ kind: "envelope", envelope }` so the binding reports a normal refusal (HTTP 4xx/5xx, CLI exit 2) without
+  starting a stream (`core 10.3`).
+- Once `context.emit` is called—or the handler completes with a success or a non-refusal failure (`error.refused:
+  false`) without emitting events—the queue pushes the `start` line (`type: "start"`, contract and tool metadata), each
+  `{ type: "event", data }` line, and finally `{ type: "end", result: envelope }`.
 
-### 3.6 Why B over A
+### 3.5 CLI batches
 
-| | A (hand-written spec) | B (`defineCommand`) |
-|---|---|---|
-| Input type written | twice (option records + handler parsing) | once (the zod object) |
-| Option `valueType`, typed defaults | must be added by hand to every record | derived |
-| `--input` and argv validation | same parser, but the typed decode is per handler | one decoder for both |
-| Handler error types vs `errors` list | test-checked | type-checked |
-| Framework | none | none (`effect` and `zod` only) |
-| Cost | none if it exists | the package, then a mechanical port of the records |
+`handleBatch` (`src/core.ts`, `binding-cli 7.5`) checks that the operation declares `input.batch: true` and a batch
+output, verifies `1 <= items.length <= maxItems` (`INPUT_INVALID` with `EMPTY` or `INPUT_TOO_LARGE` with
+`TOO_MANY_ITEMS`), and runs `validate` on every item first. Any step-2 or step-3 refusal on item $i$ prefixes pointers
+with `/${i}` (`underItem`) and refuses the whole batch before item 0 executes. During execution, items run sequentially;
+each success records `{ index, status: result.extras.unchanged ? "unchanged" : "written", data }`. The first runtime
+failure records `{ index, status: "failed", error }`, marks all remaining items `{ index, status: "skipped" }`, and
+returns a `BATCH_INCOMPLETE` failure envelope carrying `{ items }` in `data` and the batch output name in `meta.output`.
 
-B keeps A's best property (one hand-written source, no framework parser) and removes the duplicated typing.
+### 3.6 Idempotency store
 
-### 3.7 Conservative staging (spec 8.3, 8.3.1)
+`executeOnce` (`src/core.ts`, `core 7.4`) runs when the request carries a string `idempotencyKey` and the tool has an
+`IdempotencyStore`. It scopes the key to `JSON.stringify([operationId, context.caller ?? null, key])` (`core 14.4`) and
+computes a canonical fingerprint (`sortedJson`) of the validated arguments with `idempotencyKey` removed:
 
-A write leaf that can fail both before and during the work has two registered codes (`STORE_UNAVAILABLE`, exit 2;
-`STORE_FAILED`, exit 1). Which one a failure gets depends on whether the work began. For Effect use cases:
+- `store.reserve(scope, fingerprint)` atomically reserves the key or returns `{ kind: "held", fingerprint, answer }` if
+  already in flight or settled.
+- When held with the same fingerprint, `executeOnce` awaits and returns the first request's `answer` promise (so
+  concurrent duplicates also share one execution). When held with a different fingerprint, it refuses with
+  `IDEMPOTENCY_KEY_CONFLICT`.
+- After the first execution finishes, if the resulting envelope is a refusal (`error.refused: true`), or the execution
+  threw and became an `INTERNAL` envelope, `store.release(scope, envelope)` frees the key and settles its waiters with
+  that envelope; otherwise `store.settle` resolves the stored promise with the envelope. The scope is
+  `[tool, operation, caller, key]`.
 
-- **With a marker.** The use case reaches its ports through a `Work` service. `Work.begin` runs immediately before
-  the first port call that can change state (a `Ref<boolean>` is set there, nothing else happens), and the
-  library's error mapper reads the `Ref`: a failure before `begin` maps to the precondition code, a failure after
-  it to the `_FAILED` code. Port wrappers for writes call `begin` themselves, so a use case cannot forget it. A
-  test per write leaf injects a fault at the port before and after the first write and asserts exit 2 with no
-  change, and exit 1.
-- **Without a marker.** The leaf uses 8.3.1: it cannot show where the failure point is, so it reports every
-  failure after argument parsing and object resolution with the `_FAILED` code, exit 1. Exit 2 stays reserved for
-  what it knows came before the work. The reverse is never done: an exit 2 after a change breaks spec 8.2 and is
-  what the checker's `L0.refusal-effects` catches.
+## 4. What is checked at declaration time
 
-A `read` leaf reports its precondition failures as refusals either way.
+The package fails fast when modules load (`defineError`, `defineOperation`, `defineTool`) so malformed catalogs cannot
+reach production:
 
-### 3.8 Cursors over keyset backends (spec 6.9)
+- **`defineError` (`src/codes.ts`):** checks that `code` is either a core code or matches `<SUBJECT>_<CONDITION>`
+  (`core 6.2.1`), and rejects `retryable` when specified on a core code or on any condition other than `FAILED`,
+  `INCOMPLETE` or `TIMEOUT` (`core 6.2.3`).
+- **`deriveArgument` and `argumentEntries` (`src/operation.ts`):** checks lower camelCase argument names not ending in
+  `Id` (`core 4.1.4`), rejects reserved CLI flag names (`json`, `input`, `help`, `version`, `core 4.3.3`), requires
+  non-empty `description` (`help`), checks `cli.count` (only on a non-repeatable `integer`) and `boolean` defaults
+  (must not default to `true`), and checks that shared or reserved arguments keep their tagged name and value type.
+- **`defineOperation` (`src/operation.ts`):** checks the operation id grammar and 64-character limit (`core 4.1.1`),
+  rejects the reserved prefixes `schema` and `skills` (`core 4.1.3`), enforces that `idempotency` is declared if and
+  only if `effect` is `"write"` or `"destructive"` (`core 7.3`), requires `{ plan, commit }` plus `commit` and
+  `planDigest` inputs on `destructive` operations (`core 7.5.1`), requires at least one output and at least one example
+  (`core 12.5`), allows at most one stream output, rejects `idempotencyKey` on stream operations, and rejects `batch` on
+  `destructive` operations (`binding-cli 7.5.1`).
+- **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`core 5.6`),
+  requires at least one guide at `level: "L2"` (`core 12.8`), rejects duplicate operation ids or an id that is both a
+  group and an operation (`core 4.1.2`), rejects conflicting definitions of the same `sharedArgument`, checks that no
+  operation id has more words than `pathShape` has labels (Annex S2 rule 16), requires a summary in `groups` for every
+  group prefix, rejects an explicit `fields` argument when an output already implies it (`core 12.5.1`), validates every
+  operation's `examples` through `validate` (Annex S2 rule 11), verifies that every `async.monitor` is a `read`
+  operation of the tool taking `wait` and `timeout` (`core 9.1`), requires an `idempotency` store on `defineTool` when
+  any operation takes `idempotencyKey` (`core 7.4`), and checks that every error code listed on an operation is in the
+  error registry.
 
-A backend's own cursor (the last key of a keyset page, a continuation token) does not know the CLI's arguments.
-The CLI wraps it: the cursor it prints is the backend cursor plus a digest of the normalised arguments of the
-invocation (JCS + SHA-256 of every argument except `--limit`, `--cursor` and `--fields`), encoded as one opaque
-string. On `--cursor`, the CLI decodes it, recomputes the digest from the current arguments, and refuses with
-`CURSOR_INVALID` before the backend is called: reason `FOREIGN` when the string is not one of its cursors,
-`ARGUMENTS_CHANGED` on a digest mismatch, `EXPIRED` when the backend then refuses the token. Binding on the
-argument text as given, without normalising, is conservative: it can refuse a cursor given with another spelling
-of the same arguments (`--round=1` against `--round 1`), and it
-never accepts changed ones. Normalised binding is better, and the argument object of spec 10.7 step 6 is already
-the normalised form.
-The argument object leaves out flag-only options (spec 10.7 step 6), and the cursor is bound to them too: add
-to the digest the flag-only options the invocation gave, `--json` and a tool's own (canon's `repo` and `as`, which
-can change the result set), except `--input`, which only carries arguments that are already in the object.
+## 5. How tests hold the package to the specification
 
-**A tool that declares 1.2 or later** (spec 6.9, 10.6) binds the cursor to every argument except `--json`,
-`--limit`, `--all`, `--cursor` and `--fields`, and binds `env` values too. The last four options are flag-only
-there, so they are already out of the argument object; leave `--json` out of the digest as well. Digest each
-remaining argument with its source: an explicit value as given (normalised), an `env` value marked as coming from
-the environment, and nothing for a value filled in from a `default`. A switch given `false` and a count given `0`
-are absent (spec 9.7.2), so they digest as left out. Keep the tool's own flag-only options that can change the
-result set. The helpers that declare the reserved paging and selection options mark them `flagOnly` when the tool
-declares 1.2 or later.
+Five test suites in `packages/atip/test/` pin the implementation to `spec/2`, `schema/2` and `examples/2`:
 
-Two details are rules for a tool that declares 1.2 and recommendations for 1.3 (approaches/implementation.md §3). An
-argument given with its default value counts as given: it is digested with its explicit value, so a cursor issued
-without it is refused. A 1.3 tool that digests an explicit default as absent instead continues the same result set,
-which spec 6.9 allows. And the next-page `next` is built from the explicit arguments only (an `--input -` or file
-document re-expressed as argv options or one inline `--input` word, spec 11.5), never from the merged argument
-object, so that the entry carries no default and no `env` value and its own cursor accepts it.
+1. **Exchange replay (`test/exchanges.test.ts`).** Rebuilds the reference tool `acme` (`test/acme.ts`) with
+   `defineOperation` and `defineTool` and replays every recorded session in `examples/2/cli/`, `examples/2/http/` and
+   `examples/2/mcp/` through `runCli`, `fetchHandler` and `mcpHandler`, comparing every envelope, exit code, HTTP status
+   and header, SSE stream event, and MCP JSON-RPC response or progress notification against the normative examples.
+2. **Catalog equality (`test/catalog.test.ts`).** Queries `acme`'s `schema` operation for every `schema-<kind>-acme*.json`
+   file in `examples/2/core/` (`tree`, `group`, `operation`, `schemas`, `errors`, `error`, `warnings`, `warning`) and
+   asserts exact structural JSON equality.
+3. **Wire parity (`test/wire-parity.test.ts`).** Bundles `schema/2/*.schema.json`, compiles them through
+   `z.fromJSONSchema`, runs `scripts/check-2.ts`, and verifies that the hand-written zod shapes in `src/wire.ts` (`Wire`)
+   and `@journeykit/atip/validate` reach the exact same pass/fail verdict on every valid and invalid document across
+   `examples/2/{core,cli,http,mcp}` ([D47](../decisions/D47-zod.md)).
+4. **Adapter edge cases (`test/adapters.test.ts`).** Covers CLI `--input` framing, control arguments inside `--input`,
+   argv/`--input` conflicts, comma lists, constraints, NDJSON batches on stdin, `--input -` on a TTY, `--help` and
+   `--version` in text and `--json` modes, HTTP body size limits, MCP framing errors and stdio transport, and package-computed
+   plan digests.
+5. **Handler type safety (`test/define-types.test.ts`) and smoke (`smoke.mjs`).** `bun run typecheck` verifies with
+   `@ts-expect-error` that undeclared error failures, wrong output shapes, and unknown argument accesses do not compile;
+   `bun run smoke` runs the built `dist/` package on both Node and Bun.
 
-## 4. A tool on `effect/cli` in the meantime
+## 6. Known limits
 
-A tool whose parser is `effect/cli` can reach L1 from its existing tree before it moves to `defineCommand`:
-
-- Effect **4.1** exposes `Completions.fromCommand(cmd)` (public since 4.0.7, `@stability unstable`): per command
-  `{name, description, flags, arguments, subcommands}`, flags with `FlagType` (`Boolean`, `String`, `Int`,
-  `Finite`, `Date`, `Choice{values}`, `Path{pathType}`), arguments with `required` and `variadic`. That gives
-  names, valueTypes and enums.
-- It does **not** give a flag's `required`, its default (a `withDefault` closure), or `repeatable`. Those, and
-  effect, idempotency, errors, outputs and examples, come from `Command.annotate` annotations or a table keyed by
-  command path, merged at generation time.
-- A test loads the command tree, generates the self-description, and for every option parses a synthetic argv
-  with and without it to check `required` and the annotated default against what the parser actually does.
-
-On Effect 4.0.6 and earlier the descriptor extractor is internal and blocked by the package's export map, so this
-interim needs 4.1. It is a bridge: the hand-annotated half is exactly the duplication approach B removes, so a tool
-should not stop there.
-
-## 5. Adoption order
-
-1. `@journeykit/atip` shipped as 0.1.0 (released by the tag `atip-ts-v0.1.0`) with Effect Schema inputs; 0.2.0 takes a
-   zod object instead (CHANGELOG "TypeScript 0.2.0"): `defineCommand`, `defineError`, `defineTool` with the
-   contract's reserved options and codes, the wire shapes, the registries, `schema`/`skills show`, the runner with
-   batches, cursors and plan digests. Streams, `async` reports and `--operation` come in a later 0.x release.
-2. A tool with a hand-written spec ports its records to `defineCommand` one group at a time; handlers keep their
-   bodies. Byte-compared generated files and seeded grammar tests stay and must stay green; the generated JSON
-   changes only where atip/1 differs from the tool's earlier shape. A tool that keeps its own command records instead
-   (a registry that generates its argv) maps them to `CommandDescription` and uses the parser, the `--input` merge, the
-   document writers and the rule checks `defineTool` runs (`patternMinorProblems`, `commaListProblems`,
-   `pathShapeProblems`, `optionMeaningProblems`, `unregisteredCodeProblems`) without `defineTool`.
-3. A tool on `effect/cli` reaches L0 first, independent of the parser (text by default with `--json`; `field`,
-   `expected` and `suggestions` at the top of the error, `details` only for several errors; UPPER_SNAKE codes;
-   `meta.tool`; nothing on stdout when a module fails to load, spec 5.5), then L1 through §4 or directly by
-   porting families to `defineCommand`, then L2. Before porting it can already use the parts that need no
-   declaration: the wire shapes, `defineError`, plan digests, field paths, cursors and `@journeykit/atip/validate`.
-4. Whatever the starting point, the contract changes that are not renames: a `--yes` or `--dry-run`-to-act flag
-   on a destructive command becomes preview + `--commit --plan-digest` (spec 11.8); a digest lives at
-   `data.planDigest`; an idempotency key option is `--operation` (spec 12.4); several values of one kind are a
-   repeatable option, never a second operand of another kind (Annex S1 item 2); a refusal or a `schema` call writes no
-   log file (spec 11.2).
-5. A tool declares its minor in its profile (`profile.contractVersion`, default the package's `CONTRACT_VERSION`,
-   `"1.6"`) and claims "ATIP 1.x" with its level (spec 15.5). A tool that adopts 1.1 members (reasons, a warning
-   registry, escaped field paths) declares at least `"1.1"`; one that adopts 1.3 renames its own codes to
-   `<SUBJECT>_<CONDITION>`, moves its warning codes into the warning registry and replaces `STOPPED_MIDWAY` by its
-   own `INCOMPLETE` code (spec 15.8); `defineTool` refuses a registry that breaks the rules of the declared minor.
-   `approaches/migration.md` lists the steps.
-
-`approaches/migration.md` lists the steps for any tool and two worked examples.
+- **No idempotency replay on stream operations.** `defineOperation` refuses an operation that declares both a `stream`
+  output and `idempotencyKey`: the core does not buffer and replay stream event sequences.
+- **Simple word matching for `schema` with `search`.** `search` (`src/catalog.ts`, `core 12.7.1`) splits the query on
+  non-alphanumeric characters into words longer than two characters and ranks operations by how many query words prefix-match
+  words in the operation's id or summary (ties broken by catalog order).
+- **Default CLI text mode is indented JSON.** When `--json` is omitted on the CLI, `writeEnvelope` (`src/cli.ts`)
+  prints `skills_show` guide text directly, calls `spec.text(data)` when the operation provides a custom formatter (or
+  raw bytes for an `artifact`), and otherwise prints `JSON.stringify(data, null, 2)` on stdout and `<tool>: <message>`
+  (plus `hint: <text>`) on stderr.

@@ -48,11 +48,11 @@
 // lists them, as an object or as the reserved name.
 //
 // The command documents and registries of the valid examples (examples/schema-*.json) are the reference that
-// reports, inputs and streams are checked against. Every document is validated against its wire shape (packages/atip/src/wire.ts: the
-// contract JSON Schemas of schema/, written in zod) before it is read, so the types below describe documents that already passed it. The
+// reports, inputs and streams are checked against. Every document is validated against its wire shape (scripts/wire-1.ts: the
+// contract JSON Schemas of schema/, written in zod; @journeykit/atip 0.2 published them, 0.3 speaks atip/2) before it is read, so the types below describe documents that already passed it. The
 // JSON Schemas inside a command document (`schemas`, argument domains, the fragment) are read with `z.fromJSONSchema` (compileSchema).
 import { z } from "../packages/atip/node_modules/zod/index.js"
-import { CallerWire, Wire, problemsOf } from "../packages/atip/src/wire.ts"
+import { CallerWire, Wire, problemsOf } from "./wire-1.ts"
 import { readFileSync, readdirSync } from "node:fs"
 import { basename, join } from "node:path"
 

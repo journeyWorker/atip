@@ -1,890 +1,511 @@
-/**
- * The wire shapes of atip/1 in zod (spec 6, 7, 9, 10, 13, 14): the envelope and its `meta`, the error object, the error
- * and warning registry rows, the `schema` answer and its eight documents, the guide, the batch report, the `--input`
- * document and the stream line. `schema/*.schema.json` in the repository stays the normative form (spec 1.4), for Rust
- * and every other language; these are the same shapes written once for TypeScript, member for member, and
- * `scripts/check.ts` holds them to the same verdict as those files on every example.
- *
- * Each shape is built in two readings. {@link Wire} is the producer's: what a tool of the current minor prints, closed
- * (an unknown member is refused, `x-<name>` members where the JSON Schema has `patternProperties`) with every
- * completeness rule. {@link CallerWire} is a caller's of an earlier minor reading a later document (spec 15.6): every
- * object open, and the producer's obligations a caller's view can no longer meet once it leaves out what it does not
- * understand dropped (`minItems`, `contains` and the conditional `if`/`then`/`else` rules). Types, required members,
- * listed values, `uniqueItems`, `minProperties` and every `not` stay in both.
- *
- * A pattern is an ECMAScript regular expression with the `u` flag, as JSON Schema reads it.
- */
-import { z } from "zod";
+// The atip/2 wire shapes in zod, written by hand one-to-one with schema/2/*.schema.json (the normative shapes; D47).
+// `test/wire-parity.test.ts` holds them to the same verdict as the JSON Schemas on every example of examples/2.
+//
+// How the draft's keywords are read:
+//  - A closed object (`additionalProperties: false`) is `z.strictObject`. One that also has the patternProperty
+//    `^x-[a-z][a-z0-9-]*$` is `extensible`: unknown members must be `x-` members, whose values are any JSON.
+//  - A pattern is a regular expression with the `u` flag, as the draft reads it. `minLength: 1` counts one code unit
+//    where the draft counts one code point: the two agree on whether a string is empty.
+//  - `integer` is `Number.isInteger`, as the draft has it (1e300 is an integer); zod's `.int()` stops at 2^53-1.
+//  - `uniqueItems` compares scalars (every unique array of these schemas holds strings or scalars) with a `Set`.
+//  - An optional member is `z.exactOptional`: absent, never `undefined`, as `exactOptionalPropertyTypes` has it.
+//  - `{}` (any value) is `json`, the JSON values: a required `data` is never `undefined`.
+//  - `default`, `description` and the other annotations assert nothing; a default is never filled in.
+import { z } from "zod"
 
-/** A JSON value's identity for `uniqueItems`: object members in name order, so `{a,b}` and `{b,a}` are one value. */
-const identity = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(identity).join(",")}]`;
-  if (typeof value === "object" && value !== null)
-    return `{${Object.keys(value)
-      .toSorted()
-      .map((key) => `${JSON.stringify(key)}:${identity((value as Record<string, unknown>)[key])}`)
-      .join(",")}}`;
-  return JSON.stringify(value) ?? "undefined";
-};
+/** Any JSON value: the open `{}` positions of the schemas (envelope.schema.json `data`, stream-line.schema.json event `data`, a batch item's `data`, an argument's `default`). */
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
-const has = (value: object, key: string): boolean => Object.hasOwn(value, key);
-const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const isInteger = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value);
+// ---- building blocks ----
 
-/** A rule over one object: `undefined` when it holds, else what is wrong. */
-type Rule = (value: Readonly<Record<string, unknown>>) => string | undefined;
+const EXTENSION = /^x-[a-z][a-z0-9-]*$/u
+type Extension = { [key: `x-${string}`]: Json }
+type ExtensionConfig = { out: Extension; in: Extension }
 
-const X_KEY = /^x-[a-z][a-z0-9-]*$/u;
-const WORD = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u;
-const COMMAND_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*( [a-z][a-z0-9]*(-[a-z0-9]+)*)*$/u;
-const CODE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/u;
-const SCHEMA_VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u;
-const CONTRACT_VERSION = /^1\.[1-9][0-9]*$/u;
-const SCHEMA_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
-const POINTER = /^(\/([^~]|~[01])*)*$/u;
-const FIELD_PATH_10 = /^[A-Za-z_][A-Za-z0-9_]*(\[\])?(\.[A-Za-z_][A-Za-z0-9_]*(\[\])?)*$/u;
-const FIELD_PATH_11 =
-  /^([A-Za-z_][A-Za-z0-9_]*|\["(?:[^"\\\u0000]|\\["\\])*"\])(\[\])?((\.[A-Za-z_][A-Za-z0-9_]*|\["(?:[^"\\\u0000]|\\["\\])*"\])(\[\])?)*$/u;
+/** An object with the patternProperty `^x-[a-z][a-z0-9-]*$` and `additionalProperties: false`: the members of `shape`, and any `x-` members. */
+const extensible = <S extends z.core.$ZodShape>(shape: S): z.ZodObject<S, ExtensionConfig> =>
+  z.looseObject(shape).superRefine((value, ctx) => {
+    const unknownKeys = Object.keys(value).filter((key) => !Object.hasOwn(shape, key) && !EXTENSION.test(key))
+    if (unknownKeys.length > 0) ctx.addIssue({ code: "unrecognized_keys", keys: unknownKeys, input: value })
+  }) as unknown as z.ZodObject<S, ExtensionConfig>
 
-/** The reserved flag-only options a document never names (spec 10.6). */
-const RESERVED_FLAG_ONLY = ["json", "input", "commit", "plan-digest"];
-const GROUP_RULES = ["atLeastOne", "exactlyOne", "atMostOne"];
-const SINGLE_VALUED = ["string", "integer", "number", "path", "enum"];
+const json: z.ZodType<Json> = z.json()
+/** One value that is not null: `type` is any of string, number, boolean, object, array. */
+const nonNull = z.union([z.string(), z.number(), z.boolean(), z.array(json), z.record(z.string(), json)])
+const text = z.string().min(1)
+const integer = z.number().refine(Number.isInteger, { error: "Invalid input: expected integer" })
+const count = integer.min(0)
+const list = <T extends z.core.SomeType>(item: T, minItems = 0) => z.array(item).min(minItems)
+/** `uniqueItems` of an array of scalars. */
+const distinct = <T extends z.core.SomeType>(array: z.ZodArray<T>) =>
+  array.refine((items) => new Set(items).size === items.length, { error: "Array items must be unique" })
 
-const shapes = (reading: "producer" | "caller") => {
-  const caller = reading === "caller";
+const word = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u)
+const operationId = z.string().max(64).regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$/u)
+const argumentName = z.string().regex(/^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$/u)
+const argumentValue = nonNull
+const inputDocument = z.record(argumentName, argumentValue)
+const code = z.string().regex(/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/u)
+const pointer = z.string().regex(/^(\/([^~]|~[01])*)*$/u)
+const contract = z.literal("atip/2")
+const contractVersion = z.string().regex(/^2\.(0|[1-9][0-9]*)$/u)
+const schemaVersion = z.string().regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u)
+const tool = word
+const toolVersion = text
+const outputName = z.string().regex(/^[A-Za-z][A-Za-z0-9]*$/u)
+const fieldPath = z
+  .string()
+  .regex(/^([A-Za-z_][A-Za-z0-9_]*|\["(?:[^"\\\u0000]|\\["\\])*"\])(\[\])?((\.[A-Za-z_][A-Za-z0-9_]*|\["(?:[^"\\\u0000]|\\["\\])*"\])(\[\])?)*$/u)
+const schemaRef = z.string().regex(/^#\/schemas\/[A-Za-z][A-Za-z0-9]*$/u)
 
-  /** Pushes each problem of `rules` that holds on the parsed object as an issue at the object. */
-  const checked = <T extends z.ZodType<Readonly<Record<string, unknown>>>>(
-    schema: T,
-    rules: ReadonlyArray<Rule>,
-  ): T =>
-    rules.length === 0
-      ? schema
-      : schema.check((context) => {
-          for (const rule of rules) {
-            const problem = rule(context.value);
-            if (problem !== undefined)
-              context.issues.push({ code: "custom", message: problem, input: context.value });
-          }
-        });
+// ---- step.schema.json ----
 
-  /**
-   * An object with these members, closed for a producer (`additionalProperties: false`; `x-<name>` members allowed
-   * where the JSON Schema has `patternProperties`), open for a caller.
-   */
-  const object = <S extends z.ZodRawShape>(shape: S, extensions: "x-members" | "closed") => {
-    const open = z.looseObject(shape);
-    if (caller) return open;
-    return open.check((context) => {
-      const unknown = Object.keys(context.value).filter(
-        (key) => !has(shape, key) && !(extensions === "x-members" && X_KEY.test(key)),
-      );
-      if (unknown.length > 0)
-        context.issues.push({ code: "unrecognized_keys", keys: unknown, input: context.value });
-    });
-  };
-  /** The conditional rules (`if`/`then`/`else`): a producer's obligations, which a caller's view drops. */
-  const conditional = <T extends z.ZodType<Readonly<Record<string, unknown>>>>(
-    schema: T,
-    ...rules: ReadonlyArray<Rule>
-  ): T => (caller ? schema : checked(schema, rules));
-  /** Rules both readings keep (`dependentRequired`, `required`, `const`, `minProperties`). */
-  const always = <T extends z.ZodType<Readonly<Record<string, unknown>>>>(
-    schema: T,
-    ...rules: ReadonlyArray<Rule>
-  ): T => checked(schema, rules);
-  /** An array with `minItems`, which a caller's view drops. */
-  const many = <T extends z.ZodType>(item: T, minItems: number) =>
-    caller ? z.array(item) : z.array(item).min(minItems);
-  /** `uniqueItems`. */
-  const unique = <T extends z.ZodArray<z.ZodType>>(array: T): T =>
-    array.check((context) => {
-      const seen = new Set<string>();
-      for (const item of context.value) {
-        const key = identity(item);
-        if (seen.has(key)) {
-          context.issues.push({
-            code: "custom",
-            message: `${key} is listed twice (uniqueItems)`,
-            input: context.value,
-          });
-          return;
-        }
-        seen.add(key);
-      }
-    });
+/** step.schema.json: a runnable next step, an operation id and the arguments to call it with. */
+const step = extensible({ operation: operationId, arguments: inputDocument, reason: z.exactOptional(text) })
 
-  const text = z.string().min(1);
-  const pattern = (regex: RegExp) => z.string().regex(regex);
-  /** A JSON Schema `integer`: any number without a fractional part (not only a safe integer). */
-  const integer = (minimum: number) =>
-    z.number().min(minimum).refine(Number.isInteger, { message: "expected an integer" });
-  /** A present member of any JSON value (`{}` in a `required` list). */
-  const present = z.custom<unknown>((value) => value !== undefined, { message: "required" });
-  const jsonObject = z.record(z.string(), z.unknown());
-  /** `type: ["string", "number", "boolean", "array", "object"]`: any JSON value but null. */
-  const notNull = z.union([z.string(), z.number(), z.boolean(), z.array(z.unknown()), jsonObject]);
+// ---- error.schema.json ----
 
-  // ------------------------------------------------------------------------------------------------ error object
+const hintText = extensible({ text })
+const hintStep = extensible({
+  text: z.exactOptional(text),
+  operation: operationId,
+  arguments: z.exactOptional(inputDocument),
+  missing: z.exactOptional(distinct(list(argumentName, 1))),
+})
+/** error.schema.json `hint`: one sentence, or a step. */
+const hint = z.union([hintText, hintStep])
 
-  const code = pattern(CODE);
-  const reason = pattern(CODE);
-  const errorDetail = object(
-    {
-      code,
-      reason: reason.optional(),
-      message: text,
-      hint: text.optional(),
-      field: text.optional(),
-      expected: many(z.string(), 1).optional(),
-      received: notNull.optional(),
-      suggestions: many(z.string(), 1).optional(),
-    },
-    "x-members",
-  );
-  /** The error object (spec 7, `error.schema.json`). */
-  const errorObject = object(
-    {
-      code,
-      reason: reason.optional(),
-      message: text,
-      retryable: z.boolean(),
-      hint: text.optional(),
-      field: text.optional(),
-      expected: many(z.string(), 1).optional(),
-      received: notNull.optional(),
-      suggestions: many(z.string(), 1).optional(),
-      details: many(errorDetail, 2).optional(),
-    },
-    "x-members",
-  );
-
-  // ------------------------------------------------------------------------------------------------ envelope
-
-  const schemaVersion = pattern(SCHEMA_VERSION);
-  /** A field path (Annex F1): the 1.0 grammar, or since 1.1 one with bracketed keys. */
-  const fieldPath = z
-    .string()
-    .refine((path) => FIELD_PATH_10.test(path) || FIELD_PATH_11.test(path), {
-      message: "is not a field path (Annex F1)",
-    });
-  const nextStep = object(
-    { command: text, argv: many(z.string(), 1), reason: text.optional() },
-    "x-members",
-  );
-  const warning = object({ code, message: text, field: text.optional() }, "closed");
-  const page = object(
-    { returned: integer(0), nextCursor: text.optional(), total: integer(0).optional() },
-    "closed",
-  );
-  const truncated = object(
-    {
-      path: pattern(POINTER),
-      kept: integer(0),
-      total: integer(0).optional(),
-      bytes: integer(0).optional(),
-      maxBytes: integer(0).optional(),
-    },
-    "closed",
-  );
-  const metaShape = {
-    command: pattern(COMMAND_ID).optional(),
-    contract: z.literal("atip/1").optional(),
-    contractVersion: pattern(CONTRACT_VERSION).optional(),
-    schemaVersion,
-    tool: pattern(WORD),
-    toolVersion: text,
-    output: pattern(SCHEMA_NAME).optional(),
-    context: z
-      .record(
-        pattern(/^([a-z][a-zA-Z0-9]*|x-[a-z][a-z0-9-]*)$/u),
-        z.custom<unknown>((value) => value !== null && value !== undefined, {
-          message: "a context value is never null",
-        }),
-      )
-      .optional(),
-    next: z.array(nextStep).optional(),
-    warnings: many(warning, 1).optional(),
-    coverage: jsonObject.optional(),
-    page: page.optional(),
-    fields: unique(many(fieldPath, 1)).optional(),
-    truncated: truncated.optional(),
-  };
-  /** `meta` (spec 6.6): `contractVersion` comes with `contract` (`dependentRequired`). */
-  const meta = always(object(metaShape, "x-members"), (value) =>
-    has(value, "contractVersion") && !has(value, "contract")
-      ? "contractVersion is set without contract"
-      : undefined,
-  );
-  const success = object({ ok: z.literal(true), data: present, meta }, "closed");
-  const failure = object(
-    { ok: z.literal(false), error: errorObject, data: present.optional(), meta },
-    "closed",
-  );
-  /** The envelope (spec 6): a success or a failure, by `ok`. */
-  const envelope = z.discriminatedUnion("ok", [success, failure]);
-
-  // ------------------------------------------------------------------------------------------------ registries
-
-  const reasonEntry = object({ reason, meaning: text, fix: text }, "x-members");
-  /** One row of the error registry (spec 7.4). */
-  const registryEntry = object(
-    {
-      code,
-      exit: z.union([z.literal(1), z.literal(2)]),
-      retryable: z.boolean(),
-      meaning: text,
-      fix: text,
-      reasons: many(reasonEntry, 1).optional(),
-    },
-    "x-members",
-  );
-  /** One row of the warning registry (spec 7.5.2). */
-  const warningEntry = object({ code, meaning: text, fix: text }, "x-members");
-
-  // ------------------------------------------------------------------------------------------------ guide
-
-  /** The data of `skills show --json` (spec 14.1). */
-  const guide = object(
-    {
-      name: pattern(WORD),
-      text,
-      guides: unique(many(pattern(WORD), 1)),
-      full: z.boolean().optional(),
-    },
-    "x-members",
-  );
-
-  // ------------------------------------------------------------------------------------------------ --input
-
-  /** One argument value: never null at this level (spec 9.7.2, 10.5). */
-  const argumentValue = notNull;
-  /** One `--input` document (spec 10.4-10.6): camelCase keys, `operands`, no reserved flag-only option. */
-  const inputDocumentObject = z
-    .object({ operands: many(argumentValue, 1).optional() })
-    .catchall(argumentValue)
-    .check((context) => {
-      for (const key of Object.keys(context.value)) {
-        const camel = /^[a-z][a-zA-Z0-9]*$/u.test(key);
-        const reserved = ["json", "input", "commit", "planDigest"].includes(key);
-        if (!camel || reserved)
-          context.issues.push({
-            code: "custom",
-            message: `${key} is ${camel ? "a reserved flag-only option" : "no camelCase option name"}`,
-            input: context.value,
-            path: [key],
-          });
-      }
-    });
-  /** What every `--input` value parses to: one document, or a non-empty batch of them. */
-  const inputDocument = z.union([inputDocumentObject, many(inputDocumentObject, 1)]);
-
-  // ------------------------------------------------------------------------------------------------ batch report
-
-  const batchItem = conditional(
-    object(
-      {
-        index: integer(0),
-        status: z.enum(["written", "unchanged", "failed", "skipped"]),
-        data: present.optional(),
-        error: errorObject.optional(),
-      },
-      "closed",
-    ),
-    (item) => {
-      const data = has(item, "data");
-      const error = has(item, "error");
-      switch (item["status"]) {
-        case "written":
-        case "unchanged":
-          return data && !error ? undefined : `a ${item["status"]} item has data and no error`;
-        case "failed":
-          return error && !data ? undefined : "a failed item has an error and no data";
-        default:
-          return data || error ? "a skipped item has neither data nor an error" : undefined;
-      }
-    },
-  );
-  /** The data every batch output shares (spec 10.11). */
-  const batchReport = object({ items: many(batchItem, 1) }, "closed");
-
-  // ------------------------------------------------------------------------------------------------ stream line
-
-  const streamStart = object(
-    {
-      type: z.literal("start"),
-      contract: z.literal("atip/1"),
-      contractVersion: pattern(CONTRACT_VERSION).optional(),
-      tool: pattern(WORD),
-      toolVersion: text,
-      command: pattern(COMMAND_ID),
-      schemaVersion,
-      output: pattern(SCHEMA_NAME).optional(),
-    },
-    "x-members",
-  );
-  const streamEvent = object({ type: z.literal("event"), data: present }, "x-members");
-  const streamEnd = object({ type: z.literal("end"), result: envelope }, "closed");
-  /** One NDJSON line of a stream (spec 13). */
-  const streamLine = z.discriminatedUnion("type", [streamStart, streamEvent, streamEnd]);
-
-  // ------------------------------------------------------------------------------------------------ self-description
-
-  const word = pattern(WORD);
-  const commandId = pattern(COMMAND_ID);
-  const path = many(word, 1);
-  const effect = z.enum(["read", "write", "destructive"]);
-  const idempotency = z.enum(["replay-safe", "content-keyed", "appends", "once"]);
-  const valueName = pattern(/^[A-Z0-9_|:=@.-]*[A-Z][A-Z0-9_|:=@.-]*$/u);
-  /** An option's long name: lower kebab case, never `<noun>-id`. */
-  const optionName = word.refine((name) => !/-id$/u.test(name), {
-    message: "an option name never ends in -id",
-  });
-  const schemaRef = pattern(/^#\/schemas\/[A-Za-z][A-Za-z0-9]*$/u);
-  const possibleValues = unique(many(z.string(), 1));
-  const scalar = z.union([z.null(), z.boolean(), z.number(), z.string()]);
-  const jsonType = z.enum(["null", "boolean", "object", "array", "number", "string", "integer"]);
-
-  /** A node of the interoperable domain profile (Annex V1). */
-  const domainNode: z.ZodType<Readonly<Record<string, unknown>>> = z.lazy(() =>
-    object(
-      {
-        minimum: z.number().optional(),
-        maximum: z.number().optional(),
-        exclusiveMinimum: z.number().optional(),
-        exclusiveMaximum: z.number().optional(),
-        multipleOf: z.number().gt(0).optional(),
-        minLength: integer(0).optional(),
-        maxLength: integer(0).optional(),
-        pattern: pattern(/^\^.*\$$/u).optional(),
-        type: z.union([jsonType, unique(many(jsonType, 1))]).optional(),
-        enum: unique(many(scalar, 1)).optional(),
-        const: scalar.optional(),
-        properties: z.record(z.string(), domainNode).optional(),
-        required: unique(z.array(z.string())).optional(),
-        additionalProperties: z.union([z.boolean(), domainNode]).optional(),
-        items: domainNode.optional(),
-        title: z.string().optional(),
-        description: z.string().optional(),
-        $comment: z.string().optional(),
-        format: z.string().optional(),
-      },
-      "closed",
-    ),
-  );
-  const domain = always(domainNode, (node) =>
-    Object.keys(node).length === 0 ? "a domain has at least one keyword" : undefined,
-  );
-
-  /** `default` as `defaultInteger`, `defaultNumber` or `defaultString` allows it: null, one value or a list. */
-  const typedAs =
-    (one: (value: unknown) => boolean, what: string) =>
-    (value: unknown): string | undefined =>
-      value === null || one(value) || (Array.isArray(value) && value.every(one))
-        ? undefined
-        : `default is not null, ${what} or a list of them`;
-  const defaultInteger = typedAs(isInteger, "an integer");
-  const defaultNumber = typedAs((value) => typeof value === "number", "a number");
-  const defaultString = typedAs((value) => typeof value === "string", "a string");
-
-  /** `enumNeedsValues`: an enum lists its values, nothing else does. */
-  const enumNeedsValues: Rule = (argument) =>
-    has(argument, "valueType") && argument["valueType"] === "enum"
-      ? has(argument, "possibleValues")
-        ? undefined
-        : "an enum lists possibleValues"
-      : has(argument, "possibleValues")
-        ? "possibleValues is for an enum only"
-        : undefined;
-  /** `requiredHasNoDefault`. */
-  const requiredHasNoDefault: Rule = (argument) =>
-    has(argument, "required") &&
-    argument["required"] === true &&
-    has(argument, "default") &&
-    argument["default"] !== null
-      ? "a required argument has no default"
-      : undefined;
-  /** `typedDefault`: the default is of the argument's valueType. */
-  const typedDefault: Rule = (argument) => {
-    if (!has(argument, "default")) return undefined;
-    const value = argument["default"];
-    const type = has(argument, "valueType") ? argument["valueType"] : undefined;
-    if (type === "integer") return defaultInteger(value);
-    if (type === "number") return defaultNumber(value);
-    if (type === undefined || type === "string" || type === "path" || type === "enum")
-      return defaultString(value);
-    return undefined;
-  };
-  /** A rule on `default` when the argument has one. */
-  const onDefault =
-    (holds: (value: unknown) => boolean, problem: string): Rule =>
-    (argument) =>
-      has(argument, "default") && !holds(argument["default"]) ? problem : undefined;
-  const listOrNull = (value: unknown) => value === null || Array.isArray(value);
-  const notList = (value: unknown) => !Array.isArray(value);
-
-  const operand = conditional(
-    object(
-      {
-        name: word,
-        valueName: valueName.optional(),
-        valueType: z.enum(["string", "integer", "number", "path", "enum", "json"]).optional(),
-        possibleValues: possibleValues.optional(),
-        required: z.boolean().optional(),
-        variadic: z.boolean().optional(),
-        default: present.optional(),
-        defaultNote: text.optional(),
-        domain: domain.optional(),
-        help: text,
-      },
-      "x-members",
-    ),
-    enumNeedsValues,
-    requiredHasNoDefault,
-    typedDefault,
-    (argument) =>
-      has(argument, "variadic") && argument["variadic"] === true
-        ? onDefault(listOrNull, "a variadic operand's default is a list or null")(argument)
-        : argument["valueType"] !== "json"
-          ? onDefault(notList, "a single operand's default is no list")(argument)
-          : undefined,
-  );
-
-  const option = conditional(
-    object(
-      {
-        name: optionName,
-        short: pattern(/^[a-zA-Z]$/u).optional(),
-        valueName: valueName.optional(),
-        valueType: z
-          .enum(["switch", "count", "string", "integer", "number", "path", "enum", "json"])
-          .optional(),
-        possibleValues: possibleValues.optional(),
-        required: z.boolean().optional(),
-        repeatable: z.boolean().optional(),
-        default: present.optional(),
-        defaultNote: text.optional(),
-        domain: domain.optional(),
-        env: pattern(/^[A-Z][A-Z0-9_]*$/u).optional(),
-        flagOnly: z.boolean().optional(),
-        commaList: z.boolean().optional(),
-        help: text,
-      },
-      "x-members",
-    ),
-    (argument) =>
-      has(argument, "commaList") &&
-      argument["commaList"] === true &&
-      !(
-        argument["repeatable"] === true &&
-        (!has(argument, "valueType") || SINGLE_VALUED.includes(String(argument["valueType"])))
-      )
-        ? "a comma list is a repeatable string, integer, number, path or enum option"
-        : undefined,
-    (argument) =>
-      (argument["valueType"] === "switch" || argument["valueType"] === "count") &&
-      (has(argument, "valueName") || has(argument, "possibleValues"))
-        ? `a ${String(argument["valueType"])} has no valueName and no possibleValues`
-        : undefined,
-    (argument) =>
-      argument["valueType"] === "switch" &&
-      ((has(argument, "required") && argument["required"] !== false) ||
-        (has(argument, "repeatable") && argument["repeatable"] !== false) ||
-        (has(argument, "default") && argument["default"] !== false))
-        ? "a switch is not required, not repeatable and defaults to false"
-        : undefined,
-    (argument) =>
-      argument["valueType"] === "count" &&
-      ((has(argument, "required") && argument["required"] !== false) ||
-        (has(argument, "repeatable") && argument["repeatable"] !== true) ||
-        (has(argument, "default") && !(isInteger(argument["default"]) && argument["default"] >= 0)))
-        ? "a count is not required, is repeatable and defaults to a non-negative integer"
-        : undefined,
-    enumNeedsValues,
-    requiredHasNoDefault,
-    typedDefault,
-    (argument) =>
-      has(argument, "repeatable") &&
-      argument["repeatable"] === true &&
-      argument["valueType"] !== "switch" &&
-      argument["valueType"] !== "count"
-        ? onDefault(listOrNull, "a repeatable option's default is a list or null")(argument)
-        : undefined,
-    (argument) =>
-      (!has(argument, "valueType") || SINGLE_VALUED.includes(String(argument["valueType"]))) &&
-      (!has(argument, "repeatable") || argument["repeatable"] === false)
-        ? onDefault(notList, "a single-valued option's default is no list")(argument)
-        : undefined,
-    (argument) =>
-      RESERVED_FLAG_ONLY.includes(String(argument["name"])) && argument["flagOnly"] !== true
-        ? `--${String(argument["name"])} is flag-only`
-        : undefined,
-  );
-
-  const validator = object(
-    {
-      arguments: unique(many(word, 1)),
-      code,
-      description: text,
-      rejects: many(text, 1).optional(),
-    },
-    "x-members",
-  );
-
-  const constraint = conditional(
-    object(
-      {
-        rule: z.enum(["atLeastOne", "exactlyOne", "atMostOne", "requires", "forbids"]),
-        names: unique(many(word, 2)).optional(),
-        if: object(
-          {
-            name: word,
-            in: unique(many(z.union([z.string(), z.number()]), 1)).optional(),
-          },
-          "closed",
-        ).optional(),
-        then: unique(many(word, 1)).optional(),
-        code: code.optional(),
-        help: text.optional(),
-      },
-      "x-members",
-    ),
-    (rule) =>
-      GROUP_RULES.includes(String(rule["rule"]))
-        ? has(rule, "names") && !has(rule, "if") && !has(rule, "then")
-          ? undefined
-          : `${String(rule["rule"])} has names and neither if nor then`
-        : has(rule, "if") && has(rule, "then") && !has(rule, "names")
-          ? undefined
-          : `${String(rule["rule"])} has if and then and no names`,
-  );
-
-  const fieldPaths = unique(z.array(fieldPath));
-  const output = conditional(
-    object(
-      {
-        kind: z.enum(["report", "artifact", "stream"]).optional(),
-        schemaRef,
-        schemaVersion: schemaVersion.optional(),
-        mediaType: pattern(/^[a-z]+\/[a-zA-Z0-9.+-]+$/u).optional(),
-        eventRef: schemaRef.optional(),
-        batch: z.boolean().optional(),
-        when: text.optional(),
-        fields: object(
-          {
-            records: pattern(POINTER),
-            paths: unique(many(fieldPath, 1)),
-            keep: fieldPaths.optional(),
-            default: unique(many(fieldPath, 1)).optional(),
-          },
-          "closed",
-        ).optional(),
-      },
-      "x-members",
-    ),
-    (entry) =>
-      entry["kind"] === "artifact" && !(has(entry, "mediaType") && !has(entry, "eventRef"))
-        ? "an artifact has a mediaType and no eventRef"
-        : undefined,
-    (entry) =>
-      entry["kind"] === "stream" &&
-      !(entry["mediaType"] === "application/x-ndjson" && has(entry, "eventRef"))
-        ? "a stream has the mediaType application/x-ndjson and an eventRef"
-        : undefined,
-    (entry) =>
-      entry["kind"] !== "artifact" &&
-      entry["kind"] !== "stream" &&
-      (has(entry, "mediaType") || has(entry, "eventRef"))
-        ? "only an artifact or a stream has a mediaType or an eventRef"
-        : undefined,
-  );
-
-  const input = conditional(
-    object(
-      {
-        option: z.literal("--input").optional(),
-        schemaRef: schemaRef.optional(),
-        argumentsRef: schemaRef.optional(),
-        batch: z.boolean().optional(),
-        maxBytes: integer(1),
-        maxItems: integer(1).optional(),
-        example: inputDocumentObject,
-      },
-      "closed",
-    ),
-    (entry) =>
-      entry["batch"] === true
-        ? has(entry, "maxItems")
-          ? undefined
-          : "a batch input has maxItems"
-        : has(entry, "maxItems")
-          ? "maxItems is for a batch input only"
-          : undefined,
-  );
-
-  /** JSON Schemas keyed by name (`#/schemas/X` resolves against it). */
-  const schemaMap = always(
-    z.record(pattern(SCHEMA_NAME), z.union([jsonObject, z.boolean()])),
-    (map) => (Object.keys(map).length === 0 ? "holds at least one schema" : undefined),
-  );
-
-  const treeEntry = conditional(
-    object(
-      {
-        command: commandId,
-        path: path.optional(),
-        kind: z.enum(["group", "command"]).optional(),
-        summary: text,
-        effect: effect.optional(),
-      },
-      "x-members",
-    ),
-    (entry) =>
-      entry["kind"] === "group"
-        ? has(entry, "effect")
-          ? "a group has no effect"
-          : undefined
-        : has(entry, "effect")
-          ? undefined
-          : "a command entry has an effect",
-  );
-
-  const tree = conditional(
-    object(
-      {
-        kind: z.literal("tree"),
-        level: z.enum(["L1", "L2"]),
-        pathShape: unique(many(pattern(WORD), 1)).optional(),
-        options: many(option, 1).optional(),
-        query: text.optional(),
-        commands: z.array(treeEntry),
-      },
-      "x-members",
-    ),
-    (value) =>
-      !has(value, "query") && Array.isArray(value["commands"]) && value["commands"].length === 0
-        ? "a tree lists at least one command"
-        : undefined,
-  );
-  const group = object(
-    {
-      kind: z.literal("group"),
-      command: commandId,
-      path: path.optional(),
-      summary: text,
-      commands: many(treeEntry, 1),
-    },
-    "x-members",
-  );
-  const errors = object({ kind: z.literal("errors"), errors: many(registryEntry, 1) }, "closed");
-  const error = object({ kind: z.literal("error"), error: registryEntry }, "closed");
-  const warnings = object(
-    { kind: z.literal("warnings"), warnings: many(warningEntry, 1) },
-    "closed",
-  );
-  const warningOne = object({ kind: z.literal("warning"), warning: warningEntry }, "closed");
-  const schemas = object(
-    {
-      kind: z.literal("schemas"),
-      command: commandId,
-      schemas: schemaMap,
-      rejects: z.array(many(text, 1)).optional(),
-    },
-    "closed",
-  );
-
-  const command = conditional(
-    object(
-      {
-        kind: z.literal("command"),
-        command: commandId,
-        path: path.optional(),
-        summary: text,
-        effect,
-        idempotency: idempotency.optional(),
-        effectNote: text.optional(),
-        async: z.boolean().optional(),
-        operands: z.array(operand).optional(),
-        options: z.array(z.union([option, optionName])).optional(),
-        constraints: many(constraint, 1).optional(),
-        validators: many(validator, 1).optional(),
-        errors: unique(many(code, 1)).optional(),
-        outputs: many(output, 1),
-        input: input.optional(),
-        examples: many(text, 1),
-        schemas: schemaMap.optional(),
-      },
-      "x-members",
-    ),
-    (document) =>
-      document["effect"] === "read"
-        ? has(document, "idempotency")
-          ? "a read has no idempotency"
-          : undefined
-        : has(document, "idempotency")
-          ? undefined
-          : `a ${String(document["effect"])} command has an idempotency`,
-    (document) => {
-      const declared = document["input"];
-      const batch = !isObject(declared) || declared["batch"] === true;
-      const outputs = Array.isArray(document["outputs"]) ? document["outputs"] : [];
-      const listed = outputs.some((entry) => isObject(entry) && entry["batch"] === true);
-      if (batch && has(document, "input") && !listed) return "a batch input has a batch output";
-      if (!(batch && has(document, "input")) && listed) return "a batch output needs input.batch";
-      return undefined;
-    },
-    (document) =>
-      document["async"] === true && document["effect"] === "read"
-        ? "an async command is a write or a destructive command"
-        : undefined,
-  );
-
-  /** The eight documents of a `schema` answer (spec 9), by `kind`. */
-  const documents = {
-    tree,
-    group,
-    command,
-    errors,
-    error,
-    warnings,
-    warning: warningOne,
-    schemas,
-  };
-  const selfDescription = z.discriminatedUnion("kind", [
-    tree,
-    group,
-    command,
-    errors,
-    error,
-    warnings,
-    warningOne,
-    schemas,
-  ]);
-  /** A `schema` answer (spec 9): a success envelope of `schema`, its `contract` set, its data one of the eight documents. */
-  const schemaAnswer = object(
-    {
-      ok: z.literal(true),
-      data: selfDescription,
-      meta: always(meta, (value) =>
-        value["command"] !== "schema"
-          ? "meta.command is schema"
-          : has(value, "contract")
-            ? undefined
-            : "a schema answer sets meta.contract",
-      ),
-    },
-    "closed",
-  );
-
-  return {
-    envelope,
-    success,
-    failure,
-    meta,
-    nextStep,
-    warning,
-    page,
-    truncated,
-    fieldPath,
-    errorObject,
-    errorDetail,
-    registryEntry,
-    reasonEntry,
-    warningEntry,
-    guide,
-    inputDocument,
-    inputDocumentObject,
-    batchReport,
-    batchItem,
-    streamLine,
-    streamStart,
-    streamEvent,
-    streamEnd,
-    schemaAnswer,
-    selfDescription,
-    documents,
-    option,
-    operand,
-    domain,
-  };
-};
-
-/** The shapes as a tool of the current minor prints them: closed, every rule held. */
-export const Wire = shapes("producer");
-
-/** The shapes as a caller reads a document of a later minor (spec 15.6): open, without the producer's obligations. */
-export const CallerWire = shapes("caller");
-
-/** One step of `meta.next` (spec 6.8). */
-export type NextStep = z.output<typeof Wire.nextStep>;
-/** `meta` (spec 6.6). */
-export type Meta = z.output<typeof Wire.meta>;
-/** Paging (spec 6.9). */
-export type Page = z.output<typeof Wire.page>;
-/** An answer cut by size (spec 6.9). */
-export type Truncated = z.output<typeof Wire.truncated>;
-/** The error object (spec 7.1). */
-export type ErrorObject = z.output<typeof Wire.errorObject>;
-/** One row of the error registry (spec 7.4). */
-export type RegistryEntry = z.output<typeof Wire.registryEntry>;
-/** A reason registered under a code (spec 7.6). */
-export type ReasonEntry = z.output<typeof Wire.reasonEntry>;
-/** One row of the warning registry (spec 7.5.2). */
-export type WarningEntry = z.output<typeof Wire.warningEntry>;
-
-/** One problem a zod schema found: an RFC 6901 pointer into the value, and what is wrong there. */
-export interface Problem {
-  readonly pointer: string;
-  readonly message: string;
+const errorMembers = {
+  code,
+  reason: z.exactOptional(code),
+  message: text,
+  hint: z.exactOptional(hint),
+  field: z.exactOptional(pointer),
+  expected: z.exactOptional(list(z.string(), 1)),
+  received: z.exactOptional(nonNull),
+  suggestions: z.exactOptional(list(z.string(), 1)),
 }
+/** error.schema.json `detail`: one of the several errors of one input. */
+const detail = extensible(errorMembers)
+/** error.schema.json: the `error` member of a failure envelope. */
+const error = extensible({ ...errorMembers, retryable: z.boolean(), refused: z.boolean(), details: z.exactOptional(list(detail, 2)) })
 
-const escapeSegment = (segment: PropertyKey): string =>
-  String(segment).replaceAll("~", "~0").replaceAll("/", "~1");
+// ---- envelope.schema.json ----
 
-/**
- * A union's branch that says why the value fails: one the value's type matched (an issue below the branch's root, or
- * one that is no type mismatch), else the first; among those, the one with the fewest issues.
- */
-const branchOf = (
-  branches: ReadonlyArray<ReadonlyArray<z.core.$ZodIssue>>,
-): ReadonlyArray<z.core.$ZodIssue> => {
-  const matched = branches.filter((issues) =>
-    issues.some((issue) => issue.path.length > 0 || issue.code !== "invalid_type"),
-  );
-  const candidates = matched.length > 0 ? matched : branches.slice(0, 1);
-  return candidates.reduce((best, issues) => (issues.length < best.length ? issues : best));
-};
+/** envelope.schema.json `work`: accepted work and every answer of its monitor. */
+const work = extensible({ id: text, state: z.enum(["working", "done", "failed", "cancelled"]) })
+/** envelope.schema.json `warning`: a warning of an answer. */
+const warning = z.strictObject({ code, message: text, field: z.exactOptional(pointer) })
+/** envelope.schema.json `page`: paging. */
+const page = z.strictObject({ returned: count, nextCursor: z.exactOptional(text), total: z.exactOptional(count) })
+/** envelope.schema.json `truncated`: an answer cut by size. */
+const truncated = z.strictObject({
+  path: pointer,
+  kept: count,
+  total: z.exactOptional(count),
+  bytes: z.exactOptional(count),
+  maxBytes: z.exactOptional(count),
+})
 
-/**
- * Zod's issues as problems, each with its pointer under `prefix` (`/operands`): a union that no branch accepts is
- * reported by the branch that explains it ({@link branchOf}), not as "invalid input"; an unknown member is reported at
- * the member, one problem each.
- */
-export const problemsOf = (
-  issues: ReadonlyArray<z.core.$ZodIssue>,
-  prefix = "",
-): ReadonlyArray<Problem> =>
-  issues.flatMap((issue) => {
-    const pointer = `${prefix}${issue.path.map((segment) => `/${escapeSegment(segment)}`).join("")}`;
-    if (issue.code === "invalid_union" && issue.errors.length > 0)
-      return problemsOf(branchOf(issue.errors), pointer);
-    if (issue.code === "unrecognized_keys")
-      return issue.keys.map((key) => ({
-        pointer: `${pointer}/${escapeSegment(key)}`,
-        message: `${key} is not a member here`,
-      }));
-    return [{ pointer, message: issue.message }];
-  });
+const metaShape = {
+  operation: z.exactOptional(operationId),
+  contract,
+  contractVersion,
+  schemaVersion,
+  tool,
+  toolVersion,
+  output: z.exactOptional(outputName),
+  context: z.exactOptional(z.record(z.string().regex(/^([a-z][a-zA-Z0-9]*|x-[a-z][a-z0-9-]*)$/u), nonNull)),
+  next: z.exactOptional(z.array(step)),
+  work: z.exactOptional(work),
+  warnings: z.exactOptional(list(warning, 1)),
+  coverage: z.exactOptional(z.record(z.string(), json)),
+  page: z.exactOptional(page),
+  fields: z.exactOptional(distinct(list(fieldPath, 1))),
+  truncated: z.exactOptional(truncated),
+}
+/** envelope.schema.json `meta`: the metadata of every answer. */
+const meta = extensible(metaShape)
+/** envelope.schema.json `success`: `ok` true, the output, its metadata. */
+const success = z.strictObject({ ok: z.literal(true), data: json, meta })
+/** envelope.schema.json `failure`: `ok` false, the error, the partial output of an operation that ran (never on a refusal), the metadata. */
+const failure = z.strictObject({ ok: z.literal(false), error, data: z.exactOptional(json), meta })
+/** envelope.schema.json: the document every operation answers on every binding. */
+const envelope = z.discriminatedUnion("ok", [success, failure])
 
-/** Why `value` is not of the wire shape `schema`, one line per problem (`/pointer message`); empty when it is. */
+// ---- registry-entry.schema.json and warning-entry.schema.json ----
+
+/** registry-entry.schema.json `reason`: one situation under a registered code. */
+const reasonEntry = extensible({ reason: code, meaning: text, fix: text })
+/** registry-entry.schema.json: one row of a tool's error registry. */
+const registryEntry = extensible({
+  code,
+  refused: z.boolean(),
+  retryable: z.boolean(),
+  meaning: text,
+  fix: text,
+  reasons: z.exactOptional(list(reasonEntry, 1)),
+})
+/** warning-entry.schema.json: one row of a tool's warning registry. */
+const warningEntry = extensible({ code, meaning: text, fix: text })
+
+// ---- catalog.schema.json ----
+
+const effect = z.enum(["read", "write", "destructive"])
+const idempotency = z.enum(["replay-safe", "content-keyed", "appends", "once"])
+const jsonType = z.enum(["null", "boolean", "object", "array", "number", "string", "integer"])
+const scalar = z.union([z.null(), z.boolean(), z.number(), z.string()])
+
+// A recursive shape: each reference to itself is a getter, as zod 4 has it.
+const domainNode = z.strictObject({
+  minimum: z.exactOptional(z.number()),
+  maximum: z.exactOptional(z.number()),
+  exclusiveMinimum: z.exactOptional(z.number()),
+  exclusiveMaximum: z.exactOptional(z.number()),
+  multipleOf: z.exactOptional(z.number().gt(0)),
+  minLength: z.exactOptional(count),
+  maxLength: z.exactOptional(count),
+  pattern: z.exactOptional(z.string().regex(/^\^.*\$$/u)),
+  type: z.exactOptional(z.union([jsonType, distinct(list(jsonType, 1))])),
+  enum: z.exactOptional(distinct(list(scalar, 1))),
+  const: z.exactOptional(scalar),
+  get properties() {
+    return z.exactOptional(z.record(z.string(), domainNode))
+  },
+  required: z.exactOptional(distinct(list(z.string()))),
+  get additionalProperties() {
+    return z.exactOptional(z.union([z.boolean(), domainNode]))
+  },
+  get items() {
+    return z.exactOptional(domainNode)
+  },
+  title: z.exactOptional(z.string()),
+  description: z.exactOptional(z.string()),
+  $comment: z.exactOptional(z.string()),
+  format: z.exactOptional(z.string()),
+})
+/** catalog.schema.json `domain`: the interoperable domain profile of an argument, at least one keyword. */
+const domain = domainNode.refine((node) => Object.keys(node).length >= 1, { error: "Too small: expected object to have >=1 properties" })
+
+const cli = extensible({
+  position: z.exactOptional(count),
+  variadic: z.exactOptional(z.boolean()),
+  short: z.exactOptional(z.string().regex(/^[a-zA-Z]$/u)),
+  valueName: z.exactOptional(z.string().regex(/^[A-Z0-9_|:=@.-]*[A-Z][A-Z0-9_|:=@.-]*$/u)),
+  env: z.exactOptional(z.string().regex(/^[A-Z][A-Z0-9_]*$/u)),
+  commaList: z.exactOptional(z.boolean()),
+  count: z.exactOptional(z.boolean()),
+}).refine((value) => Object.keys(value).length >= 1, { error: "Too small: expected object to have >=1 properties" })
+
+const possibleValues = distinct(list(z.string(), 1))
+const argumentMembers = {
+  name: argumentName,
+  default: z.exactOptional(json),
+  defaultNote: z.exactOptional(text),
+  domain: z.exactOptional(domain),
+  help: text,
+  cli: z.exactOptional(cli),
+}
+/** catalog.schema.json `argument`: one argument; the value types are closed branches (`enum` has `possibleValues`, no other type has them; `boolean` is never required or repeatable). */
+const argument = z.union([
+  extensible({
+    ...argumentMembers,
+    valueType: z.exactOptional(z.enum(["integer", "number", "string", "path", "json"])),
+    required: z.exactOptional(z.boolean()),
+    repeatable: z.exactOptional(z.boolean()),
+  }),
+  extensible({
+    ...argumentMembers,
+    valueType: z.literal("enum"),
+    possibleValues,
+    required: z.exactOptional(z.boolean()),
+    repeatable: z.exactOptional(z.boolean()),
+  }),
+  extensible({
+    ...argumentMembers,
+    valueType: z.literal("boolean"),
+    required: z.exactOptional(z.literal(false)),
+    repeatable: z.exactOptional(z.literal(false)),
+  }),
+])
+
+const constraint = z.union([
+  extensible({
+    rule: z.enum(["atLeastOne", "exactlyOne", "atMostOne"]),
+    names: distinct(list(argumentName, 2)),
+    code: z.exactOptional(code),
+    help: z.exactOptional(text),
+  }),
+  extensible({
+    rule: z.enum(["requires", "forbids"]),
+    if: z.strictObject({ name: argumentName, in: z.exactOptional(distinct(list(z.union([z.string(), z.number()]), 1))) }),
+    then: distinct(list(argumentName, 1)),
+    code: z.exactOptional(code),
+    help: z.exactOptional(text),
+  }),
+])
+const validator = extensible({
+  arguments: distinct(list(argumentName, 1)),
+  code,
+  description: text,
+})
+
+const when = text
+const outputSchemaVersion = z.exactOptional(schemaVersion)
+/** catalog.schema.json `output`: one form an operation answers, a `report` (the default), a `stream` or an `artifact`. */
+const output = z.union([
+  extensible({
+    kind: z.exactOptional(z.literal("report")),
+    schemaRef,
+    schemaVersion: outputSchemaVersion,
+    batch: z.exactOptional(z.boolean()),
+    when: z.exactOptional(when),
+    fields: z.exactOptional(
+      z.strictObject({
+        records: pointer,
+        paths: distinct(list(fieldPath, 1)),
+        keep: z.exactOptional(distinct(list(fieldPath))),
+        default: z.exactOptional(distinct(list(fieldPath, 1))),
+      }),
+    ),
+  }),
+  extensible({ kind: z.literal("stream"), schemaRef, eventRef: schemaRef, schemaVersion: outputSchemaVersion, when: z.exactOptional(when) }),
+  extensible({
+    kind: z.literal("artifact"),
+    schemaRef,
+    mediaType: z.string().regex(/^[a-z]+\/[a-zA-Z0-9.+-]+$/u),
+    schemaVersion: outputSchemaVersion,
+    when: z.exactOptional(when),
+  }),
+])
+
+const input = z.strictObject({
+  batch: z.exactOptional(z.boolean()),
+  maxBytes: integer.min(1),
+  maxItems: z.exactOptional(integer.min(1)),
+})
+
+const treeEntry = z.union([
+  extensible({ operation: operationId, kind: z.literal("group"), summary: text }),
+  extensible({ operation: operationId, kind: z.exactOptional(z.literal("operation")), summary: text, effect }),
+])
+
+const tree = extensible({
+  kind: z.literal("tree"),
+  binding: z.enum(["cli", "http", "mcp"]),
+  level: z.enum(["L1", "L2"]),
+  pathShape: z.exactOptional(distinct(list(word, 1))),
+  arguments: z.exactOptional(list(argument, 1)),
+  query: z.exactOptional(text),
+  operations: list(treeEntry),
+})
+const group = extensible({ kind: z.literal("group"), operation: operationId, summary: text, operations: list(treeEntry, 1) })
+const operation = extensible({
+  kind: z.literal("operation"),
+  operation: operationId,
+  summary: text,
+  effect,
+  idempotency: z.exactOptional(idempotency),
+  effectNote: z.exactOptional(text),
+  async: z.exactOptional(extensible({ monitor: operationId })),
+  arguments: z.exactOptional(list(z.union([argument, argumentName]), 1)),
+  constraints: z.exactOptional(list(constraint, 1)),
+  validators: z.exactOptional(list(validator, 1)),
+  errors: z.exactOptional(distinct(list(code, 1))),
+  outputs: list(output, 1),
+  input,
+  examples: list(inputDocument, 1),
+})
+
+/** `schemas`: JSON Schemas keyed by name, at least one. */
+const schemaMap = z
+  .record(outputName, z.union([z.boolean(), z.record(z.string(), json)]))
+  .refine((map) => Object.keys(map).length >= 1, { error: "Too small: expected object to have >=1 properties" })
+/** catalog.schema.json `schemas`: the JSON Schemas an operation document's refs reach, the derived `Input` schema, and the `rejects` of its validators. */
+const schemas = z.strictObject({
+  kind: z.literal("schemas"),
+  operation: operationId,
+  schemas: schemaMap,
+  rejects: z.exactOptional(list(list(inputDocument, 1), 1)),
+})
+/** catalog.schema.json `errors`: the error registry. */
+const errors = z.strictObject({ kind: z.literal("errors"), errors: list(registryEntry, 1) })
+
+/** catalog.schema.json `data`: one of the eight documents `data.kind` selects. */
+const catalogData = z.discriminatedUnion("kind", [
+  tree,
+  group,
+  operation,
+  schemas,
+  errors,
+  z.strictObject({ kind: z.literal("error"), error: registryEntry }),
+  z.strictObject({ kind: z.literal("warnings"), warnings: list(warningEntry, 1) }),
+  z.strictObject({ kind: z.literal("warning"), warning: warningEntry }),
+])
+/** catalog.schema.json: a successful answer of the `schema` operation, a success envelope whose `meta.operation` is `schema`. */
+const schemaAnswer = z.strictObject({
+  ok: z.literal(true),
+  data: catalogData,
+  meta: extensible({ ...metaShape, operation: z.literal("schema") }),
+})
+
+// ---- batch-report.schema.json ----
+
+const batchIndex = count
+/** batch-report.schema.json `item`: a closed branch of its status, `written` or `unchanged` with data, `failed` with its error, `skipped`. */
+const batchItem = z.discriminatedUnion("status", [
+  z.strictObject({ index: batchIndex, status: z.enum(["written", "unchanged"]), data: json }),
+  z.strictObject({ index: batchIndex, status: z.literal("failed"), error }),
+  z.strictObject({ index: batchIndex, status: z.literal("skipped") }),
+])
+/** batch-report.schema.json: the shape every batch output's data shares. */
+const batchReport = z.strictObject({ items: list(batchItem, 1) })
+
+// ---- stream-line.schema.json ----
+
+/** stream-line.schema.json `start`: the first line of a stream. */
+const start = extensible({
+  type: z.literal("start"),
+  contract,
+  contractVersion,
+  tool,
+  toolVersion,
+  operation: operationId,
+  schemaVersion,
+  output: z.exactOptional(outputName),
+})
+/** stream-line.schema.json `event`: one event of a stream; its `data` follows the output's eventRef. */
+const event = extensible({ type: z.literal("event"), data: json })
+/** stream-line.schema.json `end`: the last line of a stream, carrying the answer's envelope. */
+const end = z.strictObject({ type: z.literal("end"), result: envelope })
+/** stream-line.schema.json: one line of a stream output. */
+const streamLine = z.discriminatedUnion("type", [start, event, end])
+
+// ---- guide.schema.json and cli-input.schema.json ----
+
+/** guide.schema.json: the `data` of the guide operation `skills_show`. */
+const guide = extensible({
+  name: word,
+  text,
+  guides: distinct(list(word, 1)),
+  full: z.exactOptional(z.boolean()),
+})
+
+/** cli-input.schema.json `document`: the six control arguments are flags on the CLI and never keys of `--input`. */
+const CONTROL_ARGUMENTS: ReadonlyArray<string> = ["commit", "planDigest", "limit", "cursor", "all", "fields"]
+const cliDocument = z.record(
+  argumentName.refine((name) => !CONTROL_ARGUMENTS.includes(name), { error: "Invalid input: a control argument is a flag, never a key of --input" }),
+  argumentValue,
+)
+/** cli-input.schema.json: what every `--input` value parses to, one input document or a non-empty array of them. */
+const cliInput = z.union([cliDocument, list(cliDocument, 1)])
+
+/** The atip/2 wire shapes, one per contract in schema/2: envelope.schema.json, error.schema.json, step.schema.json, registry-entry.schema.json, warning-entry.schema.json, catalog.schema.json, batch-report.schema.json, stream-line.schema.json, guide.schema.json, cli-input.schema.json. */
+export const Wire = {
+  envelope,
+  success,
+  failure,
+  meta,
+  work,
+  page,
+  truncated,
+  warning,
+  error,
+  detail,
+  hint,
+  step,
+  registryEntry,
+  reasonEntry,
+  warningEntry,
+  schemaAnswer,
+  catalogData,
+  tree,
+  treeEntry,
+  group,
+  operation,
+  argument,
+  output,
+  schemas,
+  errors,
+  batchReport,
+  batchItem,
+  streamLine,
+  start,
+  event,
+  end,
+  guide,
+  cliInput,
+} as const
+
+/** envelope.schema.json: the success or failure envelope. */
+export type Envelope = z.output<typeof Wire.envelope>
+/** envelope.schema.json `success`. */
+export type SuccessEnvelope = z.output<typeof Wire.success>
+/** envelope.schema.json `failure`. */
+export type FailureEnvelope = z.output<typeof Wire.failure>
+/** envelope.schema.json `meta`. */
+export type Meta = z.output<typeof Wire.meta>
+/** envelope.schema.json `work`. */
+export type Work = z.output<typeof Wire.work>
+/** envelope.schema.json `page`. */
+export type Page = z.output<typeof Wire.page>
+/** envelope.schema.json `truncated`. */
+export type Truncated = z.output<typeof Wire.truncated>
+/** envelope.schema.json `warning`. */
+export type Warning = z.output<typeof Wire.warning>
+/** error.schema.json: the `error` member of a failure envelope. */
+export type ErrorObject = z.output<typeof Wire.error>
+/** error.schema.json `detail`. */
+export type ErrorDetail = z.output<typeof Wire.detail>
+/** error.schema.json `hint`: `{text}` or a step. */
+export type Hint = z.output<typeof Wire.hint>
+/** step.schema.json: an operation id and its arguments. */
+export type Step = z.output<typeof Wire.step>
+/** registry-entry.schema.json: one row of the error registry. */
+export type RegistryEntry = z.output<typeof Wire.registryEntry>
+/** registry-entry.schema.json `reason`: one situation under a code. */
+export type ReasonEntry = z.output<typeof Wire.reasonEntry>
+/** warning-entry.schema.json: one row of the warning registry. */
+export type WarningEntry = z.output<typeof Wire.warningEntry>
+/** catalog.schema.json `data`: one of the eight documents of a `schema` answer. */
+export type CatalogData = z.output<typeof Wire.catalogData>
+/** catalog.schema.json `tree`. */
+export type Tree = z.output<typeof Wire.tree>
+/** catalog.schema.json `treeEntry`: a group's or an operation's entry of the tree. */
+export type TreeEntry = z.output<typeof Wire.treeEntry>
+/** catalog.schema.json `group`. */
+export type GroupDocument = z.output<typeof Wire.group>
+/** catalog.schema.json `operation`. */
+export type OperationDocument = z.output<typeof Wire.operation>
+/** catalog.schema.json `argument`. */
+export type ArgumentObject = z.output<typeof Wire.argument>
+/** catalog.schema.json `output`: a report, a stream or an artifact. */
+export type Output = z.output<typeof Wire.output>
+/** catalog.schema.json `schemas`. */
+export type SchemasDocument = z.output<typeof Wire.schemas>
+/** batch-report.schema.json: the data of a batch output. */
+export type BatchReport = z.output<typeof Wire.batchReport>
+/** batch-report.schema.json `item`. */
+export type BatchItem = z.output<typeof Wire.batchItem>
+/** stream-line.schema.json: a `start`, `event` or `end` line. */
+export type StreamLine = z.output<typeof Wire.streamLine>
+/** stream-line.schema.json `start`. */
+export type StartLine = z.output<typeof Wire.start>
+/** stream-line.schema.json `event`. */
+export type EventLine = z.output<typeof Wire.event>
+/** stream-line.schema.json `end`. */
+export type EndLine = z.output<typeof Wire.end>
+/** guide.schema.json: the data of `skills_show`. */
+export type Guide = z.output<typeof Wire.guide>
+/** cli-input.schema.json: one input document or a batch of them. */
+export type CliInput = z.output<typeof Wire.cliInput>
+
+/** The problems of `value` against a wire shape (any shape of schema/2): empty when it passes, else one line per zod issue, `<RFC 6901 pointer, "/" for the document> <message>`. */
 export const wireProblems = (schema: z.ZodType, value: unknown): ReadonlyArray<string> => {
-  const parsed = schema.safeParse(value);
-  return parsed.success
-    ? []
-    : problemsOf(parsed.error.issues).map(
-        (problem) => `${problem.pointer === "" ? "/" : problem.pointer} ${problem.message}`,
-      );
-};
+  const result = schema.safeParse(value)
+  if (result.success) return []
+  return result.error.issues.map((issue) => {
+    const at = issue.path.map((segment) => `/${String(segment).replaceAll("~", "~0").replaceAll("/", "~1")}`).join("")
+    return `${at === "" ? "/" : at} ${issue.message}`
+  })
+}

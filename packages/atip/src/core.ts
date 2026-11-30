@@ -1,0 +1,945 @@
+/**
+ * The transport-free core (core 4.4): `handle({operation, arguments})` resolves the operation in the catalog of a
+ * binding, validates the input document against the derived `Input`, the constraints and the validators, reserves an
+ * idempotency key, runs the handler, and answers one envelope or a stream of lines ending in one. Preview and commit
+ * (7.5), paging and field selection (8), accepted work and monitors (9), steps and hints (11) are built here, so every
+ * binding answers the same envelope; a binding adds only its framing.
+ */
+import { Cause, Effect, Exit, Option } from "effect";
+import {
+  type Catalog,
+  type CatalogOperation,
+  type GuideSpec,
+  operationIds,
+  propertySchema,
+  search,
+  valueSchema,
+} from "./catalog.ts";
+import {
+  conditionOf,
+  type FailureDetails,
+  type RegistryEntry,
+  type Step,
+  ToolFailure,
+  type WorkState,
+} from "./codes.ts";
+import { type FieldsDeclaration, project, refName, selectable } from "./fields.ts";
+import { isJsonObject, type Json, type JsonObject, pointer, sortedJson } from "./json.ts";
+import {
+  Answer,
+  type AnswerExtras,
+  type AnyOperation,
+  type DestructiveHandler,
+  type Handler,
+  type OperationContext,
+  type Plan,
+} from "./operation.ts";
+import { planDigest } from "./plan.ts";
+import { checkValue } from "./schema-check.ts";
+import { suggest } from "./suggest.ts";
+
+export const CONTRACT = "atip/2";
+export const CONTRACT_VERSION = "2.0";
+
+/** A request on any binding (core 1.3): an operation id and its input document. */
+export interface Request {
+  readonly operation: string;
+  readonly arguments?: unknown;
+}
+
+/** What a binding tells the core about a request besides the request. */
+export interface RequestContext {
+  /** The authenticated caller: idempotency keys are scoped to it (core 14.4). */
+  readonly caller?: string;
+  /** The byte length of the raw input document, checked against `input.maxBytes` (core 14.5). */
+  readonly bytes?: number;
+  /** Arguments a binding filled from its own sources (a CLI `cli.env`): given, though the caller did not write them. */
+  readonly filled?: ReadonlyArray<string>;
+}
+
+/** The envelope (core 5). */
+export type Envelope = JsonObject;
+
+/** The answer of `handle`: one envelope, or a stream of lines (core 10) whose last line holds the envelope. */
+export type Answer_ =
+  | { readonly kind: "envelope"; readonly envelope: Envelope; readonly retryAfter?: number }
+  | { readonly kind: "stream"; readonly lines: AsyncIterable<JsonObject> };
+
+/**
+ * Where an idempotency key is kept (core 7.4). `reserve` holds a key for a payload atomically: `reserved` when the
+ * request is the first, otherwise the payload that holds it and the answer it gets (pending while it runs). `settle`
+ * records the answer; `release` frees a key whose request refused before its work.
+ */
+export interface IdempotencyStore {
+  /**
+   * Reserves `key` for `fingerprint` atomically (core 7.4 step 2): `reserved` when this request is the first, otherwise
+   * the fingerprint that holds the key and the answer that request gets, pending while it runs.
+   */
+  reserve(
+    key: string,
+    fingerprint: string,
+  ): Promise<{ readonly kind: "reserved" } | { readonly kind: "held"; readonly fingerprint: string; readonly answer: Promise<Envelope> }>;
+  /** Records the answer of the request that reserved `key`; requests waiting on it get that answer, and so do repeats. */
+  settle(key: string, answer: Envelope): Promise<void>;
+  /**
+   * Frees `key`, whose request refused before its work or broke: requests waiting on it with the same payload get
+   * `answer`, and the next request with the key reserves it anew. A store MUST settle every waiter here: none waits
+   * forever.
+   */
+  release(key: string, answer: Envelope): Promise<void>;
+}
+
+/** An `IdempotencyStore` in memory, for one process; keys are kept until the process ends. */
+export const memoryIdempotencyStore = (): IdempotencyStore => {
+  const held = new Map<string, { fingerprint: string; answer: Promise<Envelope>; resolve: (answer: Envelope) => void }>();
+  return {
+    reserve: async (key, fingerprint) => {
+      const found = held.get(key);
+      if (found !== undefined) return { kind: "held", fingerprint: found.fingerprint, answer: found.answer };
+      const { promise: answer, resolve } = Promise.withResolvers<Envelope>();
+      held.set(key, { fingerprint, answer, resolve });
+      return { kind: "reserved" };
+    },
+    settle: async (key, answer) => held.get(key)?.resolve(answer),
+    release: async (key, answer) => {
+      held.get(key)?.resolve(answer);
+      held.delete(key);
+    },
+  };
+};
+
+/** The core of one tool: its CLI catalog, the registries and the stores it needs. */
+export interface Core {
+  readonly catalog: Catalog;
+  readonly registry: ReadonlyMap<string, RegistryEntry>;
+  readonly idempotency?: IdempotencyStore;
+}
+
+// ---------------------------------------------------------------------------------------------------- envelopes
+
+const baseMeta = (catalog: Catalog, operation: string | undefined, schemaVersion: string): JsonObject => ({
+  ...(operation === undefined ? {} : { operation }),
+  contract: CONTRACT,
+  contractVersion: CONTRACT_VERSION,
+  schemaVersion,
+  tool: catalog.tool,
+  toolVersion: catalog.toolVersion,
+});
+
+/** A failure the core or a binding raises: a registered code and its details, outside any handler. */
+export const failureOf = <Code extends string>(code: Code, details: FailureDetails): ToolFailure<Code> =>
+  new ToolFailure({ code, details });
+
+/** The `error` object of a failure (core 6.1): `refused` and `retryable` from the registry, `reason` only when registered. */
+const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
+  const entry = core.registry.get(failure.code) ?? (core.registry.get("INTERNAL") as RegistryEntry);
+  const details = failure.details;
+  const registered = (reason: string | undefined) =>
+    reason !== undefined && (entry.reasons ?? []).some((row) => row.reason === reason) ? reason : undefined;
+  const reason = registered(details.reason);
+  return {
+    code: entry.code,
+    ...(reason === undefined ? {} : { reason }),
+    message: details.message,
+    retryable: entry.retryable,
+    refused: entry.refused,
+    ...(details.field === undefined ? {} : { field: details.field }),
+    ...(details.expected === undefined ? {} : { expected: [...details.expected] }),
+    ...(details.received === undefined || details.received === null ? {} : { received: details.received }),
+    ...(details.suggestions === undefined || details.suggestions.length === 0 ? {} : { suggestions: [...details.suggestions] }),
+    ...(details.hint === undefined ? {} : { hint: details.hint as unknown as Json }),
+    ...(details.details === undefined
+      ? {}
+      : {
+          details: details.details.map((detail) => {
+            const own = registered(detail.reason);
+            return {
+              code: detail.code,
+              ...(own === undefined ? {} : { reason: own }),
+              message: detail.message,
+              ...(detail.field === undefined ? {} : { field: detail.field }),
+              ...(detail.hint === undefined ? {} : { hint: detail.hint as unknown as Json }),
+              ...(detail.expected === undefined ? {} : { expected: [...detail.expected] }),
+              ...(detail.received === undefined ? {} : { received: detail.received }),
+              ...(detail.suggestions === undefined ? {} : { suggestions: [...detail.suggestions] }),
+            };
+          }),
+        }),
+  };
+};
+
+/** The `Retry-After` seconds a refusal asked for (binding-http 4.1), kept beside its envelope, never in it. */
+export const retryAfters = new WeakMap<Envelope, number>();
+
+/** A failure envelope (core 5.1): a refusal carries no `data` and no `meta.work` (5.4, 9.3). */
+export const failureEnvelope = (
+  core: Core,
+  operation: string | undefined,
+  schemaVersion: string,
+  failure: ToolFailure,
+  extra: { readonly next?: ReadonlyArray<Step>; readonly output?: string } = {},
+): Envelope => {
+  const error = errorObject(core, failure);
+  const refused = error["refused"] === true;
+  const details = failure.details;
+  const next = [...(extra.next ?? []), ...(details.next ?? [])];
+  const envelope: Envelope = {
+    ok: false,
+    error,
+    ...(refused || details.data === undefined ? {} : { data: details.data as Json }),
+    meta: {
+      ...baseMeta(core.catalog, operation, schemaVersion),
+      ...(refused || details.data === undefined || extra.output === undefined ? {} : { output: extra.output }),
+      ...(refused || details.work === undefined ? {} : { work: { id: details.work.id, state: details.work.state } }),
+      ...(details.warnings === undefined || details.warnings.length === 0 ? {} : { warnings: details.warnings as unknown as Json }),
+      ...(next.length === 0 ? {} : { next: next as unknown as Json }),
+    },
+  };
+  if (refused && details.retryAfter !== undefined) retryAfters.set(envelope, details.retryAfter);
+  return envelope;
+};
+
+// ---------------------------------------------------------------------------------------------------- resolving
+
+const failed = (envelope: Envelope): Answer_ => {
+  const retryAfter = retryAfters.get(envelope);
+  return { kind: "envelope", envelope, ...(retryAfter === undefined ? {} : { retryAfter }) };
+};
+
+/** The failure of an id the catalog has no operation for (core 4.1.2): a group or nothing, or an unknown id. */
+export const unresolved = (core: Core, catalog: Catalog, id: string, written: string = id): Envelope => {
+  const group = catalog.groups.get(id);
+  if (id === "" || group !== undefined) {
+    const expected =
+      group === undefined
+        ? (catalog.tree["operations"] as ReadonlyArray<JsonObject>).filter((entry) => !entry["operation"]?.toString().includes("_")).map((entry) => entry["operation"] as string)
+        : operationIds(catalog).filter((op) => op.startsWith(`${id}_`));
+    return failureEnvelope(
+      core,
+      undefined,
+      "1.0",
+      failureOf("OPERATION_REQUIRED", {
+        message: id === "" ? "no operation was named" : `${written} is a group, not an operation`,
+        expected,
+        hint: { text: "pick one of the operations of the group" },
+      }),
+    );
+  }
+  const ids = operationIds(catalog);
+  const last = id.split("_").at(-1) ?? id;
+  const near = ids
+    .map((candidate) => ({ candidate, near: suggest(id, [candidate]).length > 0 || suggest(last, [candidate.split("_").at(-1) ?? ""], new Set([candidate.split("_").at(-1) ?? ""])).length > 0 }))
+    .filter((entry) => entry.near)
+    .map((entry) => entry.candidate);
+  return failureEnvelope(
+    core,
+    undefined,
+    "1.0",
+    failureOf("OPERATION_NOT_FOUND", {
+      message: `no operation ${written}`,
+      expected: ids,
+      suggestions: near,
+      hint: { text: "the schema operation lists the operations", operation: "schema", arguments: {} },
+    }),
+  );
+};
+
+// ---------------------------------------------------------------------------------------------------- validating
+
+/** A document that passed steps 1-3 of core 4.4. */
+export interface Validated {
+  /** The handler's arguments: zod's output of the document with its defaults. */
+  readonly values: unknown;
+  /** The arguments as given (no defaults): what a step that repeats the request carries. */
+  readonly echo: JsonObject;
+  /** The field paths kept in `data`, when the request selects or the output defaults (core 8.2). */
+  readonly fields?: { readonly output: JsonObject; readonly kept: ReadonlyArray<string> };
+}
+
+const outputsOf = (operation: CatalogOperation): ReadonlyArray<JsonObject> =>
+  operation.document["outputs"] as ReadonlyArray<JsonObject>;
+
+/** The version of the output a request answers with (core 5.8): the batch output's, else the first other one's. */
+export const schemaVersionOf = (operation: CatalogOperation, batch = false): string => {
+  if (operation.document["operation"] === "schema") return CONTRACT_VERSION;
+  const output = outputsOf(operation).find((candidate) => (candidate["batch"] === true) === batch);
+  return typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0";
+};
+
+const given = (document: JsonObject, name: string): boolean => Object.hasOwn(document, name) && document[name] !== false;
+
+/** The first constraint of an operation the explicit arguments break (core 12.5.3), with the pointer to fix it. */
+const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): ToolFailure | undefined => {
+  const constraints = (operation.document["constraints"] as ReadonlyArray<JsonObject> | undefined) ?? [];
+  const names = new Set(operation.arguments.map((argument) => argument.name));
+  const implied: Array<JsonObject> =
+    names.has("commit") && names.has("planDigest")
+      ? [
+          { rule: "requires", if: { name: "commit" }, then: ["planDigest"] },
+          { rule: "requires", if: { name: "planDigest" }, then: ["commit"] },
+        ]
+      : [];
+  for (const constraint of [...constraints, ...implied]) {
+    const code = typeof constraint["code"] === "string" ? constraint["code"] : "INPUT_INVALID";
+    const refuse = (message: string, field: string) =>
+      failureOf(code, {
+        message: typeof constraint["help"] === "string" ? `${message}: ${constraint["help"]}` : message,
+        reason: "CONSTRAINT",
+        field: `/${field}`,
+      });
+    const list = (constraint["names"] as ReadonlyArray<string> | undefined) ?? [];
+    const present = list.filter((name) => given(explicit, name));
+    const rule = constraint["rule"];
+    if ((rule === "atLeastOne" || rule === "exactlyOne") && present.length === 0)
+      return refuse(`give ${rule === "atLeastOne" ? "at least" : "exactly"} one of ${list.join(", ")}`, list[0] as string);
+    if ((rule === "atMostOne" || rule === "exactlyOne") && present.length > 1)
+      return refuse(`give ${rule === "atMostOne" ? "at most" : "exactly"} one of ${list.join(", ")}`, present[1] as string);
+    if (rule === "requires" || rule === "forbids") {
+      const condition = constraint["if"] as JsonObject;
+      const name = condition["name"] as string;
+      const values = condition["in"];
+      const holds =
+        given(explicit, name) &&
+        (!Array.isArray(values) || [explicit[name]].flat().some((value) => values.some((candidate) => sortedJson(candidate) === sortedJson(value))));
+      if (!holds) continue;
+      for (const other of constraint["then"] as ReadonlyArray<string>) {
+        if (rule === "requires" && !given(explicit, other)) return refuse(`${name} requires ${other}`, other);
+        if (rule === "forbids" && given(explicit, other)) return refuse(`${name} forbids ${other}`, other);
+      }
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Steps 2 and 3 of core 4.4 for one input document: unknown keys, types and domains, requirements, then the
+ * constraints and validators. Several problems of step 2 are reported together in `details` (core 6.1.1).
+ */
+export const validate = (
+  operation: CatalogOperation,
+  document: unknown,
+  filled: ReadonlyArray<string> = [],
+): Validated | ToolFailure => {
+  const id = operation.document["operation"] as string;
+  if (!isJsonObject(document)) return failureOf("INPUT_INVALID", { message: "the input document is not an object", reason: "NOT_OBJECT", field: "" });
+  const args = operation.arguments;
+  const names = args.map((argument) => argument.name);
+  const problems: Array<FailureDetails & { readonly code: string }> = [];
+  for (const argument of args)
+    if (argument.required && !Object.hasOwn(document, argument.name))
+      problems.push({
+        code: "INPUT_INVALID",
+        reason: "MISSING_ARGUMENT",
+        message: `${argument.name} is required`,
+        field: `/${argument.name}`,
+        hint: { text: `give the ${argument.name}` },
+      });
+  for (const key of Object.keys(document))
+    if (!names.includes(key))
+      problems.push({
+        code: "INPUT_INVALID",
+        reason: "UNKNOWN_ARGUMENT",
+        message: `unknown argument ${key}`,
+        field: `/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`,
+        expected: names,
+        hint: { text: "the schema operation lists the arguments", operation: "schema", arguments: { operation: id } },
+      });
+  for (const argument of args) {
+    if (!Object.hasOwn(document, argument.name)) continue;
+    const value = document[argument.name] as Json;
+    const invalid = (why: string, field: string, received: Json) =>
+      problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message: `${argument.name} ${why}`, field, received });
+    if (argument.repeatable) {
+      if (!Array.isArray(value) || value.length === 0) invalid("must be a non-empty list", `/${argument.name}`, value);
+      else
+        for (const [index, element] of value.entries()) {
+          const why = checkValue(element, valueSchema(argument));
+          if (why !== undefined) {
+            invalid(why, `/${argument.name}/${index}`, element);
+            break;
+          }
+        }
+    } else {
+      const why = value === null ? "must not be null" : checkValue(value, propertySchema(argument));
+      if (why !== undefined) invalid(why, `/${argument.name}`, value);
+    }
+  }
+  if (problems.length === 1) {
+    const [{ code, ...details }] = problems as [FailureDetails & { readonly code: string }];
+    return failureOf(code, details);
+  }
+  if (problems.length > 1) {
+    const [first] = problems as [FailureDetails & { readonly code: string }];
+    return failureOf(first.code, {
+      message: `the request has ${problems.length} problems`,
+      ...(first.reason === undefined ? {} : { reason: first.reason }),
+      ...(first.field === undefined ? {} : { field: first.field }),
+      details: problems.map(({ hint: _hint, received: _received, ...detail }) => detail),
+    });
+  }
+  const explicit = Object.fromEntries(Object.entries(document).filter(([name]) => !filled.includes(name)));
+  const broken = constraintFailure(operation, explicit);
+  if (broken !== undefined) return broken;
+  const definition = operation.definition;
+  let values: unknown = document;
+  if (definition !== undefined) {
+    const parsed = definition.spec.input.safeParse(document);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const path = (issue?.path ?? []).map(String);
+      return failureOf("INPUT_INVALID", {
+        message: `${path.join(".") || "the input document"} ${issue?.message ?? "is not valid"}`,
+        reason: "INVALID_VALUE",
+        field: pointer(...path),
+      });
+    }
+    values = parsed.data;
+    for (const validator of definition.spec.validators ?? []) {
+      const refusal = validator.check(values);
+      if (refusal === undefined) continue;
+      return failureOf(validator.error.code, {
+        message: refusal.message,
+        ...(refusal.reason === undefined ? {} : { reason: refusal.reason }),
+        field: refusal.field ?? `/${validator.arguments[0] ?? ""}`,
+      });
+    }
+  }
+  // field selection (core 8.2): the paths the request names, or the output's default, with its kept paths
+  const output = outputsOf(operation).find((candidate) => isJsonObject(candidate["fields"]) && candidate["batch"] !== true);
+  if (output === undefined) return { values, echo: document };
+  const fields = output["fields"] as unknown as FieldsDeclaration;
+  const requested = document["fields"] as ReadonlyArray<string> | undefined;
+  const schemas = operation.schemas["schemas"] as JsonObject;
+  const root = refName(output["schemaRef"] as string);
+  if (requested !== undefined) {
+    const unknown = requested.findIndex((path) => !selectable(schemas, root, fields, path));
+    if (unknown >= 0)
+      return failureOf("INPUT_INVALID", {
+        message: `${requested[unknown] as string} is no field path of this answer`,
+        reason: "INVALID_VALUE",
+        field: `/fields/${unknown}`,
+        expected: fields.paths,
+        received: requested[unknown] as string,
+      });
+  }
+  const selected = requested ?? fields.default;
+  if (selected === undefined) return { values, echo: document };
+  const kept = [...new Set([...(fields.keep ?? []), ...selected])];
+  return { values, echo: document, fields: { output, kept } };
+};
+
+// ---------------------------------------------------------------------------------------------------- running
+
+/** The operations of a catalog that are a monitor, with the start operation's async declaration. */
+const startOf = (catalog: Catalog, monitor: string): AnyOperation | undefined =>
+  [...catalog.operations.values()].find((operation) => operation.definition?.spec.async?.monitor === monitor)?.definition;
+
+/** The argument a monitor names the work with: its one required argument. */
+const workArgument = (operation: CatalogOperation): string =>
+  operation.arguments.find((argument) => argument.required)?.name ?? "id";
+
+/** The step that waits on accepted work (core 9.1). */
+const waitStep = (catalog: Catalog, monitor: string, id: string): Step => {
+  const target = catalog.operations.get(monitor);
+  const reason = startOf(catalog, monitor)?.spec.async?.reason ?? "wait for the work to end";
+  return { operation: monitor, arguments: { [target === undefined ? "id" : workArgument(target)]: id, wait: true }, reason };
+};
+
+/** What a handler's effect ended in: its value, a registered failure, or a defect. */
+type Outcome<D> = { readonly kind: "data"; readonly value: D } | { readonly kind: "failure"; readonly failure: ToolFailure };
+
+const run = async <D>(effect: Effect.Effect<D, unknown>): Promise<Outcome<D>> => {
+  const exit = await Effect.runPromiseExit(effect);
+  if (Exit.isSuccess(exit)) return { kind: "data", value: exit.value };
+  const error = Cause.findErrorOption(exit.cause);
+  if (Option.isSome(error) && error.value instanceof ToolFailure) return { kind: "failure", failure: error.value };
+  const defect = Cause.pretty(exit.cause).split("\n")[0] ?? "a defect";
+  return { kind: "failure", failure: failureOf("INTERNAL", { message: `an unexpected defect: ${defect}` }) };
+};
+
+/** The success envelope of a handler's value (core 5): projection, page step, work and monitor steps. */
+const successEnvelope = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+  validated: Validated,
+  result: unknown,
+): Envelope | ToolFailure => {
+  const id = operation.document["operation"] as string;
+  const definition = operation.definition;
+  const answer = result instanceof Answer ? result : new Answer(result, {});
+  const extras: AnswerExtras = answer.extras;
+  let data = answer.data as Json;
+  const next: Array<Step> = [...(extras.next ?? [])];
+  let work: { readonly id: string; readonly state: WorkState } | undefined;
+  if (definition?.spec.async !== undefined) {
+    if (extras.work === undefined) return failureOf("INTERNAL", { message: `${id} accepted work without answering its id` });
+    work = { id: extras.work.id, state: "working" };
+    next.unshift(waitStep(catalog, definition.spec.async.monitor, extras.work.id));
+  } else if (extras.work !== undefined) {
+    work = { id: extras.work.id, state: extras.work.state ?? "working" };
+    if (work.state === "working" && validated.echo["wait"] !== true) next.unshift(waitStep(catalog, id, work.id));
+  }
+  if (validated.fields !== undefined)
+    data = project(data, (validated.fields.output["fields"] as JsonObject)["records"] as string, validated.fields.kept);
+  if (extras.page?.nextCursor !== undefined)
+    next.push({ operation: id, arguments: { ...validated.echo, cursor: extras.page.nextCursor }, reason: "the next page" });
+  const reports = outputsOf(operation).filter((output) => output["batch"] !== true);
+  const outputName = extras.output;
+  if (reports.length > 1 && outputName === undefined)
+    return failureOf("INTERNAL", { message: `${id} declares several outputs and its answer names none` });
+  const output = outputName === undefined ? reports[0] : reports.find((candidate) => refName(candidate["schemaRef"] as string) === outputName);
+  return {
+    ok: true,
+    data,
+    meta: {
+      ...baseMeta(catalog, id, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : schemaVersionOf(operation)),
+      ...(reports.length > 1 && outputName !== undefined ? { output: outputName } : {}),
+      ...(work === undefined ? {} : { work }),
+      ...(extras.context === undefined ? {} : { context: extras.context }),
+      ...(extras.warnings === undefined || extras.warnings.length === 0 ? {} : { warnings: extras.warnings as unknown as Json }),
+      ...(extras.coverage === undefined ? {} : { coverage: extras.coverage }),
+      ...(validated.fields === undefined ? {} : { fields: [...validated.fields.kept] }),
+      ...(extras.page === undefined ? {} : { page: extras.page as unknown as Json }),
+      ...(extras.truncated === undefined ? {} : { truncated: extras.truncated as unknown as Json }),
+      ...(next.length === 0 ? {} : { next: next as unknown as Json }),
+    },
+  };
+};
+
+const withoutCommit = (echo: JsonObject): JsonObject =>
+  Object.fromEntries(Object.entries(echo).filter(([name]) => name !== "commit" && name !== "planDigest"));
+
+/** A failure envelope of an operation that resolved, with the steps the core adds (a monitor's wait again). */
+const operationFailure = (core: Core, operation: CatalogOperation, validated: Validated | undefined, failure: ToolFailure): Envelope => {
+  const id = operation.document["operation"] as string;
+  const next: Array<Step> = [];
+  if (validated !== undefined && conditionOf(failure.code) === "TIMEOUT" && failure.details.work !== undefined)
+    next.push({ operation: id, arguments: validated.echo, reason: "wait again" });
+  return failureEnvelope(core, id, schemaVersionOf(operation), failure, { next });
+};
+
+/** Runs a validated request: idempotency, preview and commit, the handler (core 4.4 step 4). */
+const execute = async (
+  core: Core,
+  catalog: Catalog,
+  operation: CatalogOperation,
+  validated: Validated,
+  context: OperationContext<unknown>,
+): Promise<Envelope> => {
+  const definition = operation.definition as AnyOperation;
+  const id = definition.spec.operation as string;
+  const values = validated.values as Record<string, unknown>;
+  const finish = (outcome: Outcome<unknown>): Envelope => {
+    if (outcome.kind === "failure") return operationFailure(core, operation, validated, outcome.failure);
+    const envelope = successEnvelope(catalog, operation, validated, outcome.value);
+    return envelope instanceof ToolFailure ? operationFailure(core, operation, validated, envelope) : envelope;
+  };
+  if (definition.spec.effect !== "destructive")
+    return finish(await run((definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context)));
+  const halves = definition.handler as DestructiveHandler<unknown, unknown, unknown>;
+  const planned = await run(halves.plan(values, context));
+  if (planned.kind === "failure") return finish(planned);
+  const plan = planned.value as Plan<Record<string, Json>>;
+  const preview = withoutCommit(validated.echo);
+  const digest = plan.digest ?? planDigest({ operation: id, arguments: preview, effects: plan.effects, data: plan.data });
+  if (values["commit"] !== true)
+    return finish({
+      kind: "data",
+      value: new Answer(
+        { ...plan.data, committed: false, planDigest: digest, effects: plan.effects },
+        { next: [{ operation: id, arguments: { ...preview, commit: true, planDigest: digest }, reason: "carry out exactly this plan" }] },
+      ),
+    });
+  if (values["planDigest"] !== digest) {
+    const text = "preview again for a new digest";
+    return failureEnvelope(
+      core,
+      id,
+      schemaVersionOf(operation),
+      failureOf("PLAN_STALE", {
+        message: plan.staleMessage ?? "the plan changed since the preview; nothing was changed",
+        field: "/planDigest",
+        received: values["planDigest"] as Json,
+        hint: { text, operation: id, arguments: preview },
+      }),
+      { next: [{ operation: id, arguments: preview, reason: text }] },
+    );
+  }
+  const committed = await run(halves.commit(values, plan, context));
+  if (committed.kind === "failure") return finish(committed);
+  const result = committed.value instanceof Answer ? committed.value : new Answer(committed.value, {});
+  return finish({
+    kind: "data",
+    value: new Answer({ ...plan.data, committed: true, ...(result.data as JsonObject) }, result.extras),
+  });
+};
+
+/** An answer with idempotency (core 7.4): a repeat returns the first answer; another payload under the key is refused. */
+const executeOnce = async (
+  core: Core,
+  catalog: Catalog,
+  operation: CatalogOperation,
+  validated: Validated,
+  context: OperationContext<unknown>,
+): Promise<Envelope> => {
+  const key = validated.echo["idempotencyKey"];
+  const store = core.idempotency;
+  if (typeof key !== "string" || store === undefined) return execute(core, catalog, operation, validated, context);
+  const id = operation.document["operation"] as string;
+  const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, key]);
+  const payload = Object.fromEntries(Object.entries(validated.values as Record<string, unknown>).filter(([name]) => name !== "idempotencyKey"));
+  const fingerprint = sortedJson(payload);
+  const hold = await store.reserve(scope, fingerprint);
+  if (hold.kind === "held") {
+    if (hold.fingerprint === fingerprint) return hold.answer;
+    return failureEnvelope(
+      core,
+      id,
+      schemaVersionOf(operation),
+      failureOf("IDEMPOTENCY_KEY_CONFLICT", {
+        message: `the key ${key} was used with other arguments`,
+        field: "/idempotencyKey",
+        hint: { text: "use a new key" },
+      }),
+    );
+  }
+  // the key is settled or released whatever happens, so that no request waiting on it waits forever: a refusal and a
+  // throw before an envelope release it (the work did not start, or nothing says it did), any other answer settles it
+  let envelope: Envelope;
+  let broke = false;
+  try {
+    envelope = await execute(core, catalog, operation, validated, context);
+  } catch (defect) {
+    broke = true;
+    envelope = failureEnvelope(
+      core,
+      id,
+      schemaVersionOf(operation),
+      failureOf("INTERNAL", { message: `an unexpected defect: ${defect instanceof Error ? defect.message : String(defect)}` }),
+    );
+  }
+  const error = envelope["error"];
+  if (broke || (isJsonObject(error) && error["refused"] === true)) await store.release(scope, envelope);
+  else await store.settle(scope, envelope);
+  return envelope;
+};
+
+// ---------------------------------------------------------------------------------------------------- builtins
+
+const schemaFailure = (core: Core, failure: ToolFailure): Answer_ =>
+  failed(failureEnvelope(core, "schema", CONTRACT_VERSION, failure));
+
+/** The `schema` operation (core 12.1) over a binding's catalog. */
+const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ => {
+  const answer = (data: JsonObject): Answer_ => ({ kind: "envelope", envelope: { ok: true, data, meta: baseMeta(catalog, "schema", CONTRACT_VERSION) } });
+  const codes = catalog.errors.map((entry) => entry.code);
+  const warningCodes = catalog.warnings.map((entry) => entry.code);
+  if (args["errors"] === true) return answer({ kind: "errors", errors: catalog.errors as unknown as Json });
+  if (args["warnings"] === true) return answer({ kind: "warnings", warnings: catalog.warnings as unknown as Json });
+  if (typeof args["error"] === "string") {
+    const code = args["error"];
+    const entry = catalog.errors.find((row) => row.code === code);
+    if (entry !== undefined) return answer({ kind: "error", error: entry as unknown as Json });
+    return schemaFailure(
+      core,
+      failureOf("INPUT_INVALID", {
+        message: `no entry ${code}`,
+        reason: "INVALID_VALUE",
+        field: "/error",
+        expected: codes,
+        ...(warningCodes.includes(code)
+          ? { hint: { text: `${code} is a warning`, operation: "schema", arguments: { warning: code } } }
+          : {}),
+      }),
+    );
+  }
+  if (typeof args["warning"] === "string") {
+    const code = args["warning"];
+    const entry = catalog.warnings.find((row) => row.code === code);
+    if (entry !== undefined) return answer({ kind: "warning", warning: entry as unknown as Json });
+    return schemaFailure(
+      core,
+      failureOf("INPUT_INVALID", {
+        message: `no entry ${code}`,
+        reason: "INVALID_VALUE",
+        field: "/warning",
+        ...(warningCodes.length === 0 ? {} : { expected: warningCodes }),
+        ...(codes.includes(code) ? { hint: { text: `${code} is an error`, operation: "schema", arguments: { error: code } } } : {}),
+      }),
+    );
+  }
+  if (typeof args["operation"] === "string") {
+    const id = args["operation"];
+    const operation = catalog.operations.get(id);
+    const group = catalog.groups.get(id);
+    if (args["schemas"] === true) {
+      if (operation !== undefined) return answer(operation.schemas);
+      if (group !== undefined)
+        return schemaFailure(
+          core,
+          failureOf("INPUT_INVALID", { message: `${id} is a group; schemas takes an operation`, reason: "INVALID_VALUE", field: "/schemas" }),
+        );
+    } else if (operation !== undefined) return answer(operation.document);
+    else if (group !== undefined) return answer(group);
+    return schemaFailure(
+      core,
+      failureOf("OPERATION_NOT_FOUND", {
+        message: `no operation ${id}`,
+        field: "/operation",
+        expected: operationIds(catalog),
+        hint: { text: "the schema operation without arguments lists the operations" },
+      }),
+    );
+  }
+  if (typeof args["search"] === "string")
+    return answer({ ...catalog.tree, query: args["search"], operations: search(catalog, args["search"]) as unknown as Json });
+  return answer(catalog.tree);
+};
+
+/** The guide operation `skills_show` (core 12.8). */
+const skillsAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ => {
+  const guides: ReadonlyArray<GuideSpec> = catalog.guides;
+  const name = typeof args["name"] === "string" ? args["name"] : guides[0]?.name;
+  const guide = guides.find((candidate) => candidate.name === name);
+  const schemaVersion = schemaVersionOf(catalog.operations.get("skills_show") as CatalogOperation);
+  if (guide === undefined)
+    return failed(
+      failureEnvelope(
+        core,
+        "skills_show",
+        schemaVersion,
+        failureOf("SKILL_NOT_FOUND", {
+          message: `no guide ${String(name)}`,
+          field: "/name",
+          expected: guides.map((candidate) => candidate.name),
+          suggestions: suggest(String(name), guides.map((candidate) => candidate.name)),
+        }),
+      ),
+    );
+  const full = args["full"] === true;
+  return {
+    kind: "envelope",
+    envelope: {
+      ok: true,
+      data: {
+        name: guide.name,
+        text: full && guide.full !== undefined ? guide.full : guide.text,
+        guides: guides.map((candidate) => candidate.name),
+        ...(full ? { full: guide.full !== undefined } : {}),
+      },
+      meta: baseMeta(catalog, "skills_show", schemaVersion),
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------------------------------- handle
+
+/** A queue of stream lines a handler emits while it runs. */
+const channel = () => {
+  const buffer: Array<JsonObject> = [];
+  let wake: (() => void) | undefined;
+  let closed = false;
+  return {
+    push(line: JsonObject) {
+      buffer.push(line);
+      wake?.();
+    },
+    close() {
+      closed = true;
+      wake?.();
+    },
+    async *drain(): AsyncIterable<JsonObject> {
+      for (;;) {
+        while (buffer.length > 0) yield buffer.shift() as JsonObject;
+        if (closed) return;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        wake = undefined;
+      }
+    },
+  };
+};
+
+/** The failure of an input over `input.maxBytes` (core 14.5). */
+const tooLarge = (core: Core, operation: CatalogOperation, bytes: number): Envelope | undefined => {
+  const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
+  if (bytes <= max) return undefined;
+  return failureEnvelope(
+    core,
+    operation.document["operation"] as string,
+    schemaVersionOf(operation),
+    failureOf("INPUT_TOO_LARGE", { message: `the input is ${bytes} bytes, over input.maxBytes ${max}`, reason: "TOO_MANY_BYTES", field: "" }),
+  );
+};
+
+/** One request on a binding's catalog (core 4.4), to one envelope or a stream. */
+export const handle = async (
+  core: Core,
+  catalog: Catalog,
+  request: Request,
+  context: RequestContext = {},
+): Promise<Answer_> => {
+  const operation = catalog.operations.get(request.operation);
+  if (operation === undefined) return failed(unresolved(core, catalog, request.operation));
+  const id = request.operation;
+  const document = request.arguments ?? {};
+  const large = tooLarge(core, operation, context.bytes ?? new TextEncoder().encode(JSON.stringify(document)).length);
+  if (large !== undefined) return failed(large);
+  const validated = validate(operation, document, context.filled);
+  if (validated instanceof ToolFailure)
+    return failed(failureEnvelope(core, id, schemaVersionOf(operation), validated));
+  if (id === "schema") return schemaAnswer(core, catalog, validated.echo);
+  if (id === "skills_show") return skillsAnswer(core, catalog, validated.echo);
+  if (validated.echo["cursor"] === "") {
+    // an empty cursor was printed by no operation (core 4.3.1, 8.1.2): the first page is the way on
+    const first = Object.fromEntries(Object.entries(validated.echo).filter(([name]) => name !== "cursor"));
+    return failed(
+      failureEnvelope(
+        core,
+        id,
+        schemaVersionOf(operation),
+        failureOf("CURSOR_INVALID", {
+          message: "an empty cursor was printed by no operation",
+          reason: "FOREIGN",
+          field: "/cursor",
+          hint: { text: "start again from the first page", operation: id, arguments: first },
+        }),
+      ),
+    );
+  }
+  const streamOutput = outputsOf(operation).find((output) => output["kind"] === "stream");
+  const lines = channel();
+  const startLine: JsonObject = {
+    type: "start",
+    contract: CONTRACT,
+    contractVersion: CONTRACT_VERSION,
+    tool: catalog.tool,
+    toolVersion: catalog.toolVersion,
+    operation: id,
+    schemaVersion: schemaVersionOf(operation),
+  };
+  let started = false;
+  const firstEvent = Promise.withResolvers<"event">();
+  const handlerContext: OperationContext<unknown> = {
+    operation: id,
+    binding: catalog.binding,
+    ...(context.caller === undefined ? {} : { caller: context.caller }),
+    request: validated.echo,
+    emit: async (event) => {
+      if (streamOutput === undefined) throw new Error(`${id} has no stream output to emit an event on`);
+      if (!started) {
+        started = true;
+        lines.push(startLine);
+        firstEvent.resolve("event");
+      }
+      lines.push({ type: "event", data: event as Json });
+    },
+  };
+  const running = executeOnce(core, catalog, operation, validated, handlerContext);
+  if (streamOutput === undefined) return failed(await running);
+  // a stream starts at its first event, or at the end of a run that did not refuse (core 10.3)
+  const first = await Promise.race([running.then(() => "done" as const), firstEvent.promise]);
+  if (first === "done" && !started) {
+    const envelope = await running;
+    const error = envelope["error"];
+    if (isJsonObject(error) && error["refused"] === true) return failed(envelope);
+    started = true;
+    lines.push(startLine);
+  }
+  void running.then((envelope) => {
+    lines.push({ type: "end", result: envelope });
+    lines.close();
+  });
+  return { kind: "stream", lines: lines.drain() };
+};
+
+/** A failure's pointer and message moved under batch item `index` (binding-cli 7.5.2). */
+const underItem = (failure: ToolFailure, index: number): ToolFailure => {
+  const { details } = failure;
+  const prefixed = (field: string | undefined) => `/${index}${field ?? ""}`;
+  return failureOf(failure.code, {
+    ...details,
+    message: `item ${index}: ${details.message}`,
+    field: prefixed(details.field),
+    ...(details.details === undefined
+      ? {}
+      : { details: details.details.map((detail) => ({ ...detail, field: prefixed(detail.field) })) }),
+  });
+};
+
+/**
+ * A CLI batch (binding-cli 7.5): every item through steps 1-3 first, then each item in order until one fails. The
+ * answer is the batch report: every item written or unchanged, or a stop with `BATCH_INCOMPLETE`.
+ */
+export const handleBatch = async (
+  core: Core,
+  catalog: Catalog,
+  id: string,
+  items: ReadonlyArray<unknown>,
+  context: RequestContext = {},
+): Promise<Envelope> => {
+  const operation = catalog.operations.get(id) as CatalogOperation;
+  const input = operation.document["input"] as JsonObject;
+  const batchOutput = outputsOf(operation).find((output) => output["batch"] === true);
+  if (input["batch"] !== true || batchOutput === undefined)
+    return failureEnvelope(
+      core,
+      id,
+      schemaVersionOf(operation),
+      failureOf("INPUT_INVALID", { message: `${id} takes one input document, not a batch`, reason: "BATCH_UNSUPPORTED", field: "" }),
+    );
+  const version = schemaVersionOf(operation, true);
+  const maxItems = input["maxItems"] as number;
+  if (items.length === 0 || items.length > maxItems)
+    return failureEnvelope(
+      core,
+      id,
+      version,
+      items.length === 0
+        ? failureOf("INPUT_INVALID", { message: "a batch holds at least one item", reason: "EMPTY", field: "" })
+        : failureOf("INPUT_TOO_LARGE", { message: `the batch has ${items.length} items, over input.maxItems ${maxItems}`, reason: "TOO_MANY_ITEMS", field: "" }),
+    );
+  const validated: Array<Validated> = [];
+  for (const [index, item] of items.entries()) {
+    const checked = validate(operation, item, context.filled);
+    if (checked instanceof ToolFailure) return failureEnvelope(core, id, version, underItem(checked, index));
+    validated.push(checked);
+  }
+  const name = refName(batchOutput["schemaRef"] as string);
+  const report: Array<JsonObject> = [];
+  for (const [index, item] of validated.entries()) {
+    const outcome = await run(
+      (operation.definition?.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, {
+        operation: id,
+        binding: catalog.binding,
+        ...(context.caller === undefined ? {} : { caller: context.caller }),
+        request: item.echo,
+        emit: async () => {
+          throw new Error(`${id} has no stream output to emit an event on`);
+        },
+      }),
+    );
+    if (outcome.kind === "data") {
+      const result = outcome.value instanceof Answer ? outcome.value : new Answer(outcome.value, {});
+      report.push({ index, status: result.extras.unchanged === true ? "unchanged" : "written", data: result.data as Json });
+      continue;
+    }
+    const done = report.length;
+    report.push({ index, status: "failed", error: errorObject(core, outcome.failure) });
+    for (let rest = index + 1; rest < items.length; rest++) report.push({ index: rest, status: "skipped" });
+    const skipped = items.length - index - 1;
+    return failureEnvelope(
+      core,
+      id,
+      version,
+      failureOf("BATCH_INCOMPLETE", {
+        message: `item ${index} of ${items.length} failed (${outcome.failure.code}): ${done} written, ${skipped} skipped`,
+        field: `/${index}`,
+        data: { items: report },
+      }),
+      { output: name },
+    );
+  }
+  return { ok: true, data: { items: report }, meta: { ...baseMeta(catalog, id, version), output: name } };
+};
