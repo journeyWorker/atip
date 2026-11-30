@@ -5,7 +5,7 @@ Not normative. Section numbers ("spec 10.7") refer to `spec/atip-1.md`, version 
 The protocol fixes what a caller can rely on. Some behaviour lies below that line: two answers are both correct for
 the caller, but tools that choose the same one behave alike, and a conformance checker can then test one answer
 instead of a set. Up to 1.2 several of these choices were rules of the spec; 1.3 keeps them here as recommendations
-(Appendix A D36). A tool that declares 1.2 is still held to them where 1.2 made them MUSTs (it is held to the 1.2.1
+([decisions/D36](../decisions/D36-protocol.md)). A tool that declares 1.2 is still held to them where 1.2 made them MUSTs (it is held to the 1.2.1
 text, spec 15.7); the section of each says which.
 
 ## 1. The order of the stateless checks

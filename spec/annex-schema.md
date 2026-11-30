@@ -8,7 +8,6 @@ S2 lists the rules every `schema` answer satisfies beyond `schema/schema-doc.sch
 1. Actions are verbs; read-only views MAY be nouns with effect `read`. No option changes a command's effect class or
    makes it another action with its own arguments; such a mode is its own command. Output selection, views of the
    same data (`--fields`, paging), waiting, preview and commit, and a declared output variant are not modes.
-   [Appendix A D4]
 2. The one kind of object a command acts on or shows is its operand (variadic for several; two in a meaningful order
    are allowed). Context (repository, project, run) is never an operand; values that modify the object are options.
 3. Other identifiers are bare-noun options (`--change`, `--run`); no option name ends in `-id`.
@@ -18,20 +17,19 @@ S2 lists the rules every `schema` answer satisfies beyond `schema/schema-doc.sch
    for a switch or a count, which has no value name; for any other option it holds within a group: the path without its
    final word, the verb (a one-word path's group is the root). Across groups a name MAY mean different things, and then
    the two sides use different value names (`--group USER_GROUP`, `--group REPO_GROUP`); the same name with the same
-   value name means one thing in every group. [Appendix A D44]
+   value name means one thing in every group.
 5. Options are lower kebab-case long names. A tool SHOULD NOT add short options other than `-h` and `-V`, and declares
    every short option it has (spec 9.7.1). Prefix abbreviation of options or commands MUST NOT be accepted.
-   [Appendix A D11.18]
 6. An unknown command, option or enum value refuses before any effect, with `expected` and `suggestions`; nothing is
    auto-corrected. An option a command cannot honour with the others refuses by name rather than being ignored.
 7. A renamed or removed command or option is not kept as an alias; a removed spelling MAY be recognised only to
-   refuse it (`UNKNOWN_COMMAND` or `USAGE`) with the replacement as `hint`. [Appendix A D4]
+   refuse it (`UNKNOWN_COMMAND` or `USAGE`) with the replacement as `hint`.
 8. Times are RFC 3339 (a bare `YYYY-MM-DD` MAY mean UTC midnight). A `<DURATION>` is one or more `<integer><unit>`
    pairs, units `ms`, `s`, `m`, `h`, `d` in decreasing order (`90s`, `1h30m`); a bare integer means seconds. Paths
    are relative to the working directory, on argv and inside `--input`.
 9. A tool-wide option (one every command accepts with one meaning: `--json`, a context option such as `--repo`)
    SHOULD be accepted wherever `--json` is, after a group word as well, where it does nothing, so that
-   `<tool> <group> --repo . --json` is answered with `COMMAND_REQUIRED` rather than `USAGE`. [Appendix A D25]
+   `<tool> <group> --repo . --json` is answered with `COMMAND_REQUIRED` rather than `USAGE`.
 
 ## S2. Self-description rules
 

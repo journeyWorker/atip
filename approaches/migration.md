@@ -151,13 +151,13 @@ Callers: the website and every harness that parses lute JSON. approaches/rust.md
 
 | Rule | Who pays | Cost |
 |---|---|---|
-| No `--yes`; every destructive act previews and commits with a digest (11.8, D11.11) | any tool with `--yes`, `--force` or a confirmation prompt | One extra call per destructive act; the plan must cover the target's state so the digest means something; prompts go; every caller that passes `--yes` today (scripts, guides, the tool's own `next`) changes in the same release. |
+| No `--yes`; every destructive act previews and commits with a digest (11.8, [D11.11](../decisions/D11-revision-1-questions.md)) | any tool with `--yes`, `--force` or a confirmation prompt | One extra call per destructive act; the plan must cover the target's state so the digest means something; prompts go; every caller that passes `--yes` today (scripts, guides, the tool's own `next`) changes in the same release. |
 | Refusals, previews and `schema` write nothing at all (11.2) | lute (telemetry on every invocation), canon (`subject show`, a read that writes a cache); any tool that logs every run | Telemetry and logs recorded only after a successful command; storage resolved only after the scope is checked. A `read` command may still keep a cache or an audit line its `effectNote` names (11.1), written only once the command has run (exit 0 or 1), never on a refusal; it need not become a `write`. |
 | One operand kind; modifiers are options (Annex S1 item 2) | any tool with a second operand of another kind | The values become a repeatable option; callers and guides change. |
 | Fragment schemas without `required`; argv and document merged before requirements (10.7) | canon | canon's input path must stop rejecting a partial document before the merge; it publishes fragment schemas. |
 | Batch failure during execution is always `BATCH_INCOMPLETE` with the batch report (10.11) | canon | `INPUT_ELEMENT_FAILED` and the exit overrides go; batch consumers read `data.items`. |
 | Output schemas for artifacts (9.9) | canon (`skills show`, `export`, approval payloads, `completion`) | A JSON representation type per artifact command; `skills show` data changes shape (a major bump). |
-| Exit 1 = ran with a negative or incomplete answer, 2 = refused to run (8.1, 8.3, D15) | every tool | Registries split I/O and backend codes into a precondition code (2) and a during-the-work code (1); exits move. |
+| Exit 1 = ran with a negative or incomplete answer, 2 = refused to run (8.1, 8.3, [D15](../decisions/D15-exit-rule.md)) | every tool | Registries split I/O and backend codes into a precondition code (2) and a during-the-work code (1); exits move. |
 | Stream protocol (13) | lute | NDJSON outputs gain start and end lines; consumers that read raw lines change. |
 
 ## 5. Cutover rules
@@ -267,7 +267,7 @@ tool's own code: read its registry entry. A tool moving on to 1.3 replaces `STOP
 
 For the author of a tool that conforms to 1.2, and for the author of a caller. 1.3.0 adds no member, document kind
 or enum value, so a 1.2 caller reads every 1.3 document (spec 15.8; the relaxations and the argument for 1.2
-callers are Appendix A D36).
+callers are [decisions/D36](../decisions/D36-protocol.md)).
 
 **Nothing is forced.** A 1.2 tool stays conforming as a 1.2 tool: it is held to the 1.2.1 text (spec 15.7). Declaring
 1.3 turns on:
@@ -369,12 +369,12 @@ default value, where a 1.2 tool refuses it; a caller that pages with `meta.next`
 | 14.3, 14.4 / 14.5, 14.6 | 14.1 / 14.3 |
 | 15.2-15.4 / 15.5 / 15.6 / 15.7 / 15.8 | 15.2 / 15.3 / 15.4 / 15.5 / 15.6 |
 | 15.9 / 15.10 | 15.7 (earlier minors) / 15.8 (1.3 and callers) |
-| 18 | removed (all decided; Appendix A) |
+| 18 | removed (all decided; see `decisions/`) |
 
 ## 9. From 1.3 to 1.4
 
 For the author of a tool that conforms to 1.3, and for the author of a caller. 1.4.0 changes the shape of the
-self-description and adds one document kind, `schemas` (spec 15.8; the reasons are Appendix A D38). Envelopes,
+self-description and adds one document kind, `schemas` (spec 15.8; the reasons are [decisions/D38](../decisions/D38-compact-self-description.md)). Envelopes,
 registries and streams keep their shape. No section was renumbered, so every citation in §1-§8 still resolves.
 
 **Nothing is forced.** A 1.3 tool stays conforming as a 1.3 tool: it is held to the 1.3.1 text (spec 15.7). Declaring
@@ -419,7 +419,7 @@ calls. The canon command `finding close` is 10,876 bytes pretty-printed in the 1
 ## 10. From 1.4 to 1.5
 
 For the author of a tool that conforms to 1.4, and for the author of a caller. 1.5.0 adds one thing (spec 15.9; the
-reasons are Appendix A D41): a domain pattern of a document that declares 1.5 may use `\p{White_Space}` and
+reasons are [decisions/D41](../decisions/D41-white-space-pattern.md)): a domain pattern of a document that declares 1.5 may use `\p{White_Space}` and
 `\P{White_Space}` (Annex V2). Nothing changes shape and no section was renumbered.
 
 **Nothing is forced.** A 1.4 tool stays conforming as a 1.4 tool, held to the 1.4.2 text (spec 15.7). A tool that wants
@@ -436,7 +436,7 @@ pattern; one that only compiles them reads it correctly.
 ## 11. From 1.5 to 1.6
 
 For the author of a tool that conforms to 1.5, and for the author of a caller. 1.6.0 adds two optional members (spec
-15.10; the reasons are Appendix A D42-D44), withdraws the two-word SHOULD and scopes one meaning per option name to a
+15.10; the reasons are [decisions/D42](../decisions/D42-comma-lists.md)-[D44](../decisions/D44-option-scope.md)), withdraws the two-word SHOULD and scopes one meaning per option name to a
 group. Nothing changes shape and no section was renumbered.
 
 **Nothing is forced.** A 1.5 tool stays conforming as a 1.5 tool, held to the 1.5.0 text (spec 15.7). Declaring 1.6

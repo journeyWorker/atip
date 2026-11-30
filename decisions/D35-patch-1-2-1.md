@@ -1,0 +1,5 @@
+# D35. Patch 1.2.1
+
+Date: 2026-11-02 · Version: 1.2.1 · Where: 11.6, examples/plan-digest/, approaches/rust.md, approaches/migration.md, approaches/checker.md
+
+Examples, approaches and the checker only; no member, option, rule strength or document kind is added, and `meta.contractVersion` stays `"1.2"`. Plan digest test vectors for 12.6's recommended form (`sha256:` over RFC 8785 canonical JSON), recomputed by `scripts/validate.sh`; they bind no tool that computes its digest another way, and they are the reference for every tool that follows the SHOULD. Approaches: which schemars view generates an output schema; a `read` command keeps the cache its `effectNote` names. Checker: the fixture key `notRun`, for a command that does not end on its own: it runs once until its first JSON document, which the envelope and output checks read, and is then signalled; its other runs that would succeed are skipped and reported, and a check left with no run is `unprovided`. A plan holds integers beyond ±(2^53-1) as strings and only valid Unicode (examples/README.md).

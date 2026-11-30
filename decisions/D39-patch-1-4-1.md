@@ -1,0 +1,5 @@
+# D39. Patch 1.4.1
+
+Date: 2026-11-04 · Version: 1.4.1 · Where: 5.1, 7.3.2, 9.5, 15.1, approaches/checker.md
+
+Three clarifications, no rule strength changed; `meta.contractVersion` stays `"1.4"`. (1) 5.1's compactness forbids whitespace (space, tab, CR, LF) outside strings and nothing else: any valid number spelling (`60.0`, `1e3`) and any escape form (`\u00e9`) is compact. The repository checker had compared the file with `JSON.stringify(JSON.parse(line))`, which also normalised numbers and escapes and so rejected compact documents a Rust serializer prints; an implementer found it. (2) 7.3.2's naming of finer parse codes applies to documents that declare 1.3 or later, not only 1.3. The set of finer replacements a 1.4 command document implies stays open, as in 1.4.0: a review found that closing it to named codes in a patch could fail a conforming 1.4.0 document either way (a replacement left out under another name, or an `OPERAND_*` domain refusal listed), so closing it is left to a minor. (3) 15.1's MINOR row covers members a change replaces (an option object replaced by a name) as well as members it leaves out.
