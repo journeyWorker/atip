@@ -1,4 +1,4 @@
-# The atip/1 contract's Rust pieces: `atip` (the shared crate a tool links), `atip-check` (the checker, `atip check`) and `atip-probe` (unpublished: proves the default features link no JSON Schema validator),
+# The atip/2 contract's Rust pieces: `atip` (the shared crate a tool links), `atip-check` (the checker, `atip check`) and `atip-probe` (unpublished: proves the default features link no JSON Schema validator),
 # next to the spec and its schemas. `scripts/regex-parity` is the cross-engine pattern check of the spec.
 #
 # Releases are tagged per crate and independently of the spec: `atip-crate-v0.x.y` publishes `atip` to crates.io
@@ -24,8 +24,7 @@ repository = "https://github.com/journeyWorker/atip"
 publish = false
 
 [workspace.dependencies]
-# Internal crates. `atip` is the atip/2 crate of this checkout; `atip-probe` builds against it. The checker `atip-check`
-# still speaks atip/1 and depends on the published `atip` 0.3 instead (crates/atip-check/Cargo.toml) until its cutover.
+# Internal crates. `atip` is the atip/2 crate of this checkout; `atip-probe` and the checker `atip-check` build against it.
 atip = { path = "crates/atip", version = "0.4.0" }
 
 # CLI

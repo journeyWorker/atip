@@ -1,0 +1,590 @@
+//! The checks of the input document (core 4.2 to 4.4, 12.5.3; Annex V): an unknown argument, a wrong type, a missing
+//! required argument, each domain bound, each constraint and each validator are refused with the pointer of the
+//! argument, before any state is read.
+//!
+//! Every request is generated from a complete input document of the operation ([`Ctx::covered`]) by changing the fewest
+//! arguments, so that it breaks exactly the rule it probes. `write` and `destructive` operations are probed only when
+//! the fixture lists a request of theirs.
+
+use serde_json::{json, Map, Value};
+
+use super::{valid_value, Ctx, Res};
+use crate::driver::{Answer, Request, State};
+use crate::report::{CheckResult, Detail};
+
+/// Runs the checks of this module.
+pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
+    if !ctx.deep || ctx.level < 1 || ctx.catalog.is_none() {
+        return Ok(());
+    }
+    let covered = ctx.covered();
+    let unlisted = ctx.unlisted_writes();
+    for id in [
+        "L1.input-unknown",
+        "L1.input-type",
+        "L1.input-missing",
+        "L1.domains",
+        "L1.constraints",
+        "L1.validators",
+    ] {
+        if !unlisted.is_empty() {
+            ctx.note(
+                id,
+                format!(
+                    "writes no fixture request covers, not probed: {}",
+                    unlisted.join(", ")
+                ),
+            );
+        }
+    }
+    unknown(ctx, &covered)?;
+    types(ctx, &covered)?;
+    missing(ctx, &covered)?;
+    domains(ctx, &covered)?;
+    constraints(ctx, &covered)?;
+    validators(ctx, &covered)?;
+    check_order(ctx, &covered)?;
+    Ok(())
+}
+
+/// Whether `answer` is a refusal whose `field` is `field` or a pointer below it.
+fn refused_at(answer: &Answer, field: &str) -> bool {
+    answer.refused()
+        && answer
+            .field()
+            .is_some_and(|got| got == field || got.starts_with(&format!("{field}/")))
+}
+
+/// Sends `probes` (each with what it should be refused at) and fails `id` for each one not refused there.
+fn expect_refused(
+    ctx: &mut Ctx<'_>,
+    id: &'static str,
+    probes: Vec<(Request, String, &'static str)>,
+) -> Res<()> {
+    let requests: Vec<Request> = probes
+        .iter()
+        .map(|(request, _, _)| request.clone())
+        .collect();
+    let answers = ctx.send_many(&requests)?;
+    for ((_, field, what), answer) in probes.into_iter().zip(answers) {
+        if refused_at(&answer, &field) {
+            ctx.judged(id);
+        } else {
+            ctx.fail_at(
+                id,
+                &answer,
+                format!(
+                    "{what} {} answered {}, not a refusal at {field}",
+                    answer.describe(),
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.input-unknown`: a key that is no argument is refused with `INPUT_INVALID`, `field` its pointer (core 4.4 step 2).
+fn unknown(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.input-unknown";
+    let probes = covered
+        .iter()
+        .map(|(id, base)| {
+            (
+                Request::new(id.clone(), base.clone()).with("bogusXyz", json!(1)),
+                "/bogusXyz".to_string(),
+                "an unknown argument:",
+            )
+        })
+        .collect();
+    expect_refused(ctx, ID, probes)
+}
+
+/// A JSON value of another type than `argument` takes.
+fn wrong_type(argument: &Value) -> Option<Value> {
+    let value = match atip::catalog::value_type_of(argument) {
+        "boolean" => json!("yes"),
+        "integer" | "number" => json!("1"),
+        "string" | "enum" | "path" => json!(1),
+        _ => return None,
+    };
+    Some(if atip::catalog::is_repeatable(argument) {
+        json!([value])
+    } else {
+        value
+    })
+}
+
+/// `L1.input-type`: each argument given a value of another JSON type is refused at its pointer (core 4.2.1, 4.4).
+fn types(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.input-type";
+    let mut probes = Vec::new();
+    for (id, base) in covered {
+        for argument in ctx.arguments(id) {
+            let name = atip::catalog::name_of(&argument).to_string();
+            // A control argument is a flag on the CLI: its type is the argv parser's, which `L1.argv-grammar` reads.
+            if atip::step::is_control(&name) {
+                continue;
+            }
+            if let Some(value) = wrong_type(&argument) {
+                probes.push((
+                    Request::new(id.clone(), base.clone()).with(&name, value),
+                    atip::pointer([name.as_str()]),
+                    "a wrong type:",
+                ));
+            }
+        }
+    }
+    expect_refused(ctx, ID, probes)
+}
+
+/// `L1.input-missing`: each required argument left out is refused at its pointer (core 4.4).
+fn missing(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.input-missing";
+    let mut probes = Vec::new();
+    for (id, base) in covered {
+        for argument in ctx.arguments(id) {
+            if !atip::catalog::is_required(&argument) {
+                continue;
+            }
+            let name = atip::catalog::name_of(&argument).to_string();
+            probes.push((
+                Request::new(id.clone(), base.clone()).without(&name),
+                atip::pointer([name.as_str()]),
+                "a missing argument:",
+            ));
+        }
+    }
+    if probes.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    expect_refused(ctx, ID, probes)
+}
+
+/// The values just outside `domain`, and those just inside it, that the profile of Annex V lets the checker make.
+fn domain_values(argument: &Value) -> (Vec<Value>, Vec<Value>) {
+    let domain = &argument["domain"];
+    let (mut outside, mut inside) = (Vec::new(), Vec::new());
+    let integer = atip::catalog::value_type_of(argument) == "integer";
+    let number = |value: f64| -> Value {
+        if integer {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a bound of an integer domain is a whole number within the safe range"
+            )]
+            let whole = value as i64;
+            json!(whole)
+        } else {
+            json!(value)
+        }
+    };
+    let step = if integer { 1.0 } else { 0.5 };
+    if let Some(minimum) = domain["minimum"].as_f64() {
+        outside.push(number(minimum - step));
+        inside.push(number(minimum));
+    }
+    if let Some(maximum) = domain["maximum"].as_f64() {
+        if maximum < 9_007_199_254_740_991.0 {
+            outside.push(number(maximum + step));
+        }
+        inside.push(number(maximum));
+    }
+    if let Some(low) = domain["exclusiveMinimum"].as_f64() {
+        outside.push(number(low));
+    }
+    if let Some(high) = domain["exclusiveMaximum"].as_f64() {
+        outside.push(number(high));
+    }
+    if let Some(length) = domain["minLength"].as_u64().filter(|length| *length > 0) {
+        outside.push(json!("a".repeat(usize::try_from(length - 1).unwrap_or(0))));
+    }
+    if let Some(length) = domain["maxLength"].as_u64().filter(|length| *length < 4096) {
+        outside.push(json!("a".repeat(usize::try_from(length + 1).unwrap_or(0))));
+    }
+    if atip::catalog::value_type_of(argument) == "enum" {
+        outside.push(json!("nosuch-xyz"));
+    }
+    (outside, inside)
+}
+
+/// `L1.domains`: each value just outside an argument's domain (and each of the fixture's `domainRejects`) is refused at
+/// the argument's pointer, and the bounds themselves are not refused there (core 4.4, Annex V).
+fn domains(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.domains";
+    let mut outside_probes = Vec::new();
+    let mut inside_probes = Vec::new();
+    for (id, base) in covered {
+        let rejects = ctx.fixture.entries(id).domain_rejects.clone();
+        for argument in ctx.arguments(id) {
+            let name = atip::catalog::name_of(&argument).to_string();
+            if name == "fields" || name == "cursor" || name == "planDigest" || name == "commit" {
+                continue;
+            }
+            let (mut outside, inside) = domain_values(&argument);
+            outside.extend(rejects.get(&name).cloned().unwrap_or_default());
+            let wrap = |value: Value| {
+                if atip::catalog::is_repeatable(&argument) {
+                    json!([value])
+                } else {
+                    value
+                }
+            };
+            let pointer = atip::pointer([name.as_str()]);
+            for value in outside {
+                outside_probes.push((
+                    Request::new(id.clone(), base.clone()).with(&name, wrap(value)),
+                    pointer.clone(),
+                    "a value outside the domain:",
+                ));
+            }
+            for value in inside {
+                inside_probes.push((
+                    Request::new(id.clone(), base.clone()).with(&name, wrap(value)),
+                    pointer.clone(),
+                ));
+            }
+        }
+    }
+    if outside_probes.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    expect_refused(ctx, ID, outside_probes)?;
+    let requests: Vec<Request> = inside_probes
+        .iter()
+        .map(|(request, _)| request.clone())
+        .collect();
+    let answers = ctx.send_many(&requests)?;
+    for ((_, pointer), answer) in inside_probes.into_iter().zip(answers) {
+        if refused_at(&answer, &pointer) {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "a bound of the domain {} was refused at {pointer}",
+                    answer.describe()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Whether a constraint (as JSON) is broken by `document` (core 12.5.3).
+pub fn broken(constraint: &Value, document: &Map<String, Value>) -> bool {
+    let given = |name: &str| {
+        document
+            .get(name)
+            .is_some_and(|value| *value != Value::Bool(false))
+    };
+    let names: Vec<&str> = constraint["names"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let count = names.iter().filter(|name| given(name)).count();
+    match constraint["rule"].as_str().unwrap_or_default() {
+        "atLeastOne" => count < 1,
+        "exactlyOne" => count != 1,
+        "atMostOne" => count > 1,
+        rule @ ("requires" | "forbids") => {
+            let when = &constraint["if"];
+            let name = when["name"].as_str().unwrap_or_default();
+            let values = when["in"].as_array();
+            let holds = given(name)
+                && values.is_none_or(|values| {
+                    document.get(name).is_some_and(|value| match value {
+                        Value::Array(items) => items.iter().any(|item| values.contains(item)),
+                        value => values.contains(value),
+                    })
+                });
+            holds
+                && constraint["then"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .any(|then| given(then) == (rule == "forbids"))
+        }
+        _ => false,
+    }
+}
+
+/// The names of a constraint's arguments.
+fn members(constraint: &Value) -> Vec<String> {
+    let mut out: Vec<String> = constraint["names"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(constraint["then"].as_array().into_iter().flatten())
+        .filter_map(|name| name.as_str().map(str::to_string))
+        .collect();
+    if let Some(name) = constraint["if"]["name"].as_str() {
+        out.push(name.to_string());
+    }
+    out
+}
+
+/// `L1.constraints`: for each constraint, a request that breaks it and nothing else is refused with its code (or
+/// `INPUT_INVALID`) at the pointer of one of its arguments. A constraint no request can break alone is `entailed`
+/// (core 12.5.3).
+fn constraints(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.constraints";
+    let catalog = ctx.catalog.clone().unwrap_or_default();
+    let mut probes = Vec::new();
+    let mut entailed = Vec::new();
+    for (id, base) in covered {
+        let Some(op) = ctx.op(id).cloned() else {
+            continue;
+        };
+        let arguments = ctx.arguments(id);
+        let examples: Vec<Map<String, Value>> = op["examples"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|example| example.as_object().cloned())
+            .collect();
+        let seen: Vec<&Map<String, Value>> = std::iter::once(base).chain(examples.iter()).collect();
+        let value_of = |name: &str| {
+            arguments
+                .iter()
+                .find(|argument| atip::catalog::name_of(argument) == name)
+                .and_then(|argument| valid_value(argument, &seen))
+        };
+        let all: Vec<Value> = op["constraints"].as_array().cloned().unwrap_or_default();
+        for (at, constraint) in all.iter().enumerate() {
+            let names = members(constraint);
+            if names
+                .iter()
+                .any(|name| name == "commit" || name == "planDigest")
+            {
+                continue;
+            }
+            let mut document = base.clone();
+            let give = |document: &mut Map<String, Value>, name: &str| -> bool {
+                match value_of(name) {
+                    Some(value) => {
+                        document.insert(name.to_string(), value);
+                        true
+                    }
+                    None => false,
+                }
+            };
+            let made = match constraint["rule"].as_str().unwrap_or_default() {
+                "atLeastOne" | "exactlyOne" => {
+                    for name in &names {
+                        document.remove(name);
+                    }
+                    true
+                }
+                "atMostOne" => names.iter().take(2).all(|name| give(&mut document, name)),
+                "requires" => {
+                    let when = constraint["if"]["name"].as_str().unwrap_or_default();
+                    let condition = match constraint["if"]["in"].get(0) {
+                        Some(value) => {
+                            document.insert(when.to_string(), value.clone());
+                            true
+                        }
+                        None => give(&mut document, when),
+                    };
+                    for then in constraint["then"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                    {
+                        document.remove(then);
+                    }
+                    condition
+                }
+                "forbids" => {
+                    let when = constraint["if"]["name"].as_str().unwrap_or_default();
+                    let condition = match constraint["if"]["in"].get(0) {
+                        Some(value) => {
+                            document.insert(when.to_string(), value.clone());
+                            true
+                        }
+                        None => give(&mut document, when),
+                    };
+                    let then = constraint["then"]
+                        .as_array()
+                        .and_then(|then| then.first())
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    condition && give(&mut document, &then)
+                }
+                _ => false,
+            };
+            let place = format!("{id} constraint {at}");
+            if !made {
+                ctx.note(ID, format!("{place}: no valid value to break it with"));
+                continue;
+            }
+            let others_hold = all
+                .iter()
+                .enumerate()
+                .all(|(other, rule)| other == at || !broken(rule, &document));
+            let input = catalog.input_schema(&op);
+            let input_ok = atip::schema::compile(&input).is_ok_and(|validator| {
+                atip::schema::problems_of(&validator, &Value::Object(document.clone())).is_empty()
+            });
+            if !broken(constraint, &document) || !others_hold || !input_ok {
+                entailed.push(place);
+                continue;
+            }
+            let code = constraint["code"]
+                .as_str()
+                .unwrap_or("INPUT_INVALID")
+                .to_string();
+            probes.push((Request::new(id.clone(), document), code, names));
+        }
+    }
+    if probes.is_empty() {
+        if entailed.is_empty() {
+            ctx.set(ID, CheckResult::Unsupported);
+        } else {
+            ctx.set(ID, CheckResult::Entailed);
+            ctx.note(
+                ID,
+                format!("no request breaks alone: {}", entailed.join(", ")),
+            );
+        }
+        return Ok(());
+    }
+    if !entailed.is_empty() {
+        ctx.note(ID, format!("entailed: {}", entailed.join(", ")));
+    }
+    let requests: Vec<Request> = probes
+        .iter()
+        .map(|(request, _, _)| request.clone())
+        .collect();
+    let answers = ctx.send_many(&requests)?;
+    for ((_, code, names), answer) in probes.into_iter().zip(answers) {
+        let at_member = answer.field().is_some_and(|field| {
+            names
+                .iter()
+                .any(|name| field == atip::pointer([name.as_str()]))
+        });
+        if answer.code() != Some(code.as_str()) || !answer.refused() || !at_member {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "{} breaks a constraint and answered {}, not {code} at one of {names:?}",
+                    answer.describe(),
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.validators`: every `rejects` document of every validator, sent in the state before `setup`, is refused with the
+/// validator's code at one of its arguments: a validator reads no state (core 12.5.3, 4.4).
+fn validators(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.validators";
+    let catalog = ctx.catalog.clone().unwrap_or_default();
+    let mut probes = Vec::new();
+    for (id, _) in covered {
+        let Some(op) = catalog.operation(id) else {
+            continue;
+        };
+        let rejects = catalog
+            .schemas
+            .get(id)
+            .map_or(Value::Null, |answer| answer["rejects"].clone());
+        for (at, validator) in op["validators"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let code = validator["code"].as_str().unwrap_or_default().to_string();
+            let names: Vec<String> = validator["arguments"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|name| name.as_str().map(str::to_string))
+                .collect();
+            for document in rejects[at].as_array().into_iter().flatten() {
+                let arguments = document.as_object().cloned().unwrap_or_default();
+                probes.push((
+                    Request::new(id.clone(), arguments).in_state(State::WithoutSetup),
+                    code.clone(),
+                    names.clone(),
+                ));
+            }
+        }
+    }
+    if probes.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    let requests: Vec<Request> = probes
+        .iter()
+        .map(|(request, _, _)| request.clone())
+        .collect();
+    let answers = ctx.send_many(&requests)?;
+    for ((_, code, names), answer) in probes.into_iter().zip(answers) {
+        let at_member = answer.field().is_some_and(|field| {
+            names.iter().any(|name| {
+                refused_at(&answer, &atip::pointer([name.as_str()])) && field.starts_with('/')
+            })
+        });
+        if answer.code() != Some(code.as_str()) || !at_member {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "the reject {} answered {}, not {code} at one of {names:?}",
+                    answer.describe(),
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.check-order`: the stateless checks come before any state is read: an unknown argument is refused the same way
+/// in the state before `setup` as in the fixture state (core 4.4).
+fn check_order(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.check-order";
+    let requests: Vec<Request> = covered
+        .iter()
+        .map(|(id, base)| {
+            Request::new(id.clone(), base.clone())
+                .with("bogusXyz", json!(1))
+                .in_state(State::WithoutSetup)
+        })
+        .collect();
+    if requests.is_empty() {
+        ctx.unprovided(
+            ID,
+            Detail::new(
+                "missing-fixture-entry",
+                "no operation has a request to probe",
+            ),
+        );
+        return Ok(());
+    }
+    let answers = ctx.send_many(&requests)?;
+    for answer in answers {
+        if !refused_at(&answer, "/bogusXyz") {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "without the fixture state, an unknown argument {} answered {}: the request read state before its stateless checks",
+                    answer.describe(),
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}

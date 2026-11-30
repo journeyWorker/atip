@@ -1,12 +1,12 @@
 [package]
 name = "atip-check"
-version = "0.4.1"
+version = "0.5.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = true
-description = "atip check: runs a built binary and checks the atip/1 contract from outside (argv in; stdout, stderr, exit status and file-system changes out). It knows nothing about the tool's source or framework, and it follows the contract itself."
+description = "atip check: drives a built tool from outside and checks the atip/2 contract, through one driver per binding (the CLI driver: argv in; stdout, stderr, exit status and file-system changes out). It knows nothing about the tool's source or framework, and it follows the contract itself."
 readme = "README.md"
 keywords = ["cli", "conformance", "checker", "json", "agent"]
 categories = ["command-line-utilities", "development-tools::testing"]
@@ -19,16 +19,15 @@ autobins = false
 name = "atip_check"
 path = "src/lib.rs"
 
-# The checker. Its bin is `atip`; its commands are `check`, `schema` and `skills show`.
+# The checker. Its bin is `atip`; its operations are `check`, `schema` and `skills_show`.
 [[bin]]
 name = "atip"
 path = "src/main.rs"
 
-# A small program whose behaviour is a JSON configuration: the checker's tests
-# run `atip check` against it, once conforming and once per seeded violation
-# (approaches/checker.md 7.2). Test-only: it is built only with the feature
-# `test-support`, which the crate's own dev-dependency turns on, so `cargo
-# build`, `cargo install` and the CI job never build or ship it.
+# A small atip/2 CLI tool whose behaviour is a list of seeded violations: the checker's tests run `atip check` against
+# it, once conforming and once per seeded violation (approaches/checker.md 7.2). Test-only: it is built only with the
+# feature `test-support`, which the crate's own dev-dependency turns on, so `cargo build`, `cargo install` and the
+# release never build or ship it.
 [[bin]]
 name = "atip-fake-tool"
 path = "fake-tool/main.rs"
@@ -37,34 +36,28 @@ required-features = ["test-support"]
 
 [features]
 default = []
-# The fake tool binary, and the hook that makes a check, or one condition of it, pass whatever it finds
-# (`app::check_binary_mutated`): what the checker's own tests need and no tool run does.
+# The fake tool binary: what the checker's own tests need and no tool run does.
 test-support = []
 
 [dependencies]
-# The checker validates every document it reads against the contract's schemas, so it needs the validators of `atip`.
-# It speaks atip/1 until its own cutover, so it links the published atip/1 crate, not the workspace's atip/2 one.
-atip = { version = "0.3", features = ["validate"] }
-# The command line (`check`, `schema`): the clap tree the `atip` crate projects onto `atip schema`'s documents.
+# The atip/2 pieces: the catalog projected from clap (`atip schema`), the CLI request processing, the envelope, and with
+# `validate` the contract's schemas and the document rules of `atip::check` the checks reuse.
+atip = { workspace = true, features = ["validate"] }
+# The command line (`check`, `schema`, `skills show`): the clap tree the `atip` crate projects onto `atip schema`'s documents.
 clap = { workspace = true }
-# The JSON Schema of the check report, which `atip schema check --schemas` serves.
+# The JSON Schema of the check report, which `atip schema --operation check --schemas` serves.
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
-# The two regular-expression engines of Annex V2: the ECMAScript `u` reading (`regress`) and the Rust one (`regex`, default limits).
-regress = "0.12"
-regex = "1"
 tempfile = "3"
-# Schemas are validated with JSON Schema 2020-12; `format` is an annotation only (no format assertions).
-jsonschema = { version = "0.47.0", default-features = false }
 
 [dev-dependencies]
 # The crate's own test-support feature, for its integration tests.
 atip-check = { path = ".", features = ["test-support"] }
 
 [target.'cfg(unix)'.dependencies]
-# Restores the default SIGPIPE action (a closed stdout ends the process by signal, as spec 8.4 asks).
+# Restores the default SIGPIPE action (a closed stdout ends the process by signal, as CLI binding 6.3 asks).
 libc = "0.2"
 # A pseudo-terminal for the checks that need stdout on a terminal, and the kill of a timed-out process group.
 nix = { version = "0.31", default-features = false, features = ["term", "signal", "poll"] }

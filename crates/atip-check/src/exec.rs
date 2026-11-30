@@ -1,4 +1,4 @@
-//! Running the binary under test (approaches/checker.md 3).
+//! Running the binary under test (approaches/checker.md 3): the process half of the CLI driver (`crate::driver::cli`).
 //!
 //! The fixture's `setup` runs once into a template directory. Every
 //! invocation then gets its own copy of that template as its working
@@ -23,9 +23,22 @@ use std::time::{Duration, Instant, SystemTime};
 
 use tempfile::TempDir;
 
-use crate::fixture::Fixture;
 use crate::platform;
 use crate::snapshot::{changed, changed_at, copy_or_clone, take, Snapshot, Source, Template, Time};
+
+/// What the runner takes from the fixture, already rendered to argv by the driver: the environment, the time limit, the
+/// `prepare` programs, the `setup` requests and the probe that reads the remote state after a refusal.
+#[derive(Debug, Clone, Default)]
+pub struct Setting {
+    pub env: Vec<(String, String)>,
+    pub timeout: Duration,
+    /// Each a program and its arguments, run in the template before `setup`.
+    pub prepare: Vec<Vec<String>>,
+    /// The argv of each `setup` request, run in the template by the binary under test.
+    pub setup: Vec<Vec<String>>,
+    /// The argv of the probe request, in JSON mode.
+    pub probe: Option<Vec<String>>,
+}
 
 /// How long a `notRun` command has to end after SIGTERM before it gets SIGKILL.
 pub const SERVED_GRACE: Duration = Duration::from_secs(2);
@@ -272,8 +285,8 @@ impl Drop for Runner {
 }
 
 impl Runner {
-    /// Builds the template by running the fixture's `setup` once.
-    pub fn new(bin: &Path, fixture: &Fixture) -> Result<Self, RunError> {
+    /// Builds the template: the `prepare` programs, then the `setup` requests, once.
+    pub fn new(bin: &Path, setting: &Setting) -> Result<Self, RunError> {
         platform::ignore_sigpipe();
         // A relative TMPDIR is taken from the working directory once, here: the copies, their `HOME` and the working directory of
         // every invocation are then absolute paths, whatever directory a call runs in.
@@ -294,12 +307,8 @@ impl Runner {
             bin: bin.to_path_buf(),
             template,
             template_files: Template::default(),
-            fixture_env: fixture
-                .env
-                .iter()
-                .map(|(name, value)| (name.clone(), value.clone()))
-                .collect(),
-            timeout: fixture.timeout,
+            fixture_env: setting.env.clone(),
+            timeout: setting.timeout,
             sequences: Mutex::new(Sequences {
                 list: Vec::new(),
                 finished: Vec::new(),
@@ -309,13 +318,10 @@ impl Runner {
             clock,
             jobs: 1,
             shared: None,
-            probe: fixture.probe.clone().map(|mut words| {
-                words.push("--json".to_string());
-                words
-            }),
+            probe: setting.probe.clone(),
             scratch,
         };
-        for command in &fixture.prepare {
+        for command in &setting.prepare {
             let template = runner.template.clone();
             let Some((program, args)) = command.split_first() else {
                 continue;
@@ -349,7 +355,7 @@ impl Runner {
                 )));
             }
         }
-        for command in &fixture.setup {
+        for command in &setting.setup {
             let template = runner.template.clone();
             let outcome = runner
                 .execute(&Call::new(command.iter().cloned()), &template)
@@ -447,6 +453,11 @@ impl Runner {
     /// How many calls of [`Runner::run_many`] may run at once.
     pub fn jobs(&self) -> usize {
         self.jobs
+    }
+
+    /// The time limit of one call.
+    pub fn timeout(&self) -> Duration {
+        self.timeout
     }
 
     /// Keeps sequence `number` until the runner is dropped: a later call continues it ([`Runner::run_after`], [`Runner::fingerprint`]).
@@ -1267,19 +1278,17 @@ fn tail(bytes: &[u8]) -> String {
 mod tests {
     use std::time::Duration;
 
-    use crate::fixture::Fixture;
+    use super::{Call, Exit, Runner, Setting};
 
-    use super::{Call, Exit, Runner};
-
-    fn fixture(setup: &[&[&str]], timeout: Duration) -> Fixture {
-        Fixture {
+    fn fixture(setup: &[&[&str]], timeout: Duration) -> Setting {
+        Setting {
             setup: setup
                 .iter()
                 .map(|command| command.iter().map(|word| (*word).to_string()).collect())
                 .collect(),
-            env: [("FIXTURE_VAR".to_string(), "yes".to_string())].into(),
+            env: vec![("FIXTURE_VAR".to_string(), "yes".to_string())],
             timeout,
-            ..Fixture::empty()
+            ..Setting::default()
         }
     }
 

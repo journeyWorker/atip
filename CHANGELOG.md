@@ -1,10 +1,38 @@
 # Changelog
 
+## Checker atip-check 0.5.0 (unreleased)
+
+`atip check` checks `atip/2` tools, and nothing of `atip/1`: a tool still on `atip/1` stays on `atip-check` 0.4. The
+checker builds on the workspace crate `atip` 0.4 with its feature `validate` (the published `atip` 0.3 and its
+`deny.toml` exception are gone) and reuses `atip::check` for the rules of catalogs, envelopes, streams and input
+documents. `approaches/checker.md` is rewritten for `atip/2`.
+
+- **Drivers.** The checks send requests `{operation, arguments}` to a driver and read answers: the JSON documents, the
+  measured changes and the transport facts. This version has the CLI driver, which renders a request by Table T9; the
+  HTTP and MCP drivers of `proposals/atip-2.md` §7.2 steps 7 and 8 implement the same interface.
+- **Command line.** `--contract` is gone (`atip/2` has one minor, 2.0); `--binding` names the driver (`cli`, the
+  default). `--level`, `--deep`, `--jobs` and `--json` are unchanged.
+- **Fixture.** Every request is an invocation `{operation, arguments}`: `setup`, `probe` and the entries under
+  `operations.<id>` (`ok`, `missingValue`, `paged`, `fields`, `domainRejects`, `preview`, `allowedEffects`,
+  `batchFailsAt`, `async`). `contractVersion`, `commands`, `globalOptions` and argv arrays are gone. A fixture of 0.4
+  is refused with `FIXTURE_INVALID`, reason `WRONG_SHAPE`.
+- **Checks.** 63 checks, one per pass condition, cover the groups "All" and "CLI" of `proposals/atip-2.md` §6.2: the
+  envelope, outcome and registry at L0; the catalog, the input checks, steps, paging and fields at L1; the destructive
+  exchange, dry run, idempotency and keys, accepted work, streams, batches and the guide at L2; and the CLI's argv
+  grammar, JSON mode, stdout and stderr, terminal and environment runs, the help line and the `--input` framing. The
+  check ids are new; `approaches/checker.md` §6 lists them.
+- **atip itself.** `atip` is an ATIP 2.0 CLI L2 tool: its operations are `check`, `schema` and `skills_show`, every
+  one takes `--input`, and its refusals are the core codes (`INPUT_INVALID` with a reason, `OPERATION_NOT_FOUND`,
+  `OPERATION_REQUIRED`) instead of `USAGE`, `UNKNOWN_COMMAND` and `COMMAND_REQUIRED`. CI checks the claim with
+  `atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep`.
+- **Tests.** The fake tool is an `atip/2` tool with one seed per check; the test `seeds` runs a deep L2 check per seed
+  and asserts it fails exactly its owner.
+
 ## Crate atip 0.4.0 (unreleased)
 
 The crate speaks `atip/2` (`spec/2/`, contract `atip/2`, minor `2.0`) on the CLI, HTTP and MCP bindings, and nothing of
-`atip/1`: a tool still on `atip/1` stays on `atip = "0.3"`, and `atip-check` 0.4 links the published 0.3 until its own
-cutover. Everything a tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
+`atip/1`: a tool still on `atip/1` stays on `atip = "0.3"`, and `atip-check` 0.5 builds on this version. Everything a
+tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 
 | 0.3 (`atip/1`) | 0.4 (`atip/2`) |
 |---|---|

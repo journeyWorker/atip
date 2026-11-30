@@ -14,15 +14,10 @@ default:
 build:
     cargo build --workspace --locked
 
-# The tests of the whole workspace: the `atip` crate and the checker with its fake tool. The checker's family tests plant one
-# representative seeded violation per check.
+# The tests of the whole workspace: the `atip` crate and the checker with its fake tool. The checker's seed test plants
+# every seeded violation of the fake tool, one check each, and runs a deep L2 check per seed.
 test:
     cargo test --workspace --locked
-
-# The checker's tests with every seeded violation planted, not one per check: slow (an hour of CPU); run it after a change to
-# a check's conditions or to the fake tool, and before a release.
-test-all-seeds:
-    ATIP_CHECK_ALL_SEEDS=1 cargo test -p atip-check --locked
 
 # Clippy over every target, warnings denied; the `atip` library alone, without its `validate` feature (the build a tool
 # that only describes itself links); and the visibility rule (no pub(super) / pub(in ..)). docs/rust-coding-rules.md.
@@ -56,30 +51,24 @@ fmt-check:
 validate:
     scripts/validate.sh
 
-# Run the checker on its own fake tool at L0 in both modes: the fake tool with no configuration is a conforming one. Then the same for a fake tool of 1.3 and of 1.4.
-check: check-interface check-deep (check-minor "1.3") (check-minor "1.3" "--deep") (check-minor "1.4") (check-minor "1.4" "--deep")
+# Run the checker on its own fake tool at L2 in both modes: the fake tool with no seeds is a conforming one.
+check: check-interface check-deep
 
-# The default mode: the interface checks, a few launches of the binary on one shared copy of the fixture state.
+# The default mode: the interface checks, a few requests on one shared copy of the fixture state.
 check-interface:
     cargo build --locked -p atip-check --features test-support
-    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L0 --fixture crates/atip-check/fake-tool/fixture.json
+    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json
 
-# `--deep`: every check of L0, each call in a fresh copy of the state.
+# `--deep`: every check of L2, each request in a fresh copy of the state.
 check-deep:
     cargo build --locked -p atip-check --features test-support
-    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L0 --fixture crates/atip-check/fake-tool/fixture.json --deep
+    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --deep
 
-# The fake tool as a tool of the minor `minor` (1.3 or 1.4; a copy of the fake named `...claims13` / `...claims14` claims that minor), at L0; `mode` is `--deep` or empty.
-check-minor minor mode="":
-    cargo build --locked -p atip-check --features test-support
-    cp {{ target }}/debug/atip-fake-tool {{ target }}/debug/atip-fake-tool-claims{{ replace(minor, ".", "") }}
-    {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool-claims{{ replace(minor, ".", "") }} --level L0 --fixture crates/atip-check/fake-tool/fixture-{{ minor }}.json {{ mode }}
-
-# The checker's own claim, ATIP 1.6 L2, checked with the release binary as CI's self-check job does: every check of L2. The
-# fixture's `ok` call of `check` checks `atip` itself, found on PATH.
+# The checker's own claim, ATIP 2.0 CLI L2, checked with the release binary as CI's self-check job does: every check of
+# L2. The fixture's `ok` request of `check` checks `atip` itself, found on PATH.
 self-check:
     cargo build --release --locked -p atip-check --bin atip
-    PATH="$(cd {{ target }}/release && pwd):$PATH" atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep --contract 1.6
+    PATH="$(cd {{ target }}/release && pwd):$PATH" atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep
 
 # `atip` with its default features, and the probe built on it, pull no `jsonschema` (`cargo tree`).
 deps-check:

@@ -1,26 +1,33 @@
 {
-  "setup": [["init"]],
-  "timeoutSeconds": 20,
-  "probe": "status",
-  "contractVersion": "1.1",
-  "globalOptions": [["--repo", "."]],
-  "registry": [
-    {"code": "COMMAND_REQUIRED", "exit": 2, "retryable": false},
-    {"code": "CURSOR_INVALID", "exit": 2, "retryable": false},
-    {"code": "INPUT_INVALID", "exit": 2, "reasons": ["NOT_JSON", "UNKNOWN_KEY"], "retryable": false},
-    {"code": "INTERNAL", "exit": 1, "retryable": false},
-    {"code": "STATE_ODD", "exit": 1, "retryable": false},
-    {"code": "UNKNOWN_COMMAND", "exit": 2, "retryable": false},
-    {"code": "USAGE", "exit": 2, "retryable": false}
+  "setup": [
+    {"operation": "item_add", "arguments": {"name": "alpha", "size": 5, "tag": ["red"]}},
+    {"operation": "item_add", "arguments": {"name": "beta", "size": 50, "tag": ["blue"]}}
   ],
-  "warnings": ["STALE_VIEW"],
-  "commands": {
-    "items": {"ok": [["items", "--json"]]},
-    "touch": {
-      "missingValue": [["touch", "--json"]],
-      "refused": [["touch", "--input", "nope", "--json"]]
+  "timeoutSeconds": 20,
+  "probe": {"operation": "status", "arguments": {}},
+  "notRun": ["serve"],
+  "registry": "from-schema",
+  "operations": {
+    "item_list": {
+      "paged": [{"operation": "item_list", "arguments": {"limit": 1}}],
+      "fields": [["name"], ["name", "tags"]],
+      "domainRejects": {"tag": ["Red", "r3d"]}
     },
-    "team add": {"ok": [["team", "add", "--json"]]},
-    "reject": {"refused": [["reject", "--json"]]}
-  }
+    "item_show": {
+      "ok": [{"operation": "item_show", "arguments": {"name": "alpha"}}],
+      "missingValue": [{"operation": "item_show", "arguments": {}}],
+      "domainRejects": {"name": ["Alpha", "-a"]}
+    },
+    "item_add": {
+      "ok": [{"operation": "item_add", "arguments": {"name": "gamma", "size": 3, "tag": ["red"]}}],
+      "batchFailsAt": [{"input": [{"name": "delta", "size": 1}, {"name": "alpha", "size": 9}, {"name": "epsilon"}], "index": 1}]
+    },
+    "item_purge": {
+      "preview": [{"operation": "item_purge", "arguments": {"below": 10}}]
+    },
+    "job_start": {
+      "async": {"start": {"operation": "job_start", "arguments": {"name": "build"}}, "worker": "FAKE_WORKER", "outcomes": ["done", "failed", "timeout"]}
+    }
+  },
+  "search": [{"query": "list the items", "expect": "item_list"}]
 }

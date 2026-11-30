@@ -9,8 +9,8 @@ convention ([decisions/D46](decisions/D46-beyond-the-cli.md)).
 ## Status
 
 Spec 1.6.2 (contract id `atip/1`, the CLI binding). Rust crate `atip` 0.3.2 (`atip/1`; 0.4.0, unreleased, speaks
-`atip/2`), checker `atip-check` 0.4.1 (command `atip`), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0,
-unreleased, speaks `atip/2`).
+`atip/2`), checker `atip-check` 0.4.1 (command `atip`, `atip/1`; 0.5.0, unreleased, checks `atip/2` through its CLI
+driver), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0, unreleased, speaks `atip/2`).
 [CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
 their reasons.
 
@@ -29,7 +29,8 @@ cargo install atip-check           # the same binary from source: atip check ...
 ```
 
 The npm package carries static binaries for macOS arm64 and Linux x64 and arm64. A passing check is evidence for a
-conformance claim such as "ATIP 1.6 L2"; the spec defines the claim, not the checker (spec 3.7).
+conformance claim such as "ATIP 2.0 CLI L2"; the spec defines the claim, not the checker. Checker 0.5 checks `atip/2`
+tools; a tool on `atip/1` stays on checker 0.4.
 
 ### Write a tool in Rust
 
@@ -80,7 +81,7 @@ serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `re
 |---|---|
 | `spec/`, `schema/`, `examples/`, `approaches/`, `decisions/` | The documents above. |
 | `crates/atip/` | The Rust crate `atip` (`atip/2`). It embeds `crates/atip/schema/`, a copy of `schema/2/` that its test `schema_copy` keeps byte-identical. |
-| `crates/atip-check/` | The checker `atip check` (`atip/1` until its cutover; it links the published `atip` 0.3), and its test subject, a fake tool whose behaviour is a JSON configuration (`fake-tool/`). |
+| `crates/atip-check/` | The checker `atip check` (`atip/2`; it builds on the workspace crate `atip` with its feature `validate`), with its drivers (the CLI driver today) and its test subject, a fake tool whose violations are seeds planted one per check (`fake-tool/`). |
 | `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; its test and `scripts/check_no_jsonschema.sh` prove with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
 | `packages/atip/` | The TypeScript package `@journeykit/atip` (`atip/2`), with its own lockfile. |
 | `npm/` | The checker's npm packages: `atip-check` (`@journeykit/atip-check`, the launcher of the command `atip`) and `atip-check-<platform>` (the binaries, staged by the release workflow). |
@@ -123,7 +124,7 @@ just test       # cargo test --workspace
 just lint       # cargo clippy --workspace --all-targets -D warnings, and scripts/check_visibility.sh
 just fmt        # cargo fmt (just fmt-check fails instead of rewriting)
 just validate   # scripts/validate.sh: examples, schemas, spec references, plan digest vectors, regex parity
-just check      # the checker, `atip check` at L0, on its own fake tool, in the default mode and with `--deep`
+just check      # the checker, `atip check` at L2, on its own fake tool, in the default mode and with `--deep`
 just package    # cargo package of the published crates `atip` and `atip-check` (`just package --list` lists their files)
 just ci         # everything .github/workflows/ci.yml runs but `package`
 ```
@@ -166,12 +167,12 @@ goes to the dist-tag `next`. The workflows are in `.github/workflows/`.
 
 ## The checker's own claim
 
-`atip` is **ATIP 1.6 L2**. It has no `write`, `destructive`, `async` or stream command, so the input document, the
-destructive exchange, long-running work and streams do not apply to it (spec 3.3, 10.1). CI builds the release binary
-and checks the claim with it, every MUST of L2 included:
+`atip` is **ATIP 2.0 CLI L2**. Its operations only read, and none streams or runs long, so the checks of writes,
+destructive previews, long-running work and streams do not apply to it. CI builds the release binary and checks the
+claim with it, every MUST of L2 included:
 
 ```sh
-PATH="$PWD/target/release:$PATH" atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep --contract 1.6
+PATH="$PWD/target/release:$PATH" atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep
 ```
 
 What changed for callers of `atip` between versions is in [CHANGELOG.md](CHANGELOG.md).

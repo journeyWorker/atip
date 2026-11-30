@@ -31,10 +31,10 @@ that only describes itself links). Code carries no `#![deny]`; a local exception
 narrowest item, enforced by `allow_attributes` and `allow_attributes_without_reason`. `#[allow]` stays only in generated
 code and macros (none today).
 
-One trade-off is accepted: the shared helpers of the integration tests (`crates/atip-check/tests/support/{mod,l1,l2}.rs`)
-carry `#![expect(dead_code, reason)]`, since each test file includes them and uses a part. A test file that came to use
-every helper would leave the expectation unfulfilled and fail clippy there; today none does, and the fix then is to move
-that helper set into a module of its own, not to switch back to `#[allow]`.
+One trade-off is accepted: the shared helpers of the integration tests (`crates/atip-check/tests/support/mod.rs`) are
+included by every test file, and a file that uses only a part declares them with
+`#[expect(dead_code, reason)] mod support;`. A file that uses every helper (`tests/seeds.rs` today) declares the module
+bare, since the expectation would be unfulfilled there.
 
 A common starting lint set against this code, and what is kept:
 
@@ -69,7 +69,7 @@ A panic is a bug: library and binary code returns `Result`/`Option` and never ca
 inside `atip check` is caught once at the entry and reported as `INTERNAL` (exit 1) with a way to report it; nothing
 else catches a panic. The integration-test helpers under `crates/*/tests/support/` use `expect` with the reason.
 Narrowing casts are `cast_possible_truncation`, `cast_possible_wrap` and `cast_sign_loss` warnings. The ones left (in
-`atip::judge`, `atip::input`, `atip::check`, `atip_check::l1::witness` and the fake tool's input) carry `#[expect(clippy::cast_…, reason)]` naming the
+`atip::judge`, `atip::input` and `atip::check`) carry `#[expect(clippy::cast_…, reason)]` naming the
 range that makes them exact; the other `as` casts widen (an enum's discriminant as an index, `usize` as `u64`) and pass
 the lints. A count from the command line goes through `usize::try_from` (`--jobs`).
 

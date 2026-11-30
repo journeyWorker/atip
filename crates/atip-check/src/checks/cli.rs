@@ -1,0 +1,1208 @@
+//! The checks of the CLI binding alone (CLI binding 2 to 9): what a command line, a terminal and the process's channels
+//! add to the core. They send argv the rendering of Table T9 never makes, through [`crate::driver::CliDriver`].
+
+use std::collections::BTreeSet;
+use std::rc::Rc;
+use std::time::Duration;
+
+use serde_json::{json, Map, Value};
+
+use super::{valid_value, Ctx, Res};
+use crate::driver::cli::render;
+use crate::driver::{Answer, Request};
+use crate::exec::{Call, Exit};
+use crate::report::{CheckResult, Detail};
+
+/// The argv of `request` without its closing `--json`.
+fn words_of(request: &Request) -> Vec<String> {
+    let mut argv = render(&request.operation, &request.arguments);
+    argv.pop();
+    argv
+}
+
+/// A raw call in the state the run's mode gives read-only requests.
+fn send_call(ctx: &mut Ctx<'_>, call: &Call) -> Res<Rc<Answer>> {
+    let answer = if ctx.deep {
+        ctx.cli().run(call)?
+    } else {
+        ctx.cli().run_shared(call)?
+    };
+    ctx.seen(&answer);
+    Ok(answer)
+}
+
+fn send_calls(ctx: &mut Ctx<'_>, calls: &[Call]) -> Res<Vec<Rc<Answer>>> {
+    let answers = ctx.cli().run_many(calls)?;
+    for answer in &answers {
+        ctx.seen(answer);
+    }
+    Ok(answers)
+}
+
+fn stdout(answer: &Answer) -> String {
+    String::from_utf8_lossy(&answer.cli().stdout).into_owned()
+}
+
+/// The checks that read what the tool prints for a few fixed calls, run before the core checks.
+pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
+    version(ctx)?;
+    text_refusal(ctx)?;
+    probe_variants(ctx)?;
+    if ctx.runs("L1.help-line") || ctx.runs("L2.help-guide") {
+        help_line(ctx)?;
+    }
+    if ctx.runs("L1.help-json") {
+        help_json(ctx)?;
+    }
+    no_prompt(ctx)?;
+    if ctx.runs("L0.no-env-switch") {
+        no_env_switch(ctx)?;
+    }
+    Ok(())
+}
+
+/// The deep checks of the CLI binding that need the catalog, run after the core checks.
+pub fn run_after(ctx: &mut Ctx<'_>) -> Res<()> {
+    if !ctx.deep || ctx.catalog.is_none() {
+        return Ok(());
+    }
+    if ctx.runs("L1.flag-form") {
+        flag_form_run(ctx)?;
+    }
+    if ctx.runs("L1.input-conflict") {
+        input_conflict(ctx)?;
+    }
+    if ctx.runs("L1.control-in-document") {
+        control_in_document(ctx)?;
+    }
+    if ctx.runs("L1.input-framing") {
+        input_framing(ctx)?;
+    }
+    if ctx.runs("L1.argv-grammar") {
+        argv_grammar(ctx)?;
+    }
+    if ctx.runs("L2.batch") {
+        batch(ctx)?;
+    }
+    if ctx.runs("L2.effects") {
+        text_effects(ctx)?;
+    }
+    Ok(())
+}
+
+/// `L0.version`, `L0.version-format`: `--version` exits 0 and prints `<tool> <version>` on stdout, nothing on stderr (CLI
+/// binding 5.1.1).
+fn version(ctx: &mut Ctx<'_>) -> Res<()> {
+    let answer = send_call(ctx, &Call::new(["--version"]))?;
+    let text = stdout(&answer);
+    if answer.cli().exit != Exit::Code(0)
+        || text.trim().is_empty()
+        || !answer.cli().stderr.is_empty()
+    {
+        ctx.fail_at(
+            "L0.version",
+            &answer,
+            format!(
+                "--version exited {:?} with stdout {:?} and stderr of {} bytes",
+                answer.cli().exit,
+                text.trim(),
+                answer.cli().stderr.len()
+            ),
+        );
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let tool = ctx.tool_name().to_string();
+    if text.trim().lines().count() != 1 || words.len() != 2 || words[0] != tool {
+        ctx.fail_at(
+            "L0.version-format",
+            &answer,
+            format!(
+                "--version printed {:?}, not `{tool} <version>`",
+                text.trim()
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// `L0.text-refusal`: an unknown operation in text mode prints nothing on stdout, its error on stderr, and exits 2 (CLI
+/// binding 4.3).
+fn text_refusal(ctx: &mut Ctx<'_>) -> Res<()> {
+    let answer = send_call(ctx, &Call::new(["nosuch-xyz"]))?;
+    let outcome = answer.cli();
+    if !outcome.stdout.is_empty() || outcome.stderr.is_empty() || outcome.exit != Exit::Code(2) {
+        ctx.fail_at(
+            "L0.text-refusal",
+            &answer,
+            format!(
+                "a refusal in text mode exited {:?} with {} bytes on stdout and {} on stderr",
+                outcome.exit,
+                outcome.stdout.len(),
+                outcome.stderr.len()
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// `L0.unknown-argument` and `L0.json-mode`: the probe with an unknown option is refused as an input problem of the
+/// probe's operation, and in JSON mode with `--json` before or after the unknown option; after `--`, `--json` is an
+/// operand and selects nothing (CLI binding 3.1.4, 6.4).
+fn probe_variants(ctx: &mut Ctx<'_>) -> Res<()> {
+    let Some(probe) = ctx.probe() else {
+        for id in ["L0.unknown-argument", "L0.json-mode"] {
+            ctx.unprovided(
+                id,
+                Detail::new(
+                    "missing-fixture-entry",
+                    "the fixture has no probe, and the tool no schema",
+                ),
+            );
+        }
+        return Ok(());
+    };
+    let words = words_of(&probe);
+    let with = |tail: &[&str]| {
+        Call::new(
+            words
+                .iter()
+                .cloned()
+                .chain(tail.iter().map(|word| (*word).to_string())),
+        )
+    };
+    let after = send_call(ctx, &with(&["--bogus-xyz", "--json"]))?;
+    let before = send_call(ctx, &with(&["--json", "--bogus-xyz"]))?;
+    let dashed = send_call(ctx, &with(&["--", "--json"]))?;
+    let invalid = after
+        .code()
+        .and_then(atip::condition_of)
+        .is_some_and(|condition| condition == atip::Condition::Invalid);
+    if !after.refused() || !invalid || after.meta()["operation"] != probe.operation.as_str() {
+        ctx.fail_at(
+            "L0.unknown-argument",
+            &after,
+            format!(
+                "an unknown option answered {}, not an INVALID refusal of {}",
+                after.outcome_words(),
+                probe.operation
+            ),
+        );
+    }
+    for answer in [&after, &before] {
+        if answer.ok() != Some(false) {
+            ctx.fail_at(
+                "L0.json-mode",
+                answer,
+                "a parse failure with --json printed no failure envelope",
+            );
+        }
+    }
+    if dashed.envelope().is_some() {
+        ctx.fail_at(
+            "L0.json-mode",
+            &dashed,
+            "--json after -- selected JSON mode",
+        );
+    }
+    Ok(())
+}
+
+/// `L1.help-line`, `L2.help-guide`: the first line of the root `--help` names `<tool> schema --json` and, at L2,
+/// `<tool> skills show` (CLI binding 5.1.3).
+fn help_line(ctx: &mut Ctx<'_>) -> Res<()> {
+    let answer = send_call(ctx, &Call::new(["--help"]))?;
+    let text = stdout(&answer);
+    let first = text.lines().next().unwrap_or_default().to_string();
+    let tool = ctx.tool_name().to_string();
+    if answer.cli().exit != Exit::Code(0) {
+        ctx.fail_at(
+            "L1.help-line",
+            &answer,
+            format!("--help exited {:?}", answer.cli().exit),
+        );
+    }
+    if !first.contains(&format!("{tool} schema --json")) {
+        ctx.fail_at(
+            "L1.help-line",
+            &answer,
+            format!("the first line of --help, {first:?}, does not name `{tool} schema --json`"),
+        );
+    }
+    if ctx.runs("L2.help-guide") && !first.contains(&format!("{tool} skills show")) {
+        ctx.fail_at(
+            "L2.help-guide",
+            &answer,
+            format!("the first line of --help, {first:?}, does not name `{tool} skills show`"),
+        );
+    }
+    Ok(())
+}
+
+/// `L1.help-json`: `--help` and `--version` with `--json` are refused with `INPUT_INVALID`, `field` `""`, after the path
+/// resolved; `--help` hints at `schema` for the node (CLI binding 5.1.2).
+fn help_json(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.help-json";
+    let operation = ctx
+        .probe()
+        .map_or_else(|| "schema".to_string(), |probe| probe.operation);
+    let mut words: Vec<String> = atip::id::words(&operation).map(str::to_string).collect();
+    words.extend(["--help".to_string(), "--json".to_string()]);
+    let calls = [
+        Call::new(["--help", "--json"]),
+        Call::new(words),
+        Call::new(["nosuch-xyz", "--help", "--json"]),
+        Call::new(["--version", "--json"]),
+    ];
+    let mut answers = Vec::new();
+    for call in &calls {
+        answers.push(send_call(ctx, call)?);
+    }
+    let hint = |answer: &Answer| {
+        answer
+            .envelope()
+            .map_or_default(|envelope| envelope["error"]["hint"].clone())
+    };
+    let refused_here =
+        |answer: &Answer| answer.code() == Some("INPUT_INVALID") && answer.field() == Some("");
+    if !refused_here(&answers[0])
+        || hint(&answers[0])["operation"] != "schema"
+        || hint(&answers[0])["arguments"].get("operation").is_some()
+    {
+        ctx.fail_at(
+            ID,
+            &answers[0],
+            format!(
+                "--help --json answered {}, not INPUT_INVALID at \"\" hinting at schema",
+                answers[0].outcome_words()
+            ),
+        );
+    }
+    if !refused_here(&answers[1])
+        || hint(&answers[1])["arguments"]["operation"] != operation.as_str()
+    {
+        ctx.fail_at(ID, &answers[1], format!("{operation} --help --json answered {}, not INPUT_INVALID hinting at schema of {operation}", answers[1].outcome_words()));
+    }
+    if answers[2].code() != Some("OPERATION_NOT_FOUND") {
+        ctx.fail_at(
+            ID,
+            &answers[2],
+            format!(
+                "an unknown word with --help --json answered {}, not OPERATION_NOT_FOUND",
+                answers[2].outcome_words()
+            ),
+        );
+    }
+    if !refused_here(&answers[3]) {
+        ctx.fail_at(
+            ID,
+            &answers[3],
+            format!(
+                "--version --json answered {}, not INPUT_INVALID at \"\"",
+                answers[3].outcome_words()
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// The request that leaves a required value out: the fixture's first `missingValue`, else a covered `read` operation's
+/// request without its first required argument.
+fn missing_value(ctx: &Ctx<'_>) -> Option<Request> {
+    let listed = ctx
+        .fixture
+        .operations
+        .values()
+        .find_map(|entries| entries.missing_value.first())
+        .map(|invocation| Request::new(invocation.operation.clone(), invocation.arguments.clone()));
+    listed.or_else(|| {
+        ctx.covered().into_iter().find_map(|(id, base)| {
+            if ctx.effect(&id) != "read" {
+                return None;
+            }
+            ctx.arguments(&id)
+                .iter()
+                .find(|argument| atip::catalog::is_required(argument))
+                .map(|argument| {
+                    Request::new(id.clone(), base.clone()).without(atip::catalog::name_of(argument))
+                })
+        })
+    })
+}
+
+/// `L0.no-prompt`: a request that leaves a required value out is refused at once, with stdin at end of file and, in a
+/// deep run, with stdin and stdout on a terminal (CLI binding 4.4).
+fn no_prompt(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L0.no-prompt";
+    let Some(request) = missing_value(ctx) else {
+        ctx.unprovided(ID, Detail::new("missing-fixture-entry", "the fixture lists no missingValue request, and no read operation has a required argument to leave out"));
+        return Ok(());
+    };
+    let call = Call::new(render(&request.operation, &request.arguments));
+    let control = send_call(ctx, &call)?;
+    if !control.refused() {
+        ctx.fail_at(
+            ID,
+            &control,
+            format!(
+                "a request without a required value answered {} with stdin at end of file",
+                control.outcome_words()
+            ),
+        );
+        return Ok(());
+    }
+    if !ctx.deep {
+        return Ok(());
+    }
+    let limit = ctx.cli().timeout();
+    let deadline = (control.cli().elapsed * 2 + Duration::from_secs(2)).min(limit);
+    let terminal = ctx.cli().run_on_terminal(&call.on_terminal(), deadline)?;
+    ctx.seen(&terminal);
+    match &terminal.cli().at_deadline {
+        None if terminal.refused() => {}
+        None => ctx.fail_at(ID, &terminal, format!("on a terminal it answered {}", terminal.outcome_words())),
+        Some(seen) if seen.reacted_to_eof || !seen.output.is_empty() => ctx.fail_at(
+            ID,
+            &terminal,
+            format!("on a terminal it waited for input: {:?}", String::from_utf8_lossy(&seen.output)),
+        ),
+        Some(_) => ctx.unprovided(ID, terminal.detail("ran-over-time-limit", "on a terminal it ran past the deadline without output or a reaction to end of file")),
+    }
+    Ok(())
+}
+
+/// What an envelope's shape is for `L0.no-env-switch`: `ok`, the code, the operation, the version and the keys of `data`.
+fn shape(answer: &Answer) -> Option<Value> {
+    let envelope = answer.envelope()?;
+    let keys: Vec<&String> = envelope["data"]
+        .as_object()
+        .map_or_default(|data| data.keys().collect());
+    Some(json!([
+        envelope["ok"],
+        envelope["error"]["code"],
+        envelope["meta"]["operation"],
+        envelope["meta"]["schemaVersion"],
+        keys
+    ]))
+}
+
+/// The variables `L0.no-env-switch` sets one at a time: the output kind and shape must not follow them.
+pub const SWITCHES: [(&str, &str); 5] = [
+    ("CI", "1"),
+    ("CLAUDECODE", "1"),
+    ("OUTPUT_FORMAT", "text"),
+    ("NO_COLOR", "1"),
+    ("TERM", "dumb"),
+];
+
+/// `L0.no-env-switch`: the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`,
+/// `TERM` set and with stdout on a terminal, in JSON mode and in text mode (CLI binding 3.1.3).
+fn no_env_switch(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L0.no-env-switch";
+    let Some(probe) = ctx.probe() else {
+        ctx.unprovided(
+            ID,
+            Detail::new(
+                "missing-fixture-entry",
+                "the fixture has no probe, and the tool no schema",
+            ),
+        );
+        return Ok(());
+    };
+    let words = words_of(&probe);
+    for json in [true, false] {
+        let mut argv = words.clone();
+        if json {
+            argv.push("--json".to_string());
+        }
+        let base = Call::new(argv.clone());
+        let mut calls = vec![base.clone()];
+        calls.extend(
+            SWITCHES
+                .iter()
+                .map(|(name, value)| base.clone().with_env(name, value)),
+        );
+        calls.push(base.on_pty());
+        let answers = send_calls(ctx, &calls)?;
+        let plain_shape = shape(&answers[0]);
+        for answer in &answers[1..] {
+            let differs = if json {
+                shape(answer) != plain_shape
+            } else {
+                answer.envelope().is_some() != plain_shape.is_some()
+            };
+            if differs {
+                let what = answer.cli().call.env.first().map_or_else(
+                    || "stdout on a terminal".to_string(),
+                    |(name, value)| format!("{name}={value}"),
+                );
+                ctx.fail_at(
+                    ID,
+                    answer,
+                    format!(
+                        "with {what} the {} answer changed its kind or shape",
+                        if json { "JSON-mode" } else { "text-mode" }
+                    ),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The flag and operand form of `arguments` for `operation` (CLI binding 2.2): operands by `cli.position`, each other
+/// argument as `--name=value` (a repeatable one once per value, a count once per step, a switch as `--name`), then
+/// `--json`. `None` when an argument is no argument of the operation.
+pub fn flag_form(
+    operation: &str,
+    arguments: &Map<String, Value>,
+    full: &[Value],
+) -> Option<Vec<String>> {
+    let mut argv: Vec<String> = atip::id::words(operation).map(str::to_string).collect();
+    let mut operands: Vec<(u64, Vec<String>)> = Vec::new();
+    let word = |value: &Value| match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    for (name, value) in arguments {
+        let argument = full
+            .iter()
+            .find(|argument| atip::catalog::name_of(argument) == name)?;
+        let cli = &argument["cli"];
+        let flag = format!("--{}", atip::id::flag_name(name));
+        if let Some(position) = cli["position"].as_u64() {
+            let values: Vec<String> = match value {
+                Value::Array(items) => items.iter().map(word).collect(),
+                single => vec![word(single)],
+            };
+            operands.push((position, values));
+        } else if cli["count"] == true {
+            for _ in 0..value.as_u64().unwrap_or(0) {
+                argv.push(flag.clone());
+            }
+        } else {
+            match value {
+                Value::Bool(true) => argv.push(flag),
+                Value::Bool(false) => {}
+                Value::Array(items) if atip::catalog::value_type_of(argument) != "json" => {
+                    for item in items {
+                        argv.push(format!("{flag}={}", word(item)));
+                    }
+                }
+                other if atip::catalog::value_type_of(argument) == "json" => {
+                    argv.push(format!("{flag}={other}"));
+                }
+                other => argv.push(format!("{flag}={}", word(other))),
+            }
+        }
+    }
+    argv.push("--json".to_string());
+    operands.sort_by_key(|(position, _)| *position);
+    let operands: Vec<String> = operands
+        .into_iter()
+        .flat_map(|(_, values)| values)
+        .collect();
+    if !operands.is_empty() {
+        if operands.iter().any(|operand| operand.starts_with('-')) {
+            argv.push("--".to_string());
+        }
+        argv.extend(operands);
+    }
+    Some(argv)
+}
+
+/// The JSON pointers at which two values differ, leaf by leaf.
+fn differences(a: &Value, b: &Value, at: &str, out: &mut BTreeSet<String>) {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for key in x.keys().chain(y.keys()) {
+                let path = format!("{at}/{key}");
+                differences(
+                    x.get(key).unwrap_or(&Value::Null),
+                    y.get(key).unwrap_or(&Value::Null),
+                    &path,
+                    out,
+                );
+            }
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+            for (index, (x, y)) in x.iter().zip(y).enumerate() {
+                differences(x, y, &format!("{at}/{index}"), out);
+            }
+        }
+        (x, y) if x != y => {
+            out.insert(at.to_string());
+        }
+        _ => {}
+    }
+}
+
+/// What two answers to the same request are compared by: the outcome, and `data` without the paths `volatile` names.
+fn same_answer(a: &Answer, b: &Answer, volatile: &BTreeSet<String>) -> bool {
+    if (a.ok(), a.code(), a.field()) != (b.ok(), b.code(), b.field())
+        || a.cli().exit != b.cli().exit
+    {
+        return false;
+    }
+    let mut differ = BTreeSet::new();
+    differences(
+        a.data().unwrap_or(&Value::Null),
+        b.data().unwrap_or(&Value::Null),
+        "",
+        &mut differ,
+    );
+    differ.iter().all(|path| {
+        volatile
+            .iter()
+            .any(|known| path.starts_with(known.as_str()))
+    })
+}
+
+/// The requests the CLI checks compare forms of: each fixture `ok` request and, for a `read` operation, its first
+/// example; never a `notRun` operation.
+fn compared(ctx: &Ctx<'_>) -> Vec<(String, Map<String, Value>)> {
+    let mut out = Vec::new();
+    for id in ctx.operation_ids() {
+        if ctx.fixture.is_not_run(&id) {
+            continue;
+        }
+        let entries = ctx.fixture.entries(&id);
+        for invocation in &entries.ok {
+            out.push((id.clone(), invocation.arguments.clone()));
+        }
+        if entries.ok.is_empty() && ctx.effect(&id) == "read" {
+            if let Some(example) = ctx
+                .op(&id)
+                .and_then(|op| op["examples"].get(0))
+                .and_then(Value::as_object)
+            {
+                out.push((id.clone(), example.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// `L1.flag-form`: every request answers the same in its T9 form (`--input`) and its flag and operand form (CLI binding
+/// 7.1.1, 7.4). What differs between two runs of the T9 form is left out.
+fn flag_form_check(ctx: &mut Ctx<'_>, requests: &[(String, Map<String, Value>)]) -> Res<()> {
+    const ID: &str = "L1.flag-form";
+    for (id, arguments) in requests {
+        let Some(argv) = flag_form(id, arguments, &ctx.arguments(id)) else {
+            continue;
+        };
+        let request = Request::new(id.clone(), arguments.clone());
+        let first = ctx.send(&request)?;
+        let second = ctx.send(&request)?;
+        let flags = ctx.cli().run(&Call::new(argv))?;
+        ctx.seen(&flags);
+        let mut volatile = BTreeSet::new();
+        differences(
+            first.data().unwrap_or(&Value::Null),
+            second.data().unwrap_or(&Value::Null),
+            "",
+            &mut volatile,
+        );
+        if !same_answer(&first, &flags, &volatile) {
+            ctx.fail_at(
+                ID,
+                &flags,
+                format!(
+                    "the flag form answered {}, the --input form {}",
+                    flags.outcome_words(),
+                    first.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn flag_form_run(ctx: &mut Ctx<'_>) -> Res<()> {
+    let requests = compared(ctx);
+    if requests.is_empty() {
+        ctx.unprovided(
+            "L1.flag-form",
+            Detail::new(
+                "missing-fixture-entry",
+                "no operation has an ok request or an example",
+            ),
+        );
+        return Ok(());
+    }
+    flag_form_check(ctx, &requests)
+}
+
+/// Another value than `value` for `argument`, one the merge can tell apart.
+fn other_value(argument: &Value, value: &Value) -> Option<Value> {
+    match value {
+        Value::String(text) => match atip::catalog::value_type_of(argument) {
+            "enum" => argument["possibleValues"]
+                .as_array()?
+                .iter()
+                .find(|other| *other != value)
+                .cloned(),
+            _ => Some(json!(format!("{text}x"))),
+        },
+        Value::Number(number) => number.as_i64().map(|n| json!(n + 1)),
+        _ => None,
+    }
+}
+
+/// `L1.input-conflict`: an argument given on argv and in `--input` with different values is `INPUT_CONFLICT` at its
+/// pointer, and with the same value it merges (CLI binding 7.3.2).
+fn input_conflict(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.input-conflict";
+    for (id, arguments) in compared(ctx) {
+        let full = ctx.arguments(&id);
+        let found = arguments.iter().find_map(|(name, value)| {
+            if atip::step::is_control(name) {
+                return None;
+            }
+            let argument = full
+                .iter()
+                .find(|argument| atip::catalog::name_of(argument) == name)?;
+            other_value(argument, value).map(|other| (name.clone(), value.clone(), other))
+        });
+        let Some((name, same, other)) = found else {
+            continue;
+        };
+        let Some(argv) = flag_form(&id, &arguments, &full) else {
+            continue;
+        };
+        let with_input = |value: &Value| {
+            let mut words = argv.clone();
+            let at = words
+                .iter()
+                .position(|word| word == "--json")
+                .unwrap_or(words.len());
+            words.insert(at, format!("--input={}", json!({ name.as_str(): value })));
+            Call::new(words)
+        };
+        let answers = send_calls(
+            ctx,
+            &[
+                with_input(&other),
+                with_input(&same),
+                Call::new(argv.clone()),
+            ],
+        )?;
+        if answers[0].code() != Some("INPUT_CONFLICT")
+            || answers[0].field() != Some(atip::pointer([name.as_str()]).as_str())
+        {
+            ctx.fail_at(ID, &answers[0], format!("{name} given twice with different values answered {}, not INPUT_CONFLICT at /{name}", answers[0].outcome_words()));
+        }
+        if answers[1].code() == Some("INPUT_CONFLICT") || answers[1].ok() != answers[2].ok() {
+            ctx.fail_at(
+                ID,
+                &answers[1],
+                format!(
+                    "{name} given twice with one value answered {}, alone {}",
+                    answers[1].outcome_words(),
+                    answers[2].outcome_words()
+                ),
+            );
+        }
+        return Ok(());
+    }
+    ctx.unprovided(
+        ID,
+        Detail::new(
+            "missing-fixture-entry",
+            "no request gives a string or number argument to give twice",
+        ),
+    );
+    Ok(())
+}
+
+/// `L1.control-in-document`: each control argument an operation takes, inside `--input`, is refused with `INPUT_INVALID`,
+/// reason `CONTROL_IN_DOCUMENT`, at its pointer (core 4.3.2, CLI binding 7.3.1).
+fn control_in_document(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.control-in-document";
+    let samples: [(&str, Value); 6] = [
+        ("commit", json!(true)),
+        ("planDigest", json!("x")),
+        ("limit", json!(1)),
+        ("cursor", json!("x")),
+        ("all", json!(true)),
+        ("fields", json!(["x"])),
+    ];
+    let mut calls = Vec::new();
+    let mut names = Vec::new();
+    for (id, base) in ctx.covered() {
+        let full = ctx.arguments(&id);
+        for (name, value) in &samples {
+            if !full
+                .iter()
+                .any(|argument| atip::catalog::name_of(argument) == *name)
+            {
+                continue;
+            }
+            let mut document: Map<String, Value> = base
+                .iter()
+                .filter(|(key, _)| !atip::step::is_control(key))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            document.insert((*name).to_string(), value.clone());
+            let mut argv: Vec<String> = atip::id::words(&id).map(str::to_string).collect();
+            argv.push(format!("--input={}", Value::Object(document)));
+            argv.push("--json".to_string());
+            calls.push(Call::new(argv));
+            names.push(*name);
+        }
+    }
+    if calls.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    let answers = send_calls(ctx, &calls)?;
+    for (name, answer) in names.into_iter().zip(answers) {
+        let pointer = atip::pointer([name]);
+        if answer.code() != Some("INPUT_INVALID")
+            || answer.reason() != Some("CONTROL_IN_DOCUMENT")
+            || answer.field() != Some(pointer.as_str())
+        {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "{name} inside --input answered {}, not CONTROL_IN_DOCUMENT at {pointer}",
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.input-framing`: each framing failure of `--input` is refused at `""` with its code and, when the tool gives one,
+/// its reserved reason (CLI binding 6.4, 7.1, 7.2).
+fn input_framing(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.input-framing";
+    let Some((id, _)) = ctx
+        .covered()
+        .into_iter()
+        .find(|(id, _)| ctx.effect(id) == "read")
+    else {
+        ctx.unprovided(
+            ID,
+            Detail::new("missing-fixture-entry", "no read operation has a request"),
+        );
+        return Ok(());
+    };
+    let op = ctx.op(&id).cloned().unwrap_or_default();
+    let max = op["input"]["maxBytes"].as_u64().unwrap_or(4096);
+    let words: Vec<String> = atip::id::words(&id).map(str::to_string).collect();
+    let call = |tail: &[String]| {
+        Call::new(
+            words
+                .iter()
+                .cloned()
+                .chain(tail.iter().cloned())
+                .chain(["--json".to_string()]),
+        )
+    };
+    let padding = " ".repeat(usize::try_from(max).unwrap_or(4096) + 1);
+    let mut cases: Vec<(Call, &str, &str)> = vec![
+        (
+            call(&["--input={nope".to_string()]),
+            "INPUT_INVALID",
+            "NOT_JSON",
+        ),
+        (
+            call(&["--input".to_string(), "-".to_string()]).with_stdin(b"42".to_vec()),
+            "INPUT_INVALID",
+            "NOT_OBJECT",
+        ),
+        (call(&["--input=".to_string()]), "INPUT_INVALID", "EMPTY"),
+        (
+            call(&["--input=./missing-xyz.json".to_string()]),
+            "INPUT_INVALID",
+            "UNREADABLE",
+        ),
+        (
+            call(&["--input".to_string(), "-".to_string()])
+                .with_stdin(format!("{{}}{padding}").into_bytes()),
+            "INPUT_TOO_LARGE",
+            "TOO_MANY_BYTES",
+        ),
+        (
+            call(&["--input={}".to_string(), "--input={}".to_string()]),
+            "INPUT_INVALID",
+            "SYNTAX",
+        ),
+    ];
+    if op["input"]["batch"] != true {
+        cases.push((
+            call(&["--input=[{}]".to_string()]),
+            "INPUT_INVALID",
+            "BATCH_UNSUPPORTED",
+        ));
+    }
+    let calls: Vec<Call> = cases.iter().map(|(call, _, _)| call.clone()).collect();
+    let mut answers = send_calls(ctx, &calls)?;
+    let limit = ctx.cli().timeout();
+    let tty = ctx.cli().run_on_terminal(
+        &call(&["--input".to_string(), "-".to_string()]).on_terminal(),
+        limit,
+    )?;
+    ctx.seen(&tty);
+    answers.push(tty);
+    cases.push((
+        Call::new(Vec::<String>::new()),
+        "INPUT_INVALID",
+        "STDIN_TTY",
+    ));
+    for ((_, code, reason), answer) in cases.into_iter().zip(answers) {
+        let reason_ok = answer.reason().is_none_or(|got| got == reason);
+        if answer.code() != Some(code) || answer.field() != Some("") || !reason_ok {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "a {reason} framing failure answered {}, not {code} ({reason}) at \"\"",
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.argv-grammar`: a valued option answers the same joined (`--name=value`) and separate (`--name value`), operands
+/// answer the same after `--`, and a comma list answers the same split on `,` and repeated, and refuses an empty piece
+/// (CLI binding 2.2, 2.3.2).
+fn argv_grammar(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.argv-grammar";
+    let requests = compared(ctx);
+    let mut tried = false;
+    for (id, arguments) in &requests {
+        let full = ctx.arguments(id);
+        let Some(argv) = flag_form(id, arguments, &full) else {
+            continue;
+        };
+        let separate: Vec<String> = argv
+            .iter()
+            .flat_map(|word| match word.split_once('=') {
+                Some((flag, value))
+                    if flag.starts_with("--")
+                        && !value.is_empty()
+                        && !value.starts_with('-')
+                        && flag != "--input" =>
+                {
+                    vec![flag.to_string(), value.to_string()]
+                }
+                _ => vec![word.clone()],
+            })
+            .collect();
+        let dashed = if argv.contains(&"--".to_string()) {
+            None
+        } else {
+            let at = argv
+                .iter()
+                .position(|word| word == "--json")
+                .map_or(argv.len(), |at| at + 1);
+            (at < argv.len()).then(|| {
+                let mut words = argv[..at].to_vec();
+                words.push("--".to_string());
+                words.extend(argv[at..].iter().cloned());
+                words
+            })
+        };
+        if separate == argv && dashed.is_none() {
+            continue;
+        }
+        tried = true;
+        let mut calls = vec![
+            Call::new(argv.clone()),
+            Call::new(argv),
+            Call::new(separate),
+        ];
+        calls.extend(dashed.map(Call::new));
+        let answers = send_calls(ctx, &calls)?;
+        let mut volatile = BTreeSet::new();
+        differences(
+            answers[0].data().unwrap_or(&Value::Null),
+            answers[1].data().unwrap_or(&Value::Null),
+            "",
+            &mut volatile,
+        );
+        for answer in &answers[2..] {
+            if !same_answer(&answers[0], answer, &volatile) {
+                ctx.fail_at(
+                    ID,
+                    answer,
+                    format!(
+                        "this form answered {}, the joined form {}",
+                        answer.outcome_words(),
+                        answers[0].outcome_words()
+                    ),
+                );
+            }
+        }
+        break;
+    }
+    for (id, base) in ctx.covered() {
+        let full = ctx.arguments(&id);
+        let Some(argument) = full
+            .iter()
+            .find(|argument| argument["cli"]["commaList"] == true)
+            .cloned()
+        else {
+            continue;
+        };
+        let name = atip::catalog::name_of(&argument).to_string();
+        let Some(Value::Array(values)) = valid_value(&argument, &[&base]) else {
+            continue;
+        };
+        let Some(first) = values.first().cloned() else {
+            continue;
+        };
+        tried = true;
+        let word = |value: &Value| {
+            value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_string)
+        };
+        let mut rest = base;
+        rest.remove(&name);
+        let Some(prefix) = flag_form(&id, &rest, &full) else {
+            continue;
+        };
+        let flag = format!("--{}", atip::id::flag_name(&name));
+        let with = |tail: Vec<String>| {
+            let mut words = prefix.clone();
+            let at = words
+                .iter()
+                .position(|word| word == "--json")
+                .unwrap_or(words.len());
+            for (offset, word) in tail.into_iter().enumerate() {
+                words.insert(at + offset, word);
+            }
+            Call::new(words)
+        };
+        let calls = [
+            with(vec![format!("{flag}={},{}", word(&first), word(&first))]),
+            with(vec![
+                format!("{flag}={}", word(&first)),
+                format!("{flag}={}", word(&first)),
+            ]),
+            with(vec![format!("{flag}={},", word(&first))]),
+        ];
+        let answers = send_calls(ctx, &calls)?;
+        if !same_answer(&answers[0], &answers[1], &BTreeSet::new()) {
+            ctx.fail_at(
+                ID,
+                &answers[0],
+                format!(
+                    "{flag}=a,a answered {}, {flag}=a {flag}=a {}",
+                    answers[0].outcome_words(),
+                    answers[1].outcome_words()
+                ),
+            );
+        }
+        let pointer = atip::pointer([name.as_str()]);
+        if !answers[2].refused()
+            || !answers[2]
+                .field()
+                .is_some_and(|field| field.starts_with(&pointer))
+        {
+            ctx.fail_at(
+                ID,
+                &answers[2],
+                format!(
+                    "an empty piece of {flag} answered {}, not a refusal at {pointer}",
+                    answers[2].outcome_words()
+                ),
+            );
+        }
+        break;
+    }
+    if !tried {
+        ctx.set(ID, CheckResult::Unsupported);
+    }
+    Ok(())
+}
+
+/// The arguments of `arguments` a batch item holds: no control argument (core 4.3.2).
+fn item(arguments: &Map<String, Value>) -> Value {
+    Value::Object(
+        arguments
+            .iter()
+            .filter(|(name, _)| !atip::step::is_control(name))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+    )
+}
+
+/// `L2.batch`: a batch of `ok` requests succeeds with every item written or unchanged; a batch whose last item breaks a
+/// stateless check is refused at `/<index>/…` with no `data`; a batch the fixture expects to stop at an item fails with
+/// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (CLI binding 7.5).
+fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.batch";
+    let ops: Vec<String> = ctx
+        .operation_ids()
+        .into_iter()
+        .filter(|id| ctx.op(id).is_some_and(|op| op["input"]["batch"] == true))
+        .collect();
+    if ops.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for id in ops {
+        let entries = ctx.fixture.entries(&id).clone();
+        let Some(invocation) = entries.ok.first() else {
+            ctx.unprovided(
+                ID,
+                Detail::new(
+                    "missing-fixture-entry",
+                    format!("{id} takes a batch and the fixture lists no ok request of it"),
+                ),
+            );
+            continue;
+        };
+        let one = item(&invocation.arguments);
+        let mut bad = one.clone();
+        bad["bogusXyz"] = json!(1);
+        let call = |items: &Value| {
+            let mut words: Vec<String> = atip::id::words(&id).map(str::to_string).collect();
+            words.push(format!("--input={items}"));
+            words.push("--json".to_string());
+            Call::new(words)
+        };
+        let mut calls = vec![
+            call(&json!([one.clone(), one.clone()])),
+            call(&json!([one, bad])),
+        ];
+        calls.extend(
+            entries
+                .batch_fails_at
+                .iter()
+                .map(|case| call(&Value::Array(case.input.clone()))),
+        );
+        let answers = send_calls(ctx, &calls)?;
+        let statuses = |answer: &Answer| -> Vec<String> {
+            answer
+                .data()
+                .and_then(|data| data["items"].as_array())
+                .into_iter()
+                .flatten()
+                .map(|item| item["status"].as_str().unwrap_or_default().to_string())
+                .collect()
+        };
+        let all = statuses(&answers[0]);
+        if !answers[0].succeeded()
+            || all.len() != 2
+            || all
+                .iter()
+                .any(|status| status != "written" && status != "unchanged")
+        {
+            ctx.fail_at(
+                ID,
+                &answers[0],
+                format!(
+                    "a batch of ok requests answered {} with statuses {all:?}",
+                    answers[0].outcome_words()
+                ),
+            );
+        }
+        if !answers[1].refused()
+            || !answers[1]
+                .field()
+                .is_some_and(|field| field.starts_with("/1/"))
+            || answers[1].data().is_some()
+        {
+            ctx.fail_at(ID, &answers[1], format!("a batch whose last item breaks a stateless check answered {}, not a refusal at /1/…", answers[1].outcome_words()));
+        }
+        if entries.batch_fails_at.is_empty() {
+            ctx.unprovided(
+                ID,
+                Detail::new(
+                    "missing-fixture-entry",
+                    format!("{id}: the fixture lists no batchFailsAt"),
+                ),
+            );
+        }
+        for (case, answer) in entries.batch_fails_at.iter().zip(&answers[2..]) {
+            let expected: Vec<&str> = (0..case.input.len())
+                .map(|at| match at.cmp(&case.index) {
+                    std::cmp::Ordering::Less => "done",
+                    std::cmp::Ordering::Equal => "failed",
+                    std::cmp::Ordering::Greater => "skipped",
+                })
+                .collect();
+            let got = statuses(answer);
+            let fits = got.len() == expected.len()
+                && got
+                    .iter()
+                    .zip(&expected)
+                    .all(|(got, expected)| match *expected {
+                        "done" => got == "written" || got == "unchanged",
+                        other => got == other,
+                    });
+            let field = format!("/{}", case.index);
+            if answer.code() != Some("BATCH_INCOMPLETE")
+                || answer.field() != Some(field.as_str())
+                || !fits
+            {
+                ctx.fail_at(
+                    ID,
+                    answer,
+                    format!(
+                        "a batch that stops at item {} answered {} with statuses {got:?}",
+                        case.index,
+                        answer.outcome_words()
+                    ),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `L2.effects`, for the text flags: `--help` and `--version` change nothing (core 7.2).
+fn text_effects(ctx: &mut Ctx<'_>) -> Res<()> {
+    let answers = send_calls(
+        ctx,
+        &[
+            Call::new(["--help"]).measured(),
+            Call::new(["--version"]).measured(),
+        ],
+    )?;
+    for answer in answers {
+        if !answer.changes.is_empty() {
+            ctx.fail_at(
+                "L2.effects",
+                &answer,
+                format!(
+                    "{} changed {}",
+                    answer.cli().call.argv.join(" "),
+                    answer.changes.join(", ")
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::flag_form;
+
+    #[test]
+    fn a_document_renders_as_operands_and_joined_flags() {
+        let full = vec![
+            json!({"name": "name", "required": true, "help": "h", "cli": {"position": 0}}),
+            json!({"name": "size", "valueType": "integer", "help": "h"}),
+            json!({"name": "tag", "repeatable": true, "help": "h"}),
+            json!({"name": "quiet", "valueType": "boolean", "help": "h"}),
+        ];
+        let arguments = json!({"name": "alpha", "size": 3, "tag": ["a", "b"], "quiet": true});
+        assert_eq!(
+            flag_form("item_add", arguments.as_object().expect("an object"), &full)
+                .expect("a form"),
+            ["item", "add", "--quiet", "--size=3", "--tag=a", "--tag=b", "--json", "alpha"]
+        );
+    }
+}

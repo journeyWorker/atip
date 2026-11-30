@@ -83,25 +83,9 @@ dependencies = [
 
 [[package]]
 name = "atip"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0cc90aaea94e75548b62b460e70c47c46ef1c8a01ccfedf8618e1084f60604e2"
-dependencies = [
- "clap",
- "jsonschema",
- "regex",
- "regex-syntax",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "atip"
 version = "0.4.0"
 dependencies = [
- "atip 0.4.0",
+ "atip",
  "clap",
  "jsonschema",
  "regex",
@@ -113,16 +97,13 @@ dependencies = [
 
 [[package]]
 name = "atip-check"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
- "atip 0.3.2",
+ "atip",
  "atip-check",
  "clap",
- "jsonschema",
  "libc",
  "nix",
- "regex",
- "regress",
  "schemars",
  "serde",
  "serde_json",
@@ -134,7 +115,7 @@ dependencies = [
 name = "atip-probe"
 version = "0.1.0"
 dependencies = [
- "atip 0.4.0",
+ "atip",
  "serde_json",
 ]
 
@@ -888,15 +869,6 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
-
-[[package]]
-name = "regress"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32eef8b209c3c1c15dbad02c1f30f9539f00dc7253e0cbcdaae442a50a09d7c1"
-dependencies = [
- "memchr",
-]
 
 [[package]]
 name = "rustix"

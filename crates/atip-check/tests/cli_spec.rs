@@ -1,135 +1,141 @@
-//! `docs/atip.cli.json`, the checked-in spec of `atip`, so a change to the surface shows in review: generated from the clap tree and
-//! the facts of `atip_check::spec`, byte for byte the committed file, and equal to what the built binary answers to `atip
-//! schema`. `ATIP_CHECK_BLESS_CLI_SPEC=1 cargo test -p atip-check --test cli_spec` rewrites the file.
+//! `docs/atip.cli.json`, the checked-in self-description of `atip`, so a change to its surface shows in review: every
+//! `schema` answer of the tree, the groups, the operations and their `schemas`, and the registries, byte for byte the
+//! committed file and equal to what the built binary answers. `docs/atip-vocabulary.tsv` names every value name of its
+//! arguments, and every row is used. `ATIP_CHECK_BLESS_CLI_SPEC=1 cargo test -p atip-check --test cli_spec` rewrites the
+//! spec.
 
+#[expect(dead_code, reason = "this test uses a part of the shared helpers")]
 mod support;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 
-use atip_check::output::DECLARED_MINOR;
-use support::{atip_as_given, Harness};
+use support::{atip_in, scratch};
 
-fn spec_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/atip.cli.json")
+fn docs(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs")
+        .join(name)
 }
 
-/// Whether `text` has no space, tab, CR or LF outside its strings (spec 5.1).
-fn compact(text: &str) -> bool {
-    let (mut in_string, mut escaped) = (false, false);
-    text.chars().all(|c| {
-        if in_string {
-            match (escaped, c) {
-                (true, _) => escaped = false,
-                (false, '\\') => escaped = true,
-                (false, '"') => in_string = false,
-                _ => {}
-            }
-            true
-        } else {
-            in_string = c == '"';
-            !matches!(c, ' ' | '\t' | '\r' | '\n')
+/// The arguments of every `schema` answer the spec holds, in order.
+fn asked() -> Vec<Map<String, Value>> {
+    let catalog = atip_check::spec::described().catalog();
+    let mut out = vec![json!({})];
+    for entry in catalog.entries() {
+        let id = entry["operation"].clone();
+        out.push(json!({"operation": id}));
+        if entry.get("kind").is_none() {
+            out.push(json!({"operation": id, "schemas": true}));
         }
-    })
+    }
+    out.push(json!({"errors": true}));
+    out.push(json!({"warnings": true}));
+    out.into_iter()
+        .map(|value| value.as_object().cloned().expect("an object"))
+        .collect()
+}
+
+fn render() -> String {
+    let answers: Vec<Value> = asked()
+        .into_iter()
+        .map(|arguments| {
+            let data = atip_check::spec::answer(&arguments).expect("schema answers");
+            json!({"arguments": arguments, "data": data})
+        })
+        .collect();
+    let spec = json!({
+        "_generated": "Every `atip schema` answer, generated from the clap tree of crates/atip-check/src/cli.rs and the table of crates/atip-check/src/spec.rs: do not edit. Regenerate with `ATIP_CHECK_BLESS_CLI_SPEC=1 cargo test -p atip-check --test cli_spec`.",
+        "answers": answers,
+    });
+    format!("{}\n", serde_json::to_string_pretty(&spec).expect("json"))
 }
 
 #[test]
-fn atip_check_spec_10_the_checked_in_spec_is_generated() {
-    let text = atip_check::spec::render().expect("the spec");
+fn the_checked_in_spec_is_generated() {
+    let text = render();
     if std::env::var_os("ATIP_CHECK_BLESS_CLI_SPEC").is_some() {
-        std::fs::write(spec_path(), &text).expect("write the spec");
+        std::fs::write(docs("atip.cli.json"), &text).expect("write the spec");
     }
-    let committed = std::fs::read_to_string(spec_path()).expect("docs/atip.cli.json");
-    assert_eq!(committed, text, "docs/atip.cli.json is out of date; run ATIP_CHECK_BLESS_CLI_SPEC=1 cargo test -p atip-check --test cli_spec and commit");
+    let committed = std::fs::read_to_string(docs("atip.cli.json")).expect("docs/atip.cli.json");
+    assert_eq!(
+        committed, text,
+        "docs/atip.cli.json is out of date; run ATIP_CHECK_BLESS_CLI_SPEC=1 cargo test -p atip-check --test cli_spec and commit"
+    );
 }
 
-/// Every answer of the binary is one compact envelope that validates against the contract's schemas, declares the claimed minor,
-/// and holds what the committed spec holds.
 #[test]
-fn atip_check_spec_11_the_binary_answers_what_the_spec_holds() {
+fn the_binary_answers_what_the_spec_holds() {
     let spec: Value =
-        serde_json::from_str(&std::fs::read_to_string(spec_path()).expect("docs/atip.cli.json"))
+        serde_json::from_str(&std::fs::read_to_string(docs("atip.cli.json")).expect("the spec"))
             .expect("json");
-    let harness = Harness::new();
-    let (cwd, tmp) = (harness.path("cwd"), harness.path("tmp"));
-    std::fs::create_dir_all(&cwd).expect("cwd");
-    std::fs::create_dir_all(&tmp).expect("tmp");
-    let answer = |args: &[&str]| -> Value {
-        let output = atip_as_given(&cwd, &tmp, args);
-        assert_eq!(output.code, Some(0), "{args:?}: {}", output.stdout);
-        assert!(output.stderr.is_empty(), "{args:?}: {}", output.stderr);
-        let document = output.envelope();
-        assert!(
-            compact(output.stdout.trim_end_matches('\n')),
-            "{args:?}: not compact"
-        );
-        assert!(atip::envelope_problems(&document).is_empty(), "{args:?}");
-        assert_eq!(
-            atip::schema_doc_problems(&document),
-            Vec::<String>::new(),
-            "{args:?}"
-        );
-        assert_eq!(document["meta"]["command"], "schema");
-        assert_eq!(document["meta"]["schemaVersion"], DECLARED_MINOR);
-        assert_eq!(document["meta"]["contractVersion"], DECLARED_MINOR);
-        // Without --json the answer is the same document, without its envelope (spec 9.1.1).
-        let text: Vec<&str> = args
-            .iter()
-            .copied()
-            .filter(|arg| *arg != "--json")
-            .collect();
-        let plain = atip_as_given(&cwd, &tmp, &text);
-        assert_eq!(
-            serde_json::from_str::<Value>(&plain.stdout).expect("json"),
-            document["data"],
-            "{text:?}"
-        );
-        document["data"].clone()
-    };
-    assert_eq!(answer(&["schema", "--json"]), spec["tree"]);
-    assert_eq!(answer(&["schema", "--json"])["level"], "L2");
-    for document in spec["groups"].as_array().expect("groups") {
-        let name = document["command"].as_str().expect("command");
-        assert_eq!(answer(&["schema", name, "--json"]), *document, "{name}");
+    let dir = scratch();
+    for entry in spec["answers"].as_array().expect("answers") {
+        let input = format!("--input={}", entry["arguments"]);
+        let output = atip_in(dir.path(), dir.path(), &["schema", &input, "--json"], None);
+        assert_eq!(output.code, Some(0), "{input}: {}", output.stdout);
+        let envelope = output.envelope();
+        assert_eq!(envelope["data"], entry["data"], "{input}");
+        assert_eq!(envelope["meta"]["operation"], "schema");
+        assert_eq!(envelope["meta"]["schemaVersion"], atip::CONTRACT_VERSION);
     }
-    let commands = spec["commands"].as_array().expect("commands");
-    assert_eq!(commands.len(), 3);
-    for document in commands {
-        let name = document["command"].as_str().expect("command");
-        assert_eq!(answer(&["schema", name, "--json"]), *document, "{name}");
-        assert_eq!(
-            answer(&["schema", name, "--schemas", "--json"]),
-            spec["schemas"][name],
-            "{name}"
-        );
+}
+
+/// The value name of an argument object: `cli.valueName`, else its name in `UPPER_SNAKE_CASE`; `None` for a switch.
+fn value_name(argument: &Value) -> Option<String> {
+    if argument["valueType"] == "boolean" {
+        return None;
+    }
+    let name = argument["name"].as_str()?;
+    Some(argument["cli"]["valueName"].as_str().map_or_else(
+        || {
+            name.chars()
+                .flat_map(|c| {
+                    if c.is_ascii_uppercase() {
+                        vec!['_', c]
+                    } else {
+                        vec![c.to_ascii_uppercase()]
+                    }
+                })
+                .collect()
+        },
+        str::to_string,
+    ))
+}
+
+#[test]
+fn value_names_come_from_the_vocabulary_both_ways() {
+    let text =
+        std::fs::read_to_string(docs("atip-vocabulary.tsv")).expect("docs/atip-vocabulary.tsv");
+    let listed: BTreeSet<(String, String)> = text
+        .lines()
+        .skip(1)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let mut columns = line.split('\t');
+            (
+                columns.next().unwrap_or_default().to_string(),
+                columns.next().unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    let catalog = atip_check::spec::described().catalog();
+    let mut used = BTreeSet::new();
+    for id in catalog.operation_ids() {
+        let operation = catalog.operation(id).expect("an operation");
+        for argument in catalog.full_arguments(operation) {
+            if let Some(value) = value_name(&argument) {
+                used.insert((
+                    argument["name"].as_str().unwrap_or_default().to_string(),
+                    value,
+                ));
+            }
+        }
     }
     assert_eq!(
-        answer(&["schema", "--errors", "--json"])["errors"],
-        spec["errors"]
+        used, listed,
+        "the value names used and docs/atip-vocabulary.tsv"
     );
-    assert_eq!(
-        answer(&["schema", "--warnings", "--json"])["warnings"],
-        spec["warnings"]
-    );
-    for row in spec["errors"].as_array().expect("errors") {
-        let code = row["code"].as_str().expect("code");
-        assert_eq!(
-            answer(&["schema", "--error", code, "--json"])["error"],
-            *row
-        );
-    }
-    for row in spec["warnings"].as_array().expect("warnings") {
-        let code = row["code"].as_str().expect("code");
-        assert_eq!(
-            answer(&["schema", "--warning", code, "--json"])["warning"],
-            *row
-        );
-    }
-    // The same command as one quoted word (spec 9.1.1).
-    assert_eq!(
-        answer(&["schema", "check", "--json"]),
-        answer(&["schema", " check ", "--json"])
-    );
-    assert_eq!(spec["contractVersion"], DECLARED_MINOR);
 }
