@@ -57,3 +57,4 @@ section number inside one is that of the release that took it; `approaches/migra
 | D46 | 2026-11-30 | 1.6.2 | [Scope beyond the CLI: MCP and HTTP API under one convention](D46-beyond-the-cli.md) |
 | D47 | 2026-11-30 | 1.6.2 | [zod instead of ajv in the TypeScript code](D47-zod.md) |
 | D48 | 2026-11-30 | 1.6.2 | [Decisions are kept in decisions/, never in the spec or its annexes](D48-decisions-outside-the-spec.md) |
+| D49 | 2026-12-01 | 2.0 (draft) | [The design of atip/2: one core, three bindings](D49-atip-2-design.md) |
