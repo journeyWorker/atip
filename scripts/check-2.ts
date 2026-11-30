@@ -553,34 +553,29 @@ const dataSchema = (op: JO, target: (name: string) => string): JO => {
   const refs = dataRefs(op).map((n) => ({ $ref: target(n) }))
   return refs.length === 1 ? refs[0] : { oneOf: refs }
 }
-const outputSchemaOf = (op: JO, answer: JO): JO => {
-  const target = (n: string) => `#/$defs/${n}`
-  return {
-    type: "object",
-    required: ["ok", "meta"],
-    properties: { ok: { type: "boolean" }, data: dataSchema(op, target), error: ERROR_FRAGMENT, meta: META_FRAGMENT },
-    $defs: surfaceSchemas(op, answer, target),
-  }
+/** The operation id as a regular expression (core 4.1.1): the `operation` member of every umbrella tool. */
+const OPERATION_ID_PATTERN = "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+const UMBRELLA_INPUT: JO = {
+  type: "object",
+  required: ["operation"],
+  additionalProperties: false,
+  properties: { operation: { type: "string", pattern: OPERATION_ID_PATTERN }, arguments: { type: "object" } },
 }
-/** T3b: the MCP annotations of an effect. */
-function annotationsOf(op: JO): JO {
-  if (op.effect === "read") return { readOnlyHint: true }
-  return { readOnlyHint: false, destructiveHint: op.effect === "destructive", idempotentHint: op.idempotency !== "appends" }
-}
-/** The MCP `tools/list` entries of a catalog: a pure function of it, in catalog order. */
-function deriveToolsList(cat: Catalog): JO[] {
-  return opIds(cat).map((id) => {
-    const op = cat.ops.get(id) as JO
-    const answer = cat.schemas.get(id) as JO
-    return {
-      name: id,
-      description: `${op.summary}${op.effectNote !== undefined ? `\n${op.effectNote}` : ""}`,
-      inputSchema: (answer.schemas as JO).Input,
-      outputSchema: outputSchemaOf(op, answer),
-      annotations: annotationsOf(op),
-    }
-  })
-}
+const UMBRELLA_OUTPUT: JO = { type: "object", required: ["ok", "meta"], properties: { ok: { type: "boolean" }, data: {}, error: ERROR_FRAGMENT, meta: META_FRAGMENT } }
+const DISCOVER = 'Call read with {"operation":"schema"} to discover the operations.'
+/** The MCP `tools/list` (MCP binding 5.2): fixed, three umbrella tools by effect, whatever the catalog holds. */
+const MCP_TOOLS: JO[] = [
+  { name: "read", description: `read: run an operation that only reads. ${DISCOVER}`, inputSchema: UMBRELLA_INPUT, outputSchema: UMBRELLA_OUTPUT, annotations: { readOnlyHint: true } },
+  { name: "write", description: `write: run an operation that writes. ${DISCOVER}`, inputSchema: UMBRELLA_INPUT, outputSchema: UMBRELLA_OUTPUT, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } },
+  {
+    name: "destructive",
+    description: `destructive: run an operation that deletes or rewrites data; without commit it only previews. ${DISCOVER}`,
+    inputSchema: UMBRELLA_INPUT,
+    outputSchema: UMBRELLA_OUTPUT,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  },
+]
+const MCP_TOOL_NAMES = MCP_TOOLS.map((t) => String(t.name))
 const STATUS_TEXT: Record<number, string> = {
   200: "Success",
   202: "Accepted: the work was started and is not done",
@@ -1344,6 +1339,7 @@ function hintProblems(cat: Catalog, hint: JO, where: string): string[] {
 function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, request: Request | undefined, where: string): string[] {
   if (typeof error.field !== "string") return []
   const field = error.field
+  if (error.reason === "WRONG_TOOL") return field === "/operation" ? [] : [`${where}: WRONG_TOOL names the operation member of the tool arguments: field "/operation"`]
   const op = opId ? cat.ops.get(opId) : undefined
   const names = op ? fullArguments(op, cat.tree).map((a) => String(a.name)) : []
   const tokens = pointerTokens(field)
@@ -1440,7 +1436,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
     if (error.refused === true && env.data !== undefined) out.push("a refusal carries no data")
     if (code === "BATCH_INCOMPLETE" && !(isObject(env.data) && Array.isArray(env.data.items))) out.push("BATCH_INCOMPLETE carries the batch report in data")
     if (code === "OPERATION_NOT_FOUND" || code === "OPERATION_REQUIRED") {
-      const known = new Set([...cat.ops.keys(), ...cat.groups.keys()])
+      const known = new Set([...cat.ops.keys(), ...cat.groups.keys(), ...(cat.binding === "mcp" ? MCP_TOOL_NAMES : [])])
       for (const e of asList(error.expected)) if (!known.has(String(e))) out.push(`error.expected lists ${String(e)}, which the catalog does not have`)
       if (code === "OPERATION_REQUIRED" && error.expected === undefined) out.push("OPERATION_REQUIRED carries expected")
     }
@@ -1860,7 +1856,7 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
     const step = renderedStep(file, ex, file.exchanges)
     if (ex.from && !step) out.push(`${where}: from names a step that does not exist`)
     if (step && isObject(step)) {
-      const rendered = renderRequest(file, step, base)
+      const rendered = renderRequest(file, step, base, cat)
       const actual = requestOf(file, ex)
       if (!same(rendered, actual)) out.push(`${where}: the request is not the rendering of the step it follows (T9): expected ${JSON.stringify(rendered)}`)
     }
@@ -1869,17 +1865,18 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
   return out
 }
 
-function renderRequest(file: ExchangeFile, step: JO, base: string): J {
+function renderRequest(file: ExchangeFile, step: JO, base: string, cat: Catalog): J {
   if (file.binding === "cli") return step.operation === undefined ? [] : renderCli(step)
   if (file.binding === "http") return { method: "POST", path: `${base}/${String(step.operation).split("_").join("/")}`, body: step.arguments ?? {} }
-  return { name: step.operation, arguments: step.arguments ?? {} }
+  return { name: cat.ops.get(String(step.operation))?.effect ?? "", arguments: { operation: step.operation, arguments: step.arguments ?? {} } }
 }
 function requestOf(file: ExchangeFile, ex: Exchange): J {
   const r = ex.request
   if (file.binding === "cli") return r.argv as J
   if (file.binding === "http") return { method: r.method as J, path: r.path as J, body: (r.body ?? {}) as J }
   const p = isObject(r.params) ? r.params : {}
-  return { name: p.name as J, arguments: (p.arguments ?? {}) as J }
+  const a = isObject(p.arguments) ? p.arguments : {}
+  return { name: p.name as J, arguments: { operation: a.operation as J, arguments: (a.arguments ?? {}) as J } }
 }
 
 /** The envelope of a scenario of core/ equals the one the exchange records, on every binding. */
@@ -2064,34 +2061,32 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
   if (req.method === "initialize") {
     const instr = isObject(res.result) ? String((res.result as JO).instructions ?? "") : ""
     const first = instr.split("\n")[0]
-    if (!first.includes("`schema`") || (cat.level === "L2" && !first.includes("`skills_show`"))) out.push("the first line of the server instructions names the tools schema (and skills_show at L2)")
+    if (!first.includes("`read`") || !first.includes('{"operation":"schema"}') || (cat.level === "L2" && !first.includes("skills_show")))
+      out.push('the first line of the server instructions points at read {"operation":"schema"} (and names skills_show at L2)')
     return out
   }
   if (req.method === "tools/list") {
     const tools = isObject(res.result) ? (res.result as JO).tools : undefined
-    if (!same(tools, deriveToolsList(cat))) out.push("tools/list differs from the list derived from the catalog (T3b, core: self-description)")
-    else if (!same((tools as J[]).map((t) => (t as JO).name), opIds(cat))) out.push("tools/list is in catalog order")
+    if (!same(tools, MCP_TOOLS)) out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)")
     if (isObject(res.result) && Object.keys(res.result).some((k) => k !== "tools")) out.push("tools/list has no other member")
     return out
   }
   if (req.method !== "tools/call") return [`method ${String(req.method)} is none of initialize, tools/list, tools/call`]
   const params = isObject(req.params) ? req.params : {}
-  const name = String(params.name)
-  const args = isObject(params.arguments) ? params.arguments : {}
-  const op = cat.ops.get(name)
+  const tool = String(params.name)
   const token = isObject(params._meta) ? params._meta.progressToken : undefined
-  if (!op) {
+  if (!MCP_TOOL_NAMES.includes(tool)) {
     const err = isObject(res.error) ? res.error : undefined
-    if (!err || err.code !== -32602) return [...out, "an unknown tool is the JSON-RPC error -32602 (T1)"]
+    if (!err || err.code !== -32602) return [...out, "an unknown MCP tool name is the JSON-RPC error -32602 (T1)"]
     const env = err.data as JO
     if (!isObject(env)) return [...out, "the -32602 error carries the failure envelope as data"]
-    const wantCode = cat.groups.has(name) ? "OPERATION_REQUIRED" : "OPERATION_NOT_FOUND"
-    if (!isObject(env.error) || env.error.code !== wantCode) out.push(`the failure is ${wantCode}`)
+    if (!isObject(env.error) || env.error.code !== "OPERATION_NOT_FOUND") out.push("an unknown MCP tool name is OPERATION_NOT_FOUND")
+    else if (!same(env.error.expected, MCP_TOOL_NAMES)) out.push("expected lists the three tool names")
     out.push(...envelopeProblems(env, { cat }))
-    if (isObject(res.result)) out.push("an unknown tool has no result")
+    if (isObject(res.result)) out.push("an unknown MCP tool name has no result")
     return out
   }
-  if (!isObject(res.result)) return [...out, "a call of a tool the catalog has answers a result"]
+  if (!isObject(res.result)) return [...out, "a call of an umbrella tool answers a result"]
   const result = res.result
   const sc = result.structuredContent as JO
   const content = asList(result.content)
@@ -2103,11 +2098,32 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
     if (!isCompact(text)) out.push("the text block holds compact JSON")
   }
   if (result.isError !== (sc.ok === false)) out.push("isError is true exactly when ok is false (T3)")
-  const ctx: Ctx = { cat, request: { operation: name, arguments: args } }
+  const toolArguments = isObject(params.arguments) ? params.arguments : {}
+  const operation = toolArguments.operation
+  const err = isObject(sc.error) ? sc.error : undefined
+  const op = typeof operation === "string" ? cat.ops.get(operation) : undefined
+  const fail = (code: string, reason?: string) => {
+    if (!err || err.code !== code || err.reason !== reason) out.push(`the call is refused with ${code}${reason ? ` reason ${reason}` : ""}`)
+    out.push(...envelopeProblems(sc, { cat }))
+    return out
+  }
+  if (typeof operation !== "string") return fail("INPUT_INVALID", operation === undefined ? "MISSING_ARGUMENT" : "INVALID_VALUE")
+  if (!op) return fail(cat.groups.has(operation) ? "OPERATION_REQUIRED" : "OPERATION_NOT_FOUND")
+  const inner = isObject(toolArguments.arguments) ? toolArguments.arguments : {}
+  if (op.effect !== tool) {
+    // the tool of another effect (MCP binding 2.1.3): refused, and the hint renders through the right tool
+    const hint = err && isObject(err.hint) ? err.hint : undefined
+    if (!err || err.code !== "INPUT_INVALID" || err.reason !== "WRONG_TOOL" || err.refused !== true) out.push(`${operation} has effect ${String(op.effect)}: through ${tool} it is INPUT_INVALID, reason WRONG_TOOL, refused`)
+    if (!hint || hint.operation !== operation || !same(hint.arguments ?? {}, inner) || hint.missing !== undefined) out.push("the WRONG_TOOL hint is the same step: the operation with the arguments given")
+    out.push(...envelopeProblems(sc, { cat, request: { operation, arguments: inner } }))
+    return out
+  }
+  if (err && err.reason === "WRONG_TOOL") out.push("WRONG_TOOL for an operation called through the tool of its effect")
+  const ctx: Ctx = { cat, request: { operation, arguments: inner } }
   if (opIsSchema(op) && sc.ok === true) {
     const shapeP = contractProblem("catalog", sc)
     if (shapeP) out.push(shapeP)
-    out.push(...schemaAnswerProblems(cat, sc, args))
+    out.push(...schemaAnswerProblems(cat, sc, inner))
   } else out.push(...envelopeProblems(sc, ctx))
   const isStream = asList(op.outputs).some((o) => isObject(o) && o.kind === "stream")
   if (notes.length && token === undefined) out.push("progress notifications without a progressToken")
@@ -2281,5 +2297,5 @@ function main() {
 
 if (import.meta.main) main()
 
-export { deriveInput, deriveOpenApi, deriveToolsList, expectedSchemaData, expectedStatus, fullArguments, opIds, projectCatalog, renderCli, statusOf }
+export { deriveInput, deriveOpenApi, MCP_TOOLS, expectedSchemaData, expectedStatus, fullArguments, opIds, projectCatalog, renderCli, statusOf }
 export type { Catalog }

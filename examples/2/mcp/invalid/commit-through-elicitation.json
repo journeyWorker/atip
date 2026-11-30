@@ -11,10 +11,13 @@
         "id": 1,
         "method": "tools/call",
         "params": {
-          "name": "member_purge",
+          "name": "destructive",
           "arguments": {
-            "team": "core",
-            "before": "2020-01-01"
+            "operation": "member_purge",
+            "arguments": {
+              "team": "core",
+              "before": "2020-01-01"
+            }
           }
         }
       },
@@ -153,12 +156,15 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "member_purge",
+          "name": "destructive",
           "arguments": {
-            "team": "core",
-            "before": "2020-01-01",
-            "commit": true,
-            "planDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            "operation": "member_purge",
+            "arguments": {
+              "team": "core",
+              "before": "2020-01-01",
+              "commit": true,
+              "planDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+            }
           }
         }
       },
@@ -224,10 +230,13 @@
         "id": 4,
         "method": "tools/call",
         "params": {
-          "name": "member_purge",
+          "name": "destructive",
           "arguments": {
-            "team": "core",
-            "before": "2020-01-01"
+            "operation": "member_purge",
+            "arguments": {
+              "team": "core",
+              "before": "2020-01-01"
+            }
           }
         }
       },

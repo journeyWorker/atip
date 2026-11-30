@@ -11,9 +11,12 @@
         "id": 1,
         "method": "tools/call",
         "params": {
-          "name": "build",
+          "name": "write",
           "arguments": {
-            "verbose": 2
+            "operation": "build",
+            "arguments": {
+              "verbose": 2
+            }
           }
         }
       },
@@ -81,8 +84,11 @@
         "id": 2,
         "method": "tools/call",
         "params": {
-          "name": "build",
-          "arguments": {},
+          "name": "write",
+          "arguments": {
+            "operation": "build",
+            "arguments": {}
+          },
           "_meta": {
             "progressToken": "t1"
           }
@@ -140,9 +146,12 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "build",
+          "name": "write",
           "arguments": {
-            "quiet": true
+            "operation": "build",
+            "arguments": {
+              "quiet": true
+            }
           },
           "_meta": {
             "progressToken": "t1"
@@ -185,9 +194,12 @@
         "id": 4,
         "method": "tools/call",
         "params": {
-          "name": "build",
+          "name": "write",
           "arguments": {
-            "bogus": true
+            "operation": "build",
+            "arguments": {
+              "bogus": true
+            }
           }
         }
       },

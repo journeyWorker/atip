@@ -83,21 +83,21 @@ one `data:` line per stream line. A string where a document is expected stands f
 follow Table T3 and T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST`. `openapi.json` records
 `GET {base}/openapi.json` and the api-catalog.
 
-**MCP.** `request` and `response` are JSON-RPC objects; a `tools/call` request holds `params.name`, `params.arguments` and
-optionally `params._meta.progressToken`. A result holds `content` (one text block), `structuredContent` and `isError`;
-the text block must hold the same JSON, compact. An unknown tool is a JSON-RPC error `-32602` whose `data` is the failure
-envelope. `notifications` lists the `notifications/progress` messages sent before the response, in order. `tools-list.json`
-records the `initialize` result (its `instructions`) and `tools/list`.
+**MCP.** `request` and `response` are JSON-RPC objects. The server has three umbrella tools by effect, `read`, `write` and
+`destructive`; a `tools/call` request holds `params.name` (the effect of the operation), `params.arguments` as
+`{operation, arguments}` and optionally `params._meta.progressToken`. A result holds `content` (one text block), `structuredContent` and `isError`;
+the text block must hold the same JSON, compact. An operation of another effect is `INPUT_INVALID`, reason `WRONG_TOOL`; an unknown operation or a group is an ordinary
+failure result; an unknown MCP tool name is a JSON-RPC error `-32602` whose `data` is the failure envelope. `notifications` lists the `notifications/progress` messages sent before the response, in order. `tools-list.json`
+records the `initialize` result (its `instructions`) and the fixed `tools/list`. A step is rendered to the tool of the
+target's effect.
 
 ## What the checker derives
 
-The checker holds each derived surface equal to the function of the catalog, so that nobody writes them:
+The checker holds the derived surfaces equal to the function of the catalog, so that nobody writes them. (The MCP `tools/list` is not derived: it is the same fixed list of three tools for every catalog.)
 
 | Surface | Derivation the checker applies |
 |---|---|
 | `Input` | an object, `additionalProperties: false`, one property per argument (`valueType`, `possibleValues`, `domain`; an `integer` also within ±(2^53−1); `help` as `description`; `default`; an array of that for a repeatable argument), `required` the required ones |
-| `tools/list` | per operation in catalog order: `name`, `description` (`summary`, then `effectNote` on a new line), `inputSchema` (`Input`), `outputSchema`, `annotations` (Table T3b) |
-| `outputSchema` | `{type: "object", required: ["ok", "meta"], properties: {ok, data, error, meta}, $defs}`: `data` the output schema (a `oneOf` of several), `error` and `meta` the members every answer has, `$defs` the schemas of the operation, `#/schemas/X` rewritten to `#/$defs/X`, with `required` removed from the cut nodes at and below the records of an output with `fields` |
 | OpenAPI | per operation in catalog order one `post`: `operationId`, `summary`, `description` (`effectNote`), `x-atip-effect`, `x-atip-idempotency`, `requestBody` (`Input`), a success response (`202` for `async`, a `text/event-stream` with `x-atip-stream` for a stream) and one failure response per HTTP status the operation's codes and the implied ones map to; `components.schemas` holds `FailureEnvelope` and each operation's schemas as `<operation>.<Name>` |
 
 ## `invalid/`
@@ -116,7 +116,7 @@ Each file breaks one rule and the name says which. The rules a script can check,
 | streams: order, agreement of start and end, event schema | `core/invalid/stream-*` |
 | the catalog: Annex S2, the registries, members at their default | `core/invalid/schema-*` |
 | the contract schemas: the 1.x shapes (`meta.command`, `{command, argv}` steps, a string hint, `exit`) | `core/invalid/report-*` |
-| each binding's table: exit, status, `isError`, framing, `tools/list` and OpenAPI equal to the derivation, progress | `cli|http|mcp/invalid/*` |
+| each binding's table: exit, status, `isError`, framing, OpenAPI equal to the derivation, `tools/list` equal to the fixed list, progress | `cli|http|mcp/invalid/*` (MCP: the fixed `tools/list`, the effect-to-tool rule, `WRONG_TOOL`, `-32602`) |
 | the same answer on three transports, and the rendering of a step | `…/invalid/scenario-envelope-differs`, `next-step-not-rendered` |
 
 Check that every example is as valid as it says with `TMPDIR=<scratch dir> scripts/validate.sh`.

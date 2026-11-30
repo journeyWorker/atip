@@ -11,10 +11,13 @@
         "id": 1,
         "method": "tools/call",
         "params": {
-          "name": "deploy_start",
+          "name": "write",
           "arguments": {
-            "environment": "staging",
-            "idempotencyKey": "release-42"
+            "operation": "deploy_start",
+            "arguments": {
+              "environment": "staging",
+              "idempotencyKey": "release-42"
+            }
           }
         }
       },
@@ -69,10 +72,13 @@
         "id": 2,
         "method": "tools/call",
         "params": {
-          "name": "deploy_start",
+          "name": "write",
           "arguments": {
-            "environment": "staging",
-            "idempotencyKey": "release-42"
+            "operation": "deploy_start",
+            "arguments": {
+              "environment": "staging",
+              "idempotencyKey": "release-42"
+            }
           }
         }
       },
@@ -127,10 +133,13 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "deploy_start",
+          "name": "write",
           "arguments": {
-            "environment": "production",
-            "idempotencyKey": "release-42"
+            "operation": "deploy_start",
+            "arguments": {
+              "environment": "production",
+              "idempotencyKey": "release-42"
+            }
           }
         }
       },

@@ -11,14 +11,17 @@
         "id": 1,
         "method": "tools/call",
         "params": {
-          "name": "member_list",
+          "name": "read",
           "arguments": {
-            "team": "core",
-            "limit": 2,
-            "fields": [
-              "profile.name",
-              "owners[].email"
-            ]
+            "operation": "member_list",
+            "arguments": {
+              "team": "core",
+              "limit": 2,
+              "fields": [
+                "profile.name",
+                "owners[].email"
+              ]
+            }
           }
         }
       },
@@ -113,14 +116,17 @@
         "id": 2,
         "method": "tools/call",
         "params": {
-          "name": "member_list",
+          "name": "read",
           "arguments": {
-            "team": "core",
-            "limit": 2,
-            "fields": [
-              "profile.name",
-              "owners[].email"
-            ]
+            "operation": "member_list",
+            "arguments": {
+              "team": "core",
+              "limit": 2,
+              "fields": [
+                "profile.name",
+                "owners[].email"
+              ]
+            }
           },
           "_meta": {
             "cursor": "bWVtYmVyOjI"

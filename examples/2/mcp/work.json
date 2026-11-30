@@ -11,10 +11,13 @@
         "id": 1,
         "method": "tools/call",
         "params": {
-          "name": "deploy_start",
+          "name": "write",
           "arguments": {
-            "environment": "staging",
-            "idempotencyKey": "release-42"
+            "operation": "deploy_start",
+            "arguments": {
+              "environment": "staging",
+              "idempotencyKey": "release-42"
+            }
           }
         }
       },
@@ -69,9 +72,12 @@
         "id": 2,
         "method": "tools/call",
         "params": {
-          "name": "deploy_status",
+          "name": "read",
           "arguments": {
-            "deployment": "d-7f3a"
+            "operation": "deploy_status",
+            "arguments": {
+              "deployment": "d-7f3a"
+            }
           }
         }
       },
@@ -130,10 +136,13 @@
         "id": 3,
         "method": "tools/call",
         "params": {
-          "name": "deploy_status",
+          "name": "read",
           "arguments": {
-            "deployment": "d-7f3a",
-            "wait": true
+            "operation": "deploy_status",
+            "arguments": {
+              "deployment": "d-7f3a",
+              "wait": true
+            }
           }
         }
       },
@@ -178,10 +187,13 @@
         "id": 4,
         "method": "tools/call",
         "params": {
-          "name": "deploy_status",
+          "name": "read",
           "arguments": {
-            "deployment": "d-9a10",
-            "wait": true
+            "operation": "deploy_status",
+            "arguments": {
+              "deployment": "d-9a10",
+              "wait": true
+            }
           }
         }
       },
@@ -241,10 +253,13 @@
         "id": 5,
         "method": "tools/call",
         "params": {
-          "name": "deploy_status",
+          "name": "read",
           "arguments": {
-            "deployment": "d-5b22",
-            "wait": true
+            "operation": "deploy_status",
+            "arguments": {
+              "deployment": "d-5b22",
+              "wait": true
+            }
           }
         }
       },
@@ -296,11 +311,14 @@
         "id": 6,
         "method": "tools/call",
         "params": {
-          "name": "deploy_status",
+          "name": "read",
           "arguments": {
-            "deployment": "d-7f3a",
-            "wait": true,
-            "timeout": "30s"
+            "operation": "deploy_status",
+            "arguments": {
+              "deployment": "d-7f3a",
+              "wait": true,
+              "timeout": "30s"
+            }
           }
         }
       },
@@ -362,10 +380,13 @@
         "id": 7,
         "method": "tools/call",
         "params": {
-          "name": "deploy_status",
+          "name": "read",
           "arguments": {
-            "deployment": "d-0000",
-            "wait": true
+            "operation": "deploy_status",
+            "arguments": {
+              "deployment": "d-0000",
+              "wait": true
+            }
           }
         }
       },
@@ -408,9 +429,12 @@
         "id": 8,
         "method": "tools/call",
         "params": {
-          "name": "deploy_start",
+          "name": "write",
           "arguments": {
-            "environment": "staging"
+            "operation": "deploy_start",
+            "arguments": {
+              "environment": "staging"
+            }
           }
         }
       },

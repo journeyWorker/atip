@@ -113,15 +113,18 @@
         "id": 2,
         "method": "tools/call",
         "params": {
-          "name": "member_list_next",
+          "name": "read",
           "arguments": {
-            "team": "core",
-            "limit": 2,
-            "fields": [
-              "profile.name",
-              "owners[].email"
-            ],
-            "cursor": "bWVtYmVyOjI"
+            "operation": "member_list",
+            "arguments": {
+              "team": "core",
+              "limit": 2,
+              "fields": [
+                "profile.name",
+                "owners[].email"
+              ],
+              "cursor": "bWVtYmVyOjI"
+            }
           }
         }
       },
