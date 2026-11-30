@@ -25,21 +25,40 @@
 //!   `Input`, the projection onto each binding, the `schema` answers and OpenAPI 3.1.
 //! - [`schema`]: the contract's JSON Schemas (`schema/2/`), embedded, and with `validate` their validators.
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
+//! - [`argv`]: JSON mode, `--json` anywhere before the first `--` (CLI binding 3.1.4).
+//! - [`help`]: the command words over the clap tree (`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`) and `--help --json`
+//!   and `--version --json`, refused (CLI binding 5.1.2).
+//! - [`input`]: the CLI processing of a request, framing `--input`, the argv document, the merge, the fill and the
+//!   validation against `Input` (CLI binding 7.3.2, core 4.4 steps 1–3), without a JSON Schema validator.
+//! - [`domain`]: argument domains and their judge (Annex V).
+//! - [`cursor`]: paging cursors bound to the operation and its arguments, and the next-page step (core 8.1).
+//! - [`plan`]: the plan of a destructive operation, its digest, the preview and commit steps, the gate and the stop
+//!   part-way (core 7.5, 6.3.2).
+//! - [`fields`]: field selection and projection, and the checks of a `fields` declaration (core 8.2, Annex F).
 
+pub mod argv;
 pub mod catalog;
 #[cfg(feature = "validate")]
 pub mod check;
 pub mod condition;
+pub mod cursor;
 pub mod doc;
+pub mod domain;
 pub mod envelope;
 pub mod error;
+pub mod fields;
+pub mod help;
 pub mod id;
+pub mod input;
 pub mod jcs;
+mod judge;
 pub mod mcp;
 pub mod outcome;
+pub mod plan;
 pub mod schema;
 pub mod step;
 
+pub use argv::{argv_wants_json, json_mode, set_json_mode, wants_json};
 pub use catalog::{derive_input, Catalog};
 pub use condition::{condition_of, is_refusal, registration_problem, Condition, CORE_CODES};
 pub use doc::Binding;
@@ -50,6 +69,9 @@ pub use error::{
     count_refusals, find_code, find_warning, pointer, redact, refusal_reasons, with_row, CodeInfo,
     Error, Hint, ReasonInfo, WarningInfo,
 };
+pub use help::{json_request, refuse_help, refuse_version, require_operation};
+pub use input::{Host, Process, Received, Spec};
 pub use outcome::{http_status, HttpFraming, Outcome, EXIT_FAILED, EXIT_REFUSED, EXIT_SUCCESS};
+pub use plan::{Effect, Plan, PlanDigest, Preview};
 pub use schema::{CONTRACT, CONTRACT_VERSION};
 pub use step::{HttpRequest, Step};

@@ -1,20 +1,22 @@
-//! Domains: the restrictions of one argument's own value beyond its `valueType` (spec 9.7.4, approaches/rust.md 4.3).
+//! Domains: the restrictions of one argument's own value beyond its `valueType` (core 12.5.1, Annex V).
 //!
 //! A domain is written in the contract's fixed profile of JSON Schema, so that a clap-based tool and an Effect-based
 //! tool can each turn it into parser checks, and a checker can generate boundary values from it. This module holds
 //! what every tool shares:
 //!
 //! - [`Domain`], a typed form a tool writes in its table so that only the profile can be written;
-//! - [`profile_problems`] and [`pattern_problem`], the structural check of Annex V and Annex S2 rule 3: the keywords
-//!   allowed for a `valueType`, safe-integer bounds, and a `pattern` that is `^`, a restricted I-Regexp (RFC 9485)
-//!   body and `$` and that the Rust `regex` crate compiles with its default limits; the document's declared minor
-//!   decides whether the body may use `\p{White_Space}` and `\P{White_Space}` (Annex V2, since 1.5);
-//! - [`admits`], whether a value is inside a domain, so a document's defaults, examples and boundary values can be held
-//!   to it;
+//! - [`profile_problems`] and [`pattern_problem`], the structural check of Annex V and Annex S2 rule 4: the keywords
+//!   allowed for a `valueType` (V1), safe-integer bounds (V3), and a `pattern` that is `^`, a restricted I-Regexp
+//!   (RFC 9485) body, which may use `\p{White_Space}` and `\P{White_Space}`, and `$`, and that the Rust `regex` crate
+//!   compiles with its default limits (V2); [`pattern_admits_comma`], the test a comma list's pattern passes (CLI
+//!   binding 9.2 rule 6);
+//! - [`admits`], whether a value is inside a domain, judged by the crate itself without a JSON Schema validator, so a
+//!   tool that refuses an argument outside its domain links none; with the feature `validate`, [`compile`] is the
+//!   validator the judge is held to;
 //! - [`implicit`] and [`merge`], the restriction a Rust integer type carries (`u32` refuses negatives and 2^32) and
 //!   the combination of that with the tool's table.
 //!
-//! The I-Regexp scanner is a port of `iregexpProblem` in the contract's `scripts/check.ts`: the two must give the
+//! The I-Regexp scanner is a port of `iregexpProblem` in the contract's `scripts/check-2.ts`: the two must give the
 //! same answer, and the contract's `scripts/regex-cases.json` is the record both are held to.
 
 use std::collections::HashMap;
@@ -24,20 +26,14 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use jsonschema::Validator;
 use serde_json::{json, Map, Value};
 
+use crate::catalog::SAFE_INTEGER;
 use crate::doc::ValueType;
 use crate::judge::{Node, Refused};
-use crate::Minor;
 
-/// The first minor whose domain patterns may use `\p{White_Space}` and `\P{White_Space}` (Annex V2).
-pub const WHITE_SPACE_SINCE: Minor = Minor::V1_5;
-
-/// Largest integer a JSON parser, JavaScript and a Rust `i64` all read the same (Annex V3).
-pub const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
-
-/// A domain as a tool's table writes it: only the profile of `integer`, `count`, `string` and `path` arguments.
+/// A domain as a tool's table writes it: only the profile of `integer`, `string` and `path` arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Domain {
-    /// Bounds of an `integer` or `count`, each within ±(2^53-1).
+    /// Bounds of an `integer`, each within ±(2^53-1).
     Integer {
         minimum: Option<i64>,
         maximum: Option<i64>,
@@ -131,7 +127,7 @@ const ANNOTATIONS: [&str; 4] = ["title", "description", "$comment", "format"];
 /// The keywords a domain of `value_type` may use (Annex V1), or `None` when the type has no domain.
 fn keywords(value_type: ValueType) -> Option<Vec<&'static str>> {
     match value_type {
-        ValueType::Integer | ValueType::Number | ValueType::Count => Some(NUMERIC.to_vec()),
+        ValueType::Integer | ValueType::Number => Some(NUMERIC.to_vec()),
         ValueType::String | ValueType::Path => Some(STRING.to_vec()),
         ValueType::Json => Some(
             NUMERIC
@@ -141,27 +137,20 @@ fn keywords(value_type: ValueType) -> Option<Vec<&'static str>> {
                 .copied()
                 .collect(),
         ),
-        ValueType::Switch | ValueType::Enum => None,
+        ValueType::Boolean | ValueType::Enum => None,
     }
 }
 
-/// Every way `domain` leaves the profile of `value_type` in a document that declares `minor` (Annex V, Annex S2 rule
-/// 3): a keyword outside it, a bound that is not a finite number (or, for an integer or a count, not a safe integer), a
-/// `multipleOf` that is not positive, a `pattern` that is not of the restricted form or that the Rust `regex` crate
-/// refuses, a non-scalar `enum` or `const`.
-pub fn profile_problems(value_type: ValueType, domain: &Value, minor: Minor) -> Vec<String> {
+/// Every way `domain` leaves the profile of `value_type` (Annex V, Annex S2 rule 4): a keyword outside it, a bound that
+/// is not a finite number (or, for an integer, not a safe integer), a `multipleOf` that is not positive, a `pattern`
+/// that is not of the restricted form or that the Rust `regex` crate refuses, a non-scalar `enum` or `const`.
+pub fn profile_problems(value_type: ValueType, domain: &Value) -> Vec<String> {
     let mut problems = Vec::new();
-    check_node(value_type, domain, "the domain", minor, &mut problems);
+    check_node(value_type, domain, "the domain", &mut problems);
     problems
 }
 
-fn check_node(
-    value_type: ValueType,
-    node: &Value,
-    at: &str,
-    minor: Minor,
-    problems: &mut Vec<String>,
-) {
+fn check_node(value_type: ValueType, node: &Value, at: &str, problems: &mut Vec<String>) {
     let Some(allowed) = keywords(value_type) else {
         problems.push(format!(
             "{at}: a {} argument has no domain (Annex V1)",
@@ -178,7 +167,7 @@ fn check_node(
             "{at}: is empty: a domain states at least one restriction"
         ));
     }
-    let integral = matches!(value_type, ValueType::Integer | ValueType::Count);
+    let integral = value_type == ValueType::Integer;
     for (keyword, value) in map {
         if ANNOTATIONS.contains(&keyword.as_str()) {
             continue;
@@ -208,7 +197,7 @@ fn check_node(
         if keyword == "pattern" {
             match value.as_str() {
                 Some(pattern) => {
-                    if let Some(problem) = pattern_problem(pattern, minor) {
+                    if let Some(problem) = pattern_problem(pattern) {
                         problems.push(format!("{at}: pattern {value}: {problem} (Annex V2)"));
                     }
                 }
@@ -235,20 +224,13 @@ fn check_node(
                         value_type,
                         child,
                         &format!("{at}/properties/{name}"),
-                        minor,
                         problems,
                     );
                 }
             }
         }
         if keyword == "items" || (keyword == "additionalProperties" && !value.is_boolean()) {
-            check_node(
-                value_type,
-                value,
-                &format!("{at}/{keyword}"),
-                minor,
-                problems,
-            );
+            check_node(value_type, value, &format!("{at}/{keyword}"), problems);
         }
     }
 }
@@ -263,7 +245,7 @@ fn is_safe_integer(value: &Value) -> bool {
 }
 
 /// Whether `pattern` can match a value that contains `,`: some literal or class of its syntax tree holds the comma. A
-/// comma list's domain admits no such value (spec 9.7.6, Annex S2 rule 18). The answer errs only towards `true`, for a
+/// comma list's domain admits no such value (CLI binding 2.3.2, 9.2 rule 6). The answer errs only towards `true`, for a
 /// piece that can never take part in a match (`[,]{0}`); a pattern that does not parse is `true` too.
 pub fn pattern_admits_comma(pattern: &str) -> bool {
     use regex_syntax::hir::{Class, Hir, HirKind};
@@ -289,11 +271,10 @@ pub fn pattern_admits_comma(pattern: &str) -> bool {
         .map_or(true, |hir| holds(&hir))
 }
 
-/// What is wrong with `pattern` as a domain `pattern` of a document that declares `minor` (Annex V2): `None` when it
-/// is `^`, an I-Regexp body with the contract's restrictions, and `$`, and the Rust `regex` crate compiles it with its
-/// default limits (a compiled size of 10 MiB, a nesting depth of 250). From 1.5 the body may use `\p{White_Space}` and
-/// `\P{White_Space}`, spelled exactly so.
-pub fn pattern_problem(pattern: &str, minor: Minor) -> Option<String> {
+/// What is wrong with `pattern` as a domain `pattern` (Annex V2): `None` when it is `^`, an I-Regexp body with the
+/// contract's restrictions, and `$`, and the Rust `regex` crate compiles it with its default limits (a compiled size of
+/// 10 MiB, a nesting depth of 250). The body may use `\p{White_Space}` and `\P{White_Space}`, spelled exactly so.
+pub fn pattern_problem(pattern: &str) -> Option<String> {
     let body = match pattern
         .strip_prefix('^')
         .and_then(|rest| rest.strip_suffix('$'))
@@ -307,7 +288,7 @@ pub fn pattern_problem(pattern: &str, minor: Minor) -> Option<String> {
     {
         return Some(format!("carries a raw line terminator at offset {at}: the contract's schema requires `^\\^.*\\$$`, and `.` does not match one (write `\\n`, `\\r`, `\\p{{Zl}}`, `\\p{{Zp}}`)"));
     }
-    if let Some(problem) = iregexp_problem(body, minor) {
+    if let Some(problem) = iregexp_problem(body) {
         return Some(problem);
     }
     compiled(pattern)
@@ -333,13 +314,12 @@ pub(crate) fn compiled(pattern: &str) -> Result<regex::Regex, regex::Error> {
     fresh
 }
 
-/// The I-Regexp (RFC 9485) syntax of the body of a domain pattern with the restrictions of Annex V2, in a document
-/// that declares `minor`. A port of `iregexpProblem` of the contract's `scripts/check.ts`.
-fn iregexp_problem(body: &str, minor: Minor) -> Option<String> {
+/// The I-Regexp (RFC 9485) syntax of the body of a domain pattern with the restrictions of Annex V2. A port of
+/// `iregexpProblem` of the contract's `scripts/check-2.ts`.
+fn iregexp_problem(body: &str) -> Option<String> {
     let mut scan = Scan {
         cps: body.chars().collect(),
         i: 0,
-        minor,
     };
     scan.alternatives(0)
         .and_then(|()| {
@@ -355,7 +335,6 @@ fn iregexp_problem(body: &str, minor: Minor) -> Option<String> {
 struct Scan {
     cps: Vec<char>,
     i: usize,
-    minor: Minor,
 }
 
 type Scanned = Result<(), String>;
@@ -413,15 +392,7 @@ impl Scan {
                 return self.fail("unclosed \\p{");
             };
             let name: String = self.cps[self.i + 3..end].iter().collect();
-            if name == "White_Space" {
-                if !self.minor.at_least(WHITE_SPACE_SINCE) {
-                    return self.fail(&format!(
-                        "\\{}{{White_Space}} is since {WHITE_SPACE_SINCE}, but the document declares contract {}",
-                        self.cps[self.i + 1],
-                        self.minor
-                    ));
-                }
-            } else if !is_category_name(&name) {
+            if name != "White_Space" && !is_category_name(&name) {
                 return self.fail(&format!("unknown category {name}"));
             }
             self.i = end + 1;
@@ -697,121 +668,86 @@ mod tests {
 
     #[test]
     fn a_pattern_of_the_restricted_form_passes_and_each_removed_spelling_is_named() {
-        for minor in Minor::ALL {
-            for good in [
-                "^[a-z][a-z0-9-]*$",
-                "^(core|lead)$",
-                "^\\p{L}{1,10}$",
-                "^[^\\n\\r]+$",
-                "^[a-z]+(-[a-z0-9]+)*$",
-                "^[ \\t]*x$",
-                "^a\\.b$",
-                "^[^\\n\\r\\p{Zl}\\p{Zp}]+$",
-            ] {
-                assert_eq!(pattern_problem(good, minor), None, "{good} at {minor}");
-            }
-            let bad = [
-                ("a+", "is not ^…$"),
-                ("^a|b$", "| outside parentheses"),
-                ("^a.b$", ". outside a character class"),
-                ("^\\d+$", "escape \\d is not I-Regexp"),
-                ("^\\s+$", "escape \\s is not I-Regexp"),
-                ("^\\S+$", "escape \\S is not I-Regexp"),
-                ("^a\\-b$", "\\- outside a character class"),
-                ("^[a&&b]+$", "&& in a character class"),
-                ("^[a~~b]+$", "~~ in a character class"),
-                ("^[[:alpha:]]$", "in a character class"),
-                ("^[a--b]$", "bad range"),
-                ("^\\p{Xx}$", "unknown category"),
-                ("^\\p{WSpace}$", "unknown category WSpace"),
-                ("^\\p{space}$", "unknown category space"),
-                ("^\\p{white_space}$", "unknown category white_space"),
-                ("^*a$", "* without an atom"),
-                ("^(a$", "unclosed ("),
-                ("^[]$", "empty character class"),
-                ("^[^\n]+$", "raw line terminator"),
-                ("^[^\u{2028}]+$", "raw line terminator"),
-                ("^a^b$", "^ outside a character class"),
-            ];
-            for (pattern, expected) in bad {
-                let problem = pattern_problem(pattern, minor)
-                    .unwrap_or_else(|| panic!("{pattern} should be refused at {minor}"));
-                assert!(problem.contains(expected), "{pattern}: {problem}");
-            }
-        }
-    }
-
-    #[test]
-    fn atip_crate15_02_white_space_is_in_the_profile_from_1_5_only() {
-        let patterns = [
+        for good in [
+            "^[a-z][a-z0-9-]*$",
+            "^(core|lead)$",
+            "^\\p{L}{1,10}$",
+            "^[^\\n\\r]+$",
+            "^[a-z]+(-[a-z0-9]+)*$",
+            "^[ \\t]*x$",
+            "^a\\.b$",
+            "^[^\\n\\r\\p{Zl}\\p{Zp}]+$",
             "^\\p{White_Space}$",
             "^\\P{White_Space}+$",
             "^[\\p{White_Space}a]$",
             "^[^\\P{White_Space}]$",
             ONE_TRIMMED_LINE,
-        ];
-        for pattern in patterns {
-            for minor in Minor::ALL {
-                let problem = pattern_problem(pattern, minor);
-                if minor.at_least(Minor::V1_5) {
-                    assert_eq!(problem, None, "{pattern} at {minor}");
-                } else {
-                    let problem = problem.unwrap_or_else(|| panic!("{pattern} at {minor}"));
-                    assert!(
-                        problem.contains(&format!(
-                            "{{White_Space}} is since 1.5, but the document declares contract {minor}"
-                        )),
-                        "{pattern} at {minor}: {problem}"
-                    );
-                }
-            }
+        ] {
+            assert_eq!(pattern_problem(good), None, "{good}");
         }
-        let domain = json!({ "maxLength": 100, "pattern": ONE_TRIMMED_LINE });
-        assert!(profile_problems(ValueType::String, &domain, Minor::V1_5).is_empty());
-        assert_eq!(
-            profile_problems(ValueType::String, &domain, Minor::V1_4).len(),
-            1
-        );
+        let bad = [
+            ("a+", "is not ^…$"),
+            ("^a|b$", "| outside parentheses"),
+            ("^a.b$", ". outside a character class"),
+            ("^\\d+$", "escape \\d is not I-Regexp"),
+            ("^\\s+$", "escape \\s is not I-Regexp"),
+            ("^\\S+$", "escape \\S is not I-Regexp"),
+            ("^a\\-b$", "\\- outside a character class"),
+            ("^[a&&b]+$", "&& in a character class"),
+            ("^[a~~b]+$", "~~ in a character class"),
+            ("^[[:alpha:]]$", "in a character class"),
+            ("^[a--b]$", "bad range"),
+            ("^\\p{Xx}$", "unknown category"),
+            ("^\\p{WSpace}$", "unknown category WSpace"),
+            ("^\\p{space}$", "unknown category space"),
+            ("^\\p{white_space}$", "unknown category white_space"),
+            ("^*a$", "* without an atom"),
+            ("^(a$", "unclosed ("),
+            ("^[]$", "empty character class"),
+            ("^[^\n]+$", "raw line terminator"),
+            ("^[^\u{2028}]+$", "raw line terminator"),
+            ("^a^b$", "^ outside a character class"),
+        ];
+        for (pattern, expected) in bad {
+            let problem =
+                pattern_problem(pattern).unwrap_or_else(|| panic!("{pattern} should be refused"));
+            assert!(problem.contains(expected), "{pattern}: {problem}");
+        }
     }
 
     #[test]
     fn a_pattern_the_regex_crate_refuses_with_its_default_limits_is_refused() {
-        let problem = pattern_problem("^\\p{L}{1,500}$", Minor::LATEST)
-            .expect("too large for the default limits");
+        let problem = pattern_problem("^\\p{L}{1,500}$").expect("too large for the default limits");
         assert!(problem.contains("regex crate"), "{problem}");
     }
 
     #[test]
     fn the_profile_is_by_value_type_and_bounds_are_safe_integers() {
-        let latest = Minor::LATEST;
         assert!(profile_problems(
             ValueType::Integer,
-            &json!({ "minimum": 1, "maximum": 4_294_967_295_u64 }),
-            latest
+            &json!({ "minimum": 1, "maximum": 4_294_967_295_u64 })
         )
         .is_empty());
-        assert!(
-            !profile_problems(ValueType::Integer, &json!({ "minLength": 1 }), latest).is_empty()
-        );
+        assert!(!profile_problems(ValueType::Integer, &json!({ "minLength": 1 })).is_empty());
         assert!(!profile_problems(
             ValueType::Integer,
-            &json!({ "minimum": 9_007_199_254_740_992_i64 }),
-            latest
+            &json!({ "minimum": 9_007_199_254_740_992_i64 })
         )
         .is_empty());
-        assert!(
-            profile_problems(ValueType::Number, &json!({ "maximum": 1e20 }), latest).is_empty()
-        );
+        assert!(profile_problems(ValueType::Number, &json!({ "maximum": 1e20 })).is_empty());
         assert!(profile_problems(
             ValueType::String,
-            &json!({ "minLength": 1, "pattern": "^[a-z]+$", "format": "uri" }),
-            latest
+            &json!({ "minLength": 1, "pattern": "^[a-z]+$", "format": "uri" })
         )
         .is_empty());
-        assert!(!profile_problems(ValueType::String, &json!({ "anyOf": [] }), latest).is_empty());
-        assert!(!profile_problems(ValueType::Switch, &json!({ "minimum": 1 }), latest).is_empty());
-        assert!(!profile_problems(ValueType::Enum, &json!({ "minimum": 1 }), latest).is_empty());
-        assert!(!profile_problems(ValueType::Integer, &json!({}), latest).is_empty());
+        assert!(!profile_problems(ValueType::String, &json!({ "anyOf": [] })).is_empty());
+        assert!(!profile_problems(ValueType::Boolean, &json!({ "minimum": 1 })).is_empty());
+        assert!(!profile_problems(ValueType::Enum, &json!({ "minimum": 1 })).is_empty());
+        assert!(!profile_problems(ValueType::Integer, &json!({})).is_empty());
+        let nested = json!({ "type": "object", "properties": { "n": { "type": "integer", "minimum": 0 } }, "required": ["n"] });
+        assert!(profile_problems(ValueType::Json, &nested).is_empty());
+        let beyond = json!({ "type": "object", "properties": { "n": { "anyOf": [] } } });
+        assert_eq!(profile_problems(ValueType::Json, &beyond).len(), 1);
     }
 
     #[test]
@@ -828,7 +764,7 @@ mod tests {
     }
 
     #[test]
-    fn atip_crate15_03_the_trimmed_line_example_admits_one_line_without_white_space_at_its_ends() {
+    fn the_trimmed_line_example_admits_one_line_without_white_space_at_its_ends() {
         let domain = json!({ "pattern": ONE_TRIMMED_LINE });
         for inside in [
             "Ada Lovelace",
@@ -856,6 +792,15 @@ mod tests {
         ] {
             assert_eq!(admits(&domain, &json!(outside)), Ok(false), "{outside:?}");
         }
+    }
+
+    #[test]
+    fn a_comma_lists_pattern_is_told_by_whether_it_can_match_a_comma() {
+        assert!(!pattern_admits_comma("^[a-z][a-z0-9-]*$"));
+        assert!(!pattern_admits_comma("^[^,\\n\\r]+$"));
+        assert!(pattern_admits_comma("^[^\\n\\r]+$"));
+        assert!(pattern_admits_comma("^a,b$"));
+        assert!(pattern_admits_comma("^(a|,)$"));
     }
 
     #[test]
@@ -912,5 +857,28 @@ mod tests {
             Ok(Some(json!({ "minLength": 1 })))
         );
         assert_eq!(merge(None, None), Ok(None));
+    }
+
+    #[cfg(feature = "validate")]
+    #[test]
+    fn the_compiled_validator_and_the_judge_agree() {
+        let domain = json!({ "minLength": 1, "maxLength": 4, "pattern": ONE_TRIMMED_LINE });
+        let compiled = compile(&domain).expect("compiles");
+        for value in [
+            "a",
+            "",
+            "abcd",
+            "abcde",
+            " a",
+            "a b",
+            "a\u{3000}",
+            "a\u{3000}b",
+        ] {
+            assert_eq!(
+                admits(&domain, &json!(value)),
+                Ok(compiled.admits(&json!(value))),
+                "{value:?}"
+            );
+        }
     }
 }

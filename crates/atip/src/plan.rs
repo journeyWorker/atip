@@ -1,67 +1,70 @@
-//! The plan of a destructive command, its digest, and the commit gate (spec 11.2-11.8, 8.3.2; approaches/rust.md 3).
+//! The plan of a destructive operation, its digest, and the commit gate (core 7.5, 6.3.2).
 //!
-//! A destructive command run without `--commit` is a **preview**: it computes the [`Plan`], makes no effect, and answers with a
-//! [`Preview`] (`planDigest`, `effects`, `committed: false`) whose first `meta.next` entry is the exact commit call
-//! ([`commit_next`]). Run with `--commit --plan-digest <digest>` it recomputes the plan and goes through [`gate`]: the same
-//! digest passes, another is `PLAN_STALE` (exit 2, nothing changed, `meta.next` the preview), and one of the two options without
-//! the other is refused by [`mode`] (`USAGE`, the tool's finer code, or the code of the `requires` rule, [`COMMIT_REQUIRES`]).
+//! A destructive operation run without `commit` is a **preview**: it computes the [`Plan`], makes no effect, and
+//! answers with a [`Preview`] (`planDigest`, `effects`, `committed: false`) whose first `meta.next` step is the exact
+//! commit step ([`commit_step`]: the request's arguments plus `commit: true` and `planDigest`, core 7.5.1). Run with
+//! `commit: true` and a `planDigest` it recomputes the plan and goes through [`gate`]: the same digest passes, another
+//! is `PLAN_STALE` (`field` `/planDigest`, nothing changed, `meta.next[0]` the fresh preview step: the arguments without
+//! `commit` and `planDigest`, core 7.5.3), and one of the two arguments without the other is refused by [`mode`]
+//! (`INPUT_INVALID`, reason `CONSTRAINT`, or the tool's finer code, or the code of the `requires` constraints
+//! [`commit_constraints`] declare).
 //!
 //! The digest is `sha256:` and the lower-case hex SHA-256 of the RFC 8785 canonical JSON ([`crate::jcs`]) of
-//! `{"effects": [...], "inputs": {...}}` (spec 11.6). The effects are in the order the tool lists them; `inputs` is what the tool
-//! says determines them: the normalised arguments and a digest of every state and file content the plan read. The crate does not
-//! look inside `inputs`, so the same plan has the same digest in every tool that agrees on its `inputs`, and a plan that left
-//! something out of it would not be refused when that changes. When another system computes the digest, the tool passes it through
-//! and uses only [`gate`] (spec 11.6).
+//! `{"effects": [...], "inputs": {...}}` (core 7.5.2). The effects are in the order the tool lists them; `inputs` is what
+//! the tool says determines them: the normalised arguments and a digest of every state and file content the plan read.
+//! The crate does not look inside `inputs`, so the same plan has the same digest in every tool that agrees on its
+//! `inputs`, and a plan that left something out of it would not be refused when that changes. When a remote backend
+//! computes the digest, the tool passes it through and uses only [`gate`].
 //!
-//! The crate has no code that makes an effect: a preview and a refusal make none (spec 11.2) because nothing here can.
+//! [`stopped_part_way`] is the other end of a commit: an operation that, after some effects, meets a situation it would
+//! have refused before its work (core 6.3.2) reports the tool's own `<SUBJECT>_INCOMPLETE` code with the refused code as
+//! its `reason`, and leads `meta.next` with a step that reads what was done.
+//!
+//! The crate has no code that makes an effect: a preview and a refusal make none (core 7.2) because nothing here can.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
-use crate::condition::Condition;
-use crate::constraint::Rule;
-use crate::error::{CliError, CodeInfo, EXIT_REFUSED};
-use crate::given::{write_argv, Given};
+use crate::condition::{is_refusal, Condition};
+use crate::doc::Constraint;
+use crate::error::{CodeInfo, Error, Hint};
 use crate::jcs;
-use crate::minor::Minor;
-use crate::reserved::{reserved_code, reserved_error};
+use crate::step::Step;
 
-/// The option that makes a destructive command act.
-pub const COMMIT: &str = "commit";
-/// The option that carries the digest of the plan to act on.
-pub const PLAN_DIGEST: &str = "plan-digest";
-/// The prefix of every digest.
+/// The prefix of every digest the crate computes.
 pub const DIGEST_PREFIX: &str = "sha256:";
 
-/// `--commit` and `--plan-digest` require each other (spec 11.7): the two `requires` rules a command document lists for them. A tool
-/// adds its own `code` to a rule when it registers a finer code than `USAGE` for it (spec 9.8.1).
-pub const COMMIT_REQUIRES: [Rule; 2] = [
-    Rule::requires(COMMIT, &[PLAN_DIGEST]),
-    Rule::requires(PLAN_DIGEST, &[COMMIT]),
-];
+/// `commit` and `planDigest` require each other (core 7.5.3): the two `requires` constraints an operation document lists
+/// for them. A tool adds its own `code` to a rule ([`Constraint::code`]) when it registers a finer code than
+/// `INPUT_INVALID` for it.
+pub fn commit_constraints() -> [Constraint; 2] {
+    [
+        Constraint::requires("commit", Vec::new(), ["planDigest"]),
+        Constraint::requires("planDigest", Vec::new(), ["commit"]),
+    ]
+}
 
-/// One thing a commit would do (spec 11.4): the `action` and its target, precise enough that a caller can decide from the
-/// effects alone. `path` is a file (relative to the tool's root), `record` a record that is not a file, `detail` where it goes or
-/// why. A tool may add members of its own ([`Effect::with`]); they are part of the digest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// One thing a commit would do (core 7.5.1): the `action` and its target, precise enough that a caller can decide from
+/// the effects alone. `path` is a file (relative to the tool's root), `record` a record that is not a file, `detail`
+/// where it goes or why. A tool may add members of its own ([`Effect::with`], such as a `target`); they are part of the
+/// digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Effect {
     /// What happens: `delete`, `move`, `upload`, `rewrite`, `append`, ...
     pub action: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<String>,
     /// Where it goes, or why: a sentence, or a JSON value the tool structures (`{"from": 1, "to": 2}`).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<Value>,
     /// The tool's own members, written after the contract's.
     #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
-    #[schemars(skip)]
     extensions: BTreeMap<String, Value>,
 }
 
@@ -100,7 +103,8 @@ impl Effect {
         self
     }
 
-    /// A member of the tool's own. A name the contract has (`action`, `path`, `record`, `detail`) is not one a tool can replace.
+    /// A member of the tool's own. A name the contract has (`action`, `path`, `record`, `detail`) is not one a tool can
+    /// replace.
     #[must_use]
     pub fn with(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
         let name = name.into();
@@ -111,13 +115,13 @@ impl Effect {
     }
 }
 
-/// What a commit would do and what it rests on: the thing the digest covers (spec 11.6).
+/// What a commit would do and what it rests on: the thing the digest covers (core 7.5.2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Plan {
     /// Every effect the commit would make, in the order it makes them (the order is part of the digest).
     pub effects: Vec<Effect>,
-    /// What determines the effects: the normalised arguments, and a digest of each state and file content the plan read. A JSON
-    /// object whose content the tool decides; the crate does not look inside it.
+    /// What determines the effects: the normalised arguments, and a digest of each state and file content the plan read.
+    /// A JSON object whose content the tool decides; the crate does not look inside it.
     pub inputs: Map<String, Value>,
 }
 
@@ -141,10 +145,10 @@ impl Plan {
     }
 }
 
-/// The digest of a plan written as a JSON document: `sha256:` and the lower-case hex SHA-256 of its RFC 8785 text (spec 11.6). For a
-/// plan whose shape is the tool's own (the digest covers whatever document a tool builds), and what [`Plan::digest`] is made of. The
-/// document holds only what JCS writes the same everywhere: an integer beyond ±(2^53-1) goes in as a string (an [`jcs::Error`]
-/// otherwise), and a string holds valid Unicode, which a Rust `str` is.
+/// The digest of a plan written as a JSON document: `sha256:` and the lower-case hex SHA-256 of its RFC 8785 text (core
+/// 7.5.2). For a plan whose shape is the tool's own (the digest covers whatever document a tool builds), and what
+/// [`Plan::digest`] is made of. The document holds only what JCS writes the same everywhere: an integer beyond
+/// ±(2^53-1) goes in as a string (a [`jcs::Error`] otherwise), and a string holds valid Unicode, which a Rust `str` is.
 pub fn digest_of(plan: &Value) -> Result<PlanDigest, jcs::Error> {
     Ok(PlanDigest(format!(
         "{DIGEST_PREFIX}{}",
@@ -168,12 +172,12 @@ impl fmt::Display for PlanDigest {
     }
 }
 
-/// The `data` of a destructive command's answer (spec 11.4): `planDigest`, `effects`, `committed`. A tool's report schema can
-/// reference [`preview_schema`] and add members of its own beside these.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+/// The `data` of a destructive operation's answer (core 7.5.1): `planDigest`, `effects`, `committed`. A tool's report
+/// schema ([`preview_schema`]) adds members of its own beside these.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
-    /// The digest of the plan (`sha256:` and 64 lower-case hex digits); `--commit --plan-digest` repeats it.
+    /// The digest of the plan; a commit repeats it as `planDigest`.
     pub plan_digest: String,
     /// Every effect the commit would make, in the order it makes them.
     pub effects: Vec<Effect>,
@@ -190,105 +194,94 @@ impl Preview {
     }
 }
 
-/// The JSON Schema of [`Preview`] (draft 2020-12), for a tool's report schema to reference.
+/// The JSON Schema of [`Preview`] (draft 2020-12) for a tool's report schema to start from: an object with the three
+/// members and no reference, so it can stand as one member of the operation's `schemas`.
 pub fn preview_schema() -> Value {
-    serde_json::to_value(schemars::schema_for!(Preview)).expect("a schema serializes")
-}
-
-/// One entry of `meta.next` (spec 6.8): the invocation as argument words without the executable, the same as one display string
-/// that splits back to the tool name and the words, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct Next {
-    pub command: String,
-    pub argv: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-}
-
-impl Next {
-    /// The step `tool argv...`, with `command` written the way the contract advises (spec 6.8).
-    pub fn new(tool: &str, argv: Vec<String>, reason: impl Into<String>) -> Self {
-        let command = std::iter::once(tool)
-            .chain(argv.iter().map(String::as_str))
-            .map(crate::quote)
-            .collect::<Vec<_>>()
-            .join(" ");
-        Next {
-            command,
-            argv,
-            reason: Some(reason.into()),
+    json!({
+        "type": "object",
+        "required": ["planDigest", "effects", "committed"],
+        "properties": {
+            "planDigest": {"type": "string", "minLength": 1},
+            "effects": {"type": "array", "items": {
+                "type": "object",
+                "required": ["action"],
+                "properties": {
+                    "action": {"type": "string"},
+                    "path": {"type": "string"},
+                    "record": {"type": "string"},
+                    "detail": {}
+                }
+            }},
+            "committed": {"type": "boolean"}
         }
-    }
+    })
 }
 
-/// The arguments of the invocation without the options of this module: what the plan was computed from.
-fn without_commit(given: &[Given]) -> Vec<Given> {
-    given
+/// An error and the `meta.next` that goes with it: what a refusal or a failure of this module answers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Failure {
+    pub error: Error,
+    /// The `meta.next` of the answer, best first.
+    pub next: Vec<Step>,
+}
+
+/// The arguments without the two that make a request a commit.
+fn without_commit(arguments: &Map<String, Value>) -> Map<String, Value> {
+    arguments
         .iter()
-        .filter(|argument| {
-            ![COMMIT, PLAN_DIGEST, "json", "input"].contains(&argument.name.as_str())
-        })
-        .cloned()
+        .filter(|(name, _)| !["commit", "planDigest"].contains(&name.as_str()))
+        .map(|(name, value)| (name.clone(), value.clone()))
         .collect()
 }
 
-/// The step that commits `digest` (spec 11.5): the normalised arguments `given` of the preview as argv options, then `--commit`,
-/// `--plan-digest=<digest>` and `--json`, the operands after one `--`. The arguments are written from `given`, not from how the
-/// call was made: one that read `--input -` or a file has its arguments as options and no `--input`, a default and an environment
-/// value are not written (see [`write_argv`]), and a value that starts with `-` is `--name=value`. A secret is not an argument
-/// (spec 11.5), so there is none to disclose; the crate does not check that.
-pub fn commit_next(
-    tool: &str,
-    path: &[&str],
-    given: &[Given],
-    digest: &PlanDigest,
-    reason: impl Into<String>,
-) -> Next {
-    let mut arguments = without_commit(given);
-    arguments.push(Given::switch(COMMIT, true));
-    arguments.push(Given::option(PLAN_DIGEST, digest.as_str()));
-    arguments.push(Given::switch("json", true));
-    Next::new(tool, write_argv(path, &arguments), reason)
+/// The step that commits `digest` (core 7.5.1): `operation` with the request's `arguments` plus `"commit": true` and
+/// `"planDigest": digest`. A destructive operation takes no secret argument, so `arguments` echo nothing to hide.
+pub fn commit_step(operation: &str, arguments: &Map<String, Value>, digest: &PlanDigest) -> Step {
+    Step::new(operation, without_commit(arguments))
+        .with("commit", true)
+        .with("planDigest", digest.as_str())
+        .reason("carry out exactly the previewed plan")
 }
 
-/// The preview call that goes with `given`: the same arguments without `--commit` and `--plan-digest`, and `--json`.
-pub fn preview_next(tool: &str, path: &[&str], given: &[Given], reason: impl Into<String>) -> Next {
-    let mut arguments = without_commit(given);
-    arguments.push(Given::switch("json", true));
-    Next::new(tool, write_argv(path, &arguments), reason)
+/// The preview step that goes with `arguments` (core 7.5.3): the same arguments without `commit` and `planDigest`.
+pub fn preview_step(operation: &str, arguments: &Map<String, Value>) -> Step {
+    Step::new(operation, without_commit(arguments)).reason("preview again for a new digest")
 }
 
-/// What a call asks of a destructive command.
+/// What a request asks of a destructive operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mode {
-    /// Neither option: compute the plan, make no effect.
+    /// Neither argument: compute the plan, make no effect.
     Preview,
-    /// Both options: act when the plan's digest is the one given.
+    /// Both: act when the plan's digest is the one given.
     Commit(String),
 }
 
-/// One of `--commit` and `--plan-digest` given without the other (spec 11.7).
+/// One of `commit` and `planDigest` given without the other (core 7.5.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unpaired {
-    /// The option that is missing, with its dashes: `--plan-digest` or `--commit`.
+    /// The argument that is missing: `planDigest` or `commit`.
     pub missing: &'static str,
 }
 
 impl Unpaired {
-    /// The refusal: `USAGE` by default, or the code of the row when the tool registered a finer one, or the `code` of the `requires`
-    /// rule that says the relation (spec 11.7, 9.8.1). `field` is the missing option.
-    pub fn error(self, finer: Option<&CodeInfo>) -> CliError {
-        let given = if self.missing == "--commit" {
-            "--plan-digest"
+    /// The refusal: `INPUT_INVALID` with reason `CONSTRAINT`, or the code of the row when the tool registered a finer
+    /// one, or the `code` of the `requires` constraint that says the relation (core 6.4.2, 12.5.3). `field` is the
+    /// missing argument, which the caller can add (or remove the one it gave).
+    pub fn error(self, finer: Option<&CodeInfo>) -> Error {
+        let given = if self.missing == "commit" {
+            "planDigest"
         } else {
-            "--commit"
+            "commit"
         };
         let message = format!("{given} needs {}: a commit repeats the digest of the preview, and a digest is for a commit", self.missing);
         let error = match finer {
-            Some(row) => CliError::from_row(row.code, message, Some(row)),
-            None => reserved_error("USAGE", message),
+            Some(row) => Error::new(row, message),
+            None => Error::core("INPUT_INVALID", message).reason("CONSTRAINT"),
         };
-        error.field(self.missing).hint("run the command without them for a preview, then commit with the --commit and --plan-digest it prints")
+        error.argument(self.missing).hint(Hint::text(
+            "run the operation without them for a preview, then commit with the commit and planDigest it returns",
+        ))
     }
 }
 
@@ -300,42 +293,49 @@ impl fmt::Display for Unpaired {
 
 impl std::error::Error for Unpaired {}
 
-/// The mode the options select: a preview for neither, a commit for both, [`Unpaired`] for one.
-pub fn mode(commit: bool, plan_digest: Option<&str>) -> Result<Mode, Unpaired> {
-    match (commit, plan_digest) {
+/// The mode the request's `arguments` select: a preview for neither `commit: true` nor `planDigest`, a commit for both,
+/// [`Unpaired`] for one. `commit: false` is not given.
+pub fn mode(arguments: &Map<String, Value>) -> Result<Mode, Unpaired> {
+    let commit = arguments.get("commit") == Some(&Value::Bool(true));
+    let digest = arguments.get("planDigest").and_then(Value::as_str);
+    match (commit, digest) {
         (false, None) => Ok(Mode::Preview),
         (true, Some(digest)) => Ok(Mode::Commit(digest.to_string())),
         (true, None) => Err(Unpaired {
-            missing: "--plan-digest",
+            missing: "planDigest",
         }),
-        (false, Some(_)) => Err(Unpaired {
-            missing: "--commit",
-        }),
+        (false, Some(_)) => Err(Unpaired { missing: "commit" }),
     }
 }
 
-/// A commit whose digest is not the plan's (spec 11.7): `PLAN_STALE` (exit 2, nothing was changed) and the `meta.next` that goes
-/// with it, the preview.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stale {
-    pub error: CliError,
-    /// The `meta.next` of the refusal: the preview call.
-    pub next: Vec<Next>,
-}
-
-/// Whether a call acts: `Ok(false)` for a preview, `Ok(true)` for a commit of exactly the plan whose digest is `current`, and
-/// `PLAN_STALE` for a commit of another. `current` is the digest of the plan the tool has just recomputed ([`Plan::digest`]), or
-/// the one the system that makes the effects computed. The comparison is exact: a digest that differs in one character, or one
-/// written without the `sha256:` prefix, is another digest. `preview` is the `meta.next` entry that leads back to the preview.
-pub fn gate(mode: &Mode, current: &str, preview: Next) -> Result<bool, Stale> {
+/// Whether a request acts: `Ok(false)` for a preview, `Ok(true)` for a commit of exactly the plan whose digest is
+/// `current`, and `PLAN_STALE` for a commit of another (core 7.5.3). `current` is the digest of the plan the tool has
+/// just recomputed ([`Plan::digest`]), or the one the system that makes the effects computed. The comparison is exact: a
+/// digest that differs in one character, or one written without the `sha256:` prefix, is another digest. `operation` and
+/// `arguments` are the request's, for the preview step that leads `meta.next`.
+///
+/// # Errors
+/// [`Failure`] holding `PLAN_STALE` (`field` `/planDigest`, `received` the digest given, nothing was changed, the hint
+/// and `next[0]` the preview step).
+pub fn gate(
+    mode: &Mode,
+    current: &str,
+    operation: &str,
+    arguments: &Map<String, Value>,
+) -> Result<bool, Failure> {
     match mode {
         Mode::Preview => Ok(false),
         Mode::Commit(given) if given == current => Ok(true),
         Mode::Commit(given) => {
-            let error = reserved_error("PLAN_STALE", format!("the plan digest {given} no longer matches the plan (now {current}); nothing was changed"))
-                .field("--plan-digest")
-                .hint(format!("run `{}` again, review the new plan, then commit it with the digest it prints", preview.command));
-            Err(Stale {
+            let preview = preview_step(operation, arguments);
+            let error = Error::core(
+                "PLAN_STALE",
+                format!("the plan changed since the preview (digest {given}, now {current}); nothing was changed"),
+            )
+            .field("/planDigest")
+            .received(given.as_str())
+            .hint(Hint::from(preview.clone()));
+            Err(Failure {
                 error,
                 next: vec![preview],
             })
@@ -343,78 +343,49 @@ pub fn gate(mode: &Mode, current: &str, preview: Next) -> Result<bool, Stale> {
     }
 }
 
-/// A commit that stopped after some of its effects because the plan changed (spec 11.7, 8.3.2). In a document that declares 1.2
-/// it is `STOPPED_MIDWAY` (exit 1, not retryable) with the reason `PLAN_STALE` ([`stopped_by_stale`]); from 1.3 it is the tool's
-/// own `<SUBJECT>_INCOMPLETE` code with the refused code as `reason` ([`stopped_part_way`]). Either way `meta.next` leads with
-/// the command that reads what was done.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stopped {
-    pub error: CliError,
-    pub next: Vec<Next>,
-}
-
-/// The stop of a commit that met a changed plan after `done` effects of `of` were made. `what_was_done` is the command that reads
-/// them (a status, a log); repeating the commit blindly could repeat the steps that ran, so it is not what the `next` leads with.
-/// The registry of a tool that declares 1.2 lists `PLAN_STALE` among the reasons of `STOPPED_MIDWAY` ([`STOPPED_MIDWAY_REASON`]).
-pub fn stopped_by_stale(done: usize, of: usize, what_was_done: Next) -> Stopped {
-    let message = format!("the plan changed after {done} of {of} effects were made; the effects already made were not undone");
-    let error = reserved_error("STOPPED_MIDWAY", message)
-        .reason(STOPPED_MIDWAY_REASON)
-        .hint(format!(
-            "read what was done with `{}` before running anything again",
-            what_was_done.command
-        ));
-    Stopped {
-        error,
-        next: vec![what_was_done],
-    }
-}
-
-/// A command that works in steps and, after a step made effects, met a situation it refuses before its work, for a tool that
-/// declares 1.3 or later (spec 8.3.2): the tool's own `<SUBJECT>_INCOMPLETE` code (`incomplete`, its row: the exit and the
-/// retryability are the row's), `reason` the refused code alone (`refused`, a code of the tool or a core code of exit 2, and
-/// one of the reasons registered under `incomplete`), and a `meta.next` that leads with `what_was_done`, the command that reads
-/// what was done. `message` says what stopped and what was left.
+/// An operation that stopped part-way, after an earlier step made effects, because it met a situation it would have
+/// refused before its work (core 6.3.2): the tool's own `<SUBJECT>_INCOMPLETE` code (`incomplete`, its row: `refused` and
+/// `retryable` are the row's), `reason` the refused code alone (`refused`, a refusal code of the tool or a core one, and
+/// one of the reasons registered under `incomplete`), and a `meta.next` that leads with `what_was_done`, the read step
+/// that reports what was done. Repeating the commit blindly could repeat the steps that ran, so it is not what `next`
+/// leads with. `message` says what stopped and what was left.
 ///
 /// # Panics
-/// When `incomplete` is not a row whose code is `<SUBJECT>_INCOMPLETE`, when `refused` is not one of its registered reasons or
-/// is a core code that exits 1: the tool's table is wrong, which its tests catch.
+/// When `incomplete` is not a row whose code is `<SUBJECT>_INCOMPLETE`, when `refused` is not a refusal code, or is not
+/// one of the reasons registered under `incomplete`: the tool's table is wrong, which its tests catch.
 pub fn stopped_part_way(
     incomplete: &'static CodeInfo,
     refused: &'static str,
     message: impl Into<String>,
-    what_was_done: Next,
-) -> Stopped {
+    what_was_done: Step,
+) -> Failure {
     assert!(
         Condition::of_code(incomplete.code)
             .is_some_and(|(_, condition)| condition == Condition::Incomplete),
-        "{} is not a <SUBJECT>_INCOMPLETE code (spec 8.3.2)",
+        "{} is not a <SUBJECT>_INCOMPLETE code (core 6.3.2)",
         incomplete.code
+    );
+    assert!(
+        is_refusal(refused) == Some(true),
+        "{refused} is not a refusal code (core 6.3.2)"
     );
     assert!(
         incomplete.find_reason(refused).is_some(),
-        "{refused} is not a reason registered under {} (spec 8.3.2)",
+        "{refused} is not a reason registered under {} (core 6.3.2)",
         incomplete.code
     );
-    assert!(
-        reserved_code(refused, Minor::LATEST).is_none_or(|reserved| reserved.exit == EXIT_REFUSED),
-        "{refused} is a core code of exit 1, not a refusal (spec 8.3.2)"
+    let error = Error::new(incomplete, message).reason(refused).hint(
+        Hint::from(what_was_done.clone())
+            .with_text("read what was done before running anything again"),
     );
-    let error = CliError::from_row(incomplete.code, message, Some(incomplete))
-        .reason(refused)
-        .hint(format!(
-            "read what was done with `{}` before running anything again",
-            what_was_done.command
-        ));
-    Stopped {
+    Failure {
         error,
         next: vec![what_was_done],
     }
 }
 
-/// The stop of a commit that met a changed plan after `done` effects of `of` were made, for a tool that declares 1.3 or later:
-/// [`stopped_part_way`] with the core code `PLAN_STALE` as the reason (spec 11.7). `what_was_done` is the command that reads
-/// the effects made; repeating the commit blindly could repeat the steps that ran, so it is not what the `next` leads with.
+/// The stop of a commit that met a changed plan after `done` effects of `of` were made: [`stopped_part_way`] with the core
+/// code `PLAN_STALE` as the reason (core 7.5.3).
 ///
 /// # Panics
 /// As [`stopped_part_way`]: `incomplete` must list `PLAN_STALE` among its reasons.
@@ -422,8 +393,8 @@ pub fn stopped_by_changed_plan(
     incomplete: &'static CodeInfo,
     done: usize,
     of: usize,
-    what_was_done: Next,
-) -> Stopped {
+    what_was_done: Step,
+) -> Failure {
     stopped_part_way(
         incomplete,
         "PLAN_STALE",
@@ -432,582 +403,287 @@ pub fn stopped_by_changed_plan(
     )
 }
 
-/// The `reason` of the `STOPPED_MIDWAY` error a changed plan gives: the name of the exit-2 code, `PLAN_STALE` (spec 8.3.2).
-pub const STOPPED_MIDWAY_REASON: &str = "PLAN_STALE";
-
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
-    use crate::constraint::{violation, Given as Seen};
+    use crate::error::ReasonInfo;
 
-    fn inputs(value: &Value) -> Map<String, Value> {
-        value.as_object().expect("an object").clone()
+    fn map(value: Value) -> Map<String, Value> {
+        value.as_object().cloned().expect("an object")
     }
 
-    fn plan() -> Plan {
+    fn plan(before: &str) -> Plan {
         Plan::new(
             vec![
-                Effect::path("delete", "a/old.txt").detail("older than 30 days"),
-                Effect::record("remove", "member:7"),
+                Effect::path("delete", "members/2019-11.jsonl").detail("412 records"),
+                Effect::path("append", "audit/access.jsonl").with("target", "audit"),
             ],
-            inputs(
-                &json!({ "args": { "older-than": 30, "kind": "log" }, "read": { "members": "sha256:aa" } }),
+            map(
+                json!({"arguments": {"before": before}, "read": {"members/2019-11.jsonl": "sha256:aa"}}),
             ),
         )
     }
 
-    /// The same plan as a tool in another language writes it down, by hand: the effects in their order, every object's members sorted by name.
-    const PLAN_TEXT: &str = r#"{"effects":[{"action":"delete","detail":"older than 30 days","path":"a/old.txt"},{"action":"remove","record":"member:7"}],"inputs":{"args":{"kind":"log","older-than":30},"read":{"members":"sha256:aa"}}}"#;
-
-    fn digest_of(plan: &Plan) -> String {
-        plan.digest().expect("a digest").as_str().to_string()
-    }
-
-    fn preview_call() -> Vec<Given> {
-        vec![
-            Given::option("older-than", 30),
-            Given::option("kind", "log"),
-            Given::operands(vec![json!("logs")]),
-        ]
-    }
-
     #[test]
-    fn atip_crateplan_01_the_digest_is_sha256_of_the_jcs_text_of_the_effects_and_inputs() {
-        let digest = digest_of(&plan());
-        let hex = digest.strip_prefix("sha256:").expect("the prefix");
-        assert_eq!(hex.len(), 64);
+    fn a_plan_digests_as_sha256_of_its_canonical_text_and_any_change_is_another_digest() {
+        let a = plan("2020-01-01").digest().expect("digest");
         assert!(
-            hex.bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
-            "{digest}"
+            a.as_str().starts_with("sha256:") && a.as_str().len() == 7 + 64,
+            "{a}"
+        );
+        assert_eq!(a, plan("2020-01-01").digest().expect("digest"));
+        assert_ne!(a, plan("2020-01-02").digest().expect("digest"));
+        let mut reordered = plan("2020-01-01");
+        reordered.effects.reverse();
+        assert_ne!(
+            a,
+            reordered.digest().expect("digest"),
+            "the order of the effects is part of the digest"
+        );
+    }
+
+    #[test]
+    fn a_preview_is_the_digest_the_effects_and_committed_false() {
+        let preview = plan("2020-01-01").preview().expect("preview");
+        let value = serde_json::to_value(&preview).expect("JSON");
+        assert_eq!(value["committed"], json!(false));
+        assert_eq!(value["planDigest"], json!(preview.plan_digest));
+        assert_eq!(
+            value["effects"][0],
+            json!({"action": "delete", "path": "members/2019-11.jsonl", "detail": "412 records"})
         );
         assert_eq!(
-            hex,
-            jcs::sha256_hex(PLAN_TEXT.as_bytes()),
-            "the hex digits are the SHA-256 of {PLAN_TEXT}"
+            value["effects"][1],
+            json!({"action": "append", "path": "audit/access.jsonl", "target": "audit"})
         );
         assert_eq!(
-            jcs::to_string(&serde_json::to_value(plan()).expect("a plan")).expect("canonical"),
-            PLAN_TEXT
+            serde_json::to_value(preview.committed()).expect("JSON")["committed"],
+            json!(true)
         );
-        assert_eq!(plan().digest().expect("a digest").to_string(), digest);
-        // Nothing is added: no effects and no inputs are the digest of `{"effects":[],"inputs":{}}`.
+    }
+
+    #[test]
+    fn the_commit_step_is_the_requests_arguments_plus_commit_and_the_digest() {
+        let digest = plan("2020-01-01").digest().expect("digest");
+        let request = map(json!({"team": "core", "before": "2020-01-01"}));
+        let step = commit_step("member_purge", &request, &digest);
+        assert_eq!(step.operation, "member_purge");
         assert_eq!(
-            digest_of(&Plan::new(vec![], Map::new())),
-            format!(
-                "sha256:{}",
-                jcs::sha256_hex(br#"{"effects":[],"inputs":{}}"#)
+            step.arguments,
+            map(
+                json!({"team": "core", "before": "2020-01-01", "commit": true, "planDigest": digest.as_str()})
             )
         );
-    }
-
-    #[test]
-    fn atip_crateplan_02_the_order_of_inputs_does_not_matter_and_every_other_change_does() {
-        let base = digest_of(&plan());
-        let reordered = Plan::new(
-            plan().effects,
-            inputs(
-                &json!({ "read": { "members": "sha256:aa" }, "args": { "kind": "log", "older-than": 30 } }),
-            ),
-        );
         assert_eq!(
-            digest_of(&reordered),
-            base,
-            "keys in another order are the same inputs"
-        );
-        // The order of the effects, and any value of one, change it.
-        let mut swapped = plan();
-        swapped.effects.reverse();
-        assert_ne!(digest_of(&swapped), base);
-        let mut other_target = plan();
-        other_target.effects[0] = Effect::path("delete", "a/old.tx");
-        assert_ne!(digest_of(&other_target), base, "one character of an effect");
-        let mut other_action = plan();
-        other_action.effects[1] = Effect::record("purge", "member:7");
-        assert_ne!(digest_of(&other_action), base);
-        let mut dropped = plan();
-        dropped.effects.pop();
-        assert_ne!(digest_of(&dropped), base);
-        // Every input counts: one character of the state digest, one argument, a key added, a null kept.
-        for changed in [
-            json!({ "args": { "older-than": 30, "kind": "log" }, "read": { "members": "sha256:ab" } }),
-            json!({ "args": { "older-than": 31, "kind": "log" }, "read": { "members": "sha256:aa" } }),
-            json!({ "args": { "older-than": 30, "kind": "log", "dry": false }, "read": { "members": "sha256:aa" } }),
-            json!({ "args": { "older-than": 30, "kind": "log" }, "read": { "members": "sha256:aa" }, "files": null }),
-            json!({ "args": { "older-than": 30, "kind": "log" }, "read": { "members": "sha256:aa" }, "files": [] }),
-        ] {
-            assert_ne!(
-                digest_of(&Plan::new(plan().effects, inputs(&changed))),
-                base,
-                "{changed}"
-            );
-        }
-        // The tool's own members of an effect are covered too, and `1` and `1.0` are one value.
-        let mut extended = plan();
-        extended.effects[0] = extended.effects[0].clone().with("bytes", 12);
-        assert_ne!(digest_of(&extended), base);
-        let as_float = Plan::new(
-            plan().effects,
-            inputs(
-                &json!({ "args": { "older-than": 30.0, "kind": "log" }, "read": { "members": "sha256:aa" } }),
-            ),
-        );
-        assert_eq!(digest_of(&as_float), base);
-        // A member the contract names is not one a tool can replace.
-        assert_eq!(
-            Effect::path("delete", "a")
-                .with("path", "b")
-                .with("action", "x")
-                .with("record", "r")
-                .with("detail", "d"),
-            Effect::path("delete", "a")
-        );
-    }
-
-    #[test]
-    fn atip_crateplan_03_an_integer_a_digest_cannot_hold_is_an_error_and_a_fraction_is_a_double() {
-        for number in [
-            json!(9_007_199_254_740_993_u64),
-            json!(-9_007_199_254_740_993_i64),
-            json!(18_446_744_073_709_551_615_u64),
-        ] {
-            let in_inputs = Plan::new(vec![], inputs(&json!({ "n": number })));
-            assert!(
-                matches!(in_inputs.digest(), Err(jcs::Error::NumberNotSafe(_))),
-                "{number}"
-            );
-            assert!(in_inputs.preview().is_err(), "{number}");
-            let in_effect = Plan::new(
-                vec![Effect::new("delete").with("size", number.clone())],
-                Map::new(),
-            );
-            assert!(in_effect.digest().is_err(), "{number}");
-        }
-        Plan::new(vec![], inputs(&json!({ "n": 9_007_199_254_740_991_i64 })))
-            .digest()
-            .expect("the largest safe integer is held");
-        // As a string it is held, digits unchanged; a fraction is the double RFC 8785 writes.
-        let as_string = Plan::new(vec![], inputs(&json!({ "n": "9007199254740993" })))
-            .digest()
-            .expect("a string is held");
-        assert_eq!(
-            as_string.as_str(),
-            format!(
-                "sha256:{}",
-                jcs::sha256_hex(br#"{"effects":[],"inputs":{"n":"9007199254740993"}}"#)
-            )
-        );
-        let fraction = Plan::new(vec![], inputs(&json!({ "n": 1.5 })))
-            .digest()
-            .expect("a fraction is held");
-        assert_eq!(
-            fraction.as_str(),
-            format!(
-                "sha256:{}",
-                jcs::sha256_hex(br#"{"effects":[],"inputs":{"n":1.5}}"#)
-            )
-        );
-    }
-
-    #[test]
-    fn atip_crateplan_04_the_preview_report_has_the_three_members_and_passes_the_crates_schema() {
-        let preview = plan().preview().expect("a preview");
-        assert_eq!(preview.plan_digest, digest_of(&plan()));
-        assert!(!preview.committed);
-        let data = serde_json::to_value(&preview).expect("a report");
-        assert_eq!(
-            data,
-            json!({ "planDigest": digest_of(&plan()), "effects": [{ "action": "delete", "path": "a/old.txt", "detail": "older than 30 days" }, { "action": "remove", "record": "member:7" }], "committed": false })
-        );
-        let schema = preview_schema();
-        let validator = jsonschema::validator_for(&schema).expect("the schema compiles");
-        assert!(validator.is_valid(&data), "{data}");
-        assert!(
-            validator
-                .is_valid(&serde_json::to_value(preview.clone().committed()).expect("a report")),
-            "committed: true is the report of the commit"
-        );
-        assert!(preview.committed().committed);
-        // A tool's own members of an effect pass too; a report that lacks a member, or has another type, does not.
-        let extended = serde_json::to_value(
-            plan()
-                .preview()
-                .map(|mut p| {
-                    p.effects[0] = p.effects[0].clone().with("bytes", 12);
-                    p
-                })
-                .expect("a preview"),
-        )
-        .expect("a report");
-        assert!(validator.is_valid(&extended), "{extended}");
-        for broken in [
-            json!({ "effects": [], "committed": false }),
-            json!({ "planDigest": "sha256:x", "committed": false }),
-            json!({ "planDigest": "sha256:x", "effects": [], "committed": "no" }),
-            json!({ "planDigest": "sha256:x", "effects": [{ "path": "a" }], "committed": false }),
-            json!({ "planDigest": 1, "effects": [], "committed": false }),
-        ] {
-            assert!(!validator.is_valid(&broken), "{broken}");
-        }
-    }
-
-    #[test]
-    fn atip_crateplan_05_the_commit_step_is_the_normalised_arguments_commit_digest_and_json_and_splits_back(
-    ) {
-        let digest = plan().digest().expect("a digest");
-        let step = commit_next(
-            "acme",
-            &["log", "purge"],
-            &preview_call(),
-            &digest,
-            "commit the plan this preview printed",
-        );
-        assert_eq!(
-            step.argv,
+            step.to_argv()[..4],
             [
-                "log",
+                "member",
                 "purge",
-                "--older-than=30",
-                "--kind=log",
                 "--commit",
-                &format!("--plan-digest={digest}"),
-                "--json",
-                "--",
-                "logs"
+                &format!("--plan-digest={digest}")
             ]
+            .map(String::from)
         );
-        assert_eq!(step.command, format!("acme log purge --older-than=30 --kind=log --commit --plan-digest={digest} --json -- logs"));
-        let mut words = vec!["acme".to_string()];
-        words.extend(step.argv.clone());
-        assert_eq!(
-            crate::split_argv(&step.command),
-            words,
-            "the command splits back to the tool name and argv"
-        );
-        assert_eq!(
-            step.reason.as_deref(),
-            Some("commit the plan this preview printed")
-        );
-        // As a document it is a valid `meta.next` entry and the first of a valid envelope.
-        let envelope = json!({
-            "ok": true,
-            "data": plan().preview().expect("a preview"),
-            "meta": { "schemaVersion": "1.0", "tool": "acme", "toolVersion": "1.0.0", "contract": "atip/1", "contractVersion": "1.2", "command": "log purge", "next": [step] }
-        });
-        assert_eq!(crate::envelope_problems(&envelope), Vec::<String>::new());
-        // A word that needs quoting is quoted in `command` and literal in `argv`.
-        let spaced = commit_next(
-            "acme",
-            &["log", "purge"],
-            &[Given::option("kind", "a b'c")],
-            &digest,
-            "r",
-        );
-        assert_eq!(spaced.argv[2], "--kind=a b'c");
-        assert!(
-            spaced.command.contains("'--kind=a b'\\''c'"),
-            "{}",
-            spaced.command
-        );
-        let mut words = vec!["acme".to_string()];
-        words.extend(spaced.argv.clone());
-        assert_eq!(crate::split_argv(&spaced.command), words);
-        // The preview step is the same call without the commit options.
-        let preview = preview_next(
-            "acme",
-            &["log", "purge"],
-            &preview_call(),
-            "run the preview again",
-        );
-        assert_eq!(
-            preview.argv,
-            [
-                "log",
-                "purge",
-                "--older-than=30",
-                "--kind=log",
-                "--json",
-                "--",
-                "logs"
-            ]
-        );
+        // A step built from a request that was itself a commit does not carry the old pair twice.
+        let again = commit_step("member_purge", &step.arguments, &digest);
+        assert_eq!(again.arguments, step.arguments);
     }
 
     #[test]
-    fn atip_crateplan_06_arguments_that_came_by_input_or_with_a_dash_are_written_as_options_and_nothing_else_is(
-    ) {
-        let digest = plan().digest().expect("a digest");
-        let given = vec![
-            Given::option("input", "-"),
-            Given::option("name", "-x"),
-            Given::option("empty", ""),
-            Given::option("role", "member").from_env(),
-            Given::switch("quiet", false),
-            Given::option("commit", "stale"),
-            Given::option("plan-digest", "sha256:old"),
-            Given::switch("json", true),
-            Given::option("filter", json!({ "a": [1, 2] })),
-            Given::operands(vec![json!("-dash"), json!("two")]),
-        ];
-        let step = commit_next("acme", &["x"], &given, &digest, "r");
+    fn commit_and_plan_digest_require_each_other() {
+        assert_eq!(mode(&map(json!({"before": "x"}))), Ok(Mode::Preview));
         assert_eq!(
-            step.argv,
-            [
-                "x",
-                "--name=-x",
-                "--empty=",
-                "--filter={\"a\":[1,2]}",
-                "--commit",
-                &format!("--plan-digest={digest}"),
-                "--json",
-                "--",
-                "-dash",
-                "two"
-            ]
-        );
-        assert!(
-            !step.argv.iter().any(|word| word == "--input"
-                || word == "-"
-                || word.starts_with("--role")
-                || word.contains("stale")
-                || word.contains("sha256:old")
-                || word.starts_with("--quiet")),
-            "{:?}",
-            step.argv
+            mode(&map(json!({"commit": false}))),
+            Ok(Mode::Preview),
+            "false is not given"
         );
         assert_eq!(
-            step.argv
-                .iter()
-                .filter(|word| word.as_str() == "--json")
-                .count(),
-            1
+            mode(&map(json!({"commit": true, "planDigest": "sha256:aa"}))),
+            Ok(Mode::Commit("sha256:aa".to_string()))
         );
-        assert_eq!(
-            step.argv
-                .iter()
-                .filter(|word| word.starts_with("--plan-digest"))
-                .count(),
-            1
-        );
-    }
-
-    #[test]
-    fn atip_crateplan_07_the_same_digest_commits_and_a_call_without_options_is_a_preview() {
-        let current = plan().digest().expect("a digest");
-        let back = preview_next("acme", &["x"], &[], "preview");
-        assert_eq!(
-            gate(
-                &Mode::Commit(current.to_string()),
-                current.as_str(),
-                back.clone()
-            ),
-            Ok(true)
-        );
-        assert_eq!(
-            gate(&Mode::Preview, current.as_str(), back.clone()),
-            Ok(false)
-        );
-        assert_eq!(mode(false, None), Ok(Mode::Preview));
-        assert_eq!(
-            mode(true, Some(current.as_str())),
-            Ok(Mode::Commit(current.to_string()))
-        );
-        // A preview never asks the gate to compare: a digest the preview did not get cannot make it stale.
-        assert_eq!(gate(&Mode::Preview, "sha256:anything", back), Ok(false));
-    }
-
-    #[test]
-    fn atip_crateplan_08_another_digest_is_plan_stale_exit_2_with_the_preview_as_next() {
-        let current = plan().digest().expect("a digest");
-        let back = preview_next(
-            "acme",
-            &["log", "purge"],
-            &preview_call(),
-            "run the preview again, review the new plan and commit it",
-        );
-        let mut one_character = current.to_string();
-        one_character.pop();
-        one_character.push(if current.as_str().ends_with('0') {
-            '1'
-        } else {
-            '0'
-        });
-        let without_prefix = current
-            .as_str()
-            .strip_prefix("sha256:")
-            .expect("the prefix")
-            .to_string();
-        let mut changed = plan();
-        changed.effects.pop();
-        let other_plan = changed.digest().expect("a digest").to_string();
-        for given in [
-            one_character,
-            without_prefix,
-            other_plan,
-            String::new(),
-            current.as_str().to_uppercase(),
-            format!(" {current}"),
-        ] {
-            let stale = gate(&Mode::Commit(given.clone()), current.as_str(), back.clone())
-                .expect_err("a commit of another plan is refused");
-            assert_eq!(
-                (stale.error.code, stale.error.exit, stale.error.retryable),
-                ("PLAN_STALE", 2, false),
-                "{given:?}"
-            );
-            assert_eq!(stale.error.field_name(), Some("--plan-digest"));
-            assert!(
-                stale
-                    .error
-                    .hint_text()
-                    .is_some_and(|hint| hint.contains("acme log purge --older-than=30")),
-                "{:?}",
-                stale.error.hint_text()
-            );
-            assert_eq!(
-                stale.next,
-                vec![back.clone()],
-                "the next is the preview call"
-            );
-            assert!(
-                !stale.next[0]
-                    .argv
-                    .iter()
-                    .any(|word| word.starts_with("--commit") || word.starts_with("--plan-digest")),
-                "the preview is not a commit"
-            );
-        }
-        // The refusal is a value: the gate reads nothing and writes nothing, so a refusal changes nothing (spec 11.2, 11.7).
-    }
-
-    #[test]
-    fn atip_crateplan_09_a_digest_another_system_computed_is_compared_as_it_is() {
-        let remote = "sha256:3b4c9d0e-the-remote-format-is-the-remotes";
-        let back = preview_next("acme", &["x"], &[], "preview");
-        assert_eq!(
-            gate(&Mode::Commit(remote.to_string()), remote, back.clone()),
-            Ok(true)
-        );
-        gate(&Mode::Commit(remote.to_string()), "sha256:other", back)
-            .expect_err("another digest is stale");
-    }
-
-    #[test]
-    fn atip_crateplan_10_one_option_without_the_other_is_usage_or_the_tools_finer_code_with_the_missing_field(
-    ) {
-        let commit_only = mode(true, None).expect_err("--commit alone is refused");
-        let digest_only =
-            mode(false, Some("sha256:aa")).expect_err("--plan-digest alone is refused");
-        assert_eq!(
-            (commit_only.missing, digest_only.missing),
-            ("--plan-digest", "--commit")
-        );
-        let error = commit_only.error(None);
-        assert_eq!(
-            (error.code, error.exit, error.retryable, error.field_name()),
-            ("USAGE", 2, false, Some("--plan-digest"))
-        );
-        assert!(
-            error.to_string().contains("--commit needs --plan-digest"),
-            "{error}"
-        );
-        let error = digest_only.error(None);
-        assert_eq!(
-            (error.code, error.field_name()),
-            ("USAGE", Some("--commit"))
-        );
-        // The tool's finer code is the code, with the exit and retryability of its row.
-        const FINER: CodeInfo = CodeInfo {
-            code: "PURGE_INVALID_ARGUMENT",
-            meaning: "m",
-            exit: 2,
-            retryable: false,
-            fix: "f",
-            reasons: &[],
-        };
-        let error = commit_only.error(Some(&FINER));
-        assert_eq!(
-            (error.code, error.exit, error.field_name()),
-            ("PURGE_INVALID_ARGUMENT", 2, Some("--plan-digest"))
-        );
-        assert!(Unpaired {
-            missing: "--commit"
-        }
-        .to_string()
-        .contains("--commit"));
-        // Both, or neither, is not refused; the two rules a command document lists say the same.
-        assert!(mode(true, Some("sha256:aa")).is_ok() && mode(false, None).is_ok());
-        let [commit_rule, digest_rule] = COMMIT_REQUIRES.map(|rule| rule.doc());
-        let seen = |names: &[&str]| -> Seen {
-            names
-                .iter()
-                .map(|name| ((*name).to_string(), vec![json!(true)]))
-                .collect()
-        };
-        assert_eq!(
-            violation(&commit_rule, &seen(&["commit"])),
-            Some("plan-digest".to_string())
-        );
-        assert_eq!(
-            violation(&digest_rule, &seen(&["plan-digest"])),
-            Some("commit".to_string())
-        );
+        let no_digest = mode(&map(json!({"commit": true}))).expect_err("commit alone");
+        let error = no_digest.error(None);
         assert_eq!(
             (
-                violation(&commit_rule, &seen(&["commit", "plan-digest"])),
-                violation(&digest_rule, &seen(&["commit", "plan-digest"])),
-                violation(&commit_rule, &seen(&[]))
+                error.code(),
+                error.reason_name(),
+                error.field_pointer(),
+                error.refused()
             ),
-            (None, None, None)
+            (
+                "INPUT_INVALID",
+                Some("CONSTRAINT"),
+                Some("/planDigest"),
+                true
+            )
         );
-        assert_eq!((COMMIT, PLAN_DIGEST), ("commit", "plan-digest"));
+        let no_commit = mode(&map(json!({"planDigest": "sha256:aa"}))).expect_err("digest alone");
+        assert_eq!(no_commit.error(None).field_pointer(), Some("/commit"));
+        assert_eq!(
+            mode(&map(json!({"commit": false, "planDigest": "sha256:aa"})))
+                .expect_err("false is not a commit")
+                .missing,
+            "commit"
+        );
+        // The constraints an operation document lists say the same relation.
+        let [commit, digest] = commit_constraints();
+        assert!(commit.is_broken(&map(json!({"commit": true}))));
+        assert!(digest.is_broken(&map(json!({"planDigest": "x"}))));
+        assert!(!commit.is_broken(&map(json!({"commit": true, "planDigest": "x"}))));
     }
 
     #[test]
-    fn atip_crateplan_11_a_changed_plan_after_some_effects_is_stopped_midway_with_the_reason_plan_stale(
-    ) {
-        let read = Next::new(
-            "acme",
-            vec!["log".into(), "status".into(), "--json".into()],
-            "read what the commit did before it stopped",
+    fn a_registered_finer_code_replaces_the_core_one() {
+        const ROW: CodeInfo = CodeInfo::of("COMMIT_INVALID", Condition::Invalid, "m", "f", &[]);
+        let error = Unpaired {
+            missing: "planDigest",
+        }
+        .error(Some(&ROW));
+        assert_eq!(
+            (error.code(), error.reason_name()),
+            ("COMMIT_INVALID", None)
         );
-        let stopped = stopped_by_stale(2, 5, read.clone());
+    }
+
+    #[test]
+    fn the_gate_passes_a_preview_and_the_current_digest_and_refuses_a_stale_one_with_the_preview_step(
+    ) {
+        let request = map(
+            json!({"team": "core", "before": "2020-01-01", "commit": true, "planDigest": "sha256:old"}),
+        );
+        assert_eq!(
+            gate(&Mode::Preview, "sha256:now", "member_purge", &request),
+            Ok(false)
+        );
+        assert_eq!(
+            gate(
+                &Mode::Commit("sha256:now".to_string()),
+                "sha256:now",
+                "member_purge",
+                &request
+            ),
+            Ok(true)
+        );
+        let stale = gate(
+            &Mode::Commit("sha256:old".to_string()),
+            "sha256:now",
+            "member_purge",
+            &request,
+        )
+        .expect_err("stale");
+        let error = &stale.error;
+        assert_eq!(
+            (
+                error.code(),
+                error.field_pointer(),
+                error.refused(),
+                error.retryable()
+            ),
+            ("PLAN_STALE", Some("/planDigest"), true, false)
+        );
+        assert_eq!(error.received_value(), Some(&json!("sha256:old")));
+        assert_eq!(stale.next.len(), 1);
+        assert_eq!(stale.next[0].operation, "member_purge");
+        assert_eq!(
+            stale.next[0].arguments,
+            map(json!({"team": "core", "before": "2020-01-01"})),
+            "the arguments without commit and planDigest"
+        );
+        let hinted = error
+            .hint_value()
+            .and_then(Hint::step)
+            .expect("a hint step");
+        assert_eq!(
+            (hinted.operation.as_str(), &hinted.arguments),
+            ("member_purge", &stale.next[0].arguments)
+        );
+        // A digest that differs in the prefix only is another digest.
+        gate(
+            &Mode::Commit("aa".to_string()),
+            "sha256:aa",
+            "member_purge",
+            &request,
+        )
+        .unwrap_err();
+    }
+
+    const REFUSALS: &[CodeInfo] = &[CodeInfo::core("PLAN_STALE", "m", "f", &[])];
+    const REASONS: [ReasonInfo; 1] = [ReasonInfo::from_code(&REFUSALS[0])];
+    static INCOMPLETE: CodeInfo = CodeInfo::of(
+        "PURGE_INCOMPLETE",
+        Condition::Incomplete,
+        "m",
+        "f",
+        &REASONS,
+    );
+
+    #[test]
+    fn a_commit_that_stops_part_way_reports_the_incomplete_code_with_the_refused_code_as_its_reason(
+    ) {
+        let read = Step::new("purge_status", map(json!({"purge": "p-1"})))
+            .reason("see what the stop left");
+        let stopped = stopped_by_changed_plan(&INCOMPLETE, 2, 5, read.clone());
         let error = &stopped.error;
         assert_eq!(
-            (error.code, error.exit, error.retryable),
-            ("STOPPED_MIDWAY", 1, false)
+            (
+                error.code(),
+                error.reason_name(),
+                error.refused(),
+                error.retryable()
+            ),
+            ("PURGE_INCOMPLETE", Some("PLAN_STALE"), false, false)
         );
-        assert_eq!(error.reason_name(), Some("PLAN_STALE"));
-        assert_eq!(STOPPED_MIDWAY_REASON, "PLAN_STALE");
-        assert!(error.to_string().contains("after 2 of 5"), "{error}");
-        assert!(
-            error
-                .hint_text()
-                .is_some_and(|hint| hint.contains("acme log status --json")),
-            "{:?}",
-            error.hint_text()
-        );
+        assert!(error.message().contains("2 of 5"), "{}", error.message());
         assert_eq!(
             stopped.next,
             vec![read],
-            "the next leads with the command that reads what was done, not with a retry"
+            "meta.next leads with the step that reads what was done"
         );
-        // The exit is the reserved row's, and is never 2 (spec 8.2).
-        assert_ne!(error.exit, 2);
+        assert_eq!(error.field_pointer(), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "not a reason registered")]
+    fn a_stop_with_a_reason_the_code_does_not_register_is_a_bug_of_the_tools_table() {
+        let read = Step::new("purge_status", Map::new());
+        let _ = stopped_part_way(&INCOMPLETE, "CURSOR_INVALID", "m", read);
+    }
+
+    #[cfg(feature = "validate")]
+    #[test]
+    fn the_answers_are_valid_documents() {
+        use crate::schema::{problems, Shape};
+        let request = map(json!({"team": "core"}));
+        let digest = plan("x").digest().expect("digest");
+        for step in [
+            commit_step("member_purge", &request, &digest),
+            preview_step("member_purge", &request),
+        ] {
+            let value = serde_json::to_value(&step).expect("JSON");
+            assert_eq!(
+                problems(Shape::Step, &value),
+                Vec::<String>::new(),
+                "{value}"
+            );
+        }
+        let stale = gate(
+            &Mode::Commit("a".to_string()),
+            "b",
+            "member_purge",
+            &request,
+        )
+        .expect_err("stale");
+        let value = serde_json::to_value(&stale.error).expect("JSON");
         assert_eq!(
-            crate::registration_problem(
-                Minor::V1_2,
-                "STOPPED_MIDWAY",
-                Some(i64::from(error.exit)),
-                Some(error.retryable)
-            ),
-            None
+            problems(Shape::Error, &value),
+            Vec::<String>::new(),
+            "{value}"
         );
-        assert_ne!(
-            stopped.error.code, "PLAN_STALE",
-            "a stop part-way is never the exit-2 code"
+        let value = serde_json::to_value(Unpaired { missing: "commit" }.error(None)).expect("JSON");
+        assert_eq!(
+            problems(Shape::Error, &value),
+            Vec::<String>::new(),
+            "{value}"
         );
     }
 }
