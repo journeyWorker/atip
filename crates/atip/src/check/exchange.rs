@@ -1,0 +1,539 @@
+//! Recorded exchanges of a binding (CLI binding 6, HTTP binding 3 to 5, MCP binding 3 to 5; Tables T1 to T11): the rules over
+//! each request and response, the rendering of a step (T9), and the agreement of an answer with the document of the core
+//! it stands for.
+
+use std::collections::{BTreeMap, HashMap};
+
+use serde_json::{json, Map, Value};
+
+use super::argv::parse_argv;
+use super::envelope_rules::{contract_problem, envelope_problems};
+use super::json::{has, is_compact, is_true, list, same, text};
+use super::stream::stream_problems;
+use super::Request;
+use crate::catalog::Catalog;
+use crate::doc::Binding;
+use crate::outcome::{http_status, http_success, Outcome};
+use crate::schema::Shape;
+use crate::step::Step;
+
+/// What an exchange file is checked against: the reference tool's catalog (the CLI one, from which each binding's
+/// catalog is derived, core 12.2.2) and the documents of the core a `scenario` names.
+#[derive(Debug, Clone, Default)]
+pub struct Reference {
+    /// The CLI catalog of the reference tool.
+    pub catalog: Catalog,
+    /// The envelopes of the core by scenario name (`report-acme-member_list-page-1`).
+    pub envelopes: BTreeMap<String, Value>,
+    /// The lines of the streams of the core by scenario name (`stream-acme-build`).
+    pub streams: BTreeMap<String, Vec<Value>>,
+}
+
+/// One server-sent event: its `event:` and `data:` fields, and every other line.
+struct SseEvent<'a> {
+    event: Option<&'a str>,
+    data: Option<&'a str>,
+    other: Vec<&'a str>,
+}
+
+/// The events of an `text/event-stream` body (HTTP binding 5.3): blocks separated by a blank line.
+fn sse_events(body: &str) -> Vec<SseEvent<'_>> {
+    body.split("\n\n")
+        .filter(|block| !block.is_empty())
+        .map(|block| {
+            let mut event = SseEvent {
+                event: None,
+                data: None,
+                other: Vec::new(),
+            };
+            for line in block.split('\n') {
+                if let Some(name) = line.strip_prefix("event: ") {
+                    event.event = Some(name);
+                } else if let Some(data) = line.strip_prefix("data: ") {
+                    event.data = Some(data);
+                } else {
+                    event.other.push(line);
+                }
+            }
+            event
+        })
+        .collect()
+}
+
+/// The `schema` operation answers the catalog's own documents (core 12.1), in the binding's projection: `args` are the
+/// arguments of the request.
+pub fn schema_answer_problems(catalog: &Catalog, envelope: &Value, args: &Map<String, Value>) -> Vec<String> {
+    let expected = catalog.schema_answer(args);
+    let meta = &envelope["meta"];
+    if is_true(&envelope["ok"]) {
+        let Ok(data) = expected else {
+            return vec![format!(
+                "the schema operation answers although {} names nothing",
+                Value::Object(args.clone())
+            )];
+        };
+        let mut out = Vec::new();
+        if !same(&envelope["data"], &data) {
+            out.push("the schema answer differs from the catalog's document".to_string());
+        }
+        if meta["operation"] != "schema" || meta["schemaVersion"] != "2.0" {
+            out.push("a schema answer has meta.operation schema and meta.schemaVersion 2.0".to_string());
+        }
+        return out;
+    }
+    let code = text(&envelope["error"]["code"]);
+    match expected {
+        Err(wanted) if wanted == code => Vec::new(),
+        Err(wanted) => vec![format!("the schema operation refuses with {code}, expected {wanted}")],
+        Ok(_) => vec![format!("the schema operation refuses with {code}, expected undefined")],
+    }
+}
+
+fn is_stream(operation: &Value) -> bool {
+    list(&operation["outputs"]).iter().any(|output| output["kind"] == "stream")
+}
+
+/// The problems of a `schema` answer or of any other envelope of an operation: the schema operation's success is judged by
+/// `catalog.schema.json` and the catalog's own documents.
+fn answer_problems(
+    catalog: &Catalog,
+    operation: Option<&Value>,
+    envelope: &Value,
+    request: &Request,
+    judge_refusal: bool,
+) -> Vec<String> {
+    if operation.is_some_and(|op| op["operation"] == "schema") && is_true(&envelope["ok"]) {
+        let mut out: Vec<String> = contract_problem(Shape::Catalog, envelope).into_iter().collect();
+        out.extend(schema_answer_problems(catalog, envelope, &request.arguments));
+        return out;
+    }
+    let mut out = envelope_problems(catalog, envelope, Some(request));
+    if judge_refusal && operation.is_some_and(|op| op["operation"] == "schema") {
+        out.extend(schema_answer_problems(catalog, envelope, &request.arguments));
+    }
+    out
+}
+
+fn cli_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
+    let mut out = Vec::new();
+    let words: Option<Vec<String>> = exchange["request"]["argv"].as_array().and_then(|argv| {
+        argv.iter().map(|word| word.as_str().map(str::to_string)).collect()
+    });
+    let Some(argv) = words else {
+        return vec!["request.argv is a list of words without the tool name".to_string()];
+    };
+    let parsed = parse_argv(catalog, &argv);
+    out.extend(parsed.problems.iter().filter(|p| !p.starts_with("INPUT_CONFLICT")).cloned());
+    if !argv.iter().any(|word| word == "--json") {
+        out.push("the request has no --json".to_string());
+    }
+    let response = &exchange["response"];
+    let stdout = list(&response["stdout"]);
+    if !response["exit"].is_number() {
+        out.push("the response has an exit status".to_string());
+        return out;
+    }
+    if stdout.is_empty() {
+        out.push("stdout holds at least one document".to_string());
+        return out;
+    }
+    let request = Request {
+        operation: parsed.operation.clone(),
+        arguments: parsed.arguments.clone(),
+        batch: parsed.batch.clone(),
+    };
+    let operation = parsed.operation.as_deref().and_then(|id| catalog.operation(id));
+    let streams = operation.is_some_and(is_stream);
+    if stdout.len() > 1 && !streams {
+        out.push("stdout holds exactly one document unless the operation streams".to_string());
+        return out;
+    }
+    let envelope: &Value;
+    if stdout.len() > 1 || stdout[0]["type"] == "start" {
+        out.extend(stream_problems(catalog, stdout, Some(&request)));
+        envelope = &stdout[stdout.len() - 1]["result"];
+        if !envelope.is_object() {
+            return out;
+        }
+        if !streams {
+            out.push("several stdout lines on an operation without a stream output".to_string());
+        }
+    } else {
+        envelope = &stdout[0];
+        if !envelope.is_object() || !envelope["ok"].is_boolean() {
+            out.push("stdout is one envelope".to_string());
+            return out;
+        }
+        if streams && is_true(&envelope["ok"]) {
+            out.push("a stream operation's success is a stream".to_string());
+        }
+        out.extend(answer_problems(catalog, operation, envelope, &request, true));
+    }
+    let exit = Outcome::of(is_true(&envelope["ok"]), is_true(&envelope["error"]["refused"])).exit();
+    if response["exit"] != exit {
+        out.push(format!(
+            "exit {}, but the outcome is {exit} (T3)",
+            text(&response["exit"])
+        ));
+    }
+    out
+}
+
+/// The headers of a message by lower-case name.
+fn headers(value: &Value) -> HashMap<String, String> {
+    value
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| (name.to_lowercase(), text(value).into_owned()))
+        .collect()
+}
+
+fn http_exchange(exchange: &Value, catalog: &Catalog, base: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let (request, response) = (&exchange["request"], &exchange["response"]);
+    let (request_headers, response_headers) = (headers(&request["headers"]), headers(&response["headers"]));
+    let path = text(&request["path"]).into_owned();
+    let header = |name: &str| response_headers.get(name).map(String::as_str);
+    let openapi_path = format!("{base}/openapi.json");
+    if request["method"] == "GET" && (path == openapi_path || path == "/.well-known/api-catalog") {
+        if response["status"] != 200 {
+            out.push("discovery answers 200".to_string());
+        }
+        if path.ends_with("openapi.json") {
+            if !same(&response["body"], &catalog.openapi()) {
+                out.push("openapi.json differs from the document derived from the catalog (core: self-description)".to_string());
+            }
+            if !header("content-type").is_some_and(|kind| kind.starts_with("application/")) {
+                out.push("openapi.json has an application/ content type".to_string());
+            }
+        } else {
+            let service = &response["body"]["linkset"][0]["service-desc"][0];
+            if !text(&service["href"]).ends_with(&openapi_path) || !service.is_object() {
+                out.push("the api-catalog links the service-desc openapi.json (RFC 9727)".to_string());
+            }
+        }
+        return out;
+    }
+    if !path.starts_with(&format!("{base}/")) && path != base {
+        return vec![format!("path {path} is outside the base {base}")];
+    }
+    let (route, query) = match path[base.len()..].split_once('?') {
+        Some((route, query)) => (route, Some(query)),
+        None => (&path[base.len()..], None),
+    };
+    let id = route.split('/').filter(|part| !part.is_empty()).collect::<Vec<_>>().join("_");
+    let operation = catalog.operation(&id);
+    let body = &response["body"];
+    let arguments: Map<String, Value> = request["body"].as_object().cloned().unwrap_or_default();
+    let context = Request {
+        operation: operation.map(|_| id.clone()),
+        arguments,
+        batch: None,
+    };
+    if let Value::String(stream) = body {
+        let events = sse_events(stream);
+        let mut lines = Vec::new();
+        for event in &events {
+            if !event.other.is_empty() {
+                out.push(format!(
+                    "an SSE event has fields other than event and data: {}",
+                    event.other.join(" | ")
+                ));
+            }
+            let (Some(data), Some(name)) = (event.data, event.event) else {
+                out.push("every SSE event has event: and data:".to_string());
+                if let Some(Ok(line)) = event.data.map(serde_json::from_str::<Value>) {
+                    lines.push(line);
+                }
+                continue;
+            };
+            if !is_compact(data) {
+                out.push("an SSE event's data is compact JSON".to_string());
+            }
+            match serde_json::from_str::<Value>(data) {
+                Ok(line) => {
+                    if line["type"] != name {
+                        out.push(format!("event: {name} is not the line's type {}", text(&line["type"])));
+                    }
+                    lines.push(line);
+                }
+                Err(error) => out.push(format!("an SSE event's data is not JSON: {error}")),
+            }
+        }
+        out.extend(stream_problems(catalog, &lines, Some(&context)));
+        if response["status"] != 200 {
+            out.push("a stream answers 200; the end event decides the outcome".to_string());
+        }
+        if header("content-type") != Some("text/event-stream") {
+            out.push("a stream has Content-Type text/event-stream".to_string());
+        }
+        return out;
+    }
+    if !body.is_object() || !body["ok"].is_boolean() {
+        return vec!["the response body is one envelope".to_string()];
+    }
+    let error = body.get("error").filter(|error| error.is_object());
+    let request_body = request.get("body");
+    let mut want_code = "INPUT_INVALID";
+    let mut want_reason = Some("SYNTAX");
+    let expected: Option<u16> = if request["method"] != "POST" {
+        Some(405)
+    } else if request_headers.get("content-type").map(String::as_str) != Some("application/json") {
+        Some(415)
+    } else if query.is_some() {
+        Some(400)
+    } else if operation.is_none() && catalog.groups.contains_key(&id) {
+        (want_code, want_reason) = ("OPERATION_REQUIRED", None);
+        Some(400)
+    } else if operation.is_none() {
+        (want_code, want_reason) = ("OPERATION_NOT_FOUND", None);
+        Some(404)
+    } else if request_body.is_some_and(Value::is_string) {
+        want_reason = Some("NOT_JSON");
+        Some(400)
+    } else if request_body.is_some_and(|body| !body.is_object()) {
+        want_reason = Some("NOT_OBJECT");
+        Some(400)
+    } else {
+        None
+    };
+    if expected == Some(405) && header_of(&response_headers, "allow") != Some("POST") {
+        out.push("405 carries Allow: POST".to_string());
+    }
+    if let Some(expected) = expected {
+        let Some(error) = error else {
+            out.push("a request that cannot be answered gets a failure envelope".to_string());
+            return out;
+        };
+        if error["code"] != want_code {
+            out.push(format!("the framing failure {expected} is {want_code}, not {}", text(&error["code"])));
+        }
+        if error.get("reason").and_then(Value::as_str) != want_reason {
+            out.push(format!(
+                "the framing failure {expected} has reason {}, not {}",
+                want_reason.unwrap_or("undefined"),
+                text(&error["reason"])
+            ));
+        }
+        out.extend(envelope_problems(catalog, body, None));
+        if response["status"] != expected {
+            out.push(format!("status {}, expected {expected} (T1, T10)", text(&response["status"])));
+        }
+        if header("content-type") != Some("application/json") {
+            out.push("the response has Content-Type application/json".to_string());
+        }
+        return out;
+    }
+    out.extend(answer_problems(catalog, operation, body, &context, false));
+    let status = if is_true(&body["ok"]) {
+        http_success(operation.is_some_and(|op| has(op, "async")))
+    } else {
+        http_status(&text(&body["error"]["code"]))
+    };
+    if response["status"] != status {
+        out.push(format!("status {}, but the outcome is {status} (T3)", text(&response["status"])));
+    }
+    if status == 401 && header("www-authenticate").is_none() {
+        out.push("401 carries WWW-Authenticate".to_string());
+    }
+    if header("content-type") != Some("application/json") {
+        out.push("the response has Content-Type application/json".to_string());
+    }
+    if operation.is_some_and(is_stream) && is_true(&body["ok"]) {
+        out.push("a stream operation's success is text/event-stream".to_string());
+    }
+    out
+}
+
+fn header_of<'h>(headers: &'h HashMap<String, String>, name: &str) -> Option<&'h str> {
+    headers.get(name).map(String::as_str)
+}
+
+/// The step an exchange follows (`from`): `meta.next[next]` of the answer of exchange `exchange`, or its `error.hint`.
+fn rendered_step<'a>(binding: &str, exchange: &Value, all: &'a [Value]) -> Option<&'a Value> {
+    let from = exchange.get("from").filter(|from| from.is_object())?;
+    let source = all.get(usize::try_from(from["exchange"].as_u64()?).ok()?)?;
+    let response = &source["response"];
+    let envelope = match binding {
+        "cli" => list(&response["stdout"]).last()?,
+        _ => &response["body"],
+    };
+    let step = if is_true(&from["hint"]) {
+        &envelope["error"]["hint"]
+    } else {
+        let index = from["next"].as_u64().map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+        envelope["meta"]["next"].get(index)?
+    };
+    (!step.is_null()).then_some(step)
+}
+
+/// The request a step renders to on `binding` (Table T9), in the form `request_of` reads an exchange's request.
+fn render_request(binding: &str, step: &Value, base: &str) -> Value {
+    let Some(operation) = step["operation"].as_str() else {
+        return if binding == "cli" { json!([]) } else { Value::Null };
+    };
+    let arguments = step["arguments"].as_object().cloned().unwrap_or_default();
+    let step = Step::new(operation, arguments);
+    match binding {
+        "cli" => json!(step.to_argv()),
+        _ => {
+            let request = step.to_http(base);
+            json!({"method": request.method, "path": request.path, "body": request.body})
+        }
+    }
+}
+
+/// The request of an exchange in the form `render_request` gives.
+fn request_of(binding: &str, exchange: &Value) -> Value {
+    let request = &exchange["request"];
+    match binding {
+        "cli" => request["argv"].clone(),
+        _ => json!({
+            "method": request["method"],
+            "path": request["path"],
+            "body": request.get("body").cloned().unwrap_or_else(|| json!({})),
+        }),
+    }
+}
+
+/// Whether an argv is the rendering of a step: the same words, an `--input=` word compared by its parsed JSON value (the
+/// order of an object's members carries no meaning).
+fn same_request(binding: &str, rendered: &Value, actual: &Value) -> bool {
+    if binding != "cli" {
+        return same(rendered, actual);
+    }
+    let (Value::Array(rendered), Value::Array(actual)) = (rendered, actual) else {
+        return false;
+    };
+    rendered.len() == actual.len()
+        && rendered.iter().zip(actual).all(|(a, b)| {
+            let (Some(a), Some(b)) = (a.as_str(), b.as_str()) else {
+                return false;
+            };
+            match (a.strip_prefix("--input="), b.strip_prefix("--input=")) {
+                (Some(a), Some(b)) => match (serde_json::from_str::<Value>(a), serde_json::from_str::<Value>(b)) {
+                    (Ok(a), Ok(b)) => same(&a, &b),
+                    _ => a == b,
+                },
+                _ => a == b,
+            }
+        })
+}
+
+/// The envelope of a scenario of the core equals the one the exchange records, on every binding (core 1.1: the same
+/// answer on three transports).
+fn scenario_problems(binding: &str, exchange: &Value, reference: &Reference, place: &str) -> Vec<String> {
+    let name = text(&exchange["scenario"]);
+    let stream = reference.streams.get(&*name);
+    let single = reference.envelopes.get(&*name);
+    if stream.is_none() && single.is_none() {
+        return vec![format!("{place}: scenario {name} is no document of core/")];
+    }
+    let response = &exchange["response"];
+    let differs = |what: &str| vec![format!("{place}: {what}")];
+    match binding {
+        "cli" => {
+            let lines = list(&response["stdout"]);
+            if let Some(stream) = stream {
+                return if same(&Value::Array(lines.to_vec()), &Value::Array(stream.clone())) {
+                    Vec::new()
+                } else {
+                    differs(&format!("stdout differs from core/{name}.ndjson"))
+                };
+            }
+            let expected = Value::Array(single.cloned().into_iter().collect());
+            if same(&Value::Array(lines.to_vec()), &expected) {
+                Vec::new()
+            } else {
+                differs(&format!("the envelope differs from core/{name}.json"))
+            }
+        }
+        _ => {
+            if let Some(stream) = stream {
+                let events: Vec<Value> = sse_events(&text(&response["body"]))
+                    .iter()
+                    .map(|event| {
+                        event
+                            .data
+                            .and_then(|data| serde_json::from_str(data).ok())
+                            .unwrap_or(Value::Null)
+                    })
+                    .collect();
+                return if same(&Value::Array(events), &Value::Array(stream.clone())) {
+                    Vec::new()
+                } else {
+                    differs(&format!("the SSE events differ from core/{name}.ndjson"))
+                };
+            }
+            if single.is_some_and(|single| same(&response["body"], single)) {
+                Vec::new()
+            } else {
+                differs(&format!("the envelope differs from core/{name}.json"))
+            }
+        }
+    }
+}
+
+/// The rules over one exchange file (a session of one binding): each request and response (Tables T1 to T11), the
+/// rendering of every step a request follows (T9), and that an answer equals the document of the core it names. `file` is
+/// the parsed file: `{binding, tool, base?, transport?, exchanges}`.
+pub fn exchange_problems(reference: &Reference, file: &Value) -> Vec<String> {
+    let exchanges = list(&file["exchanges"]);
+    if !file["exchanges"].is_array() || !file["binding"].is_string() {
+        return vec!["an exchange file has binding, tool and exchanges".to_string()];
+    }
+    let binding_name = text(&file["binding"]);
+    // The MCP binding's examples and rules wait for the change that moves MCP to the umbrella tools `read`, `write` and
+    // `destructive`.
+    let Some(binding @ (Binding::Cli | Binding::Http)) = Binding::parse(&binding_name) else {
+        return vec![format!("binding {binding_name} is none of cli, http")];
+    };
+    let catalog = reference.catalog.project(binding, false);
+    let base = file["base"].as_str().unwrap_or_default();
+    let mut out = Vec::new();
+    let mut asked: HashMap<String, Value> = HashMap::new();
+    for (n, exchange) in exchanges.iter().enumerate() {
+        let place = format!("exchange {n}");
+        if let (Some(scenario), Binding::Cli, true) = (
+            exchange["scenario"].as_str(),
+            binding,
+            exchange["request"]["argv"].is_array(),
+        ) {
+            // the flag form and `--input` give one answer: exchanges of one scenario ask for the same arguments
+            let argv: Vec<String> = list(&exchange["request"]["argv"]).iter().map(|w| text(w).into_owned()).collect();
+            let parsed = parse_argv(&catalog, &argv);
+            let key = json!([parsed.operation, parsed.arguments, parsed.batch]);
+            if let Some(first) = asked.get(scenario) {
+                if !same(first, &key) {
+                    out.push(format!(
+                        "{place}: the argv gives other arguments than an earlier exchange with the same answer"
+                    ));
+                }
+            }
+            asked.insert(scenario.to_string(), key);
+        }
+        let problems = match binding {
+            Binding::Cli => cli_exchange(exchange, &catalog),
+            _ => http_exchange(exchange, &catalog, base),
+        };
+        out.extend(problems.into_iter().map(|problem| format!("{place}: {problem}")));
+        let step = rendered_step(&binding_name, exchange, exchanges);
+        if has(exchange, "from") && step.is_none() {
+            out.push(format!("{place}: from names a step that does not exist"));
+        }
+        if let Some(step) = step.filter(|step| step.is_object()) {
+            let rendered = render_request(&binding_name, step, base);
+            let actual = request_of(&binding_name, exchange);
+            if !same_request(&binding_name, &rendered, &actual) {
+                out.push(format!(
+                    "{place}: the request is not the rendering of the step it follows (T9): expected {rendered}"
+                ));
+            }
+        }
+        if exchange["scenario"].as_str().is_some() {
+            out.extend(scenario_problems(&binding_name, exchange, reference, &place));
+        }
+    }
+    out
+}

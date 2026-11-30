@@ -27,6 +27,8 @@
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
 
 pub mod catalog;
+#[cfg(feature = "validate")]
+pub mod check;
 pub mod condition;
 pub mod doc;
 pub mod envelope;
