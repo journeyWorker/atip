@@ -4,7 +4,7 @@ ATIP is a protocol between a tool and its agent caller. It fixes how output is s
 their registry, exit status, the `schema` self-description, whole-command input documents, preview and commit for
 destructive commands, long-running work, streams, and the guide a tool ships for agents. Today it binds command-line
 tools; the spec's binding is the CLI. It is growing beyond the command line to MCP and HTTP APIs under the same
-convention ([decisions/D46](decisions/README.md)).
+convention ([decisions/D46](decisions/D46-beyond-the-cli.md)).
 
 ## Status
 

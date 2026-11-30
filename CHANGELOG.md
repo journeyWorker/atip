@@ -440,9 +440,9 @@ a 1.2 caller reads every 1.3 document (15.8). Section numbers below are 1.3's; `
   `DEPLOYMENT_TIMEOUT`, `DEPLOYMENT_DENIED`, `DEPLOYMENT_INCOMPLETE` in place of `STOPPED_MIDWAY`, `TAG_INVALID`);
   canon and ledger stay 1.0 and tally 1.1. `check.ts` knows 1.3: code names, condition exits and retryability, warning
   codes in the warning registry; `STOPPED_MIDWAY` is reserved only in a 1.2 document. New invalid examples break each
-  1.3 rule; `caller-*` examples now model a later minor as 1.4. The spec's cross-reference check read the decisions appendix's
-  Where column (the appendix is now `decisions/`), while the decision texts keep the section numbers of their own release; a second check verifies
-  every `spec <N.N>` and `Annex <X><n>` reference in the annexes, `approaches/` and the READMEs.
+  1.3 rule; `caller-*` examples now model a later minor as 1.4. The spec's cross-reference check reads the Where column
+  of the decisions appendix (now `decisions/`), while the decision texts keep the section numbers of their own release;
+  a second check verifies every `spec <N.N>` and `Annex <X><n>` reference in the annexes, `approaches/` and the READMEs.
 - **Approaches.** `approaches/checker.md` is a conformance tool that tests the spec: `L1.code-names` and the 1.3
   halves of the registry and warning checks; the 1.2 rows that 1.3 made recommendations are advisories for a 1.3
   claim. `approaches/migration.md` §8: from 1.2 to 1.3, with canon's registry as the worked example of renaming codes
