@@ -1,7 +1,7 @@
 {
   "name": "@journeykit/atip",
-  "version": "0.1.1",
-  "description": "The atip/1 contract for TypeScript tools on Effect 4: defineCommand, defineError, defineTool, the schema documents, the envelope, the runner",
+  "version": "0.2.0",
+  "description": "The atip/1 contract for TypeScript tools on Effect 4 and zod 4: defineCommand, defineError, defineTool, the schema documents, the envelope, the runner",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -9,7 +9,7 @@
     "directory": "packages/atip"
   },
   "homepage": "https://github.com/journeyWorker/atip/tree/main/packages/atip#readme",
-  "keywords": ["atip", "cli", "agents", "effect", "json-schema"],
+  "keywords": ["atip", "cli", "agents", "effect", "zod", "json-schema"],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -23,7 +23,7 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "schema", "src"],
+  "files": ["dist", "src"],
   "engines": {
     "node": ">=22"
   },
@@ -32,22 +32,17 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "bun test",
     "smoke": "node smoke.mjs && bun smoke.mjs",
-    "schema:copy": "cp ../../schema/*.json schema/",
     "prepack": "bun run build"
   },
-  "peerDependencies": {
-    "ajv": "^8.17.1",
-    "effect": "^4.1.1"
+  "dependencies": {
+    "zod": "^4.6.7"
   },
-  "peerDependenciesMeta": {
-    "ajv": {
-      "optional": true
-    }
+  "peerDependencies": {
+    "effect": "^4.1.1"
   },
   "devDependencies": {
     "@types/bun": "1.4.4",
     "@types/node": "24.19.2",
-    "ajv": "8.20.0",
     "effect": "4.1.1",
     "typescript": "7.0.2"
   }

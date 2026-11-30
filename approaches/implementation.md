@@ -74,8 +74,8 @@ parser; the answer must equal validating the document directly, codes and the po
 
 ## 5. Patterns: why each restriction, and the cross-engine record
 
-Annex V2 restricts a domain `pattern` to a form that ECMAScript (with the `u` flag, as JSON Schema validators such
-as Ajv read it) and the Rust `regex` crate read the same way. Each restriction removes a spelling the two engines
+Annex V2 restricts a domain `pattern` to a form that ECMAScript (with the `u` flag, as JSON Schema validators read
+it) and the Rust `regex` crate read the same way. Each restriction removes a spelling the two engines
 read differently:
 
 - I-Regexp treats `^` and `$` as ordinary characters; the anchors are therefore only the outer ones.

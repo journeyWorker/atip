@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { canonicalJson, commitArgv, PlanDigest, planDigest, sha256Hex } from "../src/index.ts";
 
 describe("destructive plans (atip/1 §11.4-11.7)", () => {
@@ -21,7 +21,7 @@ describe("destructive plans (atip/1 §11.4-11.7)", () => {
     };
     const digest = await Effect.runPromise(planDigest(plan));
     expect(digest).toBe(`sha256:${createHash("sha256").update(canonicalJson(plan)).digest("hex")}`);
-    expect(Schema.is(PlanDigest)(digest)).toBe(true);
+    expect(PlanDigest.safeParse(digest).success).toBe(true);
     expect(
       await Effect.runPromise(planDigest({ effects: plan.effects, command: plan.command })),
     ).toBe(digest);

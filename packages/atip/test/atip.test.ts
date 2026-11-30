@@ -1,13 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { Result, Schema } from "effect";
+import { Result } from "effect";
 import {
   bindCursor,
   commandLine,
+  CallerWire,
   CONTRACT_VERSION,
-  ErrorBody,
-  FailureEnvelope,
   FieldPath,
   formatFieldPath,
   isJsonMode,
@@ -19,31 +16,11 @@ import {
   shellQuote,
   shellSplit,
   splitFieldList,
-  SuccessEnvelope,
   unbindCursor,
+  Wire,
   withJson,
 } from "../src/index.ts";
 import { envelopeProblems, registryEntryProblems, warningEntryProblems } from "../src/validate.ts";
-
-/** The package's copy of the schemas (what it publishes) and the specification's own `schema/`. */
-const COPY = join(import.meta.dir, "..", "schema");
-const SPEC = join(import.meta.dir, "..", "..", "..", "schema");
-
-const schemaFiles = (dir: string) =>
-  readdirSync(dir)
-    .filter((name) => name.endsWith(".json"))
-    .sort();
-
-describe("the package's schema copy", () => {
-  test("is the specification's schema/ directory, byte for byte (run `bun run schema:copy` after a schema edit)", () => {
-    expect(CONTRACT_VERSION).toBe("1.6");
-    const files = schemaFiles(SPEC);
-    expect(files.length).toBeGreaterThan(0);
-    expect(schemaFiles(COPY)).toEqual(files);
-    for (const file of files)
-      expect(readFileSync(join(COPY, file)).equals(readFileSync(join(SPEC, file))), file).toBe(true);
-  });
-});
 
 describe("field paths (Annex F1, Annex S2 rule 15)", () => {
   test("a non-identifier key is bracketed, an identifier never is, and each path has one spelling", () => {
@@ -83,7 +60,7 @@ describe("field paths (Annex F1, Annex S2 rule 15)", () => {
         }),
         path,
       ).toEqual([]);
-      expect(Schema.is(FieldPath)(path), path).toBe(true);
+      expect(FieldPath.safeParse(path).success, path).toBe(true);
     }
     expect(splitFieldList('runId, attributes["a,b"],attributes["c"]x,runId')).toEqual([
       "runId",
@@ -154,7 +131,7 @@ describe("bound cursors (spec 6.9)", () => {
   });
 });
 
-describe("the Effect schemas agree with the package's JSON Schemas", () => {
+describe("the wire shapes (wire.ts, the zod form of schema/*.schema.json)", () => {
   const meta = {
     schemaVersion: CONTRACT_VERSION,
     tool: "acme",
@@ -190,20 +167,26 @@ describe("the Effect schemas agree with the package's JSON Schemas", () => {
     },
   };
 
-  test("documents the Effect schemas accept are envelopes", () => {
-    const decodeSuccess = Schema.decodeUnknownSync(SuccessEnvelope(Schema.Unknown), {
-      onExcessProperty: "error",
-    });
-    const decodeFailure = Schema.decodeUnknownSync(
-      FailureEnvelope(ErrorBody(Schema.String, Schema.String, {}), Schema.Unknown),
-      {
-        onExcessProperty: "error",
-      },
-    );
-    expect<unknown>(decodeSuccess(success)).toEqual(success);
-    expect<unknown>(decodeFailure(failure)).toEqual(failure);
+  test("an envelope decodes to itself, a success and a failure by ok", () => {
+    expect<unknown>(Wire.envelope.parse(success)).toEqual(success);
+    expect<unknown>(Wire.envelope.parse(failure)).toEqual(failure);
     expect(envelopeProblems(success)).toEqual([]);
     expect(envelopeProblems(failure)).toEqual([]);
+  });
+
+  test("a producer's envelope is closed, a caller of an earlier minor reads it open (spec 15.6)", () => {
+    const later = { ...success, meta: { ...meta, workDir: "." } };
+    expect(envelopeProblems(later)).toEqual(["/meta/workDir workDir is not a member here"]);
+    expect(envelopeProblems({ ...success, extra: 1 })).toEqual([
+      "/extra extra is not a member here",
+    ]);
+    expect(CallerWire.envelope.safeParse({ ...later, extra: 1 }).success).toBe(true);
+    // a caller still holds the types and the required members
+    expect(CallerWire.envelope.safeParse({ ...success, meta: { tool: "acme" } }).success).toBe(
+      false,
+    );
+    // `x-<name>` members are a tool's own wherever the JSON Schema has patternProperties
+    expect(envelopeProblems({ ...success, meta: { ...meta, "x-acme": 1 } })).toEqual([]);
   });
 
   test("the JSON Schemas refuse what the contract forbids", () => {

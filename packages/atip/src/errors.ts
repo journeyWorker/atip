@@ -9,7 +9,7 @@
  */
 import { Data, Effect } from "effect";
 import { CONDITIONS, conditionOf, RETRYABLE_EITHER_WAY } from "./conditions.ts";
-import type { ReasonEntry, RegistryEntry, WarningEntry } from "./envelope.ts";
+import type { ReasonEntry, RegistryEntry, WarningEntry } from "./wire.ts";
 
 /** The parts of an error the caller acts on (spec 7.1), besides its code: what a failure carries. */
 export interface FailureParts<Reason extends string> {
@@ -39,8 +39,8 @@ export interface FailureParts<Reason extends string> {
 }
 
 /**
- * A command's typed failure: a registered code with its parts. A `Data.TaggedError` and not a `Schema.TaggedError`:
- * its code and reason are type parameters, so that the failures of two codes are two types.
+ * A command's typed failure: a registered code with its parts, a `Data.TaggedError` whose code and reason are type
+ * parameters, so that the failures of two codes are two types.
  */
 export class CommandFailure<
   Code extends string = string,

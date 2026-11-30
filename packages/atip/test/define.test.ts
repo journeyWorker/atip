@@ -5,8 +5,10 @@
  * the description could not state is refused when it is defined.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Exit } from "effect";
+import { z } from "zod";
 import {
+  type AnyCommand,
   ArgumentsError,
   argvField,
   type CommandDescription,
@@ -17,8 +19,8 @@ import {
   decodeArguments,
   decodeDocument,
   count,
-  defaulted,
   defineCommand,
+  fieldName,
   type InputSchema,
   isJsonObject,
   json,
@@ -34,6 +36,7 @@ import {
   sharedOptions,
   switchOption,
   toolDescription,
+  toolProfile,
   validateArguments,
 } from "../src/index.ts";
 import {
@@ -239,7 +242,7 @@ describe("F5 the example tool's documents", () => {
     ]);
   });
 
-  test("a tool that declares 1.3 keeps the 1.3 form: the arguments are derived from the Struct with every member stated", () => {
+  test("a tool that declares 1.3 keeps the 1.3 form: the arguments are derived from the input object with every member stated", () => {
     const document = commandDocument(memberTag.description, ACME_13);
     expect(document["operands"]).toEqual([
       {
@@ -484,14 +487,10 @@ describe("F1 decoding the arguments", () => {
 
   test("decodeDocument reads the tool's minor: limit, cursor, all and fields are document keys of a 1.1 tool only", async () => {
     const paging = {
-      limit: defaulted(Schema.Int, 20).annotate({ valueName: "N", description: "Per page" }),
-      cursor: Schema.optionalKey(
-        Schema.String.annotate({ valueName: "CURSOR", description: "Continue" }),
-      ),
+      limit: z.int().default(20).meta({ valueName: "N", description: "Per page" }),
+      cursor: z.string().meta({ valueName: "CURSOR", description: "Continue" }).optional(),
       all: switchOption("Every page"),
-      fields: Schema.optionalKey(
-        Schema.String.annotate({ valueName: "FIELDS", description: "Paths" }),
-      ),
+      fields: z.string().meta({ valueName: "FIELDS", description: "Paths" }).optional(),
     };
     const pager = (input: InputSchema) =>
       defineCommand(
@@ -500,7 +499,7 @@ describe("F1 decoding the arguments", () => {
           summary: "Page the members",
           effect: { kind: "write", idempotency: "replay-safe" },
           input,
-          outputs: [report("Paged", "1.0", Schema.Struct({ ok: Schema.Boolean }))],
+          outputs: [report("Paged", "1.0", z.object({ ok: z.boolean() }))],
           errors: [],
           examples: ["acme member page --json"],
         },
@@ -515,16 +514,14 @@ describe("F1 decoding the arguments", () => {
     for (const [command, document] of [
       [
         pager(
-          Schema.Struct({
+          z.object({
             ...paging,
-            team: Schema.optionalKey(
-              Schema.String.annotate({ valueName: "TEAM", description: "A team" }),
-            ),
+            team: z.string().meta({ valueName: "TEAM", description: "A team" }).optional(),
           }),
         ),
         { ...keys, team: "core" },
       ],
-      [pager(Schema.Struct(paging)), keys],
+      [pager(z.object(paging)), keys],
     ] as const) {
       expect(await pointers(acmeDescribed(command), document)).toEqual([
         "/all",
@@ -560,15 +557,15 @@ describe("F1 decoding the arguments", () => {
     expect(await run(validateArguments(memberTag, fine))).toEqual(Exit.void);
   });
 
-  test("every defaulted field decodes absent to its annotated default (§3.4)", async () => {
-    for (const command of COMMANDS) {
+  test("every defaulted field decodes absent to its published default (§3.4)", async () => {
+    for (const command of COMMANDS as ReadonlyArray<AnyCommand>) {
       // the required arguments given, every other one absent
-      const args = await Effect.runPromise(command.toArguments({ tag: "core" }, [7]));
-      const decoded: Readonly<Record<string, unknown>> = args;
-      for (const [key, field] of Object.entries(command.input.fields)) {
-        const annotated = Schema.resolveAnnotations(field)?.default;
-        if (annotated !== undefined) expect(decoded[key], key).toEqual(annotated);
-      }
+      const decoded = await Effect.runPromise(command.toArguments({ tag: "core" }, [7]));
+      for (const option of command.description.options)
+        if (option.default !== null)
+          expect((decoded as Record<string, unknown>)[fieldName(option.name)], option.name).toEqual(
+            option.default,
+          );
     }
   });
 });
@@ -648,20 +645,21 @@ describe("F1 the environment, documents and argv names", () => {
         summary: "List things",
         effect: { kind: "read" },
         operands: [
-          operand("names", Schema.String, {
+          operand("names", z.string(), {
             valueName: "NAME",
             help: "Names",
             variadic: true,
             required: false,
           }),
         ],
-        input: Schema.Struct({
+        input: z.object({
           verbose: count("More detail"),
-          label: Schema.optionalKey(
-            Schema.Array(Schema.String).annotate({ valueName: "LABEL", description: "A label" }),
-          ),
+          label: z
+            .array(z.string())
+            .meta({ valueName: "LABEL", description: "A label" })
+            .optional(),
         }),
-        outputs: [report("Listed", "1.0", Schema.Struct({ ok: Schema.Boolean }))],
+        outputs: [report("Listed", "1.0", z.object({ ok: z.boolean() }))],
         errors: [],
         examples: ["acme thing list --json"],
       },
@@ -749,12 +747,12 @@ describe("F1 the environment, documents and argv names", () => {
     expect(argvField("", operands)).toBeUndefined();
   });
 
-  test("ArgumentsError is a schema-backed tagged error", () => {
+  test("ArgumentsError is a tagged error", () => {
     const error = new ArgumentsError({
       source: "argv",
       issues: [{ pointer: "/tag", message: "bad" }],
     });
-    expect([error._tag, Schema.is(ArgumentsError)(error)]).toEqual(["ArgumentsError", true]);
+    expect([error._tag, error instanceof ArgumentsError]).toEqual(["ArgumentsError", true]);
   });
 });
 
@@ -763,7 +761,7 @@ describe("F1 declarations the description cannot state are refused when defined"
     path: ["thing", "do"],
     summary: "Do a thing",
     effect: { kind: "read" },
-    outputs: [report("Done", "1.0", Schema.Struct({ ok: Schema.Boolean }))],
+    outputs: [report("Done", "1.0", z.object({ ok: z.boolean() }))],
     errors: [],
     examples: ["acme thing do --json"],
   } as const;
@@ -774,18 +772,60 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          input: Schema.Struct({
-            name: Schema.String.check(
-              Schema.makeFilter((value: string) => value.trim() === value),
-            ).annotate({
-              valueName: "NAME",
-              description: "A name",
-            }),
+          input: z.object({
+            name: z
+              .string()
+              .refine((value) => value.trim() === value)
+              .meta({
+                valueName: "NAME",
+                description: "A name",
+              }),
           }),
         },
         handler,
       ),
     ).toThrow(/--name: the check \(a predicate\) is outside the domain profile/);
+    // a string format and an in-place transformation say nothing in the JSON Schema a caller reads
+    const withField = (field: z.ZodType) => () =>
+      defineCommand({ ...base, input: z.object({ field }) }, handler);
+    expect(withField(z.email().meta({ valueName: "EMAIL", description: "An address" }))).toThrow(
+      /--field: the check email \(a string format\) is outside the domain profile/,
+    );
+    expect(withField(z.string().trim().meta({ valueName: "TEXT", description: "A text" }))).toThrow(
+      /--field: the check overwrite is outside the domain profile/,
+    );
+    // a check of the input object itself relates two fields: a validator
+    expect(() =>
+      defineCommand(
+        {
+          ...base,
+          input: z
+            .object({ a: z.int().meta({ valueName: "N", description: "A" }) })
+            .refine((args) => args.a > 0),
+        },
+        handler,
+      ),
+    ).toThrow(/the input has 1 check\(s\) of its own \(custom\)/);
+  });
+
+  test("a recursive output schema zod names itself is published under the output's name (z.json())", () => {
+    const answer = defineCommand(
+      {
+        ...base,
+        outputs: [report("Answer", "1.0", z.record(z.string(), z.json()))],
+        input: z.object({}),
+      },
+      () => Effect.succeed({}),
+    );
+    const schemas = commandDocument(
+      answer.description,
+      toolProfile({ name: "acme", genericErrors: [], contractVersion: "1.3" }),
+    )["schemas"];
+    expect(schemas).toMatchObject({
+      Answer: { type: "object", additionalProperties: { $ref: "#/schemas/Answer1" } },
+      Answer1: { anyOf: expect.any(Array) },
+    });
+    expect(JSON.stringify(schemas)).not.toContain("__schema");
   });
 
   test("a pattern without the u flag, a pattern outside I-Regexp, a field without help are refused", () => {
@@ -793,11 +833,14 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          input: Schema.Struct({
-            code: Schema.String.check(Schema.isPattern(/^[a-z]+$/)).annotate({
-              valueName: "CODE",
-              description: "A code",
-            }),
+          input: z.object({
+            code: z
+              .string()
+              .regex(/^[a-z]+$/)
+              .meta({
+                valueName: "CODE",
+                description: "A code",
+              }),
           }),
         },
         handler,
@@ -807,8 +850,8 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          input: Schema.Struct({
-            code: Schema.String.check(Schema.isPattern(/^.+$/u)).annotate({
+          input: z.object({
+            code: z.string().regex(/^.+$/u).meta({
               valueName: "CODE",
               description: "A code",
             }),
@@ -819,7 +862,7 @@ describe("F1 declarations the description cannot state are refused when defined"
     ).toThrow(/\. outside a character class/);
     expect(() =>
       defineCommand(
-        { ...base, input: Schema.Struct({ count: Schema.Int.annotate({ valueName: "N" }) }) },
+        { ...base, input: z.object({ count: z.int().meta({ valueName: "N" }) }) },
         handler,
       ),
     ).toThrow(/--count: no help/);
@@ -830,8 +873,8 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          input: Schema.Struct({
-            a: defaulted(Schema.Boolean, false).annotate({ description: "A" }),
+          input: z.object({
+            a: z.boolean().default(false).meta({ description: "A" }),
           }),
           // @ts-expect-error -- `b` is no argument of this command
           constraints: [{ rule: "atMostOne", names: ["a", "b"] }],
@@ -846,15 +889,15 @@ describe("F1 declarations the description cannot state are refused when defined"
       {
         ...base,
         operands: [
-          operand("first", Schema.String, { valueName: "FIRST", help: "The first" }),
-          operand("rest", Schema.Int, {
+          operand("first", z.string(), { valueName: "FIRST", help: "The first" }),
+          operand("rest", z.int(), {
             valueName: "N",
             help: "The others",
             variadic: true,
             required: false,
           }),
         ],
-        input: Schema.Struct({}),
+        input: z.object({}),
       },
       (args) =>
         Effect.succeed({ ok: args.operands[0].length > 0 && args.operands.slice(1).length >= 0 }),
@@ -871,21 +914,22 @@ describe("F1 declarations the description cannot state are refused when defined"
     const listed = defineCommand(
       {
         ...base,
-        input: Schema.Struct({
-          filter: Schema.optionalKey(
-            json(Schema.Struct({ name: Schema.String })).annotate({
+        input: z.object({
+          filter: json(z.object({ name: z.string() }))
+            .meta({
               valueName: "JSON",
               description: "A filter",
-            }),
-          ),
+            })
+            .optional(),
           verbose: count("More detail per -v"),
-          label: Schema.optionalKey(
-            Schema.Array(Schema.String).annotate({
+          label: z
+            .array(z.string())
+            .meta({
               valueName: "LABEL",
               description: "A label, repeatable",
-            }),
-          ),
-          colour: defaulted(Schema.Literals(["red", "blue"]), "red").annotate({
+            })
+            .optional(),
+          colour: z.enum(["red", "blue"]).default("red").meta({
             valueName: "COLOUR",
             description: "The colour",
           }),
@@ -913,7 +957,7 @@ describe("F1 declarations the description cannot state are refused when defined"
           type: "object",
           properties: { name: { type: "string" } },
           required: ["name"],
-          // the argument schema decodes a Struct ignoring other keys, which the domain says
+          // the argument schema decodes a z.object ignoring other keys, which the domain says
           additionalProperties: true,
         },
       ],
@@ -966,18 +1010,22 @@ describe("F1 declarations the description cannot state are refused when defined"
   });
 
   test("a \\p{White_Space} domain is described, and defineTool holds it to the declared minor", () => {
-    const id = Schema.String.check(Schema.isPattern(/^[^,\p{White_Space}]+$/u)).annotate({
-      valueName: "ID",
-      description: "An id",
-    });
+    const id = z
+      .string()
+      .regex(/^[^,\p{White_Space}]+$/u)
+      .meta({
+        valueName: "ID",
+        description: "An id",
+      });
     const tagged = defineCommand(
       {
         ...base,
-        input: Schema.Struct({
-          id: Schema.optionalKey(id),
-          tag: Schema.optionalKey(
-            Schema.Array(id).annotate({ valueName: "TAG", description: "Tags", commaList: true }),
-          ),
+        input: z.object({
+          id: id.optional(),
+          tag: z
+            .array(id)
+            .meta({ valueName: "TAG", description: "Tags", commaList: true })
+            .optional(),
         }),
       },
       handler,
@@ -993,22 +1041,22 @@ describe("F1 declarations the description cannot state are refused when defined"
     ]);
   });
 
-  /** A read command with these options (a Struct literal: its fields decode with no service). */
+  /** A read command with these options. */
   const options = (input: InputSchema) => defineCommand({ ...base, input }, handler);
 
   test("a json domain may carry u-flag patterns anywhere in it (review finding 1)", () => {
     const described = options(
-      Schema.Struct({
-        filter: Schema.optionalKey(
-          json(
-            Schema.Struct({
-              id: Schema.String.check(Schema.isPattern(/^[a-z]+$/u)),
-              tags: Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z]+$/u))),
-              // a member named like the keyword (round 2 finding 1)
-              pattern: Schema.String.check(Schema.isPattern(/^[0-9]+$/u)),
-            }),
-          ).annotate({ valueName: "JSON", description: "A filter" }),
-        ),
+      z.object({
+        filter: json(
+          z.object({
+            id: z.string().regex(/^[a-z]+$/u),
+            tags: z.array(z.string().regex(/^[a-z]+$/u)),
+            // a member named like the keyword (round 2 finding 1)
+            pattern: z.string().regex(/^[0-9]+$/u),
+          }),
+        )
+          .meta({ valueName: "JSON", description: "A filter" })
+          .optional(),
       }),
     ).description.options[0];
     expect(described?.domain).toMatchObject({
@@ -1020,15 +1068,13 @@ describe("F1 declarations the description cannot state are refused when defined"
     });
     expect(() =>
       options(
-        Schema.Struct({
-          filter: Schema.optionalKey(
-            json(Schema.Struct({ id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)) })).annotate(
-              {
-                valueName: "JSON",
-                description: "A filter",
-              },
-            ),
-          ),
+        z.object({
+          filter: json(z.object({ id: z.string().regex(/^[a-z]+$/) }))
+            .meta({
+              valueName: "JSON",
+              description: "A filter",
+            })
+            .optional(),
         }),
       ),
     ).toThrow(/needs a RegExp with the u flag/);
@@ -1037,22 +1083,20 @@ describe("F1 declarations the description cannot state are refused when defined"
   test("an optional field decodes absent as its description says (review finding 2)", () => {
     expect(() =>
       options(
-        Schema.Struct({
-          name: Schema.String.annotate({ default: "x", valueName: "NAME", description: "A name" }),
+        z.object({
+          name: z.string().meta({ default: "x", valueName: "NAME", description: "A name" }),
         }),
       ),
     ).toThrow(
-      /--name: it is described as optional, but the Struct refuses it absent: declare it with defaulted/,
+      /--name: it is described as optional, but the input refuses it absent: declare it with schema\.default\(value\)/,
     );
-    expect(() =>
-      options(Schema.Struct({ force: Schema.Boolean.annotate({ description: "Force" }) })),
-    ).toThrow(
-      /--force: it is described as optional, but the Struct refuses it absent: declare it with switchOption/,
+    expect(() => options(z.object({ force: z.boolean().meta({ description: "Force" }) }))).toThrow(
+      /--force: it is described as optional, but the input refuses it absent: declare it with switchOption/,
     );
     expect(() =>
       options(
-        Schema.Struct({
-          force: Schema.optionalKey(Schema.Boolean.annotate({ description: "Force" })),
+        z.object({
+          force: z.boolean().meta({ description: "Force" }).optional(),
         }),
       ),
     ).toThrow(
@@ -1060,8 +1104,8 @@ describe("F1 declarations the description cannot state are refused when defined"
     );
     expect(() =>
       options(
-        Schema.Struct({
-          retries: Schema.Int.pipe(Schema.withDecodingDefault(Effect.succeed(3))).annotate({
+        z.object({
+          retries: z.int().default(3).meta({
             default: 5,
             valueName: "N",
             description: "Retries",
@@ -1071,8 +1115,8 @@ describe("F1 declarations the description cannot state are refused when defined"
     ).toThrow(/--retries: absent, it does not decode to its default 5/);
     expect(
       options(
-        Schema.Struct({
-          retries: defaulted(Schema.Int, 3).annotate({ valueName: "N", description: "Retries" }),
+        z.object({
+          retries: z.int().default(3).meta({ valueName: "N", description: "Retries" }),
         }),
       ).description.options[0]?.default,
     ).toBe(3);
@@ -1083,11 +1127,9 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          input: Schema.Struct({
+          input: z.object({
             force: switchOption("Force"),
-            note: Schema.optionalKey(
-              Schema.String.annotate({ valueName: "TEXT", description: "Why" }),
-            ),
+            note: z.string().meta({ valueName: "TEXT", description: "Why" }).optional(),
           }),
           constraints: [requires({ name: "force", in: [true] }, ["note"])],
         },
@@ -1098,16 +1140,16 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          input: Schema.Struct({
-            round: Schema.optionalKey(
-              Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+          input: z.object({
+            round: z
+              .int()
+              .min(1)
+              .meta({
                 valueName: "N",
                 description: "Round",
-              }),
-            ),
-            note: Schema.optionalKey(
-              Schema.String.annotate({ valueName: "TEXT", description: "Why" }),
-            ),
+              })
+              .optional(),
+            note: z.string().meta({ valueName: "TEXT", description: "Why" }).optional(),
           }),
           constraints: [requires({ name: "round", in: [0, 1.5] }, ["note"])],
         },
@@ -1119,10 +1161,8 @@ describe("F1 declarations the description cannot state are refused when defined"
   test("option and operand names follow Annex S1 items 3 and 5; extension keys are x- (spec 9.10.2; review finding 10)", () => {
     const named = (key: string) => () =>
       options(
-        Schema.Struct({
-          [key]: Schema.optionalKey(
-            Schema.String.annotate({ valueName: "V", description: "A value" }),
-          ),
+        z.object({
+          [key]: z.string().meta({ valueName: "V", description: "A value" }).optional(),
         }),
       );
     expect(named("changeId")).toThrow(/--change-id ends in -id \(Annex S1 item 3/);
@@ -1132,15 +1172,15 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          operands: [operand("Target", Schema.String, { valueName: "T", help: "The target" })],
-          input: Schema.Struct({}),
+          operands: [operand("Target", z.string(), { valueName: "T", help: "The target" })],
+          input: z.object({}),
         },
         handler,
       ),
     ).toThrow(/<Target> is not a lower kebab-case name/);
     expect(() =>
       defineCommand(
-        { ...base, input: Schema.Struct({}), ext: { kind: "group", "x-acme": {} } },
+        { ...base, input: z.object({}), ext: { kind: "group", "x-acme": {} } },
         handler,
       ),
     ).toThrow(/the command's ext member kind is no x-<name> extension/);
@@ -1148,9 +1188,9 @@ describe("F1 declarations the description cannot state are refused when defined"
       defineCommand(
         {
           ...base,
-          input: Schema.Struct({}),
+          input: z.object({}),
           outputs: [
-            report("Done", "1.0", Schema.Struct({ ok: Schema.Boolean }), {
+            report("Done", "1.0", z.object({ ok: z.boolean() }), {
               ext: { schemaRef: "x" },
             }),
           ],
@@ -1163,7 +1203,7 @@ describe("F1 declarations the description cannot state are refused when defined"
   test("a handler of the wrong shape is refused when defined, as its type refuses it", () => {
     expect(() =>
       defineCommand(
-        { ...base, input: Schema.Struct({}), effect: { kind: "destructive", idempotency: "once" } },
+        { ...base, input: z.object({}), effect: { kind: "destructive", idempotency: "once" } },
         // @ts-expect-error -- a destructive command's handler is { plan, commit }
         handler,
       ),
@@ -1172,7 +1212,7 @@ describe("F1 declarations the description cannot state are refused when defined"
 
   test("a switch or a count reads no environment variable", () => {
     expect(() =>
-      options(Schema.Struct({ force: switchOption("Force").annotate({ env: "FORCE" }) })),
+      options(z.object({ force: switchOption("Force").meta({ env: "FORCE" }) })),
     ).toThrow(/--force: a switch reads no environment variable/);
   });
 });

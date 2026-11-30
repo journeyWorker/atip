@@ -14,7 +14,7 @@ import type {
 } from "./description.ts";
 import { argvValues, INTEGER_PATTERN, NUMBER_PATTERN } from "./description.ts";
 import { CONTRACT_VERSION, type ContractMinor, declaresAtLeast } from "./envelope.ts";
-import type { ExcessProperty, Json } from "./json.ts";
+import type { Json } from "./json.ts";
 import {
   type ParserSpellings,
   type ParserSpellingsInput,
@@ -171,8 +171,6 @@ export interface ToolProfile {
   readonly errorMembers: (code: string) => { readonly [member: `x-${string}`]: Json };
   /** The most bytes one `--input` takes, unless a command says otherwise. */
   readonly inputMaxBytes: number;
-  /** How a report's JSON Schema treats members its Effect Schema does not model. */
-  readonly reportExcessProperty: ExcessProperty;
   /** The fragment spelling of a tool that declares 1.3 or earlier (unused at 1.4, spec 9.9.2). */
   readonly fragment: FragmentStyle;
   /**
@@ -483,7 +481,6 @@ export const toolProfile = (
   listed: () => true,
   errorMembers: () => ({}),
   inputMaxBytes: 1_048_576,
-  reportExcessProperty: "error",
   usageReplacements: [],
   readExample: readExampleArgv,
   ...profile,

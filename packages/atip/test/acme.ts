@@ -7,12 +7,12 @@
  * tool-level errors, warnings and guides. Everything else is derived, the contract's `--json`, `--input`, `--commit`
  * and `--plan-digest` with their relation and codes included.
  */
-import { Context, Effect, Layer, Ref, Schema } from "effect";
+import { Context, Effect, Layer, Ref } from "effect";
+import { z } from "zod";
 import {
   artifact,
   atMostOne,
   CONTRACT_VERSION,
-  defaulted,
   defineCommand,
   defineError,
   defineTool,
@@ -161,28 +161,30 @@ const found = Effect.fn("Acme.found")(function* (number: number) {
 
 // ---------------------------------------------------------------------------------------------------- commands
 
-const MemberNumber = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
-const Tag = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/u));
-const Day = Schema.String.check(
-  Schema.isPattern(new RegExp(String.raw`^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.+Z\-]+)?$`, "u")),
-);
+const MemberNumber = z.int().min(1);
+const Tag = z.string().regex(/^[a-z][a-z0-9-]*$/u);
+const Day = z
+  .string()
+  .regex(new RegExp(String.raw`^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.+Z\-]+)?$`, "u"));
 
-export const MemberView = Schema.Struct({
-  number: Schema.Int,
-  name: Schema.String,
-  tags: Schema.Array(Schema.String),
-}).annotate({ description: "One member" });
+export const MemberView = z
+  .object({
+    number: z.int(),
+    name: z.string(),
+    tags: z.array(z.string()),
+  })
+  .meta({ description: "One member" });
 
-export const MemberTagged = Schema.Struct({
-  number: Schema.Int,
-  tags: Schema.Array(Schema.String),
-  unchanged: Schema.Boolean,
+export const MemberTagged = z.object({
+  number: z.int(),
+  tags: z.array(z.string()),
+  unchanged: z.boolean(),
 });
 
 /** A purge's report; the preview members (`planDigest`, `committed`) are the runner's (`runDestructive`). */
-export const MemberPurged = Schema.Struct({
-  number: Schema.Int,
-  effects: Schema.Array(Schema.Struct({ action: Schema.String, target: Schema.String })),
+export const MemberPurged = z.object({
+  number: z.int(),
+  effects: z.array(z.object({ action: z.string(), target: z.string() })),
 });
 
 export const memberShow = defineCommand(
@@ -193,7 +195,7 @@ export const memberShow = defineCommand(
     operands: [
       operand("number", MemberNumber, { valueName: "NUMBER", help: "The member's number" }),
     ],
-    input: Schema.Struct({
+    input: z.object({
       withTags: switchOption("Include the member's tags"),
     }),
     outputs: [report("MemberView", "1.0", MemberView)],
@@ -220,17 +222,15 @@ export const memberTag = defineCommand(
     operands: [
       operand("number", MemberNumber, { valueName: "NUMBER", help: "The member's number" }),
     ],
-    input: Schema.Struct({
-      tag: Tag.annotate({ valueName: "TAG", description: "The tag to add" }),
-      by: defaulted(Schema.String.check(Schema.isMaxLength(254)), "acme").annotate({
+    input: z.object({
+      tag: Tag.meta({ valueName: "TAG", description: "The tag to add" }),
+      by: z.string().max(254).default("acme").meta({
         valueName: "WHO",
         description: "Who tags",
         env: "ACME_USER",
       }),
-      expires: Schema.optionalKey(
-        Day.annotate({ valueName: "DAY", description: "When the tag lapses" }),
-      ),
-      note: Schema.optionalKey(Schema.String.annotate({ valueName: "TEXT", description: "Why" })),
+      expires: Day.meta({ valueName: "DAY", description: "When the tag lapses" }).optional(),
+      note: z.string().meta({ valueName: "TEXT", description: "Why" }).optional(),
       quiet: switchOption("Print nothing on success"),
       verbose: switchOption("Print the whole member"),
     }),
@@ -282,7 +282,7 @@ export const memberPurge = defineCommand(
     operands: [
       operand("number", MemberNumber, { valueName: "NUMBER", help: "The member's number" }),
     ],
-    input: Schema.Struct({}),
+    input: z.object({}),
     outputs: [report("MemberPurged", "1.0", MemberPurged)],
     errors: [MemberNotFound, RosterUnavailable],
     examples: ["acme member purge 7 --json"],
@@ -374,14 +374,14 @@ const RUNNER_ERRORS = [
 ];
 
 /** A `schema` answer as acme prints it: any JSON object (the package's schema-doc schema checks its shape). */
-export const SchemaAnswer = Schema.Record(Schema.String, Schema.Json);
+export const SchemaAnswer = z.record(z.string(), z.json());
 
 /** A guide as `skills show --json` prints it (spec 14.1). */
-export const GuideAnswer = Schema.Struct({
-  name: Schema.String,
-  text: Schema.String,
-  guides: Schema.Array(Schema.String),
-  full: Schema.Boolean,
+export const GuideAnswer = z.object({
+  name: z.string(),
+  text: z.string(),
+  guides: z.array(z.string()),
+  full: z.boolean(),
 });
 
 export const schemaBuiltin = defineCommand(

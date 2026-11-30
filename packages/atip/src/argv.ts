@@ -3,7 +3,7 @@
  * literal; `command` is the same invocation as one display string that a POSIX shell splits back to the tool name
  * followed by `argv`.
  */
-import type { NextStep } from "./envelope.ts";
+import type { NextStep } from "./wire.ts";
 
 /** Words a POSIX shell reads back unchanged without quotes. */
 const BARE = /^[A-Za-z0-9_\-.,/:=@%+]+$/;

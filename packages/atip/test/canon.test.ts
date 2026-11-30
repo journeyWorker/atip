@@ -1,23 +1,24 @@
 /**
  * canon's `finding close` as approaches/typescript.md §3.1 sketches it, declared with `defineCommand`: its generated
  * command document is the repository's example `examples/schema-command-canon-finding-close.json` (a 1.0 document,
- * read in place), compared after normalising key order. The one part Effect spells differently is the report's JSON
- * Schema, whose rewrite is stated below; atip's input examples of the command decode with its fragment decoder.
+ * read in place), compared after normalising key order, the report's JSON Schema (`z.toJSONSchema` of its zod
+ * object) included; atip's input examples of the command decode with its fragment decoder.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { Effect, Exit, Schema } from "effect";
+import { Effect, Exit } from "effect";
+import { z } from "zod";
 import {
   atMostOne,
   commandDocument,
   conditionOf,
   decodeDocument,
-  defaulted,
   defineCommand,
   defineError,
   forbids,
   inputOption,
+  isJson,
   isJsonObject,
   type Json,
   jsonOption,
@@ -68,28 +69,32 @@ const ERRORS = [
   refusal("WRITE_FAILED"),
 ] as const;
 
-const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const FindingCloseReport = Schema.Struct({
-  changeId: Schema.String,
-  round: Count,
-  seq: Count,
-  disposition: Schema.String,
-  from: Schema.optionalKey(
-    Schema.NullOr(Schema.String).annotate({
-      description: "The disposition it moved from; absent when unchanged.",
+const Count = z.int().min(0);
+const FindingCloseReport = z
+  .object({
+    changeId: z.string(),
+    round: Count,
+    seq: Count,
+    disposition: z.string(),
+    from: z
+      .string()
+      .nullable()
+      .meta({
+        description: "The disposition it moved from; absent when unchanged.",
+      })
+      .optional(),
+    staged: z.string().nullable().optional(),
+    committed: z.string().nullable().optional(),
+    unchanged: z.boolean().meta({
+      description:
+        "Proposed: moved from canon's meta.unchanged (spec 6.6); the addition bumps the report to 1.1.",
     }),
-  ),
-  staged: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  committed: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  unchanged: Schema.Boolean.annotate({
-    description:
-      "Proposed: moved from canon's meta.unchanged (spec 6.6); the addition bumps the report to 1.1.",
-  }),
-}).annotate({
-  description: "`canon finding close`: the transition staged or committed, or a no-op.",
-});
+  })
+  .meta({
+    description: "`canon finding close`: the transition staged or committed, or a no-op.",
+  });
 
-const FindingIndex = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+const FindingIndex = z.int().min(1);
 
 export const findingClose = defineCommand(
   {
@@ -98,70 +103,72 @@ export const findingClose = defineCommand(
       "Move an already-committed finding's disposition (promoted in the same run under `write: { promote: auto }` or with --promote; under `write.promote: manual`, commit it with `canon gate promote`)",
     effect: { kind: "write", idempotency: "replay-safe" },
     operands: [
-      operand("change", Schema.String, {
+      operand("change", z.string(), {
         valueName: "CHANGE_ID",
         help: "The change under review — first component of the natural key",
       }),
     ],
-    input: Schema.Struct({
-      round: FindingIndex.annotate({
+    input: z.object({
+      round: FindingIndex.meta({
         valueName: "N",
         description: "Which review round raised it (1-based)",
       }),
-      seq: FindingIndex.annotate({
+      seq: FindingIndex.meta({
         valueName: "N",
         description: "Its sequence number within the round (1-based)",
       }),
-      disposition: Schema.Literals(["open", "fixed", "rejected", "deferred"]).annotate({
+      disposition: z.enum(["open", "fixed", "rejected", "deferred"]).meta({
         valueName: "DISPOSITION",
         description:
           "Where it lands: fixed / rejected / deferred / open (reopening is a real transition)",
       }),
-      resolutionRev: Schema.optionalKey(
-        Schema.String.annotate({
+      resolutionRev: z
+        .string()
+        .meta({
           valueName: "REV",
           description: "The commit that resolves it; only fixed may carry one",
           defaultNote: "HEAD when --disposition is fixed",
-        }),
-      ),
-      reason: Schema.optionalKey(
-        Schema.String.annotate({
+        })
+        .optional(),
+      reason: z
+        .string()
+        .meta({
           valueName: "TEXT",
           description: "Why; required for rejected and deferred",
-        }),
-      ),
-      actor: defaulted(Schema.String, "canon").annotate({
+        })
+        .optional(),
+      actor: z.string().default("canon").meta({
         valueName: "ACTOR_ID",
         description: "The actor recorded as authoring the transition",
       }),
-      role: defaulted(Schema.String, "reviewer").annotate({
+      role: z.string().default("reviewer").meta({
         valueName: "ROLE",
         description: "The role the record is attributed to",
       }),
-      session: Schema.optionalKey(
-        Schema.String.annotate({
+      session: z
+        .string()
+        .meta({
           valueName: "SESSION_ID",
           description: "The harness session recorded with the actor",
-        }),
-      ),
+        })
+        .optional(),
       promote: switchOption("Promote this write in the same run"),
       noPromote: switchOption("Keep this write staged even under write: { promote: auto }"),
-      repo: Schema.optionalKey(
-        Path.annotate({
-          valueName: "DIR",
-          flagOnly: true,
-          defaultNote: "the nearest ancestor directory holding a canon.yaml",
-          description: "The repo to act on",
-        }),
-      ),
-      as: Schema.optionalKey(
-        Schema.Literals(["planner", "implementer", "reviewer", "orchestrator"]).annotate({
+      repo: Path.meta({
+        valueName: "DIR",
+        flagOnly: true,
+        defaultNote: "the nearest ancestor directory holding a canon.yaml",
+        description: "The repo to act on",
+      }).optional(),
+      as: z
+        .enum(["planner", "implementer", "reviewer", "orchestrator"])
+        .meta({
           valueName: "ROLE",
           env: "CANON_ROLE",
           flagOnly: true,
           description: "The role you act as; overrides CANON_ROLE",
-        }),
-      ),
+        })
+        .optional(),
     }),
     constraints: [
       requires(
@@ -234,56 +241,22 @@ const sorted = (value: Json): Json => {
   );
 };
 
-/**
- * Effect 4.1's spelling of two things the example writes otherwise, both the same JSON Schema meaning: a nullable
- * member is `anyOf [X, {type: null}]` (the example: `type: [X, "null"]`), and `Schema.Int` carries its safe range
- * (`maximum: 2^53-1`, spec 9.7.5, Annex V3), which the example leaves implied. This rewrites Effect's spelling to the example's.
- */
-const exampleSpelling = (value: Json): Json => {
-  if (Array.isArray(value)) return value.map(exampleSpelling);
-  if (!isJsonObject(value)) return value;
-  const { anyOf, ...rest } = value;
-  const [first, second] = Array.isArray(anyOf) ? anyOf : [];
-  const nullable =
-    first !== undefined &&
-    isJsonObject(first) &&
-    typeof first["type"] === "string" &&
-    Object.keys(first).length === 1 &&
-    JSON.stringify(second) === '{"type":"null"}';
-  const merged: Record<string, Json> = nullable
-    ? { type: [first["type"] ?? null, "null"], ...rest }
-    : { ...value };
-  if (merged["type"] === "integer" && merged["maximum"] === Number.MAX_SAFE_INTEGER)
-    delete merged["maximum"];
-  return Object.fromEntries(
-    Object.entries(merged).map(([key, item]) => [key, exampleSpelling(item)]),
-  );
-};
-
 const example = (): Json => {
   const parsed: unknown = JSON.parse(readFileSync(EXAMPLE, "utf8"));
   const data =
     typeof parsed === "object" && parsed !== null && "data" in parsed ? parsed.data : undefined;
-  return Schema.decodeUnknownSync(Schema.Json)(data);
+  if (!isJson(data)) throw new Error("the example's data is no JSON");
+  return data;
 };
 
 describe("canon's finding close, declared with defineCommand", () => {
-  test("the generated command document is atip's example, key order aside (the report schema in atip's spelling)", () => {
+  test("the generated command document is atip's example, key order aside", () => {
     const generated = commandDocument(findingClose.description, CANON);
     const expected = example();
     if (!isJsonObject(expected)) throw new Error("the example has no data");
-    const { schemas: generatedSchemas = {}, ...generatedRest } = generated;
-    const { schemas: expectedSchemas = {}, ...expectedRest } = expected;
-    expect(sorted(generatedRest)).toEqual(sorted(expectedRest));
-    if (!isJsonObject(generatedSchemas) || !isJsonObject(expectedSchemas))
-      throw new Error("no schemas");
-    const { FindingCloseReport: generatedReport = null, ...generatedOthers } = generatedSchemas;
-    const { FindingCloseReport: expectedReport = null, ...expectedOthers } = expectedSchemas;
-    // the batch report and the fragment schema: exactly the example's
-    expect(sorted(generatedOthers)).toEqual(sorted(expectedOthers));
-    // the report: the example's once Effect's spelling of nullable members and safe integers is rewritten
-    expect(sorted(exampleSpelling(generatedReport))).toEqual(sorted(expectedReport));
-    expect(generatedReport).not.toEqual(expectedReport);
+    // the report's schema included: zod writes a nullable member `type: [X, "null"]` and leaves z.int()'s safe range
+    // implied, as the example does
+    expect(sorted(generated)).toEqual(sorted(expected));
   });
 
   test("the generated answer is an atip/1 schema answer", () => {

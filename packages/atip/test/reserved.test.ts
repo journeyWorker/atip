@@ -5,11 +5,11 @@
  * command is defined (approaches/typescript.md §3.4), on the example tool `acme` declaring 1.1, 1.2 and 1.3.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Result, Schema } from "effect";
+import { Effect } from "effect";
+import { z } from "zod";
 import {
   type AnyDefinedError,
   type ContractMinor,
-  defaulted,
   defineCommand,
   defineError,
   defineTool,
@@ -164,14 +164,14 @@ describe("a stop part-way at 1.3 is the tool's own INCOMPLETE code (spec 8.3.2, 
 });
 
 describe("defineCommand decodes {} through every defaulted field when the command is defined (typescript.md §3.4)", () => {
-  const tagWith = (by: Schema.Decoder<unknown>) =>
+  const tagWith = (by: z.ZodType) =>
     defineCommand(
       {
         path: ["member", "tag"],
         summary: "Tag a member",
         effect: { kind: "write", idempotency: "replay-safe" },
-        input: Schema.Struct({
-          tag: Schema.String.annotate({ valueName: "TAG", description: "The tag to add" }),
+        input: z.object({
+          tag: z.string().meta({ valueName: "TAG", description: "The tag to add" }),
           by,
         }),
         outputs: [report("MemberTagged", "1.0", MemberTagged)],
@@ -181,26 +181,25 @@ describe("defineCommand decodes {} through every defaulted field when the comman
       () => Effect.succeed({ number: 7, tags: [], unchanged: true }),
     );
 
-  test("acme's defaulted --by decodes absent to its annotated default, so member tag is defined", () => {
+  test("acme's defaulted --by decodes absent to its published default, so member tag is defined", () => {
     expect(memberTag.description.options.find((option) => option.name === "by")?.default).toBe(
       "acme",
     );
-    const absent = Schema.decodeUnknownResult(memberTag.input)({ tag: "core" });
-    expect(Result.isSuccess(absent) ? absent.success : undefined).toMatchObject({ by: "acme" });
+    expect(memberTag.input.parse({ tag: "core" })).toMatchObject({ by: "acme" });
     expect(
       tagWith(
-        defaulted(Schema.String, "ops").annotate({ valueName: "WHO", description: "Who" }),
+        z.string().default("ops").meta({ valueName: "WHO", description: "Who" }),
       ).description.options.find((option) => option.name === "by")?.default,
     ).toBe("ops");
   });
 
   test("a default whose decoder requires the key, or yields another value, refuses the definition", () => {
     expect(() =>
-      tagWith(Schema.String.annotate({ default: "acme", valueName: "WHO", description: "Who" })),
-    ).toThrow(/--by: it is described as optional, but the Struct refuses it absent/);
+      tagWith(z.string().meta({ default: "acme", valueName: "WHO", description: "Who" })),
+    ).toThrow(/--by: it is described as optional, but the input refuses it absent/);
     expect(() =>
       tagWith(
-        Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("ops"))).annotate({
+        z.string().default("ops").meta({
           default: "acme",
           valueName: "WHO",
           description: "Who",

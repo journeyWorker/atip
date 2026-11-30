@@ -20,7 +20,7 @@ name: CI
 # advisories, licenses, bans and sources, with a pinned cargo-deny whose download is checked against its SHA-256. A fourth
 # job builds and tests the published library `atip` on its own floor, the `rust-version` of crates/atip/Cargo.toml (`just
 # msrv`; docs/rust-coding-rules.md). A fifth job checks the TypeScript package `@journeykit/atip` (packages/atip): its
-# frozen lockfile, `tsc --noEmit` over the sources and the type tests, `bun test` against the repository's schema/ and
+# frozen lockfile, `tsc --noEmit` over the sources and the type tests, `bun test` against the repository's
 # examples/, the build of dist/, and that build loaded by Node and by Bun (`bun run smoke`).
 #
 # The Rust toolchain is the one `rust-toolchain.toml` pins, installed with rustup (never a floating `stable`); the job fails

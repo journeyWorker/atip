@@ -5,7 +5,8 @@
  * is refused when the tool is defined.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
+import { z } from "zod";
 import {
   decodeDocument,
   defineCommand,
@@ -15,14 +16,14 @@ import {
 } from "../src/index.ts";
 import { ACME_TOOL_DECLARATION, MemberView, RosterUnavailable } from "./acme.ts";
 
-const Tag = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/u));
+const Tag = z.string().regex(/^[a-z][a-z0-9-]*$/u);
 
 /**
  * `member select`: members by tags and roles, both comma lists; `--tag` also from `ACME_TAGS`. As a write (`member
  * mark`, replay-safe) it takes `--input`, as acme's writes do.
  */
 const memberSelect = (
-  fields: Record<string, Schema.Top> = {},
+  fields: Record<string, z.ZodType> = {},
   path: readonly [string, ...Array<string>] = ["member", "select"],
   writes = false,
 ) =>
@@ -33,22 +34,24 @@ const memberSelect = (
         ? "Mark the members with any of the tags and roles"
         : "Members with any of the tags and roles",
       effect: writes ? { kind: "write", idempotency: "replay-safe" } : { kind: "read" },
-      input: Schema.Struct({
-        tag: Schema.optionalKey(
-          Schema.Array(Tag).annotate({
+      input: z.object({
+        tag: z
+          .array(Tag)
+          .meta({
             valueName: "TAG",
             description: "A tag the member has (a comma list)",
             env: "ACME_TAGS",
             commaList: true,
-          }),
-        ),
-        role: Schema.optionalKey(
-          Schema.Array(Schema.Literals(["lead", "member", "guest"])).annotate({
+          })
+          .optional(),
+        role: z
+          .array(z.enum(["lead", "member", "guest"]))
+          .meta({
             valueName: "ROLE",
             description: "A role the member has (a comma list)",
             commaList: true,
-          }),
-        ),
+          })
+          .optional(),
         ...fields,
       }),
       outputs: [report("MemberView", "1.0", MemberView)],
@@ -96,8 +99,7 @@ describe("comma lists and the path shape in acme's documents", () => {
   });
 
   test("a name defined two ways in two groups is never hoisted into the tree: each command keeps it whole (atip crate 0.3.1)", () => {
-    const group = (valueName: string) =>
-      Schema.optionalKey(Tag.annotate({ valueName, description: "A group" }));
+    const group = (valueName: string) => Tag.meta({ valueName, description: "A group" }).optional();
     const member = { group: group("MEMBER_GROUP") };
     const roster = { group: group("DEPLOY_GROUP") };
     const tool = tool16([
@@ -185,13 +187,14 @@ describe("a declaration that breaks a 1.6 rule is refused when the tool is defin
   });
 
   test("a string comma list whose pattern admits a comma, or with none (rule 18)", () => {
-    const loose = Schema.optionalKey(
-      Schema.Array(Schema.String.check(Schema.isPattern(/^[^ ]+$/u))).annotate({
+    const loose = z
+      .array(z.string().regex(/^[^ ]+$/u))
+      .meta({
         valueName: "NAME",
         description: "A name",
         commaList: true,
-      }),
-    );
+      })
+      .optional();
     expect(() => tool16([memberSelect({ name: loose })])).toThrow(
       /--name: a string comma list needs a domain pattern that admits no ","/,
     );
@@ -202,13 +205,14 @@ describe("a declaration that breaks a 1.6 rule is refused when the tool is defin
   });
 
   test("an enum comma list with a value holding a comma (rule 18)", () => {
-    const commaValue = Schema.optionalKey(
-      Schema.Array(Schema.Literals(["a,b", "c"])).annotate({
+    const commaValue = z
+      .array(z.enum(["a,b", "c"]))
+      .meta({
         valueName: "PAIR",
         description: "A pair",
         commaList: true,
-      }),
-    );
+      })
+      .optional();
     expect(() => tool16([memberSelect({ pair: commaValue })])).toThrow(
       /--pair: possible value "a,b" holds ","/,
     );
@@ -217,9 +221,7 @@ describe("a declaration that breaks a 1.6 rule is refused when the tool is defin
   test("a comma list on a single value is refused when the command is described", () => {
     expect(() =>
       memberSelect({
-        one: Schema.optionalKey(
-          Tag.annotate({ valueName: "TAG", description: "One tag", commaList: true }),
-        ),
+        one: Tag.meta({ valueName: "TAG", description: "One tag", commaList: true }).optional(),
       }),
     ).toThrow(/a comma list is a repeatable .* not a single string/);
   });
@@ -234,8 +236,8 @@ describe("a declaration that breaks a 1.6 rule is refused when the tool is defin
   });
 
   test("one meaning per group: two value names in one group are refused, across groups allowed with another value name (Annex S1 item 4)", () => {
-    const group = (valueName: string, type: Schema.Top = Tag) =>
-      Schema.optionalKey(type.annotate({ valueName, description: "A group" }));
+    const group = (valueName: string, type: z.ZodType = Tag) =>
+      type.meta({ valueName, description: "A group" }).optional();
     // `member select --group MEMBER_GROUP` beside `member show`'s none: one command, nothing to compare
     expect(() => tool16([memberSelect({ group: group("MEMBER_GROUP") })])).not.toThrow();
     // another group (`roster`) may give --group another meaning under another value name
@@ -244,7 +246,7 @@ describe("a declaration that breaks a 1.6 rule is refused when the tool is defin
       tool16([memberSelect({ group: group("MEMBER_GROUP") }), otherGroup]),
     ).not.toThrow();
     // the same value name in another group is the same meaning: another value type is refused
-    const sameNameOtherType = memberSelect({ group: group("MEMBER_GROUP", Schema.Int) }, [
+    const sameNameOtherType = memberSelect({ group: group("MEMBER_GROUP", z.int()) }, [
       "roster",
       "select",
     ]);

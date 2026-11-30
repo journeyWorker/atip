@@ -1,7 +1,7 @@
 /**
  * The field selection of a report (spec 6.10, 9.9.1): the declaration says where the records are (`records`, an RFC
  * 6901 pointer into `data`), which paths are always kept and the selection without `--fields`; the selectable paths
- * are read from the report's JSON Schema (`Schema.toJsonSchemaDocument`), so they cannot drift from what it prints.
+ * are read from the report's JSON Schema (`z.toJSONSchema`, as `schema` publishes it), so they cannot drift from what it prints.
  *
  * A path names a member of a record in its one spelling (fields.ts): `[]` steps into the elements of an array of
  * records (`members[].title`); a map (an object schema without properties) is selectable as a whole, and its keys are
@@ -11,7 +11,8 @@
  * {@link checkSelection} reads a `--fields` value against a command's described outputs: the runner's part of step 6
  * (spec 10.7), stateless, so an unknown path is refused before any precondition.
  */
-import { Result, Schema } from "effect";
+import { Data, Result } from "effect";
+import type { z } from "zod";
 import type { Derived } from "./derive.ts";
 import type { CommandDescription, FieldsDescription, OutputSchema } from "./description.ts";
 import {
@@ -21,7 +22,7 @@ import {
   parseFieldPath,
   splitFieldList,
 } from "./fields.ts";
-import { isJson, isJsonObject, type Json, type JsonObject } from "./json.ts";
+import { isJsonObject, type Json, type JsonObject, jsonSchemaOf } from "./json.ts";
 
 /** What a report declares of its field selection (spec 6.10); its paths are derived. */
 export interface FieldsDeclaration {
@@ -120,14 +121,10 @@ const recordsNode = (
 
 /** The selectable paths of a report (spec 9.9.1 `fields`), or why its declaration names a path it does not have. */
 export const describeFields = (
-  schema: Schema.Top,
+  schema: z.ZodType,
   declared: FieldsDeclaration,
 ): Derived<FieldsDescription> => {
-  const document = Schema.toJsonSchemaDocument(schema);
-  const root: unknown = document.schema;
-  const definitions: unknown = document.definitions;
-  if (!isJson(root) || !isJson(definitions) || !isJsonObject(definitions))
-    return { ok: false, problems: ["the report's JSON Schema is not JSON"] };
+  const { root, definitions } = jsonSchemaOf(schema, "output");
   const records = declared.records ?? "";
   const node = recordsNode(root, definitions, records);
   if (Result.isFailure(node)) return { ok: false, problems: [node.failure] };
@@ -165,17 +162,17 @@ export const describeFields = (
  * are the paths that name nothing (empty when the value is no list of field paths at all), `expected` every selectable
  * path.
  */
-export class SelectionError extends Schema.TaggedError<SelectionError>()("SelectionError", {
-  message: Schema.String,
-  received: Schema.String,
-  unknown: Schema.Array(Schema.String),
-  expected: Schema.Array(Schema.String),
-}) {}
+export class SelectionError extends Data.TaggedError("SelectionError")<{
+  readonly message: string;
+  readonly received: string;
+  readonly unknown: ReadonlyArray<string>;
+  readonly expected: ReadonlyArray<string>;
+}> {}
 
 /** The root and the definitions of an output's JSON Schema. */
-const jsonSchemaOf = (
+const outputJsonSchema = (
   schema: OutputSchema,
-): { readonly root: Json; readonly definitions: JsonObject } | undefined => {
+): { readonly root: Json; readonly definitions: JsonObject } => {
   if ("json" in schema) {
     const definitions = isJsonObject(schema.json) ? schema.json["$defs"] : undefined;
     return {
@@ -183,12 +180,7 @@ const jsonSchemaOf = (
       definitions: definitions !== undefined && isJsonObject(definitions) ? definitions : {},
     };
   }
-  const document = Schema.toJsonSchemaDocument(schema.effect);
-  const root: unknown = document.schema;
-  const definitions: unknown = document.definitions;
-  return isJson(root) && isJson(definitions) && isJsonObject(definitions)
-    ? { root, definitions }
-    : undefined;
+  return jsonSchemaOf(schema.zod, "output");
 };
 
 /** The schema a path's steps reach from `node` (a record), through object members and `[]` into array elements. */
@@ -242,8 +234,7 @@ const selects = (
   const last = steps.at(-1);
   if (last === undefined || last.list || base.length === 0) return false;
   if (!declared.includes(formatFieldPath(base))) return false;
-  const document = jsonSchemaOf(output.schema);
-  if (document === undefined) return false;
+  const document = outputJsonSchema(output.schema);
   const records = recordsNode(document.root, document.definitions, output.fields.records);
   if (Result.isFailure(records)) return false;
   const map = nodeAt(records.success, document.definitions, base);

@@ -5,7 +5,8 @@
  * its handler, typed by the tool's errors it fails with (so the type checker holds it to the declared errors, as for any
  * command), which answers from the tool it runs in (`SelfDescription`).
  */
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
+import { z } from "zod";
 import { commandLine } from "./argv.ts";
 import { operand, switchOption } from "./argument.ts";
 import type { ArgumentsGiven } from "./declaration.ts";
@@ -19,9 +20,9 @@ type ToolError<Code extends string, Reason extends string> = DefinedError<Code, 
 
 /** A built-in's answer, decoded with the report the tool declared for it. */
 const answer =
-  <S extends Schema.Top & Schema.Decoder<unknown>>(report: S) =>
-  (data: unknown): Effect.Effect<S["Type"]> =>
-    Effect.orDie(Schema.decodeEffect(report)(data));
+  <S extends z.ZodType>(report: S) =>
+  (data: unknown): Effect.Effect<z.output<S>> =>
+    Effect.try(() => report.parse(data)).pipe(Effect.orDie);
 
 // ---------------------------------------------------------------------------------------------------- schema
 
@@ -33,9 +34,9 @@ export interface SchemaArguments {
   readonly operands: ReadonlyArray<string>;
   readonly schemas: boolean;
   readonly errors: boolean;
-  readonly error?: string;
+  readonly error?: string | undefined;
   readonly warnings: boolean;
-  readonly warning?: string;
+  readonly warning?: string | undefined;
 }
 
 /** The tool's wording of its `schema` command. */
@@ -64,7 +65,7 @@ export const schemaDeclaration = (wording: SchemaWording) => ({
   summary: wording.summary,
   effect: { kind: "read" } as const,
   operands: [
-    operand("command", Schema.String, {
+    operand("command", z.string(), {
       valueName: "WORD",
       help: wording.command,
       defaultNote: wording.commandDefault,
@@ -72,16 +73,12 @@ export const schemaDeclaration = (wording: SchemaWording) => ({
       required: false,
     }),
   ] as const,
-  input: Schema.Struct({
+  input: z.object({
     schemas: switchOption(wording.schemas),
     errors: switchOption(wording.errors),
-    error: Schema.optionalKey(
-      Schema.String.annotate({ valueName: "CODE", description: wording.error }),
-    ),
+    error: z.string().meta({ valueName: "CODE", description: wording.error }).optional(),
     warnings: switchOption(wording.warnings),
-    warning: Schema.optionalKey(
-      Schema.String.annotate({ valueName: "CODE", description: wording.warning }),
-    ),
+    warning: z.string().meta({ valueName: "CODE", description: wording.warning }).optional(),
   }),
   examples: wording.examples,
 });
@@ -116,7 +113,7 @@ const registryOptions = (
  */
 export const schemaHandler =
   <
-    S extends Schema.Top & Schema.Decoder<unknown>,
+    S extends z.ZodType,
     UsageCode extends string,
     UsageReason extends string,
     UnknownCode extends string,
@@ -129,7 +126,7 @@ export const schemaHandler =
   (
     args: SchemaArguments,
   ): Effect.Effect<
-    S["Type"],
+    z.output<S>,
     CommandFailure<UsageCode, UsageReason> | CommandFailure<UnknownCode, UnknownReason>,
     SelfDescription
   > =>
@@ -307,14 +304,14 @@ export const skillsDeclaration = (wording: SkillsWording) => ({
   summary: wording.summary,
   effect: { kind: "read" } as const,
   operands: [
-    operand("name", Schema.String, {
+    operand("name", z.string(), {
       valueName: "NAME",
       help: wording.name,
       defaultNote: wording.nameDefault,
       required: false,
     }),
   ] as const,
-  input: Schema.Struct({ full: switchOption(wording.full) }),
+  input: z.object({ full: switchOption(wording.full) }),
   examples: wording.examples,
 });
 
@@ -323,17 +320,13 @@ export const skillsDeclaration = (wording: SkillsWording) => ({
  * (`SelfDescription`); an unknown name is `notFound`, with the guides there are. The guide is decoded with `report`.
  */
 export const skillsHandler =
-  <
-    S extends Schema.Top & Schema.Decoder<unknown>,
-    Code extends string,
-    Reason extends string,
-  >(refusals: {
+  <S extends z.ZodType, Code extends string, Reason extends string>(refusals: {
     readonly report: S;
     readonly notFound: ToolError<Code, Reason>;
   }) =>
   (
     args: SkillsArguments,
-  ): Effect.Effect<S["Type"], CommandFailure<Code, Reason>, SelfDescription> =>
+  ): Effect.Effect<z.output<S>, CommandFailure<Code, Reason>, SelfDescription> =>
     Effect.gen(function* () {
       const tool = yield* SelfDescription;
       const names = tool.guides.list.map((guide) => guide.name);

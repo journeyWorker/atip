@@ -4,31 +4,32 @@
  * tool-independent parts: the plan's canonical JSON (RFC 8785, JCS) and digest (spec 11.6), the preview members of a
  * report, and the commit invocation a preview leads with (spec 11.5).
  */
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
+import { z } from "zod";
 import { defineError, type FailureOf } from "./errors.ts";
 
 /** `sha256:` and the lower-case hex SHA-256 of the plan's canonical JSON (spec 11.6). */
 export const PLAN_DIGEST_PATTERN = "^sha256:[0-9a-f]{64}$";
 
 /** A plan digest: the form spec 11.6 recommends and this module computes. */
-export const PlanDigest = Schema.String.check(Schema.isPattern(new RegExp(PLAN_DIGEST_PATTERN)));
+export const PlanDigest = z.string().regex(new RegExp(PLAN_DIGEST_PATTERN, "u"));
 
 /**
  * One effect a commit would make (spec 11.4): the action and its target, with what else a caller needs to decide from
  * it alone (a pid, a byte count, the server it goes to).
  */
-export const PlanEffect = Schema.Struct({
-  action: Schema.String,
-  target: Schema.String,
-  detail: Schema.optionalKey(Schema.String),
+export const PlanEffect = z.object({
+  action: z.string(),
+  target: z.string(),
+  detail: z.string().optional(),
 });
-export type PlanEffect = typeof PlanEffect.Type;
+export type PlanEffect = z.output<typeof PlanEffect>;
 
 /** The members every destructive report carries at the top of `data` (spec 11.4). */
 export const PreviewMembers = {
   planDigest: PlanDigest,
-  effects: Schema.Array(PlanEffect),
-  committed: Schema.Boolean,
+  effects: z.array(PlanEffect),
+  committed: z.boolean(),
 } as const;
 
 const canonicalNumber = (value: number): string => {
