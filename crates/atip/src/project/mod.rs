@@ -1,0 +1,522 @@
+//! The catalog of a clap 4 tree: the CLI binding's `schema` documents (core 12, CLI binding 2.3 and 9.2) projected from the
+//! tree and the tool's table, and a [`Catalog`] built from them.
+//!
+//! clap parses argv, so clap stays the one description of syntax: the operation tree and ids from the subcommand words
+//! (`member show` is `member_show`), each argument with its `valueType`, `required`, `repeatable`, typed `default`, `help`
+//! and `cli` member, and the constraints clap states through its public getters. Everything clap cannot say lives in one
+//! [`Table`] per tool, keyed by operation id: effect, idempotency, errors, outputs and their schemas, examples, validators,
+//! domains, and the relations clap keeps private (`requires`). [`Table::project`] reads both and produces the typed
+//! documents of [`crate::doc`] with every member at its default left out, and the [`Catalog`] a tool serves its `schema`
+//! answers from ([`Catalog::schema_answer`]) and derives OpenAPI and `tools/list` from.
+//!
+//! **Nothing is guessed.** A clap shape the catalog cannot express (an alias, a hidden argument, a parser of the tool's own
+//! that no table entry types, a flag that sets `false`, an option that takes two words) is a [`Problem`] the tool sees when
+//! it builds its catalog, and its test catches; so is a table that does not fit the tree (a row for no command, a command
+//! with no row, an output with no schema, an example that breaks a constraint). The crate supplies the `schema` and
+//! `skills show` commands ([`schema_command`], [`skills_command`]) and their documents (core 12.1, 12.8), so a tool writes
+//! neither.
+//!
+//! Shared data is held once: an argument several operations share is defined in `tree.arguments` and named by them
+//! (core 12.3), and a schema several operations share is in the table once ([`Table::schema`]); an operation's `schemas`
+//! answer carries a copy only of the schemas its outputs reach.
+
+mod arg;
+mod build;
+mod builtin;
+mod lift;
+mod walk;
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use serde_json::{Map, Value};
+
+use crate::catalog::Catalog;
+use crate::doc::{
+    Constraint, Effect, Fields, GroupDoc, Idempotency, Level, OperationDoc, Output, SchemasDoc,
+    TreeDoc, Validator, ValueType,
+};
+use crate::error::{CodeInfo, WarningInfo};
+
+pub use builtin::{help_line, point_help_at_schema, schema_command, skills_command};
+pub use lift::add_schema;
+pub use walk::{resolve, subcommands, Resolved, Unknown};
+
+/// Why a tree and its table cannot be projected: a defect of the tool's tree, table or declarations, found when its
+/// catalog is built. `operation` is the id of the operation at fault, empty for the tree as a whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Problem {
+    /// An argument's value parser is the tool's own (or a built-in one the projection does not read as text) and no table
+    /// entry says its type (`parser` is how clap names it).
+    UnknownParser {
+        operation: String,
+        argument: String,
+        parser: String,
+    },
+    /// A default does not parse as the argument's type, or is not one of its possible values.
+    BadDefault {
+        operation: String,
+        argument: String,
+        default: String,
+        reason: &'static str,
+    },
+    /// An operation has no summary, or an argument no help.
+    MissingText { operation: String, what: String },
+    /// A clap shape the catalog cannot express.
+    Unsupported {
+        operation: String,
+        argument: Option<String>,
+        shape: String,
+    },
+    /// The table is wrong, or does not fit the tree.
+    Table { operation: String, message: String },
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Problem::UnknownParser { operation, argument, parser } => write!(f, "`{operation}`: `--{argument}` has the value parser {parser}, which the projection cannot read: give its value type in the table (`ArgRow::value_type`)"),
+            Problem::BadDefault { operation, argument, default, reason } => write!(f, "`{operation}`: the default `{default}` of `{argument}` {reason}"),
+            Problem::MissingText { operation, what } => write!(f, "`{operation}`: {what} has no text"),
+            Problem::Unsupported { operation, argument: Some(argument), shape } => write!(f, "`{operation}`: `{argument}`: {shape}"),
+            Problem::Unsupported { operation, argument: None, shape } => write!(f, "`{operation}`: {shape}"),
+            Problem::Table { operation, message } if operation.is_empty() => write!(f, "{message}"),
+            Problem::Table { operation, message } => write!(f, "`{operation}`: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for Problem {}
+
+/// What the table says of one argument, by its argument name (core 4.1.4): the facts clap cannot give. A member left
+/// `None` is read from clap. An operation's row of an argument overrides the tool-wide row of the same name member by
+/// member.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ArgRow {
+    /// The value type of an argument whose parser the projection cannot read (a parser of the tool's own), or that clap
+    /// reads as text and is a `json` or a `path`. It must agree with what clap says of an argument it can read.
+    pub value_type: Option<ValueType>,
+    /// The `domain` (Annex V), merged with the bounds the Rust integer type and a reserved argument's shape carry: the
+    /// tighter bound wins.
+    pub domain: Option<Value>,
+    /// `defaultNote`: how a default computed at run time is found.
+    pub default_note: Option<String>,
+    /// `required`, for an argument clap's own `required` cannot state (`required_unless_present`).
+    pub required: Option<bool>,
+    /// `x-<tool>` members of the argument.
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl ArgRow {
+    /// An empty row.
+    pub fn new() -> ArgRow {
+        ArgRow::default()
+    }
+
+    /// The value type of the argument.
+    #[must_use]
+    pub fn value_type(mut self, value_type: ValueType) -> ArgRow {
+        self.value_type = Some(value_type);
+        self
+    }
+
+    /// The domain of the argument (a JSON object).
+    #[must_use]
+    pub fn domain(mut self, domain: Value) -> ArgRow {
+        self.domain = Some(domain);
+        self
+    }
+
+    /// How a default computed at run time is found.
+    #[must_use]
+    pub fn default_note(mut self, note: impl Into<String>) -> ArgRow {
+        self.default_note = Some(note.into());
+        self
+    }
+
+    /// Whether the argument is required.
+    #[must_use]
+    pub fn required(mut self, required: bool) -> ArgRow {
+        self.required = Some(required);
+        self
+    }
+
+    /// An extension member `x-<tool>`.
+    #[must_use]
+    pub fn extension(mut self, name: impl Into<String>, value: Value) -> ArgRow {
+        self.extensions.insert(name.into(), value);
+        self
+    }
+}
+
+/// What the table says of one operation: what clap does not know (core 7, 12.5). Built with [`Op::read`], [`Op::write`]
+/// or [`Op::destructive`] and the methods below, and given to [`Table::op`] under the operation's id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Op {
+    pub effect: Effect,
+    pub idempotency: Option<Idempotency>,
+    pub effect_note: Option<String>,
+    /// `async.monitor`.
+    pub monitor: Option<String>,
+    /// The codes the operation can emit; the implied ones ([`crate::catalog::implied_codes`]) may be left out.
+    pub errors: Vec<String>,
+    pub outputs: Vec<Output>,
+    /// The relations clap cannot report (`requires`, value-conditional ones), after the ones it reports.
+    pub constraints: Vec<Constraint>,
+    /// Each validator with its `rejects`: input documents that pass `Input` and the constraints and that it refuses.
+    pub validators: Vec<(Validator, Vec<Value>)>,
+    /// Complete valid input documents.
+    pub examples: Vec<Value>,
+    /// `input.maxBytes`.
+    pub max_bytes: u64,
+    /// `input.maxItems` of an operation that accepts a CLI batch (core 12.5, CLI binding 7.5).
+    pub batch: Option<u64>,
+    /// The rows of its arguments, by argument name.
+    pub arguments: BTreeMap<String, ArgRow>,
+    /// The schemas of its outputs and what they reach that are its own, by name; they win over the tool's.
+    pub schemas: Map<String, Value>,
+    pub extensions: BTreeMap<String, Value>,
+}
+
+/// `input.maxBytes` of an operation that says nothing: 4 KiB, what an input document of a few arguments needs.
+pub const DEFAULT_MAX_BYTES: u64 = 4096;
+
+impl Op {
+    fn of(effect: Effect, idempotency: Option<Idempotency>) -> Op {
+        Op {
+            effect,
+            idempotency,
+            effect_note: None,
+            monitor: None,
+            errors: Vec::new(),
+            outputs: Vec::new(),
+            constraints: Vec::new(),
+            validators: Vec::new(),
+            examples: Vec::new(),
+            max_bytes: DEFAULT_MAX_BYTES,
+            batch: None,
+            arguments: BTreeMap::new(),
+            schemas: Map::new(),
+            extensions: BTreeMap::new(),
+        }
+    }
+
+    /// An operation with effect `read`.
+    pub fn read() -> Op {
+        Op::of(Effect::Read, None)
+    }
+
+    /// An operation with effect `write` and its idempotency class.
+    pub fn write(idempotency: Idempotency) -> Op {
+        Op::of(Effect::Write, Some(idempotency))
+    }
+
+    /// An operation with effect `destructive` and its idempotency class.
+    pub fn destructive(idempotency: Idempotency) -> Op {
+        Op::of(Effect::Destructive, Some(idempotency))
+    }
+
+    /// `effectNote`: effects of a successful run `effect` does not state.
+    #[must_use]
+    pub fn note(mut self, note: impl Into<String>) -> Op {
+        self.effect_note = Some(note.into());
+        self
+    }
+
+    /// `async.monitor`: the read operation that reports the work this operation accepts.
+    #[must_use]
+    pub fn monitor(mut self, operation: impl Into<String>) -> Op {
+        self.monitor = Some(operation.into());
+        self
+    }
+
+    /// The codes the operation can emit.
+    #[must_use]
+    pub fn errors<I, S>(mut self, codes: I) -> Op
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.errors.extend(codes.into_iter().map(Into::into));
+        self
+    }
+
+    /// An output.
+    #[must_use]
+    pub fn output(mut self, output: Output) -> Op {
+        self.outputs.push(output);
+        self
+    }
+
+    /// A report output whose `data` follows the schema `name`.
+    #[must_use]
+    pub fn report(self, name: &str) -> Op {
+        self.output(Output::report(name))
+    }
+
+    /// A report output with field selection (core 8.2).
+    #[must_use]
+    pub fn report_with_fields(self, name: &str, fields: Fields) -> Op {
+        self.output(Output::Report {
+            schema_ref: crate::doc::schema_ref(name),
+            schema_version: "1.0".to_string(),
+            batch: false,
+            when: None,
+            fields: Some(fields),
+        })
+    }
+
+    /// The report of a CLI batch (CLI binding 7.5), chosen when `when`.
+    #[must_use]
+    pub fn batch_report(self, name: &str, when: &str) -> Op {
+        self.output(Output::Report {
+            schema_ref: crate::doc::schema_ref(name),
+            schema_version: "1.0".to_string(),
+            batch: true,
+            when: Some(when.to_string()),
+            fields: None,
+        })
+    }
+
+    /// A stream output: events follow the schema `event`, the end's `data` the schema `result`.
+    #[must_use]
+    pub fn stream(self, result: &str, event: &str) -> Op {
+        self.output(Output::stream(result, event))
+    }
+
+    /// A relation clap cannot report.
+    #[must_use]
+    pub fn constraint(mut self, constraint: Constraint) -> Op {
+        self.constraints.push(constraint);
+        self
+    }
+
+    /// A stateless check outside the domain and the constraints, with the input documents it refuses (`rejects`).
+    #[must_use]
+    pub fn validator(mut self, validator: Validator, rejects: Vec<Value>) -> Op {
+        self.validators.push((validator, rejects));
+        self
+    }
+
+    /// A complete valid input document.
+    #[must_use]
+    pub fn example(mut self, document: Value) -> Op {
+        self.examples.push(document);
+        self
+    }
+
+    /// `input.maxBytes`.
+    #[must_use]
+    pub fn max_bytes(mut self, bytes: u64) -> Op {
+        self.max_bytes = bytes;
+        self
+    }
+
+    /// The operation accepts a CLI batch of at most `max_items` documents (`input.batch`, `input.maxItems`).
+    #[must_use]
+    pub fn batch(mut self, max_items: u64) -> Op {
+        self.batch = Some(max_items);
+        self
+    }
+
+    /// What the table says of the argument `name`.
+    #[must_use]
+    pub fn argument(mut self, name: impl Into<String>, row: ArgRow) -> Op {
+        self.arguments.insert(name.into(), row);
+        self
+    }
+
+    /// A schema of this operation, by name.
+    #[must_use]
+    pub fn schema(mut self, name: impl Into<String>, schema: Value) -> Op {
+        self.schemas.insert(name.into(), schema);
+        self
+    }
+
+    /// Schemas of this operation, by name (see [`add_schema`] for the ones schemars writes).
+    #[must_use]
+    pub fn schemas(mut self, schemas: Map<String, Value>) -> Op {
+        self.schemas.extend(schemas);
+        self
+    }
+
+    /// An extension member `x-<tool>` of the operation document.
+    #[must_use]
+    pub fn extension(mut self, name: impl Into<String>, value: Value) -> Op {
+        self.extensions.insert(name.into(), value);
+        self
+    }
+}
+
+/// The tool's table: everything the catalog says that clap does not, keyed by operation id (approaches/rust.md 1).
+#[derive(Debug, Clone)]
+pub struct Table {
+    tool: String,
+    tool_version: String,
+    level: Level,
+    path_shape: Vec<String>,
+    share: Vec<String>,
+    arguments: BTreeMap<String, ArgRow>,
+    schemas: Map<String, Value>,
+    errors: Vec<CodeInfo>,
+    warnings: Vec<WarningInfo>,
+    extensions: BTreeMap<String, Value>,
+    group_extensions: BTreeMap<String, BTreeMap<String, Value>>,
+    schema_example: Option<String>,
+    guide: Option<(String, String)>,
+    operations: BTreeMap<String, Op>,
+    /// What the builders were given wrongly (a name twice); the projection reports the first.
+    defects: Vec<String>,
+}
+
+impl Table {
+    /// The table of `tool` at `tool_version`, claiming `level`.
+    pub fn new(tool: impl Into<String>, tool_version: impl Into<String>, level: Level) -> Table {
+        Table {
+            tool: tool.into(),
+            tool_version: tool_version.into(),
+            level,
+            path_shape: Vec::new(),
+            share: Vec::new(),
+            arguments: BTreeMap::new(),
+            schemas: Map::new(),
+            errors: Vec::new(),
+            warnings: Vec::new(),
+            extensions: BTreeMap::new(),
+            group_extensions: BTreeMap::new(),
+            schema_example: None,
+            guide: None,
+            operations: BTreeMap::new(),
+            defects: Vec::new(),
+        }
+    }
+
+    /// `tree.pathShape` (core 4.1.1): one label per word of an id of full length.
+    #[must_use]
+    pub fn path_shape<I, S>(mut self, labels: I) -> Table
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.path_shape = labels.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// An argument several operations share, by argument name (core 12.3): it is defined once in `tree.arguments` by the
+    /// first operation (in tree order) that has it, and an operation whose own differs defines it in full. The arguments
+    /// that are `global` on the root command are shared without being named here.
+    #[must_use]
+    pub fn share(mut self, name: impl Into<String>) -> Table {
+        self.share.push(name.into());
+        self
+    }
+
+    /// What the table says of the argument `name` wherever an operation has it.
+    #[must_use]
+    pub fn argument(mut self, name: impl Into<String>, row: ArgRow) -> Table {
+        self.arguments.insert(name.into(), row);
+        self
+    }
+
+    /// A schema several operations share, by name. An operation's `schemas` answer carries the ones its outputs reach.
+    #[must_use]
+    pub fn schema(mut self, name: impl Into<String>, schema: Value) -> Table {
+        let name = name.into();
+        if self.schemas.contains_key(&name) {
+            self.defects
+                .push(format!("the table holds the schema `{name}` twice"));
+        }
+        self.schemas.insert(name, schema);
+        self
+    }
+
+    /// Shared schemas, by name (see [`add_schema`] for the ones schemars writes).
+    #[must_use]
+    pub fn schemas(mut self, schemas: Map<String, Value>) -> Table {
+        for (name, schema) in schemas {
+            self = self.schema(name, schema);
+        }
+        self
+    }
+
+    /// The error registry's rows (core 6.5): every code the tool has, its core codes included. Rows are kept in code order.
+    #[must_use]
+    pub fn errors<I: IntoIterator<Item = CodeInfo>>(mut self, rows: I) -> Table {
+        self.errors.extend(rows);
+        self.errors.sort_by(|a, b| a.code.cmp(b.code));
+        self
+    }
+
+    /// The warning registry's rows (core 6.6).
+    #[must_use]
+    pub fn warnings<I: IntoIterator<Item = WarningInfo>>(mut self, rows: I) -> Table {
+        self.warnings.extend(rows);
+        self.warnings.sort_by(|a, b| a.code.cmp(b.code));
+        self
+    }
+
+    /// An extension member `x-<tool>` of the `tree` document.
+    #[must_use]
+    pub fn extension(mut self, name: impl Into<String>, value: Value) -> Table {
+        self.extensions.insert(name.into(), value);
+        self
+    }
+
+    /// An extension member `x-<tool>` of the `group` document of `group`.
+    #[must_use]
+    pub fn group_extension(
+        mut self,
+        group: impl Into<String>,
+        name: impl Into<String>,
+        value: Value,
+    ) -> Table {
+        self.group_extensions
+            .entry(group.into())
+            .or_default()
+            .insert(name.into(), value);
+        self
+    }
+
+    /// The operation the examples of `schema` name (`{"operation": <id>}`): any operation of the tool.
+    #[must_use]
+    pub fn schema_example(mut self, operation: impl Into<String>) -> Table {
+        self.schema_example = Some(operation.into());
+        self
+    }
+
+    /// What the guide operation `skills_show` needs of the tool (core 12.8, required at L2): the code it refuses an unknown
+    /// guide name with, and the name of one guide, for its example.
+    #[must_use]
+    pub fn guides(mut self, not_found: impl Into<String>, example: impl Into<String>) -> Table {
+        self.guide = Some((not_found.into(), example.into()));
+        self
+    }
+
+    /// The row of the operation `id`.
+    #[must_use]
+    pub fn op(mut self, id: impl Into<String>, row: Op) -> Table {
+        let id = id.into();
+        if self.operations.contains_key(&id) {
+            self.defects
+                .push(format!("the table has two rows for `{id}`"));
+        }
+        self.operations.insert(id, row);
+        self
+    }
+}
+
+/// The catalog of a tool, as typed documents and as the [`Catalog`] built from them.
+#[derive(Debug, Clone)]
+pub struct Projection {
+    /// The `tree` document.
+    pub tree: TreeDoc,
+    /// The `group` documents, each group before the groups and operations below it.
+    pub groups: Vec<GroupDoc>,
+    /// The `operation` documents in tree order.
+    pub operations: Vec<OperationDoc>,
+    /// The `schemas` documents, one per operation in the same order.
+    pub schemas: Vec<SchemasDoc>,
+    /// The documents as the `data` of the `schema` answers, with the registries: serves every `schema` answer
+    /// ([`Catalog::schema_answer`]) and derives `tools/list` and OpenAPI.
+    pub catalog: Catalog,
+}

@@ -19,6 +19,9 @@
 //! - [`mcp`]: the MCP binding's three tools `read`, `write` and `destructive`, their fixed `tools/list`, and the
 //!   refusal of an operation called through another tool.
 //! - [`envelope`]: [`Envelope`], [`Meta`] with `operation`, `work` and `next`, the stream lines, one compact line.
+//! - [`constraint`]: the relations a clap command reports, as `constraints`.
+//! - [`project`]: the catalog of a clap tree: [`Table`] holds what clap does not say, [`Table::project`] builds the `schema`
+//!   documents and the [`Catalog`], and the crate supplies the `schema` and `skills show` commands.
 //! - [`doc`]: the catalog documents a tool builds (tree, group, operation with its arguments and `cli` members,
 //!   `schemas`).
 //! - [`catalog`]: the catalog as its `schema` answers hold it, and what derives from it: the full argument set and
@@ -42,6 +45,7 @@ pub mod catalog;
 pub mod check;
 pub mod condition;
 pub mod cursor;
+pub mod constraint;
 pub mod doc;
 pub mod domain;
 pub mod envelope;
@@ -55,6 +59,7 @@ mod judge;
 pub mod mcp;
 pub mod outcome;
 pub mod plan;
+pub mod project;
 pub mod schema;
 pub mod step;
 
@@ -73,5 +78,6 @@ pub use help::{json_request, refuse_help, refuse_version, require_operation};
 pub use input::{Host, Process, Received, Spec};
 pub use outcome::{http_status, HttpFraming, Outcome, EXIT_FAILED, EXIT_REFUSED, EXIT_SUCCESS};
 pub use plan::{Effect, Plan, PlanDigest, Preview};
+pub use project::{ArgRow, Op, Problem, Projection, Table};
 pub use schema::{CONTRACT, CONTRACT_VERSION};
 pub use step::{HttpRequest, Step};
