@@ -342,7 +342,7 @@ only".
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | core 12.1, 6.5.3, 6.6.2 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, 7.2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | core 12.2.1 |
-| L1.groups | M | D | Catalog | each group is `OPERATION_REQUIRED` with `meta.operation` the group and `expected` its children | core 4.1.2 |
+| L1.groups | M | D | Catalog | each group is `OPERATION_REQUIRED` with `expected` its children, and `meta.operation` the group or absent, never an operation | core 4.1.2, 5.6 |
 | L1.answers | M | D | Steps | every answer keeps the rules of `envelope_problems` that no other check owns: `meta.operation`, `expected` only where allowed, hint shape, no step with `missing` in `next`, every step resolves and validates against `Input` | core 5, 6, 11 |
 | L1.error-field | M | D | Input | `error.field` resolves in the input document, or names an argument to add on a constraint refusal | core 6.1.1 |
 | L1.output-data | M | D | Catalog | the `data` of a success validates against its operation's declared output | core 5.8, 12.5.4 |
@@ -384,7 +384,7 @@ only".
 | L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems`; a refusal before the stream is one plain envelope | core 10; cli 8 |
 | L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | cli 7.5 |
 | L2.skills | M | D | Guide | `skills_show` answers each guide without state and changes nothing; an unknown name is refused at `/name` | core 12.8; cli 5.3 |
-| L2.guide-commands | M | D | Guide | every fenced line of a guide that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
+| L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | core 12.7.1 |
 | L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | core 7.2 |
 | L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, without `Location` | http 7.1 |
@@ -397,11 +397,16 @@ and Parity wait for the MCP driver (§8).
 
 ## 7. Details
 
-### 7.1 Command lines in guides
+### 7.1 Invocations in guides
 
-A fenced line of a guide that starts with the tool name is split into words by `atip::check::parse_argv` and read as a
-request of the catalog by the CLI grammar; a `<PLACEHOLDER>` is replaced by a value valid for the argument it stands
-for first. A line with a shell operator outside quotes is not a command line and is skipped.
+A guide writes its examples in the CLI syntax when the tool serves the CLI binding, and as steps when it does not (core
+12.8.2). A fenced line that is a JSON object is a step: its operation must be one of the catalog and its arguments must
+validate against the operation's `Input` and constraints, on every binding; an argument whose value is a
+`<PLACEHOLDER>` is left out and not required, as a hint's `missing` argument is. A fenced line that starts with the
+tool name is split into words by `atip::check::parse_argv` and read as a request of the catalog by the CLI grammar, a
+`<PLACEHOLDER>` replaced by a value first; a line with a shell operator outside quotes is not a command line and is
+skipped. That reading needs the CLI catalog, so a run on another binding notes the command lines and leaves them to the
+run on the CLI.
 
 ### 7.2 Seeded-violation tests
 

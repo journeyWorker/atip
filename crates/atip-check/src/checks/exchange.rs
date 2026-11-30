@@ -1011,12 +1011,67 @@ fn filled(line: &str) -> Vec<String> {
     out.split_whitespace().map(str::to_string).collect()
 }
 
+/// What keeps a guide line that is a step, `{"operation": …, "arguments": …}`, from being a request of `catalog` (core
+/// 12.8.2, 11.1): the operation is one of the catalog, and the arguments validate against its `Input` and constraints. An
+/// argument whose value is a `<UPPER_CASE>` placeholder is the reader's to fill: it is left out and not required, and
+/// the constraints are then not judged, as for a hint's `missing` (core 11.2). `None` for a line that is no JSON object.
+fn step_problems(catalog: &atip::Catalog, line: &str) -> Option<Vec<String>> {
+    let Ok(Value::Object(step)) = serde_json::from_str::<Value>(line) else {
+        return None;
+    };
+    if let Some(other) = step
+        .keys()
+        .find(|key| !matches!(key.as_str(), "operation" | "arguments" | "reason"))
+    {
+        return Some(vec![format!(
+            "a step has operation, arguments and reason, not {other}"
+        )]);
+    }
+    let Some(id) = step.get("operation").and_then(Value::as_str) else {
+        return Some(vec!["a step names its operation".to_string()]);
+    };
+    let Some(operation) = catalog.operation(id) else {
+        return Some(vec![format!("{id} is no operation of the catalog")]);
+    };
+    let mut arguments = match step.get("arguments") {
+        None => Map::new(),
+        Some(Value::Object(arguments)) => arguments.clone(),
+        Some(_) => return Some(vec!["arguments is an object".to_string()]),
+    };
+    let placeholders: Vec<String> = arguments
+        .iter()
+        .filter(|(_, value)| {
+            value.as_str().is_some_and(|text| {
+                text.len() > 2
+                    && text.starts_with('<')
+                    && text.ends_with('>')
+                    && text[1..text.len() - 1]
+                        .chars()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+            })
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+    arguments.retain(|name, _| !placeholders.contains(name));
+    Some(atip::check::input_problems(
+        catalog,
+        operation,
+        &Value::Object(arguments),
+        &placeholders,
+    ))
+}
+
+/// `L2.guide-commands`: every fenced invocation of a guide is a request of the catalog (core 12.8.2). A line that is a
+/// step is validated against its operation's `Input` on every binding. A line that starts with the tool name is the CLI
+/// form: on the CLI it parses by the argv grammar once its placeholders are filled; on another binding it is judged by
+/// the run on the CLI, whose catalog this one does not hold.
 fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
     const ID: &str = "L2.guide-commands";
     let Some(catalog) = ctx.catalog.clone() else {
         return;
     };
     let prefix = format!("{} ", ctx.tool_name());
+    let cli = ctx.binding == atip::Binding::Cli;
     let mut seen = BTreeSet::new();
     for text in texts {
         let mut fenced = false;
@@ -1025,13 +1080,37 @@ fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
                 fenced = !fenced;
                 continue;
             }
-            let Some(rest) = line.trim().strip_prefix(&prefix).filter(|_| fenced) else {
+            let line = line.trim();
+            if !fenced || !seen.insert(line.to_string()) {
+                continue;
+            }
+            if let Some(problems) = step_problems(&catalog, line) {
+                if !problems.is_empty() {
+                    ctx.fail(
+                        ID,
+                        Detail::new(
+                            "guide-commands",
+                            format!(
+                                "the guide step `{line}` is no request of the catalog: {}",
+                                problems.join("; ")
+                            ),
+                        ),
+                    );
+                }
+                ctx.judged(ID);
+                continue;
+            }
+            let Some(rest) = line.strip_prefix(&prefix) else {
                 continue;
             };
             if ['|', '>', ';', '&', '`'].iter().any(|c| rest.contains(*c)) || rest.contains("$(") {
                 continue;
             }
-            if !seen.insert(rest.to_string()) {
+            if !cli {
+                ctx.note(
+                    ID,
+                    "the guide's command lines are the CLI form: the run on the CLI binding parses them",
+                );
                 continue;
             }
             let parsed = atip::check::parse_argv(&catalog, &filled(rest));
@@ -1041,13 +1120,13 @@ fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
                     Detail::new(
                         "guide-commands",
                         format!(
-                            "the guide line `{}` does not parse: {}",
-                            line.trim(),
+                            "the guide line `{line}` does not parse: {}",
                             parsed.problems.join("; ")
                         ),
                     ),
                 );
             }
+            ctx.judged(ID);
         }
     }
 }
@@ -1117,7 +1196,36 @@ fn effects(ctx: &mut Ctx<'_>) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::filled;
+    use serde_json::json;
+
+    use super::{filled, step_problems};
+
+    #[test]
+    fn a_guide_step_is_a_request_of_the_catalog_with_its_placeholders_left_to_fill() {
+        let mut catalog = atip::Catalog::new("fake", "1.0.0");
+        catalog.insert(json!({"kind": "tree", "binding": "http", "level": "L2",
+            "operations": [{"operation": "item_show", "summary": "Show", "effect": "read"}]}));
+        catalog.insert(json!({"kind": "operation", "operation": "item_show", "summary": "Show", "effect": "read",
+            "arguments": [{"name": "name", "required": true, "domain": {"pattern": "^[a-z]+$"}}],
+            "input": {"maxBytes": 4096}}));
+        let problems = |line: &str| step_problems(&catalog, line);
+        assert_eq!(
+            problems(r#"{"operation":"item_show","arguments":{"name":"<NAME>"}}"#),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            problems(r#"{"operation":"item_show","arguments":{"name":"alpha"}}"#),
+            Some(Vec::new())
+        );
+        assert!(
+            problems(r#"{"operation":"item_show","arguments":{"name":"Alpha"}}"#)
+                .is_some_and(|found| !found.is_empty())
+        );
+        assert!(problems(r#"{"operation":"item_show","arguments":{}}"#)
+            .is_some_and(|found| !found.is_empty()));
+        assert!(problems(r#"{"operation":"item_nosuch"}"#).is_some_and(|found| !found.is_empty()));
+        assert_eq!(problems("fake item show alpha --json"), None);
+    }
 
     #[test]
     fn a_placeholder_becomes_a_value_and_other_angle_text_stays() {

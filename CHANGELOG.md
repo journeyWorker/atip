@@ -32,7 +32,10 @@ documents. `approaches/checker.md` is rewritten for `atip/2`.
   with `WWW-Authenticate` for an invalid credential and a missing one, 413 on `Content-Length` before the body,
   `NOT_JSON` and `NOT_OBJECT`) and its order with two faults in one request, an empty body and a `charset` parameter,
   `openapi.json` equal to `atip::catalog::Catalog::openapi`, 202 for accepted work, and the framing of an event stream.
-  A report lists the checks of its binding. The check ids are new; `approaches/checker.md` §6 lists them.
+  A report lists the checks of its binding. `L1.groups` accepts a group's `OPERATION_REQUIRED` with `meta.operation`
+  the group or absent (core 5.6). `L2.guide-commands` validates a guide's step lines (`{"operation", "arguments"}`)
+  against `Input` on every binding and parses its CLI lines on the CLI (core 12.8.2: a tool that does not serve the CLI
+  writes its examples as steps). The check ids are new; `approaches/checker.md` §6 lists them.
 - **atip itself.** `atip` is an ATIP 2.0 CLI L2 tool: its operations are `check`, `schema` and `skills_show`, every
   one takes `--input`, and its refusals are the core codes (`INPUT_INVALID` with a reason, `OPERATION_NOT_FOUND`,
   `OPERATION_REQUIRED`) instead of `USAGE`, `UNKNOWN_COMMAND` and `COMMAND_REQUIRED`. CI checks the claim with

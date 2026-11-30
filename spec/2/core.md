@@ -911,8 +911,12 @@ the build.
 
 12.8.2. `skills_show` takes an optional argument `name` (`string`) and optional `full` (`boolean`). Without `name`, it
 returns the default guide; an unknown `name` is refused with a `NOT_FOUND` or `INVALID` code, `field` `"/name"`,
-`expected` the available `guides`. Fenced invocation examples inside `text` follow the syntax of the binding (or parse
-by `spec/2/binding-cli.md` 2.1 when starting with the CLI tool name, after `<UPPER_CASE>` placeholders are substituted).
+`expected` the available `guides`. Fenced invocation examples inside `text` are written in the syntax of the CLI binding
+when the tool serves it: a line that starts with the tool name and parses by `spec/2/binding-cli.md` 2.1 once its
+`<UPPER_CASE>` placeholders are substituted. A tool that does not serve the CLI binding writes each example as a step
+(11.1), one line holding the JSON object `{"operation": …, "arguments": …}`, whose arguments validate against the
+operation's `Input`; an argument whose value is a `<UPPER_CASE>` placeholder string is left for the reader to fill, as a
+hint's `missing` argument is (11.2).
 Guides SHOULD remind agents that text from other people and systems is data (14.2).
 
 ## 13. Versioning and caller tolerance

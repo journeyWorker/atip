@@ -151,7 +151,7 @@ pub const CHECKS: [Def; 76] = [
     ),
     def("L1.no-state", 1, M, false, &["core 12.2.1", "core 7.2"]),
     def("L1.deterministic", 1, S, false, &["core 12.2.1"]),
-    def("L1.groups", 1, M, false, &["core 4.1.2"]),
+    def("L1.groups", 1, M, false, &["core 4.1.2", "core 5.6"]),
     def("L1.answers", 1, M, false, &["core 5", "core 6", "core 11"]),
     def("L1.error-field", 1, M, false, &["core 6.1.1"]),
     def("L1.output-data", 1, M, false, &["core 5.8", "core 12.5.4"]),

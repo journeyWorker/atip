@@ -458,8 +458,8 @@ fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.groups`: each group is refused with `OPERATION_REQUIRED`, `meta.operation` the group and `expected` its operations
-/// and groups (core 4.1.2).
+/// `L1.groups`: each group is refused with `OPERATION_REQUIRED` and `expected` its operations and groups; `meta.operation`
+/// is the group or absent, never an operation (core 4.1.2, 5.6).
 fn groups(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.groups";
     let Some(catalog) = ctx.catalog.clone() else {
@@ -487,13 +487,13 @@ fn groups(ctx: &mut Ctx<'_>) -> Res<()> {
             );
             continue;
         }
-        if answer.meta()["operation"] != *id.as_str() {
+        let operation = &answer.meta()["operation"];
+        if !operation.is_null() && *operation != *id.as_str() {
             ctx.fail_at(
                 ID,
                 &answer,
                 format!(
-                    "meta.operation of the refused group {id} is {}",
-                    answer.meta()["operation"]
+                    "meta.operation of the refused group {id} is {operation}, neither the group nor absent"
                 ),
             );
         }
