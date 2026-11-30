@@ -154,8 +154,10 @@ pub const INVALID_PARAMS: i64 = -32602;
 /// A `tools/call` of `tool` with the tool arguments `{operation, arguments}`, resolved against `catalog` in the order of
 /// MCP binding 2.1.2: the tool name, `operation` (present and a string), the operation in the catalog (a group is
 /// `OPERATION_REQUIRED` with its children, anything else `OPERATION_NOT_FOUND` with the operations), the tool of its
-/// effect ([`wrong_tool`]). On success, the operation id and its input document (`{}` when `arguments` is omitted),
-/// which the operation then validates against its `Input`.
+/// effect ([`wrong_tool`]), then `arguments`: omitted is the empty input document `{}` (MCP binding 2.2.1), an object is
+/// the input document, and any other value is refused with `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `/arguments`
+/// (Table T10). On success, the operation id and its input document, which the operation then validates against its
+/// `Input`.
 pub fn resolve(
     catalog: &Catalog,
     tool: &str,
@@ -188,10 +190,7 @@ pub fn resolve(
             ))
         }
     };
-    let arguments = match tool_arguments.get("arguments") {
-        Some(Value::Object(arguments)) => arguments.clone(),
-        _ => Map::new(),
-    };
+    let given = tool_arguments.get("arguments");
     let Some(document) = catalog.operation(operation) else {
         let (code, expected): (&'static str, Vec<&str>) = if catalog.groups.contains_key(operation)
         {
@@ -222,10 +221,29 @@ pub fn resolve(
         _ => Effect::Destructive,
     };
     if effect != called {
+        let arguments = given
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         return Err(Refusal::Refused(wrong_tool(
             operation, arguments, called, effect,
         )));
     }
+    let arguments = match given {
+        None => Map::new(),
+        Some(Value::Object(arguments)) => arguments.clone(),
+        Some(other) => {
+            return Err(Refusal::Refused(
+                Error::core(
+                    "INPUT_INVALID",
+                    "the tool's arguments member is the input document, a JSON object",
+                )
+                .reason("NOT_OBJECT")
+                .field("/arguments")
+                .received(other.clone()),
+            ))
+        }
+    };
     Ok((operation.clone(), arguments))
 }
 
@@ -252,8 +270,8 @@ mod tests {
         assert!(instructions_line("acme", Level::L2).contains(r#"{"operation":"schema"}"#));
     }
 
-    #[test]
-    fn a_wrong_tool_is_refused_with_a_hint_through_the_right_one() {
+    /// A catalog with the group `member` and the destructive operation `member_purge`.
+    fn purge_catalog() -> Catalog {
         let mut catalog = Catalog::new("acme", "1.0.0");
         catalog.insert(
             json!({"kind": "tree", "binding": "mcp", "level": "L1", "operations": [
@@ -267,6 +285,12 @@ mod tests {
             json!({"kind": "operation", "operation": "member_purge", "summary": "Purge",
             "effect": "destructive"}),
         );
+        catalog
+    }
+
+    #[test]
+    fn a_wrong_tool_is_refused_with_a_hint_through_the_right_one() {
+        let catalog = purge_catalog();
         let call = |tool: &str, arguments: Value| {
             resolve(&catalog, tool, arguments.as_object().expect("an object"))
         };
@@ -309,6 +333,48 @@ mod tests {
         assert_eq!(
             Step::new("schema", Map::new()).to_mcp(Effect::Read)["name"],
             json!("read")
+        );
+    }
+
+    #[test]
+    fn arguments_that_are_not_an_object_are_refused_and_an_omitted_one_is_empty() {
+        let catalog = purge_catalog();
+        for (given, received) in [
+            (json!([]), Some(json!([]))),
+            (json!("bad"), Some(json!("bad"))),
+            // `received` is any JSON value but `null` (core 6.1.1), so a `null` is refused without it
+            (json!(null), None),
+        ] {
+            let tool_arguments = json!({"operation": "member_purge", "arguments": given});
+            let refused = resolve(
+                &catalog,
+                "destructive",
+                tool_arguments.as_object().expect("an object"),
+            );
+            let Err(Refusal::Refused(error)) = refused else {
+                panic!("arguments {given} is refused: {refused:?}");
+            };
+            assert_eq!(
+                (error.code(), error.reason_name(), error.field_pointer()),
+                ("INPUT_INVALID", Some("NOT_OBJECT"), Some("/arguments")),
+                "{given}"
+            );
+            assert_eq!(error.received_value(), received.as_ref(), "{given}");
+        }
+        // the wrong tool is answered first, whatever `arguments` holds (MCP binding 2.1.2 step 4)
+        let wrong = json!({"operation": "member_purge", "arguments": []});
+        let refused = resolve(&catalog, "write", wrong.as_object().expect("an object"));
+        assert!(
+            matches!(refused, Err(Refusal::Refused(error)) if error.reason_name() == Some("WRONG_TOOL"))
+        );
+        let omitted = json!({"operation": "member_purge"});
+        assert_eq!(
+            resolve(
+                &catalog,
+                "destructive",
+                omitted.as_object().expect("an object")
+            ),
+            Ok(("member_purge".to_string(), Map::new()))
         );
     }
 }
