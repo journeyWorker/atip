@@ -25,8 +25,7 @@ clap = { workspace = true }
 serde = { workspace = true }
 # `float_roundtrip`: a number written with digits is read as the nearest double, so a digest of it is the same as every other
 # implementation's (core 7.5.2, the plan digest vectors). The feature is additive and applies to every crate of the workspace.
-# Not `preserve_order`: it would change the published atip 0.3 that atip-check links in this workspace; an object's member
-# order carries no meaning anywhere in the contract.
+# Not `preserve_order`: an object's member order carries no meaning anywhere in the contract.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 # A JSON Schema validator, only with the feature `validate`: the contract's schemas (`schema::problems`), the rules of
 # `check` (a derived `Input`, an operation's output schemas) and the compiled domain (`domain::compile`). A tool that only

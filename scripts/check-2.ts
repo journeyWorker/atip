@@ -893,13 +893,30 @@ function constraintProblems(op: JO, args: JO[], doc: JO): string[] {
     if (c.rule === "atMostOne" && n > 1) out.push(`${n} of ${list.join(", ")} are given (atMostOne)`)
     if ((c.rule === "requires" || c.rule === "forbids") && isObject(c.if)) {
       const cond = c.if
-      const holds = given(doc, String(cond.name)) && (cond.in === undefined || [doc[String(cond.name)]].flat().some((v) => asList(cond.in).includes(v)))
+      const holds = conditionHolds(cond, doc)
       if (holds && c.rule === "requires") for (const t of asList(c.then)) if (!given(doc, String(t))) out.push(`${String(cond.name)} requires ${String(t)}`)
       if (holds && c.rule === "forbids") for (const t of asList(c.then)) if (given(doc, String(t))) out.push(`${String(cond.name)} forbids ${String(t)}`)
     }
   }
   if (names.has("commit") && names.has("planDigest")) {
     if (given(doc, "commit") !== given(doc, "planDigest")) out.push("commit and planDigest require each other")
+  }
+  return out
+}
+
+/** Whether the `if` of a `requires` or `forbids` constraint holds: its argument is given and, with `in`, has one of those values. */
+const conditionHolds = (cond: JO, doc: JO): boolean =>
+  given(doc, String(cond.name)) && (cond.in === undefined || [doc[String(cond.name)]].flat().some((v) => asList(cond.in).includes(v)))
+
+/** The arguments a caller can add to `doc` to satisfy a constraint of `op` that it breaks and that refuses with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and each missing `then` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`, reason `CONSTRAINT`. */
+function addableArguments(op: JO, doc: JO, error: JO): string[] {
+  const unnamed = error.code === "INPUT_INVALID" && error.reason === "CONSTRAINT"
+  const out: string[] = []
+  for (const c of asList(op.constraints)) {
+    if (!isObject(c) || !(typeof c.code === "string" ? c.code === error.code : unnamed)) continue
+    const names = asList(c.names).map(String)
+    if ((c.rule === "atLeastOne" || c.rule === "exactlyOne") && !names.some((x) => given(doc, x))) out.push(...names)
+    if (c.rule === "requires" && isObject(c.if) && conditionHolds(c.if, doc)) out.push(...asList(c.then).map(String).filter((t) => !given(doc, t)))
   }
   return out
 }
@@ -1345,7 +1362,7 @@ function hintProblems(cat: Catalog, hint: JO, where: string): string[] {
   return out
 }
 
-/** The RFC 6901 pointer of an error resolves in the request's input document (a missing argument names a declared one). */
+/** The RFC 6901 pointer of an error resolves in the request's input document (a missing argument names a declared one; a constraint's refusal may name an argument to add, core 12.5.3). */
 function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, request: Request | undefined, where: string): string[] {
   if (typeof error.field !== "string") return []
   const field = error.field
@@ -1361,12 +1378,15 @@ function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, reques
     const doc: J = request.batch ?? request.arguments
     const index = request.batch ? tokens[0] : undefined
     const inner = request.batch ? tokens.slice(1) : tokens
+    const base: JO = request.batch ? ((request.batch[Number(index)] as JO | undefined) ?? {}) : request.arguments
     if (error.reason === "MISSING_ARGUMENT") {
-      const base = request.batch ? (request.batch[Number(index)] ?? {}) : request.arguments
       if (inner.length !== 1 || !names.includes(inner[0]) || Object.hasOwn(base, inner[0])) return [`${where}: field ${field} must name a declared argument the document lacks`]
       return []
     }
-    if (!pointerGet(doc, field).found) return [`${where}: field ${field} does not resolve in the input document`]
+    if (!pointerGet(doc, field).found) {
+      const addable = inner.length === 1 && names.includes(inner[0]) && op !== undefined && addableArguments(op, base, error).includes(inner[0])
+      return addable ? [] : [`${where}: field ${field} does not resolve in the input document`]
+    }
     return []
   }
   if (error.reason === "UNKNOWN_ARGUMENT") return []
@@ -1934,11 +1954,14 @@ function scenarioProblems(file: ExchangeFile, ex: Exchange, ref: Reference, wher
   return same(body, single) ? [] : [`${where}: the envelope differs from core/${String(ex.scenario)}.json`]
 }
 
-/** The `schema` operation answers the catalog's own documents (core: self-description), in the binding's projection. */
+/** The `schema` operation answers the catalog's own documents (core: self-description), in the binding's projection. Arguments that break the `schema` operation's own input rules (`schemas` without `operation`) are refused as input before any lookup (core 4.4). */
 function schemaAnswerProblems(cat: Catalog, env: JO, args: JO): string[] {
+  const schemaOp = cat.ops.get("schema")
+  const broken = schemaOp !== undefined && inputProblems(cat, schemaOp, args).length > 0
   const expected = expectedSchemaData(cat, args)
   const meta = env.meta as JO
   if (env.ok === true) {
+    if (broken) return [`the schema operation answers although ${JSON.stringify(args)} breaks its input rules`]
     if (!expected.data) return [`the schema operation answers although ${JSON.stringify(args)} names nothing`]
     const out: string[] = []
     if (!same(env.data, expected.data)) out.push("the schema answer differs from the catalog's document")
@@ -1946,6 +1969,10 @@ function schemaAnswerProblems(cat: Catalog, env: JO, args: JO): string[] {
     return out
   }
   const code = (env.error as JO).code
+  if (broken) {
+    const declared = asList(schemaOp?.constraints).some((c) => isObject(c) && c.code === code)
+    return code === "INPUT_INVALID" || declared ? [] : [`the schema operation refuses input that breaks its rules with ${String(code)}, expected INPUT_INVALID`]
+  }
   return expected.code === code ? [] : [`the schema operation refuses with ${String(code)}, expected ${String(expected.code)}`]
 }
 

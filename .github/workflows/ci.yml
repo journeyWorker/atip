@@ -14,9 +14,9 @@ name: CI
 #                                            publish-crate.yml and publish-check.yml publish); it resolves against
 #                                            crates.io, which a local source replacement of crates.io breaks
 #
-# A second job checks the checker's own claim, ATIP 1.6 L2, with the release binary (`just self-check`): every check of L2
-# (`--deep`) against crates/atip-check/tests/self/atip.fixture.json, the binary's directory first on PATH, since that
-# fixture's `ok` call of `check` checks `atip` itself. A third job runs `cargo deny --locked check` (deny.toml): RustSec
+# A second job checks the checker's own claim, ATIP 2.0 CLI L2, with the release binary (`just self-check`): every check
+# of L2 (`--deep`) against crates/atip-check/tests/self/atip.fixture.json, the binary's directory first on PATH, since
+# that fixture's `ok` request of `check` checks `atip` itself. A third job runs `cargo deny --locked check` (deny.toml): RustSec
 # advisories, licenses, bans and sources, with a pinned cargo-deny whose download is checked against its SHA-256. A fourth
 # job builds and tests the published library `atip` on its own floor, the `rust-version` of crates/atip/Cargo.toml (`just
 # msrv`; docs/rust-coding-rules.md). A fifth job checks the TypeScript package `@journeykit/atip` (packages/atip): its
@@ -149,7 +149,7 @@ jobs:
         run: PATH="$HOME/.cargo/bin:$PATH" cargo "+$MSRV" test -p atip --locked
 
   self-check:
-    name: atip check of atip (ATIP 1.6 L2)
+    name: atip check of atip (ATIP 2.0 CLI L2)
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,10 +170,10 @@ jobs:
       - name: cargo build --release
         run: cargo build --release --locked -p atip-check --bin atip
 
-      - name: atip check --level L2 --deep --contract 1.6
+      - name: atip check --level L2 --deep
         run: |
           PATH="$PWD/target/release:$PATH" atip check --bin atip \
-            --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep --contract 1.6
+            --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep
 
   typescript:
     name: "@journeykit/atip (TypeScript)"

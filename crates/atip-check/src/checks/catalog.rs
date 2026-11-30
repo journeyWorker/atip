@@ -1,0 +1,632 @@
+//! Discovery and the checks of what a tool says of itself (core 4.1, 12): unknown and missing operations, the tree, the
+//! catalog against the rules of `atip::check`, the `schema` answers, statelessness, groups, examples, and the `notRun`
+//! operations.
+
+use serde_json::{json, Map, Value};
+
+use atip::schema::Shape;
+use atip::Catalog;
+
+use super::{plain, rank, Ctx, Res};
+use crate::driver::{Request, State};
+use crate::exec::{Call, Exit};
+use crate::fixture::Registry;
+use crate::report::{CheckResult, Detail};
+
+fn arguments(value: Value) -> Map<String, Value> {
+    value.as_object().cloned().unwrap_or_default()
+}
+
+/// The rows of a registry answer, when the tool answered one.
+fn rows(answer: &crate::driver::Answer, member: &str) -> Option<Vec<Value>> {
+    answer
+        .succeeded()
+        .then(|| {
+            answer
+                .data()
+                .and_then(|data| data[member].as_array().cloned())
+        })
+        .flatten()
+}
+
+/// Reads what the tool says of itself: its tree (and the level it declares, the run's level when `from_tree`), its
+/// registries, and in a deep run every group, operation and `schemas` answer.
+pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
+    let mut asked: Vec<Map<String, Value>> = vec![
+        Map::new(),
+        arguments(json!({"errors": true})),
+        arguments(json!({"warnings": true})),
+    ];
+    let requests: Vec<Request> = asked
+        .iter()
+        .map(|args| plain(ctx, Request::new("schema", args.clone())))
+        .collect();
+    let mut answers = Vec::new();
+    for request in &requests {
+        answers.push(ctx.send(request)?);
+    }
+    let tree = &answers[0];
+    let has_tree = tree.succeeded() && tree.data().is_some_and(|data| data["kind"] == "tree");
+    if from_tree {
+        ctx.level = if has_tree {
+            rank(
+                tree.data()
+                    .and_then(|data| data["level"].as_str())
+                    .unwrap_or_default(),
+            )
+        } else {
+            0
+        };
+    }
+    ctx.known.errors = rows(&answers[1], "errors").or_else(|| match &ctx.fixture.registry {
+        Registry::Listed(listed) => Some(
+            listed
+                .iter()
+                .map(|row| {
+                    let mut value = json!({"code": row.code, "refused": row.refused, "retryable": row.retryable});
+                    if let Some(reasons) = &row.reasons {
+                        value["reasons"] = reasons
+                            .iter()
+                            .map(|reason| json!({"reason": reason}))
+                            .collect();
+                    }
+                    value
+                })
+                .collect(),
+        ),
+        _ => None,
+    });
+    ctx.known.warnings = rows(&answers[2], "warnings")
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row["code"].as_str().map(str::to_string))
+                .collect()
+        })
+        .or_else(|| ctx.fixture.warnings.clone());
+    if has_tree {
+        let mut catalog =
+            Catalog::from_answers(answers.iter().filter_map(|answer| answer.envelope()));
+        if ctx.deep && ctx.level >= 1 {
+            let mut more: Vec<Map<String, Value>> = Vec::new();
+            for entry in catalog.entries() {
+                let Some(id) = entry["operation"].as_str() else {
+                    continue;
+                };
+                more.push(arguments(json!({"operation": id})));
+                if entry.get("kind").is_none() {
+                    more.push(arguments(json!({"operation": id, "schemas": true})));
+                }
+            }
+            let requests: Vec<Request> = more
+                .iter()
+                .map(|args| Request::new("schema", args.clone()))
+                .collect();
+            let found = ctx.send_many(&requests)?;
+            for answer in &found {
+                if let Some(envelope) = answer.envelope().filter(|envelope| envelope["ok"] == true)
+                {
+                    catalog.insert(envelope["data"].clone());
+                }
+            }
+            asked.extend(more);
+            answers.extend(found);
+        }
+        ctx.cli().set_catalog(catalog.clone());
+        ctx.catalog = Some(catalog);
+    }
+    ctx.schema_answers = asked.into_iter().zip(answers).collect();
+    Ok(())
+}
+
+/// The checks of this module, in the order of the report.
+pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
+    unknown_operation(ctx)?;
+    bare(ctx)?;
+    if ctx.runs("L1.tree") {
+        tree(ctx);
+    }
+    if ctx.runs("L1.catalog") {
+        catalog(ctx);
+    }
+    if ctx.runs("L1.schema-answers") {
+        schema_answers(ctx)?;
+    }
+    if ctx.runs("L1.no-state") {
+        no_state(ctx)?;
+    }
+    if ctx.runs("L1.deterministic") {
+        deterministic(ctx)?;
+    }
+    if ctx.runs("L1.groups") {
+        groups(ctx)?;
+    }
+    if ctx.runs("L1.examples") {
+        examples(ctx)?;
+    }
+    if ctx.runs("L1.not-run") {
+        not_run(ctx)?;
+    }
+    Ok(())
+}
+
+/// `L0.unknown-operation`: an id outside the catalog is refused with `OPERATION_NOT_FOUND`, `expected` listing ids, no
+/// `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (core 4.1.2, 5.6, 5.8, 6.1.1).
+fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L0.unknown-operation";
+    let answer = ctx.send(&plain(ctx, Request::new("nosuch_xyz", Map::new())))?;
+    let Some(envelope) = answer.envelope() else {
+        ctx.fail_at(ID, &answer, "an unknown operation answered no envelope");
+        return Ok(());
+    };
+    let mut problems = Vec::new();
+    if answer.code() != Some("OPERATION_NOT_FOUND") {
+        problems.push(format!(
+            "answered {}, not OPERATION_NOT_FOUND",
+            answer.outcome_words()
+        ));
+    }
+    if envelope["error"]["expected"]
+        .as_array()
+        .is_none_or(Vec::is_empty)
+    {
+        problems.push("error.expected does not list the operations and groups".to_string());
+    }
+    if envelope["meta"].get("operation").is_some() {
+        problems.push("meta.operation is present though no operation resolved".to_string());
+    }
+    if envelope["error"].get("field").is_some() {
+        problems.push("error.field is present though the id did not resolve".to_string());
+    }
+    if envelope["meta"]["schemaVersion"] != "1.0" {
+        problems.push(format!(
+            "meta.schemaVersion is {}, not 1.0 before an operation resolved",
+            envelope["meta"]["schemaVersion"]
+        ));
+    }
+    for problem in problems {
+        ctx.fail_at(ID, &answer, problem);
+    }
+    ctx.judged(ID);
+    Ok(())
+}
+
+/// `L0.bare`: a request that names no operation is refused with `OPERATION_REQUIRED` and `expected` (core 4.1.2).
+fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L0.bare";
+    let answer = ctx.send(&plain(ctx, Request::new("", Map::new())))?;
+    if answer.code() != Some("OPERATION_REQUIRED") {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!(
+                "a request with no operation answered {}, not OPERATION_REQUIRED",
+                answer.outcome_words()
+            ),
+        );
+    } else if answer.envelope().is_some_and(|envelope| {
+        envelope["error"]["expected"]
+            .as_array()
+            .is_none_or(Vec::is_empty)
+    }) {
+        ctx.fail_at(
+            ID,
+            &answer,
+            "OPERATION_REQUIRED lists no operation in expected",
+        );
+    }
+    Ok(())
+}
+
+/// `L1.tree`: `schema` with no arguments answers a valid `tree` of the CLI binding at the claimed level or above, as the
+/// operation `schema` with `meta.schemaVersion` the declared minor (core 12.1, 12.3, 3.2).
+fn tree(ctx: &mut Ctx<'_>) {
+    const ID: &str = "L1.tree";
+    let Some((_, answer)) = ctx.schema_answers.first().cloned() else {
+        return;
+    };
+    let Some(envelope) = answer.envelope().filter(|envelope| envelope["ok"] == true) else {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!("schema answered {}, not the tree", answer.outcome_words()),
+        );
+        return;
+    };
+    if let Some(why) = atip::check::contract_problem(Shape::Catalog, envelope) {
+        ctx.fail_at(ID, &answer, why);
+    }
+    let data = &envelope["data"];
+    if data["kind"] != "tree" {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!("data.kind is {}, not tree", data["kind"]),
+        );
+        return;
+    }
+    if data["binding"] != "cli" {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!("the tree's binding is {}, not cli", data["binding"]),
+        );
+    }
+    let declared = rank(data["level"].as_str().unwrap_or_default());
+    if data["level"].as_str().is_none() || declared < ctx.level {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!(
+                "the tree declares level {}, below the claimed L{}",
+                data["level"], ctx.level
+            ),
+        );
+    } else if declared > ctx.level {
+        ctx.note(
+            ID,
+            format!(
+                "the tree declares L{declared}; only L{} was checked",
+                ctx.level
+            ),
+        );
+    }
+    if envelope["meta"]["operation"] != "schema" {
+        ctx.fail_at(ID, &answer, "meta.operation of a schema answer is schema");
+    }
+    if envelope["meta"]["schemaVersion"] != atip::CONTRACT_VERSION {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!(
+                "meta.schemaVersion of a schema answer is {}, not {}",
+                envelope["meta"]["schemaVersion"],
+                atip::CONTRACT_VERSION
+            ),
+        );
+    }
+}
+
+/// `L1.catalog`: every `schema` answer is a valid catalog document, and the catalog they make has no problem of the rules
+/// of `atip::check::catalog_problems` (Annex S2, CLI binding 9.2, the derived `Input`, examples, schemas, registries).
+fn catalog(ctx: &mut Ctx<'_>) {
+    const ID: &str = "L1.catalog";
+    for (args, answer) in ctx.schema_answers.clone() {
+        let Some(envelope) = answer.envelope().filter(|envelope| envelope["ok"] == true) else {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "schema {} answered {}",
+                    Value::Object(args),
+                    answer.outcome_words()
+                ),
+            );
+            continue;
+        };
+        if let Some(why) = atip::check::contract_problem(Shape::Catalog, envelope) {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!("schema {}: {why}", Value::Object(args)),
+            );
+        }
+    }
+    let Some(catalog) = &ctx.catalog else {
+        return;
+    };
+    for problem in atip::check::catalog_problems(catalog) {
+        ctx.fail(ID, Detail::new("catalog", problem));
+    }
+}
+
+/// `L1.schema-answers`: every `schema` answer is what the catalog says for its arguments, the registries answer each of
+/// their entries, and what names nothing is refused with the pointer of its argument (core 12.1, 6.5.3, 6.6.2).
+fn schema_answers(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.schema-answers";
+    let Some(catalog) = ctx.catalog.clone() else {
+        return Ok(());
+    };
+    let mut asked: Vec<(Map<String, Value>, Option<&'static str>)> = vec![
+        (
+            arguments(json!({"operation": "nosuch_xyz"})),
+            Some("/operation"),
+        ),
+        (arguments(json!({"error": "NOSUCH_XYZ"})), Some("/error")),
+        (
+            arguments(json!({"warning": "NOSUCH_XYZ"})),
+            Some("/warning"),
+        ),
+    ];
+    if let Some(group) = catalog.groups.keys().next() {
+        asked.push((
+            arguments(json!({"operation": group, "schemas": true})),
+            Some("/schemas"),
+        ));
+    }
+    for row in &catalog.errors {
+        asked.push((arguments(json!({"error": row["code"]})), None));
+    }
+    for row in &catalog.warnings {
+        asked.push((arguments(json!({"warning": row["code"]})), None));
+        if !catalog
+            .errors
+            .iter()
+            .any(|error| error["code"] == row["code"])
+        {
+            asked.push((arguments(json!({"error": row["code"]})), Some("/error")));
+        }
+    }
+    let requests: Vec<Request> = asked
+        .iter()
+        .map(|(args, _)| Request::new("schema", args.clone()))
+        .collect();
+    let answers = ctx.send_many(&requests)?;
+    let mut all: Vec<(Map<String, Value>, std::rc::Rc<crate::driver::Answer>)> =
+        ctx.schema_answers.clone();
+    for ((args, field), answer) in asked.into_iter().zip(answers) {
+        if let Some(field) = field {
+            if !answer.refused() || answer.field() != Some(field) {
+                ctx.fail_at(
+                    ID,
+                    &answer,
+                    format!(
+                        "schema {} answered {}, not a refusal at {field}",
+                        Value::Object(args.clone()),
+                        answer.outcome_words()
+                    ),
+                );
+            }
+        }
+        all.push((args, answer));
+    }
+    for (args, answer) in all {
+        let Some(envelope) = answer.envelope() else {
+            continue;
+        };
+        for problem in atip::check::schema_answer_problems(&catalog, envelope, &args) {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!("schema {}: {problem}", Value::Object(args.clone())),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.no-state`: `schema` answers the tree in an empty directory with no fixture variables and writes nothing (core
+/// 12.2.1, 7.2).
+fn no_state(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.no-state";
+    let answer = ctx.send(&Request::new("schema", Map::new()).in_state(State::Empty))?;
+    if !answer.succeeded() {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!("schema without state answered {}", answer.outcome_words()),
+        );
+    } else if ctx
+        .catalog
+        .as_ref()
+        .is_some_and(|catalog| answer.data() != Some(&catalog.tree))
+    {
+        ctx.fail_at(
+            ID,
+            &answer,
+            "schema without state answers another tree than with the fixture state",
+        );
+    }
+    if !answer.changes.is_empty() {
+        ctx.fail_at(
+            ID,
+            &answer,
+            format!("schema wrote {}", answer.changes.join(", ")),
+        );
+    }
+    Ok(())
+}
+
+/// `L1.deterministic`: the tree and each operation document are the same bytes twice (core 12.2.1).
+fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.deterministic";
+    let earlier: Vec<_> = ctx
+        .schema_answers
+        .iter()
+        .filter(|(args, _)| {
+            args.is_empty() || (args.contains_key("operation") && !args.contains_key("schemas"))
+        })
+        .cloned()
+        .collect();
+    let requests: Vec<Request> = earlier
+        .iter()
+        .map(|(args, _)| Request::new("schema", args.clone()))
+        .collect();
+    let again = ctx.send_many(&requests)?;
+    for ((args, first), second) in earlier.into_iter().zip(again) {
+        if first.cli().stdout != second.cli().stdout {
+            ctx.fail_at(
+                ID,
+                &second,
+                format!(
+                    "schema {} answered other bytes the second time",
+                    Value::Object(args)
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.groups`: each group is refused with `OPERATION_REQUIRED`, `meta.operation` the group and `expected` its operations
+/// and groups (core 4.1.2).
+fn groups(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.groups";
+    let Some(catalog) = ctx.catalog.clone() else {
+        return Ok(());
+    };
+    let ids: Vec<String> = catalog.groups.keys().cloned().collect();
+    if ids.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    let requests: Vec<Request> = ids
+        .iter()
+        .map(|id| Request::new(id.clone(), Map::new()))
+        .collect();
+    let answers = ctx.send_many(&requests)?;
+    for (id, answer) in ids.iter().zip(answers) {
+        if answer.code() != Some("OPERATION_REQUIRED") {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "the group {id} answered {}, not OPERATION_REQUIRED",
+                    answer.outcome_words()
+                ),
+            );
+            continue;
+        }
+        if answer.meta()["operation"] != *id.as_str() {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "meta.operation of the refused group {id} is {}",
+                    answer.meta()["operation"]
+                ),
+            );
+        }
+        let children: std::collections::BTreeSet<String> = catalog.groups[id]["operations"]
+            .as_array()
+            .map_or_default(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry["operation"].as_str().map(str::to_string))
+                    .collect()
+            });
+        let expected: std::collections::BTreeSet<String> = answer
+            .envelope()
+            .and_then(|envelope| envelope["error"]["expected"].as_array())
+            .map_or_default(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_string))
+                    .collect()
+            });
+        if expected != children {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "expected of the group {id} is {expected:?}, not its children {children:?}"
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.examples`: every example of a `read` operation runs in the fixture state without a refusal of the stateless steps;
+/// another refusal is for state the checker did not set up, and is a note (core 12.5).
+fn examples(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.examples";
+    let mut requests = Vec::new();
+    for id in ctx.operation_ids() {
+        if ctx.effect(&id) != "read" {
+            continue;
+        }
+        if ctx.fixture.is_not_run(&id) {
+            ctx.skip(ID, format!("{id}: examples: notRun"));
+            continue;
+        }
+        let examples = ctx
+            .op(&id)
+            .and_then(|op| op["examples"].as_array().cloned())
+            .unwrap_or_default();
+        for example in examples {
+            requests.push(Request::new(
+                id.clone(),
+                example.as_object().cloned().unwrap_or_default(),
+            ));
+        }
+    }
+    let answers = ctx.send_many(&requests)?;
+    for answer in answers {
+        // A stream, cut or whole, is `L2.stream`'s.
+        if answer.succeeded() || answer.is_stream() {
+            continue;
+        }
+        if answer.envelope().is_none() || (answer.refused() && ctx.is_stateless_code(&answer)) {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "the example {} answered {}",
+                    answer.describe(),
+                    answer.outcome_words()
+                ),
+            );
+        } else {
+            ctx.note(
+                ID,
+                format!(
+                    "{}: {} (state the fixture does not set up)",
+                    answer.describe(),
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L1.not-run`: each `notRun` operation runs once, up to its first JSON document, which is an envelope; the run is ended
+/// by the checker's signal (core 3.4). Its document joins the checks of every envelope.
+fn not_run(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.not-run";
+    if ctx.fixture.not_run.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for id in ctx.fixture.not_run.clone() {
+        let entries = ctx.fixture.entries(&id);
+        let arguments = entries
+            .ok
+            .first()
+            .map(|invocation| invocation.arguments.clone())
+            .or_else(|| {
+                ctx.op(&id)
+                    .and_then(|op| op["examples"].get(0))
+                    .and_then(Value::as_object)
+                    .cloned()
+            });
+        let Some(arguments) = arguments else {
+            ctx.unprovided(
+                ID,
+                Detail::new(
+                    "missing-fixture-entry",
+                    format!("{id} is notRun and has no ok request or example"),
+                ),
+            );
+            continue;
+        };
+        let call = Call::new(crate::driver::cli::render(&id, &arguments)).until_first_document();
+        let answer = ctx.cli().run(&call)?;
+        ctx.seen(&answer);
+        let outcome = answer.cli();
+        if outcome.ended_alone {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!("{id} ended on its own: it belongs in no notRun"),
+            );
+        } else if outcome.exit == Exit::TimedOut || answer.envelope().is_none() {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!("{id} printed no envelope before the time limit"),
+            );
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,1115 @@
+//! The checks of the exchanges built on the envelope (core 7 to 12.8): steps, paging, field selection, preview and
+//! commit, dry run, idempotency, accepted work, streams, the guide, search and the effects of what changes nothing.
+
+use std::collections::BTreeSet;
+
+use serde_json::{json, Map, Value};
+
+use super::{Ctx, Res};
+use crate::driver::{Answer, Request, State};
+use crate::glob;
+use crate::report::{CheckResult, Detail};
+
+/// Runs the checks of this module.
+pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
+    if !ctx.deep || ctx.catalog.is_none() {
+        return Ok(());
+    }
+    if ctx.runs("L1.steps") {
+        steps(ctx)?;
+    }
+    if ctx.runs("L1.paging") {
+        paging(ctx)?;
+    }
+    if ctx.runs("L1.fields") {
+        fields(ctx)?;
+    }
+    if ctx.runs("L2.destructive-preview") {
+        destructive(ctx)?;
+    }
+    if ctx.runs("L2.dry-run") {
+        dry_run(ctx)?;
+    }
+    if ctx.runs("L2.idempotency") {
+        idempotency(ctx)?;
+    }
+    if ctx.runs("L2.idempotency-key") {
+        idempotency_key(ctx)?;
+    }
+    if ctx.runs("L2.work") {
+        work(ctx)?;
+    }
+    if ctx.runs("L2.stream") {
+        stream(ctx)?;
+    }
+    if ctx.runs("L2.skills") {
+        skills(ctx)?;
+    }
+    if ctx.runs("L2.search") {
+        search(ctx)?;
+    }
+    if ctx.runs("L2.effects") {
+        effects(ctx)?;
+    }
+    Ok(())
+}
+
+fn missing(ctx: &mut Ctx<'_>, id: &'static str, message: impl Into<String>) {
+    ctx.unprovided(id, Detail::new("missing-fixture-entry", message));
+}
+
+/// The ids of the operations whose document satisfies `keep`.
+fn operations_where(ctx: &Ctx<'_>, keep: impl Fn(&Value, &[Value]) -> bool) -> Vec<String> {
+    ctx.operation_ids()
+        .into_iter()
+        .filter(|id| ctx.op(id).is_some_and(|op| keep(op, &ctx.arguments(id))))
+        .collect()
+}
+
+fn takes(arguments: &[Value], name: &str) -> bool {
+    arguments
+        .iter()
+        .any(|argument| atip::catalog::name_of(argument) == name)
+}
+
+/// `L1.steps`, its run: every `next` step of a `read` operation the run saw runs as it stands, without a refusal of the
+/// stateless steps (core 11.1). Whether a step resolves and validates is read from the documents (`documents::rules`).
+fn steps(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.steps";
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut requests = Vec::new();
+    for answer in ctx.answers.clone() {
+        for step in answer.meta()["next"].as_array().into_iter().flatten() {
+            let Ok(step) = serde_json::from_value::<atip::Step>(step.clone()) else {
+                continue;
+            };
+            if ctx.effect(&step.operation) != "read" || ctx.op(&step.operation).is_none() {
+                continue;
+            }
+            if ctx.fixture.is_not_run(&step.operation) {
+                ctx.skip(ID, format!("{}: a next step: notRun", step.operation));
+                continue;
+            }
+            let key =
+                serde_json::to_string(&json!([step.operation, step.arguments])).unwrap_or_default();
+            if seen.insert(key) {
+                requests.push(Request::step(&step));
+            }
+        }
+    }
+    let answers = ctx.send_many(&requests)?;
+    for answer in answers {
+        let stateless = answer.refused()
+            && (ctx.is_stateless_code(&answer) || matches!(answer.code(), Some("CURSOR_INVALID")));
+        if stateless || answer.envelope().is_none() {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "the next step {} answered {}",
+                    answer.describe(),
+                    answer.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// An argument of `arguments` changed to another valid value, to bind a cursor to other arguments: another possible
+/// value, a switch turned on, an integer moved within its domain.
+fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, Value)> {
+    for argument in arguments {
+        let name = atip::catalog::name_of(argument);
+        if atip::step::is_control(name) || name == "fields" {
+            continue;
+        }
+        match atip::catalog::value_type_of(argument) {
+            "enum" => {
+                let current = given.get(name);
+                let other = argument["possibleValues"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|value| {
+                        Some(*value) != current && !atip::catalog::is_repeatable(argument)
+                    });
+                if let Some(other) = other {
+                    return Some((name.to_string(), other.clone()));
+                }
+            }
+            "boolean" if given.get(name) != Some(&Value::Bool(true)) => {
+                return Some((name.to_string(), json!(true)));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `L1.paging`: a paged request with `limit: 1` returns at most one item and a next-page step that returns the next one,
+/// and its cursor with other arguments is refused with `CURSOR_INVALID` at `/cursor` (core 8.1).
+fn paging(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.paging";
+    let paged = operations_where(ctx, |_, arguments| takes(arguments, "cursor"));
+    if paged.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for id in paged {
+        if ctx.fixture.is_not_run(&id) {
+            ctx.skip(ID, format!("{id}: paged: notRun"));
+            continue;
+        }
+        let entries = ctx.fixture.entries(&id).paged.clone();
+        if entries.is_empty() {
+            missing(
+                ctx,
+                ID,
+                format!("{id} pages and the fixture lists no paged request of it"),
+            );
+            continue;
+        }
+        let arguments = ctx.arguments(&id);
+        for invocation in entries {
+            let request = Request::new(id.clone(), invocation.arguments).with("limit", json!(1));
+            let first = ctx.send(&request)?;
+            ctx.keep(&first);
+            if !ctx.listed_ok(ID, &first) {
+                continue;
+            }
+            let page = &first.meta()["page"];
+            if page["returned"]
+                .as_u64()
+                .is_none_or(|returned| returned > 1)
+            {
+                ctx.fail_at(
+                    ID,
+                    &first,
+                    format!("limit 1 answered meta.page.returned {}", page["returned"]),
+                );
+            }
+            let Some(cursor) = page["nextCursor"].as_str().map(str::to_string) else {
+                ctx.fail_at(
+                    ID,
+                    &first,
+                    "a paged request answered no meta.page.nextCursor",
+                );
+                continue;
+            };
+            let next = first.meta()["next"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|step| serde_json::from_value::<atip::Step>(step.clone()).ok())
+                .find(|step| step.arguments.get("cursor") == Some(&Value::String(cursor.clone())));
+            let Some(next) = next else {
+                continue;
+            };
+            let second = ctx.send_after(&first, &Request::step(&next))?;
+            if !second.succeeded() {
+                ctx.fail_at(
+                    ID,
+                    &second,
+                    format!("the next-page step answered {}", second.outcome_words()),
+                );
+            } else if second.data() == first.data() {
+                ctx.fail_at(ID, &second, "the next page repeats the first");
+            }
+            match changed(&arguments, &next.arguments) {
+                Some((name, value)) => {
+                    let other = ctx.send(&Request::step(&next).with(&name, value))?;
+                    if other.code() != Some("CURSOR_INVALID") || other.field() != Some("/cursor") {
+                        ctx.fail_at(
+                            ID,
+                            &other,
+                            format!("a cursor with {name} changed answered {}, not CURSOR_INVALID at /cursor", other.outcome_words()),
+                        );
+                    }
+                }
+                None => ctx.note(
+                    ID,
+                    format!("{id}: no argument to change for the cursor's binding"),
+                ),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `L1.fields`: a selection keeps its paths and the declared `keep` (`meta.fields`), every selected member the
+/// unprojected answer has, and an unknown path is refused at `/fields` (core 8.2, Annex F). What a projected record
+/// holds beyond its selection is read from the documents.
+fn fields(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.fields";
+    let covered = ctx.covered();
+    let offered = operations_where(ctx, |op, _| {
+        op["outputs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|output| output["fields"].is_object())
+    });
+    if offered.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for id in offered {
+        let Some((_, base)) = covered.iter().find(|(covered, _)| *covered == id).cloned() else {
+            missing(
+                ctx,
+                ID,
+                format!("{id} selects fields and has no request to select from"),
+            );
+            continue;
+        };
+        let Some(declared) = ctx.op(&id).and_then(|op| {
+            op["outputs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|output| output["fields"].is_object())
+                .map(|output| output["fields"].clone())
+        }) else {
+            continue;
+        };
+        let mut selections = ctx.fixture.entries(&id).fields.clone();
+        if selections.is_empty() {
+            if let Some(path) = declared["paths"].get(0).and_then(Value::as_str) {
+                selections.push(vec![path.to_string()]);
+            }
+        }
+        let whole = ctx.send(&Request::new(id.clone(), base.clone()))?;
+        if !ctx.listed_ok(ID, &whole) {
+            continue;
+        }
+        let keep: Vec<String> = declared["keep"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|path| path.as_str().map(str::to_string))
+            .collect();
+        let records = declared["records"].as_str().unwrap_or_default().to_string();
+        for selection in selections {
+            let projected =
+                ctx.send(&Request::new(id.clone(), base.clone()).with("fields", json!(selection)))?;
+            if !ctx.listed_ok(ID, &projected) {
+                continue;
+            }
+            let expected: BTreeSet<String> = selection.iter().chain(&keep).cloned().collect();
+            let got: BTreeSet<String> = projected.meta()["fields"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|path| path.as_str().map(str::to_string))
+                .collect();
+            if got != expected {
+                ctx.fail_at(
+                    ID,
+                    &projected,
+                    format!("meta.fields is {got:?}, not the selection and keep {expected:?}"),
+                );
+            }
+            let list = |answer: &Answer| -> Vec<Value> {
+                match answer.data().and_then(|data| data.pointer(&records)) {
+                    Some(Value::Array(items)) => items.clone(),
+                    Some(single) => vec![single.clone()],
+                    None => Vec::new(),
+                }
+            };
+            for (at, (cut, full)) in list(&projected).iter().zip(list(&whole)).enumerate() {
+                for path in &selection {
+                    let top = path.split(['.', '[']).next().unwrap_or_default();
+                    if full.get(top).is_some() && cut.get(top).is_none() {
+                        ctx.fail_at(
+                            ID,
+                            &projected,
+                            format!("record {at} lost the selected {path}"),
+                        );
+                    }
+                }
+            }
+        }
+        let unknown = ctx.send(&Request::new(id, base).with("fields", json!(["nosuchXyz"])))?;
+        if !unknown.refused()
+            || !unknown
+                .field()
+                .is_some_and(|field| field.starts_with("/fields"))
+        {
+            ctx.fail_at(
+                ID,
+                &unknown,
+                format!(
+                    "an unknown field path answered {}, not a refusal at /fields",
+                    unknown.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L2.destructive-*`: each preview of a destructive operation answers its plan and changes nothing; its commit step with
+/// a digest changed by one character is `PLAN_STALE` leading with the preview; half a commit is refused; the commit step
+/// commits and the effects happen (core 7.5).
+fn destructive(ctx: &mut Ctx<'_>) -> Res<()> {
+    const IDS: [&str; 4] = [
+        "L2.destructive-preview",
+        "L2.destructive-stale",
+        "L2.destructive-half",
+        "L2.destructive-commit",
+    ];
+    let ops = operations_where(ctx, |op, _| op["effect"] == "destructive");
+    if ops.is_empty() {
+        for id in IDS {
+            ctx.set(id, CheckResult::Unsupported);
+        }
+        return Ok(());
+    }
+    for op in ops {
+        let previews = ctx.fixture.entries(&op).preview.clone();
+        if previews.is_empty() {
+            for id in IDS {
+                missing(
+                    ctx,
+                    id,
+                    format!("{op} is destructive and the fixture lists no preview of it"),
+                );
+            }
+            continue;
+        }
+        for invocation in previews {
+            let request = Request::new(op.clone(), invocation.arguments);
+            let preview = ctx.send(&request.clone().measured())?;
+            ctx.keep(&preview);
+            if !ctx.listed_ok(IDS[0], &preview) {
+                for id in &IDS[1..] {
+                    missing(ctx, id, format!("the preview of {op} did not succeed"));
+                }
+                continue;
+            }
+            let data = preview.data().cloned().unwrap_or_default();
+            if data["committed"] != false
+                || !data["planDigest"].is_string()
+                || !data["effects"].is_array()
+            {
+                ctx.fail_at(
+                    IDS[0],
+                    &preview,
+                    "a preview answers committed false, a planDigest and its effects",
+                );
+            }
+            if !preview.changes.is_empty() {
+                ctx.fail_at(
+                    IDS[0],
+                    &preview,
+                    format!("the preview changed {}", preview.changes.join(", ")),
+                );
+            }
+            let Some(commit) = preview.next(0).filter(|step| {
+                step.operation == op
+                    && step.arguments.get("commit") == Some(&Value::Bool(true))
+                    && step.arguments.get("planDigest") == data.get("planDigest")
+            }) else {
+                ctx.fail_at(
+                    IDS[0],
+                    &preview,
+                    "meta.next[0] is not the commit step with the previewed planDigest",
+                );
+                continue;
+            };
+            let digest = data["planDigest"].as_str().unwrap_or_default();
+            let mut stale = digest.to_string();
+            let last = stale.pop().unwrap_or('0');
+            stale.push(if last == '0' { '1' } else { '0' });
+            let refused = ctx.send(&Request::step(&commit).with("planDigest", json!(stale)))?;
+            let leads = refused.next(0).is_some_and(|step| {
+                step.operation == op
+                    && !step.arguments.contains_key("commit")
+                    && !step.arguments.contains_key("planDigest")
+            });
+            if refused.code() != Some("PLAN_STALE")
+                || refused.field() != Some("/planDigest")
+                || !leads
+            {
+                ctx.fail_at(
+                    IDS[1],
+                    &refused,
+                    format!("a digest changed by one character answered {}, not PLAN_STALE at /planDigest leading with the preview", refused.outcome_words()),
+                );
+            }
+            let halves = ctx.send_many(&[
+                request.clone().with("commit", json!(true)),
+                request.with("planDigest", json!(digest)),
+            ])?;
+            for half in halves {
+                let at = half
+                    .field()
+                    .is_some_and(|field| field == "/commit" || field == "/planDigest");
+                if !half.refused() || !at {
+                    ctx.fail_at(
+                        IDS[2],
+                        &half,
+                        format!(
+                            "half a commit answered {}, not a refusal at /commit or /planDigest",
+                            half.outcome_words()
+                        ),
+                    );
+                }
+            }
+            let committed = ctx.send_after(&preview, &Request::step(&commit).measured())?;
+            if !committed.succeeded()
+                || committed
+                    .data()
+                    .is_none_or(|data| data["committed"] != true)
+            {
+                ctx.fail_at(
+                    IDS[3],
+                    &committed,
+                    format!(
+                        "the commit step answered {}, not committed: true",
+                        committed.outcome_words()
+                    ),
+                );
+            } else if committed.changes.is_empty() {
+                ctx.fail_at(IDS[3], &committed, "the commit changed nothing");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `L2.dry-run`: a request with `dryRun: true` succeeds and changes nothing (core 7.6, 7.2).
+fn dry_run(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.dry-run";
+    let ops = operations_where(ctx, |_, arguments| takes(arguments, "dryRun"));
+    if ops.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for op in ops {
+        let Some(invocation) = ctx.fixture.entries(&op).ok.first().cloned() else {
+            missing(
+                ctx,
+                ID,
+                format!("{op} takes dryRun and the fixture lists no ok request of it"),
+            );
+            continue;
+        };
+        let answer = ctx.send(
+            &Request::new(op, invocation.arguments)
+                .with("dryRun", json!(true))
+                .measured(),
+        )?;
+        if ctx.listed_ok(ID, &answer) && !answer.changes.is_empty() {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!("a dry run changed {}", answer.changes.join(", ")),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The changes of `answer` that the operation `op` may make beside its declared effect: paths its `allowedEffects` lists
+/// when its document has an `effectNote`.
+fn unexplained(ctx: &Ctx<'_>, op: &str, answer: &Answer) -> Vec<String> {
+    let noted = ctx.op(op).is_some_and(|doc| {
+        doc["effectNote"]
+            .as_str()
+            .is_some_and(|note| !note.is_empty())
+    });
+    let allowed = &ctx.fixture.entries(op).allowed_effects;
+    answer
+        .changes
+        .iter()
+        .filter(|path| !(noted && allowed.iter().any(|pattern| glob::matches(pattern, path))))
+        .cloned()
+        .collect()
+}
+
+/// `L2.idempotency`: each `ok` request of a `write` operation repeated in the state it left: `replay-safe` and
+/// `content-keyed` change nothing more, `once` is refused and changes nothing (core 7.3).
+fn idempotency(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.idempotency";
+    let writes = operations_where(ctx, |op, _| {
+        op["effect"] == "write" && op["async"].is_null()
+    });
+    if writes.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    let mut any = false;
+    for op in writes {
+        let Some(invocation) = ctx.fixture.entries(&op).ok.first().cloned() else {
+            continue;
+        };
+        any = true;
+        let request = Request::new(op.clone(), invocation.arguments);
+        let first = ctx.send(&request)?;
+        ctx.keep(&first);
+        if !ctx.listed_ok(ID, &first) {
+            continue;
+        }
+        let second = ctx.send_after(&first, &request.clone().measured())?;
+        let class = ctx
+            .op(&op)
+            .and_then(|doc| doc["idempotency"].as_str())
+            .unwrap_or_default()
+            .to_string();
+        let more = unexplained(ctx, &op, &second);
+        match class.as_str() {
+            "replay-safe" | "content-keyed" => {
+                if !second.succeeded() {
+                    ctx.fail_at(
+                        ID,
+                        &second,
+                        format!("a {class} repeat answered {}", second.outcome_words()),
+                    );
+                } else if !more.is_empty() {
+                    ctx.fail_at(
+                        ID,
+                        &second,
+                        format!("a {class} repeat changed {}", more.join(", ")),
+                    );
+                }
+            }
+            "once" if (!second.refused() || !second.changes.is_empty()) => {
+                ctx.fail_at(
+                    ID,
+                    &second,
+                    format!(
+                        "a once repeat answered {} and changed {:?}",
+                        second.outcome_words(),
+                        second.changes
+                    ),
+                );
+            }
+            _ => {}
+        }
+    }
+    if !any {
+        missing(
+            ctx,
+            ID,
+            "the fixture lists no ok request of a write operation",
+        );
+    }
+    Ok(())
+}
+
+/// What identifies an answer's result: `meta.work.id` of accepted work, else its `data`.
+fn identity(answer: &Answer) -> Value {
+    match answer.meta()["work"]["id"].as_str() {
+        Some(id) => json!(id),
+        None => answer.data().cloned().unwrap_or_default(),
+    }
+}
+
+/// `L2.idempotency-key`: a repeated key with the same payload answers the first answer and changes nothing, a pair sent
+/// at once with a fresh key answers one result, and the key with another payload is `IDEMPOTENCY_KEY_CONFLICT` at
+/// `/idempotencyKey` (core 7.4).
+fn idempotency_key(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.idempotency-key";
+    let ops = operations_where(ctx, |_, arguments| takes(arguments, "idempotencyKey"));
+    if ops.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for op in ops {
+        let entries = ctx.fixture.entries(&op).clone();
+        let (arguments, env) = match (&entries.asynchronous, entries.ok.first()) {
+            (Some(asynchronous), _) => (
+                asynchronous.start.arguments.clone(),
+                Some((asynchronous.worker.clone(), "done")),
+            ),
+            (None, Some(invocation)) => (invocation.arguments.clone(), None),
+            (None, None) => {
+                missing(
+                    ctx,
+                    ID,
+                    format!("{op} takes idempotencyKey and the fixture lists no request of it"),
+                );
+                continue;
+            }
+        };
+        let with_env = |request: Request| match &env {
+            Some((name, value)) => request.with_env(name, value),
+            None => request,
+        };
+        let keyed = |key: &str| {
+            with_env(Request::new(op.clone(), arguments.clone()).with("idempotencyKey", json!(key)))
+        };
+        let first = ctx.send(&keyed("atip-check-key-1"))?;
+        ctx.keep(&first);
+        if !ctx.listed_ok(ID, &first) {
+            continue;
+        }
+        let repeat = ctx.send_after(&first, &keyed("atip-check-key-1").measured())?;
+        if !repeat.succeeded() || identity(&repeat) != identity(&first) {
+            ctx.fail_at(
+                ID,
+                &repeat,
+                format!(
+                    "the repeated key answered {}, not the first answer",
+                    repeat.outcome_words()
+                ),
+            );
+        } else if !repeat.changes.is_empty() {
+            ctx.fail_at(
+                ID,
+                &repeat,
+                format!("the repeated key changed {}", repeat.changes.join(", ")),
+            );
+        }
+        let pair = ctx.send_together(&[keyed("atip-check-key-2"), keyed("atip-check-key-2")])?;
+        if pair.iter().any(|answer| !answer.succeeded()) || identity(&pair[0]) != identity(&pair[1])
+        {
+            ctx.fail_at(
+                ID,
+                &pair[1],
+                "two requests with one fresh key at once answered two results",
+            );
+        }
+        let changed_payload = arguments.iter().find_map(|(name, value)| match value {
+            Value::String(text) if !atip::step::is_control(name) => {
+                Some((name.clone(), json!(format!("{text}z"))))
+            }
+            Value::Number(number) => number.as_i64().map(|n| (name.clone(), json!(n + 1))),
+            _ => None,
+        });
+        let Some((name, value)) = changed_payload else {
+            ctx.note(
+                ID,
+                format!("{op}: no argument to change for another payload"),
+            );
+            continue;
+        };
+        let other = ctx.send_after(&first, &keyed("atip-check-key-1").with(&name, value))?;
+        if other.code() != Some("IDEMPOTENCY_KEY_CONFLICT")
+            || other.field() != Some("/idempotencyKey")
+        {
+            ctx.fail_at(
+                ID,
+                &other,
+                format!("the key with another payload answered {}, not IDEMPOTENCY_KEY_CONFLICT at /idempotencyKey", other.outcome_words()),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L2.work`: accepted work answers `working` and leads with the monitor step with `wait`; that step, the worker driven to
+/// each outcome, ends `done` (a success), `failed` (a failure that ran) or by the time limit (a retryable failure that
+/// ran, `working`, the same step next); the monitor without `wait` succeeds; an unknown work id is refused with a
+/// `NOT_FOUND` code and no `meta.work` (core 9, CLI binding 6.2).
+fn work(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.work";
+    let ops = operations_where(ctx, |op, _| op["async"]["monitor"].is_string());
+    if ops.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for op in ops {
+        let Some(asynchronous) = ctx.fixture.entries(&op).asynchronous.clone() else {
+            missing(
+                ctx,
+                ID,
+                format!("{op} accepts work and the fixture lists no async entry of it"),
+            );
+            continue;
+        };
+        for outcome in ["done", "failed", "timeout"] {
+            if !asynchronous.outcomes.iter().any(|listed| listed == outcome) {
+                missing(
+                    ctx,
+                    ID,
+                    format!("{op}: the fixture's worker does not support the outcome {outcome}"),
+                );
+            }
+        }
+        let monitor = ctx
+            .op(&op)
+            .and_then(|doc| doc["async"]["monitor"].as_str())
+            .unwrap_or_default()
+            .to_string();
+        let monitor_arguments = ctx.arguments(&monitor);
+        for (at, outcome) in asynchronous.outcomes.iter().enumerate() {
+            let start = ctx.send(
+                &Request::new(op.clone(), asynchronous.start.arguments.clone())
+                    .with_env(&asynchronous.worker, outcome),
+            )?;
+            ctx.keep(&start);
+            if !ctx.listed_ok(ID, &start) {
+                continue;
+            }
+            if start.meta()["work"]["state"] != "working" || !start.meta()["work"]["id"].is_string()
+            {
+                ctx.fail_at(
+                    ID,
+                    &start,
+                    "an accepted answer carries meta.work with state working and an id",
+                );
+            }
+            let Some(step) = start.next(0).filter(|step| {
+                step.operation == monitor && step.arguments.get("wait") == Some(&Value::Bool(true))
+            }) else {
+                ctx.fail_at(
+                    ID,
+                    &start,
+                    "meta.next[0] of an accepted answer is not the monitor step with wait: true",
+                );
+                continue;
+            };
+            let mut wait = Request::step(&step).with_env(&asynchronous.worker, outcome);
+            if outcome == "timeout"
+                && !step.arguments.contains_key("timeout")
+                && takes(&monitor_arguments, "timeout")
+            {
+                wait = wait.with("timeout", json!("1s"));
+            }
+            let ended = ctx.send_after(&start, &wait)?;
+            let envelope = ended.envelope().cloned().unwrap_or_default();
+            let state = &envelope["meta"]["work"]["state"];
+            let problem = match outcome.as_str() {
+                "done" => (!ended.succeeded() || state != "done")
+                    .then_some("a wait for done work succeeds with state done"),
+                "failed" => (ended.ok() != Some(false) || ended.refused() || state != "failed")
+                    .then_some("a wait for failed work is a failure that ran, state failed"),
+                _ => {
+                    let same = ended
+                        .next(0)
+                        .is_some_and(|next| next.operation == step.operation);
+                    (ended.ok() != Some(false) || ended.refused() || envelope["error"]["retryable"] != true || state != "working" || !same)
+                        .then_some("a wait that runs out of time is a retryable failure that ran, state working, the same step next")
+                }
+            };
+            if let Some(problem) = problem {
+                ctx.fail_at(
+                    ID,
+                    &ended,
+                    format!("{problem}; it answered {}", ended.outcome_words()),
+                );
+            }
+            if at > 0 {
+                continue;
+            }
+            let read = ctx.send_after(
+                &start,
+                &Request::step(&step)
+                    .without("wait")
+                    .with_env(&asynchronous.worker, outcome),
+            )?;
+            if !read.succeeded() || !read.meta()["work"].is_object() {
+                ctx.fail_at(
+                    ID,
+                    &read,
+                    format!(
+                        "the monitor without wait answered {}, not a success with meta.work",
+                        read.outcome_words()
+                    ),
+                );
+            }
+            let required: Vec<String> = monitor_arguments
+                .iter()
+                .filter(|argument| atip::catalog::is_required(argument))
+                .map(|argument| atip::catalog::name_of(argument).to_string())
+                .collect();
+            if let [work_id] = required.as_slice() {
+                let unknown = ctx.send(
+                    &Request::step(&step)
+                        .without("wait")
+                        .with(work_id, json!("nosuch-xyz")),
+                )?;
+                let not_found = unknown
+                    .code()
+                    .and_then(atip::condition_of)
+                    .is_some_and(|condition| condition == atip::Condition::NotFound);
+                if !unknown.refused() || !not_found || unknown.meta().get("work").is_some() {
+                    ctx.fail_at(ID, &unknown, format!("an unknown work id answered {}, not a NOT_FOUND refusal without meta.work", unknown.outcome_words()));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `L2.stream`: each request of a stream operation answers `start`, events and `end` by the rules of
+/// `atip::check::stream_problems`, and a refusal before the stream is one plain failure envelope (core 10, CLI binding 8).
+fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.stream";
+    let ops = operations_where(ctx, |op, _| {
+        op["outputs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|output| output["kind"] == "stream")
+    });
+    if ops.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    let catalog = ctx.catalog.clone().unwrap_or_default();
+    let covered = ctx.covered();
+    for op in ops {
+        if ctx.fixture.is_not_run(&op) {
+            ctx.skip(ID, format!("{op}: stream: notRun"));
+            continue;
+        }
+        let Some((_, base)) = covered.iter().find(|(id, _)| *id == op).cloned() else {
+            missing(
+                ctx,
+                ID,
+                format!("{op} streams and the fixture lists no request of it"),
+            );
+            continue;
+        };
+        let answer = ctx.send(&Request::new(op.clone(), base.clone()))?;
+        if !answer.is_stream() {
+            if ctx.listed_ok(ID, &answer) {
+                ctx.fail_at(ID, &answer, "a stream operation answered no stream");
+            }
+        } else {
+            for problem in
+                atip::check::stream_problems(&catalog, &answer.documents, Some(&answer.request()))
+            {
+                ctx.fail_at(ID, &answer, problem);
+            }
+        }
+        let refused = ctx.send(&Request::new(op, base).with("bogusXyz", json!(1)))?;
+        if refused.is_stream() || !refused.refused() {
+            ctx.fail_at(
+                ID,
+                &refused,
+                format!(
+                    "a refusal before the stream answered {}",
+                    refused.outcome_words()
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L2.skills` and `L2.guide-commands`: `skills_show` answers each guide without state and changes nothing, an unknown
+/// name is refused at `/name` with `expected`, and every fenced line of a guide that starts with the tool name parses
+/// as a request of the catalog once its placeholders are filled (core 12.8, CLI binding 5.3).
+fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.skills";
+    let first = ctx.send(&Request::new("skills_show", Map::new()).in_state(State::Empty))?;
+    if !first.succeeded() {
+        ctx.fail_at(
+            ID,
+            &first,
+            format!(
+                "skills_show without state answered {}",
+                first.outcome_words()
+            ),
+        );
+        return Ok(());
+    }
+    if !first.changes.is_empty() {
+        ctx.fail_at(
+            ID,
+            &first,
+            format!("skills_show changed {}", first.changes.join(", ")),
+        );
+    }
+    let names: Vec<String> = first
+        .data()
+        .and_then(|data| data["guides"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_string))
+        .collect();
+    let mut requests: Vec<Request> = names
+        .iter()
+        .map(|name| Request::new("skills_show", Map::new()).with("name", json!(name)))
+        .collect();
+    requests.push(Request::new("skills_show", Map::new()).with("name", json!("nosuch-xyz")));
+    let answers = ctx.send_many(&requests)?;
+    let mut texts = vec![first
+        .data()
+        .and_then(|data| data["text"].as_str())
+        .unwrap_or_default()
+        .to_string()];
+    for (name, answer) in names.iter().zip(&answers) {
+        let data = answer.data().cloned().unwrap_or_default();
+        if !answer.succeeded() || data["name"] != *name.as_str() {
+            ctx.fail_at(
+                ID,
+                answer,
+                format!("the guide {name} answered {}", answer.outcome_words()),
+            );
+        } else if let Some(why) = atip::schema::problems(atip::schema::Shape::Guide, &data).first()
+        {
+            ctx.fail_at(ID, answer, format!("the guide {name}: {why}"));
+        }
+        texts.push(data["text"].as_str().unwrap_or_default().to_string());
+    }
+    if let Some(unknown) = answers.last() {
+        let expected = unknown.envelope().is_some_and(|envelope| {
+            envelope["error"]["expected"]
+                .as_array()
+                .is_some_and(|items| !items.is_empty())
+        });
+        if !unknown.refused() || unknown.field() != Some("/name") || !expected {
+            ctx.fail_at(
+                ID,
+                unknown,
+                format!(
+                    "an unknown guide answered {}, not a refusal at /name with expected",
+                    unknown.outcome_words()
+                ),
+            );
+        }
+    }
+    if ctx.runs("L2.guide-commands") {
+        guide_commands(ctx, &texts);
+    }
+    Ok(())
+}
+
+/// The words of a fenced guide line with every `<UPPER_CASE>` placeholder replaced by `x`.
+fn filled(line: &str) -> Vec<String> {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(start) = rest.find('<') {
+        let Some(end) = rest[start..].find('>') else {
+            break;
+        };
+        let inner = &rest[start + 1..start + end];
+        out.push_str(&rest[..start]);
+        if !inner.is_empty()
+            && inner
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        {
+            out.push('x');
+        } else {
+            out.push_str(&rest[start..=start + end]);
+        }
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    out.split_whitespace().map(str::to_string).collect()
+}
+
+fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
+    const ID: &str = "L2.guide-commands";
+    let Some(catalog) = ctx.catalog.clone() else {
+        return;
+    };
+    let prefix = format!("{} ", ctx.tool_name());
+    let mut seen = BTreeSet::new();
+    for text in texts {
+        let mut fenced = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            let Some(rest) = line.trim().strip_prefix(&prefix).filter(|_| fenced) else {
+                continue;
+            };
+            if ['|', '>', ';', '&', '`'].iter().any(|c| rest.contains(*c)) || rest.contains("$(") {
+                continue;
+            }
+            if !seen.insert(rest.to_string()) {
+                continue;
+            }
+            let parsed = atip::check::parse_argv(&catalog, &filled(rest));
+            if parsed.operation.is_none() || !parsed.problems.is_empty() {
+                ctx.fail(
+                    ID,
+                    Detail::new(
+                        "guide-commands",
+                        format!(
+                            "the guide line `{}` does not parse: {}",
+                            line.trim(),
+                            parsed.problems.join("; ")
+                        ),
+                    ),
+                );
+            }
+        }
+    }
+}
+
+/// `L2.search`: each fixture query answers a tree with `query` whose first five operations hold the expected one (core
+/// 12.7.1).
+fn search(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.search";
+    if ctx.fixture.search.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    for query in ctx.fixture.search.clone() {
+        let answer =
+            ctx.send(&Request::new("schema", Map::new()).with("search", json!(query.query)))?;
+        let data = answer.data().cloned().unwrap_or_default();
+        let found = data["operations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(5)
+            .any(|entry| entry["operation"] == query.expect.as_str());
+        if !answer.succeeded() || data["query"] != query.query.as_str() || !found {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!(
+                    "the search {:?} did not rank {} among the first five",
+                    query.query, query.expect
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `L2.effects`, for the requests: a successful `read` of the fixture changes nothing but the paths its `allowedEffects`
+/// lists, when its document notes them (core 7.2).
+fn effects(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.effects";
+    let mut requests = Vec::new();
+    for op in ctx.operation_ids() {
+        if ctx.effect(&op) != "read" || op == "schema" || op == "skills_show" {
+            continue;
+        }
+        if ctx.fixture.is_not_run(&op) {
+            ctx.skip(ID, format!("{op}: ok: notRun"));
+            continue;
+        }
+        for invocation in &ctx.fixture.entries(&op).ok {
+            requests.push(Request::new(op.clone(), invocation.arguments.clone()).measured());
+        }
+    }
+    let answers = ctx.send_many(&requests)?;
+    for answer in answers {
+        if !ctx.listed_ok(ID, &answer) {
+            continue;
+        }
+        let op = answer.operation.clone().unwrap_or_default();
+        let more = unexplained(ctx, &op, &answer);
+        if !more.is_empty() {
+            ctx.fail_at(ID, &answer, format!("a read changed {}", more.join(", ")));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::filled;
+
+    #[test]
+    fn a_placeholder_becomes_a_value_and_other_angle_text_stays() {
+        assert_eq!(
+            filled("check --bin <BINARY> --level <LEVEL>"),
+            ["check", "--bin", "x", "--level", "x"]
+        );
+        assert_eq!(filled("show <a b>"), ["show", "<a", "b>"]);
+    }
+}
