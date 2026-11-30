@@ -639,11 +639,10 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
         ) {
             out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)".to_string());
         }
-        if response["result"]
-            .as_object()
-            .is_some_and(|result| result.keys().any(|key| key != "tools"))
-        {
-            out.push("tools/list has no other member".to_string());
+        // the members the MCP revision defines (`ttlMs`, `cacheScope`, `resultType`, `_meta`) carry no atip meaning
+        // (MCP binding 3.1); the three tools are one page (5.2.1)
+        if response["result"].get("nextCursor").is_some() {
+            out.push("tools/list has no nextCursor".to_string());
         }
         return out;
     }

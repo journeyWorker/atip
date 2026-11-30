@@ -255,8 +255,11 @@ atip check --bin target/release/<tool> --binding mcp --fixture atip.fixture.json
 `--binding a,b` (two different bindings) runs the parity checks of the pair and nothing else; the conformance of each
 binding is its own run. Each binding's catalog is read whole (every `schema` answer, in either mode), then:
 
-- `L1.parity-catalog` compares the operation documents both catalogs hold, each read as a catalog served by HTTP or MCP
-  holds it (no argument's `cli`, no `input.batch` or `input.maxItems`, no batch or artifact output: core 12.2.2). An
+Core 3.5 makes parity a rule: equal operation documents for every operation reachable on both bindings once the removals
+of core 12.2.2 are made, and the same envelope to the same request apart from what differs between two runs.
+
+- `L1.parity-catalog` compares the operation documents both catalogs hold, each read with the removals of core 12.2.2
+  made (no argument's `cli`, no `input.batch` or `input.maxItems`, no batch or artifact output). An
   operation one catalog leaves out (one with a `path` argument over a remote transport) is not compared; the report
   notes it.
 - `L1.parity-answers` sends each request the fixture lists to succeed (`ok`, `paged`, `preview`, the `async` start) of
@@ -432,8 +435,8 @@ only".
 | L1.mcp-instructions | M | I | MCP only | the first line of the `instructions` of `server/discover` or `initialize` names `read` with `{"operation":"schema"}`, and at L2 `skills_show` | mcp 5.1.3 |
 | L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4 |
 | L1.mcp-revisions | M | D | MCP only | a server whose `server/discover` lists `2025-11-25` too gives the same instructions and `tools/list` and the same envelope to `schema` and each fixture read with `initialize` as without it, apart from what varies between two runs; a server of one era is `unsupported` | mcp 1.2, 8.2 |
-| L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal, read as a catalog served by HTTP or MCP holds them | core 1.2, 12.2.2 |
-| L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 1.2, 11.1 |
+| L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made | core 3.5, 12.2.2 |
+| L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 3.5 |
 | L1.http-openapi | M | D | HTTP only | `GET {base}/openapi.json` is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make | http 5.2 |
 
 ### L2

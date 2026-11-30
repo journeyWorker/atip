@@ -4,8 +4,10 @@
  * every ATIP tool, and discovery is `read` with `{"operation": "schema"}`. A call answers the envelope in
  * `structuredContent` and as compact JSON text, `isError` from `ok`; an operation called through another effect's tool
  * is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. When the caller gives a `progressToken`, each stream event is
- * one `notifications/progress`. The JSON-RPC 2.0 framing is the few methods this needs (`initialize`, `ping`,
- * `tools/list`, `tools/call`); `serveStdio` runs it over newline-delimited stdin and stdout.
+ * one `notifications/progress`. The JSON-RPC 2.0 framing is the few methods this needs, in both MCP eras: a request whose
+ * `_meta` carries `io.modelcontextprotocol/protocolVersion` `2026-07-28` is served without a handshake (`server/discover`,
+ * `tools/list`, `tools/call`, each result with `resultType`), and `initialize` agrees on `2025-11-25` for a client of that
+ * era (`ping`, `tools/list`, `tools/call`); `serveStdio` runs it over newline-delimited stdin and stdout.
  */
 import { MCP_TOOLS, type McpTool } from "./catalog.ts";
 import type { FailureDetails } from "./codes.ts";
@@ -13,8 +15,14 @@ import { failureEnvelope, failureOf, unresolved } from "./core.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
 
-/** The MCP revisions this server speaks (binding-mcp 1.2); the newest answers a client that asks for another. */
-const PROTOCOL_VERSIONS = ["2026-07-28", "2025-11-25"];
+/** The stateless revision: the version travels in every request's `_meta`, and there is no handshake. */
+const MODERN = "2026-07-28";
+/** The revision of the `initialize` handshake, the only one `initialize` agrees on. */
+const LEGACY = "2025-11-25";
+/** The `_meta` key of a request's protocol version in the stateless revision. */
+const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
+/** The JSON-RPC error of a version the server does not speak (MCP 2026-07-28: UnsupportedProtocolVersionError). */
+const UNSUPPORTED_PROTOCOL_VERSION = -32022;
 
 export interface McpHandlerOptions {
   /** The server shares the caller's file system (stdio): operations with a `path` argument are served (core 12.2.2). */
@@ -58,6 +66,9 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     id,
     result: { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true },
   });
+  /** A response in the stateless revision: every result carries `resultType` (binding-mcp 3.1: no atip meaning). */
+  const modern = (response: JsonRpcMessage): JsonRpcMessage =>
+    isJsonObject(response["result"]) ? { ...response, result: { ...response["result"], resultType: "complete" } } : response;
   /** A `tools/call`, resolved in the order of binding-mcp 2.1.2: the tool, the operation, its group, its effect. */
   const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
     const name = params["name"];
@@ -165,20 +176,46 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     const id = parsed["id"];
     if (id === undefined) return undefined; // a notification (notifications/initialized, cancellations) has no answer
     const params = isJsonObject(parsed["params"]) ? parsed["params"] : {};
+    const requested = isJsonObject(params["_meta"]) ? params["_meta"][VERSION_KEY] : undefined;
+    if (requested !== undefined && requested !== MODERN)
+      return rpcError(id, UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", { supported: [MODERN, LEGACY], requested });
+    if (requested === MODERN) {
+      // the stateless revision: no handshake, the version in every request (MCP 2026-07-28)
+      switch (parsed["method"]) {
+        case "server/discover":
+          return modern({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              supportedVersions: [MODERN, LEGACY],
+              capabilities: { tools: {} },
+              _meta: { "io.modelcontextprotocol/serverInfo": { name: tool.name, version: tool.version } },
+              instructions,
+              ttlMs: 0,
+              cacheScope: "private",
+            },
+          });
+        case "tools/list":
+          return modern({ jsonrpc: "2.0", id, result: { tools: tool.toolsList() as unknown as Json, ttlMs: 0, cacheScope: "private" } });
+        case "tools/call":
+          return modern(await call(id, params, notify));
+        default:
+          return rpcError(id, -32601, `Method not found: ${parsed["method"]}`);
+      }
+    }
     switch (parsed["method"]) {
-      case "initialize": {
-        const asked = params["protocolVersion"];
+      case "initialize":
+        // the handshake of 2025-11-25, whatever the client asks: the stateless revision has none
         return {
           jsonrpc: "2.0",
           id,
           result: {
-            protocolVersion: typeof asked === "string" && PROTOCOL_VERSIONS.includes(asked) ? asked : (PROTOCOL_VERSIONS[0] as string),
+            protocolVersion: LEGACY,
             capabilities: { tools: {} },
             serverInfo: { name: tool.name, version: tool.version },
             instructions,
           },
         };
-      }
       case "ping":
         return { jsonrpc: "2.0", id, result: {} };
       case "tools/list":

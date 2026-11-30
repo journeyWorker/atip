@@ -352,10 +352,10 @@ pub const CHECKS: [Def; 86] = [
         1,
         M,
         true,
-        &["core 1.2", "core 12.2.2"],
+        &["core 3.5", "core 12.2.2"],
     )
     .parity(),
-    def("L1.parity-answers", 1, M, false, &["core 1.2", "core 11.1"]).parity(),
+    def("L1.parity-answers", 1, M, false, &["core 3.5"]).parity(),
 ];
 
 /// The definition of the check `id`.

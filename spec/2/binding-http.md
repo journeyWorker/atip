@@ -332,7 +332,7 @@ defined in `spec/2/core.md` 3.2.
 
 8.2. **What the checker verifies on HTTP** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding http`, the checker starts the server using the fixture's `serve` entry, runs the
-core checks (`spec/2/core.md` 3.5) through the HTTP driver (rendering steps by 3.3), and additionally verifies:
+core checks (`spec/2/core.md` 3.6) through the HTTP driver (rendering steps by 3.3), and additionally verifies:
 
 - every Table T3 status code mapping against `ok`, `error.refused` and the error code's condition (4.1), and
   `Content-Type: application/json` on every non-stream 2xx, 4xx and 5xx response (3.1);

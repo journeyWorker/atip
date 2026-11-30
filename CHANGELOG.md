@@ -43,8 +43,8 @@ documents. `approaches/checker.md` is rewritten for `atip/2`.
   `tools/list`, the tool result (`structuredContent` and its text block), `isError` (`L0.outcome`), `-32602` with the
   envelope for an unknown tool, no server request during a call, the `instructions` line, the resolution order with
   `WRONG_TOOL` and `NOT_OBJECT` at `/arguments`, the same answers in both eras where the server speaks both, and
-  progress notifications only with a token, counting the events. Parity: the operation documents two catalogs share,
-  equal once read as a catalog served by HTTP or MCP holds them, and the same envelope for each request the fixture
+  progress notifications only with a token, counting the events. Parity (core 3.5): the operation documents two
+  catalogs share, equal once the removals of core 12.2.2 are made, and the same envelope for each request the fixture
   lists to succeed, apart from what varies between two runs. A report lists the checks of its binding. `L1.groups` accepts a group's `OPERATION_REQUIRED` with `meta.operation`
   the group or absent (core 5.6). `L2.guide-commands` validates a guide's step lines (`{"operation", "arguments"}`)
   against `Input` on every binding and parses its CLI lines on the CLI (core 12.8.2: a tool that does not serve the CLI
@@ -139,7 +139,10 @@ operation's `Input` schema and the OpenAPI 3.1 document from it, answers every r
 and puts that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`: three tools named by effect,
 `read`, `write` and `destructive`, each taking `{operation, arguments}`; discovery is `read` with
 `{"operation": "schema"}`). `renderCliStep`, `renderHttpStep` and `renderMcpStep` render a step into a request of each
-binding. It still depends only on zod and effect; the MCP framing is the package's own.
+binding. It still depends only on zod and effect; the MCP framing is the package's own. `mcpHandler` speaks both MCP
+eras: a request whose `_meta` carries `io.modelcontextprotocol/protocolVersion` `2026-07-28` is served without a
+handshake (`server/discover` answers the versions, the capabilities and the instructions; every result carries
+`resultType`; another version is `-32022`), and `initialize` agrees on `2025-11-25` only.
 
 - **`defineOperation` replaces `defineCommand`.** An operation has an id (`member_show`), not a command path. Every
   argument is a member of the zod input object, named; position, short letter, environment variable, comma list and

@@ -444,7 +444,7 @@ In addition to `spec/2/annex-design.md` S2, every `schema` catalog with `binding
 defined in `spec/2/core.md` 3.2.
 
 10.2. **What the checker verifies on the CLI** (informative; see `approaches/checker.md`). When invoked with
-`atip check --bin <BINARY> --binding cli`, the checker exercises the core checks (`spec/2/core.md` 3.5) by rendering
+`atip check --bin <BINARY> --binding cli`, the checker exercises the core checks (`spec/2/core.md` 3.6) by rendering
 steps through 7.4 and additionally verifies:
 
 - the argv grammar of 2.2 (joined and separate long options, `--` operand terminator, short options, repeatable options

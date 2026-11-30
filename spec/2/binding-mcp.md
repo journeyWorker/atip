@@ -114,7 +114,9 @@ envelope (`schema/2/envelope.schema.json`, `spec/2/core.md` 5) in two places sim
    `[{"type": "text", "text": "<compact UTF-8 JSON of the exact same envelope>"}]`, so that MCP hosts that forward only
    `content` text blocks to the model deliver the full envelope unchanged.
 
-`result._meta` carries no protocol fields.
+`atip/2` defines no member of `result._meta`. The members the MCP revision in use defines on a result (in `2026-07-28`
+`resultType`, `_meta["io.modelcontextprotocol/serverInfo"]`, and `ttlMs` and `cacheScope` on `tools/list`) are allowed
+on every result, `tools/list` included, and carry no `atip/2` meaning.
 
 ### 3.2. Preview, commit, paging and field selection (Tables T5, T6)
 
@@ -286,7 +288,7 @@ in `spec/2/core.md` 3.2.
 
 8.2. **What the checker verifies on MCP** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding mcp`, the checker starts the MCP server using the fixture's `serve` entry, runs the
-core checks (`spec/2/core.md` 3.5) through the MCP driver (rendering steps by 3.3), and additionally verifies:
+core checks (`spec/2/core.md` 3.6) through the MCP driver (rendering steps by 3.3), and additionally verifies:
 
 - equality of `tools/list` with the fixed list of 5.2: three entries in the order `read`, `write`, `destructive`, with
   their `description`, `inputSchema`, `outputSchema` and Table T3b `annotations`, and no `openWorldHint`, `title` or
@@ -305,5 +307,7 @@ core checks (`spec/2/core.md` 3.5) through the MCP driver (rendering steps by 3.
 - absence of server-initiated elicitation, sampling or input prompts during any `tools/call` (2.2.4);
 - identical answers with and without an `initialize` handshake when the server supports both MCP `2025-11-25` and
   `2026-07-28`;
-- when checked together with the CLI or HTTP binding of the same tool, parity of catalog operation documents (apart from
-  `cli`) and response envelopes across reachable operations.
+- when checked together with the CLI or HTTP binding of the same tool (`--binding cli,mcp`), the parity of
+  `spec/2/core.md` 3.5: equal operation documents for every operation reachable on both once the removals of
+  `spec/2/core.md` 12.2.2 are made, and the same envelope to the same request apart from the values that differ between
+  two runs.

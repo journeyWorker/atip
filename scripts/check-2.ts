@@ -2231,7 +2231,9 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
   if (req.method === "tools/list") {
     const tools = isObject(res.result) ? (res.result as JO).tools : undefined
     if (!same(tools, MCP_TOOLS)) out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)")
-    if (isObject(res.result) && Object.keys(res.result).some((k) => k !== "tools")) out.push("tools/list has no other member")
+    // the members the MCP revision defines (`ttlMs`, `cacheScope`, `resultType`, `_meta`) carry no atip meaning (binding-mcp
+    // 3.1); the three tools are one page (5.2.1)
+    if (isObject(res.result) && Object.hasOwn(res.result, "nextCursor")) out.push("tools/list has no nextCursor")
     return out
   }
   if (req.method !== "tools/call") return [`method ${String(req.method)} is none of initialize, tools/list, tools/call`]
