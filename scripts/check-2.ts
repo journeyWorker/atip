@@ -2152,6 +2152,7 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
     const given = toolArguments.arguments
     if (!err || err.code !== "INPUT_INVALID" || err.reason !== "NOT_OBJECT" || err.refused !== true) out.push("an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused")
     else if (given === null ? err.received !== undefined : !same(err.received, given)) out.push("NOT_OBJECT carries received, the value given, unless it is null")
+    if (err && err.field !== "/arguments") out.push('NOT_OBJECT on an MCP tool call names the arguments member: field "/arguments"')
     out.push(...envelopeProblems(sc, { cat }))
     return out
   }

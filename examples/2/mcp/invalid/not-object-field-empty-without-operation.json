@@ -1,0 +1,1127 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Refusals: isError with the failure envelope, an operation called through the tool of another effect, an unknown operation, arguments that are not an object, and an unknown MCP tool name as -32602 with the envelope as data",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-failure-acme-member_show-not-found",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_show",
+            "arguments": {
+              "number": 41
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"MEMBER_NOT_FOUND\",\"reason\":\"NEVER_EXISTED\",\"message\":\"no member has number 41\",\"retryable\":false,\"refused\":true,\"field\":\"/number\",\"hint\":{\"text\":\"list the members of the team\",\"operation\":\"member_list\",\"arguments\":{},\"missing\":[\"team\"]}},\"meta\":{\"operation\":\"member_show\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "MEMBER_NOT_FOUND",
+              "reason": "NEVER_EXISTED",
+              "message": "no member has number 41",
+              "retryable": false,
+              "refused": true,
+              "field": "/number",
+              "hint": {
+                "text": "list the members of the team",
+                "operation": "member_list",
+                "arguments": {},
+                "missing": [
+                  "team"
+                ]
+              }
+            },
+            "meta": {
+              "operation": "member_show",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-unknown-argument",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": {
+              "team": "core",
+              "bogus": true
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"retryable\":false,\"refused\":true,\"field\":\"/bogus\",\"expected\":[\"team\",\"limit\",\"cursor\",\"all\",\"fields\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"member_list\"}}},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "UNKNOWN_ARGUMENT",
+              "message": "unknown argument bogus",
+              "retryable": false,
+              "refused": true,
+              "field": "/bogus",
+              "expected": [
+                "team",
+                "limit",
+                "cursor",
+                "all",
+                "fields"
+              ],
+              "hint": {
+                "text": "the schema operation lists the arguments",
+                "operation": "schema",
+                "arguments": {
+                  "operation": "member_list"
+                }
+              }
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-missing-argument",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": {}
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"team is required\",\"retryable\":false,\"refused\":true,\"field\":\"/team\",\"hint\":{\"text\":\"give the team\"}},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "MISSING_ARGUMENT",
+              "message": "team is required",
+              "retryable": false,
+              "refused": true,
+              "field": "/team",
+              "hint": {
+                "text": "give the team"
+              }
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_show-invalid-value",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_show",
+            "arguments": {
+              "number": "seven"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"number must be an integer\",\"retryable\":false,\"refused\":true,\"field\":\"/number\",\"received\":\"seven\"},\"meta\":{\"operation\":\"member_show\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "number must be an integer",
+              "retryable": false,
+              "refused": true,
+              "field": "/number",
+              "received": "seven"
+            },
+            "meta": {
+              "operation": "member_show",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-details",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": {
+              "bogus": true
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"the request has 2 problems\",\"retryable\":false,\"refused\":true,\"field\":\"/team\",\"details\":[{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"team is required\",\"field\":\"/team\"},{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"field\":\"/bogus\",\"expected\":[\"team\",\"limit\",\"cursor\",\"all\",\"fields\"]}]},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "MISSING_ARGUMENT",
+              "message": "the request has 2 problems",
+              "retryable": false,
+              "refused": true,
+              "field": "/team",
+              "details": [
+                {
+                  "code": "INPUT_INVALID",
+                  "reason": "MISSING_ARGUMENT",
+                  "message": "team is required",
+                  "field": "/team"
+                },
+                {
+                  "code": "INPUT_INVALID",
+                  "reason": "UNKNOWN_ARGUMENT",
+                  "message": "unknown argument bogus",
+                  "field": "/bogus",
+                  "expected": [
+                    "team",
+                    "limit",
+                    "cursor",
+                    "all",
+                    "fields"
+                  ]
+                }
+              ]
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_list-cursor",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": {
+              "team": "ops",
+              "cursor": "bWVtYmVyOjI"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"CURSOR_INVALID\",\"reason\":\"ARGUMENTS_CHANGED\",\"message\":\"the cursor was printed for another team\",\"retryable\":false,\"refused\":true,\"field\":\"/cursor\",\"hint\":{\"text\":\"start again from the first page\",\"operation\":\"member_list\",\"arguments\":{\"team\":\"ops\"}}},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"member_list\",\"arguments\":{\"team\":\"ops\"},\"reason\":\"the first page\"}]}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "CURSOR_INVALID",
+              "reason": "ARGUMENTS_CHANGED",
+              "message": "the cursor was printed for another team",
+              "retryable": false,
+              "refused": true,
+              "field": "/cursor",
+              "hint": {
+                "text": "start again from the first page",
+                "operation": "member_list",
+                "arguments": {
+                  "team": "ops"
+                }
+              }
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "next": [
+                {
+                  "operation": "member_list",
+                  "arguments": {
+                    "team": "ops"
+                  },
+                  "reason": "the first page"
+                }
+              ]
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-member_tag-reserved",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "member_tag",
+            "arguments": {
+              "number": 7,
+              "tag": "admin"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"TAG_INVALID\",\"reason\":\"RESERVED\",\"message\":\"admin is reserved for the directory\",\"retryable\":false,\"refused\":true,\"field\":\"/tag\"},\"meta\":{\"operation\":\"member_tag\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "TAG_INVALID",
+              "reason": "RESERVED",
+              "message": "admin is reserved for the directory",
+              "retryable": false,
+              "refused": true,
+              "field": "/tag"
+            },
+            "meta": {
+              "operation": "member_tag",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-page_label-unavailable",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "page_label",
+            "arguments": {
+              "page": "getting-started",
+              "label": [
+                "status:draft"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"STORE_UNAVAILABLE\",\"message\":\"the page store did not answer\",\"retryable\":true,\"refused\":true,\"hint\":{\"text\":\"try again in a few seconds\"}},\"meta\":{\"operation\":\"page_label\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "STORE_UNAVAILABLE",
+              "message": "the page store did not answer",
+              "retryable": true,
+              "refused": true,
+              "hint": {
+                "text": "try again in a few seconds"
+              }
+            },
+            "meta": {
+              "operation": "page_label",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_lst",
+            "arguments": {}
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation member_lst\",\"retryable\":false,\"refused\":true,\"expected\":[\"build\",\"deploy_history\",\"deploy_start\",\"deploy_status\",\"filter_test\",\"lint\",\"member_export\",\"member_find\",\"member_list\",\"member_purge\",\"member_roster\",\"member_select\",\"member_show\",\"member_tag\",\"page_label\",\"schema\",\"skills_show\"],\"suggestions\":[\"member_list\"],\"hint\":{\"text\":\"the schema operation lists the operations\",\"operation\":\"schema\",\"arguments\":{}}},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no operation member_lst",
+              "retryable": false,
+              "refused": true,
+              "expected": [
+                "build",
+                "deploy_history",
+                "deploy_start",
+                "deploy_status",
+                "filter_test",
+                "lint",
+                "member_export",
+                "member_find",
+                "member_list",
+                "member_purge",
+                "member_roster",
+                "member_select",
+                "member_show",
+                "member_tag",
+                "page_label",
+                "schema",
+                "skills_show"
+              ],
+              "suggestions": [
+                "member_list"
+              ],
+              "hint": {
+                "text": "the schema operation lists the operations",
+                "operation": "schema",
+                "arguments": {}
+              }
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-operation-required",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member",
+            "arguments": {}
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_REQUIRED\",\"message\":\"member is a group, not an operation\",\"retryable\":false,\"refused\":true,\"expected\":[\"member_export\",\"member_find\",\"member_list\",\"member_purge\",\"member_roster\",\"member_select\",\"member_show\",\"member_tag\"],\"hint\":{\"text\":\"pick one of the operations of the group\"}},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_REQUIRED",
+              "message": "member is a group, not an operation",
+              "retryable": false,
+              "refused": true,
+              "expected": [
+                "member_export",
+                "member_find",
+                "member_list",
+                "member_purge",
+                "member_roster",
+                "member_select",
+                "member_show",
+                "member_tag"
+              ],
+              "hint": {
+                "text": "pick one of the operations of the group"
+              }
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_purge",
+            "arguments": {
+              "team": "core",
+              "before": "2020-01-01"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"member_purge is a destructive operation: call it through the destructive tool\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"hint\":{\"text\":\"call member_purge through the destructive tool\",\"operation\":\"member_purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\"}}},\"meta\":{\"operation\":\"member_purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "member_purge is a destructive operation: call it through the destructive tool",
+              "retryable": false,
+              "refused": true,
+              "field": "/operation",
+              "hint": {
+                "text": "call member_purge through the destructive tool",
+                "operation": "member_purge",
+                "arguments": {
+                  "team": "core",
+                  "before": "2020-01-01"
+                }
+              }
+            },
+            "meta": {
+              "operation": "member_purge",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-member_purge-preview",
+      "from": {
+        "exchange": 10,
+        "hint": true
+      },
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+          "name": "destructive",
+          "arguments": {
+            "operation": "member_purge",
+            "arguments": {
+              "team": "core",
+              "before": "2020-01-01"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"before\":\"2020-01-01\",\"committed\":false,\"planDigest\":\"sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d\",\"effects\":[{\"action\":\"delete\",\"target\":\"members/2019-11.jsonl\",\"detail\":\"412 records\"},{\"action\":\"delete\",\"target\":\"members/2019-12.jsonl\",\"detail\":\"388 records\"},{\"action\":\"append\",\"target\":\"audit/access.jsonl\",\"detail\":\"one audit line for this purge\"}]},\"meta\":{\"operation\":\"member_purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"member_purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\",\"commit\":true,\"planDigest\":\"sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d\"},\"reason\":\"carry out exactly this plan\"}]}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": true,
+            "data": {
+              "team": "core",
+              "before": "2020-01-01",
+              "committed": false,
+              "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d",
+              "effects": [
+                {
+                  "action": "delete",
+                  "target": "members/2019-11.jsonl",
+                  "detail": "412 records"
+                },
+                {
+                  "action": "delete",
+                  "target": "members/2019-12.jsonl",
+                  "detail": "388 records"
+                },
+                {
+                  "action": "append",
+                  "target": "audit/access.jsonl",
+                  "detail": "one audit line for this purge"
+                }
+              ]
+            },
+            "meta": {
+              "operation": "member_purge",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "next": [
+                {
+                  "operation": "member_purge",
+                  "arguments": {
+                    "team": "core",
+                    "before": "2020-01-01",
+                    "commit": true,
+                    "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d"
+                  },
+                  "reason": "carry out exactly this plan"
+                }
+              ]
+            }
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/call",
+        "params": {
+          "name": "destructive",
+          "arguments": {
+            "operation": "member_show",
+            "arguments": {
+              "number": 7
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"member_show is a read operation: call it through the read tool\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"hint\":{\"text\":\"call member_show through the read tool\",\"operation\":\"member_show\",\"arguments\":{\"number\":7}}},\"meta\":{\"operation\":\"member_show\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "member_show is a read operation: call it through the read tool",
+              "retryable": false,
+              "refused": true,
+              "field": "/operation",
+              "hint": {
+                "text": "call member_show through the read tool",
+                "operation": "member_show",
+                "arguments": {
+                  "number": 7
+                }
+              }
+            },
+            "meta": {
+              "operation": "member_show",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "deploy_start",
+            "arguments": {
+              "environment": "staging"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"deploy_start is a write operation: call it through the write tool\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"hint\":{\"text\":\"call deploy_start through the write tool\",\"operation\":\"deploy_start\",\"arguments\":{\"environment\":\"staging\"}}},\"meta\":{\"operation\":\"deploy_start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "deploy_start is a write operation: call it through the write tool",
+              "retryable": false,
+              "refused": true,
+              "field": "/operation",
+              "hint": {
+                "text": "call deploy_start through the write tool",
+                "operation": "deploy_start",
+                "arguments": {
+                  "environment": "staging"
+                }
+              }
+            },
+            "meta": {
+              "operation": "deploy_start",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "schema",
+            "arguments": {}
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"schema is a read operation: call it through the read tool\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"hint\":{\"text\":\"call schema through the read tool\",\"operation\":\"schema\",\"arguments\":{}}},\"meta\":{\"operation\":\"schema\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "schema is a read operation: call it through the read tool",
+              "retryable": false,
+              "refused": true,
+              "field": "/operation",
+              "hint": {
+                "text": "call schema through the read tool",
+                "operation": "schema",
+                "arguments": {}
+              }
+            },
+            "meta": {
+              "operation": "schema",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "tools/call",
+        "params": {
+          "name": "member_list",
+          "arguments": {
+            "team": "core"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "error": {
+          "code": -32602,
+          "message": "Unknown tool: member_list",
+          "data": {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no MCP tool member_list: the tools are read, write and destructive",
+              "retryable": false,
+              "refused": true,
+              "expected": [
+                "read",
+                "write",
+                "destructive"
+              ],
+              "hint": {
+                "text": "call read with the operation schema to discover the operations",
+                "operation": "schema",
+                "arguments": {}
+              }
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 17,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {}
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 17,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"the tool arguments need an operation\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"hint\":{\"text\":\"name the operation, for example schema\",\"operation\":\"schema\",\"arguments\":{}}},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "MISSING_ARGUMENT",
+              "message": "the tool arguments need an operation",
+              "retryable": false,
+              "refused": true,
+              "field": "/operation",
+              "hint": {
+                "text": "name the operation, for example schema",
+                "operation": "schema",
+                "arguments": {}
+              }
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": []
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"the tool's arguments member is the input document, a JSON object\",\"retryable\":false,\"refused\":true,\"field\":\"\",\"received\":[]},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "the tool's arguments member is the input document, a JSON object",
+              "retryable": false,
+              "refused": true,
+              "field": "",
+              "received": []
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 19,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": "bad"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 19,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"the tool's arguments member is the input document, a JSON object\",\"retryable\":false,\"refused\":true,\"field\":\"/arguments\",\"received\":\"bad\"},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "the tool's arguments member is the input document, a JSON object",
+              "retryable": false,
+              "refused": true,
+              "field": "/arguments",
+              "received": "bad"
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "member_list",
+            "arguments": null
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"the tool's arguments member is the input document, a JSON object\",\"retryable\":false,\"refused\":true,\"field\":\"/arguments\"},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "the tool's arguments member is the input document, a JSON object",
+              "retryable": false,
+              "refused": true,
+              "field": "/arguments"
+            },
+            "meta": {
+              "operation": "member_list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    }
+  ]
+}

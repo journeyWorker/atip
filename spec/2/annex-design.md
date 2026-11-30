@@ -83,5 +83,5 @@ shared tree arguments and reserved arguments it names by string, and the reserve
     CLI, no argument in the catalog carries `cli` (`spec/2/core.md` 12.5.1).
 18. Every JSON Schema a catalog publishes, in outputs, events, domains and the `schemas` answer, stays within the
     subset of draft 2020-12 that tools such as zod read: no `if`, `then` or `else`, no `unevaluatedProperties` or
-    `unevaluatedItems`, and no `dependentRequired` or `dependentSchemas`. A conditional rule is a `oneOf` of closed
+    `unevaluatedItems`, and no `dependentRequired`, `dependentSchemas` or `dependencies`. A conditional rule is a `oneOf` of closed
     branches.

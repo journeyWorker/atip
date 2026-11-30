@@ -615,6 +615,12 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
                             .to_string(),
                     );
                 }
+                if error["field"] != "/arguments" {
+                    out.push(
+                        "NOT_OBJECT on an MCP tool call names the arguments member: field \"/arguments\""
+                            .to_string(),
+                    );
+                }
             }
             _ => out.push(
                 "an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused"
