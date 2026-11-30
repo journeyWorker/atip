@@ -523,9 +523,7 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
         if !error.is_some_and(|error| error["code"] == code) || !reason_matches {
             out.push(format!(
                 "the call is refused with {code}{}",
-                reason
-                    .map(|reason| format!(" reason {reason}"))
-                    .unwrap_or_default()
+                reason.map_or_else(String::new, |reason| format!(" reason {reason}"))
             ));
         }
         out.extend(envelope_problems(catalog, envelope, None));

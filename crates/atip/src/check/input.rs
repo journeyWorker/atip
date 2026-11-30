@@ -30,7 +30,7 @@ fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value)
                 names.join(", ")
             )),
             Some("atMostOne") if n > 1 => {
-                out.push(format!("{n} of {} are given (atMostOne)", names.join(", ")))
+                out.push(format!("{n} of {} are given (atMostOne)", names.join(", ")));
             }
             Some(rule @ ("requires" | "forbids")) if constraint["if"].is_object() => {
                 let condition = &constraint["if"];

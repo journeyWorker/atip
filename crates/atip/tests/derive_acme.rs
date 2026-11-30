@@ -164,10 +164,14 @@ fn every_request_that_follows_a_step_is_its_rendering_on_the_binding() {
                 let Some(from) = exchange.get("from") else {
                     continue;
                 };
-                let source = &all[from["exchange"].as_u64().expect("from.exchange") as usize];
+                let source =
+                    &all[usize::try_from(from["exchange"].as_u64().expect("from.exchange"))
+                        .expect("an index")];
                 let envelope = envelope_of(binding, source).expect("the earlier answer");
                 let step: Step = serde_json::from_value(
-                    envelope["meta"]["next"][from["next"].as_u64().unwrap_or(0) as usize].clone(),
+                    envelope["meta"]["next"]
+                        [usize::try_from(from["next"].as_u64().unwrap_or(0)).expect("an index")]
+                    .clone(),
                 )
                 .expect("a step of meta.next");
                 let request = &exchange["request"];

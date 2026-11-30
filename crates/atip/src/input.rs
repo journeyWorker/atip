@@ -166,9 +166,6 @@ pub fn reserved(name: &str) -> Option<Argument> {
     argument.domain = reserved
         .minimum
         .map(|minimum| serde_json::json!({ "minimum": minimum }));
-    if matches!(name, "idempotencyKey" | "cursor" | "planDigest") {
-        argument.domain = Some(serde_json::json!({ "minLength": 1 }));
-    }
     Some(argument)
 }
 
@@ -742,6 +739,15 @@ pub fn validate(
         } else {
             element(argument, value).map_err(|problem| vec![(None, problem)])
         };
+        // An empty `idempotencyKey` is refused here; an empty `planDigest` or `cursor` by the codes that govern them,
+        // `PLAN_STALE` and `CURSOR_INVALID` (core 4.3.1).
+        if name == "idempotencyKey" && *value == Value::String(String::new()) {
+            errors.push(
+                invalid_value(name, None, "an idempotency key is not empty".to_string())
+                    .received(value.clone()),
+            );
+            continue;
+        }
         match checked {
             Ok(checked) => {
                 normal.insert(name.to_string(), checked);
@@ -1479,6 +1485,34 @@ mod tests {
         ));
         assert_eq!(both.arguments["commit"], json!(true));
         assert_eq!(both.arguments["planDigest"], json!("sha256:aa"));
+    }
+
+    #[test]
+    fn an_empty_idempotency_key_is_refused_and_an_empty_plan_digest_is_left_to_plan_stale() {
+        let set: Vec<Argument> = ["idempotencyKey", "planDigest", "commit"]
+            .into_iter()
+            .filter_map(reserved)
+            .collect();
+        let spec = Spec {
+            operation: "purge",
+            arguments: &set,
+            constraints: &[],
+            input: input(1024, false),
+            errors: &[],
+        };
+        let error = validate(&spec, &map(json!({"idempotencyKey": ""}))).expect_err("refused");
+        assert_eq!(
+            shape(&error),
+            (
+                "INPUT_INVALID",
+                Some("INVALID_VALUE"),
+                Some("/idempotencyKey")
+            )
+        );
+        // core 4.3.1: the gate refuses an empty digest with PLAN_STALE, so the input document admits it
+        let admitted =
+            validate(&spec, &map(json!({"commit": true, "planDigest": ""}))).expect("admitted");
+        assert_eq!(admitted["planDigest"], json!(""));
     }
 
     #[test]

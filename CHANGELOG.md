@@ -1,5 +1,46 @@
 # Changelog
 
+## Crate atip 0.4.0 (unreleased)
+
+The crate speaks `atip/2` (`spec/2/`, contract `atip/2`, minor `2.0`) on the CLI, HTTP and MCP bindings, and nothing of
+`atip/1`: a tool still on `atip/1` stays on `atip = "0.3"`, and `atip-check` 0.4 links the published 0.3 until its own
+cutover. Everything a tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
+
+| 0.3 (`atip/1`) | 0.4 (`atip/2`) |
+|---|---|
+| `CliError`, `ErrorBody`, `field` an argv name or a pointer, `hint` a string | `Error` (`Error::new(&row, msg)`, `Error::core(code, msg)`) with `refused`, `field` a JSON Pointer (`.argument(name)`), `hint` a `Hint` (`{text?, operation?, arguments?, missing?}`); it serializes as the error object |
+| `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, … }` (`CodeInfo::of`, `of_retryable`, `core`), `condition::{CORE_CODES, condition_of, is_refusal, registration_problem}`; `outcome::Outcome` gives the exit, `http_status` the HTTP status, `is_error` MCP's `isError` |
+| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (Table T9) |
+| `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::Table` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema` and `skills show` |
+| `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array; `--fields` is split outside bracketed keys |
+| `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` over the input document |
+| `plan::{commit_next, preview_next, STOPPED_MIDWAY}` | `plan::{commit_step, preview_step, gate, stopped_part_way}`; a stop part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` |
+| `help::refuse_help` with a `schema …` hint string | `help::{refuse_help, refuse_version, resolve, require_operation}`, the hint a step on `schema` |
+| — | `input::read`: `--input` framing, the argv document, the merge (`INPUT_CONFLICT`), env and default fill, `Input` and constraint validation without a JSON Schema validator |
+| `schema::envelope_problems` and the other `*_problems` | `schema::{problems, def_problems, compile}` over `schema/2/` (feature `validate`) and `check`, the rules of `scripts/check-2.ts` |
+
+- **Operations and words.** `id` converts an operation id to its CLI words, HTTP route and back, and an argument name to
+  its CLI flag (`forAgent` ↔ `--for-agent`); `id::clap_argument_name` is the one naming rule the projection and the argv
+  reading share.
+- **The catalog.** `project::Table` holds what clap does not say (effect, idempotency, errors, outputs and their schemas,
+  examples, validators and `rejects`, domains); `Table::project` reads the clap tree for the rest (ids, `valueType` from
+  the value parser, `required`, `repeatable`, typed defaults, the `cli` member, the constraints clap states) and refuses a
+  shape it cannot express. `catalog::Catalog` holds the `schema` answers and derives the full argument set and `Input`
+  (`derive_input`), each binding's catalog (`Catalog::project`: no `cli`, no batch, no `path` operation without a shared
+  file system), every `schema` answer (`schema_answer`) and the OpenAPI 3.1 document of HTTP (`openapi`), exactly as
+  `scripts/check-2.ts` derives them.
+- **MCP.** `mcp` holds the three tools `read`, `write` and `destructive` of [D50](decisions/D50-mcp-umbrella-tools.md):
+  the fixed `tools/list`, the `instructions` line, `resolve` (a call checked in the order of MCP binding 2.1.2) and the
+  `WRONG_TOOL` refusal, whose hint renders through the right tool.
+- **Validation.** With the feature `validate`, `schema` validates against the embedded copy of `schema/2/` (the test
+  `schema_copy` keeps it byte-identical) and `check` applies the rules a schema cannot state to catalogs, envelopes,
+  streams, input documents and recorded exchanges of the three bindings. The test `examples_verdict` gives every
+  document under `examples/2/` the verdict `scripts/check-2.ts` gives it; `derive_acme` holds the derivations and the
+  renderings to what the examples record for `acme`, and `project_acme` builds `acme` as a clap tree and a table and
+  gets the catalog of `examples/2/core`.
+- **Unchanged.** JCS and the `sha256:` plan digest (`examples/plan-digest/`), Annex F paths and projection, Annex V
+  domains and patterns, the library's floor `rust-version = "1.99"`.
+
 ## TypeScript 0.3.0 (unreleased)
 
 `@journeykit/atip` speaks `atip/2` (contract version 2.0, `spec/2/`) and no longer `atip/1`; a tool that stays on

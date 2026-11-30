@@ -454,10 +454,9 @@ mod tests {
 
     #[test]
     fn a_row_takes_its_condition_s_refused_and_retryable() {
-        const ROW: CodeInfo =
-            CodeInfo::of("STORE_UNAVAILABLE", Condition::Unavailable, "m", "f", &[]);
-        assert!(ROW.refused && ROW.retryable);
-        const RAN: CodeInfo = CodeInfo::of_retryable(
+        let row = CodeInfo::of("STORE_UNAVAILABLE", Condition::Unavailable, "m", "f", &[]);
+        assert!(row.refused && row.retryable);
+        let ran = CodeInfo::of_retryable(
             "SYNC_INCOMPLETE",
             Condition::Incomplete,
             true,
@@ -465,8 +464,8 @@ mod tests {
             "f",
             &[],
         );
-        assert!(!RAN.refused && RAN.retryable);
-        const CORE: CodeInfo = CodeInfo::core("BATCH_INCOMPLETE", "m", "f", &[]);
-        assert!(!CORE.refused && !CORE.retryable);
+        assert!(!ran.refused && ran.retryable);
+        let core = CodeInfo::core("BATCH_INCOMPLETE", "m", "f", &[]);
+        assert!(!core.refused && !core.retryable);
     }
 }

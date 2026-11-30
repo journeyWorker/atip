@@ -106,7 +106,6 @@ dependencies = [
  "jsonschema",
  "regex",
  "regex-syntax",
- "schemars",
  "serde",
  "serde_json",
  "sha2",

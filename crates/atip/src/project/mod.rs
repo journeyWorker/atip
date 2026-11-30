@@ -7,7 +7,7 @@
 //! [`Table`] per tool, keyed by operation id: effect, idempotency, errors, outputs and their schemas, examples, validators,
 //! domains, and the relations clap keeps private (`requires`). [`Table::project`] reads both and produces the typed
 //! documents of [`crate::doc`] with every member at its default left out, and the [`Catalog`] a tool serves its `schema`
-//! answers from ([`Catalog::schema_answer`]) and derives OpenAPI and `tools/list` from.
+//! answers from ([`Catalog::schema_answer`]) and derives OpenAPI from.
 //!
 //! **Nothing is guessed.** A clap shape the catalog cannot express (an alias, a hidden argument, a parser of the tool's own
 //! that no table entry types, a flag that sets `false`, an option that takes two words) is a [`Problem`] the tool sees when
@@ -517,6 +517,6 @@ pub struct Projection {
     /// The `schemas` documents, one per operation in the same order.
     pub schemas: Vec<SchemasDoc>,
     /// The documents as the `data` of the `schema` answers, with the registries: serves every `schema` answer
-    /// ([`Catalog::schema_answer`]) and derives `tools/list` and OpenAPI.
+    /// ([`Catalog::schema_answer`]) and derives OpenAPI.
     pub catalog: Catalog,
 }
