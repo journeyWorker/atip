@@ -1,88 +1,71 @@
 // The built package as a user loads it: `node smoke.mjs` and `bun smoke.mjs` after `bun run build` (CI runs both).
-// It defines the README's `acme` tool from dist/ through the package's own name and checks what it answers.
+// It defines the README's `acme` tool from dist/ through the package's own name and asks it over the three bindings.
 import { strict as assert } from "node:assert";
 import { Effect } from "effect";
 import { z } from "zod";
-import {
-  defineCommand,
-  defineError,
-  defineTool,
-  operand,
-  report,
-  switchOption,
-} from "@journeykit/atip";
-import { schemaAnswerProblems } from "@journeykit/atip/validate";
+import { defineError, defineOperation, defineTool, fetchHandler, mcpHandler, report, runCli } from "@journeykit/atip";
+import { envelopeProblems, schemaAnswerProblems } from "@journeykit/atip/validate";
 
-const Usage = defineError({
-  code: "USAGE",
-  exit: 2,
-  retryable: false,
-  meaning: "The command line is not one acme reads",
-  fix: "Run acme schema --json",
-});
-const Internal = defineError({
-  code: "INTERNAL",
-  exit: 1,
-  retryable: false,
-  meaning: "A bug in acme",
-  fix: "Report it with the command line",
-});
 const MemberNotFound = defineError({
   code: "MEMBER_NOT_FOUND",
   meaning: "No member has this number",
-  fix: "List the members: acme member list --json",
+  fix: "List the members with member_list",
 });
 
-const Member = z.object({ number: z.int(), name: z.string() });
-
-const memberShow = defineCommand(
+const memberShow = defineOperation(
   {
-    path: ["member", "show"],
+    operation: "member_show",
     summary: "Show one member",
-    effect: { kind: "read" },
-    operands: [operand("number", z.int(), { valueName: "NUMBER", help: "The member's number" })],
-    input: z.object({ withTags: switchOption("Include the member's tags") }),
-    outputs: [report("Member", "1.0", Member)],
+    effect: "read",
+    input: z.object({ number: z.int().meta({ description: "The member's number", cli: { position: 0 } }) }),
+    outputs: [report("Member", z.object({ number: z.int(), name: z.string() }))],
     errors: [MemberNotFound],
-    examples: ["acme member show 7 --json"],
+    examples: [{ number: 7 }],
   },
   (args) =>
-    args.operands[0] === 7
+    args.number === 7
       ? Effect.succeed({ number: 7, name: "Ada" })
-      : MemberNotFound.fail({ message: `no member ${args.operands[0]}` }),
+      : MemberNotFound.fail({ message: `no member ${args.number}`, field: "/number" }),
 );
 
 const acme = defineTool({
   name: "acme",
   version: "1.0.0",
   level: "L1",
-  groups: [{ name: "member", summary: "Members of the roster" }],
-  commands: [memberShow],
-  errors: [Usage, Internal],
-  warnings: [],
-  guides: { list: [{ name: "acme", text: () => "# acme" }], default: "acme" },
-  profile: { genericErrors: ["USAGE", "INTERNAL"] },
+  groups: { member: "Members of the roster" },
+  operations: [memberShow],
 });
 
-const document = acme.document(memberShow);
-assert.deepEqual(
-  document.options,
-  [{ name: "with-tags", valueType: "switch", help: "Include the member's tags" }],
-  "--json is implied, never listed (spec 9.5)",
-);
-assert.deepEqual(document.errors, ["MEMBER_NOT_FOUND"]);
-const meta = {
-  schemaVersion: "1.6",
-  tool: "acme",
-  toolVersion: "1.0.0",
-  command: "schema",
-  contract: "atip/1",
-  contractVersion: "1.6",
+let stdout = "";
+const io = {
+  env: {},
+  stdinIsTty: false,
+  readStdin: async () => new Uint8Array(),
+  readFile: async () => new Uint8Array(),
+  stdout: (chunk) => {
+    stdout += chunk;
+  },
+  stderr: () => {},
 };
-assert.deepEqual(schemaAnswerProblems({ ok: true, data: document, meta }), []);
-assert.deepEqual(schemaAnswerProblems({ ok: true, data: acme.tree(), meta }), []);
-const refused = await Effect.runPromise(
-  Effect.flip(memberShow.handler({ operands: [8], withTags: false })),
+assert.equal(await runCli(acme, ["member", "show", "7", "--json"], io), 0);
+const shown = JSON.parse(stdout);
+assert.deepEqual(envelopeProblems(shown), []);
+assert.deepEqual(shown.data, { number: 7, name: "Ada" });
+
+stdout = "";
+assert.equal(await runCli(acme, ["schema", "member_show", "--json"], io), 0);
+assert.deepEqual(schemaAnswerProblems(JSON.parse(stdout)), []);
+
+const http = fetchHandler(acme);
+const refused = await http(
+  new Request("http://localhost/member/show", { method: "POST", headers: { "content-type": "application/json" }, body: '{"number":8}' }),
 );
-assert.equal(refused.code, "MEMBER_NOT_FOUND");
+assert.equal(refused.status, 404);
+
+const mcp = mcpHandler(acme);
+const listed = await mcp.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+assert.deepEqual(
+  listed.result.tools.map((tool) => tool.name),
+  ["member_show", "schema"],
+);
 console.log(`smoke: ${typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`} ok`);

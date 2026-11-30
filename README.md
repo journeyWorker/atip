@@ -9,8 +9,9 @@ convention ([decisions/D46](decisions/D46-beyond-the-cli.md)).
 ## Status
 
 Spec 1.6.2 (contract id `atip/1`, the CLI binding). Rust crate `atip` 0.3.2, checker `atip-check` 0.4.1 (command
-`atip`), TypeScript package `@journeykit/atip` 0.1.1. [CHANGELOG.md](CHANGELOG.md) lists every version;
-[decisions/](decisions/README.md) holds the owner's decisions and their reasons.
+`atip`), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0, unreleased, speaks `atip/2`).
+[CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
+their reasons.
 
 ## Quick start
 
@@ -50,10 +51,12 @@ For tools on Effect 4 and zod 4:
 bun add @journeykit/atip effect zod
 ```
 
-The package gives `defineCommand` (a zod object as the input), `defineError`, `defineTool`, the runner (`--input`,
-batches, validators, preconditions), cursors, plan digests, the contract's wire shapes in zod, and
-`@journeykit/atip/validate` for tests. It supports the minors 1.1 to 1.6. See [packages/atip/README.md](packages/atip/README.md) and
-[approaches/typescript.md](approaches/typescript.md).
+`@journeykit/atip` 0.3 speaks `atip/2` (`spec/2/`). `defineOperation` declares an operation with a zod object as its
+input; `defineTool` derives the catalog, the registries, each `Input` schema, the OpenAPI document and the MCP
+`tools/list` from the operations and answers every request through one transport-free core, which `runCli`,
+`fetchHandler` and `mcpHandler` serve on the CLI, HTTP and MCP bindings. The `atip/2` wire shapes are in zod, and
+`@journeykit/atip/validate` checks documents against them in a tool's tests. A tool on `atip/1` stays on 0.2. See
+[packages/atip/README.md](packages/atip/README.md) and [approaches/typescript.md](approaches/typescript.md).
 
 ## Documents
 
@@ -75,7 +78,7 @@ batches, validators, preconditions), cursors, plan digests, the contract's wire 
 | `crates/atip/` | The Rust crate `atip`. It embeds `crates/atip/schema/`, a copy of `schema/` that its test `schema_copy` keeps byte-identical. |
 | `crates/atip-check/` | The checker `atip check`, and its test subject, a fake tool whose behaviour is a JSON configuration (`fake-tool/`). |
 | `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; its test and `scripts/check_no_jsonschema.sh` prove with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
-| `packages/atip/` | The TypeScript package `@journeykit/atip`, with its own lockfile. It publishes `packages/atip/schema/`, a copy of `schema/` that its test keeps byte-identical. |
+| `packages/atip/` | The TypeScript package `@journeykit/atip` (`atip/2`), with its own lockfile. |
 | `npm/` | The checker's npm packages: `atip-check` (`@journeykit/atip-check`, the launcher of the command `atip`) and `atip-check-<platform>` (the binaries, staged by the release workflow). |
 | `scripts/` | `validate.sh` and `check.ts` (validation of the examples), `plan-digest.ts`, `regex-cases.json` and `regex-parity/` (the cross-engine regex record), `check_visibility.sh`, `check_no_jsonschema.sh`. |
 | `docs/` | `atip.cli.json` (the checker's generated spec), `atip-vocabulary.tsv` (its value names), `rust-coding-rules.md` (the Rust rules of this workspace). |
@@ -85,9 +88,9 @@ batches, validators, preconditions), cursors, plan digests, the contract's wire 
 
 ### Validate the spec and examples
 
-Needs `bun`. `scripts/check.ts` validates with zod: the contract's shapes are the TypeScript package's wire shapes
-(`packages/atip/src/wire.ts`), and the JSON Schemas inside the examples (outputs, events, fragments, domains) are
-converted with `z.fromJSONSchema`. `scripts/validate.sh` installs the package's dependencies in `packages/atip` from its
+Needs `bun`. `scripts/check.ts` validates the `atip/1` examples with zod: the contract's shapes are its wire shapes in
+`scripts/wire-1.ts`, and the JSON Schemas inside the examples (outputs, events, fragments, domains) are converted with
+`z.fromJSONSchema`. `scripts/check-2.ts` validates `examples/2/` against `schema/2/` the same way. `scripts/validate.sh` installs the package's dependencies in `packages/atip` from its
 lock file when they are missing, never into the repository root, with Bun's cache under `TMPDIR`. With `cargo`, the
 Rust regex check is built through the Cargo workspace (build output where `CARGO_TARGET_DIR` points); without it, that
 half is reported as skipped.
@@ -134,13 +137,13 @@ Needs Bun 1.4.4; the smoke step needs Node too.
 cd packages/atip
 bun install --frozen-lockfile
 bun run typecheck   # tsc over src/ and test/ (test/define-types.test.ts holds the negative type tests)
-bun run test        # bun test, against the repository's examples/ (the plan digest vectors included)
+bun run test        # bun test: every exchange of examples/2 replayed, the catalog, the wire-shape parity
 bun run build       # dist/: ESM JavaScript and .d.ts
 bun run smoke       # the built package loaded by Node and by Bun
 ```
 
-A schema edit in `schema/` is made in `packages/atip/src/wire.ts` too, its zod form; `scripts/validate.sh` holds the
-zod form to every example's verdict.
+A schema edit in `schema/2/` is made in `packages/atip/src/wire.ts` too, its zod form; the package's
+`test/wire-parity.test.ts` holds the zod form to the JSON Schemas' verdict on every example of `examples/2/`.
 
 ### Releases
 

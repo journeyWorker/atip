@@ -1,36 +1,10 @@
 /**
- * Destructive safety as atip/1 writes it (spec 11.4-11.7): a destructive command previews its plan by default, names
- * every effect, and acts only with `--commit --plan-digest <DIGEST>` taken from that preview. This module holds the
- * tool-independent parts: the plan's canonical JSON (RFC 8785, JCS) and digest (spec 11.6), the preview members of a
- * report, and the commit invocation a preview leads with (spec 11.5).
+ * The plan digest of a destructive operation (core 7.5.2): `sha256:` and the lower-case hex SHA-256 of the plan's RFC
+ * 8785 (JCS) canonical JSON. Computed here, synchronously and without I/O, so the package runs anywhere a tool does.
  */
-import { Effect } from "effect";
-import { z } from "zod";
-import { defineError, type FailureOf } from "./errors.ts";
 
-/** `sha256:` and the lower-case hex SHA-256 of the plan's canonical JSON (spec 11.6). */
+/** `sha256:` and 64 lower-case hex digits: the form core 7.5.2 recommends and {@link planDigest} computes. */
 export const PLAN_DIGEST_PATTERN = "^sha256:[0-9a-f]{64}$";
-
-/** A plan digest: the form spec 11.6 recommends and this module computes. */
-export const PlanDigest = z.string().regex(new RegExp(PLAN_DIGEST_PATTERN, "u"));
-
-/**
- * One effect a commit would make (spec 11.4): the action and its target, with what else a caller needs to decide from
- * it alone (a pid, a byte count, the server it goes to).
- */
-export const PlanEffect = z.object({
-  action: z.string(),
-  target: z.string(),
-  detail: z.string().optional(),
-});
-export type PlanEffect = z.output<typeof PlanEffect>;
-
-/** The members every destructive report carries at the top of `data` (spec 11.4). */
-export const PreviewMembers = {
-  planDigest: PlanDigest,
-  effects: z.array(PlanEffect),
-  committed: z.boolean(),
-} as const;
 
 const canonicalNumber = (value: number): string => {
   if (!Number.isFinite(value))
@@ -85,8 +59,8 @@ const K = Uint32Array.from([
 const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
 
 /**
- * The SHA-256 of bytes (FIPS 180-4) as lower-case hex: computed here, synchronously and without I/O, so the contract
- * module needs nothing but `effect` and runs anywhere a tool does.
+ * The SHA-256 of bytes (FIPS 180-4) as lower-case hex: computed here, synchronously and without I/O, so the package
+ * runs anywhere a tool does.
  */
 export const sha256Hex = (bytes: Uint8Array): string => {
   const bitLength = bytes.length * 8;
@@ -137,119 +111,8 @@ export const sha256Hex = (bytes: Uint8Array): string => {
 };
 
 /**
- * The digest of a plan (spec 11.6): `sha256:` and the hex SHA-256 of its canonical JSON. The plan holds the command,
- * its normalised arguments, the effects and the state they depend on, so a changed state gives another digest.
+ * The digest of a plan (core 7.5.2): `sha256:` and the hex SHA-256 of its canonical JSON. A plan holds every input that
+ * determines its effects (the arguments, the target state), so a changed state gives another digest.
  */
-export const planDigest = (plan: unknown): Effect.Effect<string> =>
-  Effect.sync(() => `sha256:${sha256Hex(new TextEncoder().encode(canonicalJson(plan)))}`);
-
-/**
- * The commit invocation a preview leads with (spec 11.5): the preview's normalised argv (never `--input -`) with
- * `--commit --plan-digest <DIGEST>` before any `--`, so a caller runs it as it stands.
- */
-export const commitArgv = (
-  previewArgv: ReadonlyArray<string>,
-  digest: string,
-): ReadonlyArray<string> => {
-  const dashes = previewArgv.indexOf("--");
-  const head = dashes === -1 ? previewArgv : previewArgv.slice(0, dashes);
-  const tail = dashes === -1 ? [] : previewArgv.slice(dashes);
-  return [...head, "--commit", "--plan-digest", digest, ...tail];
-};
-
-/** What a destructive handler's `plan` returns: the effects a commit would make, and the state they depend on. */
-export interface Plan {
-  readonly effects: ReadonlyArray<PlanEffect>;
-  /**
-   * From `plan`: the digest another system computed, when that system makes the effects (a remote service the tool
-   * sends the plan to, spec 11.6); the runner passes it through unchanged and the check of spec 11.7 happens there.
-   * Absent: the runner computes the digest and checks it. The plan `commit` gets always carries the digest it
-   * commits, for its report's `planDigest` (spec 11.4) or for the remote.
-   */
-  readonly digest?: string;
-}
-
-/**
- * A destructive command's handler (approaches/typescript.md §3.5): `plan` computes the effects a commit would make
- * and the state they depend on; `commit` makes them, given the plan with the digest it commits. The tool runs `plan`
- * with no write capability in its environment (`RPlan`), so a preview cannot make an effect (spec 11.2).
- */
-export interface PlanHandler<Args, P extends Plan, A, E, R, RPlan> {
-  readonly plan: (args: Args) => Effect.Effect<P, E, RPlan>;
-  readonly commit: (args: Args, plan: P & { readonly digest: string }) => Effect.Effect<A, E, R>;
-}
-
-/** The reserved refusal of a commit whose plan changed since its preview (spec 11.7). */
-export const PlanStale = defineError({
-  code: "PLAN_STALE",
-  exit: 2,
-  retryable: false,
-  meaning: "The plan changed since the preview whose digest --plan-digest gives; nothing was done",
-  fix: "Run the preview again, read its effects, then run the commit line it prints",
-});
-
-/** How a destructive invocation was asked for: its preview argv, and the commit and digest when it acts. */
-export interface PlanRequest {
-  /** The command's words (`run abandon`): the plan's digest covers them. */
-  readonly command: string;
-  /** The normalised argument object (spec 10.7 step 6), which the digest covers too. */
-  readonly arguments: unknown;
-  /** The preview's argv after the tool name, without `--commit` and `--plan-digest`. */
-  readonly previewArgv: ReadonlyArray<string>;
-  /** `--plan-digest` with `--commit`; absent: preview. */
-  readonly commitDigest?: string;
-}
-
-/** A destructive invocation's outcome: the preview (nothing done), or the committed report. */
-export type PlanOutcome<P extends Plan, A> =
-  | {
-      readonly committed: false;
-      readonly plan: P;
-      readonly planDigest: string;
-      readonly commitArgv: ReadonlyArray<string>;
-    }
-  | { readonly committed: true; readonly planDigest: string; readonly report: A };
-
-/**
- * Runs a destructive handler (spec 11.4-11.7): `plan`, then its digest over the command, the arguments and the plan;
- * without a commit digest that is the preview, with its commit line; with one, a different digest is `PLAN_STALE` with
- * the preview as its `next` and nothing done, the same one commits the plan it was computed from. A plan whose
- * `digest` another system computed is previewed with that digest and committed with the one the commit gives: that
- * system, which makes the effects, compares the two (spec 11.6).
- */
-export const runDestructive: <Args, P extends Plan, A, E, R, RPlan>(
-  handler: PlanHandler<Args, P, A, E, R, RPlan>,
-  args: Args,
-  request: PlanRequest,
-) => Effect.Effect<PlanOutcome<P, A>, E | FailureOf<typeof PlanStale>, R | RPlan> = Effect.fn(
-  "atip.runDestructive",
-)(function* <Args, P extends Plan, A, E, R, RPlan>(
-  handler: PlanHandler<Args, P, A, E, R, RPlan>,
-  args: Args,
-  request: PlanRequest,
-) {
-  const plan = yield* handler.plan(args);
-  const digest =
-    plan.digest ??
-    (yield* planDigest({
-      command: request.command,
-      arguments: request.arguments,
-      plan,
-    }));
-  if (request.commitDigest === undefined)
-    return {
-      committed: false as const,
-      plan,
-      planDigest: digest,
-      commitArgv: commitArgv(request.previewArgv, digest),
-    };
-  if (plan.digest === undefined && request.commitDigest !== digest)
-    return yield* PlanStale.fail({
-      message: `the plan changed since ${request.commitDigest} (now ${digest}); nothing was done`,
-      field: "--plan-digest",
-      received: request.commitDigest,
-      next: [request.previewArgv],
-    });
-  const report = yield* handler.commit(args, { ...plan, digest: request.commitDigest });
-  return { committed: true as const, planDigest: request.commitDigest, report };
-});
+export const planDigest = (plan: unknown): string =>
+  `sha256:${sha256Hex(new TextEncoder().encode(canonicalJson(plan)))}`;

@@ -1,0 +1,355 @@
+/**
+ * Error codes, conditions and registries (core 6). A code a tool defines is `<SUBJECT>_<CONDITION>`; the condition fixes
+ * `refused` and the default `retryable`, so `defineError` derives both from the code and a call site never sets them.
+ * The twelve core codes come with the package's wording, which a tool replaces by defining the same code itself.
+ * `defineWarning` gives a warning registry row and its constructor.
+ */
+import { Data, Effect } from "effect";
+import type { Json, JsonObject } from "./json.ts";
+
+/** The fifteen conditions with their `refused` and default `retryable` (core 6.2.2). */
+export const CONDITIONS = {
+  INVALID: { refused: true, retryable: false },
+  REQUIRED: { refused: true, retryable: false },
+  NOT_FOUND: { refused: true, retryable: false },
+  EXISTS: { refused: true, retryable: false },
+  CONFLICT: { refused: true, retryable: false },
+  STALE: { refused: true, retryable: false },
+  EXPIRED: { refused: true, retryable: false },
+  DENIED: { refused: true, retryable: false },
+  UNSUPPORTED: { refused: true, retryable: false },
+  TOO_LARGE: { refused: true, retryable: false },
+  CORRUPT: { refused: true, retryable: false },
+  UNAVAILABLE: { refused: true, retryable: true },
+  FAILED: { refused: false, retryable: false },
+  INCOMPLETE: { refused: false, retryable: false },
+  TIMEOUT: { refused: false, retryable: true },
+} as const;
+
+/** A condition word (core 6.2.1). */
+export type Condition = keyof typeof CONDITIONS;
+
+const CODE_GRAMMAR =
+  /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(INVALID|REQUIRED|NOT_FOUND|EXISTS|CONFLICT|STALE|EXPIRED|DENIED|UNSUPPORTED|TOO_LARGE|CORRUPT|UNAVAILABLE|FAILED|INCOMPLETE|TIMEOUT)$/;
+
+/** The twelve core codes (core 6.4.1) and their conditions; `INTERNAL` and `UNVERIFIABLE` have none. */
+export const CORE_CODES = {
+  INPUT_INVALID: "INVALID",
+  INPUT_CONFLICT: "CONFLICT",
+  INPUT_TOO_LARGE: "TOO_LARGE",
+  OPERATION_NOT_FOUND: "NOT_FOUND",
+  OPERATION_REQUIRED: "REQUIRED",
+  AUTHENTICATION_REQUIRED: "REQUIRED",
+  PLAN_STALE: "STALE",
+  CURSOR_INVALID: "INVALID",
+  IDEMPOTENCY_KEY_CONFLICT: "CONFLICT",
+  BATCH_INCOMPLETE: "INCOMPLETE",
+  INTERNAL: undefined,
+  UNVERIFIABLE: undefined,
+} as const satisfies Record<string, Condition | undefined>;
+
+export type CoreCode = keyof typeof CORE_CODES;
+
+export const isCoreCode = (code: string): code is CoreCode => Object.hasOwn(CORE_CODES, code);
+
+/** The condition of a code: a core code's, or the one its name ends in; `undefined` outside the grammar. */
+export const conditionOf = (code: string): Condition | undefined =>
+  isCoreCode(code) ? CORE_CODES[code] : (CODE_GRAMMAR.exec(code)?.[1] as Condition | undefined);
+
+/** Whether a code refuses (core 6.1.2): its condition's `refused`; `INTERNAL` and `UNVERIFIABLE` ran. */
+export const refusesOf = (code: string): boolean => {
+  const condition = conditionOf(code);
+  return condition === undefined ? false : CONDITIONS[condition].refused;
+};
+
+// ---------------------------------------------------------------------------------------------------- failures
+
+/** A runnable step `{operation, arguments}` (core 11.1). */
+export interface Step {
+  readonly operation: string;
+  readonly arguments: JsonObject;
+  readonly reason?: string;
+}
+
+/** `error.hint` (core 11.2): prose, or a recovery step that may leave `missing` arguments to the caller. */
+export type Hint =
+  | { readonly text: string }
+  | {
+      readonly operation: string;
+      readonly arguments?: JsonObject;
+      readonly missing?: ReadonlyArray<string>;
+      readonly text?: string;
+    };
+
+/** A warning of `meta.warnings` (core 6.6). */
+export interface Warning {
+  readonly code: string;
+  readonly message: string;
+  readonly field?: string;
+}
+
+/** One item of `error.details` (core 6.1.1). */
+export interface ErrorDetail {
+  readonly code: string;
+  readonly message: string;
+  readonly reason?: string;
+  readonly field?: string;
+  readonly hint?: Hint;
+  readonly expected?: ReadonlyArray<string>;
+  readonly received?: Json;
+  readonly suggestions?: ReadonlyArray<string>;
+}
+
+/** The state of accepted work (core 9.2); a caller reads an unknown state as `working`. */
+export type WorkState = "working" | "done" | "failed" | "cancelled";
+
+/** What a failure says besides its code: the error object's members and what goes with it in the envelope. */
+export interface FailureDetails<Reason extends string = string> {
+  readonly message: string;
+  /** One of the code's registered reasons (core 6.7). */
+  readonly reason?: Reason;
+  /** RFC 6901 pointer into the input document (core 6.1.1). */
+  readonly field?: string;
+  readonly hint?: Hint;
+  readonly expected?: ReadonlyArray<string>;
+  /** The rejected value; give `"<redacted>"` when it may hold a secret (core 14.1). */
+  readonly received?: Json;
+  readonly suggestions?: ReadonlyArray<string>;
+  /** Every problem of one input when it has several, the failure's own first (core 6.1.1). */
+  readonly details?: ReadonlyArray<ErrorDetail>;
+  /** The partial report of an operation that ran (`refused: false` only, core 5.4). */
+  readonly data?: unknown;
+  readonly next?: ReadonlyArray<Step>;
+  readonly warnings?: ReadonlyArray<Warning>;
+  /** On a monitor's failure: the work and the state it reached (core 9.2). */
+  readonly work?: { readonly id: string; readonly state: WorkState };
+  /** On an `UNAVAILABLE` refusal over HTTP: seconds for `Retry-After` (binding-http 4.1). Never in the envelope. */
+  readonly retryAfter?: number;
+}
+
+/**
+ * A failure of a registered code: what a handler fails with. `refused` and `retryable` come from the code's registry
+ * row, never from the call site (core 6.5.2).
+ */
+export class ToolFailure<Code extends string = string, Reason extends string = string> extends Data.TaggedError(
+  "ToolFailure",
+)<{ readonly code: Code; readonly details: FailureDetails<Reason> }> {}
+
+// ---------------------------------------------------------------------------------------------------- registries
+
+/** One reason of a registry row (core 6.7). */
+export interface ReasonEntry {
+  readonly reason: string;
+  readonly meaning: string;
+  readonly fix: string;
+}
+
+/** One error registry row (core 6.5, `registry-entry.schema.json`). */
+export interface RegistryEntry {
+  readonly code: string;
+  readonly refused: boolean;
+  readonly retryable: boolean;
+  readonly meaning: string;
+  readonly fix: string;
+  readonly reasons?: ReadonlyArray<ReasonEntry>;
+}
+
+/** One warning registry row (core 6.6, `warning-entry.schema.json`). */
+export interface WarningEntry {
+  readonly code: string;
+  readonly meaning: string;
+  readonly fix: string;
+}
+
+/** The texts of a reason. */
+export interface ReasonText {
+  readonly meaning: string;
+  readonly fix: string;
+}
+
+/** One registered error code as a value: its registry row and its failure constructor. */
+export interface DefinedError<Code extends string = string, Reason extends string = string> {
+  readonly code: Code;
+  readonly entry: RegistryEntry;
+  make(details: FailureDetails<Reason>): ToolFailure<Code, Reason>;
+  fail(details: FailureDetails<Reason>): Effect.Effect<never, ToolFailure<Code, Reason>>;
+}
+
+/** Any defined error, for lists of them. */
+export type AnyDefinedError = DefinedError<string, string>;
+
+/** What a handler may fail with for a list of defined errors. */
+export type FailureOf<E> = E extends DefinedError<infer Code, infer Reason> ? ToolFailure<Code, Reason> : never;
+
+export interface ErrorDefinition<Code extends string, Reason extends string> {
+  readonly code: Code;
+  readonly meaning: string;
+  readonly fix: string;
+  /** The code's reasons by name, in registry order (core 6.7). */
+  readonly reasons?: { readonly [R in Reason]: ReasonText };
+  /** Only for a `FAILED`, `INCOMPLETE` or `TIMEOUT` code: whether repeating the same request is safe (core 6.2.3). */
+  readonly retryable?: boolean;
+}
+
+/**
+ * One error code of the tool (core 6.5): `<SUBJECT>_<CONDITION>`, or a core code to give it the tool's own wording.
+ * Throws on a code outside the grammar, and on `retryable` given for a condition that fixes it.
+ */
+export const defineError = <const Code extends string, const Reason extends string = never>(
+  definition: ErrorDefinition<Code, Reason>,
+): DefinedError<Code, Reason> => {
+  const { code } = definition;
+  const condition = conditionOf(code);
+  if (condition === undefined && !isCoreCode(code))
+    throw new Error(`${code} is neither a core code nor <SUBJECT>_<CONDITION> (core 6.2.1)`);
+  const flexible = condition === "FAILED" || condition === "INCOMPLETE" || condition === "TIMEOUT";
+  if (definition.retryable !== undefined && (!flexible || isCoreCode(code)))
+    throw new Error(`${code}: its condition fixes retryable; only a FAILED, INCOMPLETE or TIMEOUT code sets it (core 6.2.3)`);
+  const refused = refusesOf(code);
+  const retryable = definition.retryable ?? (condition === undefined ? false : CONDITIONS[condition].retryable);
+  const reasons = Object.entries<ReasonText>(definition.reasons ?? ({} as Record<string, ReasonText>)).map(
+    ([reason, text]) => ({ reason, meaning: text.meaning, fix: text.fix }),
+  );
+  const entry: RegistryEntry = {
+    code,
+    refused,
+    retryable,
+    meaning: definition.meaning,
+    fix: definition.fix,
+    ...(reasons.length > 0 ? { reasons } : {}),
+  };
+  const make = (details: FailureDetails<Reason>) => new ToolFailure<Code, Reason>({ code, details });
+  return { code, entry, make, fail: (details) => Effect.fail(make(details)) };
+};
+
+/** One warning code (core 6.6) and its constructor. */
+export interface DefinedWarning<Code extends string = string> {
+  readonly code: Code;
+  readonly entry: WarningEntry;
+  warn(message: string, field?: string): Warning;
+}
+
+export const defineWarning = <const Code extends string>(entry: {
+  readonly code: Code;
+  readonly meaning: string;
+  readonly fix: string;
+}): DefinedWarning<Code> => ({
+  code: entry.code,
+  entry: { code: entry.code, meaning: entry.meaning, fix: entry.fix },
+  warn: (message, field) => ({ code: entry.code, message, ...(field === undefined ? {} : { field }) }),
+});
+
+/** `UNVERIFIABLE` (core 6.3.3): a check that ran and could examine nothing. An operation that can answer it lists it. */
+export const Unverifiable = defineError({
+  code: "UNVERIFIABLE",
+  meaning: "A check ran but could examine nothing in its scope",
+  fix: "Check that the scope holds something to examine (meta.coverage)",
+});
+
+/**
+ * The core codes with the package's wording (core 6.4). A tool replaces a row by defining the code itself in
+ * `defineTool({ errors })`; `INTERNAL`'s meaning names the tool.
+ */
+export const coreErrors = (tool: string) => ({
+  INPUT_INVALID: defineError({
+    code: "INPUT_INVALID",
+    meaning: "The request cannot be decoded, or the input document breaks a type, requirement, constraint or domain",
+    fix: "Fix the member `field` points at",
+    reasons: {
+      SYNTAX: {
+        meaning: "The request frame is wrong: argv, method, media type or query string",
+        fix: "Send the request in the form the binding defines",
+      },
+      NOT_JSON: { meaning: "The body or --input value is not JSON", fix: "Send one JSON object" },
+      NOT_OBJECT: { meaning: "The body or --input value is JSON but not an object", fix: "Send one JSON object" },
+      UNKNOWN_ARGUMENT: {
+        meaning: "The document has a member that is no argument of the operation",
+        fix: "Use the arguments the schema operation lists",
+      },
+      MISSING_ARGUMENT: { meaning: "A required argument is missing", fix: "Give the argument `field` names" },
+      INVALID_VALUE: { meaning: "A value has the wrong type or is outside its set", fix: "Fix the value `field` points at" },
+      CONSTRAINT: { meaning: "The arguments break a constraint between them", fix: "Change the arguments the message names" },
+      CONTROL_IN_DOCUMENT: { meaning: "A control argument is a key of a CLI --input document", fix: "Give it as a flag" },
+      UNREADABLE: { meaning: "The file --input names cannot be read", fix: "Check the path" },
+    },
+  }),
+  INPUT_CONFLICT: defineError({
+    code: "INPUT_CONFLICT",
+    meaning: "One request gives an argument twice with different values",
+    fix: "Give the argument once",
+  }),
+  INPUT_TOO_LARGE: defineError({
+    code: "INPUT_TOO_LARGE",
+    meaning: "The request is over input.maxBytes or input.maxItems",
+    fix: "Send a smaller document",
+  }),
+  OPERATION_NOT_FOUND: defineError({
+    code: "OPERATION_NOT_FOUND",
+    meaning: "The operation id is not in the catalog",
+    fix: "Pick one of `expected`",
+  }),
+  OPERATION_REQUIRED: defineError({
+    code: "OPERATION_REQUIRED",
+    meaning: "A group or nothing was named",
+    fix: "Pick one of `expected`",
+  }),
+  AUTHENTICATION_REQUIRED: defineError({
+    code: "AUTHENTICATION_REQUIRED",
+    meaning: "The request has no valid credential",
+    fix: "Obtain a credential and repeat the request",
+    reasons: {
+      MISSING: { meaning: "The request carries no credential", fix: "Send the credential the deployment issued" },
+      INVALID: { meaning: "The credential is not one this tool issued", fix: "Obtain a new credential" },
+      EXPIRED: { meaning: "The credential lapsed", fix: "Obtain a new credential" },
+    },
+  }),
+  PLAN_STALE: defineError({
+    code: "PLAN_STALE",
+    meaning: "The recomputed plan has another digest than the one committed",
+    fix: "Preview again for a new digest",
+  }),
+  CURSOR_INVALID: defineError({
+    code: "CURSOR_INVALID",
+    meaning: "The cursor was not printed by this operation with these arguments",
+    fix: "Start again without cursor",
+    reasons: {
+      FOREIGN: { meaning: "The cursor was not printed by this operation", fix: "Start again without cursor" },
+      ARGUMENTS_CHANGED: {
+        meaning: "The cursor was printed for other filter arguments",
+        fix: "Repeat the first page's arguments with the cursor, or start again without it",
+      },
+    },
+  }),
+  IDEMPOTENCY_KEY_CONFLICT: defineError({
+    code: "IDEMPOTENCY_KEY_CONFLICT",
+    meaning: "The idempotency key was used before with other arguments",
+    fix: "Use a new key, or repeat the first request's arguments",
+  }),
+  BATCH_INCOMPLETE: defineError({
+    code: "BATCH_INCOMPLETE",
+    meaning: "A batch stopped during execution; data.items says which items ran",
+    fix: "Fix the failed item and send it and the skipped items again",
+  }),
+  INTERNAL: defineError({
+    code: "INTERNAL",
+    meaning: `A bug in ${tool}`,
+    fix: "Report it with the request and the message",
+  }),
+  UNVERIFIABLE: Unverifiable,
+});
+
+/** `SKILL_NOT_FOUND`, the refusal of `skills_show` for an unknown guide (core 12.8.2), with the package's wording. */
+export const SkillNotFound = defineError({
+  code: "SKILL_NOT_FOUND",
+  meaning: "No guide has this name",
+  fix: "Pick one of `expected`",
+});
+
+/**
+ * The core codes as values for a handler that answers one (a `CURSOR_INVALID` its cursor check finds, an
+ * `UNVERIFIABLE` check): every handler may fail with them. The registry rows come from `defineTool`.
+ */
+export const CoreErrors = coreErrors("the tool");
+
+/** The failure of a core code, which every handler's error channel admits. */
+export type CoreFailure = ToolFailure<CoreCode, string>;

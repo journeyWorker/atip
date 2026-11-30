@@ -1,5 +1,73 @@
 # Changelog
 
+## TypeScript 0.3.0 (unreleased)
+
+`@journeykit/atip` speaks `atip/2` (contract version 2.0, `spec/2/`) and no longer `atip/1`; a tool that stays on
+`atip/1` stays on 0.2. One declaration now serves three bindings: the package derives the catalog, the registries, each
+operation's `Input` schema, the OpenAPI 3.1 document and the MCP `tools/list` from it, answers every request through
+one transport-free core, and puts that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`). It
+still depends only on zod and effect; the MCP framing is the package's own.
+
+- **`defineOperation` replaces `defineCommand`.** An operation has an id (`member_show`), not a command path. Every
+  argument is a member of the zod input object, named; position, short letter, environment variable, comma list and
+  count are command-line facts in `.meta({ cli: {...} })`. `operand`, `switchOption`, `count`, `json` and `Path` are
+  gone: use a member with `cli.position`, `z.boolean()`, `cli.count`, `jsonArgument(domain)` and `pathArgument()`.
+  Shared arguments are `sharedArgument(name, schema)`, reserved ones `reserved.commit`, `reserved.cursor`, ….
+- **Examples are input documents**, not command lines.
+- **Errors.** `defineError` takes no `exit`: `refused` and `retryable` follow from the code's condition, and a core code
+  (`INPUT_INVALID`, `INTERNAL`, …) is registered with the package's wording unless the tool defines it. `USAGE` and the
+  other `atip/1` code names are gone. A handler may also fail with `CoreErrors.<CODE>`. Error `carriers` are gone.
+  `hint` is an object (`{ text }` or a step), `field` a JSON Pointer.
+- **Answers.** A handler returns `data`, or `answer(data, { next, warnings, page, work, … })`; `next` holds steps
+  `{operation, arguments}`. The package adds the next-page step, the commit step of a preview, the wait step of
+  accepted work and of a monitor, and projects `data` for `fields`.
+- **Destructive operations** take `{ plan, commit }`; the package compares the digest and answers `PLAN_STALE`.
+- **Accepted work** is `async: { monitor, reason }`; **streams** emit through `context.emit`; a CLI **batch** is
+  `batch: { name, schema, maxItems }`; **idempotency keys** need `defineTool({ idempotency: memoryIdempotencyStore() })`
+  or a store of your own.
+- **`defineTool`** takes `operations`, `groups` (summaries by group id), `errors`, `warnings` and `guides`; `commands`
+  and `profile` are gone. The runner `runCommandLine` is `runCli(tool, argv)`.
+- **Wire shapes.** `Wire` holds the `atip/2` shapes in zod and `@journeykit/atip/validate` checks documents against
+  them; a test holds them to the same verdict as `schema/2/` on every example. The `atip/1` shapes moved to
+  `scripts/wire-1.ts`, which only the repository's `atip/1` checker uses.
+
+Before (0.2):
+
+```ts
+const memberShow = defineCommand(
+  {
+    path: ["member", "show"],
+    summary: "Show one member",
+    effect: { kind: "read" },
+    operands: [operand("number", z.int(), { valueName: "NUMBER", help: "The member's number" })],
+    input: z.object({}),
+    outputs: [report("Member", "1.0", Member)],
+    errors: [MemberNotFound],
+    examples: ["acme member show 7 --json"],
+  },
+  (args) => (args.operands[0] === 7 ? Effect.succeed(ada) : MemberNotFound.fail({ message: "no member" })),
+);
+```
+
+After (0.3):
+
+```ts
+const memberShow = defineOperation(
+  {
+    operation: "member_show",
+    summary: "Show one member",
+    effect: "read",
+    input: z.object({ number: z.int().meta({ description: "The member's number", cli: { position: 0 } }) }),
+    outputs: [report("Member", Member)],
+    errors: [MemberNotFound],
+    examples: [{ number: 7 }],
+  },
+  (args) => (args.number === 7 ? Effect.succeed(ada) : MemberNotFound.fail({ message: "no member", field: "/number" })),
+);
+const acme = defineTool({ name: "acme", version: "1.0.0", level: "L1", groups: { member: "Members" }, operations: [memberShow] });
+process.exitCode = await runCli(acme, process.argv.slice(2));
+```
+
 ## TypeScript 0.2.0 (unreleased)
 
 No spec change; the protocol stays `atip/1` with the minors 1.1 to 1.6. `@journeykit/atip` moves every schema from

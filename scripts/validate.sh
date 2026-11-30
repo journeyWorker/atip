@@ -11,7 +11,7 @@
 # member at its default, implied options and codes not listed, tree options named, Annex S2 rules 16 and 17) and, for a
 # command, against the schemas answer next to it (examples/schema-schemas-<tool>-<command words joined by ->.json).
 #
-# Needs bun. The contract shapes are the zod form of schema/, packages/atip/src/wire.ts, and scripts/check.ts runs in
+# Needs bun. The atip/1 contract shapes are the zod form of schema/, scripts/wire-1.ts, and scripts/check.ts runs in
 # place with the zod that packages/atip installs. When packages/atip/node_modules/zod is missing, it is installed there
 # from the lock file (bun install --frozen-lockfile), never in the repository root, with Bun's cache in a scratch
 # directory under $TMPDIR; point TMPDIR at a scratch volume if the default temporary directory is not where it belongs.
