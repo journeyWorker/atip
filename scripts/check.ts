@@ -2428,28 +2428,17 @@ function check(path: string): string[] {
 }
 
 /**
- * Every section number the spec's prose refers to exists as a heading or a numbered paragraph. Appendix A keeps the
- * decision texts as taken, with the section numbers of the release that took each decision, so only the last cell of
- * a table row there (the Where column, which names sections of this version) is checked; the rest of the spec, and
- * Appendix B, are checked whole.
+ * Every section number the spec's prose refers to exists as a heading or a numbered paragraph. The spec carries no
+ * decisions (decisions/), so the whole document, Appendix A (Prior art) included, is checked.
  */
 function checkSpecReferences(): string[] {
   const spec = readFileSync(join(repo, "spec", "atip-1.md"), "utf8")
   const labels = specLabels()
-  let inAppendixA = false
-  const checked = spec
-    .split("\n")
-    .map((line) => {
-      if (line.startsWith("## ")) inAppendixA = line.startsWith("## Appendix A")
-      if (!inAppendixA || !line.startsWith("|")) return line
-      return /\|\s*([^|]*?)\s*\|\s*$/.exec(line)?.[1] ?? ""
-    })
-    .join("\n")
-  const prose = checked
+  const prose = spec
     .replace(/```[\s\S]*?```/g, "") // code blocks
     .replace(/`[^`\n]*`/g, "") // code spans (versions, values)
     .replace(/\[[^\]\n]*\]/g, "") // evidence citations name sections of other files
-    .replace(/D\d+(\.\d+)?|question 18\.\d+|RFC \d+ §\d+/g, "") // decision ids, earlier question numbers, RFC sections
+    .replace(/RFC \d+ §\d+/g, "") // RFC sections
     // Section 1 has no third level, so `1.x.y` is a contract version (`1.1.2`), never a reference.
     .replace(/(?<![\w.])1\.\d+\.\d+(?![\w]|\.\d)/g, "")
   const missing = new Set<string>()
