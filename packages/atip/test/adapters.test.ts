@@ -129,7 +129,7 @@ describe("MCP", () => {
   test("stdio carries one message per line, notifications first", async () => {
     const lines: Array<string> = [];
     const input = async function* () {
-      yield '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"build","arguments":{"verbose":1},"_meta":{"progressToken":7}}}\n';
+      yield '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write","arguments":{"operation":"build","arguments":{"verbose":1}},"_meta":{"progressToken":7}}}\n';
     };
     await mcp.serveStdio(input(), (line) => lines.push(line));
     expect(lines.map((line) => JSON.parse(line).method ?? "response")).toEqual([
@@ -138,6 +138,39 @@ describe("MCP", () => {
       "notifications/progress",
       "response",
     ]);
+  });
+
+  test("tools/list is the three effect tools", async () => {
+    const listed = (await mcp.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" })) as { result: { tools: ReadonlyArray<{ name: string; annotations: unknown }> } };
+    expect(listed.result.tools.map((tool) => [tool.name, tool.annotations])).toEqual([
+      ["read", { readOnlyHint: true }],
+      ["write", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
+      ["destructive", { readOnlyHint: false, destructiveHint: true, idempotentHint: false }],
+    ]);
+  });
+
+  test("an operation through another effect's tool is WRONG_TOOL", async () => {
+    const answer = (await mcp.handle({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "read", arguments: { operation: "member_purge", arguments: { team: "core", before: "2020-01-01" } } },
+    })) as { result: { isError: boolean; structuredContent: { error: unknown } } };
+    expect(answer.result.isError).toBe(true);
+    expect(answer.result.structuredContent.error).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "WRONG_TOOL",
+      refused: true,
+      field: "/operation",
+      hint: { text: "call member_purge through the tool destructive" },
+    });
+  });
+
+  test("discovery is read with the schema operation", async () => {
+    const answer = (await mcp.handle({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "read", arguments: { operation: "schema" } } })) as {
+      result: { structuredContent: { data: { kind: string; binding: string } } };
+    };
+    expect(answer.result.structuredContent.data).toMatchObject({ kind: "tree", binding: "mcp" });
   });
 });
 

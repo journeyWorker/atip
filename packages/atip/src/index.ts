@@ -65,7 +65,8 @@ export {
   type Validator,
   type ValueType,
 } from "./operation.ts";
-export { type Binding, type Catalog, deriveInput, type GuideSpec, type Level } from "./catalog.ts";
+export { type Binding, type Catalog, deriveInput, type GuideSpec, type Level, MCP_TOOLS, type McpTool } from "./catalog.ts";
+export { renderCliStep, renderHttpStep, renderMcpStep, type StepLike } from "./steps.ts";
 export {
   type Answer_ as CoreAnswer,
   CONTRACT,

@@ -1,11 +1,14 @@
 /**
- * The MCP binding (binding-mcp): one MCP tool per operation, `tools/list` derived from the catalog, `tools/call`
- * answering the envelope in `structuredContent` and as compact JSON text, `isError` from `ok`, `-32602` with the failure
- * envelope as `data` for a group or an unknown tool, and one `notifications/progress` per stream event when the caller
- * gives a `progressToken`. The JSON-RPC 2.0 framing is the few methods this needs (`initialize`, `ping`,
+ * The MCP binding (binding-mcp): three MCP tools named by effect, `read`, `write` and `destructive`, each taking
+ * `{operation, arguments}` and serving only the operations of its effect; `tools/list` is those three, the same for
+ * every ATIP tool, and discovery is `read` with `{"operation": "schema"}`. A call answers the envelope in
+ * `structuredContent` and as compact JSON text, `isError` from `ok`; an operation called through another effect's tool
+ * is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. When the caller gives a `progressToken`, each stream event is
+ * one `notifications/progress`. The JSON-RPC 2.0 framing is the few methods this needs (`initialize`, `ping`,
  * `tools/list`, `tools/call`); `serveStdio` runs it over newline-delimited stdin and stdout.
  */
-import { unresolved } from "./core.ts";
+import { MCP_TOOLS, type McpTool } from "./catalog.ts";
+import { failureEnvelope, failureOf, schemaVersionOf, unresolved } from "./core.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
 
@@ -43,39 +46,73 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   const stdio = options.stdio ?? false;
   const catalog = tool.catalog("mcp", stdio);
   const level = catalog.level;
-  const instructions = `${tool.name}: call the tool \`schema\` to learn every operation, argument and error${
-    level === "L2" ? "; the guide is the tool `skills_show`" : ""
-  }. Every answer is one envelope in structuredContent.`;
+  const instructions = `${tool.name}: call the tool \`read\` with {"operation": "schema"} to learn every operation, argument and error${
+    level === "L2" ? `, and with {"operation": "skills_show"} for the guide` : ""
+  }; run each operation through the tool of its effect (read, write, destructive). Every answer is one envelope in structuredContent.`;
+  const result = (id: Json, envelope: JsonObject): JsonRpcMessage => ({
+    jsonrpc: "2.0",
+    id,
+    result: { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true },
+  });
   const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
-    const name = typeof params["name"] === "string" ? params["name"] : "";
-    if (!catalog.operations.has(name)) {
-      const envelope = unresolved(tool.core, catalog, name);
-      return rpcError(id, -32602, catalog.groups.has(name) || name === "" ? `${name} is a group, not a tool` : `Unknown tool: ${name}`, envelope);
-    }
+    const name = params["name"];
+    if (typeof name !== "string" || !(MCP_TOOLS as ReadonlyArray<string>).includes(name))
+      return rpcError(id, -32602, `Unknown tool: ${String(name)}; the tools are ${MCP_TOOLS.join(", ")}`);
+    const input = params["arguments"] ?? {};
+    if (!isJsonObject(input) || typeof input["operation"] !== "string")
+      return result(
+        id,
+        failureEnvelope(
+          tool.core,
+          undefined,
+          "1.0",
+          failureOf("OPERATION_REQUIRED", {
+            message: `the tool ${name} takes {operation, arguments}`,
+            expected: [...catalog.operations.entries()].filter(([, operation]) => operation.document["effect"] === name).map(([op]) => op),
+          }),
+        ),
+      );
+    const extra = Object.keys(input).find((key) => key !== "operation" && key !== "arguments");
+    if (extra !== undefined)
+      return result(
+        id,
+        failureEnvelope(tool.core, undefined, "1.0", failureOf("INPUT_INVALID", { message: `the tool ${name} takes no ${extra}`, reason: "SYNTAX", field: "" })),
+      );
+    const operationId = input["operation"];
+    const operation = catalog.operations.get(operationId);
+    if (operation === undefined) return result(id, unresolved(tool.core, catalog, operationId));
+    const effect = operation.document["effect"] as McpTool;
+    if (effect !== name)
+      return result(
+        id,
+        failureEnvelope(
+          tool.core,
+          operationId,
+          schemaVersionOf(operation),
+          failureOf("INPUT_INVALID", {
+            message: `${operationId} is a ${effect} operation, not one of the tool ${name}`,
+            reason: "WRONG_TOOL",
+            field: "/operation",
+            hint: { text: `call ${operationId} through the tool ${effect}` },
+          }),
+        ),
+      );
     const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
     const token = meta["progressToken"];
     const answer = await tool.handle(
       "mcp",
-      { operation: name, arguments: params["arguments"] ?? {} },
+      { operation: operationId, arguments: input["arguments"] ?? {} },
       { stdio, ...(options.caller === undefined ? {} : { caller: options.caller }) },
     );
-    let envelope: JsonObject;
-    if (answer.kind === "envelope") envelope = answer.envelope;
-    else {
-      let count = 0;
-      let last: JsonObject = {};
-      for await (const line of answer.lines) {
-        last = line;
-        if (line["type"] === "event" && (typeof token === "string" || typeof token === "number"))
-          notify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++count, message: compact(line["data"]) } });
-      }
-      envelope = last["result"] as JsonObject;
+    if (answer.kind === "envelope") return result(id, answer.envelope);
+    let count = 0;
+    let last: JsonObject = {};
+    for await (const line of answer.lines) {
+      last = line;
+      if (line["type"] === "event" && (typeof token === "string" || typeof token === "number"))
+        notify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++count, message: compact(line["data"]) } });
     }
-    return {
-      jsonrpc: "2.0",
-      id,
-      result: { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true },
-    };
+    return result(id, last["result"] as JsonObject);
   };
   const handle: McpHandler["handle"] = async (message, notify = () => {}) => {
     let parsed: unknown = message;
@@ -108,9 +145,8 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       case "ping":
         return { jsonrpc: "2.0", id, result: {} };
       case "tools/list":
-        return { jsonrpc: "2.0", id, result: { tools: tool.toolsList(stdio) as unknown as Json } };
+        return { jsonrpc: "2.0", id, result: { tools: tool.toolsList() as unknown as Json } };
       case "tools/call":
-        // arguments that are no object reach the core, which refuses them in the envelope (binding-mcp 4.2)
         return call(id, params, notify);
       default:
         return rpcError(id, -32601, `Method not found: ${parsed["method"]}`);

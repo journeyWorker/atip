@@ -2,9 +2,9 @@
 
 The [atip/2](https://github.com/journeyWorker/atip) contract (contract version `2.0`) for TypeScript tools built on
 Effect 4 and zod 4. You declare each operation once with `defineOperation` and a zod object (`z.object`) as its input.
-`defineTool` derives the catalog, the input and output JSON Schemas, the error and warning registries, the OpenAPI 3.1
-document and the MCP `tools/list` entries from those declarations, and serves them through one transport-free core over
-the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`) bindings.
+`defineTool` derives the catalog, the input and output JSON Schemas, the error and warning registries and the OpenAPI
+3.1 document from those declarations, and serves them through one transport-free core over the CLI (`runCli`), HTTP
+(`fetchHandler`) and MCP (`mcpHandler`, three tools named by effect: `read`, `write`, `destructive`) bindings.
 
 **Status: 0.3.0 (unreleased).** 0.3.0 cuts over from `atip/1` to `atip/2`; no `atip/1` API remains in the package. Tools
 on `atip/1` stay on `@journeykit/atip` 0.2.
@@ -388,10 +388,11 @@ from `defineTool({ guides })` (`core 12.8`).
 |---|---|---|
 | **CLI** | `runCli(tool, argv, io = processIo()): Promise<number>` | Keeps `cli` argument metadata, `artifact` outputs, `batch` outputs, and `path` arguments. Parses `<tool> <words...>`, flags, operands, `cli.env`, and `--input <JSON\|FILE\|->`. Prints one compact JSON envelope line (or NDJSON stream) with `--json`, or human text mode without `--json`. Returns exit status `0` (`ok: true`), `1` (`refused: false`), or `2` (`refused: true`). |
 | **HTTP** | `fetchHandler(tool, { base?, authenticate?, challenge? }): (Request) => Promise<Response>` | Drops `cli` metadata, `batch` outputs, `artifact` outputs, and any operation taking a `path` argument. Serves `POST {base}/<words>` with a JSON body, maps error conditions to HTTP status codes (Table T3; `202` for accepted async work), streams via `text/event-stream`, and serves `GET {base}/openapi.json` (`tool.openApi()`) and `GET /.well-known/api-catalog` (RFC 9727). `authenticate` returns `{ caller }` or `{ refused: FailureDetails }` (answered as `401` with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: <challenge>`). |
-| **MCP** | `mcpHandler(tool, { stdio?, caller? }): McpHandler` | Drops `cli` metadata, `batch` outputs, and `artifact` outputs; keeps `path` operations only when `stdio: true`. Speaks MCP revisions `2026-07-28` and `2025-11-25` (`initialize`, `ping`, `tools/list`, `tools/call`). Derives `tools/list` (`tool.toolsList(stdio?)`) with `inputSchema`, `outputSchema` (cut nodes relaxed for field selection, Annex F5) and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`). Returns the envelope in both `structuredContent` and `content[0].text`. `mcp.handle(message, notify?)` answers one JSON-RPC message; `mcp.serveStdio(input, write)` serves newline-delimited stdio. |
+| **MCP** | `mcpHandler(tool, { stdio?, caller? }): McpHandler` | Drops `cli` metadata, `batch` outputs, and `artifact` outputs; keeps `path` operations only when `stdio: true`. Speaks MCP revisions `2026-07-28` and `2025-11-25` (`initialize`, `ping`, `tools/list`, `tools/call`). `tools/list` (`tool.toolsList()`) is always the three tools `read`, `write` and `destructive`, each taking `{operation, arguments}` and serving the operations of its effect; discovery is `read` with `{"operation": "schema"}`. An operation called through another effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. Returns the envelope in both `structuredContent` and `content[0].text`. `mcp.handle(message, notify?)` answers one JSON-RPC message; `mcp.serveStdio(input, write)` serves newline-delimited stdio. |
 
 You can also call the transport-free core directly with `tool.handle(binding, { operation, arguments }, context?)` and
-`tool.handleBatch(operation, items, context?)`.
+`tool.handleBatch(operation, items, context?)`, and render a step of `meta.next` into a request of a binding with
+`renderCliStep(step)`, `renderHttpStep(step, base)` and `renderMcpStep(catalog, step)`.
 
 ## Wire shapes and `@journeykit/atip/validate`
 

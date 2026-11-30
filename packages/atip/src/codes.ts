@@ -271,6 +271,10 @@ export const coreErrors = (tool: string) => ({
       CONSTRAINT: { meaning: "The arguments break a constraint between them", fix: "Change the arguments the message names" },
       CONTROL_IN_DOCUMENT: { meaning: "A control argument is a key of a CLI --input document", fix: "Give it as a flag" },
       UNREADABLE: { meaning: "The file --input names cannot be read", fix: "Check the path" },
+      WRONG_TOOL: {
+        meaning: "The MCP tool called is not the one of the operation's effect",
+        fix: "Call the operation through the tool its effect names (read, write or destructive)",
+      },
     },
   }),
   INPUT_CONFLICT: defineError({

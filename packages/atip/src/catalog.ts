@@ -570,28 +570,44 @@ const dataSchema = (operation: CatalogOperation, target: (name: string) => strin
   return refs.length === 1 ? (refs[0] as JsonObject) : { oneOf: refs };
 };
 
-/** The MCP `tools/list` entries of a catalog (binding-mcp 5.2), in catalog order. */
-export const toolsList = (catalog: Catalog): ReadonlyArray<JsonObject> =>
-  [...catalog.operations.entries()].map(([id, operation]) => {
-    const document = operation.document;
-    const target = (name: string) => `#/$defs/${name}`;
-    const effect = document["effect"];
-    return {
-      name: id,
-      description: `${document["summary"] as string}${document["effectNote"] === undefined ? "" : `\n${document["effectNote"] as string}`}`,
-      inputSchema: (operation.schemas["schemas"] as JsonObject)["Input"] as Json,
-      outputSchema: {
-        type: "object",
-        required: ["ok", "meta"],
-        properties: { ok: { type: "boolean" }, data: dataSchema(operation, target), error: ERROR_FRAGMENT, meta: META_FRAGMENT },
-        $defs: surfaceSchemas(operation, target),
+/** The three MCP tools (binding-mcp): one per effect, each serving the operations of its effect. */
+export const MCP_TOOLS = ["read", "write", "destructive"] as const;
+export type McpTool = (typeof MCP_TOOLS)[number];
+
+const MCP_DESCRIPTIONS: Readonly<Record<McpTool, string>> = {
+  read: "Run an operation whose effect is read. {\"operation\": \"schema\"} describes every operation, argument and error.",
+  write: "Run an operation whose effect is write.",
+  destructive: "Run an operation whose effect is destructive: without commit it previews the plan; meta.next[0] commits it.",
+};
+
+/**
+ * The MCP `tools/list` entries (binding-mcp): the same three tools for every tool, `read`, `write` and `destructive`,
+ * each taking `{operation, arguments}` and answering the envelope. The catalog is reached through `read` with
+ * `{"operation": "schema"}`, not through `tools/list`.
+ */
+export const toolsList = (): ReadonlyArray<JsonObject> =>
+  MCP_TOOLS.map((name) => ({
+    name,
+    description: MCP_DESCRIPTIONS[name],
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["operation"],
+      properties: {
+        operation: { type: "string", description: `The id of an operation whose effect is ${name}` },
+        arguments: { type: "object", description: "The operation's input document" },
       },
-      annotations:
-        effect === "read"
-          ? { readOnlyHint: true }
-          : { readOnlyHint: false, destructiveHint: effect === "destructive", idempotentHint: document["idempotency"] !== "appends" },
-    };
-  });
+    },
+    outputSchema: {
+      type: "object",
+      required: ["ok", "meta"],
+      properties: { ok: { type: "boolean" }, data: {}, error: ERROR_FRAGMENT, meta: META_FRAGMENT },
+    },
+    annotations:
+      name === "read"
+        ? { readOnlyHint: true }
+        : { readOnlyHint: false, destructiveHint: name === "destructive", idempotentHint: false },
+  }));
 
 /** Table T3: the HTTP status of an error code. */
 export const httpStatus = (code: string, condition: string | undefined): number => {

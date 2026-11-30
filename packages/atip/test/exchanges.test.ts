@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { fetchHandler, mcpHandler, runCli } from "../src/index.ts";
+import { fetchHandler, mcpHandler, renderCliStep, renderHttpStep, renderMcpStep, runCli, type StepLike } from "../src/index.ts";
 import { type JsonObject, sortedJson } from "../src/json.ts";
 import { acme, type AcmeWorld, newWorld } from "./acme.ts";
 
@@ -16,6 +16,8 @@ interface Exchange {
   readonly request: JsonObject;
   readonly response: JsonObject;
   readonly notifications?: ReadonlyArray<JsonObject>;
+  /** The request is the rendering of `meta.next[next]` (or the hint) of the answer of exchange `exchange`. */
+  readonly from?: { readonly exchange: number; readonly next?: number; readonly hint?: boolean };
 }
 interface Session {
   readonly binding: "cli" | "http" | "mcp";
@@ -97,6 +99,31 @@ for (const binding of ["cli", "http", "mcp"] as const)
           SETUPS[`${binding}/${name}#${index}`]?.(world);
           const where = `${binding}/${name} exchange ${index}`;
           const { request, response } = exchange;
+          if (exchange.from !== undefined) {
+            // the request a caller makes by following the step (Table T9): the package's renderer gives the same
+            const source = session.exchanges[exchange.from.exchange]?.response ?? {};
+            const envelope = (
+              binding === "cli"
+                ? (source["stdout"] as ReadonlyArray<JsonObject>).at(-1)
+                : binding === "http"
+                  ? source["body"]
+                  : (source["result"] as JsonObject)["structuredContent"]
+            ) as unknown as { meta: { next?: ReadonlyArray<StepLike> }; error?: { hint?: StepLike } };
+            const step = (exchange.from.hint ? envelope.error?.hint : envelope.meta.next?.[exchange.from.next ?? 0]) as StepLike;
+            const rendered =
+              binding === "cli"
+                ? renderCliStep(step)
+                : binding === "http"
+                  ? renderHttpStep(step, session.base ?? "")
+                  : renderMcpStep(tool.catalog("mcp", session.transport === "stdio"), step);
+            const actual =
+              binding === "cli"
+                ? request["argv"]
+                : binding === "http"
+                  ? { method: request["method"], path: request["path"], body: request["body"] ?? {} }
+                  : { name: (request["params"] as JsonObject)["name"], arguments: (request["params"] as JsonObject)["arguments"] };
+            same(rendered, actual, `${where} rendering of the step it follows`);
+          }
           if (binding === "cli") {
             const capture = captureIo();
             const exit = await runCli(tool, request["argv"] as ReadonlyArray<string>, capture.io);

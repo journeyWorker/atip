@@ -54,8 +54,8 @@ zod's internal check AST:
 
 ### 1.2 Deriving `Input` and running step 2 validation
 
-In `atip/2`, an operation's `Input` JSON Schema in `schema` (`schemas: true`), in HTTP `openapi.json`, and in MCP
-`tools/list` is a mechanical function of its full argument set (`core 4.2.2`). `deriveInput(args)` (`src/catalog.ts`)
+In `atip/2`, an operation's `Input` JSON Schema in `schema` (`schemas: true`) and in HTTP `openapi.json` is a
+mechanical function of its full argument set (`core 4.2.2`). `deriveInput(args)` (`src/catalog.ts`)
 builds that exact draft 2020-12 object schema (`type: "object"`, `additionalProperties: false`, `properties`,
 `required`) from the catalog argument objects—including shared arguments, reserved arguments, and the `fields` argument
 implied when an output declares field selection.
@@ -89,7 +89,7 @@ defineOperation(...) ──► buildCatalog(spec) ──► projectCatalog(cli, 
                                 │                        │
                                 ▼                        ├──► schema / skills_show
                            Core (handle)                 ├──► openApi(httpCatalog)
-                                ▲                        └──► toolsList(mcpCatalog)
+                                ▲                        └──► toolsList() (three effect tools)
           ┌─────────────────────┼─────────────────────┐
           │                     │                     │
        runCli             fetchHandler           mcpHandler
@@ -108,10 +108,11 @@ defineOperation(...) ──► buildCatalog(spec) ──► projectCatalog(cli, 
   system (`binding === "cli"` or `binding === "mcp"` with `stdio: true`). Groups that lose all of their operations are
   removed from `tree.operations` and `groups`.
 
-From the projected catalog, `openApi` (`src/catalog.ts`) derives the OpenAPI 3.1.1 document (`binding-http 5.2`) and
-`toolsList` derives the MCP `tools/list` array (`binding-mcp 5.2`). On both surfaces, `surfaceSchemas` runs
-`relaxSchemas` (`src/fields.ts`) to drop `required` from object cut nodes at and below `fields.records` so projected
-responses validate against the published output schema (Annex F5).
+From the projected catalog, `openApi` (`src/catalog.ts`) derives the OpenAPI 3.1.1 document (`binding-http 5.2`),
+where `surfaceSchemas` runs `relaxSchemas` (`src/fields.ts`) to drop `required` from object cut nodes at and below
+`fields.records` so projected responses validate against the published output schema (Annex F5). MCP's `tools/list`
+depends on no catalog: it is always the three tools `read`, `write` and `destructive` (`toolsList()`), with a generic
+`{operation, arguments}` input schema, the envelope as output schema and annotations by effect.
 
 ### 2.2 What the three adapters do
 
@@ -134,11 +135,14 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   status of the error code's condition (Table T3 in `httpStatus`, with `Retry-After` on 503 when `retryAfter` is set).
   Streams return `200 OK` with `Content-Type: text/event-stream`.
 - **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 for `initialize` (revisions `2026-07-28` and
-  `2025-11-25`, with server `instructions` naming `schema` and, at L2, `skills_show`), `ping`, `tools/list` and
-  `tools/call`. On `tools/call`, an unknown tool name or a group id returns JSON-RPC error `-32602` with the ATIP
-  failure envelope in `error.data` (`binding-mcp 2.1.2`). Known operations run through `tool.handle("mcp", ...)` and
-  return the envelope in both `result.structuredContent` and `result.content[0].text`, with `isError: envelope.ok !==
-  true` (`binding-mcp 3.1`, `4.1`).
+  `2025-11-25`, with server `instructions` naming `read` with `{"operation": "schema"}` and, at L2,
+  `{"operation": "skills_show"}`), `ping`, `tools/list` and `tools/call`. There are three MCP tools, named by effect:
+  `read`, `write` and `destructive`, each taking `{operation, arguments}`. An unknown tool name is JSON-RPC error
+  `-32602`; an operation called through the tool of another effect is refused with `INPUT_INVALID`, reason
+  `WRONG_TOOL`, `field` `/operation`, and a hint naming the right tool. An operation id the catalog lacks, or a group,
+  is the ordinary `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope. Operations run through
+  `tool.handle("mcp", ...)` and return the envelope in both `result.structuredContent` and `result.content[0].text`,
+  with `isError: envelope.ok !== true`. `renderMcpStep(catalog, step)` renders a step into that call.
 
 ## 3. How protocol exchanges map onto handler results
 

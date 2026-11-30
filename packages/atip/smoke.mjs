@@ -66,6 +66,6 @@ const mcp = mcpHandler(acme);
 const listed = await mcp.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
 assert.deepEqual(
   listed.result.tools.map((tool) => tool.name),
-  ["member_show", "schema"],
+  ["read", "write", "destructive"],
 );
 console.log(`smoke: ${typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`} ok`);

@@ -4,9 +4,11 @@
 
 `@journeykit/atip` speaks `atip/2` (contract version 2.0, `spec/2/`) and no longer `atip/1`; a tool that stays on
 `atip/1` stays on 0.2. One declaration now serves three bindings: the package derives the catalog, the registries, each
-operation's `Input` schema, the OpenAPI 3.1 document and the MCP `tools/list` from it, answers every request through
-one transport-free core, and puts that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`). It
-still depends only on zod and effect; the MCP framing is the package's own.
+operation's `Input` schema and the OpenAPI 3.1 document from it, answers every request through one transport-free core,
+and puts that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`: three tools named by effect,
+`read`, `write` and `destructive`, each taking `{operation, arguments}`; discovery is `read` with
+`{"operation": "schema"}`). `renderCliStep`, `renderHttpStep` and `renderMcpStep` render a step into a request of each
+binding. It still depends only on zod and effect; the MCP framing is the package's own.
 
 - **`defineOperation` replaces `defineCommand`.** An operation has an id (`member_show`), not a command path. Every
   argument is a member of the zod input object, named; position, short letter, environment variable, comma list and

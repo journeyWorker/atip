@@ -52,9 +52,9 @@ bun add @journeykit/atip effect zod
 ```
 
 `@journeykit/atip` 0.3 speaks `atip/2` (`spec/2/`). `defineOperation` declares an operation with a zod object as its
-input; `defineTool` derives the catalog, the registries, each `Input` schema, the OpenAPI document and the MCP
-`tools/list` from the operations and answers every request through one transport-free core, which `runCli`,
-`fetchHandler` and `mcpHandler` serve on the CLI, HTTP and MCP bindings. The `atip/2` wire shapes are in zod, and
+input; `defineTool` derives the catalog, the registries, each `Input` schema and the OpenAPI document from the
+operations and answers every request through one transport-free core, which `runCli`, `fetchHandler` and `mcpHandler`
+serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `read`, `write`, `destructive`). The `atip/2` wire shapes are in zod, and
 `@journeykit/atip/validate` checks documents against them in a tool's tests. A tool on `atip/1` stays on 0.2. See
 [packages/atip/README.md](packages/atip/README.md) and [approaches/typescript.md](approaches/typescript.md).
 

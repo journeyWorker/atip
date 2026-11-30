@@ -26,8 +26,8 @@ export interface Tool {
   handleBatch(operation: string, items: ReadonlyArray<unknown>, context?: RequestContext): Promise<JsonObject>;
   /** The OpenAPI 3.1 document of the HTTP catalog (binding-http 5.2). */
   openApi(): JsonObject;
-  /** The MCP `tools/list` entries (binding-mcp 5.2). */
-  toolsList(stdio?: boolean): ReadonlyArray<JsonObject>;
+  /** The MCP `tools/list` entries: the three effect tools `read`, `write` and `destructive` (binding-mcp). */
+  toolsList(): ReadonlyArray<JsonObject>;
 }
 
 /**
@@ -77,6 +77,6 @@ export const defineTool = (options: ToolOptions): Tool => {
     handle: (binding, request, context = {}) => handle(core, catalogOf(binding, context.stdio ?? false), request, context),
     handleBatch: (operation, items, context = {}) => handleBatch(core, catalog, operation, items, context),
     openApi: () => openApi(catalogOf("http"), conditionOf),
-    toolsList: (stdio = false) => toolsList(catalogOf("mcp", stdio)),
+    toolsList: () => toolsList(),
   };
 };
