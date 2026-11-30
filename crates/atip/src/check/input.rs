@@ -35,17 +35,7 @@ fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value)
             Some(rule @ ("requires" | "forbids")) if constraint["if"].is_object() => {
                 let condition = &constraint["if"];
                 let name = text(&condition["name"]);
-                let holds = given(document, &name)
-                    && (!has(condition, "in") || {
-                        let value = &document[&*name];
-                        let candidates: &[Value] = match value {
-                            Value::Array(items) => items,
-                            single => std::slice::from_ref(single),
-                        };
-                        candidates
-                            .iter()
-                            .any(|v| list(&condition["in"]).iter().any(|w| same(v, w)))
-                    });
+                let holds = condition_holds(condition, document);
                 if holds {
                     for target in texts(&constraint["then"]) {
                         if rule == "requires" && !given(document, &target) {
@@ -70,6 +60,57 @@ fn constraint_problems(operation: &Value, arguments: &[Value], document: &Value)
         && given(document, "commit") != given(document, "planDigest")
     {
         out.push("commit and planDigest require each other".to_string());
+    }
+    out
+}
+
+/// Whether the `if` of a `requires` or `forbids` constraint holds: its argument is given and, with `in`, has one of
+/// those values (an array value when any item does).
+fn condition_holds(condition: &Value, document: &Value) -> bool {
+    let name = text(&condition["name"]);
+    given(document, &name)
+        && (!has(condition, "in") || {
+            let value = &document[&*name];
+            let candidates: &[Value] = match value {
+                Value::Array(items) => items,
+                single => std::slice::from_ref(single),
+            };
+            candidates
+                .iter()
+                .any(|v| list(&condition["in"]).iter().any(|w| same(v, w)))
+        })
+}
+
+/// The arguments a caller can add to `document` to satisfy a constraint of `operation` that it breaks and that refuses
+/// with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and
+/// each missing `then` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`,
+/// reason `CONSTRAINT`.
+pub(crate) fn addable_arguments(operation: &Value, document: &Value, error: &Value) -> Vec<String> {
+    let code = text(&error["code"]);
+    let unnamed = code == "INPUT_INVALID" && error["reason"] == "CONSTRAINT";
+    let mut out = Vec::new();
+    for constraint in list(&operation["constraints"])
+        .iter()
+        .filter(|c| c.is_object())
+    {
+        let refuses = match constraint["code"].as_str() {
+            Some(own) => own == code,
+            None => unnamed,
+        };
+        if !refuses {
+            continue;
+        }
+        let names = texts(&constraint["names"]);
+        let none_given = !names.iter().any(|name| given(document, name));
+        match constraint["rule"].as_str() {
+            Some("atLeastOne" | "exactlyOne") if none_given => out.extend(names),
+            Some("requires") if condition_holds(&constraint["if"], document) => out.extend(
+                texts(&constraint["then"])
+                    .into_iter()
+                    .filter(|target| !given(document, target)),
+            ),
+            _ => {}
+        }
     }
     out
 }

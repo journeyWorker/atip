@@ -581,47 +581,12 @@ fn rules(ctx: &mut Ctx<'_>, answer: &Answer) {
         let Some(owner) = route(&line) else {
             continue;
         };
-        if owner == "L1.error-field" && names_what_to_add(ctx, answer, &line) {
-            continue;
-        }
         let owner = if ctx.runs(owner) { owner } else { "L1.answers" };
         ctx.fail_at(owner, answer, line);
     }
     if answer.succeeded() && answer.operation.as_deref().is_some_and(|id| id != "schema") {
         ctx.judged("L1.output-data");
     }
-}
-
-/// Whether a line saying that `error.field` "does not resolve in the input document" is about a refusal of a constraint
-/// that names an argument of the operation the caller can add: core 12.5.3 lets `field` name an argument to add or to
-/// remove, so an absent one is right there. `atip::check` 0.4 reads every such pointer as one into the document.
-fn names_what_to_add(ctx: &Ctx<'_>, answer: &Answer, line: &str) -> bool {
-    if !line.contains("does not resolve") {
-        return false;
-    }
-    let Some(envelope) = answer.envelope() else {
-        return false;
-    };
-    let error = &envelope["error"];
-    let Some(operation) = answer.operation.as_deref() else {
-        return false;
-    };
-    let code = error["code"].as_str().unwrap_or_default();
-    let declared_code = ctx.op(operation).is_some_and(|op| {
-        op["constraints"]
-            .as_array()
-            .is_some_and(|rules| rules.iter().any(|rule| rule["code"] == code))
-    });
-    let constraint = error["reason"] == "CONSTRAINT" || declared_code;
-    let named = error["field"]
-        .as_str()
-        .and_then(|field| field.strip_prefix('/'))
-        .is_some_and(|name| {
-            ctx.arguments(operation)
-                .iter()
-                .any(|argument| atip::catalog::name_of(argument) == name)
-        });
-    constraint && named
 }
 
 #[cfg(test)]

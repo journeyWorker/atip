@@ -1264,6 +1264,39 @@
       "request": {
         "argv": [
           "schema",
+          "--schemas",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "CONSTRAINT",
+              "message": "schemas requires operation",
+              "retryable": false,
+              "refused": true,
+              "field": "/operation"
+            },
+            "meta": {
+              "operation": "schema",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "2.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "argv": [
+          "schema",
           "lint",
           "--json"
         ]

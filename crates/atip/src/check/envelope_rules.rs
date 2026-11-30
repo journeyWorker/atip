@@ -5,7 +5,7 @@
 use serde_json::{json, Map, Value};
 
 use super::catalog_rules::RETIRED_CODES;
-use super::input::input_problems;
+use super::input::{addable_arguments, input_problems};
 use super::json::{
     given, has, is_true, list, omit, pointer_get, pointer_tokens, same, text, texts,
 };
@@ -186,19 +186,21 @@ fn field_problems(
             Some(items) => Value::Array(items.clone()),
             None => Value::Object(request.arguments.clone()),
         };
+        let inner: &[String] = match &request.batch {
+            Some(_) => tokens.get(1..).unwrap_or_default(),
+            None => &tokens,
+        };
+        // The document the pointer's argument belongs to: the batch item it indexes, or the whole document.
+        let base = match &request.batch {
+            Some(items) => tokens
+                .first()
+                .and_then(|index| index.parse::<usize>().ok())
+                .and_then(|index| items.get(index))
+                .cloned()
+                .unwrap_or_else(|| json!({})),
+            None => Value::Object(request.arguments.clone()),
+        };
         if reason == "MISSING_ARGUMENT" {
-            let (base, inner): (Value, &[String]) = match &request.batch {
-                Some(items) => (
-                    tokens
-                        .first()
-                        .and_then(|index| index.parse::<usize>().ok())
-                        .and_then(|index| items.get(index))
-                        .cloned()
-                        .unwrap_or_else(|| json!({})),
-                    tokens.get(1..).unwrap_or_default(),
-                ),
-                None => (Value::Object(request.arguments.clone()), &tokens),
-            };
             if inner.len() != 1 || !names.contains(&inner[0]) || has(&base, &inner[0]) {
                 return vec![format!(
                     "{place}: field {field} must name a declared argument the document lacks"
@@ -207,6 +209,15 @@ fn field_problems(
             return Vec::new();
         }
         if pointer_get(&document, field).is_none() {
+            // A constraint's refusal may name an argument the caller can add to satisfy it (core 12.5.3).
+            let addable = inner.len() == 1
+                && names.contains(&inner[0])
+                && operation
+                    .and_then(|id| catalog.operation(id))
+                    .is_some_and(|op| addable_arguments(op, &base, error).contains(&inner[0]));
+            if addable {
+                return Vec::new();
+            }
             return vec![format!(
                 "{place}: field {field} does not resolve in the input document"
             )];

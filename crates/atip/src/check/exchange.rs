@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 
 use super::argv::parse_argv;
 use super::envelope_rules::{contract_problem, envelope_problems};
+use super::input::input_problems;
 use super::json::{has, is_compact, is_true, list, same, text};
 use super::stream::stream_problems;
 use super::Request;
@@ -61,15 +62,25 @@ fn sse_events(body: &str) -> Vec<SseEvent<'_>> {
 }
 
 /// The `schema` operation answers the catalog's own documents (core 12.1), in the binding's projection: `args` are the
-/// arguments of the request.
+/// arguments of the request. Arguments that break the `schema` operation's own input rules (a constraint such as
+/// `schemas` without `operation`) are refused as input before any lookup (core 4.4).
 pub fn schema_answer_problems(
     catalog: &Catalog,
     envelope: &Value,
     args: &Map<String, Value>,
 ) -> Vec<String> {
+    let broken = catalog.operation("schema").filter(|operation| {
+        !input_problems(catalog, operation, &Value::Object(args.clone()), &[]).is_empty()
+    });
     let expected = catalog.schema_answer(args);
     let meta = &envelope["meta"];
     if is_true(&envelope["ok"]) {
+        if broken.is_some() {
+            return vec![format!(
+                "the schema operation answers although {} breaks its input rules",
+                Value::Object(args.clone())
+            )];
+        }
         let Ok(data) = expected else {
             return vec![format!(
                 "the schema operation answers although {} names nothing",
@@ -88,6 +99,18 @@ pub fn schema_answer_problems(
         return out;
     }
     let code = text(&envelope["error"]["code"]);
+    if let Some(operation) = broken {
+        let declared = list(&operation["constraints"])
+            .iter()
+            .any(|constraint| constraint["code"] == *code);
+        return if code == "INPUT_INVALID" || declared {
+            Vec::new()
+        } else {
+            vec![format!(
+                "the schema operation refuses input that breaks its rules with {code}, expected INPUT_INVALID"
+            )]
+        };
+    }
     match expected {
         Err(wanted) if wanted == code => Vec::new(),
         Err(wanted) => vec![format!(

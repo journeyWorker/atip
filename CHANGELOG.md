@@ -66,6 +66,10 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
   document under `examples/2/` the verdict `scripts/check-2.ts` gives it; `derive_acme` holds the derivations and the
   renderings to what the examples record for `acme`, and `project_acme` builds `acme` as a clap tree and a table and
   gets the catalog of `examples/2/core`.
+- **A constraint's `error.field`.** `check` (and `scripts/check-2.ts`) accepts on a constraint refusal a `field` that
+  names an argument the caller can add to satisfy a constraint the request breaks (core 12.5.3), and judges a `schema`
+  request that breaks the `schema` operation's own rules (`schemas` without `operation`) as an input refusal before any
+  lookup. `examples/2/cli/schema.json` records that refusal (`field` `/operation`), with two invalid variants.
 - **Unchanged.** JCS and the `sha256:` plan digest (`examples/plan-digest/`), Annex F paths and projection, Annex V
   domains and patterns, the library's floor `rust-version = "1.99"`.
 
