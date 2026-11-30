@@ -10,6 +10,7 @@ import {
   type Catalog,
   type CatalogOperation,
   type GuideSpec,
+  expectedAt,
   operationIds,
   propertySchema,
   search,
@@ -209,22 +210,17 @@ const failed = (envelope: Envelope): Answer_ => {
 /** The failure of an id the catalog has no operation for (core 4.1.2): a group or nothing, or an unknown id. */
 export const unresolved = (core: Core, catalog: Catalog, id: string, written: string = id): Envelope => {
   const group = catalog.groups.get(id);
-  if (id === "" || group !== undefined) {
-    const expected =
-      group === undefined
-        ? (catalog.tree["operations"] as ReadonlyArray<JsonObject>).filter((entry) => !entry["operation"]?.toString().includes("_")).map((entry) => entry["operation"] as string)
-        : operationIds(catalog).filter((op) => op.startsWith(`${id}_`));
+  if (id === "" || group !== undefined)
     return failureEnvelope(
       core,
       undefined,
       "1.0",
       failureOf("OPERATION_REQUIRED", {
         message: id === "" ? "no operation was named" : `${written} is a group, not an operation`,
-        expected,
+        expected: expectedAt(catalog, id),
         hint: { text: "pick one of the operations of the group" },
       }),
     );
-  }
   const ids = operationIds(catalog);
   const last = id.split("_").at(-1) ?? id;
   const near = ids
@@ -237,7 +233,7 @@ export const unresolved = (core: Core, catalog: Catalog, id: string, written: st
     "1.0",
     failureOf("OPERATION_NOT_FOUND", {
       message: `no operation ${written}`,
-      expected: ids,
+      expected: expectedAt(catalog, id),
       suggestions: near,
       hint: { text: "the schema operation lists the operations", operation: "schema", arguments: {} },
     }),
@@ -266,17 +262,24 @@ export const schemaVersionOf = (operation: CatalogOperation, batch = false): str
   return typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0";
 };
 
-const given = (document: JsonObject, name: string): boolean => Object.hasOwn(document, name) && document[name] !== false;
+/** An argument is given when the document holds it with a value other than its default: `false` for a boolean (core 4.2). */
+const given = (document: JsonObject, name: string, defaults: ReadonlyMap<string, Json>): boolean =>
+  Object.hasOwn(document, name) && !(defaults.has(name) && sortedJson(document[name] as Json) === sortedJson(defaults.get(name) as Json));
 
 /** The first constraint of an operation the explicit arguments break (core 12.5.3), with the pointer to fix it. */
 const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): ToolFailure | undefined => {
   const constraints = (operation.document["constraints"] as ReadonlyArray<JsonObject> | undefined) ?? [];
   const names = new Set(operation.arguments.map((argument) => argument.name));
+  const defaults = new Map<string, Json>(
+    operation.arguments.flatMap((argument): Array<[string, Json]> =>
+      argument.valueType === "boolean" ? [[argument.name, false]] : argument.default === undefined ? [] : [[argument.name, argument.default]],
+    ),
+  );
   const implied: Array<JsonObject> =
     names.has("commit") && names.has("planDigest")
       ? [
-          { rule: "requires", if: { name: "commit" }, then: ["planDigest"] },
-          { rule: "requires", if: { name: "planDigest" }, then: ["commit"] },
+          { rule: "requires", if: { name: "commit" }, require: ["planDigest"] },
+          { rule: "requires", if: { name: "planDigest" }, require: ["commit"] },
         ]
       : [];
   for (const constraint of [...constraints, ...implied]) {
@@ -288,7 +291,7 @@ const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): T
         field: `/${field}`,
       });
     const list = (constraint["names"] as ReadonlyArray<string> | undefined) ?? [];
-    const present = list.filter((name) => given(explicit, name));
+    const present = list.filter((name) => given(explicit, name, defaults));
     const rule = constraint["rule"];
     if ((rule === "atLeastOne" || rule === "exactlyOne") && present.length === 0)
       return refuse(`give ${rule === "atLeastOne" ? "at least" : "exactly"} one of ${list.join(", ")}`, list[0] as string);
@@ -299,12 +302,12 @@ const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): T
       const name = condition["name"] as string;
       const values = condition["in"];
       const holds =
-        given(explicit, name) &&
+        given(explicit, name, defaults) &&
         (!Array.isArray(values) || [explicit[name]].flat().some((value) => values.some((candidate) => sortedJson(candidate) === sortedJson(value))));
       if (!holds) continue;
-      for (const other of constraint["then"] as ReadonlyArray<string>) {
-        if (rule === "requires" && !given(explicit, other)) return refuse(`${name} requires ${other}`, other);
-        if (rule === "forbids" && given(explicit, other)) return refuse(`${name} forbids ${other}`, other);
+      for (const other of constraint[rule === "requires" ? "require" : "forbid"] as ReadonlyArray<string>) {
+        if (rule === "requires" && !given(explicit, other, defaults)) return refuse(`${name} requires ${other}`, other);
+        if (rule === "forbids" && given(explicit, other, defaults)) return refuse(`${name} forbids ${other}`, other);
       }
     }
   }
@@ -686,7 +689,7 @@ const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ =
       failureOf("OPERATION_NOT_FOUND", {
         message: `no operation ${id}`,
         field: "/operation",
-        expected: operationIds(catalog),
+        expected: expectedAt(catalog, id),
         hint: { text: "the schema operation without arguments lists the operations" },
       }),
     );

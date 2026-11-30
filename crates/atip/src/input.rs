@@ -36,7 +36,7 @@ use serde_json::{Map, Number, Value};
 
 use crate::catalog::{self, SAFE_INTEGER};
 use crate::condition::core_code;
-use crate::doc::{Argument, Constraint, InputDoc, Rule, ValueType};
+use crate::doc::{Argument, ArgumentItem, Constraint, InputDoc, Output, Rule, ValueType};
 use crate::domain;
 use crate::error::{find_code, pointer, CodeInfo, Error, Hint};
 use crate::fields;
@@ -167,6 +167,39 @@ pub fn reserved(name: &str) -> Option<Argument> {
         .minimum
         .map(|minimum| serde_json::json!({ "minimum": minimum }));
     Some(argument)
+}
+
+/// The full argument set of an operation (core 12.5.1): the arguments of `items`, a name resolved among the tree's
+/// `shared` arguments and then the reserved ones, and `fields` when an output declares it.
+pub fn full_arguments(
+    items: &[ArgumentItem],
+    outputs: &[Output],
+    shared: &[Argument],
+) -> Vec<Argument> {
+    let mut out: Vec<Argument> = items
+        .iter()
+        .filter_map(|item| match item {
+            ArgumentItem::Defined(argument) => Some((**argument).clone()),
+            ArgumentItem::Named(name) => shared
+                .iter()
+                .find(|argument| argument.name == *name)
+                .cloned()
+                .or_else(|| reserved(name)),
+        })
+        .collect();
+    let fields = outputs.iter().any(|output| {
+        matches!(
+            output,
+            Output::Report {
+                fields: Some(_),
+                ..
+            }
+        )
+    });
+    if fields && !out.iter().any(|argument| argument.name == "fields") {
+        out.extend(reserved("fields"));
+    }
+    out
 }
 
 // ------------------------------------------------------------------------------------------------- framing
@@ -823,7 +856,7 @@ fn repeated(argument: &Argument, value: &Value) -> Result<Value, Problems> {
 /// The error of a broken constraint: its `code` (a row of the tool's registry, or a core code) or `INPUT_INVALID` with
 /// reason `CONSTRAINT`; `field` an argument the caller can add or remove to satisfy the rule.
 fn constraint_error(spec: &Spec<'_>, constraint: &Constraint, given: &Map<String, Value>) -> Error {
-    let is_given = |name: &String| crate::doc::is_given(given, name);
+    let is_given = |name: &String| crate::doc::is_given(spec.arguments, given, name);
     let list = |names: &[String]| names.join(", ");
     let (message, field) = match (constraint.rule, &constraint.when) {
         (Rule::AtLeastOne, _) => (
@@ -853,16 +886,24 @@ fn constraint_error(spec: &Spec<'_>, constraint: &Constraint, given: &Map<String
                 .cloned(),
         ),
         (Rule::Requires, Some(when)) => (
-            format!("{} needs {}", when.name, list(&constraint.then)),
-            constraint.then.iter().find(|name| !is_given(name)).cloned(),
+            format!("{} needs {}", when.name, list(&constraint.targets)),
+            constraint
+                .targets
+                .iter()
+                .find(|name| !is_given(name))
+                .cloned(),
         ),
         (Rule::Forbids, Some(when)) => (
             format!(
                 "{} cannot be given with {}",
                 when.name,
-                list(&constraint.then)
+                list(&constraint.targets)
             ),
-            constraint.then.iter().find(|name| is_given(name)).cloned(),
+            constraint
+                .targets
+                .iter()
+                .find(|name| is_given(name))
+                .cloned(),
         ),
         (_, None) => (String::new(), None),
     };
@@ -898,7 +939,7 @@ pub fn check_constraints(spec: &Spec<'_>, given: &Map<String, Value>) -> Result<
     match spec
         .constraints
         .iter()
-        .find(|constraint| constraint.is_broken(given))
+        .find(|constraint| constraint.is_broken(spec.arguments, given))
     {
         Some(constraint) => Err(constraint_error(spec, constraint, given)),
         None => Ok(()),
@@ -1289,7 +1330,7 @@ mod tests {
     #[test]
     fn the_environment_and_defaults_fill_what_is_absent_and_are_not_given_for_constraints() {
         let set = arguments();
-        let rule = Constraint::requires("format", vec![json!("csv")], ["tag"]);
+        let rule = Constraint::requires("format", vec![json!("json")], ["tag"]);
         let constraints = [rule];
         let spec = Spec {
             operation: "list",
@@ -1316,14 +1357,15 @@ mod tests {
             map(json!({"team": "ops"})),
             "the environment value travels, the default does not"
         );
-        // The argv wins over the environment; a format given explicitly counts for the constraint.
-        let error = refusal(run(&spec, &["--team", "core", "--format", "csv"], &host));
+        // The argv wins over the environment; a format given with a value other than its default counts for the
+        // constraint, one equal to the default gives nothing.
+        let error = refusal(run(&spec, &["--team", "core", "--format", "json"], &host));
         assert_eq!(
             shape(&error),
             ("INPUT_INVALID", Some("CONSTRAINT"), Some("/tag"))
         );
-        let json_format = one(run(&spec, &["--format", "json"], &host));
-        assert_eq!(json_format.arguments["team"], json!("ops"));
+        let csv_format = one(run(&spec, &["--format", "csv"], &host));
+        assert_eq!(csv_format.arguments["team"], json!("ops"));
     }
 
     #[test]

@@ -11,6 +11,9 @@ use crate::catalog::{is_repeatable, value_type_of, Catalog};
 pub struct ParsedArgv {
     /// The operation the leading words name, when the catalog has it.
     pub operation: Option<String>,
+    /// The id the caller wrote, resolved or not: the leading words, and the next word that is no flag when they name no
+    /// operation (`""` for none).
+    pub attempted: String,
     /// The input document: the flags, shorts and operands, merged with an `--input` object.
     pub arguments: Map<String, Value>,
     /// The documents of an `--input` array (a batch), instead of `arguments`.
@@ -144,8 +147,15 @@ pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
     }
     let id = words.join("_");
     let operation = catalog.operations.get(&id);
+    let attempted = match argv.get(at) {
+        Some(next) if operation.is_none() && !next.starts_with('-') => {
+            [words.as_slice(), &[next.as_str()]].concat().join("_")
+        }
+        _ => id.clone(),
+    };
     let mut result = ParsedArgv {
         operation: operation.map(|_| id.clone()),
+        attempted,
         ..ParsedArgv::default()
     };
     let arguments = operation.map_or_else(Vec::new, |op| catalog.full_arguments(op));

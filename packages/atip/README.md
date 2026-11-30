@@ -138,7 +138,7 @@ const input = z.object({
   `.default("10m")`) declares a normal zod field under that name with the reserved value type instead. The `fields`
   argument is never declared in `input`; it is added automatically when an output declares `fields` (`core 12.5.1`).
 - **Constraints and validators.** Pass stateless relations in `constraints` (`atLeastOne`, `exactlyOne`, `atMostOne`,
-  `requires(name, then, values?)`, `forbids(name, then, values?)`) and custom stateless checks in `validators`
+  `requires(name, require, values?)`, `forbids(name, forbid, values?)`) and custom stateless checks in `validators`
   (`{ arguments, error, description, rejects, check }`, `core 12.5.3`).
 
 ## Outputs, field selection and CLI batches

@@ -46,7 +46,12 @@ fn files(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
 /// The CLI catalog of `acme`, from the valid `schema-*` answers of `core/`.
 fn acme() -> Catalog {
     let answers: Vec<Value> = files(&examples().join("core"), |name| {
-        name.starts_with("schema-") && name.ends_with(".json")
+        name.starts_with("schema-")
+            && name.ends_with(".json")
+            && name
+                .split('-')
+                .nth(2)
+                .is_some_and(|rest| rest.starts_with("acme"))
     })
     .iter()
     .map(|path| read(path))
@@ -233,6 +238,8 @@ fn every_exit_and_http_status_follows_table_t3() {
                         let route = exchange["request"]["path"].as_str().unwrap_or_default();
                         let framing = exchange["request"]["method"] != "POST"
                             || route.contains('?')
+                            || route.ends_with("/openapi.json")
+                            || route == "/.well-known/api-catalog"
                             || exchange["request"]["headers"]["content-type"] != "application/json";
                         let status = if ok {
                             let id = atip::id::of_route("/api", route).unwrap_or_default();

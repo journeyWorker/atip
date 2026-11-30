@@ -670,38 +670,60 @@ fn rank(level: &str) -> u8 {
     }
 }
 
-/// A value of the argument `argument` that its type and domain accept, from the documents `seen` give it, else made up:
-/// what a generated request gives an argument it has to add.
+/// A value of the argument `argument` that its type and domain accept and that is not its default (core 12.5.3: a
+/// default is not given), from the documents `seen` give it, else made up: what a generated request gives an argument
+/// it has to add.
 pub fn valid_value(argument: &Value, seen: &[&Map<String, Value>]) -> Option<Value> {
     let name = atip::catalog::name_of(argument);
-    if let Some(value) = seen.iter().find_map(|document| document.get(name)) {
-        return Some(value.clone());
-    }
-    let value = match atip::catalog::value_type_of(argument) {
-        "boolean" => json!(true),
-        "enum" => argument["possibleValues"].get(0)?.clone(),
-        "integer" | "number" => {
-            let domain = &argument["domain"];
-            domain["minimum"]
-                .as_i64()
-                .or_else(|| domain["exclusiveMinimum"].as_i64().map(|low| low + 1))
-                .map_or(json!(1), Value::from)
-        }
-        "string" | "path" => {
-            if argument["domain"]["pattern"].is_string() {
-                return None;
-            }
-            json!("x")
-        }
-        _ => return None,
-    };
-    Some(
+    let wrap = |value: Value| {
         if atip::catalog::is_repeatable(argument) && value != json!(true) {
             json!([value])
         } else {
             value
-        },
-    )
+        }
+    };
+    let differs = |value: &Value| !atip::catalog::is_default(argument, value);
+    if let Some(value) = seen
+        .iter()
+        .filter_map(|document| document.get(name))
+        .find(|value| differs(value))
+    {
+        return Some(value.clone());
+    }
+    let domain = &argument["domain"];
+    let value = match atip::catalog::value_type_of(argument) {
+        "boolean" => json!(true),
+        "enum" => argument["possibleValues"]
+            .as_array()?
+            .iter()
+            .find(|value| differs(&wrap((*value).clone())))?
+            .clone(),
+        "integer" | "number" => {
+            let low = domain["minimum"]
+                .as_i64()
+                .or_else(|| domain["exclusiveMinimum"].as_i64().map(|low| low + 1))
+                .unwrap_or(1);
+            let high = domain["maximum"]
+                .as_i64()
+                .or_else(|| domain["exclusiveMaximum"].as_i64().map(|high| high - 1))
+                .unwrap_or(i64::MAX);
+            [low, low + 1]
+                .into_iter()
+                .find(|value| *value <= high && differs(&wrap(json!(value))))
+                .map(Value::from)?
+        }
+        "string" | "path" => {
+            if domain["pattern"].is_string() {
+                return None;
+            }
+            ["x", "y"]
+                .into_iter()
+                .find(|value| differs(&wrap(json!(value))))
+                .map(Value::from)?
+        }
+        _ => return None,
+    };
+    Some(wrap(value))
 }
 
 /// Runs every check of `level` (the tool's own when `None`) in `mode` against `bin` with `fixture`, through the driver of

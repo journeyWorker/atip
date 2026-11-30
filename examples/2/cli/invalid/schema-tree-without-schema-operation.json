@@ -1172,22 +1172,13 @@
               "field": "/operation",
               "expected": [
                 "build",
-                "deploy_history",
-                "deploy_start",
-                "deploy_status",
-                "filter_test",
+                "deploy",
+                "filter",
                 "lint",
-                "member_export",
-                "member_find",
-                "member_list",
-                "member_purge",
-                "member_roster",
-                "member_select",
-                "member_show",
-                "member_tag",
-                "page_label",
+                "member",
+                "page",
                 "schema",
-                "skills_show"
+                "skills"
               ],
               "hint": {
                 "text": "the schema operation without arguments lists the operations"

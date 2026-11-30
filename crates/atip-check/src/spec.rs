@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 use serde_json::{json, Map, Value};
 
-use atip::doc::{Argument, ArgumentItem, Constraint, InputDoc, Level, OperationDoc};
+use atip::doc::{Argument, Constraint, InputDoc, Level, OperationDoc};
 use atip::project::add_schema;
 use atip::{ArgRow, Catalog, Error, Op, Projection, Table};
 
@@ -110,31 +110,7 @@ impl Described {
 /// The full argument set of `doc` (core 12.5.1): its own arguments, the shared ones of the tree and the reserved ones it
 /// names, and `fields` when an output declares it.
 fn full_set(doc: &OperationDoc, shared: &[Argument]) -> Vec<Argument> {
-    let mut out: Vec<Argument> = doc
-        .arguments
-        .iter()
-        .filter_map(|item| match item {
-            ArgumentItem::Defined(argument) => Some((**argument).clone()),
-            ArgumentItem::Named(name) => shared
-                .iter()
-                .find(|argument| argument.name == *name)
-                .cloned()
-                .or_else(|| atip::input::reserved(name)),
-        })
-        .collect();
-    let fields = doc.outputs.iter().any(|output| {
-        matches!(
-            output,
-            atip::doc::Output::Report {
-                fields: Some(_),
-                ..
-            }
-        )
-    });
-    if fields && !out.iter().any(|argument| argument.name == "fields") {
-        out.extend(atip::input::reserved("fields"));
-    }
-    out
+    atip::input::full_arguments(&doc.arguments, &doc.outputs, shared)
 }
 
 /// The described `atip`: the projection of [`crate::cli::command`] and the table.
@@ -179,12 +155,8 @@ pub fn answer(arguments: &Map<String, Value>) -> Result<Value, Error> {
         return Ok(search(catalog, task));
     }
     catalog.schema_answer(arguments).map_err(|code| {
-        let ids: Vec<String> = catalog
-            .entries()
-            .iter()
-            .filter_map(|entry| entry["operation"].as_str().map(str::to_string))
-            .collect();
         if code == "OPERATION_NOT_FOUND" {
+            let named = arguments["operation"].as_str().unwrap_or_default();
             return Error::core(
                 "OPERATION_NOT_FOUND",
                 format!(
@@ -193,7 +165,7 @@ pub fn answer(arguments: &Map<String, Value>) -> Result<Value, Error> {
                 ),
             )
             .field("/operation")
-            .expected(ids);
+            .expected(catalog.expected_at(named));
         }
         let (field, expected, what): (&str, Vec<String>, &str) = if arguments.contains_key("error")
         {

@@ -112,7 +112,20 @@ pub fn schema_answer_problems(
         };
     }
     match expected {
-        Err(wanted) if wanted == code => Vec::new(),
+        Err(wanted) if wanted == code => {
+            // a registry that holds nothing has nothing to expect: an `expected` is never empty (core 6.6.2)
+            let bad = has(&envelope["error"], "expected")
+                && args.contains_key("warning")
+                && catalog.warnings.is_empty();
+            if bad {
+                vec![
+                    "an unknown warning on an empty warning registry carries no expected (core 6.6.2)"
+                        .to_string(),
+                ]
+            } else {
+                Vec::new()
+            }
+        }
         Err(wanted) => vec![format!(
             "the schema operation refuses with {code}, expected {wanted}"
         )],
@@ -192,6 +205,7 @@ fn cli_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
     }
     let request = Request {
         operation: parsed.operation.clone(),
+        attempted: Some(parsed.attempted.clone()),
         arguments: parsed.arguments.clone(),
         batch: parsed.batch.clone(),
     };
@@ -267,11 +281,23 @@ fn http_exchange(
     let path = text(&request["path"]).into_owned();
     let header = |name: &str| response_headers.get(name).map(String::as_str);
     let openapi_path = format!("{base}/openapi.json");
-    if request["method"] == "GET" && (path == openapi_path || path == "/.well-known/api-catalog") {
+    // discovery routes take GET and HEAD whatever their query string or body (HTTP binding 5.2.2, T10 step 1)
+    let route_path = path.split('?').next().unwrap_or_default();
+    let discovery = route_path == openapi_path || route_path == "/.well-known/api-catalog";
+    if matches!(request["method"].as_str(), Some("GET" | "HEAD")) && discovery {
         if response["status"] != 200 {
             out.push("discovery answers 200".to_string());
         }
-        if path.ends_with("openapi.json") {
+        if request["method"] == "HEAD" {
+            if !response.get("body").is_none_or(Value::is_null) {
+                out.push(
+                    "HEAD answers the headers of GET and no body (RFC 9110 9.3.2)".to_string(),
+                );
+            }
+            if !header("content-type").is_some_and(|kind| kind.starts_with("application/")) {
+                out.push("a discovery route has an application/ content type".to_string());
+            }
+        } else if route_path.ends_with("openapi.json") {
             if !same(&response["body"], &catalog.openapi()) {
                 out.push("openapi.json differs from the document derived from the catalog (core: self-description)".to_string());
             }
@@ -307,8 +333,10 @@ fn http_exchange(
     let operation = catalog.operation(&id).filter(|_| !outside);
     let body = &response["body"];
     let arguments: Map<String, Value> = request["body"].as_object().cloned().unwrap_or_default();
+    let attempted = if outside { "~".to_string() } else { id.clone() };
     let context = Request {
         operation: operation.map(|_| id.clone()),
+        attempted: Some(attempted.clone()),
         arguments,
         batch: None,
     };
@@ -359,7 +387,37 @@ fn http_exchange(
     }
     let error = body.get("error").filter(|error| error.is_object());
     let request_body = request.get("body");
-    let discovery = path == openapi_path || path == "/.well-known/api-catalog";
+    // `meta.operation` and `meta.schemaVersion` follow the route (core 5.6, 5.8, T10 4.3.1)
+    let unresolved_meta = |code: &str, resolved: bool| -> Vec<String> {
+        let meta = &body["meta"];
+        let mut problems = Vec::new();
+        if resolved && meta["operation"] != id {
+            problems.push(format!(
+                "{code}: the route resolved to {id}, so every answer carries meta.operation {id} (core 5.6)"
+            ));
+        }
+        let group_named = code == "OPERATION_REQUIRED"
+            && meta["operation"]
+                .as_str()
+                .is_some_and(|group| catalog.groups.contains_key(group));
+        if !resolved && !meta["operation"].is_null() && !group_named {
+            problems.push(format!(
+                "{code} is answered before the route resolves: no meta.operation (core 5.6)"
+            ));
+        }
+        let version = if resolved && operation.is_some() {
+            catalog.schema_version(&id)
+        } else {
+            "1.0"
+        };
+        if meta["schemaVersion"] != version {
+            problems.push(format!(
+                "{code}: meta.schemaVersion is {}, the version of the output the request would have produced is {version} (core 5.8)",
+                text(&meta["schemaVersion"])
+            ));
+        }
+        problems
+    };
     // Table T10, in its order: the first step that fails answers
     let declared = authentication.is_object();
     let credential = request_headers.get("authorization");
@@ -370,12 +428,13 @@ fn http_exchange(
     });
     let open = |id: &str| list(&authentication["open"]).iter().any(|open| open == id);
     let requires_caller = declared && catalog.operation_ids().iter().any(|id| !open(id));
-    let has_body = request_body.is_some();
+    // a request has a body when it declares a length above 0 or any Transfer-Encoding (HTTP binding 2.2.2)
     let length = match request_body {
         None => 0,
         Some(Value::String(text)) => text.len(),
         Some(document) => document.to_string().len(),
     };
+    let has_body = length > 0 || request_headers.contains_key("transfer-encoding");
     let max = operation
         .and_then(|op| op["input"]["maxBytes"].as_u64())
         .unwrap_or(u64::MAX);
@@ -385,6 +444,7 @@ fn http_exchange(
         .map(|media| media.trim().to_lowercase());
     let mut want_code = "INPUT_INVALID";
     let mut want_reasons: &[&str] = &["SYNTAX"];
+    let mut resolved = false;
     let expected: Option<u16> = if request["method"] != "POST" || discovery {
         Some(405)
     } else if has_body && media.as_deref() != Some("application/json") {
@@ -405,16 +465,16 @@ fn http_exchange(
         (want_code, want_reasons) = ("OPERATION_NOT_FOUND", &[]);
         Some(404)
     } else if declared && !caller && !open(&id) {
-        (want_code, want_reasons) = ("AUTHENTICATION_REQUIRED", &["MISSING"]);
+        (want_code, want_reasons, resolved) = ("AUTHENTICATION_REQUIRED", &["MISSING"], true);
         Some(401)
     } else if u64::try_from(length).unwrap_or(u64::MAX) > max {
-        (want_code, want_reasons) = ("INPUT_TOO_LARGE", &["TOO_MANY_BYTES"]);
+        (want_code, want_reasons, resolved) = ("INPUT_TOO_LARGE", &["TOO_MANY_BYTES"], true);
         Some(413)
-    } else if request_body.is_some_and(Value::is_string) {
-        want_reasons = &["NOT_JSON"];
+    } else if request_body.is_some_and(|body| body.as_str().is_some_and(|text| !text.is_empty())) {
+        (want_reasons, resolved) = (&["NOT_JSON"], true);
         Some(400)
-    } else if request_body.is_some_and(|body| !body.is_object()) {
-        want_reasons = &["NOT_OBJECT"];
+    } else if request_body.is_some_and(|body| !body.is_string() && !body.is_object()) {
+        (want_reasons, resolved) = (&["NOT_OBJECT"], true);
         Some(400)
     } else {
         None
@@ -454,14 +514,21 @@ fn http_exchange(
                     .map_or_else(|| "undefined".to_string(), Value::to_string)
             ));
         }
-        out.extend(envelope_problems(catalog, body, None));
+        let wire_request = Request {
+            operation: resolved.then(|| id.clone()),
+            attempted: Some(attempted),
+            arguments: Map::new(),
+            batch: None,
+        };
+        out.extend(envelope_problems(catalog, body, Some(&wire_request)));
+        out.extend(unresolved_meta(want_code, resolved));
         if response["status"] != expected {
             out.push(format!(
                 "status {}, expected {expected} (T1, T10)",
                 text(&response["status"])
             ));
         }
-        let allow = if discovery { "GET" } else { "POST" };
+        let allow = if discovery { "GET, HEAD" } else { "POST" };
         if expected == 405 && header_of(&response_headers, "allow") != Some(allow) {
             out.push(format!("405 carries Allow: {allow}"));
         }
@@ -473,7 +540,7 @@ fn http_exchange(
         }
         return out;
     }
-    out.extend(answer_problems(catalog, operation, body, &context, false));
+    out.extend(answer_problems(catalog, operation, body, &context, true));
     if body["error"]["code"] == "AUTHENTICATION_REQUIRED"
         && declared
         && (caller || (credential.is_none() && open(&id)))
@@ -608,26 +675,27 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
     }
     let tool_arguments = &params["arguments"];
     let error = envelope.get("error").filter(|error| error.is_object());
-    let fail = |out: &mut Vec<String>, code: &str, reason: Option<&str>| {
-        let reason_matches = error
-            .and_then(|error| error.get("reason"))
-            .and_then(Value::as_str)
-            == reason;
-        if !error.is_some_and(|error| error["code"] == code) || !reason_matches {
-            out.push(format!(
-                "the call is refused with {code}{}",
-                reason.map_or_else(String::new, |reason| format!(" reason {reason}"))
-            ));
-        }
-        out.extend(envelope_problems(catalog, envelope, None));
-    };
+    let fail =
+        |out: &mut Vec<String>, code: &str, reason: Option<&str>, request: Option<&Request>| {
+            let reason_matches = error
+                .and_then(|error| error.get("reason"))
+                .and_then(Value::as_str)
+                == reason;
+            if !error.is_some_and(|error| error["code"] == code) || !reason_matches {
+                out.push(format!(
+                    "the call is refused with {code}{}",
+                    reason.map_or_else(String::new, |reason| format!(" reason {reason}"))
+                ));
+            }
+            out.extend(envelope_problems(catalog, envelope, request));
+        };
     let Some(operation) = tool_arguments["operation"].as_str() else {
         let reason = if tool_arguments.get("operation").is_none() {
             "MISSING_ARGUMENT"
         } else {
             "INVALID_VALUE"
         };
-        fail(&mut out, "INPUT_INVALID", Some(reason));
+        fail(&mut out, "INPUT_INVALID", Some(reason), None);
         return out;
     };
     let Some(document) = catalog.operation(operation) else {
@@ -636,7 +704,11 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
         } else {
             "OPERATION_NOT_FOUND"
         };
-        fail(&mut out, code, None);
+        let named = Request {
+            attempted: Some(operation.to_string()),
+            ..Request::default()
+        };
+        fail(&mut out, code, None, Some(&named));
         return out;
     };
     let inner: Map<String, Value> = tool_arguments["arguments"]
@@ -645,6 +717,7 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
         .unwrap_or_default();
     let context = Request {
         operation: Some(operation.to_string()),
+        attempted: Some(operation.to_string()),
         arguments: inner.clone(),
         batch: None,
     };
@@ -720,7 +793,11 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
                     .to_string(),
             ),
         }
-        out.extend(envelope_problems(catalog, envelope, None));
+        let resolved = Request {
+            operation: Some(operation.to_string()),
+            ..Request::default()
+        };
+        out.extend(envelope_problems(catalog, envelope, Some(&resolved)));
         return out;
     }
     out.extend(answer_problems(
@@ -728,7 +805,7 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
         Some(document),
         envelope,
         &context,
-        false,
+        true,
     ));
     let streams = is_stream(document);
     if !notes.is_empty() && token.is_none() {

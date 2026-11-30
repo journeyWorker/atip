@@ -48,7 +48,8 @@ The file name says what a file is:
 | `schema-<kind>-acme[.<operation>]…json` | a `schema` answer: `catalog.schema.json`, then the catalog rules (Annex S2), the registries, and that an `error`, `warning` or search answer agrees with the catalog |
 | `report-*.json` | an envelope: `envelope.schema.json`, then the rules over `error`, `meta.next`, hints, paging, preview and commit, accepted work and projection, against the reference catalog |
 | `stream-*.ndjson` | a stream: `stream-line.schema.json`, order, agreement of the `start` and `end` lines, events against `eventRef` |
-| `input-acme.<operation>.<case>.json` | an input document: the operation's derived `Input` schema, its requirements and constraints |
+| `input-acme.<operation>.<case>.json` | an input document: the operation's derived `Input` schema, its requirements and constraints; an argument at its default value is not given |
+| `schema-<kind>-<other tool>.json` | a `schema` answer of another tool (`schema-warnings-bare.json`, an empty warning registry): judged by `catalog.schema.json` alone, and left out of the reference catalog |
 
 Every document in `core/` that is not an input document is stored compact. The scenario names (`report-acme-member_list-page-1`)
 are what the exchanges of the bindings refer to.
@@ -65,8 +66,8 @@ A file in `cli/`, `http/` or `mcp/` is one JSON object, one **session**: request
 that shares a file system with its caller. Each exchange has a `request` and a `response`, and two optional members:
 
 - `scenario`: the name of a document in `core/` (`report-…` or `stream-…`). The envelope the exchange records must equal
-  that document on every binding: the same answer on three transports. A refusal that lists `expected` operations differs
-  between catalogs and names none.
+  that document on every binding: the same answer on three transports. A refusal that lists `expected` ids differs
+  between catalogs (the HTTP catalog has no `lint`) and names none.
 - `from`: `{exchange, next}` says that the request is the rendering (Table T9) of `meta.next[next]` of the answer of
   exchange `exchange`. The checker renders the step and compares: a caller needs the binding rules, not the tool.
 
@@ -80,12 +81,14 @@ checked against `cli-input.schema.json` and the operation's `Input`.
 **HTTP.** `request` is `{method, path, headers, body}` and `response` is `{status, headers, body}`. Header names are
 lower case. `body` is the parsed JSON value; for a server-sent stream it is the text of the event stream, one `event:` and
 one `data:` line per stream line. A string where a document is expected stands for text that is not JSON; a request
-without `body` sent none. The session's `authentication` is `{credentials, open}`: the `Authorization` values the
+without `body` sent none; a request has a body when it carries a length above 0 or any `transfer-encoding` header (an empty
+chunked body is `""` with that header). The session's `authentication` is `{credentials, open}`: the `Authorization` values the
 deployment accepts, and the operations that answer a request without a caller. A request is answered for the first step
 of Table T10 it fails, in the table's order, so a request with two faults shows their precedence
 (`precedence.json`); without `authentication` the deployment takes no credential. The status must follow Table T3 and
-T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST`. `openapi.json` records `GET {base}/openapi.json`
-and the api-catalog.
+T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST` (`Allow: GET, HEAD` on the two discovery routes).
+`openapi.json` records `GET` and `HEAD` on `{base}/openapi.json` and the api-catalog, with a query string or a body that
+they ignore.
 
 **MCP.** `request` and `response` are JSON-RPC objects. The server has three umbrella tools by effect, `read`, `write` and
 `destructive`; a `tools/call` request holds `params.name` (the effect of the operation), `params.arguments` as

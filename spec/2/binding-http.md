@@ -52,7 +52,8 @@ without ambiguity.
 2.1.3. A `POST` request to a route under `{base}` that names a group prefix (`POST {base}/finding`) or `{base}` itself
 (`POST {base}` or `POST {base}/`) is refused with HTTP 400 and a failure envelope carrying `OPERATION_REQUIRED` and
 `expected`. A `POST` request to a route under `{base}` that is neither an operation nor a group in the HTTP catalog is
-refused with HTTP 404 and a failure envelope carrying `OPERATION_NOT_FOUND` and `expected`; so is a request that the
+refused with HTTP 404 and a failure envelope carrying `OPERATION_NOT_FOUND` and `expected` (the ids valid at the
+position the path names, `spec/2/core.md` 4.1.2); so is a request that the
 tool receives for a path outside `{base}` other than the discovery routes (5.2). These answers take their place in the
 order of Table T10 (4.3): on a deployment that requires authentication, a request without a caller gets `401` instead,
 so that it cannot enumerate the routes.
@@ -66,8 +67,11 @@ binding.
 
 2.2.2. **Request body and media type.** The request carries the core input document (`spec/2/core.md` 4.2) as a UTF-8
 JSON object in the request body with `Content-Type: application/json` (parameters such as `charset=utf-8` are allowed).
-An empty request body (zero bytes, with or without `Content-Type: application/json`) MUST be accepted as the empty input
-document `{}`.
+A request **has a body** when it carries `Content-Length` above 0 or any `Transfer-Encoding` (RFC 9112 6.3), so that
+the server knows before it reads a byte. A request without a body (no such header, or `Content-Length: 0`) MUST be
+accepted as the empty input document `{}`, with or without `Content-Type: application/json`. A request that has a body
+and whose `Content-Type` is not `application/json` is refused with `415`, even when a chunked body turns out to be empty;
+a chunked body that is empty and sent as `application/json` is the empty input document `{}`.
 
 2.2.3. **Control and reserved arguments.** All arguments—including the six control arguments (`commit`, `planDigest`,
 `limit`, `cursor`, `all`, `fields`) and the other reserved arguments (`dryRun`, `idempotencyKey`, `wait`, `timeout`)—are
@@ -162,17 +166,30 @@ step 9 is its steps 2 and 3.
 
 | Step | Fails when | HTTP status | `error.code` and `reason` | Additional headers / fields |
 |---|---|---|---|---|
-| 1. Method | The method is not `POST`. `GET {base}/openapi.json` and `GET /.well-known/api-catalog` are exempt, and another method on them fails | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | `Allow: POST` (`Allow: GET` on the two discovery routes) |
-| 2. Media type | The body is not empty and `Content-Type` is not `application/json` | `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
-| 3. Query string | The URL has a non-empty query string | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
+| 1. Method | The method is not `POST`. The two discovery routes, `{base}/openapi.json` and `/.well-known/api-catalog`, take `GET` and `HEAD` instead, and answer a request whatever its query string or body (5.2); any other method on them fails | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | `Allow: POST` (`Allow: GET, HEAD` on the two discovery routes) |
+| 2. Media type | On a `POST` route, the request has a body (2.2.2) and `Content-Type` is not `application/json` | `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
+| 3. Query string | On a `POST` route, the URL has a non-empty query string; this holds for every path, so `POST /nope?a=1` is `400` | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
 | 4. Credential | A credential is presented and is invalid or expired. A request that presents none goes on with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate` |
 | 5. Route | The route names no operation: a group or `{base}` itself, or neither an operation nor a group, or a path outside `{base}` (2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller as above | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND`, with `expected`; `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401` |
 | 6. Caller | The operation requires a caller and the request has none. Which operations answer without a caller is the deployment's choice (2.2.4) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` |
-| 7. Size | The body exceeds the operation's `input.maxBytes`, judged on `Content-Length` before the body is read when the request declares it | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""` | — |
+| 7. Size | The body exceeds the operation's `input.maxBytes`: judged on `Content-Length` before the body is read when the request declares it, else by reading at most `input.maxBytes + 1` bytes and refusing when that many arrive (4.4) | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""` | `Connection: close` (4.4) |
 | 8. Body | The body is not UTF-8 JSON; the body is JSON and not an object (an array, a string, a number or `null`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON`; `INPUT_INVALID`, reason `NOT_OBJECT`; `field` `""` | — |
 | 9. Input | An unknown argument, a wrong value type, a missing required argument, a domain, constraint or validator violation (`spec/2/core.md` 4.4 steps 2 and 3) | Status of the code (`400` for `INPUT_INVALID`) | `INPUT_INVALID` (or the declared code) with its reason (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`) | `error.field` set to the JSON Pointer |
 
-An unhandled crash before an envelope can be constructed answers `500 Internal Server Error` with any body.
+4.3.1. `meta.operation` follows the route (`spec/2/core.md` 5.6): the answers of steps 1 to 5 have none, except
+`OPERATION_REQUIRED` for a group, which carries the group id; every answer from step 6 on carries the operation id, a
+`401` for a missing caller, a `413` and a body that is not JSON or not an object included. `meta.schemaVersion` of such a
+failure is the version of the output the request would have produced (`spec/2/core.md` 5.8), `"1.0"` for the answers of
+steps 1 to 5.
+
+4.3.2. An unhandled crash before an envelope can be constructed answers `500 Internal Server Error` with any body.
+
+### 4.4. Bodies without a declared length
+
+4.4.1. A body that declares no `Content-Length` (a chunked body) is read until it ends or until `input.maxBytes + 1` bytes
+have arrived. In the second case the server stops reading, refuses with step 7 (`413`) and does not read the rest. The
+server SHOULD close the connection after that answer (`Connection: close`), as it should after a `413` it gave on a
+declared `Content-Length` without reading the body: the rest of the request is still on the connection.
 
 ## 5. Discovery and derived OpenAPI 3.1
 
@@ -199,9 +216,10 @@ document with `Content-Type: application/json`. The OpenAPI document is a pure d
    - `openapi`: `"3.1.1"`.
    - `info.title`: the tool name (`meta.tool`).
    - `info.version`: the tool version (`meta.toolVersion`).
-   - `info.description`: MUST name the `schema` operation in its first sentence (and `skills_show` at L2) as the
-     authoritative ATIP self-description endpoint (`"<tool> over HTTP: every operation is a POST with a JSON body. The
-     operation schema describes every operation, argument and error; the guide is the operation skills_show."`).
+   - `info.description`: the L1 form is `"<tool> over HTTP: every operation is a POST with a JSON body. The operation
+     schema describes every operation, argument and error."`; the L2 form adds the guide:
+     `"<tool> over HTTP: every operation is a POST with a JSON body. The operation schema describes every operation,
+     argument and error; the guide is the operation skills_show."` (`<tool>` is `meta.tool`).
    - `info.x-atip`: `{"contract": "atip/2", "contractVersion": "<declared minor>", "level": "<L1|L2>"}`.
 2. **Paths (`paths`)**: One path entry `/{words joined by "/"}` per operation in `tree.operations` (groups have no path
    entry), in the exact order of `tree.operations`, each holding a single `post` operation object:
@@ -213,8 +231,8 @@ document with `Content-Type: application/json`. The OpenAPI document is a pure d
    - `requestBody`: `{"required": true, "content": {"application/json": {"schema": <derived Input schema>}}}`, where
      `<derived Input schema>` is the operation's `Input` schema from `schema` (`{"operation": "<id>", "schemas": true}`).
 3. **Responses (`responses`)**:
-   - **Success response**: status `"202"` when the operation declares `async` (7.1), otherwise `"200"`, with fixed
-     `description` (`"Success"` for `200`, `"Accepted: the work was started and is not done"` for `202`):
+   - **Success response**: status `"202"` when the operation declares `async` (7.1), otherwise `"200"`, with the fixed
+     `description` of Table T12:
      - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
        "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
        `<dataSchema>` is `{"$ref": "#/components/schemas/<operationId>.<Name>"}` for a single report output or
@@ -224,10 +242,31 @@ document with `Content-Type: application/json`. The OpenAPI document is a pure d
        "#/components/schemas/<operationId>.<ResultName>"}}}`.
    - **Error responses**: one response entry (in ascending status order) for each HTTP status code that the operation's
      declared `errors` plus its implied core codes (`spec/2/core.md` 12.5.2, excluding the CLI-only `INPUT_CONFLICT`
-     and `BATCH_INCOMPLETE`; every operation therefore includes at least `400`, `401`, `404`, `413` and `500`) map to
-     under Table T3 (4.1), with fixed `description` per status and
-     `"content": {"application/json": {"schema": {"$ref": "#/components/schemas/FailureEnvelope"}}}`.
-4. **Components (`components.schemas`)**: holds `FailureEnvelope`
+     and `BATCH_INCOMPLETE`) map to under Table T3 (4.1), and for `415`, with the fixed `description` of the table below
+     and `"content": {"application/json": {"schema": {"$ref": "#/components/schemas/FailureEnvelope"}}}`. Every
+     operation therefore lists at least `400`, `401`, `404`, `413`, `415` and `500`. `401` is listed although a
+     deployment that reads no credential never answers it: `AUTHENTICATION_REQUIRED` is a universal core code. `405` is
+     never listed: an OpenAPI response belongs to a method, the path item holds only `post`, and the wrong-method answer
+     is not an answer of that method.
+4. **Status descriptions (Table T12).** The `description` of every response is fixed by its status:
+
+   | Status | `description` |
+   |---|---|
+   | `200` | `Success` |
+   | `202` | `Accepted: the work was started and is not done` |
+   | `400` | `Refused: the request is invalid or lacks something it needs` |
+   | `401` | `Refused: authentication is required` |
+   | `403` | `Refused: the caller is not permitted` |
+   | `404` | `Refused: a named object does not exist` |
+   | `409` | `Refused: the request conflicts with the target's state or an earlier answer` |
+   | `413` | `Refused: the request is too large` |
+   | `415` | `Refused: the media type is not application/json` |
+   | `500` | `The operation failed, or the tool did` |
+   | `501` | `Refused: not supported here` |
+   | `503` | `Refused: unavailable now; repeat later` |
+   | `504` | `The wait ran out of time` |
+
+5. **Components (`components.schemas`)**: holds `FailureEnvelope`
    (`{"type": "object", "required": ["ok", "error", "meta"], "properties": {"ok": {"const": false}, "error":
    <ErrorFragment>, "meta": <MetaFragment>}}`, where `<ErrorFragment>` requires `["code", "message", "retryable",
    "refused"]` and `<MetaFragment>` requires `["contract", "contractVersion", "schemaVersion", "tool", "toolVersion"]`
@@ -236,9 +275,14 @@ document with `Content-Type: application/json`. The OpenAPI document is a pure d
    `"#/components/schemas/<operationId>.<X>"` and `required` removed from object cut nodes at and below the records of
    any output declaring `fields` (`spec/2/annex-fields.md` F5).
 
-5.2.2. **Well-known API catalog (RFC 9727).** A deployment SHOULD serve `/.well-known/api-catalog` (RFC 9727) containing
-a `service-desc` link relation pointing to `{base}/openapi.json`. `atip/2` defines no custom `/.well-known/` URI of its
-own.
+5.2.2. **Discovery routes.** `GET {base}/openapi.json` answers the same document whatever its query string or body: the
+route takes no argument, and neither is judged (Table T10 steps 2 and 3 apply to `POST` routes). `HEAD` is allowed on it
+(RFC 9110 9.3.2): the same status and headers as `GET`, no body. Every other method answers `405` with
+`Allow: GET, HEAD`.
+
+5.2.3. **Well-known API catalog (RFC 9727).** A deployment SHOULD serve `/.well-known/api-catalog` (RFC 9727) containing
+a `service-desc` link relation pointing to `{base}/openapi.json`, under the rules of 5.2.2. `atip/2` defines no custom
+`/.well-known/` URI of its own.
 
 ## 6. Streams over Server-Sent Events
 
@@ -289,9 +333,10 @@ core checks (`spec/2/core.md` 3.5) through the HTTP driver (rendering steps by 3
 
 - every Table T3 status code mapping against `ok`, `error.refused` and the error code's condition (4.1), and
   `Content-Type: application/json` on every non-stream 2xx, 4xx and 5xx response (3.1);
-- each step of Table T10: `405 Method Not Allowed` with `Allow: POST` on non-`POST` requests, `415 Unsupported Media
-  Type` on wrong media types, `400 Bad Request` (`INPUT_INVALID`, reason `SYNTAX`) when a query string is present on an
-  operation route, `401 Unauthorized` with `WWW-Authenticate` for an invalid credential and for a missing one where the
+- each step of Table T10: `405 Method Not Allowed` with `Allow: POST` on non-`POST` requests (`Allow: GET, HEAD` on the
+  discovery routes, which answer `GET` and `HEAD` whatever the query or body), `415 Unsupported Media Type` when a request
+  that has a body (2.2.2) has the wrong media type, `400 Bad Request` (`INPUT_INVALID`, reason `SYNTAX`) when a query
+  string is present on a `POST` route, `401 Unauthorized` with `WWW-Authenticate` for an invalid credential and for a missing one where the
   deployment requires a caller, `413 Content Too Large` when the body exceeds `input.maxBytes` (on `Content-Length`,
   before the body is sent), and `400 Bad Request` when JSON is malformed (`NOT_JSON`, `NOT_OBJECT`); and their order,
   with two faults in one request (4.3);

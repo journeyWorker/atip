@@ -527,9 +527,14 @@ mod tests {
         );
         // The constraints an operation document lists say the same relation.
         let [commit, digest] = commit_constraints();
-        assert!(commit.is_broken(&map(json!({"commit": true}))));
-        assert!(digest.is_broken(&map(json!({"planDigest": "x"}))));
-        assert!(!commit.is_broken(&map(json!({"commit": true, "planDigest": "x"}))));
+        let declared: Vec<_> = ["commit", "planDigest"]
+            .into_iter()
+            .filter_map(crate::input::reserved)
+            .collect();
+        assert!(commit.is_broken(&declared, &map(json!({"commit": true}))));
+        assert!(digest.is_broken(&declared, &map(json!({"planDigest": "x"}))));
+        assert!(!commit.is_broken(&declared, &map(json!({"commit": true, "planDigest": "x"}))));
+        assert!(!commit.is_broken(&declared, &map(json!({"commit": false}))));
     }
 
     #[test]

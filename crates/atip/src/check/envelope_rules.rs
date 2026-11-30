@@ -6,9 +6,7 @@ use serde_json::{json, Map, Value};
 
 use super::catalog_rules::RETIRED_CODES;
 use super::input::{addable_arguments, input_problems};
-use super::json::{
-    given, has, is_true, list, omit, pointer_get, pointer_tokens, same, text, texts,
-};
+use super::json::{has, is_true, list, omit, pointer_get, pointer_tokens, same, text, texts};
 use super::validator::describe;
 use super::validator::{contract_rejection, named_rejection};
 use super::Request;
@@ -141,16 +139,13 @@ fn field_problems(
             )]
         };
     }
-    let names: Vec<String> =
-        operation
-            .and_then(|id| catalog.operation(id))
-            .map_or_else(Vec::new, |op| {
-                catalog
-                    .full_arguments(op)
-                    .iter()
-                    .map(|a| text(&a["name"]).into_owned())
-                    .collect()
-            });
+    let declared: Vec<Value> = operation
+        .and_then(|id| catalog.operation(id))
+        .map_or_else(Vec::new, |op| catalog.full_arguments(op));
+    let names: Vec<String> = declared
+        .iter()
+        .map(|a| text(&a["name"]).into_owned())
+        .collect();
     let tokens = pointer_tokens(field);
     let reason = text(&error["reason"]);
     if reason == "NOT_OBJECT" && operation.is_some() && catalog.tree["binding"] == "mcp" {
@@ -215,7 +210,7 @@ fn field_problems(
                 && operation
                     .and_then(|id| catalog.operation(id))
                     .is_some_and(|op| {
-                        addable_arguments(op, &names, &base, error).contains(&inner[0])
+                        addable_arguments(op, &declared, &base, error).contains(&inner[0])
                     });
             if addable {
                 return Vec::new();
@@ -405,6 +400,18 @@ pub fn envelope_problems(
             ));
         }
     }
+    // once the request resolved to an operation, every answer carries it (core 5.6)
+    if let Some(wanted) = request
+        .and_then(|request| request.operation.as_deref())
+        .filter(|id| catalog.operations.contains_key(*id))
+    {
+        if operation_id != Some(wanted) {
+            out.push(format!(
+                "meta.operation is {}, but the request resolved to {wanted} (core 5.6)",
+                operation_id.unwrap_or("absent")
+            ));
+        }
+    }
 
     for (i, step) in list(&meta["next"]).iter().enumerate() {
         out.extend(step_problems(catalog, step, &format!("meta.next[{i}]")));
@@ -526,6 +533,27 @@ fn error_problems(
         }
         if code == "OPERATION_REQUIRED" && !has(error, "expected") {
             out.push("OPERATION_REQUIRED carries expected".to_string());
+        }
+        // the ids valid where the caller stopped: the children of the deepest group, or the root entries (core 4.1.2)
+        let named = request.and_then(|request| {
+            if request.operation.as_deref() == Some("schema") && code == "OPERATION_NOT_FOUND" {
+                request.arguments.get("operation").and_then(Value::as_str)
+            } else {
+                request.attempted.as_deref()
+            }
+        });
+        if let (Some(named), true) = (named, has(error, "expected")) {
+            let want: Vec<&str> = if code == "OPERATION_REQUIRED" {
+                catalog.children_of(named)
+            } else {
+                catalog.expected_at(named)
+            };
+            if !same(&error["expected"], &Value::from(want.clone())) {
+                out.push(format!(
+                    "error.expected {} is not what is valid at {named:?}: {want:?} (core 4.1.2)",
+                    error["expected"]
+                ));
+            }
         }
     }
     if refused && has(meta, "work") {
@@ -659,8 +687,7 @@ fn preview_problems(operation: &Value, envelope: &Value, request: Option<&Reques
             return vec!["a destructive operation reports data.committed".to_string()];
         };
         if committed {
-            if let Some(args) = args.as_ref().filter(|args| !given(args, "commit")) {
-                let _ = args;
+            if args.as_ref().is_some_and(|args| !is_true(&args["commit"])) {
                 out.push("committed: true answers a request without commit".to_string());
             }
         } else {
@@ -686,7 +713,7 @@ fn preview_problems(operation: &Value, envelope: &Value, request: Option<&Reques
                 if !same(&own, &omit(args, &["commit", "planDigest"])) {
                     out.push("a preview's commit step repeats the request's arguments".to_string());
                 }
-                if given(args, "commit") {
+                if is_true(&args["commit"]) {
                     out.push("a request with commit is not a preview".to_string());
                 }
             }

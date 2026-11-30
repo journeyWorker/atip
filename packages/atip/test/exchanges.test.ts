@@ -159,12 +159,15 @@ for (const binding of ["cli", "http", "mcp"] as const)
           } else if (binding === "http") {
             const method = request["method"] as string;
             const body = request["body"];
+            const payload = method === "GET" || method === "HEAD" || body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
+            const written = (request["headers"] ?? {}) as Record<string, string>;
+            // an example that states no length sends its body chunked; a constructed Request states nothing itself
+            const headers = {
+              ...(payload === undefined || "content-length" in written ? {} : { "transfer-encoding": "chunked" }),
+              ...written,
+            };
             const answer = await fetch(
-              new Request(`https://acme.example${request["path"] as string}`, {
-                method,
-                headers: (request["headers"] ?? {}) as Record<string, string>,
-                ...(method === "GET" || body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
-              }),
+              new Request(`https://acme.example${request["path"] as string}`, { method, headers, ...(payload === undefined ? {} : { body: payload }) }),
             );
             expect(answer.status, where).toBe(response["status"] as number);
             for (const [header, value] of Object.entries((response["headers"] ?? {}) as Record<string, string>))
@@ -172,8 +175,11 @@ for (const binding of ["cli", "http", "mcp"] as const)
             const text = await answer.text();
             if (answer.headers.get("content-type") === "text/event-stream") same(events(text), events(response["body"] as string), where);
             else {
-              expect(text, where).toBe(JSON.stringify(JSON.parse(text)));
-              same(JSON.parse(text), response["body"], where);
+              if (method === "HEAD") expect(text, where).toBe("");
+              else {
+                expect(text, where).toBe(JSON.stringify(JSON.parse(text)));
+                same(JSON.parse(text), response["body"], where);
+              }
             }
           } else {
             const notifications: Array<JsonObject> = [];

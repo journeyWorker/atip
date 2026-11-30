@@ -180,6 +180,23 @@ pub struct Argument {
 }
 
 impl Argument {
+    /// Whether `value` is the default of the argument as a catalog states it (core 4.2): `false` for a boolean, the
+    /// `default` it declares for any other.
+    pub fn is_default(&self, value: &Value) -> bool {
+        if self.value_type == ValueType::Boolean {
+            return *value == Value::Bool(false);
+        }
+        self.default
+            .as_ref()
+            .filter(|default| !self.default_is_implied(default))
+            .is_some_and(|default| match (default, value) {
+                (Value::Number(default), Value::Number(value)) => {
+                    default == value || default.as_f64() == value.as_f64()
+                }
+                (default, value) => default == value,
+            })
+    }
+
     /// A `string` argument named `name`, neither required nor repeatable, with no default.
     pub fn new(name: impl Into<String>, help: impl Into<String>) -> Argument {
         Argument {
@@ -378,19 +395,23 @@ pub struct Constraint {
     pub names: Vec<String>,
     /// The condition of `requires` and `forbids`.
     pub when: Option<When>,
-    /// The arguments `requires` asks for or `forbids` refuses.
-    pub then: Vec<String>,
+    /// The arguments `requires` asks for (`require`) or `forbids` refuses (`forbid`).
+    pub targets: Vec<String>,
     /// The registered refusal code; `INPUT_INVALID` with reason `CONSTRAINT` when absent.
     pub code: Option<String>,
     pub help: Option<String>,
     pub extensions: BTreeMap<String, Value>,
 }
 
-/// Whether `document` gives the argument `name`: present, and not the `false` of a boolean (core 12.5.3).
-pub fn is_given(document: &Map<String, Value>, name: &str) -> bool {
-    document
-        .get(name)
-        .is_some_and(|value| *value != Value::Bool(false))
+/// Whether `document` gives the argument `name`: present, with a value other than its default (core 12.5.3). `arguments`
+/// declares the defaults; an argument it does not declare has none.
+pub fn is_given(arguments: &[Argument], document: &Map<String, Value>, name: &str) -> bool {
+    document.get(name).is_some_and(|value| {
+        !arguments
+            .iter()
+            .find(|argument| argument.name == name)
+            .is_some_and(|argument| argument.is_default(value))
+    })
 }
 
 impl Constraint {
@@ -403,14 +424,19 @@ impl Constraint {
             rule,
             names: names.into_iter().map(Into::into).collect(),
             when: None,
-            then: Vec::new(),
+            targets: Vec::new(),
             code: None,
             help: None,
             extensions: BTreeMap::new(),
         }
     }
 
-    fn of_if<I, S>(rule: Rule, name: impl Into<String>, values: Vec<Value>, then: I) -> Constraint
+    fn of_if<I, S>(
+        rule: Rule,
+        name: impl Into<String>,
+        values: Vec<Value>,
+        targets: I,
+    ) -> Constraint
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
@@ -422,7 +448,7 @@ impl Constraint {
                 name: name.into(),
                 values,
             }),
-            then: then.into_iter().map(Into::into).collect(),
+            targets: targets.into_iter().map(Into::into).collect(),
             code: None,
             help: None,
             extensions: BTreeMap::new(),
@@ -444,22 +470,22 @@ impl Constraint {
         Constraint::of_names(Rule::AtMostOne, names)
     }
 
-    /// When `name` is given (with a value in `values`, when it is not empty), every argument of `then` is.
+    /// When `name` is given (with a value in `values`, when it is not empty), every argument of `require` is.
     pub fn requires<I: IntoIterator<Item = S>, S: Into<String>>(
         name: impl Into<String>,
         values: Vec<Value>,
-        then: I,
+        require: I,
     ) -> Constraint {
-        Constraint::of_if(Rule::Requires, name, values, then)
+        Constraint::of_if(Rule::Requires, name, values, require)
     }
 
-    /// When `name` is given (with a value in `values`, when it is not empty), no argument of `then` is.
+    /// When `name` is given (with a value in `values`, when it is not empty), no argument of `forbid` is.
     pub fn forbids<I: IntoIterator<Item = S>, S: Into<String>>(
         name: impl Into<String>,
         values: Vec<Value>,
-        then: I,
+        forbid: I,
     ) -> Constraint {
-        Constraint::of_if(Rule::Forbids, name, values, then)
+        Constraint::of_if(Rule::Forbids, name, values, forbid)
     }
 
     /// The same constraint refused with the registered code `code`.
@@ -479,28 +505,26 @@ impl Constraint {
         self.names
             .iter()
             .chain(self.when.iter().map(|when| &when.name))
-            .chain(&self.then)
+            .chain(&self.targets)
             .map(String::as_str)
             .collect()
     }
 
     /// Whether `document` breaks the constraint. An argument filled from a default or an environment variable is not
-    /// given: `document` holds only what the caller gave.
-    pub fn is_broken(&self, document: &Map<String, Value>) -> bool {
-        let given = self
-            .names
-            .iter()
-            .filter(|name| is_given(document, name))
-            .count();
+    /// given: `document` holds only what the caller gave, and `arguments` declares the defaults that make a value
+    /// not given.
+    pub fn is_broken(&self, arguments: &[Argument], document: &Map<String, Value>) -> bool {
+        let given = |name: &String| is_given(arguments, document, name);
+        let count = self.names.iter().filter(|name| given(name)).count();
         match self.rule {
-            Rule::AtLeastOne => given < 1,
-            Rule::ExactlyOne => given != 1,
-            Rule::AtMostOne => given > 1,
+            Rule::AtLeastOne => count < 1,
+            Rule::ExactlyOne => count != 1,
+            Rule::AtMostOne => count > 1,
             Rule::Requires | Rule::Forbids => {
                 let Some(when) = &self.when else {
                     return false;
                 };
-                let holds = is_given(document, &when.name)
+                let holds = given(&when.name)
                     && (when.values.is_empty()
                         || document.get(&when.name).is_some_and(|value| match value {
                             Value::Array(items) => {
@@ -510,9 +534,9 @@ impl Constraint {
                         }));
                 holds
                     && self
-                        .then
+                        .targets
                         .iter()
-                        .any(|name| is_given(document, name) == (self.rule == Rule::Forbids))
+                        .any(|name| given(name) == (self.rule == Rule::Forbids))
             }
         }
     }
@@ -524,7 +548,12 @@ impl Serialize for Constraint {
         map.serialize_entry("rule", &self.rule)?;
         if let Some(when) = &self.when {
             map.serialize_entry("if", when)?;
-            map.serialize_entry("then", &self.then)?;
+            let key = if self.rule == Rule::Requires {
+                "require"
+            } else {
+                "forbid"
+            };
+            map.serialize_entry(key, &self.targets)?;
         } else {
             map.serialize_entry("names", &self.names)?;
         }
@@ -838,18 +867,31 @@ mod tests {
             json!({"rule": "atMostOne", "names": ["limit", "all"]})
         );
         let doc = |value: Value| value.as_object().cloned().expect("an object");
-        assert!(at_most.is_broken(&doc(json!({"limit": 2, "all": true}))));
-        assert!(!at_most.is_broken(&doc(json!({"limit": 2, "all": false}))));
+        let mut limit = Argument::new("limit", "Limit");
+        limit.value_type = ValueType::Integer;
+        limit.default = Some(json!(20));
+        let mut all = Argument::new("all", "All");
+        all.value_type = ValueType::Boolean;
+        let arguments = [limit, all];
+        assert!(at_most.is_broken(&arguments, &doc(json!({"limit": 2, "all": true}))));
+        assert!(!at_most.is_broken(&arguments, &doc(json!({"limit": 2, "all": false}))));
+        // A value equal to the declared default gives nothing.
+        assert!(!at_most.is_broken(&arguments, &doc(json!({"limit": 20, "all": true}))));
         let requires = Constraint::requires("format", vec![json!("csv")], ["delimiter"])
             .code("FORMAT_INVALID");
         assert_eq!(
             serde_json::to_value(&requires).expect("JSON"),
-            json!({"rule": "requires", "if": {"name": "format", "in": ["csv"]}, "then": ["delimiter"], "code": "FORMAT_INVALID"})
+            json!({"rule": "requires", "if": {"name": "format", "in": ["csv"]}, "require": ["delimiter"], "code": "FORMAT_INVALID"})
         );
-        assert!(requires.is_broken(&doc(json!({"format": "csv"}))));
-        assert!(!requires.is_broken(&doc(json!({"format": "json"}))));
-        assert!(!requires.is_broken(&doc(json!({"format": "csv", "delimiter": ";"}))));
+        assert!(requires.is_broken(&[], &doc(json!({"format": "csv"}))));
+        assert!(!requires.is_broken(&[], &doc(json!({"format": "json"}))));
+        assert!(!requires.is_broken(&[], &doc(json!({"format": "csv", "delimiter": ";"}))));
         assert_eq!(requires.members(), ["format", "delimiter"]);
+        let forbids = Constraint::forbids("format", Vec::new(), ["delimiter"]);
+        assert_eq!(
+            serde_json::to_value(&forbids).expect("JSON"),
+            json!({"rule": "forbids", "if": {"name": "format"}, "forbid": ["delimiter"]})
+        );
     }
 
     #[test]

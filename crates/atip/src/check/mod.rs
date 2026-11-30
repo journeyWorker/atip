@@ -45,6 +45,9 @@ pub use stream::stream_problems;
 pub struct Request {
     /// The operation the request resolved to, when it did.
     pub operation: Option<String>,
+    /// The operation or group id the caller wrote, resolved or not (`""` for none): the position `expected` of
+    /// `OPERATION_NOT_FOUND` and `OPERATION_REQUIRED` is judged at. Without it `expected` is not judged.
+    pub attempted: Option<String>,
     /// The input document.
     pub arguments: Map<String, Value>,
     /// The documents of a CLI batch.
@@ -55,6 +58,7 @@ impl From<ParsedArgv> for Request {
     fn from(parsed: ParsedArgv) -> Request {
         Request {
             operation: parsed.operation,
+            attempted: Some(parsed.attempted),
             arguments: parsed.arguments,
             batch: parsed.batch,
         }
@@ -78,7 +82,13 @@ mod tests {
             .expect("examples/2/core exists")
             .filter_map(Result::ok)
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|name| name.starts_with("schema-"))
+            .filter(|name| {
+                name.starts_with("schema-")
+                    && name
+                        .split('-')
+                        .nth(2)
+                        .is_some_and(|rest| rest.starts_with("acme"))
+            })
             .collect();
         names.sort();
         let answers: Vec<Value> = names
@@ -132,6 +142,7 @@ mod tests {
                 "schemaVersion": "1.0", "tool": "acme", "toolVersion": "1.0.0"}});
         let request = |arguments: Value| super::Request {
             operation: Some("member_purge".to_string()),
+            attempted: Some("member_purge".to_string()),
             arguments: arguments.as_object().cloned().expect("an object"),
             batch: None,
         };

@@ -360,9 +360,16 @@ export type Constraint =
       readonly help?: string;
     }
   | {
-      readonly rule: "requires" | "forbids";
+      readonly rule: "requires";
       readonly if: { readonly name: string; readonly in?: ReadonlyArray<Json> };
-      readonly then: ReadonlyArray<string>;
+      readonly require: ReadonlyArray<string>;
+      readonly code?: string;
+      readonly help?: string;
+    }
+  | {
+      readonly rule: "forbids";
+      readonly if: { readonly name: string; readonly in?: ReadonlyArray<Json> };
+      readonly forbid: ReadonlyArray<string>;
       readonly code?: string;
       readonly help?: string;
     };
@@ -373,15 +380,15 @@ const group =
 export const atLeastOne = group("atLeastOne");
 export const exactlyOne = group("exactlyOne");
 export const atMostOne = group("atMostOne");
-export const requires = (name: string, then: ReadonlyArray<string>, values?: ReadonlyArray<Json>): Constraint => ({
+export const requires = (name: string, require: ReadonlyArray<string>, values?: ReadonlyArray<Json>): Constraint => ({
   rule: "requires",
   if: values === undefined ? { name } : { name, in: values },
-  then,
+  require,
 });
-export const forbids = (name: string, then: ReadonlyArray<string>, values?: ReadonlyArray<Json>): Constraint => ({
+export const forbids = (name: string, forbid: ReadonlyArray<string>, values?: ReadonlyArray<Json>): Constraint => ({
   rule: "forbids",
   if: values === undefined ? { name } : { name, in: values },
-  then,
+  forbid,
 });
 
 /**

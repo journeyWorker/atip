@@ -164,11 +164,19 @@ fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
             answer.outcome_words()
         ));
     }
-    if envelope["error"]["expected"]
+    let want: Vec<&str> = ctx
+        .catalog
+        .as_ref()
+        .map_or_default(|catalog| catalog.expected_at("nosuch_xyz"));
+    let got: Vec<&str> = envelope["error"]["expected"]
         .as_array()
-        .is_none_or(Vec::is_empty)
-    {
+        .map_or_default(|items| items.iter().filter_map(Value::as_str).collect());
+    if got.is_empty() {
         problems.push("error.expected does not list the operations and groups".to_string());
+    } else if got != want {
+        problems.push(format!(
+            "error.expected is {got:?}, not the ids valid at that position {want:?}: the root entries (core 4.1.2)"
+        ));
     }
     if envelope["meta"].get("operation").is_some() {
         problems.push("meta.operation is present though no operation resolved".to_string());
@@ -202,16 +210,29 @@ fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
                 answer.outcome_words()
             ),
         );
-    } else if answer.envelope().is_some_and(|envelope| {
-        envelope["error"]["expected"]
-            .as_array()
-            .is_none_or(Vec::is_empty)
-    }) {
-        ctx.fail_at(
-            ID,
-            &answer,
-            "OPERATION_REQUIRED lists no operation in expected",
-        );
+    } else {
+        let want: Vec<&str> = ctx
+            .catalog
+            .as_ref()
+            .map_or_default(|catalog| catalog.children_of(""));
+        let got: Vec<&str> = answer.envelope().map_or_default(|envelope| {
+            envelope["error"]["expected"]
+                .as_array()
+                .map_or_default(|items| items.iter().filter_map(Value::as_str).collect())
+        });
+        if got.is_empty() {
+            ctx.fail_at(
+                ID,
+                &answer,
+                "OPERATION_REQUIRED lists no operation in expected",
+            );
+        } else if got != want {
+            ctx.fail_at(
+                ID,
+                &answer,
+                format!("OPERATION_REQUIRED at the root lists {got:?} in expected, not the root entries {want:?}"),
+            );
+        }
     }
     Ok(())
 }

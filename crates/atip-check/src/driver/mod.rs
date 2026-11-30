@@ -334,10 +334,13 @@ impl Answer {
         }
     }
 
-    /// The request the document rules of `atip::check` judge the answer against.
+    /// The request the document rules of `atip::check` judge the answer against. A raw HTTP request stands for a fault
+    /// of the frame: whether its route resolved is that step's (judged by the HTTP checks), so it names no operation.
     pub fn request(&self) -> atip::check::Request {
+        let raw = matches!(&self.transport, Transport::Http(exchange) if !exchange.rendered);
         atip::check::Request {
-            operation: self.operation.clone(),
+            operation: self.operation.clone().filter(|_| !raw),
+            attempted: Some(self.operation.clone().unwrap_or_default()),
             arguments: self.arguments.clone(),
             batch: self.batch.clone(),
         }

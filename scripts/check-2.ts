@@ -585,6 +585,7 @@ const STATUS_TEXT: Record<number, string> = {
   404: "Refused: a named object does not exist",
   409: "Refused: the request conflicts with the target's state or an earlier answer",
   413: "Refused: the request is too large",
+  415: "Refused: the media type is not application/json",
   500: "The operation failed, or the tool did",
   501: "Refused: not supported here",
   503: "Refused: unavailable now; repeat later",
@@ -595,10 +596,10 @@ const ENVELOPE_JSON = (data: JO): JO => ({
   required: ["ok", "data", "meta"],
   properties: { ok: { const: true }, data, meta: META_FRAGMENT },
 })
-/** The HTTP statuses an operation's failures map to (T3): its declared codes and its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted. */
+/** The HTTP statuses an operation's failures map to (T3): its declared codes and its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, and `415`, which T10 step 2 gives every operation route (HTTP binding 5.2.1). `405` is never listed: a response belongs to a method. */
 function failureStatuses(cat: Catalog, op: JO): number[] {
   const codes = [...asList(op.errors).map(String), ...impliedCodes(op, fullArguments(op, cat.tree)).filter((c) => !["INPUT_CONFLICT", "BATCH_INCOMPLETE"].includes(c))]
-  return [...new Set(codes.map(statusOf))].toSorted((a, b) => a - b)
+  return [...new Set([...codes.map(statusOf), 415])].toSorted((a, b) => a - b)
 }
 /** The OpenAPI 3.1 document of a catalog: a pure function of it, one path per operation in catalog order. */
 function deriveOpenApi(cat: Catalog): JO {
@@ -659,12 +660,32 @@ function impliedCodes(op: JO, args: JO[]): string[] {
   return codes
 }
 
+/** The ids of the tree entries one word below `group` (`""`: the root entries): the direct children (core 4.1.2). */
+function childrenOf(cat: Catalog, group: string): string[] {
+  const depth = group === "" ? 1 : group.split("_").length + 1
+  return asList(cat.tree.operations)
+    .filter(isObject)
+    .map((e) => String(e.operation))
+    .filter((id) => (group === "" || id.startsWith(`${group}_`)) && id.split("_").length === depth)
+}
+/** The ids valid at the position of `named`, an id the caller wrote that is no operation: the children of the deepest group that is a proper prefix of it, else the root entries (core 4.1.2). */
+function expectedAt(cat: Catalog, named: string): string[] {
+  const words = named.split("_")
+  for (let n = words.length - 1; n >= 1; n--) {
+    const prefix = words.slice(0, n).join("_")
+    if (cat.groups.has(prefix)) return childrenOf(cat, prefix)
+  }
+  return childrenOf(cat, "")
+}
+/** The `expected` of `OPERATION_REQUIRED` for the group (or `""`, the root) the request named. */
+const requiredExpected = (cat: Catalog, group: string): string[] => childrenOf(cat, group)
+
 /**
  * What the `schema` operation answers for `args` (core: self-description), from a catalog: the `data` of the answer, or the
  * failure code when nothing answers.
  */
 function expectedSchemaData(cat: Catalog, args: JO): { data?: JO; code?: string } {
-  const has = (k: string) => args[k] !== undefined
+  const has = (k: string) => args[k] !== undefined && args[k] !== false
   if (has("errors")) return { data: { kind: "errors", errors: cat.errors } }
   if (has("warnings")) return { data: { kind: "warnings", warnings: cat.warnings } }
   if (has("error")) {
@@ -877,8 +898,15 @@ function domainProblems(type: string, domain: JO, where: string, out: string[], 
   }
 }
 
-/** Whether `doc` gives the argument `name`: present, and not the default of a boolean. */
-const given = (doc: JO, name: string) => Object.hasOwn(doc, name) && doc[name] !== false
+/** The value an argument has when the caller leaves it out: its declared `default`, `false` for a boolean (core 4.2.1). */
+const defaultOf = (args: JO[] | undefined, name: string): J | undefined => {
+  const a = args?.find((x) => x.name === name)
+  if (!a) return args === undefined ? false : undefined
+  return a.default !== undefined ? (a.default as J) : argType(a) === "boolean" ? false : undefined
+}
+
+/** Whether `doc` gives the argument `name`: present with a value other than the argument's default (core 12.5.3). Without the declarations, only the `false` of a boolean is the default. */
+const given = (doc: JO, name: string, args?: JO[]) => Object.hasOwn(doc, name) && !same(doc[name], defaultOf(args, name))
 
 /** The stateless relations of an operation (`constraints` and the reserved pair `commit` and `planDigest`) over one input document. */
 function constraintProblems(op: JO, args: JO[], doc: JO): string[] {
@@ -887,38 +915,39 @@ function constraintProblems(op: JO, args: JO[], doc: JO): string[] {
   for (const c of asList(op.constraints)) {
     if (!isObject(c)) continue
     const list = asList(c.names).map(String)
-    const n = list.filter((x) => given(doc, x)).length
+    const n = list.filter((x) => given(doc, x, args)).length
     if (c.rule === "atLeastOne" && n < 1) out.push(`none of ${list.join(", ")} is given (atLeastOne)`)
     if (c.rule === "exactlyOne" && n !== 1) out.push(`${n} of ${list.join(", ")} are given (exactlyOne)`)
     if (c.rule === "atMostOne" && n > 1) out.push(`${n} of ${list.join(", ")} are given (atMostOne)`)
     if ((c.rule === "requires" || c.rule === "forbids") && isObject(c.if)) {
       const cond = c.if
-      const holds = conditionHolds(cond, doc)
-      if (holds && c.rule === "requires") for (const t of asList(c.then)) if (!given(doc, String(t))) out.push(`${String(cond.name)} requires ${String(t)}`)
-      if (holds && c.rule === "forbids") for (const t of asList(c.then)) if (given(doc, String(t))) out.push(`${String(cond.name)} forbids ${String(t)}`)
+      const holds = conditionHolds(cond, doc, args)
+      if (holds && c.rule === "requires") for (const t of asList(c.require)) if (!given(doc, String(t), args)) out.push(`${String(cond.name)} requires ${String(t)}`)
+      if (holds && c.rule === "forbids") for (const t of asList(c.forbid)) if (given(doc, String(t), args)) out.push(`${String(cond.name)} forbids ${String(t)}`)
     }
   }
   if (names.has("commit") && names.has("planDigest")) {
-    if (given(doc, "commit") !== given(doc, "planDigest")) out.push("commit and planDigest require each other")
+    if (given(doc, "commit", args) !== given(doc, "planDigest", args)) out.push("commit and planDigest require each other")
   }
   return out
 }
 
 /** Whether the `if` of a `requires` or `forbids` constraint holds: its argument is given and, with `in`, has one of those values. */
-const conditionHolds = (cond: JO, doc: JO): boolean =>
-  given(doc, String(cond.name)) && (cond.in === undefined || [doc[String(cond.name)]].flat().some((v) => asList(cond.in).includes(v)))
+const conditionHolds = (cond: JO, doc: JO, args?: JO[]): boolean =>
+  given(doc, String(cond.name), args) && (cond.in === undefined || [doc[String(cond.name)]].flat().some((v) => asList(cond.in).includes(v)))
 
-/** The arguments a caller can add to `doc` to satisfy a constraint of `op` that it breaks and that refuses with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and each missing `then` of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`, reason `CONSTRAINT`, and so does the pairing of `commit` and `planDigest` when `names` (the full argument set's) holds both (core 7.5.3): the one of the two the document lacks. */
-function addableArguments(op: JO, names: string[], doc: JO, error: JO): string[] {
+/** The arguments a caller can add to `doc` to satisfy a constraint of `op` that it breaks and that refuses with `error`'s code (core 12.5.3): every name of an `atLeastOne` or `exactlyOne` none of whose names is given, and each missing `require` name of a `requires` whose `if` holds. A constraint without `code` refuses with `INPUT_INVALID`, reason `CONSTRAINT`, and so does the pairing of `commit` and `planDigest` when `names` (the full argument set's) holds both (core 7.5.3): the one of the two the document lacks. */
+function addableArguments(op: JO, args: JO[], doc: JO, error: JO): string[] {
+  const names = args.map((a) => String(a.name))
   const unnamed = error.code === "INPUT_INVALID" && error.reason === "CONSTRAINT"
   const out: string[] = []
-  if (unnamed && names.includes("commit") && names.includes("planDigest") && given(doc, "commit") !== given(doc, "planDigest"))
-    out.push(given(doc, "commit") ? "planDigest" : "commit")
+  if (unnamed && names.includes("commit") && names.includes("planDigest") && given(doc, "commit", args) !== given(doc, "planDigest", args))
+    out.push(given(doc, "commit", args) ? "planDigest" : "commit")
   for (const c of asList(op.constraints)) {
     if (!isObject(c) || !(typeof c.code === "string" ? c.code === error.code : unnamed)) continue
-    const names = asList(c.names).map(String)
-    if ((c.rule === "atLeastOne" || c.rule === "exactlyOne") && !names.some((x) => given(doc, x))) out.push(...names)
-    if (c.rule === "requires" && isObject(c.if) && conditionHolds(c.if, doc)) out.push(...asList(c.then).map(String).filter((t) => !given(doc, t)))
+    const listed = asList(c.names).map(String)
+    if ((c.rule === "atLeastOne" || c.rule === "exactlyOne") && !listed.some((x) => given(doc, x, args))) out.push(...listed)
+    if (c.rule === "requires" && isObject(c.if) && conditionHolds(c.if, doc, args)) out.push(...asList(c.require).map(String).filter((t) => !given(doc, t, args)))
   }
   return out
 }
@@ -1205,7 +1234,7 @@ function catalogProblems(cat: Catalog): string[] {
       if (!cat.errors.some((e) => e.code === code)) out.push(`${where}: ${code} is not in the error registry`)
     }
     for (const c of asList(op.constraints) as JO[]) {
-      const list = [...asList(c.names), ...asList(c.then), ...(isObject(c.if) ? [c.if.name] : [])].map(String)
+      const list = [...asList(c.names), ...asList(c.require), ...asList(c.forbid), ...(isObject(c.if) ? [c.if.name] : [])].map(String)
       for (const n of list) if (!names.includes(n)) out.push(`${where}: constraint names ${n}, which is no argument (Annex S2 rule 5)`)
       if (c.code !== undefined && !errors.includes(String(c.code)) && !implied.includes(String(c.code))) out.push(`${where}: constraint code ${String(c.code)} is not in errors`)
       if (isObject(c.if) && Array.isArray(c.if.in)) {
@@ -1316,7 +1345,8 @@ function registryProblems(cat: Catalog, out: string[]): void {
 }
 
 // ---- documents: envelopes, steps, hints, streams, batches ----
-type Request = { operation?: string; arguments: JO; batch?: JO[] }
+/** `attempted` is the operation or group id the caller wrote, resolved or not (`""` for none); `operation` is set only when it names an operation. */
+type Request = { operation?: string; attempted?: string; arguments: JO; batch?: JO[] }
 type Ctx = { cat: Catalog; request?: Request }
 
 /** Why a contract schema rejects `value`; an envelope or a catalog answer is read through the branch its own member selects, so the reason names the member at fault. */
@@ -1386,7 +1416,7 @@ function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, reques
       return []
     }
     if (!pointerGet(doc, field).found) {
-      const addable = inner.length === 1 && names.includes(inner[0]) && op !== undefined && addableArguments(op, names, base, error).includes(inner[0])
+      const addable = inner.length === 1 && names.includes(inner[0]) && op !== undefined && addableArguments(op, fullArguments(op, cat.tree), base, error).includes(inner[0])
       return addable ? [] : [`${where}: field ${field} does not resolve in the input document`]
     }
     return []
@@ -1449,6 +1479,9 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   if (opId === undefined && !(error && unresolved.includes(String(error.code)))) out.push("meta.operation is absent although an operation resolved")
   if (opId !== undefined && opId !== "schema" && error && error.code === "OPERATION_NOT_FOUND") out.push(`OPERATION_NOT_FOUND names no operation, yet meta.operation is ${opId}`)
   if (op && error && error.code === "OPERATION_REQUIRED") out.push(`OPERATION_REQUIRED names a group or nothing, yet meta.operation is the operation ${opId}`)
+  // once the request resolved to an operation, every answer carries it (core 5.6)
+  if (request?.operation !== undefined && cat.ops.has(request.operation) && opId !== request.operation)
+    out.push(`meta.operation is ${opId ?? "absent"}, but the request resolved to ${request.operation} (core 5.6)`)
 
   const steps = asList(meta.next) as JO[]
   for (const [i, step] of steps.entries()) {
@@ -1473,6 +1506,12 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       const known = new Set([...cat.ops.keys(), ...cat.groups.keys(), ...(cat.binding === "mcp" ? MCP_TOOL_NAMES : [])])
       for (const e of asList(error.expected)) if (!known.has(String(e))) out.push(`error.expected lists ${String(e)}, which the catalog does not have`)
       if (code === "OPERATION_REQUIRED" && error.expected === undefined) out.push("OPERATION_REQUIRED carries expected")
+      // the ids valid where the caller stopped: the children of the deepest group, or the root entries (core 4.1.2)
+      const named = !request ? undefined : request.operation === "schema" && code === "OPERATION_NOT_FOUND" ? (typeof request.arguments.operation === "string" ? request.arguments.operation : undefined) : request.attempted
+      if (named !== undefined && error.expected !== undefined) {
+        const want = code === "OPERATION_REQUIRED" ? requiredExpected(cat, named) : expectedAt(cat, named)
+        if (!same(error.expected, want)) out.push(`error.expected ${JSON.stringify(error.expected)} is not what is valid at ${JSON.stringify(named)}: ${JSON.stringify(want)} (core 4.1.2)`)
+      }
     }
     if (error.refused === true && meta.work !== undefined) out.push("a refusal carries no meta.work")
     for (const [i, d] of asList(error.details).entries()) {
@@ -1730,7 +1769,7 @@ function renderCli(step: JO): string[] {
   return argv
 }
 
-type Parsed = { operation?: string; arguments: JO; batch?: JO[]; problems: string[] }
+type Parsed = { operation?: string; attempted: string; arguments: JO; batch?: JO[]; problems: string[] }
 /**
  * The input document a CLI argv gives (CLI binding): the words of the id, flags by their kebab-case names, `-x` shorts,
  * operands by `cli.position`, comma lists, repeated flags, `--input` (merged, a conflict is INPUT_CONFLICT). A flag the operation does not
@@ -1743,7 +1782,8 @@ function parseArgv(cat: Catalog, argv: string[]): Parsed {
   while (i < argv.length && !argv[i].startsWith("-") && ids.some((id) => id === [...words, argv[i]].join("_") || id.startsWith(`${[...words, argv[i]].join("_")}_`))) words.push(argv[i++])
   const id = words.join("_")
   const op = cat.ops.get(id)
-  const result: Parsed = { arguments: {}, problems: [] }
+  const next = argv[i]
+  const result: Parsed = { attempted: !cat.ops.has(id) && next !== undefined && !next.startsWith("-") ? [...words, next].join("_") : id, arguments: {}, problems: [] }
   if (op) result.operation = id
   const args = op ? fullArguments(op, cat.tree) : []
   const byName = new Map(args.map((a) => [String(a.name), a]))
@@ -1977,7 +2017,10 @@ function schemaAnswerProblems(cat: Catalog, env: JO, args: JO): string[] {
     const declared = asList(schemaOp?.constraints).some((c) => isObject(c) && c.code === code)
     return code === "INPUT_INVALID" || declared ? [] : [`the schema operation refuses input that breaks its rules with ${String(code)}, expected INPUT_INVALID`]
   }
-  return expected.code === code ? [] : [`the schema operation refuses with ${String(code)}, expected ${String(expected.code)}`]
+  if (expected.code !== code) return [`the schema operation refuses with ${String(code)}, expected ${String(expected.code)}`]
+  // a registry that holds nothing has nothing to expect: an `expected` is never empty (core 6.6.2)
+  const bad = isObject(env.error) && env.error.expected !== undefined && args.warning !== undefined && cat.warnings.length === 0
+  return bad ? ["an unknown warning on an empty warning registry carries no expected (core 6.6.2)"] : []
 }
 
 function cliExchange(ex: Exchange, cat: Catalog): string[] {
@@ -1991,7 +2034,7 @@ function cliExchange(ex: Exchange, cat: Catalog): string[] {
   const stdout = asList(r.stdout as J)
   if (typeof r.exit !== "number") return [...out, "the response has an exit status"]
   if (stdout.length === 0) return [...out, "stdout holds at least one document"]
-  const ctx: Ctx = { cat, request: { operation: parsed.operation, arguments: parsed.arguments, batch: parsed.batch } }
+  const ctx: Ctx = { cat, request: { operation: parsed.operation, attempted: parsed.attempted, arguments: parsed.arguments, batch: parsed.batch } }
   const op = parsed.operation ? cat.ops.get(parsed.operation) : undefined
   let env: JO
   const streams = !!op && asList(op.outputs).some((o) => isObject(o) && o.kind === "stream")
@@ -2029,10 +2072,15 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   const rh = headers(req.headers)
   const sh = headers(res.headers)
   const path = String(req.path)
-  // discovery routes
-  if (req.method === "GET" && (path === `${base}/openapi.json` || path === "/.well-known/api-catalog")) {
+  // discovery routes take GET and HEAD whatever their query string or body (HTTP binding 5.2.2, T10 step 1)
+  const routePath = path.split("?")[0]
+  const discovery = routePath === `${base}/openapi.json` || routePath === "/.well-known/api-catalog"
+  if ((req.method === "GET" || req.method === "HEAD") && discovery) {
     if (res.status !== 200) out.push("discovery answers 200")
-    if (path.endsWith("openapi.json")) {
+    if (req.method === "HEAD") {
+      if (res.body !== undefined) out.push("HEAD answers the headers of GET and no body (RFC 9110 9.3.2)")
+      if (!sh["content-type"]?.startsWith("application/")) out.push("a discovery route has an application/ content type")
+    } else if (routePath.endsWith("openapi.json")) {
       if (!same(res.body, deriveOpenApi(cat))) out.push("openapi.json differs from the document derived from the catalog (core: self-description)")
       if (!sh["content-type"]?.startsWith("application/")) out.push("openapi.json has an application/ content type")
     } else {
@@ -2049,7 +2097,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   const op = outside ? undefined : cat.ops.get(id)
   const body = res.body
   const isSse = typeof body === "string"
-  const ctx = (arguments_: JO): Ctx => ({ cat, request: { operation: op ? id : undefined, arguments: arguments_ } })
+  const ctx = (arguments_: JO): Ctx => ({ cat, request: { operation: op ? id : undefined, attempted: outside ? "~" : id, arguments: arguments_ } })
   const args: JO = isObject(req.body) ? req.body : {}
   // the response, then the status it must have
   let env: JO | undefined
@@ -2077,18 +2125,30 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   env = body
   const err = errorOf(env)
   // Table T10, in its order: the first step that fails answers
-  const discovery = path === `${base}/openapi.json` || path === "/.well-known/api-catalog"
+  const unresolvedMeta = (code: string, resolved: boolean) => {
+    // `meta.operation` and `meta.schemaVersion` follow the route (core 5.6, 5.8, T10 4.3.1)
+    const meta = env.meta as JO
+    const problems: string[] = []
+    if (resolved && meta.operation !== id) problems.push(`${code}: the route resolved to ${id}, so every answer carries meta.operation ${id} (core 5.6)`)
+    if (!resolved && meta.operation !== undefined && !(code === "OPERATION_REQUIRED" && cat.groups.has(String(meta.operation)))) problems.push(`${code} is answered before the route resolves: no meta.operation (core 5.6)`)
+    const version = resolved && op ? (opIsSchema(op) ? "2.0" : String((asList(op.outputs).find((o) => isObject(o) && o.batch !== true) as JO | undefined)?.schemaVersion ?? "1.0")) : "1.0"
+    if (meta.schemaVersion !== version) problems.push(`${code}: meta.schemaVersion is ${String(meta.schemaVersion)}, the version of the output the request would have produced is ${version} (core 5.8)`)
+    return problems
+  }
   const credential = rh.authorization
   const caller = credential !== undefined && (auth?.credentials ?? []).includes(credential)
   const open = (opId: string) => (auth?.open ?? []).includes(opId)
   const requiresCaller = auth !== undefined && [...cat.ops.keys()].some((opId) => !open(opId))
-  const hasBody = Object.hasOwn(req, "body")
-  const length = !hasBody ? 0 : typeof req.body === "string" ? new TextEncoder().encode(req.body).length : new TextEncoder().encode(JSON.stringify(req.body)).length
+  // a request has a body when it declares a length above 0 or any Transfer-Encoding (HTTP binding 2.2.2)
+  const bytes = typeof req.body === "string" ? new TextEncoder().encode(req.body).length : Object.hasOwn(req, "body") ? new TextEncoder().encode(JSON.stringify(req.body)).length : 0
+  const hasBody = bytes > 0 || rh["transfer-encoding"] !== undefined
+  const length = bytes
   const maxBytes = op && isObject(op.input) && typeof op.input.maxBytes === "number" ? op.input.maxBytes : Infinity
   const media = rh["content-type"]?.split(";")[0]?.trim().toLowerCase()
   let expected: number | undefined
   let wantCode = "INPUT_INVALID"
   let wantReasons: string[] = ["SYNTAX"]
+  let resolved = false
   if (req.method !== "POST" || discovery) expected = 405
   else if (hasBody && media !== "application/json") expected = 415
   else if (query !== undefined) expected = 400
@@ -2096,19 +2156,20 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   else if (!op && !caller && requiresCaller) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
   else if (!op && !outside && (id === "" || cat.groups.has(id))) [expected, wantCode, wantReasons] = [400, "OPERATION_REQUIRED", []]
   else if (!op) [expected, wantCode, wantReasons] = [404, "OPERATION_NOT_FOUND", []]
-  else if (auth !== undefined && !caller && !open(id)) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
-  else if (length > maxBytes) [expected, wantCode, wantReasons] = [413, "INPUT_TOO_LARGE", ["TOO_MANY_BYTES"]]
-  else if (typeof req.body === "string") [expected, wantReasons] = [400, ["NOT_JSON"]]
-  else if (hasBody && !isObject(req.body)) [expected, wantReasons] = [400, ["NOT_OBJECT"]]
+  else if (auth !== undefined && !caller && !open(id)) [expected, wantCode, wantReasons, resolved] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"], true]
+  else if (length > maxBytes) [expected, wantCode, wantReasons, resolved] = [413, "INPUT_TOO_LARGE", ["TOO_MANY_BYTES"], true]
+  else if (typeof req.body === "string" && req.body.length > 0) [expected, wantReasons, resolved] = [400, ["NOT_JSON"], true]
+  else if (Object.hasOwn(req, "body") && typeof req.body !== "string" && !isObject(req.body)) [expected, wantReasons, resolved] = [400, ["NOT_OBJECT"], true]
   if (expected !== undefined) {
     if (!err) return [...out, "a request that cannot be answered gets a failure envelope"]
     if (err.code !== wantCode) out.push(`the failure of T10 ${expected} is ${wantCode}, not ${String(err.code)} (the first step that fails answers)`)
     const reasonOk = err.reason === undefined ? wantReasons.length === 0 : wantReasons.includes(String(err.reason))
     if (!reasonOk) out.push(`the failure of T10 ${expected} has reason ${wantReasons.length ? wantReasons.join(" or ") : "undefined"}, not ${String(err.reason)}`)
     if ((wantCode === "INPUT_INVALID" || wantCode === "INPUT_TOO_LARGE") && err.field !== "") out.push(`a framing failure names the document as a whole: field "" (T10), not ${JSON.stringify(err.field)}`)
-    out.push(...envelopeProblems(env, { cat, request: undefined }))
+    out.push(...envelopeProblems(env, { cat, request: { operation: resolved ? id : undefined, attempted: outside ? "~" : id, arguments: {} } }))
+    out.push(...unresolvedMeta(wantCode, resolved))
     if (res.status !== expected) out.push(`status ${String(res.status)}, expected ${expected} (T1, T10)`)
-    const allow = discovery ? "GET" : "POST"
+    const allow = discovery ? "GET, HEAD" : "POST"
     if (expected === 405 && sh.allow !== allow) out.push(`405 carries Allow: ${allow}`)
     if (expected === 401 && !sh["www-authenticate"]) out.push("401 carries WWW-Authenticate")
     if (sh["content-type"] !== "application/json") out.push("the response has Content-Type application/json")
@@ -2116,9 +2177,11 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   }
   if (err?.code === "AUTHENTICATION_REQUIRED" && auth !== undefined && (caller || (credential === undefined && open(id))))
     out.push(`${id} answers this request without a caller or has one: AUTHENTICATION_REQUIRED is not its answer (T10 steps 4 to 6)`)
-  if (op && opIsSchema(op) && env.ok === true) {
-    const shapeP = contractProblem("catalog", env)
-    if (shapeP) out.push(shapeP)
+  if (op && opIsSchema(op)) {
+    if (env.ok === true) {
+      const shapeP = contractProblem("catalog", env)
+      if (shapeP) out.push(shapeP)
+    } else out.push(...envelopeProblems(env, ctx(args)))
     out.push(...schemaAnswerProblems(cat, env, args))
   } else out.push(...envelopeProblems(env, ctx(args)))
   const status = expectedStatus(env, op)
@@ -2182,7 +2245,7 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
   const op = typeof operation === "string" ? cat.ops.get(operation) : undefined
   const fail = (code: string, reason?: string) => {
     if (!err || err.code !== code || err.reason !== reason) out.push(`the call is refused with ${code}${reason ? ` reason ${reason}` : ""}`)
-    out.push(...envelopeProblems(sc, { cat }))
+    out.push(...envelopeProblems(sc, { cat, request: typeof operation === "string" ? { attempted: operation, arguments: {} } : undefined }))
     return out
   }
   if (typeof operation !== "string") return fail("INPUT_INVALID", operation === undefined ? "MISSING_ARGUMENT" : "INVALID_VALUE")
@@ -2204,13 +2267,15 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
     if (!err || err.code !== "INPUT_INVALID" || err.reason !== "NOT_OBJECT" || err.refused !== true) out.push("an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused")
     else if (given === null ? err.received !== undefined : !same(err.received, given)) out.push("NOT_OBJECT carries received, the value given, unless it is null")
     if (err && err.field !== "/arguments") out.push('NOT_OBJECT on an MCP tool call names the arguments member: field "/arguments"')
-    out.push(...envelopeProblems(sc, { cat }))
+    out.push(...envelopeProblems(sc, { cat, request: { operation: String(operation), arguments: {} } }))
     return out
   }
-  const ctx: Ctx = { cat, request: { operation, arguments: inner } }
-  if (opIsSchema(op) && sc.ok === true) {
-    const shapeP = contractProblem("catalog", sc)
-    if (shapeP) out.push(shapeP)
+  const ctx: Ctx = { cat, request: { operation, attempted: operation, arguments: inner } }
+  if (opIsSchema(op)) {
+    if (sc.ok === true) {
+      const shapeP = contractProblem("catalog", sc)
+      if (shapeP) out.push(shapeP)
+    } else out.push(...envelopeProblems(sc, ctx))
     out.push(...schemaAnswerProblems(cat, sc, inner))
   } else out.push(...envelopeProblems(sc, ctx))
   const isStream = asList(op.outputs).some((o) => isObject(o) && o.kind === "stream")
@@ -2233,6 +2298,9 @@ const readLines = (path: string): J[] => readFileSync(path, "utf8").split("\n").
 const files = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => /\.(nd)?json$/.test(f)).toSorted() : [])
 const SCHEMA_FILE = /^schema-(tree|group|operation|schemas|errors|error|warnings|warning)-([a-z][a-z0-9-]*)(?:\.([^.]+?))?(?:\.[a-z-]+)?(?:--.*)?\.json$/
 const INPUT_FILE = /^(?:cli-)?input-([a-z][a-z0-9-]*)\.([a-z][a-z0-9_-]*)\.[^.]+\.json$/
+/** The tool the catalog of core/ describes. A `schema-*` answer of another tool (such as an empty warning registry) stands alone: it is judged by shape, not against this catalog. */
+const REFERENCE_TOOL = "acme"
+const isForeign = (name: string) => SCHEMA_FILE.exec(name)?.[2] !== REFERENCE_TOOL
 
 /** The catalog of the reference tool, from the valid `schema-*` answers of core/. */
 function loadCatalog(docs: Iterable<[string, JO]>): Catalog {
@@ -2301,6 +2369,12 @@ function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean
   }
   if (!isObject(doc)) return ["a document is an object"]
   if (!isCompact(text.trimEnd())) return ["the document holds white space outside strings (every document is compact)"]
+  if (name.startsWith("schema-") && isForeign(name)) {
+    const shapeProblem = contractProblem("catalog", doc)
+    const tool = SCHEMA_FILE.exec(name)?.[2]
+    if (shapeProblem) return [shapeProblem]
+    return (doc.meta as JO).tool === tool ? [] : [`meta.tool is not ${String(tool)}, the tool the file name gives`]
+  }
   if (name.startsWith("schema-")) {
     const shapeProblem = contractProblem("catalog", doc)
     if (shapeProblem) return [shapeProblem]
@@ -2358,7 +2432,7 @@ function main() {
   }
   const coreDir = join(EXAMPLES, "core")
   const docs = new Map<string, JO>()
-  for (const f of files(coreDir)) if (f.startsWith("schema-") && f.endsWith(".json")) docs.set(f, readJson(join(coreDir, f)) as JO)
+  for (const f of files(coreDir)) if (f.startsWith("schema-") && f.endsWith(".json") && !isForeign(f)) docs.set(f, readJson(join(coreDir, f)) as JO)
   const cat = loadCatalog(docs)
   const envelopes = new Map<string, JO>()
   const streams = new Map<string, J[]>()

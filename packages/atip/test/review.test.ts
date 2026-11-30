@@ -170,6 +170,86 @@ describe("an HTTP body is bounded before it is read", () => {
   });
 });
 
+describe("framing a request body", () => {
+  const open = fetchHandler(acme(), { base: "/api" });
+  const empty = () => new ReadableStream<Uint8Array>({ start: (controller) => controller.close() });
+  const post = (path: string, headers: Record<string, string>, body: ReadableStream<Uint8Array> | string | null = null) =>
+    open(new Request(`https://acme.example/api/${path}`, { method: "POST", headers, body, duplex: "half" } as RequestInit));
+
+  test("an empty chunked body without the JSON media type is 415; with it, the empty document", async () => {
+    const chunked = { "transfer-encoding": "chunked" };
+    expect((await post("member/show", { ...chunked, "content-type": "text/plain" }, empty())).status).toBe(415);
+    const answer = await post("schema", { ...chunked, "content-type": "application/json" }, empty());
+    expect(answer.status).toBe(200);
+  });
+
+  test("a chunked body over input.maxBytes is 413 and closes the connection, so does a declared one", async () => {
+    const long = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(new TextEncoder().encode(" ".repeat(1024))),
+    });
+    const chunked = await post("schema", { "content-type": "application/json", "transfer-encoding": "chunked" }, long);
+    expect(chunked.status).toBe(413);
+    expect(chunked.headers.get("connection")).toBe("close");
+    const declared = await post("schema", { "content-type": "application/json", "content-length": "1000000" }, empty());
+    expect(declared.status).toBe(413);
+    expect(declared.headers.get("connection")).toBe("close");
+  });
+
+  test("a body that is not JSON or not an object still names the operation", async () => {
+    for (const [body, reason] of [["{", "NOT_JSON"], ["[]", "NOT_OBJECT"]] as const) {
+      const answer = await post("schema", { "content-type": "application/json", "content-length": String(body.length) }, body);
+      const envelope = (await answer.json()) as { error: { reason: string }; meta: Record<string, unknown> };
+      expect(envelope.error.reason).toBe(reason);
+      expect(envelope.meta).toMatchObject({ operation: "schema", schemaVersion: "2.0" });
+    }
+  });
+});
+
+describe("the discovery routes", () => {
+  const open = fetchHandler(acme(), { base: "/api" });
+
+  test("HEAD answers the headers of GET without a body, whatever the query string or the body", async () => {
+    for (const url of ["https://acme.example/api/openapi.json?x=1", "https://acme.example/.well-known/api-catalog"]) {
+      const answer = await open(new Request(url, { method: "HEAD" }));
+      expect(answer.status).toBe(200);
+      expect(await answer.text()).toBe("");
+      const refused = await open(new Request(url, { method: "POST" }));
+      expect(refused.status).toBe(405);
+      expect(refused.headers.get("allow")).toBe("GET, HEAD");
+    }
+  });
+});
+
+describe("constraints and registries", () => {
+  test("an argument at its default is not given, and `then` is no member of a constraint", async () => {
+    const tool = acme();
+    const listed = await tool.handle("http", { operation: "member_list", arguments: { team: "core", limit: 50, all: true } });
+    expect(error(listed)).toBeUndefined();
+    const both = await tool.handle("http", { operation: "member_list", arguments: { team: "core", limit: 20, all: true } });
+    expect(error(both)).toMatchObject({ reason: "CONSTRAINT" });
+    expect(JSON.stringify(tool.catalog("http").operations.get("schema")?.document["constraints"])).not.toContain('"then"');
+  });
+
+  test("a tool with no warning has an empty warnings registry; a warning code is unknown without `expected`", async () => {
+    const quiet = defineTool({
+      name: "quiet",
+      version: "1.0.0",
+      level: "L1",
+      operations: [
+        defineOperation(
+          { operation: "ping", summary: "Ping", effect: "read", input: z.object({}), outputs: [report("Pong", z.object({ ok: z.boolean() }))], examples: [{}] },
+          () => Effect.succeed({ ok: true }),
+        ),
+      ],
+    });
+    const all = await quiet.handle("http", { operation: "schema", arguments: { warnings: true } });
+    expect(all.kind === "envelope" ? all.envelope["data"] : undefined).toEqual({ kind: "warnings", warnings: [] });
+    const one = await quiet.handle("http", { operation: "schema", arguments: { warning: "X" } });
+    expect(error(one)).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/warning" });
+    expect((error(one) as JsonObject)["expected"]).toBeUndefined();
+  });
+});
+
 describe("a path outside the base tells no more than an unknown route (Table T10)", () => {
   const send = (fetch: (request: Request) => Promise<Response>, headers: Record<string, string> = {}) =>
     fetch(new Request("https://acme.example/other", { method: "POST", headers }));
@@ -193,7 +273,8 @@ describe("a path outside the base tells no more than an unknown route (Table T10
       expect(answer.status).toBe(404);
       const { error } = (await answer.json()) as { error: Record<string, unknown> };
       expect(error).toMatchObject({ code: "OPERATION_NOT_FOUND" });
-      expect(error["expected"]).toContain("member_show");
+      expect(error["expected"]).toContain("member");
+      expect(error["expected"]).not.toContain("member_show");
     }
   });
 

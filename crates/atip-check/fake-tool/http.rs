@@ -101,7 +101,8 @@ fn reason_phrase(status: u16) -> &'static str {
     }
 }
 
-fn write(stream: &mut TcpStream, answer: Answer) {
+/// Writes `answer`; to a `HEAD` request the headers of the answer to a `GET` and no body (RFC 9110 9.3.2).
+fn write(stream: &mut TcpStream, answer: Answer, head_request: bool) {
     let (status, mut headers, body) = match answer {
         Answer::Json(status, body, headers) => {
             let text = atip::line(&body);
@@ -135,7 +136,13 @@ fn write(stream: &mut TcpStream, answer: Answer) {
     ));
     let _written = stream
         .write_all(head.as_bytes())
-        .and_then(|()| stream.write_all(&body))
+        .and_then(|()| {
+            if head_request {
+                Ok(())
+            } else {
+                stream.write_all(&body)
+            }
+        })
         .and_then(|()| stream.flush());
     // What the client sent and the fake did not read is drained, so that closing sends no reset before the answer.
     let _shut = stream.shutdown(Shutdown::Write);
@@ -201,12 +208,40 @@ fn answer(stream: TcpStream) {
     };
     let mut writer = stream;
     let answered = process(&received, &mut reader);
-    write(&mut writer, answered);
+    write(&mut writer, answered, received.method == "HEAD");
 }
 
-fn read_body(reader: &mut BufReader<TcpStream>, length: u64) -> Vec<u8> {
+/// The body of a request: `length` bytes when it declares them, else the chunks of a `Transfer-Encoding: chunked` body;
+/// at most `limit` bytes either way, the rest is left unread.
+fn read_body(reader: &mut BufReader<TcpStream>, length: u64, chunked: bool, limit: u64) -> Vec<u8> {
     let mut body = Vec::new();
-    let _read = reader.take(length).read_to_end(&mut body);
+    if !chunked {
+        let _read = reader.take(length.min(limit)).read_to_end(&mut body);
+        return body;
+    }
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            break;
+        }
+        let size = line.trim().split(';').next().unwrap_or_default();
+        let Ok(size) = u64::from_str_radix(size, 16) else {
+            break;
+        };
+        if size == 0 {
+            break;
+        }
+        let kept = u64::try_from(body.len()).unwrap_or(u64::MAX);
+        let want = size.min(limit.saturating_sub(kept));
+        let _read = Read::by_ref(reader).take(want).read_to_end(&mut body);
+        if u64::try_from(body.len()).unwrap_or(u64::MAX) >= limit {
+            break;
+        }
+        let mut end = [0u8; 2];
+        if reader.read_exact(&mut end).is_err() {
+            break;
+        }
+    }
     body
 }
 
@@ -218,6 +253,7 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
         .header("content-length")
         .and_then(|length| length.parse::<u64>().ok())
         .unwrap_or(0);
+    let chunked = received.header("transfer-encoding").is_some();
     let content_type = received.header("content-type");
     let mut head = Head {
         method: &received.method,
@@ -225,7 +261,11 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
         query,
         content_type,
         length,
+        transfer_encoding: chunked,
     };
+    if seeded("httpHeadRefused") && head.method == "HEAD" {
+        head.method = "PUT";
+    }
     if seeded("httpMediaIgnored") {
         head.content_type = Some(atip::http::JSON);
     }
@@ -236,6 +276,7 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
         return refused(Refusal {
             status: 400,
             allow: None,
+            close: false,
             operation: None,
             error: atip::HttpFraming::QueryString.error("no argument travels in the URL"),
         });
@@ -288,30 +329,32 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
         return refused(atip::http::unknown(catalog, path, access));
     };
     if seeded("httpBodyBeforeLength") && catalog.operation(&id).is_some() {
-        let body = read_body(reader, length);
-        if let Err(refusal) = atip::http::resolve(catalog, &id, length, access) {
-            return refused(refusal);
-        }
-        return operation(&id, &body);
+        let body = read_body(reader, length, chunked, u64::MAX);
+        return match atip::http::resolve(catalog, &id, length, access) {
+            Ok(document) => operation(&id, document, &body),
+            Err(refusal) => refused(refusal),
+        };
     }
-    if let Err(refusal) = atip::http::resolve(catalog, &id, length, access) {
-        return refused(refusal);
-    }
-    let body = read_body(reader, length);
-    operation(&id, &body)
+    let document = match atip::http::resolve(catalog, &id, length, access) {
+        Ok(document) => document,
+        Err(refusal) => return refused(refusal),
+    };
+    let body = read_body(reader, length, chunked, atip::http::read_limit(document));
+    operation(&id, document, &body)
 }
 
-/// The operation `id` on the body `bytes`, once the request is framed and resolved.
-fn operation(id: &str, bytes: &[u8]) -> Answer {
+/// The operation `id` (its document `document`) on the body `bytes`, once the request is framed and resolved.
+fn operation(id: &str, document: &Value, bytes: &[u8]) -> Answer {
     if seeded("httpEmptyBodyRefused") && bytes.is_empty() {
         return refused(Refusal {
             status: 400,
             allow: None,
-            operation: None,
+            close: false,
+            operation: Some(id.to_string()),
             error: atip::HttpFraming::NotJson.error("the body is empty"),
         });
     }
-    let document = match atip::http::body(bytes) {
+    let document = match atip::http::body(id, document, bytes) {
         Ok(document) => document,
         Err(mut refusal) => {
             if seeded("httpNotObjectInvalid") && refusal.error.reason_name() == Some("NOT_OBJECT") {
@@ -328,6 +371,7 @@ fn operation(id: &str, bytes: &[u8]) -> Answer {
         return refused(Refusal {
             status: 500,
             allow: None,
+            close: false,
             operation: Some(id.to_string()),
             error: atip::Error::core("INTERNAL", "no spec"),
         });

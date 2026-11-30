@@ -474,6 +474,11 @@ fn route(line: &str) -> Option<&'static str> {
     if line.starts_with("item ") || has("batch") || has("BATCH") {
         return Some("L2.batch");
     }
+    // the checks that judge a route and the ids valid at it (`L0.unknown-operation`, `L0.bare`, `L1.groups`,
+    // `L0.unknown-argument`) own the lines about where an answer stopped
+    if has("is not what is valid at") || has("but the request resolved to") {
+        return None;
+    }
     if has("not in the registry")
         || has("not registered under")
         || has("warning registry")

@@ -143,9 +143,13 @@ pub enum Refusal {
     /// `params.name` is none of the three tools: a JSON-RPC error `-32602` whose `data` is the failure envelope of this
     /// error (`OPERATION_NOT_FOUND`, `expected` the three names).
     UnknownTool(Error),
-    /// A tool result with `isError: true` and the failure envelope of this error; `meta.operation` is the operation for
-    /// `WRONG_TOOL` and absent otherwise.
-    Refused(Error),
+    /// A tool result with `isError: true` and the failure envelope of `error`; `meta.operation` is `operation`: set once
+    /// the call named an operation of the catalog (a group for `OPERATION_REQUIRED`, the operation for `WRONG_TOOL` and
+    /// for `arguments` that is no object), absent before.
+    Refused {
+        operation: Option<String>,
+        error: Error,
+    },
 }
 
 /// The JSON-RPC error code of an unknown tool name (MCP binding 2.1.2): `-32602`, `Invalid params`.
@@ -153,11 +157,11 @@ pub const INVALID_PARAMS: i64 = -32602;
 
 /// A `tools/call` of `tool` with the tool arguments `{operation, arguments}`, resolved against `catalog` in the order of
 /// MCP binding 2.1.2: the tool name, `operation` (present and a string), the operation in the catalog (a group is
-/// `OPERATION_REQUIRED` with its children, anything else `OPERATION_NOT_FOUND` with the operations), the tool of its
-/// effect ([`wrong_tool`]), then `arguments`: omitted is the empty input document `{}` (MCP binding 2.2.1), an object is
-/// the input document, and any other value is refused with `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `/arguments`
-/// (Table T10). On success, the operation id and its input document, which the operation then validates against its
-/// `Input`.
+/// `OPERATION_REQUIRED` with its children, anything else `OPERATION_NOT_FOUND` with the ids valid at that position,
+/// [`Catalog::expected_at`]), the tool of its effect ([`wrong_tool`]), then `arguments`: omitted is the empty input
+/// document `{}` (MCP binding 2.2.1), an object is the input document, and any other value is refused with
+/// `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `/arguments` (Table T10). On success, the operation id and its input
+/// document, which the operation then validates against its `Input`.
 pub fn resolve(
     catalog: &Catalog,
     tool: &str,
@@ -175,45 +179,43 @@ pub fn resolve(
     let operation = match tool_arguments.get("operation") {
         Some(Value::String(operation)) => operation,
         Some(other) => {
-            return Err(Refusal::Refused(
-                Error::core("INPUT_INVALID", "operation is an operation id, a string")
+            return Err(Refusal::Refused {
+                operation: None,
+                error: Error::core("INPUT_INVALID", "operation is an operation id, a string")
                     .reason("INVALID_VALUE")
                     .field("/operation")
                     .received(other.clone()),
-            ))
+            })
         }
         None => {
-            return Err(Refusal::Refused(
-                Error::core("INPUT_INVALID", "the tool's arguments name no operation")
+            return Err(Refusal::Refused {
+                operation: None,
+                error: Error::core("INPUT_INVALID", "the tool's arguments name no operation")
                     .reason("MISSING_ARGUMENT")
                     .field("/operation"),
-            ))
+            })
         }
     };
     let given = tool_arguments.get("arguments");
     let Some(document) = catalog.operation(operation) else {
-        let (code, expected): (&'static str, Vec<&str>) = if catalog.groups.contains_key(operation)
-        {
-            let prefix = format!("{operation}_");
-            let children = catalog
-                .operation_ids()
-                .into_iter()
-                .filter(|id| {
-                    id.strip_prefix(&prefix)
-                        .is_some_and(|rest| !rest.contains('_'))
-                })
-                .collect();
-            ("OPERATION_REQUIRED", children)
-        } else {
-            ("OPERATION_NOT_FOUND", catalog.operation_ids())
-        };
-        return Err(Refusal::Refused(
-            Error::core(
+        let (code, group, expected): (&'static str, Option<String>, Vec<&str>) =
+            if catalog.groups.contains_key(operation) {
+                (
+                    "OPERATION_REQUIRED",
+                    Some(operation.clone()),
+                    catalog.children_of(operation),
+                )
+            } else {
+                ("OPERATION_NOT_FOUND", None, catalog.expected_at(operation))
+            };
+        return Err(Refusal::Refused {
+            operation: group,
+            error: Error::core(
                 code,
                 format!("{operation} is not an operation of this server"),
             )
             .expected(expected),
-        ));
+        });
     };
     let effect = match document["effect"].as_str() {
         Some("read") => Effect::Read,
@@ -225,23 +227,25 @@ pub fn resolve(
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
-        return Err(Refusal::Refused(wrong_tool(
-            operation, arguments, called, effect,
-        )));
+        return Err(Refusal::Refused {
+            operation: Some(operation.clone()),
+            error: wrong_tool(operation, arguments, called, effect),
+        });
     }
     let arguments = match given {
         None => Map::new(),
         Some(Value::Object(arguments)) => arguments.clone(),
         Some(other) => {
-            return Err(Refusal::Refused(
-                Error::core(
+            return Err(Refusal::Refused {
+                operation: Some(operation.clone()),
+                error: Error::core(
                     "INPUT_INVALID",
                     "the tool's arguments member is the input document, a JSON object",
                 )
                 .reason("NOT_OBJECT")
                 .field("/arguments")
                 .received(other.clone()),
-            ))
+            })
         }
     };
     Ok((operation.clone(), arguments))
@@ -294,7 +298,7 @@ mod tests {
         let call = |tool: &str, arguments: Value| {
             resolve(&catalog, tool, arguments.as_object().expect("an object"))
         };
-        let Err(Refusal::Refused(error)) = call(
+        let Err(Refusal::Refused { error, .. }) = call(
             "write",
             json!({"operation": "member_purge", "arguments": {"team": "core"}}),
         ) else {
@@ -318,13 +322,13 @@ mod tests {
             Err(Refusal::UnknownTool(_))
         ));
         assert!(
-            matches!(call("read", json!({})), Err(Refusal::Refused(error)) if error.reason_name() == Some("MISSING_ARGUMENT"))
+            matches!(call("read", json!({})), Err(Refusal::Refused { error, .. }) if error.reason_name() == Some("MISSING_ARGUMENT"))
         );
         assert!(
-            matches!(call("read", json!({"operation": "member"})), Err(Refusal::Refused(error)) if error.code() == "OPERATION_REQUIRED")
+            matches!(call("read", json!({"operation": "member"})), Err(Refusal::Refused { error, .. }) if error.code() == "OPERATION_REQUIRED")
         );
         assert!(
-            matches!(call("read", json!({"operation": "nope"})), Err(Refusal::Refused(error)) if error.code() == "OPERATION_NOT_FOUND")
+            matches!(call("read", json!({"operation": "nope"})), Err(Refusal::Refused { error, .. }) if error.code() == "OPERATION_NOT_FOUND")
         );
         assert_eq!(
             call("destructive", json!({"operation": "member_purge"})),
@@ -334,6 +338,26 @@ mod tests {
             Step::new("schema", Map::new()).to_mcp(Effect::Read)["name"],
             json!("read")
         );
+    }
+
+    #[test]
+    fn an_unknown_operation_lists_the_ids_valid_at_its_position() {
+        let catalog = purge_catalog();
+        let refused = |operation: &str| {
+            let arguments = json!({ "operation": operation });
+            match resolve(&catalog, "read", arguments.as_object().expect("an object")) {
+                Err(Refusal::Refused { operation, error }) => (operation, error),
+                other => panic!("{operation} is refused: {other:?}"),
+            }
+        };
+        let (operation, error) = refused("nope");
+        assert_eq!(operation, None);
+        assert_eq!(error.expected_values(), ["member"], "the root entries");
+        let (_, error) = refused("member_lst");
+        assert_eq!(error.expected_values(), ["member_purge"]);
+        let (operation, error) = refused("member");
+        assert_eq!(operation.as_deref(), Some("member"));
+        assert_eq!(error.expected_values(), ["member_purge"]);
     }
 
     #[test]
@@ -351,9 +375,10 @@ mod tests {
                 "destructive",
                 tool_arguments.as_object().expect("an object"),
             );
-            let Err(Refusal::Refused(error)) = refused else {
+            let Err(Refusal::Refused { operation, error }) = refused else {
                 panic!("arguments {given} is refused: {refused:?}");
             };
+            assert_eq!(operation.as_deref(), Some("member_purge"), "{given}");
             assert_eq!(
                 (error.code(), error.reason_name(), error.field_pointer()),
                 ("INPUT_INVALID", Some("NOT_OBJECT"), Some("/arguments")),
@@ -365,7 +390,7 @@ mod tests {
         let wrong = json!({"operation": "member_purge", "arguments": []});
         let refused = resolve(&catalog, "write", wrong.as_object().expect("an object"));
         assert!(
-            matches!(refused, Err(Refusal::Refused(error)) if error.reason_name() == Some("WRONG_TOOL"))
+            matches!(refused, Err(Refusal::Refused { error, .. }) if error.reason_name() == Some("WRONG_TOOL"))
         );
         let omitted = json!({"operation": "member_purge"});
         assert_eq!(

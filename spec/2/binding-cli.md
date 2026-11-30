@@ -39,9 +39,9 @@ arguments}` into argv.
 2.1.1. On the command line, an operation id (`finding_close`, `billing_invoice_send`, `schema`, `skills_show`) is
 written as its `_`-separated words (`<tool> finding close`, `<tool> billing invoice send`, `<tool> schema`,
 `<tool> skills show`). A request that stops at a group word or runs the bare executable without an operation is refused
-with `OPERATION_REQUIRED` (exit 2), `expected` the operations under that group (or at the root). An unknown command word
-is refused with `OPERATION_NOT_FOUND` (exit 2), `expected` the operation ids (and group ids) of the catalog at that
-position, as `spec/2/core.md` 4.1.2 says.
+with `OPERATION_REQUIRED` (exit 2), `expected` the children of that group (or the root entries). An unknown command word
+is refused with `OPERATION_NOT_FOUND` (exit 2), `expected` the operation and group ids valid at that position: the
+children of the deepest group the words before it name, or the root entries, as `spec/2/core.md` 4.1.2 says.
 
 2.1.2. Every non-positional argument (`cli.position` absent) has a long option flag derived from its camelCase name
 (`spec/2/core.md` 4.1.4) by converting each uppercase ASCII letter `A`–`Z` to `-` followed by its lowercase letter and

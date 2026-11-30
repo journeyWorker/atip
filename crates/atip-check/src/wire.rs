@@ -62,6 +62,9 @@ pub struct Outgoing {
     /// A `Content-Length` sent with no body behind it: the body is not sent (Table T10 step 7, the bound judged before
     /// the body is read).
     pub declared: Option<u64>,
+    /// The body goes as one `Transfer-Encoding: chunked` request body (a chunk when it is not empty, then the last chunk)
+    /// and no `Content-Length`: a body of no declared length.
+    pub chunked: bool,
 }
 
 impl Outgoing {
@@ -282,8 +285,13 @@ pub fn send(
     let length = request
         .declared
         .unwrap_or(u64::try_from(request.body.len()).unwrap_or(u64::MAX));
+    let framing_header = if request.chunked {
+        "Transfer-Encoding: chunked".to_string()
+    } else {
+        format!("Content-Length: {length}")
+    };
     let mut bytes = format!(
-        "{} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Length: {length}\r\n",
+        "{} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n{framing_header}\r\n",
         request.method, request.target, origin.authority
     )
     .into_bytes();
@@ -291,7 +299,14 @@ pub fn send(
         bytes.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
     }
     bytes.extend_from_slice(b"\r\n");
-    if request.declared.is_none() {
+    if request.chunked {
+        if !request.body.is_empty() {
+            bytes.extend_from_slice(format!("{:x}\r\n", request.body.len()).as_bytes());
+            bytes.extend_from_slice(&request.body);
+            bytes.extend_from_slice(b"\r\n");
+        }
+        bytes.extend_from_slice(b"0\r\n\r\n");
+    } else if request.declared.is_none() {
         bytes.extend_from_slice(&request.body);
     }
     // A server may answer and close before it reads the body (a refusal of the head): what it answered is still read.
@@ -311,7 +326,10 @@ pub fn send(
                         .find(|(header, _)| header == name)
                         .map(|(_, value)| value.to_ascii_lowercase())
                 };
-                let framing = if value("transfer-encoding")
+                let framing = if request.method == "HEAD" {
+                    // The answer to a HEAD carries the headers of a GET and no body (RFC 9110 9.3.2).
+                    Framing::Length(0)
+                } else if value("transfer-encoding")
                     .is_some_and(|coding| coding.contains("chunked"))
                 {
                     Framing::Chunked

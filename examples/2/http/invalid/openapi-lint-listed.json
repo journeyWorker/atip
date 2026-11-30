@@ -123,6 +123,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -244,6 +254,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -407,6 +427,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -536,6 +566,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -707,6 +747,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -834,6 +884,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -970,6 +1030,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -1118,6 +1188,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -1279,6 +1359,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -1406,6 +1496,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -1569,6 +1669,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -1692,6 +1802,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -1844,6 +1964,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -1983,6 +2113,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {
@@ -2151,6 +2291,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -2282,6 +2432,16 @@
                       }
                     }
                   },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
                   "500": {
                     "description": "The operation failed, or the tool did",
                     "content": {
@@ -2405,6 +2565,16 @@
                   },
                   "413": {
                     "description": "Refused: the request is too large",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/FailureEnvelope"
+                        }
+                      }
+                    }
+                  },
+                  "415": {
+                    "description": "Refused: the media type is not application/json",
                     "content": {
                       "application/json": {
                         "schema": {

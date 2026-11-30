@@ -788,7 +788,8 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         let constraints = list(&operation["constraints"]);
         for constraint in constraints.iter().filter(|c| c.is_object()) {
             let mut mentioned = texts(&constraint["names"]);
-            mentioned.extend(texts(&constraint["then"]));
+            mentioned.extend(texts(&constraint["require"]));
+            mentioned.extend(texts(&constraint["forbid"]));
             if constraint["if"].is_object() {
                 mentioned.push(text(&constraint["if"]["name"]).into_owned());
             }

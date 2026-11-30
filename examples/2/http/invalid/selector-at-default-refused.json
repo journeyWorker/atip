@@ -1,0 +1,56 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "errors: false is a selector at its default and is not given",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/schema",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "operation": "member_list",
+          "errors": false
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "CONSTRAINT",
+            "message": "operation and errors exclude one another",
+            "retryable": false,
+            "refused": true,
+            "field": "/errors"
+          },
+          "meta": {
+            "operation": "schema",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "2.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

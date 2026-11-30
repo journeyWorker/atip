@@ -86,7 +86,7 @@ pub fn http_status(code: &str) -> u16 {
 }
 
 /// The fixed description of an HTTP status in a derived OpenAPI document (HTTP binding 5.2.1), for every status
-/// Table T3 maps to; `None` for another.
+/// Table T3 maps to and `415`; `None` for another.
 pub const fn status_description(status: u16) -> Option<&'static str> {
     Some(match status {
         200 => "Success",
@@ -97,6 +97,7 @@ pub const fn status_description(status: u16) -> Option<&'static str> {
         404 => "Refused: a named object does not exist",
         409 => "Refused: the request conflicts with the target's state or an earlier answer",
         413 => "Refused: the request is too large",
+        415 => "Refused: the media type is not application/json",
         500 => "The operation failed, or the tool did",
         501 => "Refused: not supported here",
         503 => "Refused: unavailable now; repeat later",
