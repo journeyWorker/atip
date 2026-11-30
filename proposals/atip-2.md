@@ -3,7 +3,7 @@
 Status: proposal, 2026-12-01, written against spec 1.6.2. Not normative. It follows the two confirmed directions
 [decisions/D46](../decisions/D46-beyond-the-cli.md) (a core and bindings for CLI, HTTP and MCP, a clean cutover) and
 [decisions/D47](../decisions/D47-zod.md) (zod for every schema on the TypeScript side), and records no decision of its
-own.
+own. One question it raised has since been settled by [decisions/D49](../decisions/D49-atip-2-design.md) (8.1).
 
 After reading it the owner can accept or change the design, and the spec writer can write `spec/atip-2.md` and the
 three binding documents from sections 5 and 6 without choosing anything. Section 8 lists what is left to choose.
@@ -35,11 +35,11 @@ Five choices carry the design:
    controls are reserved arguments with fixed names.
 3. **The operation id is the tool name.** Words joined by `_`, so that one string is a valid MCP tool name in every
    tool-calling API, a route and a `next` target.
-4. **Every HTTP operation is `POST` with a JSON body.** No argument travels in a URL (open question 8.1).
+4. **Every HTTP operation is `POST` with a JSON body.** No argument travels in a URL (settled, 8.1).
 5. **Derived surfaces.** OpenAPI and `tools/list` are generated from the catalog and checked for equality; nobody
    writes them.
 
-To decide: the two questions of section 8 (the HTTP method of `read` operations; which tool proves the MCP binding).
+To decide: the one open question of section 8 (which tool proves the MCP binding).
 
 One finding changes the brief: MCP `2025-11-25` is no longer current. `2026-07-28` is released **(V)**; it removes the
 `initialize` handshake and sessions, moves tasks into an extension with other methods, and replaces server-initiated
@@ -254,6 +254,8 @@ word      = lower *( lower / DIGIT ) *( "-" 1*( lower / DIGIT ) )
 - `_` never occurs in a word, so id and words convert both ways. `.` was set aside because tool-calling APIs refuse it.
 - A group is an id prefix. A request that names a group or nothing is refused with `OPERATION_REQUIRED`; an id outside
   the catalog with `OPERATION_NOT_FOUND`; both carry `expected`.
+- The first words `schema` and `skills` are reserved: `schema` is the self-description operation and `skills` the
+  group of the guide operation `skills_show` (5.2.12). A tool defines no other operation or group under either word.
 - An argument name is the document key: `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`. The CLI option is derived (`forAgent`
   gives `--for-agent`), and the pattern makes the derivation reversible. No argument name ends in `Id`.
 
@@ -382,10 +384,18 @@ An operation that does not finish its work declares `async: {monitor: "<operatio
   `wait: true`. It never presents the work as done.
 - Every monitor answer carries `meta.work`. `state` is `working`, `done`, `failed` or `cancelled`; a caller treats an
   unknown value as `working`.
-- With `wait: true` the monitor answers a success when the work is done, a failure with a registered code when it ended
-  otherwise, and a retryable `…_TIMEOUT` failure with the same step in `next` when `timeout` ran out.
+- Without `wait` the monitor is a read of the state: it succeeds in every state, and the caller learns how the work
+  ended from `state`, never from `ok`. With `wait: true` its own outcome is the work's.
 
-No generic operations service is added, and work is not mapped to MCP tasks (5.3).
+| `meta.work.state` | Monitor without `wait` | Monitor with `wait: true` |
+|---|---|---|
+| `working` | Success | Held until the work ends or `timeout` runs out; then a failure with the tool's `…_TIMEOUT` code, retryable, `refused: false`, `state` still `working`, the same step in `next` |
+| `done` | Success; `data` is the work's report | The same success |
+| `failed`, `cancelled` | Success: the read succeeded, and `state` reports the ending | A failure with the tool's registered code for that ending, of condition `FAILED` or `INCOMPLETE`, `refused: false` |
+
+A work id the tool does not know is refused with the tool's `…_NOT_FOUND` code, with or without `wait`. Table T7 gives
+the exit, status and `isError` of each row. No generic operations service is added, and work is not mapped to MCP
+tasks (5.3).
 
 #### 5.2.10. Streams
 
@@ -433,8 +443,16 @@ that the catalogs they serve leave out:
 ```
 
 `cli` holds `position` (which makes the argument an operand), `variadic`, `short`, `valueName`, `env`, `commaList` and
-`count`. The catalog a binding serves describes exactly the operations reachable through that binding. A deployment may
-require credentials for `schema` and may leave out operations the caller is not authorised for; nothing else filters it.
+`count`.
+
+The catalog a binding serves describes exactly the operations reachable through that binding:
+
+- `schema`, and `skills_show` at L2, are ordinary entries of `tree.operations` with operation documents of their own,
+  so OpenAPI and `tools/list` stay pure functions of the catalog.
+- An operation with a `path` argument is left out of the catalog of a binding without a shared file system: always
+  on HTTP, and on MCP unless the server runs over stdio. It stays reachable on the CLI.
+- A deployment may require credentials for `schema` and may leave out operations the caller is not authorised for.
+  Nothing else filters a catalog.
 
 **Derived surfaces.** Both are pure functions of the catalog, in catalog order, and the checker regenerates them.
 
@@ -489,7 +507,7 @@ URL.
 | Headers, `_meta` | Not applicable | `Content-Type: application/json` on the request; no header the protocol defines | `progressToken` only |
 
 **T3. Outcome.** `ok` is `true` exactly when the exit is 0, the status is 200 or 202, and `isError` is absent or
-`false`. A status follows the code's condition and is never chosen at a call site.
+`false`. A status follows T3, and T10 for HTTP framing, and is never chosen at a call site.
 
 | Condition or code | `refused` | CLI exit | HTTP status | MCP |
 |---|---|---|---|---|
@@ -563,8 +581,12 @@ No `If-Match`, no confirmation prompt, no elicitation. A host may still ask its 
 | | CLI | HTTP | MCP |
 |---|---|---|---|
 | Start | Exit 0, the accepted envelope | 202, the accepted envelope | A result, the accepted envelope |
-| Status and wait | The monitor operation, `--wait --timeout 30s` | `POST` to the monitor's route with `wait` and `timeout`; the request is held up to `timeout` | A call of the monitor tool with `wait`; `notifications/progress` while it waits, if the caller sent a token |
-| Done; ended otherwise; time ran out | 0; 1 with the tool's code; 1 with `…_TIMEOUT` | 200; 500; 504 | Result; `isError`; `isError`, retryable |
+| How to ask | The monitor operation; `--wait --timeout 30s` to wait | `POST` to the monitor's route; `wait` and `timeout` in the body hold the request up to `timeout` | A call of the monitor tool; with `wait`, `notifications/progress` while it waits, if the caller sent a token |
+| Without `wait`, any state | Exit 0, a success | 200, a success | A result, `isError` false |
+| With `wait`, state `done` | Exit 0 | 200 | A result, `isError` false |
+| With `wait`, state `failed` or `cancelled` | Exit 1, the tool's `…_FAILED` or `…_INCOMPLETE` code | 500 | `isError: true` |
+| With `wait`, time ran out | Exit 1, the tool's `…_TIMEOUT` code, retryable | 504 | `isError: true`, retryable |
+| An unknown work id | Exit 2, the tool's `…_NOT_FOUND` code | 404 | `isError: true` |
 
 - HTTP: the monitor's route is the status monitor that RFC 9110 expects a 202 to point to; the pointer is
   `meta.next[0]`. There is no `Location` header, because a step is a `POST` with a body.
@@ -697,7 +719,7 @@ check is written once against it.
 | CLI only | The argv grammar, JSON mode despite a parse failure, one document on stdout, stderr, exits, no prompt on a terminal, no switch by environment, the help line, `--help --json` refused, text-mode refusals, the flag form and `--input` give one answer, `INPUT_CONFLICT`, batches, comma lists | CLI |
 | HTTP only | Each T3 status; `Content-Type`; 405 with `Allow`, 415, 413, 401 with `WWW-Authenticate`; a query string refused; 202 for accepted work; SSE framing and the refusal before a stream; `openapi.json` equals the derivation | HTTP |
 | MCP only | `tools/list` equals the derivation (names, order, `inputSchema`, `outputSchema`, annotations); `structuredContent` is the envelope and the text block mirrors it; `isError` against `ok`; an unknown tool is `-32602` with the envelope as `data`; progress only with a token and increasing; the `instructions` line; no elicitation, sampling or input request during a call; the same answers with and without an `initialize` handshake where the server speaks both revisions | MCP |
-| Parity | For a tool checked on two bindings: operation documents equal apart from `cli`; each fixture step answers the same envelope apart from values that vary between two runs | Any two |
+| Parity | For a tool checked on two bindings, over the operations reachable on both (an operation one catalog leaves out, such as one with a `path` argument, is not compared): operation documents equal apart from `cli`; each fixture step answers the same envelope apart from values that vary between two runs | Any two |
 
 Strength, results (`pass`, `fail`, `unsupported`, `unprovided`, `entailed`) and one owner per pass condition stay as
 `approaches/checker.md` has them.
@@ -775,27 +797,26 @@ back by tag. No release contains both contracts, so there is no second path to r
 
 ## 8. Open questions and risks
 
-### 8.1. Which HTTP method a `read` operation uses
+### 8.1. Settled: every HTTP operation is `POST`
 
-Precedent is split and the choice is hard to reverse. `awsJson1_1`, gRPC, JSON-RPC and MCP send every call as `POST`;
-AIP-127 and `restJson1` use `GET` for reads. `GET` cannot be the rule: an input document does not always fit a URL, and
-a retrieval query must not be logged with one. RFC 10008 **(V)**, published in June 2026, defines `QUERY`, a safe and
-idempotent method with a body, which is the exact meaning of `read`; OpenAPI 3.2.0 can describe it and 3.1 cannot.
-Whether clients, proxies and gateways pass `QUERY` six months after publication could not be verified here.
+Settled by [decisions/D49](../decisions/D49-atip-2-design.md): `POST` for every operation in `atip/2`, and no `QUERY`
+form, now or as a later second form. The question was which method a `read` operation uses. Precedent is split:
+`awsJson1_1`, gRPC, JSON-RPC and MCP send every call as `POST`; AIP-127 and `restJson1` use `GET` for reads. `GET`
+cannot be the rule: an input document does not always fit a URL, and a retrieval query must not be logged with one.
+RFC 10008 **(V)**, published in June 2026, defines `QUERY`, a safe and idempotent method with a body, which is the
+exact meaning of `read`; OpenAPI 3.2.0 can describe it and 3.1 cannot. Whether clients, proxies and gateways pass
+`QUERY` six months after publication could not be verified here. A caller learns that a repeat is safe from `effect`,
+so only intermediaries that do not know atip lose something, and changing the method of `read` operations later would
+be a major change.
 
-**Recommendation:** `POST` for every operation in `atip/2`, as written above. A caller learns that a repeat is safe
-from `effect`, so only intermediaries that do not know atip lose something. Do not add `QUERY` later as a second form:
-changing the method of `read` operations is a major change, so the choice is made once. If the owner prefers `QUERY`
-now, the change is one line in T1 and T9 ("`QUERY` when `effect` is `read`"), OpenAPI 3.2 as the derived document, and
-one checker row.
-
-### 8.2. Which tool proves the MCP binding
+### 8.2. Open: which tool proves the MCP binding
 
 decisions/D46 names canon, lute and `atip-check` for the cutover; none of them serves MCP, and pelago has no
 operations yet. Until a real tool does, the MCP binding is tested only against the checker's fake server.
 
 **Recommendation:** forca, after step 8. It is the one tool that already serves the same operations over CLI and MCP,
 and its MCP server shows every gap section 4.2 lists. Its 288 tree entries also test how a large catalog is listed.
+This stays open until forca's owner agrees to the cutover.
 
 ### 8.3. Risks
 
