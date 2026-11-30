@@ -189,7 +189,12 @@ impl Argument {
         self.default
             .as_ref()
             .filter(|default| !self.default_is_implied(default))
-            .is_some_and(|default| default == value)
+            .is_some_and(|default| match (default, value) {
+                (Value::Number(default), Value::Number(value)) => {
+                    default == value || default.as_f64() == value.as_f64()
+                }
+                (default, value) => default == value,
+            })
     }
 
     /// A `string` argument named `name`, neither required nor repeatable, with no default.
