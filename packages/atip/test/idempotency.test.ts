@@ -13,6 +13,7 @@ import {
   type IdempotencyStore,
   type JsonObject,
   memoryIdempotencyStore,
+  planDigest as planDigestOf,
   type Reconciled,
   report,
 } from "../src/index.ts";
@@ -226,6 +227,58 @@ describe("an unknown outcome keeps the key (core 7.4 step 5)", () => {
     const repeats = await Promise.all(Array.from({ length: 6 }, () => jobs.handle("http", start)));
     for (const repeat of repeats) expect(error(repeat)).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED" });
     expect(world.effects).toBe(1);
+  });
+});
+
+describe("a destructive operation's plan makes no effect (core 7.2)", () => {
+  test("a defect in plan() frees the key: the retry with the same key commits", async () => {
+    let broken = false;
+    let deleted = 0;
+    const effects = [{ action: "delete", target: "old.log" }];
+    const tool = defineTool({
+      name: "files",
+      version: "1.0.0",
+      level: "L1",
+      groups: { file: "Files" },
+      idempotency: memoryIdempotencyStore(),
+      operations: [
+        defineOperation(
+          {
+            operation: "file_purge",
+            summary: "Delete the old files",
+            effect: "destructive",
+            idempotency: "replay-safe",
+            input: z.object({ commit: reserved.commit, planDigest: reserved.planDigest, idempotencyKey: reserved.idempotencyKey }),
+            outputs: [
+              report("Purged", z.object({ committed: z.boolean(), planDigest: z.string().optional(), effects: z.array(z.object({})).optional(), deleted: z.int().optional() })),
+            ],
+            examples: [{}],
+          },
+          {
+            plan: () => {
+              if (broken) {
+                broken = false;
+                throw new Error("the listing broke");
+              }
+              return Effect.succeed({ data: {}, effects });
+            },
+            commit: () =>
+              Effect.sync(() => {
+                deleted += 1;
+                return { deleted };
+              }),
+          },
+        ),
+      ],
+    });
+    // the digest covers the arguments of the preview, the key among them (core 7.5.2)
+    const planDigest = planDigestOf({ operation: "file_purge", arguments: { idempotencyKey: "k1" }, effects, data: {} });
+    broken = true;
+    const commit = { operation: "file_purge", arguments: { commit: true, planDigest, idempotencyKey: "k1" } };
+    expect(error(await tool.handle("http", commit))).toMatchObject({ code: "INTERNAL" });
+    expect(data(await tool.handle("http", commit))).toMatchObject({ committed: true, deleted: 1 });
+    expect(data(await tool.handle("http", commit))).toMatchObject({ committed: true, deleted: 1 });
+    expect(deleted).toBe(1);
   });
 });
 

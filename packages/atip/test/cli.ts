@@ -10,7 +10,7 @@
  *   atip check --bin packages/atip/test/cli.ts --fixture packages/atip/test/acme.fixture.json --deep
  */
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { type HeldOutcome, type IdempotencyRow, type IdempotencyStore, runCli } from "../src/index.ts";
 import { acme } from "./acme.ts";
 import { type AcmeWorld, newWorld, type WorkerOutcome } from "./acme-common.ts";
@@ -98,9 +98,19 @@ const fileStore = (): IdempotencyStore => {
   };
   return {
     reserve: async (scope, fingerprint) => {
-      // the row is written whole beside its place, then linked into it: the link fails when a row is there
-      const temporary = `${pathOf(scope)}.${process.pid}.tmp`;
-      writeFileSync(temporary, JSON.stringify({ scope, fingerprint, state: "in-flight" } satisfies IdempotencyRow));
+      if (create(pathOf(scope), JSON.stringify({ scope, fingerprint, state: "in-flight" } satisfies IdempotencyRow))) return { kind: "reserved" };
+      const row = read(scope);
+      if (row === undefined) return { kind: "held", fingerprint, outcome: Promise.resolve({ state: "released" }) };
+      return { kind: "held", fingerprint: row.fingerprint, outcome: watch(scope) };
+    },
+    claim: async (scope) => {
+      // one claimer at a time holds the claim lock; under it, an unknown row becomes in-flight again
+      const lock = `${pathOf(scope)}.claim`;
+      if (olderThan(lock, CLAIM_MS)) rmSync(lock, { force: true });
+      if (!create(lock, String(process.pid))) {
+        await Bun.sleep(5);
+        return false;
+      }
       try {
         const row = read(scope);
         if (row === undefined || stateOf(scope, row) !== "unknown") return false;
@@ -114,9 +124,7 @@ const fileStore = (): IdempotencyStore => {
       const row = read(scope);
       if (row !== undefined) write({ ...row, state: "settled", answer });
     },
-    release: async (scope) => {
-      if (existsSync(pathOf(scope))) unlinkSync(pathOf(scope));
-    },
+    release: async (scope) => rmSync(pathOf(scope), { force: true }),
     markUnknown: async (scope) => {
       const row = read(scope);
       if (row !== undefined) write({ ...row, state: "unknown" });
