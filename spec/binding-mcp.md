@@ -445,9 +445,15 @@ inside the nested `result`.
   on the request, any call to `tasks/get`, `tasks/update`, `tasks/cancel` or `subscriptions/listen` (with `taskIds`) MUST
   be refused with the JSON-RPC error `-32021` and
   `error.data: {"requiredCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}}}`.
+- **Finding the work.** A `taskId` is the work of the monitor whose answer carries `meta.work` with `meta.work.id`
+  equal to it (`spec/core.md` 9.2); no other answer of a monitor identifies a task. In particular, a refusal does not,
+  whatever its code.
 - If `params.taskId` on `tasks/get`, `tasks/update` or `tasks/cancel` is unknown, has lapsed, or belongs to another
   authenticated caller (`spec/core.md` 14.4), the server MUST respond with the JSON-RPC error `-32602`
-  (`Invalid params`). (On Streamable HTTP, clients mirror `taskId` in the `Mcp-Name` header for routing.)
+  (`Invalid params`). (On Streamable HTTP, clients mirror `taskId` in the `Mcp-Name` header for routing.) When the
+  server could not look (a monitor answered with a condition other than one that says the id is not a work of its
+  own, such as `UNAVAILABLE`), it MUST respond with the JSON-RPC error `-32603` (`Internal error`) and never report the
+  task as unknown.
 - For a valid `taskId` visible to the caller:
   - `tasks/get` returns the task object in its current status (7.2.2) with `resultType: "complete"`.
   - `tasks/update` ignores any `inputResponses` (since `input_required` is never entered) and returns the empty
