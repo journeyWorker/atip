@@ -90,3 +90,4 @@ fields-meta-differs.json	fields.meta-differs
 fields-meta-order.json	fields.meta-order
 id-is-verb-answered.json	id.verb-collision
 parent-is-verb-answered.json	parent.verb-collision
+fields-meta-map-keys-last.json	fields.meta-order

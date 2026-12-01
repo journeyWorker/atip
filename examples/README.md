@@ -34,10 +34,10 @@ run over stdio, so theirs keeps it. HTTP serves surface `v1` under the base `/ap
 
 | Collection / operation | What it witnesses |
 |---|---|
-| `members` (`list`, `get`, `create`, `update`, `delete`, `tag`, `select`, `purge`, `export`, `roster`, `find`) | the query profile (`where`, `sort`, `include`, the relation `owners`, `limits`), field selection with relations, an item action (`tag`), collection actions (`select`, `purge`), a destructive preview and commit, a batch, a validator and its `rejects` |
+| `members` (`list`, `get`, `create`, `update`, `delete`, `tag`, `select`, `purge`, `export`, `roster`, `find`) | the query profile (`where`, `sort`, `include`, the relation `owners`, `limits`), field selection with relations and with two keys of one declared map (`attributes.region`, `attributes["http.status-code"]`, listed in `meta.fields` at the place of `attributes`), an item action (`tag`), collection actions (`select`, `purge`), a destructive preview and commit, a batch, a validator and its `rejects` |
 | `users` | the target of the relation `owners`; a collection with a query registry and `GET` routes |
 | `deploys` (`create`, `get`, `history`) | accepted work and its monitor (`wait`, `timeout`), an idempotency key, every ending, `410` for an expired item; its `item` is the `DeployStatus` that `get` answers |
-| `pages` (`label`, `recent`) and `comments` (child of `pages`) | `dryRun`, a nested route (`POST /v1/pages/{parent}/comments`, `201` with `Location`), `STORE_UNAVAILABLE`; `pages.recent` is an action on the collection, so `recent` is no `id` of a page and no `parent` of a comment (R2); `/v1/pages` has no route of its own and answers `404` |
+| `pages` (`label`, `recent`) and `comments` (child of `pages`) | `dryRun`, a nested route (`POST /v1/pages/{parent}/comments`, `201` with `Location`), `STORE_UNAVAILABLE`; `pages.recent` is an action on the collection, so `recent` is no `id` of a page and no `parent` of a comment (R2); `/v1/pages` has no route of its own and answers `404`, and so does `/v1/pages/{id}/comments/{id}/nope`, listing `comments.*` (the deepest collection the path resolved) |
 | `quota` | a singleton (`GET /v1/quota`); its `item` is the `Quota` that `get` answers |
 | `filters` (`test`) | a `json` argument whose domain admits `true`, `false` and objects |
 | `skills` (`list`, `get`) | the guides, open without a credential, the Skills extension on MCP |

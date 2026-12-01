@@ -707,16 +707,23 @@ type Plan = {
   /** `meta.fields`, as a set, or undefined when no projection runs */
   meta?: string[]
 }
-/** `paths` in declaration order (Annex F4 rule 5): the `keep` paths first, then the paths the `fields` declaration lists; a path it does not list (a map key) follows, in request order. */
+/**
+ * `paths` in the order of Annex F4 rule 5: the `keep` paths first, in `keep` order; each other path at the position in
+ * `paths` of the declared entry it equals or extends (the longest such entry; a map key takes the place of its map);
+ * paths under one entry keep their given order (the request's, or `default`'s); a path the declaration does not match goes last.
+ */
 function declarationOrder(paths: string[], decl: { keep: string[]; paths: string[] } | undefined): string[] {
-  const rank = (p: string): number => {
+  const entryOf = (p: string): number => {
     if (!decl) return 0
     const k = decl.keep.indexOf(p)
     if (k >= 0) return k
-    const i = decl.paths.indexOf(p)
-    return decl.keep.length + (i >= 0 ? i : decl.paths.length)
+    let best = -1
+    decl.paths.forEach((e, i) => {
+      if ((p === e || p.startsWith(`${e}.`) || p.startsWith(`${e}[`)) && (best < 0 || e.length > (decl.paths[best] ?? "").length)) best = i
+    })
+    return decl.keep.length + (best >= 0 ? best : decl.paths.length)
   }
-  return [...new Set(paths)].map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p)
+  return [...new Set(paths)].map((p, i) => ({ p, i })).sort((a, b) => entryOf(a.p) - entryOf(b.p) || a.i - b.i).map((x) => x.p)
 }
 /** The projection a request asks for (Annex F4 rule 1, Annex Q5 rule 3). `args` is the request's input document. */
 function selectionPlan(cat: Catalog, op: JO, output: JO, args: JO): Plan {
@@ -910,13 +917,21 @@ function resolveRoute(cat: Catalog, base: string, path: string): Resolved {
   }
   return best ? { kind: "operation", routes: best.routes, params: best.params } : { kind: "not-found" }
 }
-/** The collection a path that matches no route starts with after the surface (binding-http 2.1.3), `"~"` when it names none. */
+/** The deepest collection a path that matches no route resolved before the segment that matched nothing (binding-http 2.1.3): a collection, then after an item `id` a child collection of it; `"~"` when none resolved. */
 function unresolvedPrefix(cat: Catalog, base: string, path: string): string {
   const route = path.split("?")[0]
   if (!route.startsWith(`${base}/`)) return "~"
   const parts = route.slice(base.length).split("/").slice(1)
-  const first = parts[0] === String(cat.tree.surface) && parts[1] !== undefined ? decodeURIComponent(parts[1]) : undefined
-  return first !== undefined && cat.collections.has(first) ? first : "~"
+  if (parts[0] !== String(cat.tree.surface)) return "~"
+  const segs = parts.slice(1).map((s) => decodeURIComponent(s))
+  let deepest = "~"
+  for (let i = 0; i < segs.length; i += 2) {
+    const name = segs[i] ?? ""
+    const c = cat.collections.get(name)
+    if (!c || (deepest === "~" ? c.parent !== undefined : c.parent !== deepest)) break
+    deepest = name
+  }
+  return deepest
 }
 /** The path of a step's request (binding-http 3.3 step 2). */
 function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
@@ -1780,6 +1795,7 @@ const CAT = {
   r3: rule("cat.r3-action-is-child"),
   r4: rule("cat.r4-collection-twice"),
   r5: rule("cat.r5-reserved-name"),
+  r5Child: rule("cat.r5-skills-child-collection"),
   parentMissing: rule("cat.parent-missing"),
   parentNested: rule("cat.parent-has-parent"),
   parentSingleton: rule("cat.parent-singleton"),
@@ -2124,6 +2140,7 @@ function collectionProblems(cat: Catalog, out: string[]): void {
     if (own.length === 0) out.push(bad(CAT.collectionOperations, `collection ${name} has no operation`))
     const parent = typeof c.parent === "string" ? c.parent : undefined
     if (parent !== undefined) {
+      if (parent === "skills") out.push(bad(CAT.r5Child, `collection ${name}: skills, the guide collection, has no child collection (R5)`))
       const p = summaries.find((x) => x.collection === parent)
       if (!p) out.push(bad(CAT.parentMissing, `collection ${name}: its parent ${parent} is not in tree.collections`))
       else {
@@ -2794,12 +2811,22 @@ function inferArguments(cat: Catalog, op: JO, fields: JO, meta: JO, data: J): JO
   void data
   return out
 }
+/** Whether `p` is a key of a declared map: it extends a declared entry whose schema is a map, or an array of maps (Annex F3). */
+function isMapKey(cat: Catalog, op: JO, output: JO, declared: Set<string>, p: string): boolean {
+  const schemas = prop(cat.schemas.get(String(op.operation)), "schemas")
+  if (!isObject(schemas)) return false
+  let record = cutNode(schemas, schemas[nameOfRef(String(output.schemaRef))])
+  for (const token of pointerTokens(String(prop(output.fields, "records")))) record = cutNode(schemas, prop(record?.properties, token))
+  if (record?.type === "array") record = cutNode(schemas, record.items)
+  const isMap = (node: JO | undefined): boolean => node !== undefined && (isObject(node.additionalProperties) || node.additionalProperties === true) && Object.keys(isObject(node.properties) ? node.properties : {}).length === 0
+  return [...declared].some((e) => (p.startsWith(`${e}.`) || p.startsWith(`${e}[`)) && isMap(resolvePath(schemas, record, e)))
+}
 /** Annex F4: `meta.fields` and the records follow the plan. */
 function projectionProblems(cat: Catalog, op: JO, output: JO, plan: Plan, data: J, fieldsMeta: string[], known: boolean): string[] {
   const fields = output.fields as JO
   const problems: string[] = []
   const declared = declaredFieldPaths(cat, op, output)
-  for (const p of fieldsMeta) if (!declared.has(p)) problems.push(bad(DAT.fieldsUndeclared, `meta.fields lists ${p}, which the output does not declare`))
+  for (const p of fieldsMeta) if (!declared.has(p) && !isMapKey(cat, op, output, declared, p)) problems.push(bad(DAT.fieldsUndeclared, `meta.fields lists ${p}, which the output does not declare`))
   if (problems.length) return problems
   if (new Set(fieldsMeta).size !== fieldsMeta.length) problems.push(bad(DAT.fieldsMeta, "meta.fields lists a path twice"))
   const expected = plan.meta

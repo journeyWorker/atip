@@ -146,3 +146,4 @@ unknown-route-400.json	http.t10-order
 unknown-work-500.json	http.status
 working-without-wait-202.json	http.status
 collection-without-route-answers-operation-required.json	http.t10-order	meta.operation-on-required	an answer that names a collection is also judged as one that resolved the collection (its meta.operation)
+nested-path-answers-root-expected.json	error.expected-differs

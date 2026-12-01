@@ -69,7 +69,7 @@ report-acme-deploys.get-work-state-unknown.json	shape.envelope
 report-acme-deploys.get-working-without-work.json	work.monitor-without-work
 report-acme-filters.test-fields-without-declaration.json	fields.meta-without-declaration
 report-acme-members.delete-preview-no-digest.json	preview.digest-missing	preview.commit-step-differs	a preview without a digest has none for the commit step to carry
-report-acme-members.export-fields-record-lacks-kept.json	data.schema
+report-acme-members.export-fields-without-required-member.json	data.schema
 report-acme-members.get-archived-warning-unregistered.json	meta.warning-unregistered
 report-acme-members.get-contract-atip-1.json	shape.envelope
 report-acme-members.get-contract-version-1-6.json	shape.envelope
@@ -406,3 +406,5 @@ schema-tree-acme.root-operation-without-document.json	cat.operation-without-docu
 schema-tree-acme.skills-operations-missing.json	cat.skills-missing	cat.document-without-entry	the operation documents of the skills collection stay when the tree entries go
 report-failure-acme-operation-required-order.json	error.expected-differs
 report-failure-acme-operation-required-root-order.json	error.expected-differs
+report-acme-members.get-fields-map-keys-last.json	fields.meta-order
+schema-collection-acme.comments.parent-is-skills.json	cat.r5-skills-child-collection
