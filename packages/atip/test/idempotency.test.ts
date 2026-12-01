@@ -92,11 +92,12 @@ describe("a replay-safe operation", () => {
 
 describe("an unknown outcome keeps the key (core 7.4 step 5)", () => {
   /**
-   * A tool whose `job_start` appends: it counts its effect, then breaks when `world.broken`; `reconcile` is what the
-   * operation's reconciler finds, if it has one. `job_list` is the inspection operation.
+   * A tool whose `job_start` appends: it counts its effect, then breaks when `world.broken` is `true` (`"before"`:
+   * it breaks before it counts); `reconcile` is what the operation's reconciler finds, a few milliseconds after it is
+   * asked, if it has one. `job_list` is the inspection operation.
    */
   const jobsTool = (
-    world: { effects: number; broken: boolean; gate?: Promise<void> },
+    world: { effects: number; broken: boolean | "before"; gate?: Promise<void> },
     reconcile?: () => Reconciled<{ readonly job: number }>,
   ) =>
     defineTool({
@@ -117,15 +118,16 @@ describe("an unknown outcome keeps the key (core 7.4 step 5)", () => {
             reconciliation: {
               error: Unreconciled,
               inspect: () => ({ operation: "job_list", arguments: {}, reason: "see whether the job was started" }),
-              ...(reconcile === undefined ? {} : { reconcile: () => Effect.sync(reconcile) }),
+              ...(reconcile === undefined ? {} : { reconcile: () => Effect.sleep("5 millis").pipe(Effect.map(() => reconcile())) }),
             },
             examples: [{}],
           },
           () =>
             Effect.gen(function* () {
               yield* Effect.promise(() => world.gate ?? Promise.resolve());
+              if (world.broken === "before") throw new Error("the queue refused the connection");
               world.effects += 1;
-              if (world.broken) throw new Error("the queue closed the connection");
+              if (world.broken === true) throw new Error("the queue closed the connection");
               return { job: world.effects };
             }),
         ),
@@ -200,6 +202,30 @@ describe("an unknown outcome keeps the key (core 7.4 step 5)", () => {
     const jobs = jobsTool({ effects: 0, broken: true }, () => ({ outcome: "unknown" }));
     await jobs.handle("http", start);
     expect(error(await jobs.handle("http", start))).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED" });
+  });
+
+  test("concurrent repeats of an unknown key: one claims it and runs the work never started, the others get its answer", async () => {
+    const world: { effects: number; broken: boolean | "before" } = { effects: 0, broken: "before" };
+    let asked = 0;
+    const jobs = jobsTool(world, () => {
+      asked += 1;
+      return { outcome: "not-started" };
+    });
+    expect(error(await jobs.handle("http", start))).toMatchObject({ code: "INTERNAL" });
+    world.broken = false;
+    const repeats = await Promise.all(Array.from({ length: 6 }, () => jobs.handle("http", start)));
+    for (const repeat of repeats) expect(data(repeat)).toEqual({ job: 1 });
+    expect([world.effects, asked]).toEqual([1, 1]);
+  });
+
+  test("concurrent repeats a reconciler cannot settle are each answered, and none starts the work", async () => {
+    const world = { effects: 0, broken: true };
+    const jobs = jobsTool(world, () => ({ outcome: "unknown" }));
+    await jobs.handle("http", start);
+    world.broken = false;
+    const repeats = await Promise.all(Array.from({ length: 6 }, () => jobs.handle("http", start)));
+    for (const repeat of repeats) expect(error(repeat)).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED" });
+    expect(world.effects).toBe(1);
   });
 });
 

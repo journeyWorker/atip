@@ -295,21 +295,24 @@ store keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settle
 - `store.reserve(scope, fingerprint)` atomically reserves the key (a new `in-flight` row) or returns
   `{ kind: "held", fingerprint, outcome }`, where `outcome` resolves once the row leaves `in-flight`. A different
   fingerprint is refused with `IDEMPOTENCY_KEY_CONFLICT`. With the same one, `executeOnce` waits for `outcome`: a
-  settled key replays its answer, a released one is reserved anew and runs, an unknown one is reconciled.
-- After the first execution, a refusal (`error.refused: true`) releases the key: nothing happened (`core 7.2`). An
-  answer (a success, or a failure that ran) settles it. A defect after the package entered the code that makes the
-  effect (the handler, or a destructive operation's `commit`) is an unknown outcome: `run` wraps that code in
-  `Effect.suspend`, so a throw while it builds its effect is a defect too. The answer is `INTERNAL`, and the key is
-  marked unknown when the operation declares `reconciliation`. Without it (a `replay-safe` operation) the key is
-  released, since running the operation again makes no further effect. A defect in a destructive operation's `plan` is
-  known to have changed nothing.
+  settled key replays its answer, a released one is reserved anew and runs, and an unknown one is claimed: `claim`
+  turns the row back to `in-flight` for exactly one caller, which reconciles; the others fail the claim, reserve
+  again and wait on the claimer as on any key in flight.
+- `execute` returns the answer with its finish, one of three: `settle` (a success, or a failure that ran), `release`
+  (nothing happened: a refusal, `core 7.2`, or a defect in a destructive operation's `plan`, which makes no effect)
+  and `unknown` (a defect after the package entered the code that makes the effect, the handler or a destructive
+  operation's `commit`). `run` wraps that code in `Effect.suspend`, so a throw while it builds its effect is a defect
+  too. An unknown run answers `INTERNAL`, and its key is marked unknown when the operation declares `reconciliation`;
+  without it (a `replay-safe` operation) the key is released, since running the operation again makes no further
+  effect.
 - The signal for "the work cannot have started" is the handler's own answer, not a marker it must remember to call: a
   handler that knows nothing happened refuses, and anything it did not answer is unknown once it was entered. A
   `started()` marker would make every handler that forgets it release a key whose work did start.
-- A repeat of an unknown key runs `reconcile` (`core 7.4` step 5). `done` settles the key with that answer,
-  `not-started` releases it and the repeat runs, and a failure that ran settles it. A refusal answers the repeat
-  alone. `unknown`, a defect or no reconciler answers the operation's `REQUIRED` code, with the inspection step as
-  `hint` and `meta.next[0]`; the key stays reserved.
+- The claimer of an unknown key runs `reconcile` (`core 7.4` step 5). `done` settles the key with that answer,
+  `not-started` runs the work under the claim (no release and reservation anew, which would let two repeats start it),
+  and a failure that ran settles the key. A refusal answers the claimer alone, and `unknown`, a defect or no
+  reconciler answers the operation's `REQUIRED` code, with the inspection step as `hint` and `meta.next[0]`; both put
+  the key back to unknown, and the next waiter claims it in turn.
 - The package cannot enforce that "a new key MUST NOT start the same work meanwhile": two keys are two requests, and
   only the system that holds the effect knows that they mean the same work (the same deployment). The handler checks
   that system before it starts work under a new key; the package keeps the unknown key reserved.

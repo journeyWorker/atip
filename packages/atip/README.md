@@ -447,7 +447,7 @@ item, and an `end` item whose `result` is the final success or failure envelope:
 
 Operations that take `idempotencyKey: reserved.idempotencyKey` require an `idempotency` store on `defineTool`
 (`core 7.4`). The package ships `memoryIdempotencyStore()` for single-process tools and exports the `IdempotencyStore`
-interface (`reserve`, `settle`, `release`, `markUnknown`) for persistent or multi-process backends:
+interface (`reserve`, `claim`, `settle`, `release`, `markUnknown`) for persistent or multi-process backends:
 
 ```ts
 const tool = defineTool({
@@ -465,15 +465,18 @@ key and normalized arguments replays the settled envelope; reusing the key with 
 requests waiting on it learn which (none waits forever):
 
 - **Settled:** the operation answered (a success, or a failure that ran). A repeat gets that answer.
-- **Released:** the operation refused (`error.refused: true`), so nothing happened (`core 7.2`). A repeat runs again.
-- **Unknown:** the handler broke (a throw or a defect) after the package entered it, so the work may have started
-  (`core 7.4` step 5). A handler that knows nothing happened says so with a refusal.
+- **Released:** nothing happened: the operation refused (`error.refused: true`, `core 7.2`), or a destructive
+  operation's `plan` broke, which makes no effect. A repeat runs again.
+- **Unknown:** the handler (or a destructive operation's `commit`) broke, with a throw or a defect, after the package
+  entered it, so the work may have started (`core 7.4` step 5). A handler that knows nothing happened says so with a
+  refusal.
 
-An unknown outcome keeps the key reserved when the operation declares `reconciliation`. A repeat of the key calls its
-`reconcile` (optional), which asks the system that holds the effect. `{ outcome: "done", data }` settles the key with
-that answer, and `{ outcome: "not-started" }` frees the key so the repeat runs the work. `{ outcome: "unknown" }`, or
-no `reconcile`, refuses the repeat with the operation's `REQUIRED` code (`refused: true`, `retryable: false`), naming
-the inspection step in `hint` and `meta.next`:
+An unknown outcome keeps the key reserved when the operation declares `reconciliation`. One repeat at a time claims
+the key back to in-flight and calls `reconcile` (optional), which asks the system that holds the effect; repeats that
+arrive meanwhile wait for it as for any key in flight. `{ outcome: "done", data }` settles the key with that answer,
+and `{ outcome: "not-started" }` runs the work under the claim. `{ outcome: "unknown" }`, or no `reconcile`, puts the
+key back to unknown and refuses the repeat with the operation's `REQUIRED` code (`refused: true`, `retryable: false`),
+naming the inspection step in `hint` and `meta.next`:
 
 ```ts
 const ReconciliationRequired = defineError({
@@ -501,7 +504,8 @@ operation of the tool. The package cannot tell whether a request under another k
 checks the system that holds the effect before it starts work under a new key (`core 7.4` step 5).
 
 A store shared by processes keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settled" | "unknown",
-answer? }` (`IdempotencyRow`), reserves atomically, and marks `unknown` a row whose process died in flight.
+answer? }` (`IdempotencyRow`), reserves a key and claims an unknown one atomically (`claim` turns an `unknown` row
+`in-flight` for exactly one caller), and takes for `unknown` a row whose process died in flight.
 `packages/atip/test/cli.ts` keeps its rows as files in the working directory.
 
 A key is 1 to 255 printable ASCII characters (no space, no control character; `^[!-~]{1,255}$`); any other is refused with

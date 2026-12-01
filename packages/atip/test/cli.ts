@@ -48,8 +48,10 @@ const writeWhole = (path: string, text: string): void => {
 
 // ---------------------------------------------------------------------------------------------------- the keys
 
-/** How long a request waits for a key in flight before it takes the request that holds it for dead. */
+/** How long a row stays in flight before the request that holds it is taken for dead (its work may have started). */
 const IN_FLIGHT_MS = 30_000;
+/** How long a claim lock may stand before the claimer is taken for dead. */
+const CLAIM_MS = 5_000;
 
 const fileStore = (): IdempotencyStore => {
   const pathOf = (scope: string) => `acme-key-${createHash("sha256").update(scope).digest("hex").slice(0, 32)}.json`;
@@ -61,15 +63,37 @@ const fileStore = (): IdempotencyStore => {
     }
   };
   const write = (row: IdempotencyRow) => writeWhole(pathOf(row.scope), JSON.stringify(row));
-  /** The row's outcome once it leaves in-flight; a row in flight past the deadline is taken as unknown. */
+  const olderThan = (path: string, ms: number): boolean => {
+    try {
+      return Date.now() - statSync(path).mtimeMs > ms;
+    } catch {
+      return false;
+    }
+  };
+  /** The row's state, an in-flight row whose request is taken for dead read as unknown. */
+  const stateOf = (scope: string, row: IdempotencyRow): IdempotencyRow["state"] =>
+    row.state === "in-flight" && olderThan(pathOf(scope), IN_FLIGHT_MS) ? "unknown" : row.state;
+  /** The row's outcome once it leaves in-flight. */
   const watch = async (scope: string): Promise<HeldOutcome> => {
-    const deadline = Date.now() + IN_FLIGHT_MS;
     for (;;) {
       const row = read(scope);
       if (row === undefined) return { state: "released" };
       if (row.state === "settled" && row.answer !== undefined) return { state: "settled", answer: row.answer };
-      if (row.state === "unknown" || Date.now() > deadline) return { state: "unknown" };
+      if (stateOf(scope, row) === "unknown") return { state: "unknown" };
       await Bun.sleep(20);
+    }
+  };
+  /** Links a file written whole beside `path` into it: `false` when `path` is there already. */
+  const create = (path: string, text: string): boolean => {
+    const temporary = `${path}.${process.pid}.tmp`;
+    writeFileSync(temporary, text);
+    try {
+      linkSync(temporary, path);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      unlinkSync(temporary);
     }
   };
   return {
@@ -78,14 +102,12 @@ const fileStore = (): IdempotencyStore => {
       const temporary = `${pathOf(scope)}.${process.pid}.tmp`;
       writeFileSync(temporary, JSON.stringify({ scope, fingerprint, state: "in-flight" } satisfies IdempotencyRow));
       try {
-        linkSync(temporary, pathOf(scope));
-        return { kind: "reserved" };
-      } catch {
         const row = read(scope);
-        if (row === undefined) return { kind: "held", fingerprint, outcome: Promise.resolve({ state: "released" }) };
-        return { kind: "held", fingerprint: row.fingerprint, outcome: watch(scope) };
+        if (row === undefined || stateOf(scope, row) !== "unknown") return false;
+        write({ scope: row.scope, fingerprint: row.fingerprint, state: "in-flight" });
+        return true;
       } finally {
-        unlinkSync(temporary);
+        unlinkSync(lock);
       }
     },
     settle: async (scope, answer) => {

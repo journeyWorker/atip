@@ -95,9 +95,11 @@ export type HeldOutcome =
  * Where idempotency keys are kept (core 7.4), one `IdempotencyRow` per key. A request reserves its key, runs, then
  * finishes it one of three ways: `settle` (a terminal answer), `release` (a refusal: nothing happened, core 7.2) or
  * `markUnknown` (it broke after its work may have started). Every way out of `in-flight` gives the requests waiting
- * on the key their `HeldOutcome`: none waits forever. A store shared by processes keeps the rows where all of them see
- * them, reserves atomically (a unique row per `scope`), and lets a waiter learn the outcome by watching the row; it
- * marks `unknown` a row whose process died in flight, since that request's work may have started.
+ * on the key their `HeldOutcome`: none waits forever. A repeat of an `unknown` key `claim`s it back to `in-flight`
+ * before it reconciles, so that one repeat reconciles and runs the work at a time, and the others wait on it as on any
+ * key in flight. A store shared by processes keeps the rows where all of them see them, reserves and claims
+ * atomically (a unique row per `scope`), and lets a waiter learn the outcome by watching the row; it takes a row whose
+ * process died in flight for `unknown`, since that request's work may have started.
  */
 export interface IdempotencyStore {
   /**
@@ -108,11 +110,16 @@ export interface IdempotencyStore {
     scope: string,
     fingerprint: string,
   ): Promise<{ readonly kind: "reserved" } | { readonly kind: "held"; readonly fingerprint: string; readonly outcome: Promise<HeldOutcome> }>;
-  /** The row of `scope` becomes `settled` with `answer` (from `in-flight`, or from `unknown` once reconciled). */
+  /**
+   * Turns the `unknown` row of `scope` back to `in-flight` for the caller, atomically: `true` for exactly one caller,
+   * which then reconciles and finishes the row; `false` when the row is not `unknown` (another caller claimed it).
+   */
+  claim(scope: string): Promise<boolean>;
+  /** The row of `scope` becomes `settled` with `answer`. */
   settle(scope: string, answer: Envelope): Promise<void>;
-  /** The row of `scope` goes: its request refused, or a reconciler found its work never started. */
+  /** The row of `scope` goes: its request refused, so nothing happened. */
   release(scope: string): Promise<void>;
-  /** The row of `scope` becomes `unknown`: its request broke after its work may have started. */
+  /** The row of `scope` becomes `unknown`: its request broke after its work may have started, or a claim found no more. */
   markUnknown(scope: string): Promise<void>;
 }
 
@@ -124,7 +131,11 @@ export const memoryIdempotencyStore = (): IdempotencyStore => {
     readonly resolve: (outcome: HeldOutcome) => void;
   }
   const kept = new Map<string, Kept>();
-  /** The row of `scope` leaves `in-flight` (or `unknown`): its waiters learn `outcome`, and later repeats at once. */
+  const inFlight = (row: IdempotencyRow): Kept => {
+    const { promise, resolve } = Promise.withResolvers<HeldOutcome>();
+    return { row: { ...row, state: "in-flight" }, outcome: promise, resolve };
+  };
+  /** The row of `scope` leaves `in-flight`: its waiters learn `outcome`, and later repeats at once. */
   const finish = (scope: string, outcome: HeldOutcome): void => {
     const found = kept.get(scope);
     if (found === undefined) return;
@@ -139,9 +150,14 @@ export const memoryIdempotencyStore = (): IdempotencyStore => {
     reserve: async (scope, fingerprint) => {
       const found = kept.get(scope);
       if (found !== undefined) return { kind: "held", fingerprint: found.row.fingerprint, outcome: found.outcome };
-      const { promise, resolve } = Promise.withResolvers<HeldOutcome>();
-      kept.set(scope, { row: { scope, fingerprint, state: "in-flight" }, outcome: promise, resolve });
+      kept.set(scope, inFlight({ scope, fingerprint, state: "in-flight" }));
       return { kind: "reserved" };
+    },
+    claim: async (scope) => {
+      const found = kept.get(scope);
+      if (found?.row.state !== "unknown") return false;
+      kept.set(scope, inFlight(found.row));
+      return true;
     },
     settle: async (scope, answer) => finish(scope, { state: "settled", answer }),
     release: async (scope) => finish(scope, { state: "released" }),
@@ -575,14 +591,23 @@ const answerOf = (core: Core, catalog: Catalog, operation: CatalogOperation, val
 };
 
 /**
- * The answer of a run, and whether its outcome is unknown (core 7.4 step 5): the code that makes the effect (the
- * handler, or a destructive operation's `commit`) broke after it was entered, so the work may have started. A failure
- * the code answers is known: a refusal changed nothing (core 7.2), any other failure is how the work ended.
+ * How a run leaves its idempotency key (core 7.4): `settle` (an answer: a success, or a failure that ran), `release`
+ * (nothing happened: a refusal, core 7.2, or a defect before the code that makes the effect was entered) or `unknown`
+ * (the code that makes the effect, the handler or a destructive operation's `commit`, broke after it was entered, so
+ * the work may have started: step 5).
  */
+type Finish = "settle" | "release" | "unknown";
+
+/** The answer of a run and how it leaves its key. */
 interface Ran {
   readonly envelope: Envelope;
-  readonly unknown: boolean;
+  readonly finish: Finish;
 }
+
+const refusal = (envelope: Envelope): boolean => {
+  const error = envelope["error"];
+  return isJsonObject(error) && error["refused"] === true;
+};
 
 /** Runs a validated request: preview and commit, the handler (core 4.4 step 4). */
 const execute = async (
@@ -595,28 +620,32 @@ const execute = async (
   const definition = operation.definition as AnyOperation;
   const id = definition.spec.operation as string;
   const values = validated.values as Record<string, unknown>;
-  const answered = (outcome: Outcome<unknown>): Ran => ({ envelope: answerOf(core, catalog, operation, validated, outcome), unknown: false });
-  const effected = (outcome: Outcome<unknown>): Ran => ({
-    envelope: answerOf(core, catalog, operation, validated, outcome),
-    unknown: outcome.kind === "failure" && outcome.defect,
-  });
+  /** The answer of `outcome`, and how it leaves the key; `defect` is how a defect of this code leaves it. */
+  const ran = (outcome: Outcome<unknown>, defect: Finish): Ran => {
+    const envelope = answerOf(core, catalog, operation, validated, outcome);
+    if (outcome.kind === "failure" && outcome.defect) return { envelope, finish: defect };
+    return { envelope, finish: refusal(envelope) ? "release" : "settle" };
+  };
   if (definition.spec.effect !== "destructive")
-    return effected(await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context)));
+    return ran(await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context)), "unknown");
   const halves = definition.handler as DestructiveHandler<unknown, unknown, unknown>;
-  // the plan makes no effect (core 7.2): whatever it answers, the outcome is known
+  // the plan makes no effect (core 7.2): a defect in it changed nothing
   const planned = await run(() => halves.plan(values, context));
-  if (planned.kind === "failure") return answered(planned);
+  if (planned.kind === "failure") return ran(planned, "release");
   const plan = planned.value as Plan<Record<string, Json>>;
   const preview = withoutCommit(validated.echo);
   const digest = plan.digest ?? planDigest({ operation: id, arguments: preview, effects: plan.effects, data: plan.data });
   if (values["commit"] !== true)
-    return answered({
-      kind: "data",
-      value: new Answer(
-        { ...plan.data, committed: false, planDigest: digest, effects: plan.effects },
-        { next: [{ operation: id, arguments: { ...preview, commit: true, planDigest: digest }, reason: "carry out exactly this plan" }] },
-      ),
-    });
+    return ran(
+      {
+        kind: "data",
+        value: new Answer(
+          { ...plan.data, committed: false, planDigest: digest, effects: plan.effects },
+          { next: [{ operation: id, arguments: { ...preview, commit: true, planDigest: digest }, reason: "carry out exactly this plan" }] },
+        ),
+      },
+      "release",
+    );
   if (values["planDigest"] !== digest) {
     const text = "preview again for a new digest";
     const stale = failureOf("PLAN_STALE", {
@@ -625,11 +654,11 @@ const execute = async (
       received: values["planDigest"] as Json,
       hint: { text, operation: id, arguments: preview },
     });
-    return { envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, { next: [{ operation: id, arguments: preview, reason: text }] }), unknown: false };
+    return { envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, { next: [{ operation: id, arguments: preview, reason: text }] }), finish: "release" };
   }
   const committed = await run(() => halves.commit(values, plan, context));
-  if (committed.kind === "failure") return effected(committed);
-  return answered({ kind: "data", value: committedReport(plan.data, committed.value) });
+  if (committed.kind === "failure") return ran(committed, "unknown");
+  return ran({ kind: "data", value: committedReport(plan.data, committed.value) }, "unknown");
 };
 
 /** A destructive operation's report after its commit: the plan's data, `committed: true`, and what the commit answered. */
@@ -638,9 +667,33 @@ const committedReport = (planned: unknown, value: unknown): Answer<unknown> => {
   return new Answer({ ...(planned as JsonObject), committed: true, ...(result.data as JsonObject) }, result.extras);
 };
 
-const refusal = (envelope: Envelope): boolean => {
-  const error = envelope["error"];
-  return isJsonObject(error) && error["refused"] === true;
+/**
+ * Runs a request whose key it holds `in-flight`, then finishes the key, whatever happens, so that no request waiting
+ * on it waits forever. An unknown outcome keeps the key reserved as unknown when the operation reconciles; a
+ * replay-safe operation without a reconciler releases it instead, and a repeat runs it again.
+ */
+const executeHeld = async (
+  core: Core,
+  catalog: Catalog,
+  operation: CatalogOperation,
+  validated: Validated,
+  context: OperationContext<unknown>,
+  scope: string,
+): Promise<Envelope> => {
+  const store = core.idempotency as IdempotencyStore;
+  let ran: Ran;
+  try {
+    ran = await execute(core, catalog, operation, validated, context);
+  } catch (defect) {
+    const message = `an unexpected defect: ${defect instanceof Error ? defect.message : String(defect)}`;
+    const id = operation.document["operation"] as string;
+    ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message })), finish: "unknown" };
+  }
+  const reconciles = operation.definition?.spec.reconciliation !== undefined;
+  if (ran.finish === "settle") await store.settle(scope, ran.envelope);
+  else if (ran.finish === "unknown" && reconciles) await store.markUnknown(scope);
+  else await store.release(scope);
+  return ran.envelope;
 };
 
 /**
@@ -662,46 +715,31 @@ const executeOnce = async (
   const payload = Object.fromEntries(Object.entries(validated.values as Record<string, unknown>).filter(([name]) => name !== "idempotencyKey"));
   const fingerprint = sortedJson(payload);
   const hold = await store.reserve(scope, fingerprint);
-  if (hold.kind === "held") {
-    if (hold.fingerprint !== fingerprint)
-      return failureEnvelope(
-        core,
-        id,
-        schemaVersionOf(operation),
-        failureOf("IDEMPOTENCY_KEY_CONFLICT", {
-          message: `the key ${key} was used with other arguments`,
-          field: "/idempotencyKey",
-          hint: { text: "use a new key" },
-        }),
-      );
-    const held = await hold.outcome;
-    if (held.state === "settled") return held.answer;
-    // the key's request refused, so nothing happened: this request reserves the key anew and runs
-    if (held.state === "released") return executeOnce(core, catalog, operation, validated, context);
-    return reconcile(core, catalog, operation, validated, context, scope);
-  }
-  // the key leaves the in-flight state whatever happens, so that no request waiting on it waits forever: a refusal
-  // releases it (nothing happened), an answer settles it, and an unknown outcome keeps it reserved as unknown when the
-  // operation reconciles; a replay-safe one without a reconciler releases it, and a repeat runs it again
-  let ran: Ran;
-  try {
-    ran = await execute(core, catalog, operation, validated, context);
-  } catch (defect) {
-    const message = `an unexpected defect: ${defect instanceof Error ? defect.message : String(defect)}`;
-    ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message })), unknown: true };
-  }
-  const reconciles = operation.definition?.spec.reconciliation !== undefined;
-  if (ran.unknown && reconciles) await store.markUnknown(scope);
-  else if (ran.unknown || refusal(ran.envelope)) await store.release(scope);
-  else await store.settle(scope, ran.envelope);
-  return ran.envelope;
+  if (hold.kind === "reserved") return executeHeld(core, catalog, operation, validated, context, scope);
+  if (hold.fingerprint !== fingerprint)
+    return failureEnvelope(
+      core,
+      id,
+      schemaVersionOf(operation),
+      failureOf("IDEMPOTENCY_KEY_CONFLICT", {
+        message: `the key ${key} was used with other arguments`,
+        field: "/idempotencyKey",
+        hint: { text: "use a new key" },
+      }),
+    );
+  const held = await hold.outcome;
+  if (held.state === "settled") return held.answer;
+  // the key's request refused, so nothing happened: this request reserves the key anew and runs; an unknown key is
+  // reconciled by the one repeat that claims it, and the others wait on that one as on any key in flight
+  if (held.state === "released" || !(await store.claim(scope))) return executeOnce(core, catalog, operation, validated, context);
+  return reconcile(core, catalog, operation, validated, context, scope);
 };
 
 /**
- * A repeat of a key whose first outcome is unknown (core 7.4 step 5): the operation's reconciler asks the system that
- * holds the effect. Work found done settles the key with its answer; work that never started frees the key and this
- * request runs it; otherwise the key stays reserved and the repeat is refused with the operation's `REQUIRED` code,
- * naming the inspection step.
+ * A repeat that claimed a key whose first outcome is unknown (core 7.4 step 5): the operation's reconciler asks the
+ * system that holds the effect. Work found done settles the key with its answer; work that never started runs now,
+ * under the claim; otherwise the key goes back to unknown and the repeat is refused with the operation's `REQUIRED`
+ * code, naming the inspection step.
  */
 const reconcile = async (
   core: Core,
@@ -723,17 +761,17 @@ const reconcile = async (
     await store.settle(scope, envelope);
     return envelope;
   }
-  if (found?.kind === "data" && found.value.outcome === "not-started") {
-    await store.release(scope);
-    return executeOnce(core, catalog, operation, validated, context);
-  }
+  if (found?.kind === "data" && found.value.outcome === "not-started")
+    return executeHeld(core, catalog, operation, validated, context, scope);
   if (found?.kind === "failure" && !found.defect) {
     // a failure that ran is how the work ended; a refusal (the system that holds the effect is unavailable) answers
     // this repeat only
     const envelope = answerOf(core, catalog, operation, validated, found);
-    if (!refusal(envelope)) await store.settle(scope, envelope);
+    if (refusal(envelope)) await store.markUnknown(scope);
+    else await store.settle(scope, envelope);
     return envelope;
   }
+  await store.markUnknown(scope);
   const id = definition.spec.operation as string;
   const step = reconciliation.inspect(values);
   const text = step.reason ?? `see whether the work of the key ${String(values["idempotencyKey"])} happened`;

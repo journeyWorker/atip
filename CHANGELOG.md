@@ -222,13 +222,15 @@ A call's `arguments` over `input.maxBytes` is `INPUT_TOO_LARGE` before it is rea
   or a store of your own.
 - **An unknown outcome keeps the idempotency key** (core 7.4 step 5). A handler that breaks after it was entered
   (a throw or a defect) may have started its work: the request answers `INTERNAL`, and the key stays reserved as
-  unknown. A repeat calls the operation's `reconciliation.reconcile`, which settles the key (`done`), frees it so the
-  repeat runs (`not-started`), or leaves it unknown; then the repeat is refused with the operation's `REQUIRED` code,
-  with the inspection step in `hint` and `meta.next`. `defineOperation` requires `reconciliation` of an operation that
-  takes `idempotencyKey` and is not `replay-safe`; a `replay-safe` one without it frees the key, and a repeat runs it
-  again. A refusal frees the key, and a request waiting on it runs itself. An `IdempotencyStore` keeps one
-  `IdempotencyRow` per key (`in-flight`, `settled` or `unknown`), finishes it with `settle`, `release` or
-  `markUnknown`, and hands each waiter the key's `HeldOutcome`.
+  unknown. One repeat at a time claims the key and calls the operation's `reconciliation.reconcile`, which settles the
+  key (`done`), runs the work under the claim (`not-started`), or leaves it unknown; then the repeat is refused with
+  the operation's `REQUIRED` code, with the inspection step in `hint` and `meta.next`, and each waiting repeat then
+  claims the key in turn. `defineOperation` requires `reconciliation` of an operation that takes `idempotencyKey` and
+  is not `replay-safe`; a `replay-safe` one without it frees the key, and a repeat runs it again. A refusal, and a
+  defect in a destructive operation's `plan`, free the key, and a request waiting on it runs itself. An
+  `IdempotencyStore` keeps one `IdempotencyRow` per key (`in-flight`, `settled` or `unknown`), claims an unknown row
+  for one caller (`claim`), finishes a row with `settle`, `release` or `markUnknown`, and hands each waiter the key's
+  `HeldOutcome`.
 - **`defineTool`** takes `operations`, `groups` (summaries by group id), `errors`, `warnings` and `guides`; `commands`
   and `profile` are gone. The runner `runCommandLine` is `runCli(tool, argv)`.
 - **HTTP.** `fetchHandler` answers a request for the first step of Table T10 it fails: the method, the media type, the
