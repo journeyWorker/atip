@@ -495,8 +495,11 @@ never hand-written:
      `"#/components/schemas/<operation>.<X>"`.
 3. **Responses (`responses`)**:
    - **Success response**: status `"202"` when the operation declares `async` (7.1), `"201"` when the operation is
-     `c.create` without `async` (3.2), and `"200"` otherwise (when `c.create` also declares `dryRun`, both `"201"` and
-     `"200"` are listed), with the fixed `description` of Table T12:
+     `c.create` without `async` (3.2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
+     and that can answer without doing its work, because it declares `dryRun` or its `effect` is `"destructive"` (a
+     preview), lists `"200"` as well: a preview or a dry run accepts no work and creates nothing, so it answers `200`
+     (Table T3). The success responses are listed in ascending status order, each with the fixed `description` of
+     Table T12:
      - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
        "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
        `<dataSchema>` is `{"$ref": "#/components/schemas/<operation>.<Name>"}` for a single report output or
