@@ -50,10 +50,12 @@ document (`spec/core.md` 12.4), and the layered `Where` and `Include` JSON Schem
 3. **Absent fields under other operators.** When a field is absent (or `null`) on an item, `$ne` and `$nin` match the
    item, and every other comparison operator (`$eq`, `$in`, `$lt`, `$lte`, `$gt`, `$gte`, `$contains`, `$startsWith`)
    does not match it.
-4. **Empty `where`.** `where: {}` imposes no condition and is equivalent to omitting `where`.
-5. **Empty operator arrays or objects.** `$and: []`, `$or: []`, `$not: {}`, `$in: []`, `$nin: []` and an empty condition
-   object `{}` for a field are refused with `INPUT_INVALID`, reason `INVALID_VALUE`, and `field` pointing to the empty
-   array or object.
+4. **Empty `where`.** Only at the root of `where` (or at the root of `include.<relation>.where`), `{}` imposes no
+   condition and is equivalent to omitting `where`.
+5. **Empty operator arrays or objects.** `$and: []`, `$or: []`, `$not: {}`, an empty object `{}` as a member of `$and`
+   or `$or` (`{"$and": [{}]}`), `$in: []`, `$nin: []` and an empty condition object `{}` for a field are refused with
+   `INPUT_INVALID`, reason `INVALID_VALUE`, and `field` pointing to the empty array or object (in `where` and in
+   `include.<relation>.where` alike).
 6. **Conjunction of multiple keys.** Several comparison operators inside one field's condition object
    (`{"$gte": a, "$lt": b}`) and several keys inside one `where` object are joined with logical `and`.
 7. **Bare values.** A bare value for a field (`{"role": "lead"}`) is shorthand for `{"role": {"$eq": "lead"}}` and MUST
@@ -111,10 +113,10 @@ truncated or clamped:
 Each entry in `query.relations` declares `{name, collection, many?, maxLimit?, fields?}`: `name` is the member of the
 collection's item that holds the related item(s); `collection` is the target collection in the catalog; `many` (boolean,
 default `false`) states whether the member is an array of target items (`true`) or a single nullable target item
-(`false`); `maxLimit` (positive integer, allowed only when `many: true`) bounds `include.<relation>.limit`; and `fields`
-(optional array of Annex F paths into the target collection's item) narrows the selectable paths on that relation and
-serves as the default selection when `include.<relation>.fields` is omitted. In the item's JSON Schema, each relation
-member is optional (not in `required`).
+(`false`); `maxLimit` (positive integer, REQUIRED when `many: true` and forbidden when `many` is `false` or omitted,
+with no default) bounds `include.<relation>.limit`; and `fields` (optional array of Annex F paths into the target
+collection's item) narrows the selectable paths on that relation and serves as the default selection when
+`include.<relation>.fields` is omitted. In the item's JSON Schema, each relation member is optional (not in `required`).
 
 1. **Presence of relations.** A relation member named in the request's `include` object is present in each returned item
    regardless of what the top-level `fields` argument selects. A relation member not named in `include` is absent from
@@ -148,10 +150,12 @@ member is optional (not in `required`).
 5. **Cut nodes.** For an output whose collection declares `query.relations`, the output's declared paths include, for
    each relation, the target collection's selectable paths under `<relation>[]` (or `<relation>`), making the relation
    member and the target item schema cut nodes of the output (`spec/annex-fields.md` F5).
-6. **`meta.fields` and how a caller reads it.** `meta.fields` lists the paths that were kept by whichever projections
-   ran:
-   - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths and each
-     included relation's kept paths (or the relation's path alone for an included relation without a selection).
+6. **`meta.fields` and how a caller reads it (`spec/annex-fields.md` F4 rule 5).** `meta.fields` lists the paths that
+   were kept by whichever projections ran, in declaration order (`spec/annex-fields.md` F4 rule 5):
+   - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths in the order the
+     output's `fields` declaration lists them, followed by each included relation's kept paths (in `query.relations`
+     order, and within each relation in the target collection's declaration order; or the relation's path alone for an
+     included relation without a selection), each path once.
    - When a relation has an effective selection and there is no top-level selection, `meta.fields` lists only the
      projected relation's kept paths under the relation's path (`owners[].id`, `owners[].name`), and nothing for the
      top level.
@@ -175,24 +179,49 @@ member is optional (not in `required`).
 1. To avoid exponential schema size and recursive `$ref`s, an operation that accepts `where` publishes its `where`
    schema in the `schemas` answer (`spec/core.md` 12.6) as layered definitions in the `schemas` map, using only
    `#/schemas/<Name>` references:
-   - `WhereField<k>` (for each field at zero-based index `k` in `query.fields`): the schema of that field's condition
-     (an `anyOf` of the bare scalar schema—when `$eq` is in `operators`—and a closed object schema with
-     `minProperties: 1`, `additionalProperties: false`, and one property per declared operator in `operators`, with
-     `$in` and `$nin` carrying `minItems: 1`, `maxItems: limits.listItems`, `uniqueItems: true`).
-   - `Where0`: a closed object schema (`type: "object"`, `additionalProperties: false`) with one property per field in
-     `query.fields` referencing `#/schemas/WhereField<k>`, and no logical operators.
-   - `Where<d>` (for each integer level `d` from `1` to `limits.depth`): a closed object schema with the field
-     properties of `Where0` plus `"$and"`, `"$or"` (`type: "array"`, `minItems: 1`, `maxItems: limits.listItems`,
-     `items: {"$ref": "#/schemas/Where<d-1>"}`) and `"$not"` (`{"$ref": "#/schemas/Where<d-1>"}`).
+   - `WhereField<k>` (for each field at zero-based index `k` in `query.fields`): let $V$ be the field's value schema,
+     built from its `valueType`, `possibleValues` and `domain` exactly as `spec/core.md` 4.2.2 builds an argument's
+     value schema. The condition object schema for the field is a closed object schema (`type: "object"`,
+     `minProperties: 1`, `additionalProperties: false`) with one property per declared operator in the field's
+     `operators`, derived from Q1 rule 3:
+     - `$eq`, `$ne`, `$lt`, `$lte`, `$gt`, `$gte`: $V$.
+     - `$in`, `$nin`: `{type: "array", items: V, minItems: 1, maxItems: limits.listItems, uniqueItems: true}`.
+     - `$exists`: `{type: "boolean"}`.
+     - `$contains`: `{type: "string", minLength: 1}` on a non-repeatable `string` field; $V$ (the element's schema) on
+       a `repeatable: true` field.
+     - `$startsWith`: `{type: "string", minLength: 1}`.
+     When `$eq` is among the field's `operators`, `WhereField<k>` is `{"anyOf": [V, <condition object schema>]}` (where
+     the bare scalar branch is $V$); when `$eq` is not among `operators`, `WhereField<k>` is the closed condition object
+     schema alone, with no `anyOf`.
+   - `Where0`: a closed object schema (`type: "object"`, `additionalProperties: false`, and `minProperties: 1` whenever
+     `limits.depth > 0`) with one property per field in `query.fields` referencing `#/schemas/WhereField<k>`, and no
+     logical operators.
+   - `Where<d>` (for each integer level `d` from `1` to `limits.depth`): a closed object schema (`type: "object"`,
+     `additionalProperties: false`) with the field properties of `Where0` plus `"$and"`, `"$or"` (`type: "array"`,
+     `minItems: 1`, `maxItems: limits.listItems`, `items: {"$ref": "#/schemas/Where<d-1>"}`) and `"$not"`
+     (`{"$ref": "#/schemas/Where<d-1>"}`). Every level below the root (`Where<d>` for `d` from `0` to
+     `limits.depth - 1`) carries `minProperties: 1` so that an empty nested `where` object is refused (Q2 rule 5);
+     `Where<limits.depth>`, which `Where` references and only the root uses, does not carry `minProperties: 1` (Q2
+     rule 4).
    - `Where`: `{"$ref": "#/schemas/Where<limits.depth>"}`.
 2. In the operation's derived `Input` schema (`spec/core.md` 4.2.2), the `where` property is
-   `{"$ref": "#/schemas/Where", "description": "..."}`.
-3. An operation that accepts `include` publishes `Include` in `schemas` the same way: a closed object schema with one
-   property per relation at zero-based index `m` in `query.relations`. When relation `m` has `many: true` and its target
-   collection declares `query`, the target collection's field conditions and levels are published under the reserved
-   names `WhereRelation<m>Field<k>` (for target field index `k`) and `WhereRelation<m>Level<d>` (for `d` from `0` to the
-   target collection's `limits.depth`), and `Include`'s property for relation `m` references
-   `#/schemas/WhereRelation<m>Level<target.limits.depth>` for its `where` member.
+   `{"$ref": "#/schemas/Where"}` and the `include` property is `{"$ref": "#/schemas/Include"}`, with no `description` or
+   other sibling of `$ref`.
+3. An operation that accepts `include` publishes `Include` in `schemas` the same way: a closed object schema
+   (`type: "object"`, `additionalProperties: false`) with one property per relation at zero-based index `m` in
+   `query.relations`. For relation `m`, the property schema is a closed object (`type: "object"`,
+   `additionalProperties: false`) with no `required` (so `include: {"owners": {}}` is valid and includes the relation
+   with its defaults) and these properties:
+   - `fields`: the same schema the reserved argument `fields` has in `Input` (`spec/core.md` 4.2.2, 4.3.1), with the
+     selectable paths of that relation where `Input` uses the output's.
+   - `where`: `{"$ref": "#/schemas/WhereRelation<m>Level<target.limits.depth>"}`, present only when relation `m` has
+     `many: true` and its target collection declares `query`. When present, the target collection's field conditions and
+     levels are published in `schemas` under the reserved names `WhereRelation<m>Field<k>` (for target field index `k`)
+     and `WhereRelation<m>Level<d>` (for `d` from `0` to the target collection's `limits.depth`), built by rule 1 above
+     (with `minProperties: 1` on `WhereRelation<m>Level<d>` for `d` from `0` to `target.limits.depth - 1`, and omitted
+     on `WhereRelation<m>Level<target.limits.depth>`).
+   - `limit`: `{type: "integer", minimum: 1, maximum: <the relation's maxLimit>}`, present only when relation `m` has
+     `many: true`.
 4. All schema names matching `Where`, `Where<d>`, `WhereField<k>`, `Include`, `WhereRelation<m>Level<d>` and
    `WhereRelation<m>Field<k>` are reserved in `schemas` for this derivation. Because fields and relations are indexed by
    their zero-based position rather than their path spelling, no two names can collide.

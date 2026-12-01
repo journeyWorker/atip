@@ -77,11 +77,15 @@ the segments from left to right against the HTTP catalog using the collision rul
 - After `/{surface}/{collection}/{id}`, a segment matches either the `verb` of an action with `on: "item"` on that
   collection or a child collection whose `parent` is `{collection}` (disjoint by R3).
 - A request to bare `{base}` or `{base}/{surface}` (or `{base}/{surface}/`) names no operation and is refused with HTTP
-  `400 Bad Request` and `OPERATION_REQUIRED`, `expected` listing the root operations and collections.
-- Any other path that matches no operation in the HTTP catalog (including a path with an empty segment such as
-  `/{surface}/members/` or a trailing slash on an operation route) is refused with HTTP `404 Not Found` and
-  `OPERATION_NOT_FOUND`, `expected` listing the valid operation or collection ids (subject to the authentication ordering
-  of Table T10 in 4.3, so unauthenticated requests to a closed deployment receive `401` instead).
+  `400 Bad Request` and `OPERATION_REQUIRED`, `expected` listing the root operations and collections (`spec/core.md`
+  4.1.2). Because on HTTP the method is the verb, no other path returns `OPERATION_REQUIRED`.
+- Any other path that matches no operation route in the HTTP catalog (including a path that names a known collection
+  which has no collection-scoped route—such as `/{surface}/c` when `c` offers only item-scoped operations—or a path with
+  an empty segment such as `/{surface}/members/` or a trailing slash on an operation route) is a missing resource (RFC
+  9110) and is refused with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`, `expected` listing that collection's
+  operation ids when the path names a known collection prefix or the root operations and collections otherwise
+  (`spec/core.md` 4.1.2, subject to the authentication ordering of Table T10 in 4.3, so unauthenticated requests to a
+  closed deployment receive `401` instead).
 
 ### 2.2. `GET` or `QUERY` for `read` operations
 
@@ -96,7 +100,8 @@ the segments from left to right against the HTTP catalog using the collision rul
 `required: true` body argument, and accepts `QUERY` unless the operation declares no body arguments at all (an operation
 that takes only `id`, `parent` and control arguments, such as a `get` on a collection without `query.relations`, takes
 only `GET`, `HEAD` and `OPTIONS`). Every response (2xx, 304, 4xx or 5xx, `OPTIONS` included) from a route that accepts
-`QUERY` MUST carry the header `Accept-Query: application/json` (an RFC 9651 Structured Field List, RFC 10008 §3).
+`QUERY`—except a `401 Unauthorized` response with `reason: "MISSING"` (4.3.3)—MUST carry the header
+`Accept-Query: application/json` (an RFC 9651 Structured Field List, RFC 10008 §3).
 
 2.2.3. **`OPTIONS`.** Every route that serves one or more operations (and every discovery route of 5.2) accepts
 `OPTIONS` in the order of Table T10 (4.3) and responds with HTTP `204 No Content`, `Allow` listing every method that
@@ -340,7 +345,8 @@ its registered `verdict` (`spec/core.md` 6.2, 6.4, 6.5), and is never chosen ad 
 | `UNAVAILABLE` (temporary overload, maintenance, held lock, unreachable backend) | `true` | `503 Service Unavailable` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
 | `TIMEOUT` (monitor with `wait: true` whose wait timed out, 7.2) | `false` | `504 Gateway Timeout` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
 
-Every response from a route that accepts `QUERY` also includes `Accept-Query: application/json` (2.2.2).
+Every response from a route that accepts `QUERY`, except a `401 Unauthorized` response with `reason: "MISSING"` (4.3.3),
+also includes `Accept-Query: application/json` (2.2.2).
 
 ### 4.2. Status and header semantics notes
 
@@ -352,9 +358,10 @@ Every response from a route that accepts `QUERY` also includes `Accept-Query: ap
    to `422` (`error.refused: false`), while `UNSUPPORTED` (`501`), `CORRUPT` (`500`) and `UNAVAILABLE` (`503`) map to
    5xx (`error.refused: true`), a caller MUST inspect `error.refused` in the envelope—never the 4xx/5xx class alone—to
    know whether the operation refused before starting.
-3. **`Retry-After` and rate-limit headers.** Whenever `error.retryAfter` (`spec/core.md` 6.1.1) is present on a `429`,
-   `503` or `504` response, the server MUST emit `Retry-After: <error.retryAfter>` in the integer `delay-seconds` form
-   (RFC 9110 §10.2.3). A deployment MAY also emit `RateLimit` and `RateLimit-Policy` headers; `atip/2` defines no core
+3. **`Retry-After` and rate-limit headers.** On a `429`, `503` or `504` response, the server MUST emit
+   `Retry-After: <error.retryAfter>` in the integer `delay-seconds` form (RFC 9110 §10.2.3) exactly when
+   `error.retryAfter` (`spec/core.md` 6.1.1) is present, with the same value. A deployment MAY also emit `RateLimit` and
+   `RateLimit-Policy` headers; `atip/2` defines no core
    fields for them, and `Retry-After` takes precedence when both are present.
 4. **Unused HTTP status codes.** `412 Precondition Failed` and `428 Precondition Required` are never used: plan digests
    travel as the `planDigest` control argument, not in `If-Match` (3.2).
@@ -389,10 +396,10 @@ that operation's id and `meta.schemaVersion` set to the version of the output th
 4.3.3. **The `401 MISSING` answers are one answer.** A request without a credential that names an unknown route (step 2)
 and a request without a credential that names a known route or operation the deployment keeps closed (steps 3 and 5)
 MUST be answered with the exact same status (`401`), the same headers (`Content-Type: application/problem+json`,
-`Cache-Control: no-store`, and the same `WWW-Authenticate` challenge; no `Accept-Query` on an unauthenticated `401`) and
-the same problem envelope (`AUTHENTICATION_REQUIRED`, reason `MISSING`, the same `message`/`detail`, no `hint`, no
-`field`, no `expected`, and no `meta.operation`; only `meta` members matching `^x-` may differ). Any difference would let
-an unauthenticated caller enumerate routes.
+`Cache-Control: no-store`, and the same `WWW-Authenticate` challenge; never `Accept-Query`, which would reveal that the
+route exists and accepts `QUERY`, 2.2.2) and the same problem envelope (`AUTHENTICATION_REQUIRED`, reason `MISSING`, the
+same `message`/`detail`, no `hint`, no `field`, no `expected`, and no `meta.operation`; only `meta` members matching
+`^x-` may differ). Any difference would let an unauthenticated caller enumerate routes.
 
 4.3.4. **The `WWW-Authenticate` challenge.** When the deployment's authentication scheme is `Bearer`, the challenge on
 every `401` follows RFC 6750 §3: it is never a bare `Bearer` and carries at least `realm` or another auth-param
@@ -461,11 +468,14 @@ never hand-written:
      (`operationId: "<operation>"`).
    - Each operation object carries `summary`, `description` (set to `effectNote` when present), `x-atip-effect`
      (`"read"`, `"write"`, `"destructive"`), and `x-atip-idempotency` (when `idempotency` is present).
-   - **`parameters`**: path parameters (`in: "path"`, `required: true`) for `parent` and item `id` when present in the
-     route, with their schema from `Input.properties`; query parameters (`in: "query"`) for each of the six control
-     arguments the operation accepts, with their schema from `Input.properties`; and on `post`, `patch` or `delete`
-     operations that accept `idempotencyKey`, a header parameter (`in: "header"`, `name: "Idempotency-Key"`,
-     `required: <whether idempotencyKey is required>`, schema from `Input.properties.idempotencyKey`).
+   - **`parameters`**: ordered as path parameters first in path order (`parent`, then item `id`, when present in the
+     route), then query parameters (`in: "query"`) for each of the six control arguments the operation accepts in the
+     order of the control-argument table (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`, `spec/core.md`
+     4.3.1), then, on `post`, `patch` or `delete` operations that accept `idempotencyKey`, the header parameter
+     (`in: "header"`, `name: "Idempotency-Key"`). Each parameter's `schema` is taken from `Input.properties`
+     (`Input.properties.idempotencyKey` for `Idempotency-Key`), and every parameter object carries `required`
+     explicitly: `true` on a path parameter, and the argument's `required` (`true` or `false`) on a query or header
+     parameter.
    - **`requestBody`**: omitted on `get` and `delete`; present on `query`, `post` and `patch` as
      `{"required": true, "content": {"application/json": {"schema": <BodyInput>}}}`, where `<BodyInput>` is the
      operation's derived `Input` schema with the path (`id` on item operations, `parent`), query (the six control
@@ -484,7 +494,9 @@ never hand-written:
        {"$ref": "#/components/schemas/<operation>.StreamItem"}}}` (using OpenAPI 3.2.1's `itemSchema` on the media type
        object, where `<operation>.StreamItem` is the `oneOf` of `start`, `event` referencing
        `#/components/schemas/<operation>.<EventName>`, and `end` referencing
-       `#/components/schemas/<operation>.<ResultName>`).
+       `#/components/schemas/<operation>.<ResultName>`, with `<EventName>` and `<ResultName>` taken from the stream
+       output's `eventRef` `"#/schemas/<EventName>"` and `schemaRef` `"#/schemas/<ResultName>"` in `operation.outputs`,
+       `spec/core.md` 12.5.4).
    - **Error responses**: one response entry (in ascending status order) for each HTTP status code that the operation's
      declared `errors` plus its implied core codes (`spec/core.md` 12.5.2, excluding the CLI-only `INPUT_CONFLICT` and
      `BATCH_INCOMPLETE`) map to under Table T3 (4.1)—including `400` (framing and `OPERATION_REQUIRED`), `401`

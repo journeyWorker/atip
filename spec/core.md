@@ -144,13 +144,17 @@ Neither `.` nor `_` occurs inside a `word`, so `{collection}.{verb}` splits unam
   `on: "item"`, and it MUST NOT be a `parent` of another collection.
 - A **root operation** has no collection (`schema`, `lint`, `build`). An operation that does not act on a stored
   collection is a root operation and never invents a collection to hang from.
-- A request that names a collection without a verb (such as `<tool> members` on the CLI) or names no operation is
-  refused with `OPERATION_REQUIRED`, with `expected` listing the operation ids of that collection (or the top-level
-  operation and collection names of that binding's catalog when nothing was named). A request that names an unknown
-  operation or collection is refused with `OPERATION_NOT_FOUND`, with `expected` listing the operation ids of that
-  collection when the collection prefix is known, or the root operation ids and collection names of that binding's
-  catalog otherwise (`members.lst` lists the `members.*` operation ids; `nope` lists the root operations and
-  collections).
+- A request that names a collection without a verb (such as `<tool> members` on the CLI or `{"operation": "members"}`
+  on MCP) or names no operation is refused with `OPERATION_REQUIRED`, with `expected` listing the operation ids of that
+  collection (or the root operation ids and collection names of that binding's catalog when nothing was named; on HTTP
+  the method is the verb, so `OPERATION_REQUIRED` applies only to bare `{base}` and `{base}/{surface}`, and a path that
+  names a collection with no collection-scoped route answers `404` `OPERATION_NOT_FOUND`, `spec/binding-http.md` 2.1.3).
+  A request that names an unknown operation or collection is refused with `OPERATION_NOT_FOUND`, with `expected` listing
+  the operation ids of that collection when the collection prefix is known, or the root operation ids and collection
+  names of that binding's catalog otherwise (`members.lst` lists the `members.*` operation ids; `nope` lists the root
+  operations and collections). On both `OPERATION_REQUIRED` and `OPERATION_NOT_FOUND`, `expected` at the root lists the
+  root operation ids in `tree.operations` order followed by the collection names in `tree.collections` order, and for a
+  known collection prefix lists that collection's operation ids in `tree.operations` order.
 
 4.1.3. **Catalog collision and reservation rules (R1–R5).** To ensure that every operation folds unambiguously into
 HTTP routes (`spec/binding-http.md` 2.1) and CLI words (`spec/binding-cli.md` 2.1), every catalog MUST satisfy these
@@ -206,6 +210,10 @@ in its operation document (12.5), together with its `effect`. An action with `on
 operation declares an `id` argument for a caller-chosen identifier, it travels in the request body on HTTP and as `--id`
 or in `--input` on the CLI, `spec/binding-http.md` 2.3). A collection need not offer all five standard verbs;
 unimplemented verbs are omitted from the catalog.
+
+The **item object** of a collection is the value that the collection's `item` schema (12.4) describes when `item` is
+declared; otherwise it is the value that the collection's `get` operation's output schema describes. The reserved guide
+collection `skills` declares no `item`, because 12.8 fixes its documents.
 
 ### 4.2. Input document
 
@@ -971,9 +979,11 @@ A `collection` document (`data.kind: "collection"`) describes one stored collect
 - `parent` (OPTIONAL): name of the parent collection (4.1.2).
 - `singleton` (OPTIONAL, boolean, default `false` omitted): `true` when the collection is a singleton (4.1.2).
 - `item` (OPTIONAL): `"#/schemas/<Name>"`, naming the collection's item JSON Schema in the `schemas` answers of the
-  collection's operations (12.6).
+  collection's operations (4.1.5, 12.6; omitted on `skills`, 12.8).
 - `query` (OPTIONAL): `{defaultSort?, fields, relations?, limits}` declaring the collection's queryable fields, allowed
-  comparison operators, sortability, includable relations and query complexity limits (`spec/annex-query.md` Q1–Q5).
+  comparison operators, sortability, includable relations (where each relation in `relations` is `{name, collection,
+  many?, maxLimit?, fields?}`, with `maxLimit` REQUIRED when `many: true` and forbidden when `many` is `false` or
+  omitted) and query complexity limits (`spec/annex-query.md` Q1–Q5).
 - `operations` (REQUIRED): non-empty array of the collection's operation entries `{operation, summary, effect, on?}` as
   in `tree.operations` (12.3).
 
