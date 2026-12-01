@@ -838,7 +838,7 @@ what kino and the house rules call the registry, and what nabom-log's port spec 
 |---|---|
 | `limit`, `cursor`, `all` | Unchanged. A cursor is bound to `where`, `sort` and `include`, as to every argument that is not a control argument (`spec/core.md` 8.1.2) |
 | `fields` and Annex F | A queryable field's `name` is an Annex F path into the item. Queryable and selectable are two declarations: a field may be one and not the other. A map's keys (F3) are queryable when the map is declared so. A relation that `include` names is present whatever `fields` selects, and its items are projected by the relation's own selection, in the data and in the projected schema alike (5.6, Q5) |
-| Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so `Input` carries `where` as `{"type": "object"}`, and the `schemas` answer carries a schema `Where` generated from `query` in layers, one per level of `limits.depth` (5.6, Q6): clients read a recursive `$ref` unevenly (L, kino §4.1) |
+| Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so the shape of `where` is not a domain: `Input` carries `where` as a reference to the schema `Where` of the `schemas` answer, which is generated from `query` in layers, one per level of `limits.depth`. Q6 (5.6) states the reference and the layers; this row adds nothing to it. Layers are used because clients read a recursive `$ref` unevenly (L, kino §4.1) |
 | The error registry | One vocabulary: `INPUT_INVALID` with a pointer into the input document (`"/where/$or/1/tags"`) and the reserved reasons `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` and the existing `INVALID_VALUE`, each with `expected`. A query over its `limits` is `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`. A bad cursor is `CURSOR_INVALID`. kino's nine query codes and nabom-log's `QUERY_INVALID` map to these |
 
 ### 5.5. Conditions as CEL
@@ -976,16 +976,16 @@ only, so the levels need no change to them.
 ```json
 {"kind": "schemas", "operation": "members.list", "schemas": {
   "Where":     {"$ref": "#/schemas/Where2"},
-  "WhereRole": {"anyOf": [
+  "WhereField0": {"anyOf": [
     {"enum": ["lead", "core", "guest"]},
     {"type": "object", "minProperties": 1, "additionalProperties": false,
      "properties": {"$eq": {"enum": ["lead", "core", "guest"]}, "$ne": {"enum": ["lead", "core", "guest"]},
                     "$in": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}},
                     "$nin": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}}}}]},
   "Where0":    {"type": "object", "additionalProperties": false,
-                "properties": {"role": {"$ref": "#/schemas/WhereRole"}}},
+                "properties": {"role": {"$ref": "#/schemas/WhereField0"}}},
   "Where1":    {"type": "object", "additionalProperties": false,
-                "properties": {"role": {"$ref": "#/schemas/WhereRole"},
+                "properties": {"role": {"$ref": "#/schemas/WhereField0"},
                                "$and": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where0"}},
                                "$or":  {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where0"}},
                                "$not": {"$ref": "#/schemas/Where0"}}},
@@ -996,12 +996,18 @@ only, so the levels need no change to them.
 ```
 
 The names are reserved in an operation's `schemas` map: `Where`, `Where<level>` from `0` to `limits.depth`, and
-`Where<Field>` with the field's path in PascalCase. `Where` refers to the level `Where<limits.depth>`, and `Input`
-refers to `Where`. The size is the fields' conditions once, plus one reference per field per level. The schemas use
+`WhereField<n>`, where `n` is the zero-based position of the field in the collection's declared `query.fields`
+list. A field's condition is keyed by that position, never by a spelling of its path: a name made from the path
+would give `profile.timezone` and `profileTimezone` the same key. `Where` refers to the level
+`Where<limits.depth>`, and `Input` refers to `Where`. The size is the fields' conditions once, plus one reference
+per field per level. The schemas use
 `$ref`, `properties` and `additionalProperties` only, which every validator reads alike. They state the shape; the
 count of `conditions` (Q3), the rules of Q2 that a schema cannot state, and that a `$not` holds at least one
-condition are the tool's to check. An operation that takes `include` carries `Include` the same way, with each
-`many` relation's `where` as a reference to the levels of its target collection, named `Where<Relation><level>`.
+condition are the tool's to check. An operation that takes `include` carries `Include` the same way. Each `many`
+relation's `where` refers to the levels of its target collection, which are registered by position too:
+`WhereRelation<m>Level<n>` and `WhereRelation<m>Field<k>`, where `m` is the zero-based position of the relation in
+`query.relations` and `k` that of the field in the target collection's `query.fields`. No reserved name is made
+from a relation's or a field's spelling, so no two can collide, and none can equal `Where<level>`.
 
 Core change this needs: `spec/core.md` 12.6 item 1 lists the schemas reachable from the outputs only. It gains the
 schemas `Input` reaches by `#/schemas/<Name>`, and 4.2.2 says the derived `Input` may refer to `Where` and
