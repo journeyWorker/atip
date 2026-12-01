@@ -11,8 +11,13 @@ name: CI
 #   cargo test --workspace                   the `atip` crate and the checker, with its fake tool
 # and, on ubuntu only, one step `just ci` leaves out (`just package` runs it):
 #   cargo package -p atip -p atip-check      the two published crates package and build from their own files alone (what
-#                                            publish-crate.yml and publish-check.yml publish); it resolves against
-#                                            crates.io, which a local source replacement of crates.io breaks
+#                                            publish-crate.yml and publish-check.yml publish). Packaged together, cargo
+#                                            verifies `atip-check` against the `atip` it has just packaged, put in a
+#                                            temporary registry in front of crates.io, so an unpublished `atip` version
+#                                            works. It builds in an empty target directory of its own: cargo takes a
+#                                            registry crate as unchanging, so an `atip` of the same version built from
+#                                            other sources, in the restored `target/` cache, would be reused unbuilt.
+#                                            The packages are the same files on every OS, so one OS checks them.
 #
 # A second job checks the checker's own claim, ATIP 2.0 CLI L2, with the release binary (`just self-check`): every check
 # of L2 (`--deep`) against crates/atip-check/tests/self/atip.fixture.json, the binary's directory first on PATH, since
@@ -89,7 +94,7 @@ jobs:
 
       - name: cargo package (the published crates)
         if: runner.os == 'Linux'
-        run: cargo package -p atip -p atip-check --locked
+        run: cargo package -p atip -p atip-check --locked --target-dir "$RUNNER_TEMP/cargo-package"
 
   deny:
     name: cargo deny

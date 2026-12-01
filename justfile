@@ -113,9 +113,12 @@ deps-check:
     scripts/check_no_jsonschema.sh
 
 # The two published crates, packaged and built from their own files alone, as crates.io receives them (`--list` shows
-# the files). It resolves against crates.io, so it fails where crates.io is replaced by another source.
+# the files); `atip-check` is verified against the `atip` just packaged. It builds in a new empty target directory each
+# time: cargo takes a registry crate as unchanging, so an `atip` of the same version built before from other sources
+# would be reused unbuilt (and the same directory twice would also reuse that `atip`'s unpacked sources). It resolves
+# against crates.io, so it fails where crates.io is replaced by another source (`CARGO_HOME` with no replacement).
 package *args:
-    cargo package -p atip -p atip-check --locked {{ args }}
+    dir="$(mktemp -d)"; trap 'rm -rf "$dir"' EXIT; cargo package -p atip -p atip-check --locked --target-dir "$dir" {{ args }}
 
 # Everything CI does, except `package`, which CI runs on ubuntu only, and `deny`, a job of its own there.
 ci: validate fmt-check lint deps-check test
