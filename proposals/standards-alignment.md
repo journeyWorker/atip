@@ -889,7 +889,7 @@ Strings compare by code point and case-sensitively. kino's note leaves the case 
 |---|---|
 | `null` anywhere in `where` | Refused: `INPUT_INVALID`, reason `INVALID_VALUE`, with a pointer to it. `where` is a `json` argument, in which the core allows `null`; the profile does not |
 | Asking for absence | `{"field": {"$exists": false}}`. An item whose stored value is null counts as absent, on every tool |
-| An absent field under the other operators | `$ne` and `$nin` match it, as in MongoDB (R); every other operator does not. A tool on SQL writes `IS NULL OR` for the two |
+| An absent field under the other operators | `$ne` and `$nin` match it, as in MongoDB (V: the MongoDB manual, `$ne` and `$nin` reference pages); every other operator does not. A tool on SQL writes `IS NULL OR` for the two |
 | `where: {}` | No condition: the same request as without `where` |
 | `$and: []`, `$or: []`, `$not: {}`, `$in: []`, `$nin: []`, a condition object `{}` | Refused, reason `INVALID_VALUE`. An empty `$or` would read as "nothing" to one tool and "everything" to another |
 | Several operators in one condition object | Joined with `and`: `{"$gte": a, "$lt": b}` |
@@ -972,7 +972,7 @@ with `$defs`: each field's condition once, and one small object per level that r
 
 ```json
 {"Where": {
-  "$ref": "#/schemas/Where/$defs/L2",
+  "$ref": "#/$defs/L2",
   "$defs": {
     "role": {"anyOf": [
       {"enum": ["lead", "core", "guest"]},
@@ -981,12 +981,12 @@ with `$defs`: each field's condition once, and one small object per level that r
                       "$in": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}},
                       "$nin": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}}}}]},
     "L0": {"type": "object", "additionalProperties": false,
-           "properties": {"role": {"$ref": "#/schemas/Where/$defs/role"}}},
+           "properties": {"role": {"$ref": "#/$defs/role"}}},
     "L1": {"type": "object", "additionalProperties": false,
-           "properties": {"role": {"$ref": "#/schemas/Where/$defs/role"},
-                          "$and": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where/$defs/L0"}},
-                          "$or":  {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where/$defs/L0"}},
-                          "$not": {"$ref": "#/schemas/Where/$defs/L0", "minProperties": 1}}},
+           "properties": {"role": {"$ref": "#/$defs/role"},
+                          "$and": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/L0"}},
+                          "$or":  {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/L0"}},
+                          "$not": {"$ref": "#/$defs/L0", "minProperties": 1}}},
     "L2": {"…": "as L1, referring to L1"}
   }
 }}
