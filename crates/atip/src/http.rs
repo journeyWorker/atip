@@ -425,12 +425,9 @@ impl Refusal {
         if !self.allow.is_empty() {
             response.header("Allow", self.allow.join(", "));
         }
-        if self.status == 415 {
-            if self.accept_query {
-                response.header("Accept-Query", JSON);
-            } else {
-                response.header("Accept", JSON);
-            }
+        // `failure` already answers `Accept-Query` on a route that takes QUERY
+        if self.status == 415 && !self.accept_query {
+            response.header("Accept", JSON);
         }
         if self.close {
             response.header("Connection", "close");
@@ -1372,6 +1369,25 @@ mod tests {
         let mut query = Head::new("QUERY", "/v1/members");
         query.content_type = Some("text/plain");
         assert_eq!(refusal(frame_of(query)).0, 415);
+        let deployment = Deployment {
+            base: "",
+            challenge: "Bearer",
+            invalid_challenge: "Bearer",
+            max_age: 0,
+            private: false,
+        };
+        let unsupported = frame_of(query)
+            .expect_err("a refusal")
+            .respond(&catalog, &deployment);
+        let accept_query = unsupported
+            .headers
+            .iter()
+            .filter(|(name, _)| *name == "Accept-Query")
+            .count();
+        assert_eq!(
+            accept_query, 1,
+            "one Accept-Query on a 415 of a QUERY route"
+        );
         query.content_type = None;
         assert_eq!(refusal(frame_of(query)).0, 400);
         for (target, field) in [

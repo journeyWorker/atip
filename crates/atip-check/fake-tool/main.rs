@@ -10,10 +10,11 @@
 //! a batch, a dry run, a validator, a constraint; `purge`, destructive: preview and commit), the collection `jobs`
 //! (`create`, accepted work with an idempotency key, followed by its monitor `get`), `tail` (a stream), `serve` (does
 //! not end: it serves the HTTP binding, [`http`], or with `FAKE_MCP` set the MCP binding over stdio, [`mcp`]),
-//! `schema` and the `skills` collection. The state is the working directory: `items/<id>.json`, `jobs/<id>.json`,
-//! `keys/<digest>.json`.
+//! `schema` and the `skills` collection. The state is the working directory: `items/<id>.json`, `jobs/<id>.json`, and
+//! the reservations of idempotency keys, [`keys`].
 
 mod http;
+mod keys;
 mod mcp;
 
 use std::collections::BTreeSet;
@@ -31,6 +32,7 @@ use atip::doc::{
     Argument, Constraint, Fields, Idempotency, InputDoc, Level, On, OperationDoc, Output, Validator,
 };
 use atip::help::{self, Resolved};
+use atip::idempotency::{self, Attempt};
 use atip::input::{Process, Received};
 use atip::{
     ArgRow, CodeInfo, Collection, Condition, Envelope, Error, Meta, Op, ReasonInfo, Step, Table,
@@ -1582,81 +1584,76 @@ fn jobs_create(request: &atip::input::Request) -> Reply {
         .unwrap_or_default()
         .to_string();
     let outcome = std::env::var("FAKE_WORKER").unwrap_or_else(|_| "done".to_string());
-    let key = args
+    let Some(given) = args
         .get("idempotencyKey")
         .and_then(Value::as_str)
-        .filter(|_| !seeded("keyIgnored"));
-    let mut payload = args.clone();
-    payload.remove("idempotencyKey");
-    let job = match key {
-        Some(key) => {
-            // a key is any printable ASCII (core 4.3.1), `/` and `..` included: its files are named by its digest
-            let key_digest = digest(key);
-            let job = format!("k-{}", &key_digest[..32]);
-            let path = Path::new("keys").join(format!("{key_digest}.json"));
-            let _made = std::fs::create_dir_all("keys");
-            let temp = Path::new("keys").join(format!(".{key_digest}.{}", std::process::id()));
-            let _written = std::fs::write(&temp, Value::Object(payload.clone()).to_string());
-            let linked = std::fs::hard_link(&temp, &path);
-            let _removed = std::fs::remove_file(&temp);
-            if linked.is_err() {
-                let first = std::fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-                if first != Some(Value::Object(payload)) {
-                    return failure(
-                        Some(OPERATION),
-                        Error::core(
-                            "IDEMPOTENCY_KEY_CONFLICT",
-                            "the key was used with other arguments",
-                        )
-                        .field("/idempotencyKey"),
-                    );
-                }
-                // the key is reserved: the first request records its job at once, or ended before it could
-                let Some(stored) = recorded(&job) else {
-                    let lookup =
-                        Step::new("jobs.get", Map::from_iter([("id".to_string(), json!(job))]))
-                            .reason("look the job up");
-                    return Reply::One(Envelope::failure(
-                        own(
-                            "RECONCILIATION_REQUIRED",
-                            "the key is reserved and its job is not recorded",
-                        ),
-                        meta(Some(OPERATION)).next(lookup),
-                    ));
-                };
-                return accepted(&job, &name, &stored);
-            }
-            job
-        }
-        None => work_id(),
+        .filter(|_| !seeded("keyIgnored"))
+    else {
+        let job = work_id();
+        return match record(&job, &name, &outcome) {
+            Ok(stored) => accepted(&job, &name, &stored),
+            Err(error) => failure(Some(OPERATION), error),
+        };
     };
-    let stored = json!({"name": name, "outcome": outcome, "createdAt": now()});
-    // written aside and renamed into place, so that a concurrent repeat reads the whole record or none
-    let aside = Path::new("jobs").join(format!(".{job}.{}", std::process::id()));
-    if let Err(error) = write(&aside, &stored).and_then(|()| {
-        std::fs::rename(&aside, job_path(&job))
-            .map_err(|error| Error::core("INTERNAL", error.to_string()))
-    }) {
-        return failure(Some(OPERATION), error);
+    // core 7.4 is the crate's: the fake declares no context and has one caller, and supplies only the store
+    let (Ok(key), Ok(fingerprint)) = (
+        idempotency::Key::new(TOOL, OPERATION, &Map::new(), None, given),
+        idempotency::fingerprint(args),
+    ) else {
+        return failure(Some(OPERATION), Error::core("INTERNAL", "no digest"));
+    };
+    // the job a key starts is named by its reservation, so that a repeat after an unknown outcome can look it up
+    let job = format!("k-{}", &key.as_str()[..32]);
+    let ran = idempotency::run(&keys::FileStore::default(), &key, &fingerprint, |attempt| {
+        let recorded = match attempt {
+            Attempt::First => record(&job, &name, &outcome).is_ok(),
+            // the job is the effect: the repeat reconciles by looking it up
+            Attempt::Repeat => stored(&job).is_some(),
+        };
+        if recorded {
+            (json!(job), true)
+        } else {
+            (Value::Null, false)
+        }
+    });
+    match ran {
+        Err(error) => failure(Some(OPERATION), error),
+        Ok(Value::String(job)) => match stored(&job) {
+            Some(stored) => accepted(&job, &name, &stored),
+            None => failure(
+                Some(OPERATION),
+                Error::core("INTERNAL", format!("job {job} is gone")),
+            ),
+        },
+        Ok(_) => {
+            let lookup = Step::new("jobs.get", Map::from_iter([("id".to_string(), json!(job))]))
+                .reason("look the job up");
+            Reply::One(Envelope::failure(
+                own(
+                    "RECONCILIATION_REQUIRED",
+                    "the job of this key may or may not be recorded",
+                ),
+                meta(Some(OPERATION)).next(lookup),
+            ))
+        }
     }
-    accepted(&job, &name, &stored)
 }
 
-/// The record of the job `job` whose key a request reserved: read at once, or within a second while the request that
-/// reserved the key records it (core 7.4 steps 2 and 3); `None` when it never does, an outcome the tool cannot know.
-fn recorded(job: &str) -> Option<Value> {
-    for _ in 0..40 {
-        let found = std::fs::read_to_string(job_path(job))
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
-        if found.is_some() {
-            return found;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    None
+/// Records the job `job`, written aside and renamed into place so that a reader sees the whole record or none.
+fn record(job: &str, name: &str, outcome: &str) -> Result<Value, Error> {
+    let stored = json!({"name": name, "outcome": outcome, "createdAt": now()});
+    let aside = Path::new("jobs").join(format!(".{job}.{}", std::process::id()));
+    write(&aside, &stored)?;
+    std::fs::rename(&aside, job_path(job))
+        .map_err(|error| Error::core("INTERNAL", error.to_string()))?;
+    Ok(stored)
+}
+
+/// The record of the job `job`, when there is one.
+fn stored(job: &str) -> Option<Value> {
+    std::fs::read_to_string(job_path(job))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
 }
 
 fn accepted(job: &str, name: &str, stored: &Value) -> Reply {
@@ -1684,10 +1681,7 @@ fn jobs_get(request: &atip::input::Request) -> Reply {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let Some(stored) = std::fs::read_to_string(job_path(&job))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-    else {
+    let Some(stored) = stored(&job) else {
         let field = if seeded("jobFieldWrong") {
             "/idx"
         } else {

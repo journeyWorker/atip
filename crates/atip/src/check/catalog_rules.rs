@@ -1590,13 +1590,14 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         }
         if has_name("idempotencyKey")
             && operation["idempotency"] != "replay-safe"
-            && !list(&operation["errors"])
-                .iter()
-                .any(|code| condition_of(&text(code)) == Some(Condition::Required))
+            && !list(&operation["errors"]).iter().any(|code| {
+                let code = text(code);
+                core_code(&code).is_none() && condition_of(&code) == Some(Condition::Required)
+            })
         {
             out.push(bad(
                 IDEMPOTENCY_RECONCILE,
-                format!("{at}: an operation with idempotencyKey that is not replay-safe lists a code of condition REQUIRED for a repeat it cannot reconcile (core 7.4 step 5)"),
+                format!("{at}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED for a repeat it cannot reconcile (core 7.4 step 5)"),
             ));
         }
         if let Some(asynchronous) = operation.get("async") {

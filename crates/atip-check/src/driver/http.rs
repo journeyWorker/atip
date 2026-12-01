@@ -71,8 +71,11 @@ impl Exchange {
 /// not part of the envelope (core 3.5).
 pub const PROBLEM_MEMBERS: [&str; 4] = ["type", "title", "status", "detail"];
 
-/// The JSON documents of a response: the body as one JSON value (a problem body without its [`PROBLEM_MEMBERS`]), or
-/// the `data` of each event of an event stream up to the first that is not JSON.
+/// The member RFC 9457 3.1.5 lets a server add to a problem body, framing as well.
+const PROBLEM_INSTANCE: &str = "instance";
+
+/// The JSON documents of a response: the body as one JSON value (a problem body without its [`PROBLEM_MEMBERS`] and
+/// `instance`), or the `data` of each event of an event stream up to the first that is not JSON.
 pub fn documents(response: &Response) -> Vec<Value> {
     if response.is_event_stream() {
         return wire::events(&response.body)
@@ -92,7 +95,7 @@ pub fn documents(response: &Response) -> Vec<Value> {
     if response.status >= 400 || response.media_type().as_deref() == Some(atip::http::PROBLEM_JSON)
     {
         if let Some(members) = body.as_object_mut() {
-            for name in PROBLEM_MEMBERS {
+            for name in PROBLEM_MEMBERS.into_iter().chain([PROBLEM_INSTANCE]) {
                 members.remove(name);
             }
         }
@@ -1030,5 +1033,18 @@ mod tests {
         let stream =
             "event: start\ndata: {\"type\":\"start\"}\n\nevent: end\ndata: {\"type\":\"end\"}\n\n";
         assert_eq!(documents(&response("text/event-stream", stream)).len(), 2);
+    }
+
+    #[test]
+    fn a_problem_body_is_read_without_its_problem_members() {
+        let mut refused = response(
+            "application/problem+json",
+            r#"{"type":"/v1/schema/errors/X","title":"X","status":404,"detail":"d","instance":"/v1/items/a","ok":false,"error":{"code":"X"}}"#,
+        );
+        refused.status = 404;
+        assert_eq!(
+            documents(&refused),
+            [serde_json::json!({"ok": false, "error": {"code": "X"}})]
+        );
     }
 }

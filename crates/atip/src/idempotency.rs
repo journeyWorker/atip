@@ -104,8 +104,13 @@ pub enum Settled {
 /// [`Claim::Retry`], and a claim of a key whose holder is still running waits for it to settle.
 pub trait Store {
     /// Claims `key` for the payload `fingerprint`.
-    fn claim(&self, key: &Key, fingerprint: &str) -> Claim;
-    /// Ends the hold of `key` that a [`Claim::Start`] or [`Claim::Retry`] gave.
+    ///
+    /// # Errors
+    /// When the store cannot read or reserve the key (a store that outlives the process keeps it in files or a
+    /// database); no work has started.
+    fn claim(&self, key: &Key, fingerprint: &str) -> Result<Claim, Error>;
+    /// Ends the hold of `key` that a [`Claim::Start`] or [`Claim::Retry`] gave. A store that cannot record it leaves the
+    /// reservation held by no one, which the next claim reads as an unknown outcome.
     fn settle(&self, key: &Key, settled: Settled);
 }
 
@@ -123,6 +128,9 @@ enum State {
 pub struct MemoryStore {
     entries: Mutex<HashMap<Key, (String, State)>>,
     settled: Condvar,
+    /// Told when a claim is about to wait on a running holder, so a test proves the wait without timing it.
+    #[cfg(test)]
+    waiting: Option<std::sync::mpsc::Sender<()>>,
 }
 
 impl MemoryStore {
@@ -132,23 +140,27 @@ impl MemoryStore {
 }
 
 impl Store for MemoryStore {
-    fn claim(&self, key: &Key, fingerprint: &str) -> Claim {
+    fn claim(&self, key: &Key, fingerprint: &str) -> Result<Claim, Error> {
         let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             let Some((bound, state)) = entries.get_mut(key) else {
                 entries.insert(key.clone(), (fingerprint.to_string(), State::Running));
-                return Claim::Start;
+                return Ok(Claim::Start);
             };
             if bound != fingerprint {
-                return Claim::Conflict;
+                return Ok(Claim::Conflict);
             }
             match state {
-                State::Done(answer) => return Claim::Replay(answer.clone()),
+                State::Done(answer) => return Ok(Claim::Replay(answer.clone())),
                 State::Unknown => {
                     *state = State::Running;
-                    return Claim::Retry;
+                    return Ok(Claim::Retry);
                 }
                 State::Running => {
+                    #[cfg(test)]
+                    if let Some(waiting) = &self.waiting {
+                        let _told = waiting.send(());
+                    }
                     entries = self
                         .settled
                         .wait(entries)
@@ -201,14 +213,15 @@ impl<S: Store + ?Sized> Drop for Hold<'_, S> {
 /// for this request and whether its outcome is known. The answer `work` returns is this request's answer either way.
 ///
 /// # Errors
-/// `IDEMPOTENCY_KEY_CONFLICT`, `field` `/idempotencyKey`, for a key reserved for another payload.
+/// `IDEMPOTENCY_KEY_CONFLICT`, `field` `/idempotencyKey`, for a key reserved for another payload; the store's own error
+/// when it cannot claim the key.
 pub fn run<S: Store + ?Sized>(
     store: &S,
     key: &Key,
     fingerprint: &str,
     work: impl FnOnce(Attempt) -> (Value, bool),
 ) -> Result<Value, Error> {
-    let attempt = match store.claim(key, fingerprint) {
+    let attempt = match store.claim(key, fingerprint)? {
         Claim::Start => Attempt::First,
         Claim::Retry => Attempt::Repeat,
         Claim::Replay(answer) => return Ok(answer),
@@ -364,35 +377,35 @@ mod tests {
 
     #[test]
     fn overlapping_repeats_start_the_work_once() {
-        let store = Arc::new(MemoryStore::new());
+        let (told, waiting) = std::sync::mpsc::channel();
+        let store = Arc::new(MemoryStore {
+            waiting: Some(told),
+            ..MemoryStore::default()
+        });
         let key = key(json!({}));
         let payload = fingerprint(&object(json!({"ref": "main"}))).expect("digest");
         // the first outcome is unknown, so both repeats would run the work again if the claim were not atomic
         run(&*store, &key, &payload, |_| (json!(null), false)).expect("runs");
         let runs = Arc::new(AtomicUsize::new(0));
-        let gate = Arc::new(Barrier::new(2));
         let inside = Arc::new(Barrier::new(2));
         let holder = {
-            let (store, key, payload, runs, gate, inside) = (
+            let (store, key, payload, runs, inside) = (
                 Arc::clone(&store),
                 key.clone(),
                 payload.clone(),
                 Arc::clone(&runs),
-                Arc::clone(&gate),
                 Arc::clone(&inside),
             );
             thread::spawn(move || {
-                gate.wait();
                 run(&*store, &key, &payload, |_| {
                     runs.fetch_add(1, Ordering::SeqCst);
                     inside.wait();
-                    // the other repeat has claimed by now, or waits on this one
-                    thread::sleep(std::time::Duration::from_millis(50));
+                    // the work ends only once the other repeat is waiting in its claim on this one
+                    waiting.recv().expect("the other repeat waits");
                     (json!("second run"), true)
                 })
             })
         };
-        gate.wait();
         inside.wait();
         let answer = run(&*store, &key, &payload, |_| {
             runs.fetch_add(1, Ordering::SeqCst);
@@ -418,7 +431,7 @@ mod tests {
             })
         }));
         unwound.unwrap_err();
-        assert_eq!(store.claim(&key, &payload), Claim::Retry);
+        assert_eq!(store.claim(&key, &payload).expect("claims"), Claim::Retry);
     }
 
     #[test]

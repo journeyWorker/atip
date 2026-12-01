@@ -184,42 +184,93 @@ pub fn split_list(value: &str) -> Vec<String> {
 
 /// Projects one record to the kept paths (Annex F4 rules 2–4): a member a kept path covers stays whole, a member that
 /// leads to a kept path keeps only what leads on, an array on the way keeps every element, and a `null` stays `null`. A
-/// kept member the record does not have is not made.
+/// kept member the record does not have is not made. The walk keeps its own stack, so a record of any depth (arrays in
+/// arrays keep one prefix) cannot overflow the thread's.
 pub fn project(record: &Value, kept: &[FieldPath]) -> Value {
     let kept: Vec<Vec<&str>> = kept.iter().map(FieldPath::names).collect();
-    project_at(record, &mut Vec::new(), &kept)
-}
-
-fn project_at(value: &Value, prefix: &mut Vec<String>, kept: &[Vec<&str>]) -> Value {
-    let on =
-        |path: &[&str], prefix: &[String]| path.iter().zip(prefix).all(|(a, b)| *a == b.as_str());
-    match value {
-        Value::Array(items) => Value::Array(
-            items
-                .iter()
-                .map(|item| project_at(item, prefix, kept))
-                .collect(),
-        ),
-        Value::Object(map) => {
-            let mut out = Map::new();
-            for (key, member) in map {
-                prefix.push(key.clone());
-                if kept
-                    .iter()
-                    .any(|path| path.len() <= prefix.len() && on(path, prefix))
-                {
-                    out.insert(key.clone(), member.clone());
-                } else if kept
-                    .iter()
-                    .any(|path| path.len() > prefix.len() && on(path, prefix))
-                {
-                    out.insert(key.clone(), project_at(member, prefix, kept));
+    let on = |path: &[&str], prefix: &[&str]| path.iter().zip(prefix).all(|(a, b)| a == b);
+    let covered = |prefix: &[&str]| {
+        kept.iter()
+            .any(|path| path.len() <= prefix.len() && on(path, prefix))
+    };
+    let leads = |prefix: &[&str]| {
+        kept.iter()
+            .any(|path| path.len() > prefix.len() && on(path, prefix))
+    };
+    let mut prefix: Vec<&str> = Vec::new();
+    let mut stack: Vec<Frame<'_>> = Vec::new();
+    let mut root = Value::Null;
+    let mut finished = enter(record, &mut stack);
+    loop {
+        if let Some(value) = finished.take() {
+            match stack.last_mut() {
+                None => root = value,
+                Some(Frame::Array(_, out)) => out.push(value),
+                Some(Frame::Object(_, out, member)) => {
+                    if let Some(name) = member.take() {
+                        out.insert(name.clone(), value);
+                    }
+                    prefix.pop();
+                }
+            }
+        }
+        let Some(top) = stack.last_mut() else {
+            return root;
+        };
+        let mut next = None;
+        match top {
+            Frame::Array(items, out) => match items.next() {
+                Some(item) => next = Some(item),
+                None => finished = Some(Value::Array(std::mem::take(out))),
+            },
+            Frame::Object(members, out, member) => loop {
+                let Some((name, value)) = members.next() else {
+                    finished = Some(Value::Object(std::mem::take(out)));
+                    break;
+                };
+                prefix.push(name);
+                if covered(&prefix) {
+                    out.insert(name.clone(), value.clone());
+                } else if leads(&prefix) {
+                    *member = Some(name);
+                    next = Some(value);
+                    break;
                 }
                 prefix.pop();
-            }
-            Value::Object(out)
+            },
         }
-        other => other.clone(),
+        if finished.is_some() {
+            stack.pop();
+        }
+        if let Some(value) = next {
+            finished = enter(value, &mut stack);
+        }
+    }
+}
+
+/// A container [`project`] is inside: what is left of it, what it has kept so far, and for an object the member being
+/// projected.
+enum Frame<'a> {
+    Array(std::slice::Iter<'a, Value>, Vec<Value>),
+    Object(
+        serde_json::map::Iter<'a>,
+        Map<String, Value>,
+        Option<&'a String>,
+    ),
+}
+
+/// Opens `value` on `stack`; a scalar is projected at once (itself).
+fn enter<'a>(value: &'a Value, stack: &mut Vec<Frame<'a>>) -> Option<Value> {
+    match value {
+        Value::Array(items) => {
+            stack.push(Frame::Array(items.iter(), Vec::with_capacity(items.len())));
+            None
+        }
+        Value::Object(members) => {
+            stack.push(Frame::Object(members.iter(), Map::new(), None));
+            None
+        }
+        other => Some(other.clone()),
     }
 }
 
@@ -1405,5 +1456,50 @@ mod tests {
             Vec::<String>::new(),
             "{value}"
         );
+    }
+
+    #[test]
+    fn a_record_of_any_depth_projects_without_overflowing_the_stack() {
+        // arrays in arrays keep one prefix, so their depth is the record's, not the kept paths'
+        const DEPTH: usize = 200_000;
+        let mut nested = json!({"b": 1, "c": 2});
+        for _ in 0..DEPTH {
+            nested = Value::Array(vec![nested]);
+        }
+        // not `json!`, which serializes an interpolated value recursively
+        let record = Value::Object(Map::from_iter([
+            ("a".to_string(), nested),
+            ("z".to_string(), json!(3)),
+        ]));
+        let mut projected = project(&record, &[path("a[].b")]);
+        assert_eq!(
+            projected.as_object().map(Map::len),
+            Some(1),
+            "z is not kept"
+        );
+        // taken apart level by level: the drop of a value this deep recurses too
+        let (mut levels, mut value) = (0, projected["a"].take());
+        for whole in [record, projected] {
+            dismantle(whole);
+        }
+        while let Value::Array(mut items) = value {
+            value = items.pop().unwrap_or_default();
+            levels += 1;
+        }
+        assert_eq!((levels, value), (DEPTH, json!({"b": 1})));
+    }
+
+    /// Drops `value`, nested arrays and objects of any depth, one level at a time.
+    fn dismantle(value: Value) {
+        let mut open = vec![value];
+        while let Some(value) = open.pop() {
+            match value {
+                Value::Array(items) => open.extend(items),
+                Value::Object(members) => {
+                    open.extend(members.into_iter().map(|(_, member)| member));
+                }
+                _ => {}
+            }
+        }
     }
 }
