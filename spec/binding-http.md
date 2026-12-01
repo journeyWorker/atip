@@ -510,7 +510,7 @@ never hand-written:
        `#/components/schemas/<operation>.<ResultName>`, with `<EventName>` and `<ResultName>` taken from the stream
        output's `eventRef` `"#/schemas/<EventName>"` and `schemaRef` `"#/schemas/<ResultName>"` in `operation.outputs`,
        `spec/core.md` 12.5.4).
-   - **Error responses**: one response entry (in ascending status order) for each HTTP status code that the operation's
+   - **Error responses**: one response entry for each HTTP status code that the operation's
      declared `errors` plus its implied core codes (`spec/core.md` 12.5.2, excluding the CLI-only `INPUT_CONFLICT` and
      `BATCH_INCOMPLETE`) map to under Table T3 (4.1)—including `400` (framing and `OPERATION_REQUIRED`), `401`
      (`AUTHENTICATION_REQUIRED`), `404` (`OPERATION_NOT_FOUND`), `410` (when the operation has an `EXPIRED` code and item

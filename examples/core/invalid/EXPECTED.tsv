@@ -218,8 +218,8 @@ schema-operation-acme.comments.create.parent-argument-missing.json	cat.parent-ar
 schema-operation-acme.comments.list.cursor-without-limit.json	cat.cursor-without-limit	cat.example-invalid	an example of comments.list still passes limit
 schema-operation-acme.comments.list.parent-argument-missing.json	cat.parent-argument	cat.example-invalid	an example of the operation still carries the argument the case removes
 schema-operation-acme.deploys.create.async-monitor-missing.json	cat.async
-schema-operation-acme.deploys.create.async-monitor-not-read.json	cat.async	cat.async-monitor-arguments	members.tag, the monitor named, also requires tag
-schema-operation-acme.deploys.create.async-monitor-without-wait.json	cat.async	cat.async-monitor-arguments	deploys.history, the monitor named, also requires group
+schema-operation-acme.deploys.create.async-monitor-not-read.json	cat.async
+schema-operation-acme.deploys.create.async-monitor-without-wait.json	cat.async
 schema-operation-acme.deploys.create.async-true.json	shape.catalog
 schema-operation-acme.lint.variadic-without-position.json	cat.cli-variadic
 schema-operation-acme.members.create.argument-ends-in-id.json	cat.argument-ends-in-id

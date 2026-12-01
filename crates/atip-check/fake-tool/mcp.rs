@@ -72,6 +72,12 @@ fn handle(line: &str) {
         }
     }
     if method == "subscriptions/listen" && atip::mcp::declares_tasks(params) {
+        if seeded("mcpListenOld") {
+            send(
+                &json!({"jsonrpc": "2.0", "id": id, "result": {"resultType": "complete", "taskIds": []}}),
+            );
+            return;
+        }
         send(&atip::mcp::subscription_acknowledged(id));
         send(&json!({"jsonrpc": "2.0", "id": id, "result": atip::mcp::subscription_closed(id)}));
         return;
