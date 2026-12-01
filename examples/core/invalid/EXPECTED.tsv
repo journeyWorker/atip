@@ -69,7 +69,7 @@ report-acme-deploys.get-work-state-unknown.json	shape.envelope
 report-acme-deploys.get-working-without-work.json	work.monitor-without-work
 report-acme-filters.test-fields-without-declaration.json	fields.meta-without-declaration
 report-acme-members.delete-preview-no-digest.json	preview.digest-missing	preview.commit-step-differs	a preview without a digest has none for the commit step to carry
-report-acme-members.export-fields-record-lacks-kept.json	data.schema	fields.record-lacks-kept	the output schema and the projection both require the member the case removes
+report-acme-members.export-fields-record-lacks-kept.json	data.schema
 report-acme-members.get-archived-warning-unregistered.json	meta.warning-unregistered
 report-acme-members.get-contract-atip-1.json	shape.envelope
 report-acme-members.get-contract-version-1-6.json	shape.envelope
@@ -89,7 +89,7 @@ report-acme-members.get-unknown-meta-member.json	shape.envelope
 report-acme-members.get-with-work.json	work.on-other-operation
 report-acme-members.list-fields-keep-missing.json	fields.keep-missing-from-meta
 report-acme-members.list-fields-leak.json	fields.record-holds-unselected
-report-acme-members.list-fields-missing.json	data.schema	fields.record-lacks-kept	the output schema and the projection both require the member the case removes
+report-acme-members.list-fields-missing.json	data.schema
 report-acme-members.list-fields-path-twice.json	shape.envelope
 report-acme-members.list-fields-relation-missing.json	data.schema
 report-acme-members.list-fields-relation-unprojected.json	fields.record-holds-unselected
@@ -307,7 +307,7 @@ schema-operation-acme.pages.comments.action-named-as-child.json	cat.r3-action-is
 schema-operation-acme.quota.get.argument-added.json	cat.example-invalid
 schema-operation-acme.quota.get.singleton-list.json	cat.singleton-verb	cat.schemas-missing	the added operation document has no schemas answer
 schema-operation-acme.schema.requires-then.json	shape.catalog
-schema-operation-acme.skills.search.collection-offers-only-list-and-get.json	cat.r5-reserved-name	cat.schemas-missing,cat.action-on	skills offers only skills.list and skills.get; the added operation document has no schemas answer; NEEDS REASON
+schema-operation-acme.skills.search.collection-offers-only-list-and-get.json	cat.r5-reserved-name	cat.schemas-missing	the added operation document has no schemas answer
 schema-schemas-acme.build.schema-ref-unresolved.json	cat.schema-does-not-compile
 schema-schemas-acme.members.get.extra-schema.json	cat.schema-unreached
 schema-schemas-acme.members.get.input-differs.json	cat.input-differs

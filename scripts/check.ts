@@ -4347,16 +4347,24 @@ const RULES_WITHOUT_EXAMPLE: Record<string, string> = {
 const reached = new Set<string>()
 let passed = 0
 let failed = 0
-/** `EXPECTED.tsv` of an `invalid/` directory: file, rule id, and optionally extra rule ids with a reason. */
-function readManifest(dir: string): Map<string, { rule: string; extra: string[]; reason: string }> | undefined {
+/**
+ * `EXPECTED.tsv` of an `invalid/` directory: file, rule id, and optionally extra rule ids with a reason. A line that is
+ * malformed or names a file a second time is a problem of the manifest; the first line of a file stands.
+ */
+function readManifest(dir: string): { entries: Map<string, { rule: string; extra: string[]; reason: string }>; problems: string[] } | undefined {
   const path = join(dir, "EXPECTED.tsv")
   if (!existsSync(path)) return undefined
-  const map = new Map<string, { rule: string; extra: string[]; reason: string }>()
-  for (const line of readFileSync(path, "utf8").split("\n").filter((l) => l.length)) {
-    const [file, id, extra = "", reason = ""] = line.split("\t")
-    map.set(file, { rule: id, extra: extra.split(",").map((s) => s.trim()).filter(Boolean), reason })
-  }
-  return map
+  const entries = new Map<string, { rule: string; extra: string[]; reason: string }>()
+  const problems: string[] = []
+  readFileSync(path, "utf8").split("\n").forEach((line, index) => {
+    if (line.length === 0) return
+    const columns = line.split("\t")
+    const [file = "", id = "", extra = "", reason = ""] = columns
+    if (columns.length > 4 || file === "" || id === "") problems.push(bad(MANIFEST, `line ${index + 1} is not file, rule id and optionally extra ids and a reason, tab-separated`))
+    else if (entries.has(file)) problems.push(bad(MANIFEST, `line ${index + 1} names ${file} a second time`))
+    else entries.set(file, { rule: id, extra: extra.split(",").map((s) => s.trim()).filter(Boolean), reason })
+  })
+  return { entries, problems }
 }
 function report(rel: string, mustPass: boolean, problems: string[], expected?: { rule: string; extra: string[]; reason: string }) {
   if (mustPass) {
@@ -4374,9 +4382,13 @@ function report(rel: string, mustPass: boolean, problems: string[], expected?: {
   else if (!ALL_RULES.has(expected.rule)) why = `EXPECTED.tsv names ${expected.rule}, which no check defines`
   else if (ruleOf(problems[0]) !== expected.rule) why = `first rejected by ${ruleOf(problems[0])}, EXPECTED.tsv says ${expected.rule}: ${problems[0]}`
   else {
-    const extra = rules.filter((r) => r !== expected.rule && !expected.extra.includes(r))
-    if (extra.length) why = `breaks more than one rule: ${rules.join(", ")} (list the extra ids with a reason in EXPECTED.tsv)`
-    else if (expected.extra.length && expected.reason === "") why = "extra rule ids need a reason in the third column"
+    const others = rules.filter((r) => r !== expected.rule)
+    const unlisted = others.filter((r) => !expected.extra.includes(r))
+    const unseen = expected.extra.filter((r) => !others.includes(r))
+    if (unlisted.length) why = `breaks more than one rule: ${rules.join(", ")} (list the extra ids with a reason in EXPECTED.tsv)`
+    else if (unseen.length) why = `EXPECTED.tsv lists extra rule ids the example does not break: ${unseen.join(", ")}`
+    else if (expected.extra.length && expected.reason === "") why = "extra rule ids need a reason in the fourth column"
+    else if (expected.extra.length === 0 && expected.reason !== "") why = "a reason without extra rule ids: remove it"
   }
   if (why === undefined) passed++
   else failed++
@@ -4389,7 +4401,8 @@ function manifestProblems(dir: string, label: string, present: string[]): void {
     if (present.length) report(`${label}/EXPECTED.tsv`, true, [bad(MANIFEST, "the directory has invalid examples and no EXPECTED.tsv")])
     return
   }
-  for (const file of manifest.keys()) if (!present.includes(file)) report(`${label}/EXPECTED.tsv ${file}`, true, [bad(MANIFEST, `${file} has a line in EXPECTED.tsv and no file`)])
+  for (const problem of manifest.problems) report(`${label}/EXPECTED.tsv`, true, [problem])
+  for (const file of manifest.entries.keys()) if (!present.includes(file)) report(`${label}/EXPECTED.tsv ${file}`, true, [bad(MANIFEST, `${file} has a line in EXPECTED.tsv and no file`)])
 }
 /** Every rule has an invalid example that it rejects first, or an entry of RULES_WITHOUT_EXAMPLE; no entry is reached by an example. */
 function witnessProblems(): void {
@@ -4439,7 +4452,7 @@ function main() {
     const present = files(dir)
     const manifest = readManifest(dir)
     manifestProblems(dir, `${label}/invalid`, present)
-    for (const f of present) report(`${label}/invalid/${f}`, false, check(f), manifest?.get(f))
+    for (const f of present) report(`${label}/invalid/${f}`, false, check(f), manifest?.entries.get(f))
   }
   witnessProblems()
   console.log(`\n${passed} passed, ${failed} failed`)
