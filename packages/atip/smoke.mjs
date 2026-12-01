@@ -66,7 +66,19 @@ const refused = await http(
 assert.equal(refused.status, 404);
 
 const mcp = mcpHandler(acme);
-const listed = await mcp.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+// MCP 2026-07-28 (D52): every request carries its protocol version and the client in params._meta
+const listed = await mcp.handle({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "tools/list",
+  params: {
+    _meta: {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": { name: "smoke", version: "1.0.0" },
+    },
+  },
+});
 assert.deepEqual(
   listed.result.tools.map((tool) => tool.name),
   ["read", "write", "destructive"],

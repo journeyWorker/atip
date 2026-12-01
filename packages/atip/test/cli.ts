@@ -1,0 +1,110 @@
+#!/usr/bin/env -S BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun
+/**
+ * `acme` (test/acme.ts) on the CLI binding through `runCli`: the subject of the CLI run of `atip check` (the checker of
+ * crates/atip-check against the TypeScript adapters). Each call is a process, so what the calls share lives in the
+ * working directory: the world in `acme-world.json` (written only when a call changed it), and the idempotency keys
+ * as one file per key, `acme-key-<hash>.json`, each an `IdempotencyRow`: a store shared by processes, as core.ts
+ * describes it. `ACME_WORKER` is how the deploy worker ends a deployment waited on, as for test/serve.ts. Bun keeps no
+ * transpiler cache (the shebang), so that a call that changes nothing leaves `HOME` as it was.
+ *
+ *   atip check --bin packages/atip/test/cli.ts --fixture packages/atip/test/acme.fixture.json --deep
+ */
+import { createHash } from "node:crypto";
+import { existsSync, linkSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { type HeldOutcome, type IdempotencyRow, type IdempotencyStore, runCli } from "../src/index.ts";
+import { acme } from "./acme.ts";
+import { type AcmeWorld, newWorld, type WorkerOutcome } from "./acme-common.ts";
+
+const OUTCOMES: ReadonlyArray<string> = ["done", "failed", "timeout"] satisfies ReadonlyArray<WorkerOutcome>;
+const worker = process.env["ACME_WORKER"];
+if (worker !== undefined && !OUTCOMES.includes(worker)) {
+  process.stderr.write(`ACME_WORKER is one of ${OUTCOMES.join(", ")}\n`);
+  process.exit(2);
+}
+
+// ---------------------------------------------------------------------------------------------------- the world
+
+const WORLD = "acme-world.json";
+interface Saved {
+  readonly tagged: ReadonlyArray<readonly [number, ReadonlyArray<string>]>;
+  readonly purges: number;
+  readonly canaryRecorded: number;
+}
+const saved = (world: AcmeWorld): string =>
+  JSON.stringify({ tagged: [...world.tagged], purges: world.purges, canaryRecorded: world.canaryRecorded } satisfies Saved);
+const load = (): AcmeWorld => {
+  const world = newWorld(worker as WorkerOutcome | undefined);
+  if (!existsSync(WORLD)) return world;
+  const kept = JSON.parse(readFileSync(WORLD, "utf8")) as Saved;
+  return { ...world, tagged: new Map(kept.tagged), purges: kept.purges, canaryRecorded: kept.canaryRecorded };
+};
+
+/** Writes `text` to `path` whole: a reader sees the old file or the new one. */
+const writeWhole = (path: string, text: string): void => {
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, text);
+  renameSync(temporary, path);
+};
+
+// ---------------------------------------------------------------------------------------------------- the keys
+
+/** How long a request waits for a key in flight before it takes the request that holds it for dead. */
+const IN_FLIGHT_MS = 30_000;
+
+const fileStore = (): IdempotencyStore => {
+  const pathOf = (scope: string) => `acme-key-${createHash("sha256").update(scope).digest("hex").slice(0, 32)}.json`;
+  const read = (scope: string): IdempotencyRow | undefined => {
+    try {
+      return JSON.parse(readFileSync(pathOf(scope), "utf8")) as IdempotencyRow;
+    } catch {
+      return undefined;
+    }
+  };
+  const write = (row: IdempotencyRow) => writeWhole(pathOf(row.scope), JSON.stringify(row));
+  /** The row's outcome once it leaves in-flight; a row in flight past the deadline is taken as unknown. */
+  const watch = async (scope: string): Promise<HeldOutcome> => {
+    const deadline = Date.now() + IN_FLIGHT_MS;
+    for (;;) {
+      const row = read(scope);
+      if (row === undefined) return { state: "released" };
+      if (row.state === "settled" && row.answer !== undefined) return { state: "settled", answer: row.answer };
+      if (row.state === "unknown" || Date.now() > deadline) return { state: "unknown" };
+      await Bun.sleep(20);
+    }
+  };
+  return {
+    reserve: async (scope, fingerprint) => {
+      // the row is written whole beside its place, then linked into it: the link fails when a row is there
+      const temporary = `${pathOf(scope)}.${process.pid}.tmp`;
+      writeFileSync(temporary, JSON.stringify({ scope, fingerprint, state: "in-flight" } satisfies IdempotencyRow));
+      try {
+        linkSync(temporary, pathOf(scope));
+        return { kind: "reserved" };
+      } catch {
+        const row = read(scope);
+        if (row === undefined) return { kind: "held", fingerprint, outcome: Promise.resolve({ state: "released" }) };
+        return { kind: "held", fingerprint: row.fingerprint, outcome: watch(scope) };
+      } finally {
+        unlinkSync(temporary);
+      }
+    },
+    settle: async (scope, answer) => {
+      const row = read(scope);
+      if (row !== undefined) write({ ...row, state: "settled", answer });
+    },
+    release: async (scope) => {
+      if (existsSync(pathOf(scope))) unlinkSync(pathOf(scope));
+    },
+    markUnknown: async (scope) => {
+      const row = read(scope);
+      if (row !== undefined) write({ ...row, state: "unknown" });
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------------------------------- the call
+
+const world = load();
+const before = saved(world);
+process.exitCode = await runCli(acme(world, fileStore()), process.argv.slice(2));
+if (saved(world) !== before) writeWhole(WORLD, saved(world));

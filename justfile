@@ -84,9 +84,16 @@ check-parity:
     {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --binding cli,http --deep
     {{ target }}/debug/atip check --bin {{ target }}/debug/atip-fake-tool --level L2 --fixture crates/atip-check/fake-tool/fixture.json --binding cli,mcp --deep
 
-# The TypeScript adapters (packages/atip) serving `acme`: `fetchHandler` behind `Bun.serve` checked by the HTTP driver,
-# and `mcpHandler` over stdio checked by the MCP driver, at L2: the cross-implementation runs. Needs bun and
-# packages/atip/node_modules (`bun install --frozen-lockfile` there).
+# The TypeScript adapters (packages/atip) serving `acme`: `runCli` with its state in the working directory checked by
+# the CLI driver, `fetchHandler` behind `Bun.serve` checked by the HTTP driver, and `mcpHandler` over stdio checked by
+# the MCP driver, at L2: the cross-implementation runs. Needs bun and packages/atip/node_modules
+# (`bun install --frozen-lockfile` there).
+check-acme: check-cli-acme check-http-acme check-mcp-acme
+
+check-cli-acme:
+    cargo build --locked -p atip-check
+    {{ target }}/debug/atip check --bin packages/atip/test/cli.ts --level L2 --fixture packages/atip/test/acme.fixture.json --deep
+
 check-http-acme:
     cargo build --locked -p atip-check
     {{ target }}/debug/atip check --bin packages/atip/test/serve.ts --level L2 --fixture packages/atip/test/acme.fixture.json --binding http --deep

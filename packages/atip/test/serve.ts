@@ -2,7 +2,8 @@
 /**
  * `acme` (test/acme.ts) served by the package's adapters: the subject of the cross-implementation runs of `atip check`
  * (the checker of crates/atip-check against the TypeScript adapters). The world is the one every recorded session of
- * examples starts from, kept in memory for the life of the process.
+ * examples starts from, kept in memory for the life of the process; `ACME_WORKER` (`done`, `failed` or `timeout`) is
+ * how the deploy worker ends a deployment waited on, the fixture's `worker` for `L2.work`.
  *
  * - `serve.ts http`: `fetchHandler` behind `Bun.serve` on a free port of the loopback interface under the base `/api`;
  *   it prints its base URL once it listens. `Authorization: Bearer example-token` is the credential, and `schema` and
@@ -15,12 +16,21 @@
 import { writeSync } from "node:fs";
 import { fetchHandler, mcpHandler } from "../src/index.ts";
 import { acme } from "./acme.ts";
+import { newWorld, type WorkerOutcome } from "./acme-common.ts";
+
+const OUTCOMES: ReadonlyArray<string> = ["done", "failed", "timeout"] satisfies ReadonlyArray<WorkerOutcome>;
+const worker = process.env["ACME_WORKER"];
+if (worker !== undefined && !OUTCOMES.includes(worker)) {
+  process.stderr.write(`ACME_WORKER is one of ${OUTCOMES.join(", ")}\n`);
+  process.exit(2);
+}
+const world = () => newWorld(worker as WorkerOutcome | undefined);
 
 const binding = process.argv[2];
 
 if (binding === "http") {
   const credential = "Bearer example-token";
-  const handler = fetchHandler(acme(), {
+  const handler = fetchHandler(acme(world()), {
     base: "/api",
     open: ["schema", "skills_show"],
     challenge: 'Bearer realm="acme"',
@@ -37,7 +47,7 @@ if (binding === "http") {
   writeSync(1, `acme serves ${server.url.origin}/api\n`);
 } else if (binding === "mcp") {
   // each message is written at once: the checker waits for the response line of every request
-  await mcpHandler(acme(), { stdio: true }).serveStdio(Bun.stdin.stream(), (line) => {
+  await mcpHandler(acme(world()), { stdio: true }).serveStdio(Bun.stdin.stream(), (line) => {
     writeSync(1, line);
   });
 } else {
