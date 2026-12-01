@@ -1,18 +1,31 @@
 # ATIP: Agent Transport-Independent Protocol
 
-ATIP is a transport-independent protocol for tools an agent calls: one declaration per operation, folded into three
-surfaces. The transport-free core (`atip/2`) fixes the collections and operations a tool offers (`[collection "."] verb`,
-with the five standard verbs `list`, `get`, `create`, `update` and `delete` and custom actions), the JSON input document,
-the JSON response envelope, errors and their registry, the `schema` self-description, paging, field selection and the
-query profile (`where`, `sort`, `include`), preview and commit for destructive operations, idempotency keys, accepted
-work and monitors, streams, and the guides a tool ships (`skills.list`, `skills.get`). Three bindings fold each
-declaration onto a transport: the command line (`spec/binding-cli.md`), HTTP (`spec/binding-http.md`, resource routes
-with `GET`, `QUERY`, `POST`, `PATCH` and `DELETE` under `/{surface}`, RFC 9457 `application/problem+json` failures, and
-derived OpenAPI 3.2.1) and MCP (`spec/binding-mcp.md`, MCP `2026-07-28` with three umbrella tools by effect, plus the
-Tasks and Skills extensions). The core says what an answer is; a binding says how it travels.
+ATIP is a transport-independent protocol for tools an agent calls. A tool declares each operation once, and that one
+declaration is served on the command line, over HTTP and over MCP.
+
+The transport-free core (`atip/2`) fixes what a tool offers and how it answers:
+
+- collections and operations, named `[collection "."] verb`, with the five standard verbs `list`, `get`, `create`,
+  `update` and `delete`, and custom actions;
+- the JSON input document and the JSON response envelope;
+- errors and their registry, and the `schema` self-description;
+- paging, field selection and the query profile (`where`, `sort`, `include`);
+- preview and commit for destructive operations, and idempotency keys;
+- accepted work and monitors, and streams;
+- the guides a tool ships (`skills.list`, `skills.get`).
+
+Three bindings fold each declaration onto a transport:
+
+- the command line (`spec/binding-cli.md`);
+- HTTP (`spec/binding-http.md`): resource routes with `GET`, `QUERY`, `POST`, `PATCH` and `DELETE` under `/{surface}`,
+  RFC 9457 `application/problem+json` failures, and a derived OpenAPI 3.2.1 document;
+- MCP (`spec/binding-mcp.md`): MCP `2026-07-28` with three umbrella tools by effect, plus the Tasks and Skills
+  extensions.
+
+The core says what an answer is; a binding says how it travels.
 
 `atip/1` lives at the tag `v1.6.2` and in the published crate `atip` 0.3, checker `atip-check` 0.4 and TypeScript package
-`@journeykit/atip` 0.2.
+`@journeykit/atip` 0.1.
 
 ## Status
 

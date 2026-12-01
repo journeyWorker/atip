@@ -53,6 +53,7 @@ atip
 ├── mcp          the tools read, write, destructive; tools/list, server/discover, instructions, resolve, WRONG_TOOL, Tasks and Skills
 ├── schema       schema embedded; with `validate`: problems, def_problems, compile
 └── check        with `validate`: the rules of scripts/check.ts over catalogs, envelopes, streams, exchanges
+```
 
 ### 2.1 Errors and codes
 

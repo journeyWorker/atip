@@ -135,6 +135,7 @@ At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `core 4.4`
    - If the operation's report output declares `fields`, any requested `fields` paths (including paths into declared
      `query.relations`, Annex Q5) are checked with `selectable` and `relationSelectable` (`src/fields.ts`, `src/query.ts`,
      Annex F3) before the handler runs.
+
 ## 2. One transport-free core with thin adapters
 
 `atip/2` separates the protocol core from transport framing (`core 1.2`). In the package, `defineTool` builds the CLI

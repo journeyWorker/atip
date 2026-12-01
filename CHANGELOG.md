@@ -1,5 +1,8 @@
 # Changelog
 
+What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
+versions are at the top.
+
 ## `atip/2`: one declaration folded into three surfaces (unreleased)
 
 `atip/2` (spec `2.0.0-draft`, contract id `atip/2`, minor `2.0`) declares each operation once as `[collection "."] verb`
@@ -109,7 +112,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
 ## Removal of `atip/1` from main (unreleased)
 
 `atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (spec 1.6.2) and in the published crate
-`atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.2; a tool on `atip/1` stays on those.
+`atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.1; a tool on `atip/1` stays on those.
 
 - **Removed.** `spec/atip-1.md` and the `atip/1` annexes `spec/annex-fields.md`, `annex-domains.md` and
   `annex-schema.md`; the `atip/1` JSON Schemas in `schema/`; every `atip/1` example under `examples/` and its
