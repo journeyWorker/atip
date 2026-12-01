@@ -1,19 +1,20 @@
 //! The crate gives every document of `examples/` the verdict `scripts/check.ts` gives it: a file outside an `invalid/`
-//! directory has no problem, a file inside one has at least one. The walk is the one `main()` of check.ts does (file
-//! classification by name in `core/`, the exchange files of each binding, the `--input` framing files of `cli/`).
-//! `cargo test --features validate --test examples_verdict -- --nocapture` prints the first problem of every rejected file.
+//! directory has no problem, a file inside one has at least one, and its first problem is of the rule its directory's
+//! `EXPECTED.tsv` names. The walk is the one `main()` of check.ts does: the files of `core/` by name, the sessions and
+//! `--input` documents of each binding.
+//! `cargo test -p atip --features validate --test examples_verdict -- --nocapture` prints every wrong verdict.
 
 #![cfg(feature = "validate")]
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use atip::check::{
-    catalog_problems, cli_input_problems, contract_problem, envelope_problems, exchange_problems,
-    input_problems, stream_problems, Reference,
+    catalog_problems, core_file_problems, exchange_file_problems, is_foreign, rule_of, Reference,
 };
 use atip::schema::{problems, Shape, ID_BASE};
-use atip::{derive_input, Binding, Catalog};
+use atip::{Binding, Catalog};
 use serde_json::{json, Value};
 
 fn examples() -> PathBuf {
@@ -38,215 +39,57 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-fn parse(text: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|error| format!("not JSON: {error}"))
+fn json(path: &Path) -> Value {
+    serde_json::from_str(&read(path)).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-/// The operation an `input-<tool>.<operation>.<case>.json` file (or `cli-input-…`) is for.
-fn input_operation(name: &str) -> Option<&str> {
-    let rest = name
-        .strip_prefix("cli-")
-        .unwrap_or(name)
-        .strip_prefix("input-")?;
-    let mut parts = rest.split('.');
-    let (_tool, operation, _case) = (parts.next()?, parts.next()?, parts.next()?);
-    Some(operation)
-}
-
-/// A catalog with one answer of `core/` replaced by an invalid example's, the derived `Input` following the document so
-/// that it is judged by its own rules and not by a stale `schemas` answer.
-fn substitute(catalog: &Catalog, answer: &Value) -> Catalog {
-    let mut next = catalog.clone();
-    let data = answer["data"].clone();
-    match data["kind"].as_str() {
-        Some("tree") => next.tree = data,
-        Some("operation") => {
-            let id = data["operation"].as_str().unwrap_or_default().to_string();
-            let input = derive_input(&next.full_arguments(&data));
-            if let Some(schemas) = next
-                .schemas
-                .get_mut(&id)
-                .and_then(|answer| answer.get_mut("schemas"))
-                .and_then(Value::as_object_mut)
-            {
-                schemas.insert("Input".to_string(), input);
-            }
-            next.operations.insert(id, data);
-        }
-        _ => next.insert(data),
-    }
-    next
-}
-
-/// A `schema-error-*` and `schema-warning-*` answer is the registry's entry.
-fn entry_problems(catalog: &Catalog, data: &Value) -> Vec<String> {
-    let found = |rows: &[Value], entry: &Value| rows.iter().any(|row| row == entry);
-    match data["kind"].as_str() {
-        Some("error") if !found(&catalog.errors, &data["error"]) => {
-            vec!["the entry is not the registry's".to_string()]
-        }
-        Some("warning") if !found(&catalog.warnings, &data["warning"]) => {
-            vec!["the entry is not the warning registry's".to_string()]
-        }
-        _ => Vec::new(),
-    }
-}
-
-fn core_file(dir: &Path, name: &str, catalog: &Catalog, invalid: bool) -> Vec<String> {
-    let text = read(&dir.join(name));
-    if name.ends_with(".ndjson") {
-        let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
-        let mut parsed = Vec::new();
-        for line in &lines {
-            match parse(line) {
-                Ok(value) => parsed.push(value),
-                Err(error) => return vec![error],
-            }
-        }
-        if !lines.iter().all(|line| compact(line)) {
-            return vec![
-                "a stream line holds white space outside strings (every document is compact)"
-                    .to_string(),
-            ];
-        }
-        return stream_problems(catalog, &parsed, None);
-    }
-    let document = match parse(&text) {
-        Ok(value) => value,
-        Err(error) => return vec![error],
+/// The first rule `EXPECTED.tsv` names for each invalid file of a directory.
+fn expected_rules(dir: &Path) -> BTreeMap<String, String> {
+    let Ok(text) = fs::read_to_string(dir.join("EXPECTED.tsv")) else {
+        return BTreeMap::new();
     };
-    if name.starts_with("input-") {
-        let operation = input_operation(name).and_then(|id| catalog.operation(id));
-        let Some(operation) = operation.filter(|_| document.is_object()) else {
-            return vec![format!("{name} names no operation of the catalog")];
-        };
-        return input_problems(catalog, operation, &document, &[]);
-    }
-    if !document.is_object() {
-        return vec!["a document is an object".to_string()];
-    }
-    if !compact(text.trim_end()) {
-        return vec![
-            "the document holds white space outside strings (every document is compact)"
-                .to_string(),
-        ];
-    }
-    if let Some(tool) = foreign_tool(name) {
-        // the answer of another tool (an empty warning registry) stands alone: shape, and its own tool
-        if let Some(why) = contract_problem(Shape::Catalog, &document) {
-            return vec![why];
-        }
-        return if document["meta"]["tool"] == tool {
-            Vec::new()
-        } else {
-            vec![format!(
-                "meta.tool is not {tool}, the tool the file name gives"
-            )]
-        };
-    }
-    if name.starts_with("schema-") {
-        if let Some(why) = contract_problem(Shape::Catalog, &document) {
-            return vec![why];
-        }
-        let data = &document["data"];
-        let mut out = entry_problems(catalog, data);
-        if document["meta"]["schemaVersion"] != "2.0" {
-            out.push(format!(
-                "a schema answer's schemaVersion is its contract minor 2.0, not {}",
-                document["meta"]["schemaVersion"]
-            ));
-        }
-        if data["kind"] == "tree" && data.get("query").is_some() {
-            let known = catalog.operation_ids();
-            for entry in data["operations"].as_array().into_iter().flatten() {
-                if !entry["operation"]
-                    .as_str()
-                    .is_some_and(|id| known.contains(&id))
-                {
-                    out.push(format!(
-                        "the search answer lists {}, which the catalog lacks",
-                        entry["operation"]
-                    ));
-                }
-            }
-        } else if invalid {
-            out.extend(catalog_problems(&substitute(catalog, &document)));
-        }
-        return out;
-    }
-    envelope_problems(catalog, &document, None)
+    text.lines()
+        .filter_map(|line| {
+            let mut columns = line.split('\t');
+            Some((columns.next()?.to_string(), columns.next()?.to_string()))
+        })
+        .collect()
 }
 
-/// The tool of a `schema-<kind>-<tool>…` answer when it is not the reference tool `acme`: such an answer is judged by its
-/// shape and is no part of the reference catalog.
-fn foreign_tool(name: &str) -> Option<&str> {
-    let tool = name
-        .strip_prefix("schema-")?
-        .split('-')
-        .nth(1)?
-        .split('.')
-        .next()?;
-    (tool != "acme").then_some(tool)
-}
-
-/// Whether a text holds no white space outside strings.
-fn compact(text: &str) -> bool {
-    let mut in_string = false;
-    let mut escaped = false;
-    for c in text.chars() {
-        if in_string {
-            match (escaped, c) {
-                (true, _) => escaped = false,
-                (false, '\\') => escaped = true,
-                (false, '"') => in_string = false,
-                _ => {}
-            }
-        } else if c == '"' {
-            in_string = true;
-        } else if c.is_whitespace() {
-            return false;
-        }
-    }
-    true
-}
-
-fn exchange_file(dir: &Path, name: &str, catalog: &Catalog, reference: &Reference) -> Vec<String> {
-    let document = match parse(&read(&dir.join(name))) {
-        Ok(value) => value,
-        Err(error) => return vec![error],
-    };
-    if name.starts_with("input-") {
-        let operation = input_operation(name).and_then(|id| catalog.operation(id));
-        return match operation {
-            Some(operation) => cli_input_problems(catalog, operation, &document),
-            None => contract_problem(Shape::CliInput, &document)
-                .into_iter()
-                .chain([format!("{name} names no operation of the catalog")])
-                .collect(),
-        };
-    }
-    exchange_problems(reference, &document)
-}
-
+#[derive(Default)]
 struct Verdicts {
+    /// Files whose verdict differs from their directory's.
     wrong: Vec<String>,
+    /// Invalid files rejected first by another rule than `EXPECTED.tsv` names.
+    other_rule: Vec<String>,
     count: usize,
+    invalid_count: usize,
 }
 
 impl Verdicts {
-    fn report(&mut self, relative: &str, must_pass: bool, found: &[String]) {
+    fn valid(&mut self, relative: &str, found: &[String]) {
         self.count += 1;
-        let passed = found.is_empty();
-        if must_pass != passed {
-            self.wrong.push(format!(
-                "{relative}: {}",
-                found
-                    .first()
-                    .map_or("accepted, but it must be rejected", String::as_str)
-            ));
+        if let Some(first) = found.first() {
+            self.wrong.push(format!("{relative}: {first}"));
         }
-        if !must_pass && !passed {
-            println!("rejected {relative}: {}", found[0]);
+    }
+
+    fn invalid(&mut self, relative: &str, found: &[String], expected: Option<&String>) {
+        self.count += 1;
+        self.invalid_count += 1;
+        let Some(first) = found.first() else {
+            self.wrong
+                .push(format!("{relative}: accepted, but it must be rejected"));
+            return;
+        };
+        match expected {
+            Some(rule) if rule == rule_of(first) => {}
+            Some(rule) => self.other_rule.push(format!(
+                "{relative}: EXPECTED.tsv says {rule}, first rejected by {first}"
+            )),
+            None => self.other_rule.push(format!(
+                "{relative}: not in EXPECTED.tsv, first rejected by {first}"
+            )),
         }
     }
 }
@@ -254,10 +97,7 @@ impl Verdicts {
 #[test]
 fn every_example_gets_the_verdict_its_directory_says() {
     let root = examples();
-    let mut verdicts = Verdicts {
-        wrong: Vec::new(),
-        count: 0,
-    };
+    let mut verdicts = Verdicts::default();
 
     // schema: the files load, their `$id`s are where the contract puts them
     for shape in Shape::ALL {
@@ -271,21 +111,15 @@ fn every_example_gets_the_verdict_its_directory_says() {
         }
         // compiling the shape is what `problems` does first
         let _ = problems(shape, &json!(null));
-        verdicts.report(
-            &format!("schema/{}.schema.json", shape.stem()),
-            true,
-            &found,
-        );
+        verdicts.valid(&format!("schema/{}.schema.json", shape.stem()), &found);
     }
 
-    // the reference catalog, from the valid `schema-*` answers of core/
+    // the reference catalog, from the `schema-*` answers of acme in core/
     let core = root.join("core");
     let answers: Vec<Value> = files(&core)
         .iter()
-        .filter(|name| {
-            name.starts_with("schema-") && name.ends_with(".json") && foreign_tool(name).is_none()
-        })
-        .map(|name| serde_json::from_str(&read(&core.join(name))).expect("an example is JSON"))
+        .filter(|name| name.starts_with("schema-") && name.ends_with(".json") && !is_foreign(name))
+        .map(|name| json(&core.join(name)))
         .collect();
     let catalog = Catalog::from_answers(&answers);
     let mut reference = Reference {
@@ -293,83 +127,81 @@ fn every_example_gets_the_verdict_its_directory_says() {
         ..Reference::default()
     };
     for name in files(&core) {
-        let stem = name
-            .trim_end_matches(".ndjson")
-            .trim_end_matches(".json")
-            .to_string();
-        let text = read(&core.join(&name));
-        if name.ends_with(".ndjson") {
-            let lines = text.split('\n').filter(|line| !line.is_empty());
-            reference.streams.insert(
-                stem,
-                lines
-                    .map(|line| serde_json::from_str(line).expect("a stream line is JSON"))
-                    .collect(),
-            );
-        } else if !name.starts_with("input-") {
+        if let Some(stem) = name.strip_suffix(".ndjson") {
+            let lines = read(&core.join(&name))
+                .lines()
+                .filter(|line| !line.is_empty())
+                .map(|line| serde_json::from_str(line).expect("a stream line is JSON"))
+                .collect();
+            reference.streams.insert(stem.to_string(), lines);
+        } else if !name.starts_with("input-") && !name.starts_with("schema-") {
             reference.envelopes.insert(
-                stem,
-                serde_json::from_str(&text).expect("an example is JSON"),
+                name.trim_end_matches(".json").to_string(),
+                json(&core.join(&name)),
             );
         }
     }
-    verdicts.report(
+    verdicts.valid(
         "core/ the reference catalog of acme",
-        true,
         &catalog_problems(&catalog),
     );
     for (binding, stdio) in [(Binding::Http, false), (Binding::Mcp, true)] {
-        verdicts.report(
+        verdicts.valid(
             &format!("the {} catalog projected from it", binding.as_str()),
-            true,
             &catalog_problems(&catalog.project(binding, stdio)),
         );
     }
 
     for name in files(&core) {
-        verdicts.report(
+        verdicts.valid(
             &format!("core/{name}"),
-            true,
-            &core_file(&core, &name, &catalog, false),
+            &core_file_problems(&name, &read(&core.join(&name)), &catalog, false),
         );
     }
     let invalid = core.join("invalid");
+    let expected = expected_rules(&invalid);
     for name in files(&invalid) {
-        verdicts.report(
-            &format!("core/invalid/{name}"),
-            false,
-            &core_file(&invalid, &name, &catalog, true),
-        );
+        let found = core_file_problems(&name, &read(&invalid.join(&name)), &catalog, true);
+        verdicts.invalid(&format!("core/invalid/{name}"), &found, expected.get(&name));
     }
     for binding in ["cli", "http", "mcp"] {
         let dir = root.join(binding);
         for name in files(&dir) {
-            verdicts.report(
+            verdicts.valid(
                 &format!("{binding}/{name}"),
-                true,
-                &exchange_file(&dir, &name, &catalog, &reference),
+                &exchange_file_problems(&name, &json(&dir.join(&name)), &reference),
             );
         }
         let invalid = dir.join("invalid");
+        let expected = expected_rules(&invalid);
         for name in files(&invalid) {
-            verdicts.report(
+            let found = exchange_file_problems(&name, &json(&invalid.join(&name)), &reference);
+            verdicts.invalid(
                 &format!("{binding}/invalid/{name}"),
-                false,
-                &exchange_file(&invalid, &name, &catalog, &reference),
+                &found,
+                expected.get(&name),
             );
         }
     }
 
+    for line in verdicts.wrong.iter().chain(&verdicts.other_rule) {
+        println!("{line}");
+    }
+    println!(
+        "{} files walked, {} of them invalid",
+        verdicts.count, verdicts.invalid_count
+    );
     assert!(
-        verdicts.count > 500,
+        verdicts.count > 1000,
         "only {} files were walked",
         verdicts.count
     );
     assert!(
-        verdicts.wrong.is_empty(),
-        "{} of {} files get the wrong verdict:\n{}",
+        verdicts.wrong.is_empty() && verdicts.other_rule.is_empty(),
+        "{} of {} files get the wrong verdict, {} are rejected first by another rule than EXPECTED.tsv names:\n{}",
         verdicts.wrong.len(),
         verdicts.count,
-        verdicts.wrong.join("\n")
+        verdicts.other_rule.len(),
+        verdicts.wrong.iter().chain(&verdicts.other_rule).cloned().collect::<Vec<_>>().join("\n")
     );
 }
