@@ -532,6 +532,13 @@ fn registry() -> Vec<CodeInfo> {
             &[],
         ),
         CodeInfo::of(
+            "RECONCILIATION_REQUIRED",
+            Condition::Required,
+            "The first request with the key may have started the deployment",
+            "Look for it in deploy_history",
+            &[],
+        ),
+        CodeInfo::of(
             "SKILL_NOT_FOUND",
             Condition::NotFound,
             "No such guide",
@@ -597,7 +604,7 @@ fn acme_table() -> Table {
             Op::write(Idempotency::ReplaySafe)
                 .note("records one deployment, then queues it on the deploy worker; a repeat with the same idempotencyKey and arguments returns the deployment it started")
                 .monitor("deploy_status")
-                .errors(["DEPLOYMENT_DENIED", "DEPLOYMENT_INCOMPLETE", "ENVIRONMENT_NOT_FOUND"])
+                .errors(["DEPLOYMENT_DENIED", "DEPLOYMENT_INCOMPLETE", "ENVIRONMENT_NOT_FOUND", "RECONCILIATION_REQUIRED"])
                 .report("DeployAccepted")
                 .argument("environment", ArgRow::new().domain(json!({"pattern": "^[a-z][a-z0-9-]*$"})))
                 .example(json!({"environment": "staging"}))

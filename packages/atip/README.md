@@ -447,7 +447,7 @@ item, and an `end` item whose `result` is the final success or failure envelope:
 
 Operations that take `idempotencyKey: reserved.idempotencyKey` require an `idempotency` store on `defineTool`
 (`core 7.4`). The package ships `memoryIdempotencyStore()` for single-process tools and exports the `IdempotencyStore`
-interface (`reserve`, `settle`, `release`) for persistent or multi-process backends:
+interface (`reserve`, `claim`, `settle`, `release`, `markUnknown`) for persistent or multi-process backends:
 
 ```ts
 const tool = defineTool({
@@ -461,9 +461,52 @@ const tool = defineTool({
 
 Keys are scoped to `[tool, operation, caller, idempotencyKey]` (`core 7.4`, `14.4`). Repeating a request with the same
 key and normalized arguments replays the settled envelope; reusing the key with different arguments is refused with
-`IDEMPOTENCY_KEY_CONFLICT`. If a request is refused (`error.refused: true`) or its run throws, its key is released so
-the caller can fix the input and retry; requests waiting on the key with the same arguments get that answer, never
-wait forever. A store of your own must do the same in `release(key, answer)`.
+`IDEMPOTENCY_KEY_CONFLICT`. When the first request ends, its key leaves the in-flight state one of three ways, and the
+requests waiting on it learn which (none waits forever):
+
+- **Settled:** the operation answered (a success, or a failure that ran). A repeat gets that answer.
+- **Released:** nothing happened: the operation refused (`error.refused: true`, `core 7.2`), or a destructive
+  operation's `plan` broke, which makes no effect. A repeat runs again.
+- **Unknown:** the handler (or a destructive operation's `commit`) broke, with a throw or a defect, after the package
+  entered it, so the work may have started (`core 7.4` step 5). A handler that knows nothing happened says so with a
+  refusal.
+
+An unknown outcome keeps the key reserved when the operation declares `reconciliation`. One repeat at a time claims
+the key back to in-flight and calls `reconcile` (optional), which asks the system that holds the effect; repeats that
+arrive meanwhile wait for it as for any key in flight. `{ outcome: "done", data }` settles the key with that answer,
+and `{ outcome: "not-started" }` runs the work under the claim. `{ outcome: "unknown" }`, or no `reconcile`, puts the
+key back to unknown and refuses the repeat with the operation's `REQUIRED` code (`refused: true`, `retryable: false`),
+naming the inspection step in `hint` and `meta.next`:
+
+```ts
+const ReconciliationRequired = defineError({
+  code: "RECONCILIATION_REQUIRED",
+  meaning: "The first request with this idempotencyKey may have started the deployment, and nothing says whether it did",
+  fix: "Look for the deployment in deploy_history (meta.next); deploy with a new key only if it is not there",
+});
+
+// in defineOperation({ ... }) of deploy_start
+reconciliation: {
+  error: ReconciliationRequired,
+  inspect: () => ({ operation: "deploy_history", arguments: { group: "production" }, reason: "see whether the deployment was recorded" }),
+  // optional: ask the deploy queue (your own client) what became of the key's deployment
+  reconcile: (args) =>
+    queue.lookup(args.idempotencyKey).pipe(
+      Effect.map((queued) => (queued === undefined ? { outcome: "unknown" } : { outcome: "done", data: queued })),
+    ),
+},
+```
+
+`defineOperation` requires `reconciliation` of an operation that takes `idempotencyKey` and is not `replay-safe`. A
+`replay-safe` operation may leave it out. Running such an operation again makes no further effect (`core 7.3`), so its
+key is released after an unknown outcome and a repeat runs it again. `defineTool` checks that `inspect` names a `read`
+operation of the tool. The package cannot tell whether a request under another key is the same work: the handler
+checks the system that holds the effect before it starts work under a new key (`core 7.4` step 5).
+
+A store shared by processes keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settled" | "unknown",
+answer? }` (`IdempotencyRow`), reserves a key and claims an unknown one atomically (`claim` turns an `unknown` row
+`in-flight` for exactly one caller), and takes for `unknown` a row whose process died in flight.
+`packages/atip/test/cli.ts` keeps its rows as files in the working directory.
 
 A key is 1 to 255 printable ASCII characters (no space, no control character; `^[!-~]{1,255}$`); any other is refused with
 `INPUT_INVALID`, reason `INVALID_VALUE`, at `/idempotencyKey`.

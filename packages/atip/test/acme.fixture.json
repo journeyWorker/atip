@@ -28,13 +28,14 @@
       "ok": [{"operation": "page_label", "arguments": {"page": "getting-started", "label": ["status:draft"], "dryRun": true}}]
     },
     "member_tag": {
-      "ok": [{"operation": "member_tag", "arguments": {"number": 7, "tag": "core"}}]
+      "ok": [{"operation": "member_tag", "arguments": {"number": 7, "tag": "core"}}],
+      "batchFailsAt": [{"input": [{"number": 7, "tag": "core"}, {"number": 99, "tag": "core"}, {"number": 8, "tag": "ops"}], "index": 1}]
     },
     "deploy_start": {
       "async": {
         "start": {"operation": "deploy_start", "arguments": {"environment": "staging", "idempotencyKey": "release-42"}},
         "worker": "ACME_WORKER",
-        "outcomes": ["done"]
+        "outcomes": ["done", "failed", "timeout"]
       }
     }
   },

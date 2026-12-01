@@ -1,91 +1,15 @@
 /**
- * Idempotency keys under concurrency and across tools, the empty `planDigest` and `cursor`, and an HTTP body that is
- * bounded before it is read.
+ * The empty `planDigest` and `cursor`, the 401 of an HTTP deployment, and an HTTP body that is bounded before it is
+ * read. Idempotency keys are test/idempotency.test.ts.
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import {
-  defineError,
-  defineOperation,
-  defineTool,
-  fetchHandler,
-  type IdempotencyStore,
-  type JsonObject,
-  memoryIdempotencyStore,
-  report,
-} from "../src/index.ts";
-import { reserved } from "../src/zod.ts";
+import { defineOperation, defineTool, fetchHandler, type JsonObject, report } from "../src/index.ts";
 import { isJsonObject } from "../src/json.ts";
 import { acme } from "./acme.ts";
 
 const error = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
-
-describe("idempotency keys", () => {
-  const Busy = defineError({ code: "QUEUE_UNAVAILABLE", meaning: "The queue is busy", fix: "Repeat later" });
-  /** A tool whose `job_start` waits for `gate`, then answers what `next` holds for that call. */
-  const tool = (name: string, store: IdempotencyStore, next: () => "refuse" | "throw" | "run", gate: Promise<void> = Promise.resolve()) =>
-    defineTool({
-      name,
-      version: "1.0.0",
-      level: "L1",
-      groups: { job: "Jobs" },
-      idempotency: store,
-      operations: [
-        defineOperation(
-          {
-            operation: "job_start",
-            summary: "Start a job",
-            effect: "write",
-            idempotency: "replay-safe",
-            input: z.object({ idempotencyKey: reserved.idempotencyKey }),
-            outputs: [report("Started", z.object({ tool: z.string() }))],
-            errors: [Busy],
-            examples: [{}],
-          },
-          () => {
-            const outcome = next();
-            if (outcome === "throw") throw new Error("the handler broke");
-            return Effect.promise(() => gate).pipe(
-              Effect.flatMap(() => (outcome === "refuse" ? Busy.fail({ message: "the queue is busy" }) : Effect.succeed({ tool: name }))),
-            );
-          },
-        ),
-      ],
-    });
-  const start = { operation: "job_start", arguments: { idempotencyKey: "k1" } };
-
-  test("a refused first request hands its refusal to a waiter, and frees the key", async () => {
-    const gate = Promise.withResolvers<void>();
-    const outcomes: Array<"refuse" | "run"> = ["refuse", "run"];
-    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run", gate.promise);
-    const first = jobs.handle("http", start);
-    const waiter = jobs.handle("http", start);
-    gate.resolve();
-    expect(error(await first)).toMatchObject({ code: "QUEUE_UNAVAILABLE", refused: true });
-    expect(error(await waiter)).toMatchObject({ code: "QUEUE_UNAVAILABLE", refused: true });
-    const again = await jobs.handle("http", start);
-    expect(again.kind === "envelope" && again.envelope["data"]).toEqual({ tool: "jobs" });
-  });
-
-  test("a throw releases the key: a waiter gets INTERNAL and the next request runs", async () => {
-    const outcomes: Array<"throw" | "run"> = ["throw", "run"];
-    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run");
-    const [first, waiter] = await Promise.all([jobs.handle("http", start), jobs.handle("http", start)]);
-    expect(error(first)).toMatchObject({ code: "INTERNAL" });
-    expect(error(waiter)).toMatchObject({ code: "INTERNAL" });
-    const again = await jobs.handle("http", start);
-    expect(again.kind === "envelope" && again.envelope["data"]).toEqual({ tool: "jobs" });
-  });
-
-  test("a key is scoped to the tool: two tools on one store do not replay each other", async () => {
-    const store = memoryIdempotencyStore();
-    const alpha = await tool("alpha", store, () => "run").handle("http", start);
-    const beta = await tool("beta", store, () => "run").handle("http", start);
-    expect(alpha.kind === "envelope" && alpha.envelope["data"]).toEqual({ tool: "alpha" });
-    expect(beta.kind === "envelope" && beta.envelope["data"]).toEqual({ tool: "beta" });
-  });
-});
 
 describe("empty control strings (core 4.3.1)", () => {
   test("an empty planDigest is PLAN_STALE", async () => {
