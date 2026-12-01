@@ -4,7 +4,8 @@ Not normative. How `@journeykit/atip` 0.3.0 (`packages/atip`) implements `atip/2
 TypeScript tools built on Effect 4, with operation schemas in zod 4 or Effect Schema. Normative rules live in
 `spec/core.md` (`core`), `spec/binding-cli.md` (`binding-cli`), `spec/binding-http.md` (`binding-http`),
 `spec/binding-mcp.md` (`binding-mcp`), and the annexes `spec/annex-fields.md` (Annex F), `spec/annex-domains.md`
-(Annex V) and `spec/annex-design.md` (Annex S). Tools that implement `atip/1` stay on `@journeykit/atip` 0.2.
+(Annex V), `spec/annex-design.md` (Annex S) and `spec/annex-query.md` (Annex Q). Tools that implement `atip/1` stay on
+`@journeykit/atip` 0.2.
 
 ## 1. Why one schema object is the single source of an operation's input
 
@@ -74,9 +75,10 @@ thing publish the same catalog.
    - `sharedArgument(name, schema)` tags an argument shared across operations (`core 12.3`): the operation document
      lists `"name"` as a string reference, and `buildCatalog` lifts the derived argument object into `tree.arguments`.
      An operation that uses it otherwise (optional where the others require it) is refused, naming the operation.
-   - `reserved.<name>` tags one of the fixed-shape reserved arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`,
-     `dryRun`, `idempotencyKey`, `wait`, `timeout`, `core 4.3.1`), which the operation document also lists by string
-     name. If an operation needs a custom default or help text on a reserved name (for example `limit` with a default
+  - `reserved.<name>` tags one of the fixed-shape reserved arguments (`id`, `parent`, `where`, `sort`, `include`,
+    `commit`, `planDigest`, `limit`, `cursor`, `all`, `dryRun`, `idempotencyKey`, `wait`, `timeout`, `core 4.3.1`),
+    which the operation document also lists by string name. If an operation needs a custom default or help text on a
+    reserved name (for example `limit` with a default
      of 50 or `timeout` with `"10m"`), it declares a regular field under that name; `argumentEntries` verifies that its
      derived `valueType` still matches the reserved definition.
 5. **CLI metadata in `cli`.** Command-line facts (`position`, `variadic`, `short`, `valueName`, `env`, `commaList`,
@@ -106,29 +108,33 @@ lists each such difference between the zod and the Effect Schema `acme`.
 ### 1.4 Deriving `Input` and running step 2 validation
 
 In `atip/2`, an operation's `Input` JSON Schema in `schema` (`schemas: true`) and in HTTP `openapi.json` is a
-mechanical function of its full argument set (`core 4.2.2`). `deriveInput(args)` (`src/catalog.ts`)
+mechanical function of its full argument set (`core 4.2.2`). `deriveInput(args, query)` (`src/input.ts`)
 builds that exact draft 2020-12 object schema (`type: "object"`, `additionalProperties: false`, `properties`,
-`required`) from the catalog argument objects—including shared arguments, reserved arguments, and the `fields` argument
-implied when an output declares field selection.
+`required`) from the catalog argument objects—including shared arguments, reserved arguments, the `fields` argument
+implied when an output declares field selection, `$ref`s to `#/schemas/Where` and `#/schemas/Include` (Annex Q6), and
+`limit.maximum` from the collection's `query.limits.maxLimit`.
 
 At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `core 4.4` in order:
 
-1. **Step 2 (input document against `Input`).** It checks that the input is a JSON object, collects every missing
-   required argument (`MISSING_ARGUMENT`), every unknown key (`UNKNOWN_ARGUMENT`, with `expected` and a `schema` hint),
-   and every type or domain violation (`INVALID_VALUE`, checked by `checkValue` in `src/schema-check.ts` against the
-   derived property schema). When an input has two or more step-2 problems, all of them are returned together in
-   `error.details` (`core 6.1.1`).
+1. **Step 2 (input document against `query.limits`, `id`/`parent`, the query profile, `maxLimit` and `Input`).** It
+   checks that the input is a JSON object, then checks its classes in the fixed order of `core 4.4` step 2 (`src/query.ts`,
+   `src/core.ts`): (a) `query.limits` on `where` and `include`; (b) the pattern, dot-segment and R2 rules on `id`, then
+   `parent`; (c) the query profile on `where`, `sort`, then `include`; (d) `maxLimit` on `limit`, then on each
+   relation's `limit` in declared order; (e) the `Input` schema: every missing required argument (`MISSING_ARGUMENT`),
+   every unknown key (`UNKNOWN_ARGUMENT`, with `expected` and a `schema` hint), and every type or domain violation
+   (`INVALID_VALUE`, checked by `checkValue` in `src/schema-check.ts` against the derived property schema). When an
+   input has two or more class-(e) problems, all of them are returned together in `error.details` (`core 6.1.1`).
 2. **Step 3 (constraints, decoding, validators, field paths).**
    - Stateless constraints (`atLeastOne`, `exactlyOne`, `atMostOne`, `requires`, `forbids`, plus the implied mutual
      `requires` between `commit` and `planDigest`) are checked against the explicitly given arguments (excluding arguments
-     filled from `cli.env`).
+     filled from `cli.env`, and counting an argument at its default as absent).
    - `decodeInput` decodes the document through the input's Standard Schema to fill defaults and produce the typed
      `values` object for the handler.
    - Each declared validator (`spec.validators`) runs against `values` and refuses with its declared error code and
      reason when `check(values)` returns a problem.
-   - If the operation's report output declares `fields`, any requested `fields` paths are checked with `selectable`
-     (`src/fields.ts`, Annex F3) before the handler runs.
-
+   - If the operation's report output declares `fields`, any requested `fields` paths (including paths into declared
+     `query.relations`, Annex Q5) are checked with `selectable` and `relationSelectable` (`src/fields.ts`, `src/query.ts`,
+     Annex F3) before the handler runs.
 ## 2. One transport-free core with thin adapters
 
 `atip/2` separates the protocol core from transport framing (`core 1.2`). In the package, `defineTool` builds the CLI
@@ -136,15 +142,15 @@ catalog once, projects the HTTP and MCP catalogs from it, and exposes one transp
 context)` function (`src/core.ts`).
 
 ```
-defineOperation(...) ──► buildCatalog(spec) ──► projectCatalog(cli, binding, stdio)
-                                │                        │
-                                ▼                        ├──► schema / skills_show
-                           Core (handle)                 ├──► openApi(httpCatalog)
-                                ▲                        └──► toolsList() (three effect tools)
-          ┌─────────────────────┼─────────────────────┐
-          │                     │                     │
-       runCli             fetchHandler           mcpHandler
-    (src/cli.ts)          (src/http.ts)         (src/mcp.ts)
+defineCollection(...) / defineOperation(...) ──► buildCatalog(spec) ──► projectCatalog(cli, binding, stdio)
+                                                        │                        │
+                                                        ▼                        ├──► schema / skills.list / skills.get
+                                                   Core (handle)                 ├──► openApi(httpCatalog)
+                                                        ▲                        └──► toolsList() (three effect tools)
+                                  ┌─────────────────────┼─────────────────────┐
+                                  │                     │                     │
+                               runCli             fetchHandler           mcpHandler
+                            (src/cli.ts)          (src/http.ts)         (src/mcp.ts)
 ```
 
 ### 2.1 Catalog projection across bindings
@@ -156,48 +162,59 @@ defineOperation(...) ──► buildCatalog(spec) ──► projectCatalog(cli, 
 - Batch outputs (`batch: true`), `input.batch`, `input.maxItems`, and `artifact` outputs are removed, and `schemas`
   retains only `Input` and the output schemas reachable from the remaining outputs.
 - Any operation that takes an argument with `valueType: "path"` is omitted unless the caller shares the local file
-  system (`binding === "cli"` or `binding === "mcp"` with `stdio: true`). Groups that lose all of their operations are
-  removed from `tree.operations` and `groups`.
+  system (`binding === "cli"` or `binding === "mcp"` with `stdio: true`). Collections that lose all of their operations
+  and have no remaining child collection are removed from `tree.collections` and `collections`.
 
-From the projected catalog, `openApi` (`src/catalog.ts`) derives the OpenAPI 3.1.1 document (`binding-http 5.2`),
-where `surfaceSchemas` runs `relaxSchemas` (`src/fields.ts`) to drop `required` from object cut nodes at and below
-`fields.records` so projected responses validate against the published output schema (Annex F5). MCP's `tools/list`
-depends on no catalog: it is always the three tools `read`, `write` and `destructive` (`toolsList()`), with a generic
-`{operation, arguments}` input schema, the envelope as output schema and annotations by effect.
+From the projected catalog, `openApi` (`src/openapi.ts`) derives the OpenAPI 3.2.1 document (`binding-http 5.2`),
+where `relaxSchemas` (`src/fields.ts`) drops `required` from object cut nodes at and below `fields.records` so projected
+responses validate against the published output schema (Annex F5). MCP's `tools/list` depends on no catalog: it is always
+the three tools `read`, `write` and `destructive` (`toolsList()`), with a generic `{operation, arguments}` input schema
+(`operation` carrying `"x-mcp-header": "Operation"`), the envelope as output schema and annotations by effect.
 
 ### 2.2 What the three adapters do
 
 Each adapter translates between its wire transport and `tool.handle(binding, { operation, arguments }, context)`:
 
-- **CLI (`runCli` in `src/cli.ts`).** Resolves leading command words to the longest matching operation or group id
-  (`member show` → `member_show`), handles `--help`/`-h` and `--version`/`-V` (refusing them in `--json` mode with a
-  hint pointing to `schema`, `binding-cli 5.2`), parses flags and positional operands (`binding-cli 2.2`), reads
-  `--input` from inline JSON, a file or `-` (stdin, refused when `stdinIsTty` is true), refuses control arguments inside
-  `--input` documents (`CONTROL_IN_DOCUMENT`, `binding-cli 7.3.1`), checks for conflicts between argv and `--input`
-  (`INPUT_CONFLICT`), fills absent arguments from `cli.env` (recording them in `context.filled` so constraints only test
-  caller-supplied arguments), and calls `tool.handle("cli", ...)` or `tool.handleBatch(...)`. It maps `ok` and
-  `error.refused` to exit codes `0`, `1` and `2` (`binding-cli 6.1`).
+- **CLI (`runCli` in `src/cli.ts`).** Resolves leading command words to an operation or collection id (`members get` →
+  `members.get`, with `id` as positional operand 0 on item operations), handles `--help`/`-h` and `--version`/`-V`
+  (refusing them in `--json` mode with a hint pointing to `schema`, `binding-cli 5.2`), parses flags and positional
+  operands (`binding-cli 2.2`), reads `--input` from inline JSON, a file or `-` (stdin, refused when `stdinIsTty` is
+  true), refuses control arguments inside `--input` documents (`CONTROL_IN_DOCUMENT`, `binding-cli 7.3.1`), checks for
+  conflicts between argv and `--input` (`INPUT_CONFLICT`), fills absent arguments from `cli.env` (recording them in
+  `context.filled` so constraints only test caller-supplied arguments), and calls `tool.handle("cli", ...)` or
+  `tool.handleBatch(...)`. It maps `ok` and `error.refused` to exit codes `0`, `1` and `2` (`binding-cli 6.1`).
 - **HTTP (`fetchHandler` in `src/http.ts`).** Serves `GET /.well-known/api-catalog` (RFC 9727 linkset to
-  `{base}/openapi.json`) and `GET {base}/openapi.json`. For operation routes under `{base}`, it enforces `POST`,
-  `Content-Type: application/json` (when the body is non-empty), and an empty query string (`binding-http 2.2`), runs the
-  optional `authenticate` hook (returning HTTP 401 with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate` on refusal),
-  maps `/a/b` to `a_b`, checks `input.maxBytes` before JSON parsing (HTTP 413), and passes `{ operation, arguments }` to
-  `tool.handle("http", ...)`. Envelopes map to HTTP 200 (or 202 when the operation declares `async`), or to the HTTP
-  status of the error code's condition (Table T3 in `httpStatus`, with `Retry-After` on 503 when `retryAfter` is set).
-  Streams return `200 OK` with `Content-Type: text/event-stream`.
+  `{base}/{surface}/openapi.json`), `GET {base}/{surface}/openapi.json`, and `GET {base}/{surface}/schema/errors/{CODE}`.
+  For operation routes under `{base}/{surface}`, it processes requests in the order of Table T10 (`binding-http 4.3`):
+  checks the credential through the optional `authenticate` hook (returning HTTP 401 with `AUTHENTICATION_REQUIRED` and
+  `WWW-Authenticate` on an invalid credential, and before route resolution or method checking for a missing caller on a
+  closed route), resolves the route from `{collection}.{verb}` (`GET`, `HEAD`, `QUERY`, `POST`, `PATCH`, `DELETE`, and
+  `204` on `OPTIONS` with `Allow`, `Accept-Query` and `Link: rel="service-desc"`), checks `Content-Type: application/json`
+  on non-empty bodies, reads the six control arguments from the URL query string and `idempotencyKey` from the
+  `Idempotency-Key` Structured Field String header, checks `input.maxBytes` before JSON parsing (HTTP 413 with
+  `Connection: close`), reassembles the input document from the path (`id`, `parent`), query string, header and JSON
+  body, and passes `{ operation, arguments }` to `tool.handle("http", ...)`. Success envelopes return `application/json`
+  with HTTP 200, 201 with `Location` on a non-dry-run `create`, or 202 with `Location` when an `async` operation accepts
+  work; failures return `application/problem+json` (RFC 9457 `type`, `title`, `status`, `detail` around the envelope)
+  with the status of Table T3 (`failureStatus` in `src/openapi.ts`, and `Retry-After` when `error.retryAfter` is set).
+  Discovery answers carry `Cache-Control` with `max-age` and an `ETag` (answering `304 Not Modified` on `If-None-Match`);
+  every other answer carries `Cache-Control: no-store`. Streams return `200 OK` with `Content-Type: text/event-stream`.
 - **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 in MCP `2026-07-28` alone: every request carries the
   protocol version and the client's capabilities in `_meta` (`-32602` without them, `-32022` for another version), and
   it answers `server/discover` (with `instructions` naming `read` with `{"operation": "schema"}` and, at L2,
-  `{"operation": "skills_show"}`), `tools/list` and `tools/call`, each result with `resultType: "complete"`. There are three MCP tools, named by effect:
-  `read`, `write` and `destructive`, each taking `{operation, arguments}`. A call is resolved in the order of
-  `binding-mcp 2.1.2`: an unknown tool name is JSON-RPC error `-32602` with an `OPERATION_NOT_FOUND` envelope as `data`
-  (`expected` the three tool names); a missing or non-string `operation` is `INPUT_INVALID` (`MISSING_ARGUMENT` or
-  `INVALID_VALUE`, `field` `/operation`); an operation id the catalog lacks, or a group, is the ordinary
-  `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope; an operation called through the tool of another effect is
-  refused with `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation`, and a hint that is the same step, so its
-  rendering goes through the right tool. Operations run through
-  `tool.handle("mcp", ...)` and return the envelope in both `result.structuredContent` and `result.content[0].text`,
-  with `isError: envelope.ok !== true`. `renderMcpStep(catalog, step)` renders a step into that call.
+  `{"operation": "skills.list"}` and `{"operation": "skills.get"}`), `tools/list` and `tools/call`, each result with
+  `resultType: "complete"`, plus at L2 the Skills extension (`skills/list`, `skills/get`, `resources/list`,
+  `resources/templates/list`, `resources/read`) and, when an operation declares `async`, the Tasks extension
+  (`CreateTaskResult` with `resultType: "task"`, `tasks/get`, `tasks/cancel`, `subscriptions/listen`). There are three
+  MCP tools, named by effect: `read`, `write` and `destructive`, each taking `{operation, arguments}`. A call is resolved
+  in the order of `binding-mcp 2.1.2`: an unknown tool name is JSON-RPC error `-32602` with an `OPERATION_NOT_FOUND`
+  envelope as `data` (`expected` the three tool names); a missing or non-string `operation` is `INPUT_INVALID`
+  (`MISSING_ARGUMENT` or `INVALID_VALUE`, `field` `/operation`); an operation id the catalog lacks, or a collection
+  without a verb, is the ordinary `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope; an operation called through
+  the tool of another effect is refused with `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation`, and a hint that
+  is the same step, so its rendering goes through the right tool. Operations run through `tool.handle("mcp", ...)` and
+  return the envelope in both `result.structuredContent` and `result.content[0].text`, with
+  `isError: envelope.ok !== true`. `renderMcpStep(catalog, step)` renders a step into that call.
 
 ## 3. How protocol exchanges map onto handler results
 
@@ -242,25 +259,26 @@ mutual `requires` relation (`core 7.5.1`) before `execute` runs.
   defaults) keeps the step minimal and faithful to what the caller sent. If a handler detects that filter arguments
   changed across a cursor, it fails with `CoreErrors.CURSOR_INVALID.fail({ reason: "ARGUMENTS_CHANGED", field: "/cursor",
   ... })`.
-- **Field selection (`core 8.2`, Annex F).** When a report output declares `fields: { records, keep?, paths, default? }`,
-  `validate` resolves the active path list (`document.fields ?? fields.default`), unions it with `fields.keep`, and
-  stores `kept` on `Validated`. After the handler succeeds, `successEnvelope` calls `project(data, records, kept)`
+- **Field selection (`core 8.2`, Annex F, Annex Q5).** When a report output declares `fields: { records, keep?, paths,
+  default? }`, `validate` resolves the active path list (`document.fields ?? fields.default`) and the effective field
+  selection of each included relation (`selectionPlan` in `src/fields.ts`), unions each with its `keep`, and stores the
+  selection plan on `Validated`. After the handler succeeds, `successEnvelope` calls `project(data, records, plan)`
   (`src/fields.ts`), which walks to the RFC 6901 pointer `records`, builds a prefix trie of the parsed field steps
-  (`parseFieldPath`), projects every record object (preserving array order and `null` cut nodes, Annex F4), and records
-  `meta.fields = kept`.
+  (`parseFieldPath`), projects every record object and included relation (preserving array order and `null` cut nodes,
+  Annex F4), and records `meta.fields`.
 
 ### 3.3 Accepted work and monitors
 
 - **Start operation (`core 9.1`).** An operation with `async: { monitor, reason? }` must return `answer(data, { work: {
-  id } })` on success (returning no `work` is an `INTERNAL` failure). `successEnvelope` sets `meta.work` to `{ id,
-  state: "working" }` and unshifts the monitor step `{ operation: monitor, arguments: { [workArgument]: id, wait: true },
-  reason }` onto `meta.next`, where `workArgument` is the monitor operation's single required argument (such as
-  `deployment` on `deploy_status`).
-- **Monitor operation (`core 9.2`).** When a monitor returns `answer(data, { work: { id, state } })` with `state:
-  "working"` and the request did not pass `wait: true`, `successEnvelope` unshifts the `wait: true` step onto
-  `meta.next`. When a monitor fails with a `TIMEOUT` condition code (such as `DEPLOYMENT_TIMEOUT`) and includes `work` in
-  its failure details, `operationFailure` adds `{ operation, arguments: validated.echo, reason: "wait again" }` to
-  `meta.next` and preserves partial `data` and `meta.work` on the failure envelope.
+  id, createdAt, updatedAt } })` on success (returning no `work` is an `INTERNAL` failure). `successEnvelope` sets
+  `meta.work` to `{ id, state: "working", createdAt, updatedAt }` and unshifts the monitor step `{ operation: monitor,
+  arguments: { id, wait: true }, reason }` onto `meta.next`, where the monitor operation takes the reserved argument
+  `id` (such as `deploys.get`).
+- **Monitor operation (`core 9.2`).** When a monitor returns `answer(data, { work: { id, state, createdAt, updatedAt } })`
+  with `state: "working"` and the request did not pass `wait: true`, `successEnvelope` unshifts the `wait: true` step
+  onto `meta.next`. When a monitor fails with a `TIMEOUT` condition code (such as `DEPLOYMENT_TIMEOUT`) and includes
+  `work` in its failure details, `operationFailure` adds `{ operation, arguments: validated.echo, reason: "wait again" }`
+  to `meta.next` and preserves partial `data` and `meta.work` on the failure envelope.
 
 ### 3.4 Streams
 
@@ -287,9 +305,11 @@ returns a `BATCH_INCOMPLETE` failure envelope carrying `{ items }` in `data` and
 ### 3.6 Idempotency store
 
 `executeOnce` (`src/core.ts`, `core 7.4`) runs when the request carries a string `idempotencyKey` and the tool has an
-`IdempotencyStore`. It scopes the key to `JSON.stringify([tool, operationId, context.caller ?? null, key])` (`core
-14.4`) and computes a canonical fingerprint (`sortedJson`) of the validated arguments with `idempotencyKey` removed. A
-store keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settled" | "unknown", answer? }`
+`IdempotencyStore`. First, `resolveContext` runs the operation's `context` resolver (`core 5.7`, `4.4` step 4) to produce
+`meta.context`. `executeOnce` then scopes the key to
+`JSON.stringify([tool, operationId, context.caller ?? null, context.context === undefined ? null : sortedJson(context.context), key])`
+(`core 7.4` step 1, `14.4`) and computes a canonical fingerprint (`sortedJson`) of the validated arguments with
+`idempotencyKey` removed. A store keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settled" | "unknown", answer? }`
 (`IdempotencyRow`); a released key has no row.
 
 - `store.reserve(scope, fingerprint)` atomically reserves the key (a new `in-flight` row) or returns
@@ -323,8 +343,9 @@ The package fails fast when modules load (`defineError`, `defineOperation`, `def
 reach production:
 
 - **`defineError` (`src/codes.ts`):** checks that `code` is either a core code or matches `<SUBJECT>_<CONDITION>`
-  (`core 6.2.1`), and rejects `retryable` when specified on a core code or on any condition other than `FAILED`,
-  `INCOMPLETE` or `TIMEOUT` (`core 6.2.3`).
+  (`core 6.2.1` across the sixteen conditions, `LIMITED` included), rejects `retryable` when specified on a core code or
+  on any condition other than `FAILED`, `INCOMPLETE` or `TIMEOUT` (`core 6.2.3`), and allows `verdict: true` only on a
+  `FAILED` code (`core 6.5.1`).
 - **`argumentEntries` (`src/schemas.ts`):** checks lower camelCase argument names not ending in `Id` (`core 4.1.4`),
   rejects reserved CLI flag names (`json`, `input`, `help`, `version`, `core 4.3.3`), requires non-empty `description`
   (`help`), checks `cli.count` (only on a non-repeatable `integer`) and `boolean` defaults (must not default to `true`),
@@ -333,22 +354,27 @@ reach production:
   (`src/domain.ts`). Each refusal names the operation, the argument and the rule.
 - **`outputJson` and `assertPublishable` (`src/schemas.ts`):** refuse a published schema (an output, an event, a batch
   report or a named schema) outside the subset of Annex S2 rule 18.
-- **`defineOperation` (`src/operation.ts`):** checks the operation id grammar and 64-character limit (`core 4.1.1`),
-  rejects the reserved prefixes `schema` and `skills` (`core 4.1.3`), enforces that `idempotency` is declared if and
-  only if `effect` is `"write"` or `"destructive"` (`core 7.3`), requires `{ plan, commit }` plus `commit` and
-  `planDigest` inputs on `destructive` operations (`core 7.5.1`), requires at least one output and at least one example
-  (`core 12.5`), allows at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on
-  `destructive` operations (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is
-  `REQUIRED`, of an operation that takes `idempotencyKey` and is neither `read` nor `replay-safe` (`core 7.4` step 5).
-- **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`core 5.6`),
-  requires at least one guide at `level: "L2"` (`core 12.8`), rejects duplicate operation ids or an id that is both a
-  group and an operation (`core 4.1.2`), rejects a `sharedArgument` one operation declares otherwise, checks that no
-  operation id has more words than `pathShape` has labels (Annex S2 rule 16), requires a summary in `groups` for every
-  group prefix, rejects an explicit `fields` argument when an output already implies it (`core 12.5.1`), validates every
-  operation's `examples` through `validate` (Annex S2 rule 11), verifies that every `async.monitor` is a `read`
-  operation of the tool taking `wait` and `timeout` (`core 9.1`), requires an `idempotency` store on `defineTool` when
-  any operation takes `idempotencyKey` (`core 7.4`), checks that every error code listed on an operation is in the
-  error registry, and checks on each example that `reconciliation.inspect` names a `read` operation of the tool.
+- **`defineCollection` (`src/collection.ts`) and `defineOperation` (`src/operation.ts`):** checks the collection and
+  operation id grammar (`[collection "."] verb`, kebab-case words, at most 64 characters, `core 4.1.1`), rejects the
+  reserved names `schema` and `skills` (`core 4.1.3` R5), checks the five standard verbs (`list`, `get`, `create`,
+  `update`, `delete`) and requires `on: "collection"` or `on: "item"` on custom collection actions (`core 4.1.5`),
+  checks the collection's query registry (Annex Q), enforces that `idempotency` is declared if and only if `effect` is
+  `"write"` or `"destructive"` (`core 7.3`), requires `{ plan, commit }` plus `commit` and `planDigest` inputs on
+  `destructive` operations (`core 7.5.1`), requires at least one output and at least one example (`core 12.5`), allows
+  at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on `destructive` operations
+  (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is `REQUIRED`, of an operation that
+  takes `idempotencyKey` and is neither `read` nor `replay-safe` (`core 7.4` step 5).
+- **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`core 5.6`) and
+  `surface` (`^v[1-9][0-9]*$`, `core 12.3`), requires at least one guide at `level: "L2"` (`core 12.8`), enforces the
+  collision and shape rules R1 to R5 and parent-before-child collection order (`core 4.1`, `12.3`), requires
+  `reserved.id` on item operations and `reserved.parent` on operations of a child collection, checks that `where`,
+  `sort` and `include` appear only on `read` operations of a collection with a query registry (`core 8.3`), rejects a
+  `sharedArgument` one operation declares otherwise, rejects an explicit `fields` argument when an output already
+  implies it (`core 12.5.1`), validates every operation's `examples` through `validate` (Annex S2 rule 11), verifies
+  that every `async.monitor` is a `read` operation of the tool taking `id`, `wait` and `timeout` (`core 9.1`), requires
+  an `idempotency` store on `defineTool` when any operation takes `idempotencyKey` (`core 7.4`), checks that every error
+  code listed on an operation is in the error registry, and checks on each example that `reconciliation.inspect` names a
+  `read` operation of the tool.
 
 ## 5. How tests hold the package to the specification
 
@@ -363,7 +389,7 @@ its world and idempotency keys as files in the working directory) and `test/serv
    code, HTTP status and header, SSE stream event, and MCP JSON-RPC response or progress notification against the
    normative examples. The Effect acme's answers are compared without its output schemas, which the next suite covers.
 2. **Catalog equality (`test/catalog.test.ts`).** Queries each acme's `schema` operation for every
-   `schema-<kind>-acme*.json` file in `examples/core/` (`tree`, `group`, `operation`, `schemas`, `errors`, `error`,
+   `schema-<kind>-acme*.json` file in `examples/core/` (`tree`, `collection`, `operation`, `schemas`, `errors`, `error`,
    `warnings`, `warning`) and asserts exact structural JSON equality. For the Effect acme, `EFFECT_OUTPUT_SCHEMAS`
    lists every place where its published output schemas word the recorded ones differently.
 3. **Wire parity (`test/wire-parity.test.ts`).** Bundles `schema/*.schema.json`, compiles them through
@@ -394,6 +420,6 @@ its world and idempotency keys as files in the working directory) and `test/serv
   non-alphanumeric characters into words longer than two characters and ranks operations by how many query words prefix-match
   words in the operation's id or summary (ties broken by catalog order).
 - **Default CLI text mode is indented JSON.** When `--json` is omitted on the CLI, `writeEnvelope` (`src/cli.ts`)
-  prints `skills_show` guide text directly, calls `spec.text(data)` when the operation provides a custom formatter (or
-  raw bytes for an `artifact`), and otherwise prints `JSON.stringify(data, null, 2)` on stdout and `<tool>: <message>`
-  (plus `hint: <text>`) on stderr.
+  prints `skills.get` guide text (and `skills.list` lines) directly, calls `spec.text(data)` when the operation provides
+  a custom formatter (or raw bytes for an `artifact`), and otherwise prints `JSON.stringify(data, null, 2)` on stdout
+  and `<tool>: <message>` (plus `hint: <text>`) on stderr.

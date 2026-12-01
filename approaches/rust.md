@@ -6,10 +6,12 @@ still on `atip/1` stays on `atip = "0.3"`; nothing in 0.4 speaks `atip/1`.
 
 ## 1. The principle
 
-clap already parses argv, so it is the only description of syntax. Everything clap does not know (effect, idempotency,
-error codes, outputs and their schemas, examples, validators, domains, value-conditional constraints) lives in one table
-per tool keyed by operation id, and the projection refuses a tree and a table that do not name the same operations. The
-`schema` answers, the derived OpenAPI document and the guide's operation reference are rendered from those two sources.
+clap already parses argv, so it is the only description of syntax: the collections and operation ids from the subcommand
+words (`members get` is `members.get`), and each argument's `valueType`, `required`, `repeatable`, typed `default`,
+`help` and `cli` member. Everything clap does not know (collections, effect, idempotency, error codes, outputs and their
+schemas, examples, validators, domains, value-conditional constraints) lives in one table per tool keyed by collection
+and operation id, and the projection refuses a tree and a table that do not name the same operations. The `schema`
+answers, the derived OpenAPI 3.2.1 document and the guide's operation reference are rendered from those two sources.
 The same operation is then served on the CLI, over HTTP and over MCP from one catalog.
 
 ## 2. The crate
@@ -27,27 +29,30 @@ tests turn it on. The modules:
 
 ```text
 atip
-├── id         operation ids ↔ CLI words, HTTP routes; argument names ↔ CLI flags; clap_argument_name
-├── condition  the fifteen conditions, the twelve core codes, a code's condition and refused, CodeInfo::{of, core}
-├── outcome    Outcome (exit, isError), http_status, HttpFraming (T10), the OpenAPI status texts
-├── error      Error (refused, JSON Pointer field, Hint), CodeInfo, ReasonInfo, WarningInfo, redact
-├── step       Step {operation, arguments}; to_argv, to_http, to_mcp (Table T9)
-├── envelope   Envelope, Meta (operation, work, next, page, fields, …), StreamLine, line, print_line
-├── doc        the typed catalog documents a tool builds (tree, group, operation, argument and cli, schemas)
-├── catalog    Catalog: full argument set, derive_input, project(binding), schema_answer, openapi
-├── project    Table + Table::project(&clap::Command) → Projection; schema and skills show commands
-├── constraint the relations clap reports, as constraints
-├── input      read: --input framing, argv document, merge, env/default fill, Input and constraint validation
-├── help       command words over the clap tree; --help/--version with --json refused
-├── argv       JSON mode
-├── cursor     cursors bound to the operation and its arguments; the next-page step
-├── plan       Plan, its digest (JCS, sha256:), preview, commit and preview steps, the gate, the stop part-way
-├── fields     field paths, projection, meta.fields, the declaration checks (Annex F)
-├── domain     the domain profile and patterns (Annex V); admits without a validator
-├── mcp        the tools read, write, destructive; tools/list, instructions, resolve, WRONG_TOOL
-├── schema     schema embedded; with `validate`: problems, def_problems, compile
-└── check      with `validate`: the rules of scripts/check.ts over catalogs, envelopes, streams, exchanges
-```
+├── id           operation ids `[collection.]verb` ↔ CLI words, standard verbs; argument names ↔ CLI flags; clap_argument_name
+├── condition    the sixteen conditions, the twelve core codes, a code's condition and refused, CodeInfo::{of, core}
+├── outcome      Outcome (exit, isError), failure_status, code_statuses, the OpenAPI status texts (Table T12)
+├── error        Error (refused, JSON Pointer field, Hint, retryAfter), CodeInfo, ReasonInfo, WarningInfo, redact
+├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (Table T9)
+├── envelope     Envelope, Meta (operation, work, next, page, fields, context, …), StreamLine, line, print_line
+├── doc          the typed catalog documents a tool builds (tree, collection, operation, argument and cli, schemas)
+├── catalog      Catalog: full argument set, derive_input, query schemas, project(binding), schema_answer, HTTP routes, openapi
+├── project      Table + Table::project(&clap::Command) → Projection; schema, skills list and skills get commands
+├── constraint   the relations clap reports, as constraints
+├── query        the query profile (Annex Q: where, sort, include) and the rules on id and parent
+├── input        read: --input framing, argv document, merge, env/default fill, Input, query and constraint validation; document for HTTP/MCP
+├── help         command words over the clap tree; --help/--version with --json refused
+├── argv         JSON mode
+├── cursor       cursors bound to the operation, its arguments, the context and the caller; the next-page step
+├── plan         Plan, its digest (JCS, sha256:), preview, commit and preview steps, the gate, the stop part-way
+├── idempotency  idempotency keys (core 7.4): scope, payload fingerprint, atomic Store claim, replay and conflict
+├── jcs          RFC 8785 canonical JSON, the text a plan digest hashes
+├── fields       field paths, projection, meta.fields, the declaration checks (Annex F, Annex Q5)
+├── domain       the domain profile and patterns (Annex V); admits without a validator
+├── http         route resolution, request frame in the order of Table T10, body assembly, status/headers/problem details, discovery
+├── mcp          the tools read, write, destructive; tools/list, server/discover, instructions, resolve, WRONG_TOOL, Tasks and Skills
+├── schema       schema embedded; with `validate`: problems, def_problems, compile
+└── check        with `validate`: the rules of scripts/check.ts over catalogs, envelopes, streams, exchanges
 
 ### 2.1 Errors and codes
 
@@ -65,9 +70,9 @@ pub const CODES: &[CodeInfo] = &[
 ];
 
 let error = Error::new(atip::find_code(CODES, "MEMBER_NOT_FOUND").expect("registered"), "no member 41")
-    .argument("number")                     // field: "/number"
-    .received(41)
-    .hint(Hint::operation("member_list", arguments).with_text("list the members"));
+    .argument("id")                         // field: "/id"
+    .received("41")
+    .hint(Hint::operation("members.list", arguments).with_text("list the members"));
 ```
 
 `CodeInfo::of` does not build a code that is not `<SUBJECT>_<CONDITION>` with the condition given, or that takes a core
@@ -76,7 +81,7 @@ code's name: in a `const` table that is a compile error. A reason is registered 
 serializes as the `errors` answer (`doc::errors_doc`), the warning table as `warnings` (`doc::warnings_doc`).
 
 `refused` travels inside the error on every binding; each binding maps the outcome itself:
-`Envelope::exit()` (CLI 0, 1, 2), `Envelope::http_status(accepted)` (Table T3), `Envelope::is_error()` (MCP). A stop
+`Envelope::exit()` (CLI 0, 1, 2), `atip::failure_status(&error)` (HTTP Table T3), `Envelope::is_error()` (MCP). A stop
 part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` (`plan::stopped_part_way`); the reasons of
 such a row are `refusal_reasons(rows)` (core 6.3.2).
 
@@ -86,15 +91,16 @@ such a row are `refusal_reasons(rows)` (core 6.3.2).
 use atip::{Envelope, Meta, Step, WorkState};
 
 let meta = Meta::new("acme", env!("CARGO_PKG_VERSION"), "1.0")
-    .operation("deploy_start")
+    .operation("deploys.create")
     .work(&id, WorkState::Working)
-    .next(Step::new("deploy_status", Map::new()).with("deployment", id.clone()).with("wait", true));
+    .next(Step::new("deploys.get", Map::new()).with("id", id.clone()).with("wait", true));
 atip::print_line(&atip::line(&Envelope::success(report, meta)));
 ```
 
 A step never holds a command line (core 11.3). A caller, and a tool that prints steps in text mode, renders one with the
-binding's rule: `step.to_argv()` (the words, the control flags in their order, `--input=<JSON>`, `--json`),
-`step.to_http(base)`, `step.to_mcp(effect)` (the tool of the operation's effect, `{operation, arguments}`). `serde_json`
+binding's rule: `step.to_argv()` (the words, any item `id` operand, the control flags in their order, `--input=<JSON>`,
+`--json`), `step.to_http(&catalog, base)` (`HttpRequest { method, path, idempotency_key, body }`), `step.to_mcp(effect)`
+(the tool of the operation's effect, `{operation, arguments}`). `serde_json`
 is built without `preserve_order`, so `--input` holds its members in key order; an object's member order carries no
 meaning, and a comparison of two renderings reads the `--input` word as JSON.
 
@@ -103,29 +109,31 @@ meaning, and a comparison of two renderings reads the `--input` word as JSON.
 ```rust
 use atip::project::{point_help_at_schema, schema_command, skills_command};
 use atip::doc::{Idempotency, Level};
-use atip::{ArgRow, Op, Table};
+use atip::{ArgRow, Collection, Op, Table};
 
 let root = cli::command()
     .subcommand(schema_command())
     .subcommand(skills_command());
 let table = Table::new("acme", env!("CARGO_PKG_VERSION"), Level::L2)
     .errors(CODES.iter().copied())
-    .schema_example("member_list")
-    .guides("SKILL_NOT_FOUND", "deploy")
-    .op("member_show", Op::read().report("MemberReport").schemas(member_schemas()).example(json!({"number": 7})))
-    .op("member_tag", Op::write(Idempotency::ReplaySafe)
+    .schema_example("members.list")
+    .guides(["acme", "deploy"])
+    .collection("members", Collection::new().item("Member"))
+    .op("members.get", Op::read().report("Member").schemas(member_schemas()).example(json!({"id": "7"})))
+    .op("members.tag", Op::write(Idempotency::ReplaySafe)
         .argument("tag", ArgRow::new().domain(json!({"pattern": "^[a-z][a-z0-9-]*$"})))
         .report("TagReport")
         .errors(["MEMBER_NOT_FOUND"])
-        .example(json!({"number": 7, "tag": "core"})));
+        .example(json!({"id": "7", "tag": ["core"]})));
 let projection = table.project(&root)?;     // Err(Problem) names the operation and argument at fault
 let root = point_help_at_schema(root, "acme", Level::L2);
 ```
 
-`Projection` holds the typed documents (`tree`, `groups`, `operations`, `schemas`) and the `Catalog` built from them:
+`Projection` holds the typed documents (`tree`, `collections`, `operations`, `schemas`) and the `Catalog` built from them:
 `catalog.schema_answer(&arguments)` is every `schema` answer, `catalog.project(Binding::Http, false).openapi()` the
-document of `GET {base}/openapi.json`. The crate supplies `schema` and `skills show` with their documents, so a tool
-writes no row for them. A tool test compares its checked-in catalog with the projection, as canon's `cli_spec.rs` does.
+OpenAPI 3.2.1 document of `GET {base}/{surface}/openapi.json`. The crate supplies `schema`, `skills list` (`skills.list`)
+and `skills get` (`skills.get`) with their documents, so a tool writes no row for them. A tool test compares its
+checked-in catalog with the projection, as canon's `cli_spec.rs` does.
 
 ### 3.1 valueType
 
@@ -192,11 +200,15 @@ the `fields` argument and writes `meta.fields`.
 ## 5. HTTP and MCP
 
 The same catalog serves the other bindings through `Catalog::project`: on HTTP no operation with a `path` argument, no
-`cli` member, no batch; over MCP on stdio the `path` operations stay. An HTTP adapter routes `POST {base}/<words>` with
-`id::of_route`, answers the framing failures of Table T10 with `HttpFraming`, validates the body with `input::validate`
-and `input::check_constraints`, and sets the status from `Envelope::http_status`. An MCP server lists `mcp::tools_list()`,
-puts `mcp::instructions_line` first in its `instructions`, and resolves every `tools/call` with `mcp::resolve`
-(`Refusal::UnknownTool` is a JSON-RPC error `-32602`, `Refusal::Refused` a result with `isError: true`).
+`cli` member, no batch; over MCP on stdio the `path` operations stay. An HTTP server frames a request in the order of
+Table T10 with `http::frame` (resolving the route under `{base}/{surface}` with `http::resolve`, checking the caller,
+the method, `OPTIONS`, the media type, the control query parameters, `Idempotency-Key` and `Content-Length`), assembles
+the path, query, header and body arguments into one input document with `http::Call::assemble`, validates it with
+`input::document`, and frames the answer (status, headers, RFC 9457 `application/problem+json` failure body) with
+`http::respond` and `http::discovery`. An MCP server speaks MCP `2026-07-28` alone (`mcp::protocol_error`), answers
+`server/discover` with `mcp::discover_result` (whose `instructions` start with `mcp::instructions`), lists
+`mcp::tools_list_result()`, resolves every `tools/call` in the order of MCP binding 2.1.2 with `mcp::resolve`, and at L2
+serves the Skills extension (`mcp::Skills`) and the Tasks extension (`mcp::find_task`, `mcp::task_result`).
 
 ## 6. Tests a tool writes
 

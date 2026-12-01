@@ -11,9 +11,10 @@ core. Tables T1 to T10 are the binding tables of the core. This page describes `
 One program, `atip check`, that drives a **built tool** from outside and checks the contract. It talks to the tool
 through a **driver**, one per binding, and every core check is written once against the driver's interface (§3). This
 version has three drivers: the CLI driver (argv in; stdout, stderr, exit status and the file system out), the HTTP
-driver (the tool started as a server; a `POST` per request in; status, headers, body and the file system out) and the
-MCP driver (the tool started as an MCP server over stdio; a `tools/call` per request in; the tool result, the
-notifications and the file system out). A run over two bindings compares them (parity, §3.6). It knows
+driver (the tool started as a server; each request on the route the catalog folds it into under `{base}/{surface}`,
+with the method of its verb; status, headers, body and the file system out) and the MCP driver (the tool started as
+an MCP server over stdio; a `tools/call` per request in, plus the Tasks and Skills extension methods; the tool result,
+the notifications and the file system out). A run over two bindings compares them (parity, §3.6). It knows
 nothing about the tool's source, its argument parser or its framework. Every tool's CI builds its binary and runs the
 checker against it, so all tools are held to one implementation of the rules.
 
@@ -29,8 +30,9 @@ cargo install atip-check --version 0.5.0 --locked   # then: atip check ...
 
 ```
 atip check --bin <BINARY> --fixture <FILE> [--level <LEVEL>] [--binding <BINDING>] [--deep] [--jobs <JOBS>] [--json]
-atip schema [OPERATION] [--schemas | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--json]
-atip skills show [NAME] [--json]
+atip schema [OPERATION] [--collection <NAME> | --schemas | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--json]
+atip skills list [--limit <N>] [--cursor <CURSOR>] [--all] [--fields <PATHS>] [--json]
+atip skills get <ID> [--full] [--json]
 ```
 
 - `--level` is the claimed level; without it, the level the tool's own `schema` tree declares (L0 when it answers
@@ -47,10 +49,11 @@ contract `atip/2` and that minor.
 
 `atip` is itself a tool of the contract it checks, **ATIP 2.0 CLI L2**. Its catalog is projected by the crate `atip`
 from its clap tree and a table (`atip::project::Table`); every operation is a `read` (`check` with an `effectNote`: it
-makes and removes scratch copies under `TMPDIR`). The operations are `check`, `schema` and `skills_show` (words `skills
-show`); the first line of `--help` names `atip schema --json` and `atip skills show`; `--help --json` and `--version
---json` refuse. Its codes are the core's (`INPUT_INVALID` with its reasons, `INPUT_CONFLICT`, `INPUT_TOO_LARGE`,
-`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `INTERNAL`), `GUIDE_NOT_FOUND`, and the
+makes and removes scratch copies under `TMPDIR`). The operations are `check`, `schema`, `skills.list` (words `skills
+list`) and `skills.get` (words `skills get`), with the reserved collection `skills`; the first line of `--help` names
+`atip schema --json`, `atip skills list` and `atip skills get <ID>`; `--help --json` and `--version --json` refuse.
+Its codes are the core's (`INPUT_INVALID` with its reasons, `INPUT_CONFLICT`, `INPUT_TOO_LARGE`, `OPERATION_NOT_FOUND`,
+`OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `SKILL_NOT_FOUND`, `INTERNAL`) and the
 checker's own: `BINARY_INVALID`, `FIXTURE_INVALID` (reasons `NOT_JSON`, `PREPARE_FAILED`, `SETUP_FAILED`,
 `UNREADABLE`, `WRONG_SHAPE`), `LEVEL_FAILED`, `SCRATCH_UNAVAILABLE` (the scratch space under `TMPDIR` cannot be used
 before the checks run; a retryable refusal) and `SCRATCH_FAILED` (it fails once they run; retryable). Its warning is
@@ -190,18 +193,24 @@ checker starts the binary under test with `serve.http.argv`:
   through a server started in the template, which is stopped before the first copy is made.
 - **Where it listens.** `serve.url` is the base URL, `{port}` standing for a free port the checker picks (also replaced
   in `argv` and `env`); without it the base URL is the first `http://` URL the server prints on stdout, which it must
-  write at once rather than leave in a buffer. The server is ready once a `GET` of `serve.ready` (default
-  `/openapi.json`) under the base answers, whatever the status, within the fixture's time limit.
-- **Requests.** A request renders by Table T9: `POST {base}/<words>` (the base itself for a request that names no
-  operation) with the arguments as the compact JSON body, `Content-Type: application/json`, and the headers of
-  `serve.credentials`. The checker speaks HTTP/1.1 itself, one request per connection, so that it can send what a
-  client library would not: a `Content-Length` with no body behind it, a body that is not JSON, a method other than
-  `POST`.
+  write at once rather than leave in a buffer. `serve.surface` is the tool's surface version segment under the base
+  (default `v1`). The server is ready once a `GET` of `serve.ready` (default `/{surface}/openapi.json`) under the base
+  answers, whatever the status, within the fixture's time limit.
+- **Requests.** A request renders by Table T9 from the catalog: the route and method its `{collection}.{verb}`
+  declaration folds into under `{base}/{surface}` (`GET`, `QUERY`, `POST`, `PATCH` or `DELETE`; `{base}/{surface}` for a
+  request that names no operation), with `id` and `parent` in the path, the control arguments in the URL query string,
+  `idempotencyKey` in the `Idempotency-Key` header, the remaining arguments as the compact JSON body with
+  `Content-Type: application/json`, and the headers of `serve.credentials`. The checker speaks HTTP/1.1 itself, one
+  request per connection, so that it can send what a client library would not: a `Content-Length` with no body behind
+  it, a body that is not JSON, a method the route does not take, or a `GET` with a body.
 - **Answers.** The status, the headers and the body; a JSON body is one document, an event stream is read event by
   event, each `data:` one document. A `notRun` operation is read up to its first event. What a request changed in the
   copy is measured as on the CLI (from the moment the server was ready), and the probe reads remote state after a
-  refusal.
-- **Outcome.** Table T3: a success is `200` or `202`, a failure a `4xx` or `5xx` status (`L0.outcome`); which status
+  refusal. On a `4xx` or `5xx` response (or `Content-Type: application/problem+json`), the four RFC 9457 top-level
+  problem members (`type`, `title`, `status`, `detail`) and any `instance` are stripped when reading the envelope, while
+  `L0.http-content-type` judges them.
+- **Outcome.** Table T3: a success is `200`, `201` (with `Location` on a non-dry-run `create`) or `202` (with `Location`
+  when the monitor step renders to a `GET`), and a failure is a `4xx` or `5xx` status (`L0.outcome`); which status
   within the class is `L0.http-status`'s and `L2.http-accepted`'s, and an event stream's `200` is `L2.http-sse`'s.
 - **Effects out of reach.** A commit's effects may live where no snapshot sees them (the server's memory, a database):
   `L2.destructive-commit` then takes the plan the same preview answers after the commit, which must differ.
@@ -275,7 +284,7 @@ Snapshots count files only. An `allowedEffects` pattern is a path relative to th
 written `~/…`, to `HOME`; `*` matches within one segment, `**` across segments, `?` one character other than `/`.
 
 - A **refusal** changes nothing: `L0.refusal-effects`, from L0 (core 4.4, 7.2).
-- `schema` changes nothing: `L1.no-state`. `skills_show` changes nothing: `L2.skills`.
+- `schema` changes nothing: `L1.no-state`. `skills.list` and `skills.get` change nothing: `L2.skills`.
 - A **preview** changes nothing: `L2.destructive-preview`. A `dryRun` changes nothing: `L2.dry-run`. `--help` and
   `--version` change nothing, and a successful `read` changes only what its `allowedEffects` lists when its document
   carries an `effectNote`: `L2.effects`.
@@ -291,37 +300,39 @@ which the driver renders for its binding:
 {
   "prepare": [["git", "init", "--quiet"]],
   "setup": [
-    {"operation": "item_add", "arguments": {"name": "alpha", "size": 5, "tag": ["red"]}}
+    {"operation": "items.create", "arguments": {"name": "alpha", "size": 5, "tag": ["red"]}}
   ],
   "env": {"FAKE_HOME_NOTE": "fixture"},
   "timeoutSeconds": 20,
   "probe": {"operation": "status", "arguments": {}},
   "notRun": ["serve"],
   "serve": {
-    "http": {"argv": ["serve", "--json"], "env": {"FAKE_TOKEN": "fake-token"}, "credentials": {"authorization": "Bearer fake-token"}, "open": ["schema", "skills_show"]},
+    "http": {"argv": ["serve", "--json"], "env": {"FAKE_TOKEN": "fake-token"}, "surface": "v1", "credentials": {"authorization": "Bearer fake-token"}, "open": ["schema", "skills.list", "skills.get"]},
     "mcp": {"argv": ["serve", "--json"], "env": {"FAKE_MCP": "1"}}
   },
   "registry": "from-schema",
   "warnings": ["ITEM_SHADOWED"],
   "operations": {
-    "item_list": {
-      "paged": [{"operation": "item_list", "arguments": {"limit": 1}}],
+    "items.list": {
+      "paged": [{"operation": "items.list", "arguments": {"limit": 1}}],
       "fields": [["name"], ["name", "tags"]],
       "domainRejects": {"tag": ["Red", "r3d"]}
     },
-    "item_show": {
-      "ok": [{"operation": "item_show", "arguments": {"name": "alpha"}}],
-      "missingValue": [{"operation": "item_show", "arguments": {}}]
+    "items.get": {
+      "ok": [{"operation": "items.get", "arguments": {"id": "alpha"}}],
+      "missingValue": [{"operation": "items.get", "arguments": {}}],
+      "domainRejects": {"id": ["a b", "a/b"]}
     },
-    "item_add": {
-      "batchFailsAt": [{"input": [{"name": "delta", "size": 1}, {"name": "alpha", "size": 9}], "index": 1}]
+    "items.create": {
+      "ok": [{"operation": "items.create", "arguments": {"name": "gamma", "size": 3, "tag": ["red"]}}],
+      "batchFailsAt": [{"input": [{"name": "delta", "size": 1}, {"name": "alpha", "size": 9}, {"name": "epsilon"}], "index": 1}]
     },
-    "item_purge": {"preview": [{"operation": "item_purge", "arguments": {"below": 10}}]},
-    "job_start": {
-      "async": {"start": {"operation": "job_start", "arguments": {"name": "build"}}, "worker": "FAKE_WORKER", "outcomes": ["done", "failed", "timeout"]}
+    "items.purge": {"preview": [{"operation": "items.purge", "arguments": {"below": 10}}]},
+    "jobs.create": {
+      "async": {"start": {"operation": "jobs.create", "arguments": {"name": "build"}}, "worker": "FAKE_WORKER", "outcomes": ["done", "failed", "timeout"]}
     }
   },
-  "search": [{"query": "list the items", "expect": "item_list"}]
+  "search": [{"query": "list the items", "expect": "items.list"}]
 }
 ```
 
@@ -333,7 +344,7 @@ which the driver renders for its binding:
 | `timeoutSeconds` | The time limit of one request (default 30). |
 | `probe` | A request that needs no state, used for the probes of `L0.unknown-argument`, `L0.json-mode` and `L0.no-env-switch`, and after a refusal to read remote state. Without it, when the tool answers a catalog, `schema` with no arguments is the probe, and no remote state is read. |
 | `notRun` | Operations that do not end on their own (a server). `L1.not-run` runs each once up to its first document; every other check leaves them out and names them in `skipped`. |
-| `serve.http` | How the HTTP driver starts the tool (§3.4): `argv` after the binary, `env`, `url` (`{port}` for a free port; without it the first `http://` URL on stdout), `ready` (the path a `GET` of answers once it listens, `/openapi.json`), `credentials` (the headers of a valid credential, sent with every request but the ones that check authentication) and `open` (the operations that answer a request without a caller; the discovery routes answer without one where `schema` does). Required on HTTP. |
+| `serve.http` | How the HTTP driver starts the tool (§3.4): `argv` after the binary, `env`, `url` (`{port}` for a free port; without it the first `http://` URL on stdout), `surface` (the tool's surface segment under the base, default `v1`), `ready` (the path a `GET` of answers once it listens, default `/{surface}/openapi.json`), `credentials` (the headers of a valid credential, sent with every request but the ones that check authentication) and `open` (the operations that answer a request without a caller; the discovery routes answer without one where `schema` does). Required on HTTP. |
 | `serve.mcp` | How the MCP driver starts the tool as an MCP server over stdio (§3.5): `argv` after the binary and `env`. Required on MCP. |
 | `registry` | `"from-schema"` (the tool's `schema` registries, compared with nothing) or a list of `{code, refused, retryable, reasons?}` the tool's registry must equal. |
 | `warnings` | The warning codes the tool registers, when it answers no warning registry. |
@@ -383,20 +394,20 @@ only".
 | L0.stderr-quiet | S | I | CLI only | stderr of a JSON-mode answer is empty | cli 4.2 |
 | L0.no-prompt | M | I | CLI only | a request leaving a required value out is refused at once with stdin at end of file, and (deep) on a terminal | cli 4.4 |
 | L0.no-env-switch | M | D | CLI only | the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`, `TERM` set and on a terminal, in JSON and text mode | cli 3.1.3 |
-| L0.http-status | M | I | HTTP only | a success of an operation without `async` is `200`; a failure has the status of its code's condition in Table T3 | http 4.1, 4.2 |
-| L0.http-content-type | M | I | HTTP only | every response that is not an event stream is `application/json` | http 3.1.1, 6.1 |
-| L0.http-method | M | I | HTTP only | `GET` and `PUT` on an operation route are `405` with `Allow: POST`, `INPUT_INVALID` `SYNTAX` at `""`; from L1, `POST` to `openapi.json` is `405` with `Allow: GET, HEAD` | http 2.2.1, 4.3 step 1 |
-| L0.http-media-type | M | I | HTTP only | a body of `text/plain`, and an empty chunked body without the JSON media type, is `415`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 4.3 step 2 |
-| L0.http-query | M | I | HTTP only | a query string on an operation route is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.1, 4.3 step 3 |
-| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | http 2.2.4, 4.3 steps 4-6, 4.3.3, 4.3.4, 5.2.2; core 4.4 |
-| L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 7 |
-| L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.2.2, 4.3 step 8 |
+| L0.http-status | M | I | HTTP only | a success of an operation without `async` is `201` with `Location` on a non-dry-run `create` and `200` otherwise; a failure has the status of its code's condition in Table T3 (`400` or `422` for `INPUT_INVALID` by reason, `410` or `409` for `EXPIRED` by field, `422` for a `verdict` code, `429` for `LIMITED`) | http 4.1, 4.2 |
+| L0.http-content-type | M | I | HTTP only | a non-stream success is `application/json`; a failure is `application/problem+json` with RFC 9457 `type` (`{base}/{surface}/schema/errors/<CODE>`), `title`, `status` and `detail`; discovery answers carry `Cache-Control` with `max-age` and an `ETag`, and every other answer `Cache-Control: no-store` | http 3.1.1, 3.1.2, 3.5, 6.1 |
+| L0.http-method | M | I | HTTP only | a method no operation of the route takes is `405` with `Allow`, `INPUT_INVALID` `SYNTAX` at `""`; `OPTIONS` is `204` with `Allow`, `Accept-Query` where the route takes `QUERY`, and `Link: <{base}/{surface}/openapi.json>; rel="service-desc"`; every response on a route that takes `QUERY` (except a `401` `MISSING`) carries `Accept-Query: application/json`; from L1, `POST` to `/{surface}/openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` | http 2.2.1, 2.2.3, 4.3 step 4, 5.2 |
+| L0.http-media-type | M | I | HTTP only | a body of `text/plain` is `415` with `Accept-Query: application/json` (on `QUERY`) or `Accept: application/json`, a body without `Content-Type` is `400`, and a `GET` with a body is `400`, each `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 2.3.3, 4.3 step 6 |
+| L0.http-query | M | I | HTTP only | a query parameter that is no control argument is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.3.1, 4.3 step 7 |
+| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET /{surface}/openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | http 2.2.4, 4.3 steps 1-5, 4.3.3, 4.3.4, 5.2.2; core 4.4 |
+| L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes (with `Content-Length` or chunked) is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""` with `Connection: close`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 9, 4.4 |
+| L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.3.3, 4.3 step 10 |
 | L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each with the fixed description, `inputSchema`, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`); the result has `resultType` `"complete"`, no `nextCursor`, and the fixed caching hints `ttlMs` 86400000 and `cacheScope` `"public"` | mcp 5.2.1, 5.2.2 |
 | L0.mcp-result | M | I | MCP only | every call of an umbrella tool answers a result (`-32603` aside) of `resultType` `"complete"` whose `structuredContent` is the envelope and whose `content` is one text block holding the same JSON; no `nextCursor`; stdout holds JSON-RPC messages only | mcp 3.1, 3.2, 4.1, 2.2.4 |
 | L0.mcp-unknown-tool | M | I | MCP only | a call of a tool that is none of the three (an operation id among them) is the JSON-RPC error `-32602` whose `data` is a refusal `OPERATION_NOT_FOUND` with `expected` the three names | mcp 2.1.2 step 1, 4.1 |
 | L0.mcp-no-prompt | M | I | MCP only | the server sends no request (`elicitation/create`, `sampling/createMessage`, any other) during a call | mcp 2.2.4 |
 | L0.mcp-revision | M | I | MCP only | `tools/list` of revision `2025-11-25` is the JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested: "2025-11-25"}`; an `initialize`, and a `tools/list` without `clientCapabilities`, are `-32602`; none answers a result | mcp 1.2, 2.3 |
-| L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of Table T10: the method before the media type, the media type before the query string, the query string before the credential, an invalid credential before the route, a missing caller before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
+| L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of Table T10: an invalid credential before the route, a missing caller before the method, the method before the media type, the media type before the query string, the query string before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
 
 ### L1
 
@@ -407,7 +418,7 @@ only".
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | core 12.1, 6.5.3, 6.6.2 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, 7.2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | core 12.2.1 |
-| L1.groups | M | D | Catalog | each group is `OPERATION_REQUIRED` with `expected` its children, and `meta.operation` the group, absent only at the root | core 4.1.2, 5.6 |
+| L1.collections | M | D | Catalog | each collection named without a verb is `OPERATION_REQUIRED` with `expected` its operations in tree order and `meta.operation` the collection (not on HTTP, where the method is the verb) | core 4.1.2, 5.6 |
 | L1.answers | M | D | Steps | every answer keeps the rules of `envelope_problems` that no other check owns: `meta.operation`, `expected` only where allowed, hint shape, no step with `missing` in `next`, every step resolves and validates against `Input` | core 5, 6, 11 |
 | L1.error-field | M | D | Input | `error.field` resolves in the input document, or names an argument to add on a constraint refusal | core 6.1.1 |
 | L1.output-data | M | D | Catalog | the `data` of a success validates against its operation's declared output | core 5.8, 12.5.4 |
@@ -430,18 +441,18 @@ only".
 | L1.control-in-document | M | D | CLI only | a control argument inside `--input` is `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT` | core 4.3.2; cli 7.3.1 |
 | L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.1, 7.2 |
 | L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | cli 2.2, 2.3.2 |
-| L1.http-request | M | I | HTTP only | `schema` with an empty body and no `Content-Type`, and with `application/json; charset=utf-8`, answers its tree | http 2.2.2, 3.3 |
-| L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills_show` | mcp 5.1.3, 5.1.4 |
-| L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4 |
+| L1.http-request | M | I | HTTP only | `QUERY /{surface}/schema` with an empty body or an empty chunked body of `application/json`, and with `application/json; charset=utf-8`, answers the tree its `GET` answers | http 2.2.1, 2.3.3 |
+| L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills.list` and `skills.get` | mcp 5.1.3, 5.1.4 |
+| L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4, 14.5 |
 | L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made | core 3.5, 12.2.2 |
 | L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 3.5 |
-| L1.http-openapi | M | D | HTTP only | `GET {base}/openapi.json` is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make | http 5.2 |
+| L1.http-openapi | M | D | HTTP only | `GET {base}/{surface}/openapi.json` (with or without a query string) is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make; `HEAD` answers the same status and headers with no body | http 5.2 |
 
 ### L2
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L2.help-guide | M | I | CLI only | the first line of `--help` also names `<tool> skills show` | cli 5.1.3 |
+| L2.help-guide | M | I | CLI only | the first line of `--help` also names `<tool> skills list` and `<tool> skills get <ID>` | cli 5.1.3 |
 | L2.destructive-preview | M | D | Destructive | a preview answers its plan and changes nothing | core 7.5.1, 7.2 |
 | L2.destructive-stale | M | D | Destructive | the commit step with a digest changed by one character is `PLAN_STALE`, leading with the preview | core 7.5.3 |
 | L2.destructive-half | M | D | Destructive | half a commit (`commit` without `planDigest`, or the reverse) is refused | core 7.5.3 |
@@ -452,12 +463,14 @@ only".
 | L2.work | M | D | Work | accepted work leads with its monitor; driven to `done`, `failed` and the time limit, each ends as the core says; an unknown work id is a `NOT_FOUND` code | core 9; cli 6.2 |
 | L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | core 10; cli 8; mcp 6.1 |
 | L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | cli 7.5 |
-| L2.skills | M | D | Guide | `skills_show` answers each guide without state and changes nothing; an unknown name is refused at `/name` | core 12.8; cli 5.3 |
+| L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | core 12.8; cli 5.3 |
 | L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | core 12.7.1 |
 | L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | core 7.2 |
-| L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, without `Location` | http 7.1 |
+| L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, with `Location` naming the monitor's `GET` route when the monitor step renders to a `GET` | http 7.1 |
 | L2.mcp-progress | M | D | MCP only | a stream operation called with a `progressToken` sends one `notifications/progress` per event with that token, `progress` 1, 2, … and `message` the event's data as compact JSON; no call without a token gets one | mcp 6.2 |
+| L2.mcp-tasks | M | D | MCP only | when an operation has `async`, `server/discover` declares `io.modelcontextprotocol/tasks`; a client declaring it gets a `CreateTaskResult` (`resultType: "task"`, `status: "working"`) for accepted work and a `complete` result for a refusal before it; `tasks/get` drives the task to `"completed"` (with `isError` matching the outcome) or leaves it `"working"`, `tasks/cancel` acknowledges, and `subscriptions/listen` acknowledges and closes gracefully; an unknown `taskId` is `-32602`, and a task method without the capability is `-32021` | mcp 7.1, 7.2 |
+| L2.mcp-skills | M | D | MCP only | the guides of `skills.list` and `skills.get` are also served through `io.modelcontextprotocol/skills` and `resources`: `server/discover` declares both; `skills/list` and `skills/get` match the `SKILL.md` files served by `resources/read`, `resources/list` lists them and `resources/templates/list` lists none; an unknown skill or resource is `-32602` | mcp 5.3 |
 | L2.http-sse | M | D | HTTP only | an event stream is `200` for an operation with a stream output and never a refusal; each event one `event:` naming the line's `type` and one `data:` line, no other field, ended by a blank line | http 6.1, 6.2 |
 
 ### Against §6.2 of the proposal
@@ -484,8 +497,9 @@ A check that never fails proves nothing, so every check is tested against a seed
 checker's test suite has a **fake tool** (`crates/atip-check/fake-tool/`), an `atip/2` tool built on the crate `atip`
 whose catalog has every feature the checks need: paging, field selection, a destructive operation, accepted work, a
 stream, a batch, a server that does not end, a guide. `fake serve` serves the same operations over HTTP with the crate's
-`atip::http`, the credential `Bearer fake-token` and `schema` and `skills_show` open; with `FAKE_MCP` set it serves them
-as an MCP server over stdio with `atip::mcp`, speaking MCP `2026-07-28` alone. With no seeds it passes every check of L2 on the three
+`atip::http`, the credential `Bearer fake-token` and `schema`, `skills.list` and `skills.get` open; with `FAKE_MCP` set
+it serves them as an MCP server over stdio with `atip::mcp`, speaking MCP `2026-07-28` alone. With no seeds it passes
+every check of L2 on the three
 bindings and the parity checks of its CLI with each server binding. A seed is a name in the file `<binary>.seeds` next
 to the binary; the test `seeds` copies the fake once per seed and asserts that the deep L2 run fails exactly the seed's
 check and every other MUST check passes or is `unsupported`. Every check has at least one seed: the core and CLI checks
@@ -510,7 +524,9 @@ on the CLI, the HTTP checks (and `L0.outcome` read from the status) on HTTP, the
 | `mcpWrongToolRuns`: an operation called through the tool of another effect runs | L1.mcp-resolution |
 | `mcpProgressWithoutToken`: stream events are sent as progress without a token | L2.mcp-progress |
 | `mcpAnyVersion`: a request of another MCP revision is answered as one of `2026-07-28` | L0.mcp-revision |
-| `parityAnswerDiffers`: the MCP binding answers `item_show` with another size | L1.parity-answers |
+| `mcpTaskUnknownInternal`: `tasks/get` of an unknown `taskId` answers `-32603` instead of `-32602` | L2.mcp-tasks |
+| `mcpSkillDigestStale`: `skills/list` reports a digest that does not match `SKILL.md` | L2.mcp-skills |
+| `parityAnswerDiffers`: the MCP binding answers `items.get` with another size | L1.parity-answers |
 
 ## 8. What the tool's own tests must cover
 
@@ -519,7 +535,7 @@ own tests must cover them and its CI must show the evidence:
 
 | Obligation | Why the checker cannot | Evidence |
 |---|---|---|
-| The catalog is complete: every parser node is an operation or a group of `schema` | the checker sees only what `schema` lists | `Table::project` refusing a shape it cannot express, or a parser/catalog parity test |
+| The catalog is complete: every parser node is an operation or a collection of `schema` | the checker sees only what `schema` lists | `Table::project` refusing a shape it cannot express, or a parser/catalog parity test |
 | Every emitted code and reason is registered | unreached paths are invisible | typed construction (`atip::Error::new(&row, …)`) or a source scan |
 | Constraints and validators of writes beyond the fixture | the checker runs only listed requests | unit tests per validator predicate and per constraint |
 | A preview's `effects` are complete and a commit does exactly them | the checker sees files, not remote state | tool tests against fake stores |
