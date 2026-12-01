@@ -115,7 +115,7 @@ document before running `Input` validation (`spec/core.md` 4.4 step 2). Each arg
 | The six control arguments: `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters, at most one occurrence each, in the text form of 2.3.1 | `"limit"`, `"cursor"`, `"all"`, `"fields"`, `"commit"`, `"planDigest"` | `"/limit"`, `"/cursor"`, `"/all"`, `"/fields"`, `"/commit"`, `"/planDigest"` |
 | `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (3.4), on `POST`, `PATCH` or `DELETE` | `"idempotencyKey"` | `"/idempotencyKey"` |
 | Credentials | `Authorization` header (never in the input document) | — | — |
-| All other arguments (`where`, `sort`, `include`, `dryRun`, `wait`, `timeout`, and operation arguments) | Members of the UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | Their camelCase argument names | `" /<name>"` (`"/where"`, `"/tag"`, etc.) |
+| All other arguments (`where`, `sort`, `include`, `dryRun`, `wait`, `timeout`, and operation arguments) | Members of the UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | Their camelCase argument names | `"/<name>"` (`"/where"`, `"/tag"`, etc.) |
 
 2.3.1. **Text form of control arguments in the URL query string.** Only the six control arguments (and only those
 accepted by the operation) may appear in the URL query string on an operation route. Each parameter value is
@@ -159,10 +159,10 @@ unknown body property with HTTP `422 Unprocessable Content`, `INPUT_INVALID`, re
 
 2.3.4. **Credentials.** Credentials arrive through HTTP authentication headers (such as `Authorization: Bearer <token>`,
 RFC 9110) and never as members of the JSON request body (`spec/core.md` 14.3). A request that presents a valid
-credential has a **caller**; a request that presents none has no caller and proceeds to route and caller checks (steps 5
-and 6 of Table T10); a request that presents an invalid or expired credential is refused at step 4 (`401`). Which
-operations answer a request without a caller (typically `schema`, `skills.list` and `skills.get`) is the deployment's
-choice; the catalog does not record it.
+credential has a **caller**; a request that presents none has no caller and proceeds to route, method and caller checks
+(steps 2 to 5 of Table T10); a request that presents an invalid or expired credential is refused at step 1 (`401`).
+Which operations answer a request without a caller (typically `schema`, `skills.list` and `skills.get`) is the
+deployment's choice; the catalog does not record it.
 
 ## 3. Response framing, step rendering, caching and exchanges
 
@@ -245,8 +245,9 @@ A caller renders a core step `{operation, arguments}` into an HTTP request using
 
 1. **Validate path arguments locally.** If `arguments` holds `parent`, or holds `id` for an operation on an item (`get`,
    `update`, `delete`, or an action with `on: "item"` on a non-singleton collection), verify that each value matches
-   `^[A-Za-z0-9._~-]+$`, is neither `"."` nor `".."`, and for `id` does not equal the verb of any `on: "collection"`
-   action on that collection (`spec/core.md` 4.1.3 R2, 4.1.4). Refuse to render if any check fails.
+   `^[A-Za-z0-9._~-]+$`, is neither `"."` nor `".."`, for `id` does not equal the verb of any `on: "collection"` action
+   on that collection, and for `parent` does not equal the verb of any `on: "collection"` action on the parent
+   collection (`spec/core.md` 4.1.3 R2, 4.1.4). Refuse to render if any check fails.
 2. **Build the URL path:**
    - For a root operation (`operation` has no `.`): `{base}/{surface}/{operation}`.
    - For a collection operation `c.verb`: start with `{base}/{surface}` (if `c` declares `parent: "p"`, append
@@ -369,24 +370,24 @@ A server evaluates an incoming HTTP request in the order of Table T10. The first
 | 2. Route | The URL path matches no operation or discovery route: bare `{base}` or `{base}/{surface}` (`OPERATION_REQUIRED`), or an unknown path or empty segment (`OPERATION_NOT_FOUND`, 2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead (4.3.3) | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller on a closed deployment | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND` (with `expected`); or `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401`; `field` omitted |
 | 3. Caller | The matched route (or every operation on that path) requires a caller and the request has none (2.3.4). The answer is identical to step 2's `401` for an unknown route (4.3.3) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
 | 4. Method | The HTTP method is not accepted by any operation on the matched route (or `OPTIONS`, 2.2.3). If the method is `OPTIONS`, the server answers `204 No Content` with `Allow`, `Accept-Query` (if `QUERY` is accepted) and `Link` (2.2.3) and stops | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX` | `Allow: <methods>`, `field` `""` |
-| 5. Body presence and media type | On `GET`, `HEAD`, `DELETE`: the request has a body (2.3.3). On `QUERY`: `Content-Type` is missing (`400`) or not `application/json` (`415`). On `POST`, `PATCH`: the request has a body and `Content-Type` is missing (`400`) or not `application/json` (`415`) | `400 Bad Request` or `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX` | On `415`: `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`; `field` `""` |
-| 6. Operation caller | When a path serves both a public operation (e.g. `GET`) and a restricted operation (e.g. `POST`) and the selected method's operation requires a caller while the request has none | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
+| 5. Operation caller | When a path serves both a public operation (e.g. `GET`) and a restricted operation (e.g. `POST`) and the selected method's operation requires a caller while the request has none (4.3.3) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
+| 6. Body presence and media type | On `GET`, `HEAD`, `DELETE`: the request has a body (2.3.3). On `QUERY`: `Content-Type` is missing (`400`) or not `application/json` (`415`). On `POST`, `PATCH`: the request has a body and `Content-Type` is missing (`400`) or not `application/json` (`415`) | `400 Bad Request` or `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX` | On `415`: `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`; `field` `""` |
 | 7. URL query parameters | A query parameter is not a control argument of the operation, is given twice, or its text value is not in the syntax of 2.3.1 | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/<control>"` when the key is one of the six control arguments, else `""` |
 | 8. `Idempotency-Key` syntax | An `Idempotency-Key` header is present and is not a valid RFC 9651 Structured Field String (3.4.2) | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/idempotencyKey"` |
 | 9. Body size | On `QUERY`, `POST`, `PATCH`: the body exceeds the operation's `input.maxBytes`, judged on `Content-Length` before reading when declared, else by reading at most `input.maxBytes + 1` bytes (4.4) | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES` | `Connection: close` (4.4), `field` `""` |
 | 10. Body JSON | On `QUERY`, `POST`, `PATCH` with a non-empty body: the body is not valid UTF-8 JSON (`NOT_JSON`), or is valid JSON but not a JSON object (`NOT_OBJECT`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON` or `NOT_OBJECT` | `field` `""` |
-| 11. Reassembly and input validation | Path arguments (`id`, `parent`), URL control arguments, `Idempotency-Key` and body members are reassembled into one input document (refusing any path/query/header argument key found inside the body with `UNKNOWN_ARGUMENT`, 2.3.2) and checked against `Input`, the dot-segment and R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` and `validators` (`spec/core.md` 4.4 steps 2–3) | `422 Unprocessable Content` (or `413` for `INPUT_TOO_LARGE` `TOO_COMPLEX`, or the status of a validator/constraint's declared code) | `INPUT_INVALID` (or declared code / `INPUT_TOO_LARGE`) with its reason | `error.field` set to the RFC 6901 JSON Pointer; `expected` listing all declared arguments on `UNKNOWN_ARGUMENT` / `MISSING_ARGUMENT` |
+| 11. Reassembly and input validation | Path arguments (`id`, `parent`), URL control arguments, `Idempotency-Key` and body members are reassembled into one input document (refusing any path/query/header argument key found inside the body with `UNKNOWN_ARGUMENT`, 2.3.2) and checked against `query.limits` (`INPUT_TOO_LARGE` `TOO_COMPLEX`), `Input`, the dot-segment and R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` and `validators` (`spec/core.md` 4.4 steps 2–3) | `422 Unprocessable Content` (or `413` for `INPUT_TOO_LARGE` `TOO_COMPLEX`, or the status of a validator/constraint's declared code) | `INPUT_INVALID` (or declared code / `INPUT_TOO_LARGE`) with its reason | `error.field` set to the RFC 6901 JSON Pointer; `expected` listing all declared arguments on `UNKNOWN_ARGUMENT` / `MISSING_ARGUMENT` |
 
-4.3.1. **`meta.operation` on failures.** `meta.operation` is omitted on steps 1–4 and step 6 (no `AUTHENTICATION_REQUIRED`,
-`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED` at the root, or `405` carries `meta.operation`). Once the method and route
-select a specific operation (from step 5 onward, except step 6), every failure envelope carries `meta.operation` set to
+4.3.1. **`meta.operation` on failures.** `meta.operation` is omitted on steps 1–5 (no `AUTHENTICATION_REQUIRED`,
+`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED` at the root, or `405` carries `meta.operation`). Once the method, route and
+caller check select a specific operation (from step 6 onward), every failure envelope carries `meta.operation` set to
 that operation's id and `meta.schemaVersion` set to the version of the output the request would have produced
 (`spec/core.md` 5.8).
 
 4.3.2. An unhandled crash before a problem envelope can be constructed answers `500 Internal Server Error`.
 
 4.3.3. **The `401 MISSING` answers are one answer.** A request without a credential that names an unknown route (step 2)
-and a request without a credential that names a known route or operation the deployment keeps closed (steps 3 and 6)
+and a request without a credential that names a known route or operation the deployment keeps closed (steps 3 and 5)
 MUST be answered with the exact same status (`401`), the same headers (`Content-Type: application/problem+json`,
 `Cache-Control: no-store`, and the same `WWW-Authenticate` challenge; no `Accept-Query` on an unauthenticated `401`) and
 the same problem envelope (`AUTHENTICATION_REQUIRED`, reason `MISSING`, the same `message`/`detail`, no `hint`, no
@@ -453,8 +454,9 @@ never hand-written:
    - A `read` operation that has a `required: true` body argument emits a `query` operation object on its path item
      (`operationId: "<operation>"`).
    - A `read` operation that accepts optional body arguments (such as `c.list` with `where`/`sort`/`include`, or
-     `schema`) emits both `get` (`operationId: "<operation>"`) and `query` (`operationId: "<operation>$query"`, with the
-     body schema) on its path item.
+     `schema`) emits both `query` (`operationId: "<operation>"`, the operation's full form accepting every argument) and
+     the bodiless `get` (`operationId: "<operation>.get"`; a verb cannot contain a dot, so the `.get` suffix cannot
+     collide with any operation id, and no `$` appears in an `operationId`) on its path item.
    - A `write` or `destructive` operation emits its single `post`, `patch` or `delete` operation object
      (`operationId: "<operation>"`).
    - Each operation object carries `summary`, `description` (set to `effectNote` when present), `x-atip-effect`
@@ -479,8 +481,8 @@ never hand-written:
        `<dataSchema>` is `{"$ref": "#/components/schemas/<operation>.<Name>"}` for a single report output or
        `{"oneOf": [...]}` for several report outputs.
      - For a `stream` output: status `"200"` with `"content": {"text/event-stream": {"itemSchema":
-       {"$ref": "#/components/schemas/<operation>.$streamItem"}}}` (using OpenAPI 3.2.1's `itemSchema` on the media type
-       object, where `<operation>.$streamItem` is the `oneOf` of `start`, `event` referencing
+       {"$ref": "#/components/schemas/<operation>.StreamItem"}}}` (using OpenAPI 3.2.1's `itemSchema` on the media type
+       object, where `<operation>.StreamItem` is the `oneOf` of `start`, `event` referencing
        `#/components/schemas/<operation>.<EventName>`, and `end` referencing
        `#/components/schemas/<operation>.<ResultName>`).
    - **Error responses**: one response entry (in ascending status order) for each HTTP status code that the operation's

@@ -74,7 +74,11 @@ document (`spec/core.md` 12.4), and the layered `Where` and `Include` JSON Schem
 ## Q3. Counting against `limits`
 
 `query.limits` is REQUIRED when `query` is declared and carries all four positive integer bounds: `depth`, `conditions`,
-`listItems` and `maxLimit`. Nothing is silently truncated or clamped:
+`listItems` and `maxLimit`. The tool checks `depth`, `listItems` and `conditions` on `where` (and each
+`include.<relation>.where`) before reporting any `Input` schema validation error on `where`, so that a query exceeding
+`depth`, `listItems` or `conditions` always answers `INPUT_TOO_LARGE` with reason `TOO_COMPLEX`, never `INPUT_INVALID`
+(even though the unrolled `Where` schema in `Input` also bounds `depth` and `listItems`). Nothing is silently
+truncated or clamped:
 
 | Limit | What is counted | On violation |
 |---|---|---|
@@ -121,26 +125,41 @@ member is optional (not in `required`).
    selection for the relation is the relation's declared `fields` (or no selection when the relation declares none). An
    unknown or disallowed path in `include.<relation>.fields` is refused with `INPUT_INVALID`, reason `INVALID_VALUE`,
    `field` `"/include/<relation>/fields/<index>"`, and `expected` listing the selectable paths for that relation.
-3. **Kept paths (`spec/annex-fields.md` F4 rule 1).** For each relation named in `include`:
-   - If the relation has an effective field selection (from `include.<relation>.fields` or the relation's declared
-     `fields`), the kept paths gain each selected path and each `keep` path of the target collection, prefixed by
-     `<relation>[].` when `many: true` or `<relation>.` when `many: false` (`owners[].id`, `owners[].name`, or
-     `owner.id`, `owner.name`). The relation member itself is then a proper ancestor of kept paths rather than a kept
-     path, so by F4 rule 3 each related item keeps only its present members.
-   - If the relation has no effective field selection, the kept paths gain the relation path itself (`owners` or
-     `owner`), and each related item is kept whole (F4 rule 2).
-4. **Projected schema (`spec/annex-fields.md` F5).** At each occurrence of the relation's item `$ref` in the output
-   schema, the projected schema for that relation member is the target collection's item schema projected by the
-   relation's effective selection under F4 and F5 (reducing `required` in every object cut node at or below the related
-   item to the members present). This projection is applied per occurrence of the relation, so the target item schema
-   referenced elsewhere is unaffected. When the relation has no effective selection, the unprojected target item schema
-   applies.
+3. **Two independent scopes of projection and kept paths (`spec/annex-fields.md` F4 rule 1).** The top level of the
+   output is projected if and only if the request gives `fields` or the output declares `fields.default`. Each relation
+   named in `include` is projected if and only if it has an effective field selection (`include.<relation>.fields` or
+   the relation's declared `fields`):
+   - If the relation has an effective field selection, its kept paths are each selected path and each `keep` path of the
+     target collection, prefixed by `<relation>[].` when `many: true` or `<relation>.` when `many: false`
+     (`owners[].id`, `owners[].name`, or `owner.id`, `owner.name`). The relation member itself is then a proper ancestor
+     of kept paths rather than a kept path, so by F4 rule 3 each related item keeps only its present members.
+   - If the relation has no effective field selection, each related item is kept whole; when the top level is projected,
+     the relation path itself (`owners` or `owner`) is added to the kept paths (F4 rule 2).
+   - When a relation has an effective selection and there is **no** top-level selection (neither `fields` nor
+     `outputs[].fields.default`), every member outside the included relations stays as it is (selectable or not), and
+     only the relation's items are projected.
+4. **Projected schema (`spec/annex-fields.md` F5).** With no top-level selection, the output schema is unchanged except
+   at the occurrences of the projected relation's item `$ref`. At each occurrence of the relation's item `$ref` in the
+   output schema, when the relation has an effective selection, the projected schema for that relation member is the
+   target collection's item schema projected by the relation's effective selection under F4 and F5 (reducing `required`
+   in every object cut node at or below the related item to the members present). This projection is applied per
+   occurrence of the relation, so the target item schema referenced elsewhere is unaffected. When the relation has no
+   effective selection, the unprojected target item schema applies.
 5. **Cut nodes.** For an output whose collection declares `query.relations`, the output's declared paths include, for
    each relation, the target collection's selectable paths under `<relation>[]` (or `<relation>`), making the relation
    member and the target item schema cut nodes of the output (`spec/annex-fields.md` F5).
-6. **`meta.fields`.** When field projection is active (top-level `fields`, output `fields.default`, or a relation with
-   an effective selection), `meta.fields` lists the top-level kept paths together with each included relation's kept
-   paths (`owners[].id`, `owners[].name`), or the relation's path alone (`owners`) when that relation has no selection.
+6. **`meta.fields` and how a caller reads it.** `meta.fields` lists the paths that were kept by whichever projections
+   ran:
+   - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths and each
+     included relation's kept paths (or the relation's path alone for an included relation without a selection).
+   - When a relation has an effective selection and there is no top-level selection, `meta.fields` lists only the
+     projected relation's kept paths under the relation's path (`owners[].id`, `owners[].name`), and nothing for the
+     top level.
+   - Whether the top level was projected is **not** read from `meta.fields`: it follows from the request (`fields`
+     given) and the catalog (`outputs[].fields.default` declared). A path under a relation's path scopes that relation,
+     and `meta.fields` alone does not say which projections ran. A caller that validates `data` builds the projected
+     schema from its own `fields` and the catalog's `default` together with the effective relation selections, never
+     from the shape of `meta.fields`.
 7. **Relation `where` and `limit`.** `include.<relation>.where` and `include.<relation>.limit` are allowed only when the
    relation is declared with `many: true` (and `where` only when the target collection declares `query`). Passing
    `where` or `limit` on a relation where `many` is `false` (or `where` when the target collection has no `query`) is

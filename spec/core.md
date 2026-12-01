@@ -159,10 +159,11 @@ five rules (`spec/annex-design.md` S2 rule 1):
 - **R1.** No root operation id equals the name of any collection in the catalog.
 - **R2.** On any collection, the verb of an action with `on: "collection"` wins over an item `id` in the same path
   position (`/{surface}/{collection}/{verb}`). A tool MUST NOT issue an item `id` equal to the verb of an action on
-  that collection, and MUST refuse any request on any binding where `id` equals such a verb with `INPUT_INVALID`,
-  reason `INVALID_VALUE`, `field` `"/id"`. A tool SHOULD format its item identifiers so that no `id` can match a lowercase
-  verb word (for example, starting with a digit or containing `_`, `.`, `~` or uppercase letters, such as `"41"` or
-  `"dep_7f3a9c"`).
+  that collection, and MUST refuse any request on any binding where `id` equals such a verb on its collection—or where
+  `parent` equals the verb of an `on: "collection"` action on the parent collection—with `INPUT_INVALID`, reason
+  `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. A tool SHOULD format its item identifiers so that no `id` can match a
+  lowercase verb word (for example, starting with a digit or containing `_`, `.`, `~` or uppercase letters, such as
+  `"41"` or `"dep_7f3a9c"`).
 - **R3.** For any collection, the verb of an action with `on: "item"` never equals the name of a child collection whose
   `parent` is that collection.
 - **R4.** Every collection's name is unique across the tool, regardless of whether it has a `parent`.
@@ -196,7 +197,7 @@ binding:
 | `get` | item (or singleton) | `"read"` | `id` (unless singleton), `parent` (if nested); `fields`; `include` when the collection declares `query.relations` | The item object |
 | `create` | collection | `"write"` | `parent` (if nested); the arguments for a new item (including an optional or required `id` only if the tool lets the caller choose the new item's id); `dryRun`, `idempotencyKey` where offered | The created item object (carrying `id`) |
 | `update` | item (or singleton) | `"write"` or `"destructive"` | `id` (unless singleton), `parent` (if nested); the members to change; control/reserved arguments where offered | The updated item object (or preview/commit report when `destructive`) |
-| `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` / `dryRun` | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, 7.5) |
+| `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` (never `dryRun`, 7.6) | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, 7.5) |
 
 An **action** is used only when none of the five standard verbs fits (`members.tag`, `members.purge`,
 `deploys.cancel`). Every action on a collection declares `on: "collection"` or `on: "item"` in its tree entry (12.3) and
@@ -292,26 +293,29 @@ CLI transport flags (`spec/binding-cli.md` 3, 5, 7).
 On every binding, a request is processed in this order, and steps 1–3 read no state:
 
 1. **Decode and frame** the transport request into `{operation, arguments}`, in this order:
-   1. the binding's own framing checks (`INPUT_INVALID` with a framing reason);
-   2. on a binding that carries a credential with the request, the credential: one presented and invalid or expired is
+   1. on a binding that carries a credential with the request, the credential: one presented and invalid or expired is
       refused with `AUTHENTICATION_REQUIRED` (reason `INVALID` or `EXPIRED`), and a request that presents none goes on
       with no caller;
-   3. the operation: a collection without a verb or no operation is `OPERATION_REQUIRED`, an id outside the catalog
-      `OPERATION_NOT_FOUND`; a binding MAY answer both with `AUTHENTICATION_REQUIRED` (reason `MISSING`) when the
-      request has no caller and the deployment requires one for any operation, so that a caller without a credential
-      cannot enumerate the catalog;
-   4. a caller, when the resolved operation requires one and the request has none (`AUTHENTICATION_REQUIRED`, reason
+   2. the operation (or route and method): a collection without a verb or no operation is `OPERATION_REQUIRED`, an id
+      outside the catalog `OPERATION_NOT_FOUND` (a binding MAY answer both with `AUTHENTICATION_REQUIRED`, reason
+      `MISSING`, when the request has no caller and the deployment requires one for any operation, so that a caller
+      without a credential cannot enumerate the catalog), followed by any method check of the binding;
+   3. a caller, when the resolved operation requires one and the request has none (`AUTHENTICATION_REQUIRED`, reason
       `MISSING`);
-   5. `input.maxBytes` before parsing where declared (`INPUT_TOO_LARGE`), then assembling the input document from the
-      transport places (`INPUT_INVALID` with a framing reason).
-2. **Validate against `Input` and argument rules**: check unknown argument keys (`INPUT_INVALID`, reason
+   4. the binding's body presence, media type, URL parameter, header syntax, and `input.maxBytes` checks
+      (`INPUT_INVALID` with a framing reason, or `INPUT_TOO_LARGE` before parsing where declared), then assembling the
+      input document from the transport places.
+2. **Validate against `query.limits`, `Input` and argument rules**: when `where` or `include` is present, check
+   `query.limits` (`depth`, `listItems`, `conditions`, `spec/annex-query.md` Q3) before reporting any `Input` schema
+   failure on `where`, refusing a limit violation with `INPUT_TOO_LARGE` (reason `TOO_COMPLEX`) so that an overly deep
+   or overly long `where` never answers `INPUT_INVALID`; check unknown argument keys (`INPUT_INVALID`, reason
    `UNKNOWN_ARGUMENT`, with `expected` listing every declared argument name of the operation), argument types,
    `possibleValues`, `domain` and the dot-segment and R2 rules on `id` and `parent` (`INVALID_VALUE`), `required`
    arguments (`MISSING_ARGUMENT`, with `expected` listing every declared argument name of the operation), and the query
-   profile rules and `limits` of `spec/annex-query.md` (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`,
-   `RELATION_NOT_ALLOWED`, `INVALID_VALUE`, or `INPUT_TOO_LARGE` with reason `TOO_COMPLEX`), after filling any absent
-   arguments from declared CLI `env` variables or defaults where applicable. When one input document has several
-   validation errors, the tool MAY list all of them in `error.details` (6.1.1).
+   profile rules of `spec/annex-query.md` (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`,
+   `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), after filling any absent arguments from declared CLI `env` variables or
+   defaults where applicable. When one input document has several validation errors, the tool MAY list all of them in
+   `error.details` (6.1.1).
 3. **Check `constraints` and `validators`** (12.5.3) on the complete argument set, refusing violations with the
    declared error code (or `INPUT_INVALID`, reason `CONSTRAINT` when a constraint declares no code).
 4. **Resolve context and objects, check preconditions** (6.3), reserve `idempotencyKey` when given (7.4), and execute
@@ -707,9 +711,12 @@ person.
 
 ### 7.6. Dry run (`dryRun`)
 
-A `write` operation MAY declare the reserved argument `dryRun` (4.3.1). When `dryRun: true` is given, the operation runs
-every stateless check and stateful precondition the real execution would, refuses with the same error codes where it
-would refuse, changes nothing (7.2), and returns a report of what would change.
+A `write` operation whose HTTP method carries a request body (`POST` or `PATCH`: `create`, `update`, a `write` action,
+or a `write` root operation, never `delete`) MAY declare the reserved argument `dryRun` (4.3.1). `delete` never declares
+`dryRun` because a `destructive` operation already previews without `commit` (7.5.1) and an HTTP `DELETE` request has no
+body to carry `dryRun` (`spec/binding-http.md` 2.3.3). When `dryRun: true` is given, the operation runs every stateless
+check and stateful precondition the real execution would, refuses with the same error codes where it would refuse,
+changes nothing (7.2), and returns a report of what would change.
 
 ## 8. Paging, field selection and the query profile
 
@@ -948,8 +955,8 @@ A `tree` document (`data.kind: "tree"`) carries:
 - `arguments` (OPTIONAL): non-empty array of argument objects (12.5.1) shared across operations, defined once here and
   referenced by name in operation documents.
 - `collections` (OPTIONAL; required when any operation belongs to a collection): non-empty array of collection summaries
-  `{collection, summary, parent?, singleton?}` in deterministic order (each parent collection before its child
-  collections).
+  `{collection, summary, parent?, singleton?, item?, query?}` in deterministic order (each parent collection before its
+  child collections).
 - `query` (OPTIONAL): the search query string, present only on a `search` answer (12.7.1).
 - `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in a deterministic order.
   `effect` (`"read"`, `"write"`, `"destructive"`) is required on every entry. `on` (`"collection"` or `"item"`) is
@@ -963,6 +970,8 @@ A `collection` document (`data.kind: "collection"`) describes one stored collect
 - `summary` (REQUIRED): non-empty description of the collection.
 - `parent` (OPTIONAL): name of the parent collection (4.1.2).
 - `singleton` (OPTIONAL, boolean, default `false` omitted): `true` when the collection is a singleton (4.1.2).
+- `item` (OPTIONAL): `"#/schemas/<Name>"`, naming the collection's item JSON Schema in the `schemas` answers of the
+  collection's operations (12.6).
 - `query` (OPTIONAL): `{defaultSort?, fields, relations?, limits}` declaring the collection's queryable fields, allowed
   comparison operators, sortability, includable relations and query complexity limits (`spec/annex-query.md` Q1–Q5).
 - `operations` (REQUIRED): non-empty array of the collection's operation entries `{operation, summary, effect, on?}` as
@@ -1166,14 +1175,14 @@ or a missing required member, is a schema violation. An unknown error code is ha
 across every binding it serves, and emits nothing defined only in a later minor.
 
 13.6. **Published schemas.** The normative JSON Schemas for `atip/2` use JSON Schema draft 2020-12 with `$id` URLs under
-`https://atip.dev/2/` (`schema/<name>.schema.json`). They are closed (`additionalProperties: false`) for checking
+`https://atip.chorok.dev/2/` (`schema/<name>.schema.json`). They are closed (`additionalProperties: false`) for checking
 tools; a caller that validates responses at run time reads them open (`additionalProperties: false` dropped and unknown
 listed strings handled as 13.4 says).
 
 13.6.1. An `$id` is an identifier, not a location: nothing is served at the URL, and a client MUST NOT need to
-dereference one. A `$ref` to a published `$id` (`https://atip.dev/2/catalog.schema.json#/$defs/data`) names that schema;
-a client resolves it from the copy of `schema/` that ships with its implementation of this contract version. A schema a
-tool references by any other `$id` is embedded in the `schemas` answer that references it (12.6).
+dereference one. A `$ref` to a published `$id` (`https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`) names that
+schema; a client resolves it from the copy of `schema/` that ships with its implementation of this contract version. A
+schema a tool references by any other `$id` is embedded in the `schemas` answer that references it (12.6).
 
 ## 14. Security
 

@@ -59,12 +59,15 @@ shared tree arguments and reserved arguments it names by string, and the reserve
    - Standard verbs match `spec/core.md` 4.1.5: `list` and `get` have `effect: "read"`; `create` has `effect: "write"`;
      `update` and `delete` have `effect: "write"` or `"destructive"`; `get`, `update`, `delete` and any action with
      `on: "item"` on a non-singleton collection include `"id"` (required) in their full argument set; `delete` takes no
-     arguments other than `id` (and `parent` when the collection has a parent) and control arguments; a `list` output's
-     schema is an object requiring `items` (an array of the collection's item schema); every action on a collection
-     declares `on` (`"collection"` or `"item"`) in both its tree entry and its operation document, and standard verbs
-     and root operations omit `on`.
+     arguments other than `id` (and `parent` when the collection has a parent), control arguments (`commit`,
+     `planDigest`) and `idempotencyKey` (never `dryRun`); `dryRun` is declared only on `write` operations whose HTTP
+     method carries a body (`create`, `update`, a `write` action or a `write` root operation, `spec/core.md` 7.6); a
+     `list` output's schema is an object requiring `items` (an array of the collection's item schema); every action on
+     a collection declares `on` (`"collection"` or `"item"`) in both its tree entry and its operation document, and
+     standard verbs and root operations omit `on`.
    - **R1:** No root operation id equals any collection name in `tree.collections`.
-   - **R2:** No example or default `id` equals the verb of an action with `on: "collection"` on that collection.
+   - **R2:** No example or default `id` equals the verb of an action with `on: "collection"` on that collection, and no
+     example or default `parent` equals the verb of an action with `on: "collection"` on the parent collection.
    - **R3:** For any collection, no action with `on: "item"` has a verb equal to the name of a child collection whose
      `parent` is that collection.
    - **R4:** Every collection name in `tree.collections` is unique in the tool.
