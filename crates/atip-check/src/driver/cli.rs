@@ -323,9 +323,9 @@ mod tests {
             .cloned()
             .expect("an object");
         assert_eq!(
-            render("item_list", &arguments),
+            render("items.list", &arguments),
             [
-                "item",
+                "items",
                 "list",
                 "--limit=1",
                 r#"--input={"kind":"a"}"#,

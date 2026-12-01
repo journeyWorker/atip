@@ -55,12 +55,38 @@ fn refused_at(answer: &Answer, field: &str) -> bool {
             .is_some_and(|got| got == field || got.starts_with(&format!("{field}/")))
 }
 
+/// Whether the binding carries `request`; one it cannot is noted under `id` as `what` and not sent: it probes nothing of
+/// the operation's input (an `id` that is no path segment on HTTP, a body argument on a route that takes no `QUERY`).
+fn carried(ctx: &mut Ctx<'_>, id: &'static str, request: &Request, what: &str) -> bool {
+    match ctx.carries(request) {
+        Ok(()) => true,
+        Err(why) => {
+            ctx.skip(
+                id,
+                format!(
+                    "{what} {} {}: {why}",
+                    request.operation,
+                    Value::Object(request.arguments.clone())
+                ),
+            );
+            false
+        }
+    }
+}
+
 /// Sends `probes` (each with what it should be refused at) and fails `id` for each one not refused there.
 fn expect_refused(
     ctx: &mut Ctx<'_>,
     id: &'static str,
     probes: Vec<(Request, String, &'static str)>,
 ) -> Res<()> {
+    let mut sent = Vec::new();
+    for probe in probes {
+        if carried(ctx, id, &probe.0, probe.2) {
+            sent.push(probe);
+        }
+    }
+    let probes = sent;
     let requests: Vec<Request> = probes
         .iter()
         .map(|(request, _, _)| request.clone())
@@ -268,6 +294,13 @@ fn domains(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<(
         return Ok(());
     }
     expect_refused(ctx, ID, outside_probes)?;
+    let mut inside = Vec::new();
+    for probe in inside_probes {
+        if carried(ctx, ID, &probe.0, "a bound of the domain:") {
+            inside.push(probe);
+        }
+    }
+    let inside_probes = inside;
     let requests: Vec<Request> = inside_probes
         .iter()
         .map(|(request, _)| request.clone())
@@ -570,14 +603,15 @@ fn validators(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Re
 /// in the state before `setup` as in the fixture state (core 4.4).
 fn check_order(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.check-order";
-    let requests: Vec<Request> = covered
-        .iter()
-        .map(|(id, base)| {
-            Request::new(id.clone(), base.clone())
-                .with("bogusXyz", json!(1))
-                .in_state(State::WithoutSetup)
-        })
-        .collect();
+    let mut requests = Vec::new();
+    for (id, base) in covered {
+        let request = Request::new(id.clone(), base.clone())
+            .with("bogusXyz", json!(1))
+            .in_state(State::WithoutSetup);
+        if carried(ctx, ID, &request, "an unknown argument:") {
+            requests.push(request);
+        }
+    }
     if requests.is_empty() {
         ctx.unprovided(
             ID,

@@ -1,5 +1,5 @@
 //! `docs/atip.cli.json`, the checked-in self-description of `atip`, so a change to its surface shows in review: every
-//! `schema` answer of the tree, the groups, the operations and their `schemas`, and the registries, byte for byte the
+//! `schema` answer of the tree, the collections, the operations and their `schemas`, and the registries, byte for byte the
 //! committed file and equal to what the built binary answers. `docs/atip-vocabulary.tsv` names every value name of its
 //! arguments, and every row is used. `ATIP_CHECK_BLESS_CLI_SPEC=1 cargo test -p atip-check --test cli_spec` rewrites the
 //! spec.
@@ -24,12 +24,12 @@ fn docs(name: &str) -> PathBuf {
 fn asked() -> Vec<Map<String, Value>> {
     let catalog = atip_check::spec::described().catalog();
     let mut out = vec![json!({})];
-    for entry in catalog.entries() {
-        let id = entry["operation"].clone();
+    for id in catalog.operation_ids() {
         out.push(json!({"operation": id}));
-        if entry.get("kind").is_none() {
-            out.push(json!({"operation": id, "schemas": true}));
-        }
+        out.push(json!({"operation": id, "schemas": true}));
+    }
+    for name in catalog.collection_names() {
+        out.push(json!({"collection": name}));
     }
     out.push(json!({"errors": true}));
     out.push(json!({"warnings": true}));

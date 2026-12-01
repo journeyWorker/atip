@@ -97,17 +97,24 @@ fn the_probe_does_what_a_tool_without_a_validator_does() {
     arguments.insert("team".to_string(), json!("core"));
     arguments.insert("limit".to_string(), json!(2));
     assert_eq!(
-        atip_probe::next_argv("member_list", arguments),
+        atip_probe::next_argv("members.list", arguments),
         [
-            "member",
+            "members",
             "list",
             "--limit=2",
             r#"--input={"team":"core"}"#,
             "--json"
         ]
     );
-    assert_eq!(atip_probe::outcome_of("BATCH_INCOMPLETE"), Some((1, 500)));
-    assert_eq!(atip_probe::outcome_of("PLAN_STALE"), Some((2, 409)));
+    assert_eq!(
+        atip_probe::outcome_of("BATCH_INCOMPLETE"),
+        Some((1, vec![500]))
+    );
+    assert_eq!(atip_probe::outcome_of("PLAN_STALE"), Some((2, vec![409])));
+    assert_eq!(
+        atip_probe::outcome_of("INPUT_INVALID"),
+        Some((2, vec![400, 422]))
+    );
     assert_eq!(
         atip_probe::outcome_of("STOPPED_MIDWAY"),
         None,

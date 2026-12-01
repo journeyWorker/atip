@@ -258,6 +258,8 @@ pub struct Head<'a> {
     pub transfer_encoding: bool,
     /// The `Idempotency-Key` header, as it arrived.
     pub idempotency_key: Option<&'a str>,
+    /// The `If-None-Match` header, as it arrived: a cached discovery answer is `304` when it matches (3.5).
+    pub if_none_match: Option<&'a str>,
 }
 
 impl<'a> Head<'a> {
@@ -275,6 +277,7 @@ impl<'a> Head<'a> {
             content_length: None,
             transfer_encoding: false,
             idempotency_key: None,
+            if_none_match: None,
         }
     }
 
@@ -927,18 +930,18 @@ fn cacheable(response: &mut Response, deployment: &Deployment<'_>, data: &Value)
     tag
 }
 
-/// The answer of the envelope `envelope` of `call` (HTTP binding 3, 4.1, 7.1): a failure as problem details with the
-/// status of its code; a success `202` when it reports accepted work (`meta.work`) of an `async` operation, with
-/// `Location` when the monitor step renders to a `GET`; `201` with `Location` for a `create` that made its item (no
-/// `dryRun`); else `200`. `Link: rel="next"` on a `GET` list with `meta.page.nextCursor`; `Cache-Control: no-store`, or
-/// the caching of `schema`, `skills.list` and `skills.get` with `ETag` and `304` for a matching `if_none_match`.
-/// A `HEAD` answer has no body.
+/// The answer of the envelope `envelope` of `call` (HTTP binding 3, 4.1, 7.1), whose input document was `input`
+/// ([`Call::assemble`]): a failure as problem details with the status of its code; a success `202` when it reports
+/// accepted work (`meta.work`) of an `async` operation, with `Location` when the monitor step renders to a `GET`; `201`
+/// with `Location` for a `create` that made its item (no `dryRun`); else `200`. `Link: rel="next"` on a `GET` list with
+/// `meta.page.nextCursor`; `Cache-Control: no-store`, or the caching of `schema`, `skills.list` and `skills.get` with
+/// `ETag` and `304` for a matching `If-None-Match`. A `HEAD` answer has no body.
 pub fn respond(
     catalog: &Catalog,
     deployment: &Deployment<'_>,
     call: &Call<'_>,
     head: &Head<'_>,
-    if_none_match: Option<&str>,
+    input: &Map<String, Value>,
     envelope: &Envelope,
 ) -> Response {
     let id = call.id();
@@ -952,8 +955,10 @@ pub fn respond(
         ),
         Envelope::Success { data, meta } => {
             let accepted = call.operation.get("async").is_some() && meta.work.is_some();
-            let created = id::split(id).1 == "create"
-                && call.arguments.get("dryRun") != Some(&Value::Bool(true));
+            // accepted work is 202 with the monitor's `Location` alone, a `create` among it (Table T3)
+            let created = !accepted
+                && id::split(id).1 == "create"
+                && input.get("dryRun") != Some(&Value::Bool(true));
             let status = if accepted {
                 202
             } else if created {
@@ -966,7 +971,10 @@ pub fn respond(
             let discovery = matches!(id, "schema" | "skills.list" | "skills.get");
             if discovery {
                 let tag = cacheable(&mut response, deployment, data);
-                if if_none_match.is_some_and(|value| matches_etag(value, &tag)) {
+                if head
+                    .if_none_match
+                    .is_some_and(|value| matches_etag(value, &tag))
+                {
                     response.status = 304;
                     response.headers.retain(|(name, _)| *name != "Content-Type");
                     if call.accept_query {
@@ -989,7 +997,7 @@ pub fn respond(
                             .collections
                             .get(collection)
                             .and_then(|c| c["parent"].as_str()),
-                        call.arguments.get("parent").and_then(Value::as_str),
+                        input.get("parent").and_then(Value::as_str),
                     ) {
                         location.push_str(&format!(
                             "/{parent_collection}/{}",
@@ -1072,13 +1080,12 @@ pub fn options(catalog: &Catalog, base: &str, allow: &[&str], accept_query: bool
 
 /// The answer of a discovery route (HTTP binding 5.1.3, 5.2): the OpenAPI document, the RFC 9727 API catalog, or the
 /// registry entry of a code (the envelope of `schema` with `{"error": CODE}`: `200`, or `422` with `field` `/error`);
-/// each cacheable, `304` for a matching `if_none_match`; no body on `HEAD`.
+/// each cacheable, `304` for a matching `If-None-Match`; no body on `HEAD`.
 pub fn discovery(
     catalog: &Catalog,
     deployment: &Deployment<'_>,
     target: &Target<'_>,
     head: &Head<'_>,
-    if_none_match: Option<&str>,
 ) -> Response {
     let surface = catalog.surface();
     let (content_type, data, body) = match target {
@@ -1128,7 +1135,10 @@ pub fn discovery(
     let mut response = Response::new(200);
     response.header("Content-Type", content_type);
     let tag = cacheable(&mut response, deployment, &data);
-    if if_none_match.is_some_and(|value| matches_etag(value, &tag)) {
+    if head
+        .if_none_match
+        .is_some_and(|value| matches_etag(value, &tag))
+    {
         response.status = 304;
         response.headers.retain(|(name, _)| *name != "Content-Type");
         return response;
@@ -1487,7 +1497,7 @@ mod tests {
             &deployment,
             &call,
             &head,
-            None,
+            &Map::new(),
             &Envelope::success(json!({"items": []}), page),
         );
         assert_eq!(response.status, 200);
@@ -1511,7 +1521,7 @@ mod tests {
             .retry_after(30),
             meta,
         );
-        let response = respond(&catalog, &deployment, &call, &head, None, &limited);
+        let response = respond(&catalog, &deployment, &call, &head, &Map::new(), &limited);
         assert_eq!(
             (response.status, response.get("Retry-After")),
             (429, Some("30"))
@@ -1555,7 +1565,7 @@ mod tests {
             &deployment,
             &call,
             &head,
-            None,
+            &Map::new(),
             &Envelope::success(json!({"tags": ["x"]}), meta.clone()),
         );
         assert_eq!(
@@ -1574,10 +1584,82 @@ mod tests {
             &deployment,
             &call,
             &head,
-            None,
+            &Map::new(),
             &Envelope::success(json!({}), started),
         );
         assert_eq!(accepted.status, 202);
+        let mut create = catalog.operations["members.create"].clone();
+        create["async"] = json!({"monitor": "members.get"});
+        catalog.insert(create);
+        let mut head = Head::new("POST", "/v1/members");
+        head.content_type = Some(JSON);
+        head.content_length = Some(2);
+        let Ok(Framed::Call(call)) = frame(&catalog, "", &head, Access::ANYONE) else {
+            panic!("a call");
+        };
+        let mut started = Meta::new("acme", "1.0.0", "1.0").operation("members.create");
+        started.work = Some(crate::envelope::Work {
+            id: "w-2".into(),
+            state: crate::envelope::WorkState::Working,
+            created_at: "2026-01-01T00:00:00Z".into(),
+            updated_at: "2026-01-01T00:00:00Z".into(),
+        });
+        let mut wait = Map::new();
+        wait.insert("id".into(), json!("w-2"));
+        wait.insert("wait".into(), json!(true));
+        let started = started.next(Step::new("members.get", wait));
+        let accepted = respond(
+            &catalog,
+            &deployment,
+            &call,
+            &head,
+            &Map::new(),
+            &Envelope::success(json!({"id": "w-2"}), started),
+        );
+        let locations: Vec<&str> = accepted
+            .headers
+            .iter()
+            .filter(|(name, _)| *name == "Location")
+            .map(|(_, value)| value.as_str())
+            .collect();
+        assert_eq!(
+            (accepted.status, locations),
+            (202, vec!["/v1/members/w-2"]),
+            "an accepted create is 202 with the monitor's Location alone"
+        );
+    }
+
+    #[test]
+    fn a_create_is_201_unless_its_body_asks_for_a_dry_run() {
+        let catalog = catalog();
+        let deployment = Deployment {
+            base: "",
+            challenge: "Bearer realm=\"acme\"",
+            invalid_challenge: "Bearer realm=\"acme\", error=\"invalid_token\"",
+            max_age: 60,
+            private: false,
+        };
+        let mut head = Head::new("POST", "/v1/members");
+        head.content_type = Some(JSON);
+        let body = br#"{"name":"Ada","dryRun":true}"#;
+        head.content_length = Some(body.len() as u64);
+        let Ok(Framed::Call(call)) = frame(&catalog, "", &head, Access::ANYONE) else {
+            panic!("a call");
+        };
+        let meta = Meta::new("acme", "1.0.0", "1.0").operation("members.create");
+        let answer = Envelope::success(json!({"id": "m-1"}), meta);
+        let dry = call.assemble(&catalog, body).expect("an input document");
+        let previewed = respond(&catalog, &deployment, &call, &head, &dry, &answer);
+        assert_eq!(
+            (previewed.status, previewed.get("Location")),
+            (200, None),
+            "dryRun travels in the body, and a dry run creates nothing"
+        );
+        let made = respond(&catalog, &deployment, &call, &head, &Map::new(), &answer);
+        assert_eq!(
+            (made.status, made.get("Location")),
+            (201, Some("/v1/members/m-1"))
+        );
     }
 
     #[test]

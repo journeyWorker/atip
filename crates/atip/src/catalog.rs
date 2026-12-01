@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Binding, ValueType};
-use crate::error::pointer_tokens;
+use crate::error::{pointer_tokens, Error};
 use crate::id;
 use crate::outcome::{code_statuses, status_description};
 use crate::schema::{CONTRACT, CONTRACT_VERSION};
@@ -622,6 +622,48 @@ pub struct Catalog {
 pub struct SchemaRefusal {
     pub code: &'static str,
     pub field: &'static str,
+}
+
+impl SchemaRefusal {
+    /// The error `schema` answers for this refusal of `arguments`: `OPERATION_NOT_FOUND` with `expected` the valid ids
+    /// (the root operations and the collections, or the collections), `INPUT_INVALID` (reason `INVALID_VALUE`) with
+    /// `received` the code and `expected` the registry's codes for `/error` and `/warning`, and alone for `/schemas`.
+    pub fn error(&self, catalog: &Catalog, arguments: &Map<String, Value>) -> Error {
+        let given = arguments.get(&self.field[1..]).cloned().unwrap_or_default();
+        if self.code == "OPERATION_NOT_FOUND" {
+            let expected = if self.field == "/collection" {
+                catalog.collection_names()
+            } else {
+                catalog.expected_at(None)
+            };
+            let named = given
+                .as_str()
+                .map_or_else(|| given.to_string(), str::to_string);
+            return Error::core(
+                "OPERATION_NOT_FOUND",
+                format!("no operation or collection {named}"),
+            )
+            .field(self.field)
+            .expected(expected);
+        }
+        let error = Error::core(
+            "INPUT_INVALID",
+            "the schema operation refuses this selector",
+        )
+        .reason("INVALID_VALUE")
+        .field(self.field);
+        let registry = match self.field {
+            "/error" => &catalog.errors,
+            "/warning" => &catalog.warnings,
+            _ => return error,
+        };
+        error.received(given).expected(
+            registry
+                .iter()
+                .filter_map(|entry| entry["code"].as_str())
+                .collect::<Vec<_>>(),
+        )
+    }
 }
 
 impl Catalog {

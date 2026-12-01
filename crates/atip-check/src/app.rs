@@ -99,14 +99,25 @@ fn execute(args: &[OsString]) -> Outcome {
             Ok(data) => output::success("schema", data, None),
             Err(error) => output::failure(Some("schema"), error),
         },
-        "skills_show" => {
-            match crate::guides::guide(arguments.get("name").and_then(Value::as_str)) {
+        "skills.get" => {
+            let full = arguments.get("full") == Some(&Value::Bool(true));
+            match crate::guides::get(
+                arguments
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+                full,
+            ) {
                 Ok((data, text)) => {
-                    output::success("skills_show", data, Some(text.trim_end().to_string()))
+                    output::success("skills.get", data, Some(text.trim_end().to_string()))
                 }
-                Err(error) => output::failure(Some("skills_show"), error),
+                Err(error) => output::failure(Some("skills.get"), error),
             }
         }
+        "skills.list" => match crate::guides::list(&arguments) {
+            Ok(listed) => output::listed("skills.list", &arguments, listed),
+            Err(error) => output::failure(Some("skills.list"), error),
+        },
         _ => check(&arguments),
     }))
 }

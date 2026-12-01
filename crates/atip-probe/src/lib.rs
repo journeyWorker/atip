@@ -10,12 +10,13 @@ pub fn next_argv(operation: &str, arguments: Map<String, Value>) -> Vec<String> 
     atip::Step::new(operation, arguments).to_argv()
 }
 
-/// The CLI exit status and the HTTP status of a failure with `code`, as the core table fixes its `refused`.
-pub fn outcome_of(code: &str) -> Option<(u8, u16)> {
+/// The CLI exit status and the HTTP statuses of a failure with `code`, as the core table fixes its `refused` and Table
+/// T3 its statuses (`INPUT_INVALID` is `400` or `422`, by its reason).
+pub fn outcome_of(code: &str) -> Option<(u8, Vec<u16>)> {
     let refused = atip::is_refusal(code)?;
     Some((
         atip::Outcome::of(false, refused).exit(),
-        atip::http_status(code),
+        atip::outcome::code_statuses(code, false, false),
     ))
 }
 

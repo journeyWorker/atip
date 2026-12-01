@@ -148,6 +148,13 @@ fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
                     answer,
                     "a JSON-mode request printed no JSON document",
                 ),
+                // a 204, a 304 and the answer to a HEAD have no body by definition (RFC 9110 9.3.2, 15.3.5, 15.4.5)
+                Transport::Http(exchange)
+                    if exchange.request.method == "HEAD"
+                        || exchange
+                            .response
+                            .as_ref()
+                            .is_some_and(|response| matches!(response.status, 204 | 304)) => {}
                 Transport::Http(_) => ctx.fail_at(
                     "L0.envelope",
                     answer,
@@ -484,53 +491,45 @@ fn refusal_effects(ctx: &mut Ctx<'_>, answer: &Answer) {
     }
 }
 
-/// Which check owns a line of `atip::check::envelope_problems`, `None` for the lines an L0 check judges itself.
+/// Which check owns a line of `atip::check::envelope_problems`, by its rule id ([`atip::check::rule_of`]); `None` for
+/// the lines an L0 check judges itself.
 fn route(line: &str) -> Option<&'static str> {
-    let has = |part: &str| line.contains(part);
-    if line.starts_with("item ") || has("batch") || has("BATCH") {
-        return Some("L2.batch");
+    let rule = atip::check::rule_of(line);
+    let family = rule.split('.').next().unwrap_or_default();
+    match rule {
+        // the checks that judge a route and the ids valid at it (`L0.unknown-operation`, `L0.bare`, `L1.collections`,
+        // `L0.unknown-argument`) own the lines about where an answer stopped
+        "error.expected-differs"
+        | "error.expected-missing"
+        | "error.expected-unknown"
+        | "error.operation-required-or-not-found"
+        | "meta.operation-differs-from-request" => return None,
+        // the registry checks (`L0.registry`, `L0.error-class`) judge the codes, reasons and warnings themselves
+        "error.code-unregistered"
+        | "error.details-code-unregistered"
+        | "error.details-reason-unregistered"
+        | "error.reason-unregistered"
+        | "error.refused-differs-from-registry"
+        | "error.retryable-differs-from-registry"
+        | "error.refusal-with-data"
+        | "meta.warning-unregistered" => return None,
+        _ => {}
     }
-    // the checks that judge a route and the ids valid at it (`L0.unknown-operation`, `L0.bare`, `L1.groups`,
-    // `L0.unknown-argument`) own the lines about where an answer stopped
-    if has("is not what is valid at") || has("but the request resolved to") {
-        return None;
-    }
-    if has("not in the registry")
-        || has("not registered under")
-        || has("warning registry")
-        || has("differs from the registry")
-        || has("contradicts the condition")
-        || line == "a refusal carries no data"
-    {
-        return None;
-    }
-    Some(if line.starts_with("meta.next[") || has("hint") {
-        "L1.steps"
-    } else if line.starts_with("error:") || line.starts_with("error.details[") {
-        "L1.error-field"
-    } else if has("meta.fields") || has("Annex F4") || has("kept path") {
-        "L1.fields"
-    } else if has("data does not follow") || has("meta.output") || has("no schemas answer") {
-        "L1.output-data"
-    } else if has("preview")
-        || has("commit")
-        || has("PLAN_STALE")
-        || has("destructive")
-        || has("planDigest")
-    {
-        "L2.destructive-preview"
-    } else if has("meta.page") || has("next-page") || has("cursor") {
-        "L1.paging"
-    } else if has("meta.work")
-        || has("monitor")
-        || has("accepted")
-        || has("wait")
-        || has("TIMEOUT")
-        || has("state ")
-    {
-        "L2.work"
-    } else {
-        "L1.answers"
+    Some(match family {
+        "batch" => "L2.batch",
+        "hint" | "step" => "L1.steps",
+        "fields" => "L1.fields",
+        "data" => "L1.output-data",
+        "preview" => "L2.destructive-preview",
+        "page" | "query" => "L1.paging",
+        "work" => "L2.work",
+        _ => match rule {
+            "error.hint" => "L1.steps",
+            "error.batch-incomplete-without-data" => "L2.batch",
+            "meta.work-on-refusal" => "L2.work",
+            _ if rule.starts_with("error.field-") => "L1.error-field",
+            _ => "L1.answers",
+        },
     })
 }
 
@@ -577,36 +576,43 @@ mod tests {
     #[test]
     fn every_rule_line_has_one_owner() {
         assert_eq!(
-            route("meta.next[0]: x is not an operation of the catalog"),
+            route("step.operation-unknown: meta.next[0]: x is not an operation of the catalog"),
             Some("L1.steps")
         );
-        assert_eq!(route("error.code X is not in the registry"), None);
         assert_eq!(
-            route("error: field /x does not resolve in the input document"),
+            route("error.code-unregistered: error.code X is not in the registry"),
+            None
+        );
+        assert_eq!(
+            route("error.field-unresolved: error: field /x does not resolve in the input document"),
             Some("L1.error-field")
         );
         assert_eq!(
-            route("data does not follow #/schemas/R: y"),
+            route("data.schema: data does not follow #/schemas/R: y"),
             Some("L1.output-data")
         );
         assert_eq!(
-            route("a preview answers data.planDigest"),
+            route("preview.digest-missing: a preview answers data.planDigest"),
             Some("L2.destructive-preview")
         );
         assert_eq!(
-            route("meta.page.nextCursor is present, but"),
+            route("page.next-cursor-without-step: meta.page.nextCursor is present, but"),
             Some("L1.paging")
         );
         assert_eq!(
-            route("every answer of a monitor carries meta.work"),
+            route("work.monitor-without-work: every answer of a monitor carries meta.work"),
             Some("L2.work")
         );
         assert_eq!(
-            route("item 1: refused or retryable differs from the registry"),
+            route("batch.item-error: item 1: refused contradicts the condition"),
             Some("L2.batch")
         );
         assert_eq!(
-            route("meta.operation is absent although an operation resolved"),
+            route("error.expected-differs: error.expected [] is not what is valid at items"),
+            None
+        );
+        assert_eq!(
+            route("meta.operation-absent: meta.operation is absent although an operation resolved"),
             Some("L1.answers")
         );
     }

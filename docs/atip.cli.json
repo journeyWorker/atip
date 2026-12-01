@@ -5,6 +5,12 @@
       "arguments": {},
       "data": {
         "binding": "cli",
+        "collections": [
+          {
+            "collection": "skills",
+            "summary": "Guides for agents: get, list"
+          }
+        ],
         "kind": "tree",
         "level": "L2",
         "operations": [
@@ -16,19 +22,20 @@
           {
             "effect": "read",
             "operation": "schema",
-            "summary": "Describe the tool: its operations, arguments, schemas and errors"
-          },
-          {
-            "kind": "group",
-            "operation": "skills",
-            "summary": "Guides for agents: show"
+            "summary": "Describe the tool: its collections, operations, arguments, schemas and errors"
           },
           {
             "effect": "read",
-            "operation": "skills_show",
-            "summary": "Show the guide for agents"
+            "operation": "skills.get",
+            "summary": "Show one guide for agents"
+          },
+          {
+            "effect": "read",
+            "operation": "skills.list",
+            "summary": "List the guides for agents"
           }
-        ]
+        ],
+        "surface": "v1"
       }
     },
     {
@@ -258,7 +265,7 @@
                 "type": "string"
               },
               "mcp": {
-                "description": "The transport's own rendering of that request on MCP: the method, the tool, its arguments and how it was answered\n(`tools/call read {\"operation\":\"item_list\"} -> isError`).",
+                "description": "The transport's own rendering of that request on MCP: the method, the tool, its arguments and how it was answered\n(`tools/call read {\"operation\":\"items.list\"} -> isError`).",
                 "type": [
                   "string",
                   "null"
@@ -421,8 +428,12 @@
             "cli": {
               "position": 0
             },
-            "help": "An operation or a group; without it, the tree",
+            "help": "An operation or a collection; without it, the tree",
             "name": "operation"
+          },
+          {
+            "help": "A collection: its document, query registry and operations",
+            "name": "collection"
           },
           {
             "help": "The JSON Schemas of the operation: its input and its outputs",
@@ -465,6 +476,7 @@
           {
             "names": [
               "operation",
+              "collection",
               "errors",
               "error",
               "warnings",
@@ -490,6 +502,9 @@
             "operation": "check"
           },
           {
+            "collection": "skills"
+          },
+          {
             "operation": "check",
             "schemas": true
           },
@@ -507,7 +522,7 @@
             "schemaRef": "#/schemas/SchemaAnswer"
           }
         ],
-        "summary": "Describe the tool: its operations, arguments, schemas and errors"
+        "summary": "Describe the tool: its collections, operations, arguments, schemas and errors"
       }
     },
     {
@@ -522,6 +537,10 @@
           "Input": {
             "additionalProperties": false,
             "properties": {
+              "collection": {
+                "description": "A collection: its document, query registry and operations",
+                "type": "string"
+              },
               "error": {
                 "description": "One entry of the error registry, by code",
                 "type": "string"
@@ -531,7 +550,7 @@
                 "type": "boolean"
               },
               "operation": {
-                "description": "An operation or a group; without it, the tree",
+                "description": "An operation or a collection; without it, the tree",
                 "type": "string"
               },
               "schemas": {
@@ -554,44 +573,18 @@
             "type": "object"
           },
           "SchemaAnswer": {
-            "$ref": "https://atip.dev/2/catalog.schema.json#/$defs/data"
+            "$ref": "https://atip.chorok.dev/2/catalog.schema.json#/$defs/data"
           }
         }
       }
     },
     {
       "arguments": {
-        "operation": "skills"
-      },
-      "data": {
-        "kind": "group",
-        "operation": "skills",
-        "operations": [
-          {
-            "effect": "read",
-            "operation": "skills_show",
-            "summary": "Show the guide for agents"
-          }
-        ],
-        "summary": "Guides for agents: show"
-      }
-    },
-    {
-      "arguments": {
-        "operation": "skills_show"
+        "operation": "skills.get"
       },
       "data": {
         "arguments": [
-          {
-            "cli": {
-              "position": 0
-            },
-            "domain": {
-              "pattern": "^[a-z][a-z0-9-]*$"
-            },
-            "help": "The guide; without it, the default guide, which lists every guide",
-            "name": "name"
-          },
+          "id",
           {
             "help": "Include the full material",
             "name": "full",
@@ -600,38 +593,41 @@
         ],
         "effect": "read",
         "errors": [
-          "GUIDE_NOT_FOUND"
+          "SKILL_NOT_FOUND"
         ],
         "examples": [
-          {},
           {
-            "name": "checker"
+            "id": "checker"
+          },
+          {
+            "full": true,
+            "id": "checker"
           }
         ],
         "input": {
           "maxBytes": 4096
         },
         "kind": "operation",
-        "operation": "skills_show",
+        "operation": "skills.get",
         "outputs": [
           {
             "schemaRef": "#/schemas/Guide"
           }
         ],
-        "summary": "Show the guide for agents"
+        "summary": "Show one guide for agents"
       }
     },
     {
       "arguments": {
-        "operation": "skills_show",
+        "operation": "skills.get",
         "schemas": true
       },
       "data": {
         "kind": "schemas",
-        "operation": "skills_show",
+        "operation": "skills.get",
         "schemas": {
           "Guide": {
-            "$ref": "https://atip.dev/2/guide.schema.json"
+            "$ref": "https://atip.chorok.dev/2/guide.schema.json"
           },
           "Input": {
             "additionalProperties": false,
@@ -640,15 +636,141 @@
                 "description": "Include the full material",
                 "type": "boolean"
               },
-              "name": {
-                "description": "The guide; without it, the default guide, which lists every guide",
-                "pattern": "^[a-z][a-z0-9-]*$",
+              "id": {
+                "pattern": "^[A-Za-z0-9._~-]+$",
                 "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "arguments": {
+        "operation": "skills.list"
+      },
+      "data": {
+        "arguments": [
+          "limit",
+          "cursor",
+          "all"
+        ],
+        "effect": "read",
+        "examples": [
+          {},
+          {
+            "limit": 1
+          }
+        ],
+        "input": {
+          "maxBytes": 4096
+        },
+        "kind": "operation",
+        "operation": "skills.list",
+        "outputs": [
+          {
+            "fields": {
+              "keep": [
+                "id"
+              ],
+              "paths": [
+                "description"
+              ],
+              "records": "/items"
+            },
+            "schemaRef": "#/schemas/GuideList"
+          }
+        ],
+        "summary": "List the guides for agents"
+      }
+    },
+    {
+      "arguments": {
+        "operation": "skills.list",
+        "schemas": true
+      },
+      "data": {
+        "kind": "schemas",
+        "operation": "skills.list",
+        "schemas": {
+          "GuideList": {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "description"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          },
+          "Input": {
+            "additionalProperties": false,
+            "properties": {
+              "all": {
+                "type": "boolean"
+              },
+              "cursor": {
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "limit": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
               }
             },
             "type": "object"
           }
         }
+      }
+    },
+    {
+      "arguments": {
+        "collection": "skills"
+      },
+      "data": {
+        "collection": "skills",
+        "kind": "collection",
+        "operations": [
+          {
+            "effect": "read",
+            "operation": "skills.get",
+            "summary": "Show one guide for agents"
+          },
+          {
+            "effect": "read",
+            "operation": "skills.list",
+            "summary": "List the guides for agents"
+          }
+        ],
+        "summary": "Guides for agents: get, list"
       }
     },
     {
@@ -668,6 +790,30 @@
             "code": "BINARY_INVALID",
             "fix": "Pass bin the path of a built, executable binary, or the name of one on PATH.",
             "meaning": "the binary named by bin does not exist, is not a file, is not executable, or cannot be started",
+            "refused": true,
+            "retryable": false
+          },
+          {
+            "code": "CURSOR_INVALID",
+            "fix": "Pass the nextCursor skills list returned with the same arguments, or list again without a cursor.",
+            "meaning": "the cursor of skills list is not one it issued for these arguments, or its position is gone",
+            "reasons": [
+              {
+                "fix": "Repeat the request with the arguments that issued the cursor, or restart without a cursor.",
+                "meaning": "the cursor was issued for other arguments: a cursor is bound to every argument of the request that issued it except the control arguments",
+                "reason": "ARGUMENTS_CHANGED"
+              },
+              {
+                "fix": "Restart the listing without a cursor.",
+                "meaning": "this operation issued the cursor for these arguments but the position it points at can no longer be resumed",
+                "reason": "EXPIRED"
+              },
+              {
+                "fix": "Pass the nextCursor this same operation returned to you, or restart without a cursor.",
+                "meaning": "the cursor was issued by another operation or to another caller, or is not a cursor",
+                "reason": "FOREIGN"
+              }
+            ],
             "refused": true,
             "retryable": false
           },
@@ -702,13 +848,6 @@
                 "reason": "WRONG_SHAPE"
               }
             ],
-            "refused": true,
-            "retryable": false
-          },
-          {
-            "code": "GUIDE_NOT_FOUND",
-            "fix": "Pick one of expected; atip skills show lists the guides.",
-            "meaning": "no guide built into atip has this name",
             "refused": true,
             "retryable": false
           },
@@ -819,14 +958,14 @@
           {
             "code": "OPERATION_NOT_FOUND",
             "fix": "Use one of expected; atip schema --json lists the operations.",
-            "meaning": "a command word is no operation or group of atip",
+            "meaning": "a command word is no operation or collection of atip",
             "refused": true,
             "retryable": false
           },
           {
             "code": "OPERATION_REQUIRED",
             "fix": "Run one of the operations in expected.",
-            "meaning": "atip was run without an operation, or with a group",
+            "meaning": "atip was run without an operation, or with a collection",
             "refused": true,
             "retryable": false
           },
@@ -843,6 +982,13 @@
             "meaning": "the scratch space under TMPDIR, where atip check builds the fixture state, cannot be used now: it is missing, not writable or full",
             "refused": true,
             "retryable": true
+          },
+          {
+            "code": "SKILL_NOT_FOUND",
+            "fix": "Pick one of `expected`",
+            "meaning": "No guide has this id",
+            "refused": true,
+            "retryable": false
           }
         ],
         "kind": "errors"

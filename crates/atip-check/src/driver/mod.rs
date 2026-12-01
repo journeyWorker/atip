@@ -7,7 +7,8 @@
 //! ([`Driver::outcome_problems`], Table T3).
 //!
 //! Three drivers exist. [`cli::CliDriver`]: argv by Table T9, then stdout, stderr and the exit status.
-//! [`http::HttpDriver`]: the tool started as a server per sequence, a `POST {base}/<words>` per request by Table T9,
+//! [`http::HttpDriver`]: the tool started as a server per sequence, a request per step on the route the catalog folds it
+//! into (`{base}/{surface}/…`, HTTP binding 3.3, Table T9),
 //! then the status, the headers and the body (an event stream read event by event). [`mcp::McpDriver`]: the tool started
 //! as an MCP server over stdio per sequence, a `tools/call` of the umbrella tool of the operation's effect per request by
 //! Table T9, then `structuredContent`, the text block, `isError` and the notifications. The checks of a binding alone
@@ -486,6 +487,15 @@ pub trait Driver {
 
     /// Reads the tool's catalog once discovery has it (the CLI driver reads raw argv with it).
     fn set_catalog(&mut self, _catalog: &atip::Catalog) {}
+
+    /// Whether the binding can carry `request` to its operation at all; a request it cannot (an `id` that is no path
+    /// segment on HTTP, a method the route does not take) probes nothing of the operation's input.
+    ///
+    /// # Errors
+    /// Why the binding cannot carry it.
+    fn carries(&self, _request: &Request) -> Result<(), String> {
+        Ok(())
+    }
 
     /// The CLI driver, for the checks of the CLI binding alone.
     fn cli(&mut self) -> Option<&mut CliDriver> {

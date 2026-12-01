@@ -140,6 +140,8 @@ pub struct Raw {
     pub operation: Option<String>,
     /// The params are sent as they are, without the protocol fields the driver adds to every other request.
     pub bare: bool,
+    /// Variables the server of a fresh copy is started with besides the fixture's (the worker of an `async` entry).
+    pub env: Vec<(String, String)>,
 }
 
 impl Raw {
@@ -154,6 +156,7 @@ impl Raw {
             params,
             operation,
             bare: false,
+            env: Vec::new(),
         }
     }
 
@@ -164,7 +167,17 @@ impl Raw {
             params: Map::new(),
             operation: None,
             bare: false,
+            env: Vec::new(),
         }
+    }
+
+    /// The same request with `params` set to the members of `params`, the protocol fields added as for every request.
+    #[must_use]
+    pub fn with_params(mut self, params: Value) -> Raw {
+        if let Value::Object(members) = params {
+            self.params.extend(members);
+        }
+        self
     }
 
     /// The same request with `params` sent as they are: no protocol fields unless they hold them (an `initialize`).
@@ -188,6 +201,21 @@ impl Raw {
     pub fn with_token(mut self, token: Value) -> Raw {
         let meta = self.params.entry("_meta").or_insert_with(|| json!({}));
         meta["progressToken"] = token;
+        self
+    }
+
+    /// The same request from a client that declares the Tasks extension (MCP binding 7.2.1).
+    #[must_use]
+    pub fn with_tasks(mut self) -> Raw {
+        let meta = self.params.entry("_meta").or_insert_with(|| json!({}));
+        meta[atip::mcp::CAPABILITIES_KEY] = json!({"extensions": {atip::mcp::TASKS: {}}});
+        self
+    }
+
+    /// The same request to a server started with the variable `name` set to `value`.
+    #[must_use]
+    pub fn with_env(mut self, name: &str, value: &str) -> Raw {
+        self.env.push((name.to_string(), value.to_string()));
         self
     }
 }
@@ -753,21 +781,21 @@ impl McpDriver {
         Ok(number)
     }
 
-    /// A server in a fresh copy of the state: its sequence number.
-    fn fresh_server(&mut self) -> Result<usize, RunError> {
+    /// A server in a fresh copy of the state, started with `env` besides the fixture's: its sequence number.
+    fn fresh_server(&mut self, env: &[(String, String)]) -> Result<usize, RunError> {
         self.settle();
         let (number, root) = self.runner.open(false)?;
-        let server = self.context().start(&root, &[], false)?;
+        let server = self.context().start(&root, env, false)?;
         self.servers.insert(number, server);
         Ok(number)
     }
 
-    /// The server `raw` goes to in `state`: the shared one, or one in a fresh copy.
-    fn server_for(&mut self, state: State) -> Result<usize, RunError> {
+    /// The server `raw` goes to in `state`: the shared one, or one in a fresh copy started with `raw.env`.
+    fn server_for(&mut self, state: State, raw: &Raw) -> Result<usize, RunError> {
         if state == State::Shared {
             self.shared_server()
         } else {
-            self.fresh_server()
+            self.fresh_server(&raw.env)
         }
     }
 
@@ -788,8 +816,32 @@ impl McpDriver {
     /// # Errors
     /// As [`Driver::send`].
     pub fn rpc(&mut self, raw: &Raw, state: State) -> Result<Exchange, RunError> {
-        let number = self.server_for(state)?;
+        let number = self.server_for(state, raw)?;
         Ok(self.exchange_raw(number, raw))
+    }
+
+    /// Sends `raw` to a server in a fresh copy started with `raw.env`, and keeps that server for the requests that
+    /// continue its sequence ([`McpDriver::rpc_in`]): the sequence number and the exchange.
+    ///
+    /// # Errors
+    /// As [`Driver::send`].
+    pub fn rpc_kept(&mut self, raw: &Raw) -> Result<(usize, Exchange), RunError> {
+        let number = self.fresh_server(&raw.env)?;
+        self.kept.insert(number);
+        self.runner.keep(number);
+        Ok((number, self.exchange_raw(number, raw)))
+    }
+
+    /// Sends `raw` to the server of the kept sequence `number`.
+    ///
+    /// # Panics
+    /// When `number` is not a sequence [`McpDriver::rpc_kept`] kept.
+    pub fn rpc_in(&self, number: usize, raw: &Raw) -> Exchange {
+        assert!(
+            self.kept.contains(&number),
+            "sequence {number} was not kept: a request that continues a sequence needs `McpDriver::rpc_kept`"
+        );
+        self.exchange_raw(number, raw)
     }
 
     /// Sends the `tools/call` `raw` in `state` (a fresh copy, or the shared one): the call the rendering never makes, as
@@ -798,7 +850,7 @@ impl McpDriver {
     /// # Errors
     /// As [`Driver::send`].
     pub fn send_raw(&mut self, raw: &Raw, state: State) -> Result<Rc<Answer>, RunError> {
-        let number = self.server_for(state)?;
+        let number = self.server_for(state, raw)?;
         let measured = state != State::Shared;
         let before = if measured {
             Some(self.runner.snapshot(number)?)
@@ -1025,10 +1077,11 @@ mod tests {
     fn a_raw_call_is_judged_as_far_as_it_resolved() {
         let mut catalog = atip::Catalog::new("fake", "1.0.0");
         catalog.insert(
-            json!({"kind": "tree", "binding": "mcp", "level": "L1", "operations": [
-            {"operation": "item_purge", "summary": "Purge", "effect": "destructive"}]}),
+            json!({"kind": "tree", "binding": "mcp", "level": "L1",
+            "collections": [{"collection": "items", "summary": "Items"}],
+            "operations": [{"operation": "items.purge", "summary": "Purge", "effect": "destructive", "on": "collection"}]}),
         );
-        catalog.insert(json!({"kind": "operation", "operation": "item_purge", "summary": "Purge", "effect": "destructive"}));
+        catalog.insert(json!({"kind": "operation", "operation": "items.purge", "summary": "Purge", "effect": "destructive", "on": "collection"}));
         let params = |value: serde_json::Value| value.as_object().cloned().expect("an object");
         let context = |value| context_of(Some(&catalog), &params(value));
         assert_eq!(context(json!({"name": "read", "arguments": {}})), None);
@@ -1036,15 +1089,15 @@ mod tests {
             .expect("a request");
         assert_eq!(unknown.attempted.as_deref(), Some("nosuch"));
         let wrong = context(
-            json!({"name": "read", "arguments": {"operation": "item_purge", "arguments": []}}),
+            json!({"name": "read", "arguments": {"operation": "items.purge", "arguments": []}}),
         )
         .expect("a request");
-        assert_eq!(wrong.operation.as_deref(), Some("item_purge"));
-        assert_eq!(wrong.attempted.as_deref(), Some("item_purge"));
-        let not_object = context(json!({"name": "destructive", "arguments": {"operation": "item_purge", "arguments": []}})).expect("a request");
+        assert_eq!(wrong.operation.as_deref(), Some("items.purge"));
+        assert_eq!(wrong.attempted.as_deref(), Some("items.purge"));
+        let not_object = context(json!({"name": "destructive", "arguments": {"operation": "items.purge", "arguments": []}})).expect("a request");
         assert_eq!(
             (not_object.operation.as_deref(), not_object.attempted),
-            (Some("item_purge"), None)
+            (Some("items.purge"), None)
         );
     }
 }

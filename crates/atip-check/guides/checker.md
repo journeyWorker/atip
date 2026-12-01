@@ -2,11 +2,10 @@
 
 `atip` drives a built tool from outside and checks the atip/2 contract. It talks to the tool through the driver of a
 binding: the CLI driver (argv in; stdout, stderr, exit status and file-system changes out), the HTTP driver (the tool
-started as a server; a `POST` per request in; status, headers, body and file-system changes out) or the MCP driver (the
-tool started as an MCP server over stdio; a `tools/call` per request in; the tool result, notifications and
-file-system changes out). It knows nothing of
-the tool's source. What it reports is evidence for or against a conformance claim ("ATIP 2.0 CLI L2"),
-never the definition of one.
+started as a server; each request on its route under `{base}/{surface}`; status, headers, body and file-system changes
+out) or the MCP driver (the tool started as an MCP server over stdio; a `tools/call` per request in; the tool result,
+notifications and file-system changes out). It knows nothing of the tool's source. What it reports is evidence for or
+against a conformance claim ("ATIP 2.0 CLI L2"), never the definition of one.
 
 ## Learn the surface first
 
@@ -25,8 +24,9 @@ atip schema --error FIXTURE_INVALID --json
 `--bin` is a path, or a name found on `PATH`. `--fixture` is the tool's fixture file (JSON). `--level` is the level
 the tool claims: `L0`, `L1` or `L2`, cumulative. Without `--level`, the level the tool's own `schema` tree declares is
 checked (`L0` when it answers none). `--binding` is `cli` (the default), `http` or `mcp`: on HTTP the fixture's
-`serve.http` entry starts `--bin` as a server once per copy of the state, and every request is `POST {base}/<words>`
-with a JSON body; on MCP the `serve.mcp` entry starts it as an MCP server over stdio, and every request is a
+`serve.http` entry starts `--bin` as a server once per copy of the state, and every request goes to the route the
+catalog folds its operation into, `{base}/{surface}/<collection>[/<id>]…` with the method of its verb (HTTP binding 3.3);
+on MCP the `serve.mcp` entry starts it as an MCP server over stdio, and every request is a
 `tools/call` of the tool of its operation's effect. Two bindings, comma-separated (`cli,http`), run the parity checks of
 the pair: the same operation documents and the same answers to the fixture's requests on both.
 
@@ -75,8 +75,9 @@ The fixture tells the checker what state to build and which requests to send. Ev
 `prepare` (programs that make the world the tool works in), `setup` (requests that build its state), `env`,
 `timeoutSeconds`, `probe` (a request that needs no state), `notRun` (operations that do not end on their own), the
 `registry` (or `"from-schema"`), `warnings`, `search`, `serve` (`serve.http`: the `argv` that start the server, its
-`env`, its `url` or the first `http://` URL it prints, a `ready` path, the `credentials` headers and the operations
-`open` without one; `serve.mcp`: the `argv` and `env` that start the MCP server over stdio), and per operation in `operations`: the requests that succeed
+`env`, its `url` or the first `http://` URL it prints, its `surface` segment (`v1` by default), a `ready` path, the
+`credentials` headers and the operations `open` without one; `serve.mcp`: the `argv` and `env` that start the MCP
+server over stdio), and per operation in `operations`: the requests that succeed
 (`ok`), page (`paged`), preview (`preview`) or leave a required value out (`missingValue`), field selections
 (`fields`), values outside a pattern (`domainRejects`), `allowedEffects`, `batchFailsAt` and `async`. A fixture can
 name what to run, never declare a feature absent: a check whose entry is missing is `unprovided`, which fails the level.
@@ -86,7 +87,7 @@ name what to run, never declare a feature absent: a check whose entry is missing
   "probe": {"operation": "status", "arguments": {}},
   "registry": "from-schema",
   "operations": {
-    "item_show": {"ok": [{"operation": "item_show", "arguments": {"name": "alpha"}}]}
+    "items.get": {"ok": [{"operation": "items.get", "arguments": {"id": "alpha"}}]}
   }
 }
 ```

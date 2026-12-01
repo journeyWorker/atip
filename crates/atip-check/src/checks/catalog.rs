@@ -1,6 +1,6 @@
 //! Discovery and the checks of what a tool says of itself (core 4.1, 12): unknown and missing operations, the tree, the
-//! catalog against the rules of `atip::check`, the `schema` answers, statelessness, groups, examples, and the `notRun`
-//! operations.
+//! catalog against the rules of `atip::check`, the `schema` answers, statelessness, collections, examples, and the
+//! `notRun` operations.
 
 use serde_json::{json, Map, Value};
 
@@ -29,7 +29,7 @@ fn rows(answer: &crate::driver::Answer, member: &str) -> Option<Vec<Value>> {
 }
 
 /// Reads what the tool says of itself: its tree (and the level it declares, the run's level when `from_tree`), its
-/// registries, and in a deep run every group, operation and `schemas` answer.
+/// registries, and in a deep run every collection, operation and `schemas` answer.
 pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
     let mut asked: Vec<Map<String, Value>> = vec![
         Map::new(),
@@ -89,14 +89,12 @@ pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
         catalog.stdio = ctx.binding == atip::Binding::Mcp;
         if ctx.deep && ctx.level >= 1 {
             let mut more: Vec<Map<String, Value>> = Vec::new();
-            for entry in catalog.entries() {
-                let Some(id) = entry["operation"].as_str() else {
-                    continue;
-                };
+            for id in catalog.operation_ids() {
                 more.push(arguments(json!({"operation": id})));
-                if entry.get("kind").is_none() {
-                    more.push(arguments(json!({"operation": id, "schemas": true})));
-                }
+                more.push(arguments(json!({"operation": id, "schemas": true})));
+            }
+            for name in catalog.collection_names() {
+                more.push(arguments(json!({"collection": name})));
             }
             let requests: Vec<Request> = more
                 .iter()
@@ -140,8 +138,8 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L1.deterministic") {
         deterministic(ctx)?;
     }
-    if ctx.runs("L1.groups") {
-        groups(ctx)?;
+    if ctx.runs("L1.collections") {
+        collections(ctx)?;
     }
     if ctx.runs("L1.examples") {
         examples(ctx)?;
@@ -152,11 +150,14 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L0.unknown-operation`: an id outside the catalog is refused with `OPERATION_NOT_FOUND`, `expected` listing ids, no
-/// `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (core 4.1.2, 5.6, 5.8, 6.1.1).
+/// The id of an operation no catalog has, in the grammar of core 4.1.1.
+const UNKNOWN: &str = "nosuch-xyz";
+
+/// `L0.unknown-operation`: an id outside the catalog is refused with `OPERATION_NOT_FOUND`, `expected` listing the root
+/// ids, no `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (core 4.1.2, 5.6, 5.8, 6.1.1).
 fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.unknown-operation";
-    let answer = ctx.send(&plain(ctx, Request::new("nosuch_xyz", Map::new())))?;
+    let answer = ctx.send(&plain(ctx, Request::new(UNKNOWN, Map::new())))?;
     let Some(envelope) = answer.envelope() else {
         ctx.fail_at(ID, &answer, "an unknown operation answered no envelope");
         return Ok(());
@@ -171,15 +172,15 @@ fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
     let want: Vec<&str> = ctx
         .catalog
         .as_ref()
-        .map_or_default(|catalog| catalog.expected_at("nosuch_xyz"));
+        .map_or_default(|catalog| catalog.expected_at(Some(UNKNOWN)));
     let got: Vec<&str> = envelope["error"]["expected"]
         .as_array()
         .map_or_default(|items| items.iter().filter_map(Value::as_str).collect());
     if got.is_empty() {
-        problems.push("error.expected does not list the operations and groups".to_string());
+        problems.push("error.expected does not list the operations and collections".to_string());
     } else if got != want {
         problems.push(format!(
-            "error.expected is {got:?}, not the ids valid at that position {want:?}: the root entries (core 4.1.2)"
+            "error.expected is {got:?}, not the ids valid at that position {want:?}: the root operations, then the collections (core 4.1.2)"
         ));
     }
     if envelope["meta"].get("operation").is_some() {
@@ -218,7 +219,7 @@ fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
         let want: Vec<&str> = ctx
             .catalog
             .as_ref()
-            .map_or_default(|catalog| catalog.children_of(""));
+            .map_or_default(|catalog| catalog.expected_at(None));
         let got: Vec<&str> = answer.envelope().map_or_default(|envelope| {
             envelope["error"]["expected"]
                 .as_array()
@@ -352,9 +353,10 @@ fn schema_answers(ctx: &mut Ctx<'_>) -> Res<()> {
         return Ok(());
     };
     let mut asked: Vec<(Map<String, Value>, Option<&'static str>)> = vec![
+        (arguments(json!({"operation": UNKNOWN})), Some("/operation")),
         (
-            arguments(json!({"operation": "nosuch_xyz"})),
-            Some("/operation"),
+            arguments(json!({"collection": UNKNOWN})),
+            Some("/collection"),
         ),
         (arguments(json!({"error": "NOSUCH_XYZ"})), Some("/error")),
         (
@@ -362,9 +364,9 @@ fn schema_answers(ctx: &mut Ctx<'_>) -> Res<()> {
             Some("/warning"),
         ),
     ];
-    if let Some(group) = catalog.groups.keys().next() {
+    if let Some(collection) = catalog.collection_names().first() {
         asked.push((
-            arguments(json!({"operation": group, "schemas": true})),
+            arguments(json!({"operation": collection, "schemas": true})),
             Some("/schemas"),
         ));
     }
@@ -483,66 +485,59 @@ fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.groups`: each group is refused with `OPERATION_REQUIRED` and `expected` its operations and groups; `meta.operation`
-/// is the group (core 4.1.2, 5.6).
-fn groups(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L1.groups";
+/// `L1.collections`: each collection named without a verb is refused with `OPERATION_REQUIRED` and `expected` its
+/// operations in tree order; `meta.operation` is the collection (core 4.1.2, 5.6). On HTTP the method is the verb, so
+/// the check has no request there.
+fn collections(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.collections";
     let Some(catalog) = ctx.catalog.clone() else {
         return Ok(());
     };
-    let ids: Vec<String> = catalog.groups.keys().cloned().collect();
-    if ids.is_empty() {
+    let names: Vec<String> = catalog
+        .collection_names()
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    if names.is_empty() {
         ctx.set(ID, CheckResult::Unsupported);
         return Ok(());
     }
-    let requests: Vec<Request> = ids
+    let requests: Vec<Request> = names
         .iter()
-        .map(|id| Request::new(id.clone(), Map::new()))
+        .map(|name| Request::new(name.clone(), Map::new()))
         .collect();
     let answers = ctx.send_many(&requests)?;
-    for (id, answer) in ids.iter().zip(answers) {
+    for (name, answer) in names.iter().zip(answers) {
         if answer.code() != Some("OPERATION_REQUIRED") {
             ctx.fail_at(
                 ID,
                 &answer,
                 format!(
-                    "the group {id} answered {}, not OPERATION_REQUIRED",
+                    "the collection {name} answered {}, not OPERATION_REQUIRED",
                     answer.outcome_words()
                 ),
             );
             continue;
         }
         let operation = &answer.meta()["operation"];
-        if *operation != *id.as_str() {
+        if *operation != *name.as_str() {
             ctx.fail_at(
                 ID,
                 &answer,
-                format!("meta.operation of the refused group {id} is {operation}, not the group"),
+                format!("meta.operation of the refused collection {name} is {operation}, not the collection"),
             );
         }
-        let children: std::collections::BTreeSet<String> = catalog.groups[id]["operations"]
-            .as_array()
-            .map_or_default(|entries| {
-                entries
-                    .iter()
-                    .filter_map(|entry| entry["operation"].as_str().map(str::to_string))
-                    .collect()
-            });
-        let expected: std::collections::BTreeSet<String> = answer
+        let want = catalog.expected_at(Some(name));
+        let got: Vec<&str> = answer
             .envelope()
             .and_then(|envelope| envelope["error"]["expected"].as_array())
-            .map_or_default(|items| {
-                items
-                    .iter()
-                    .filter_map(|item| item.as_str().map(str::to_string))
-                    .collect()
-            });
-        if expected != children {
+            .map_or_default(|items| items.iter().filter_map(Value::as_str).collect());
+        if got != want {
             ctx.fail_at(
                 ID,
                 &answer,
                 format!(
-                    "expected of the group {id} is {expected:?}, not its children {children:?}"
+                    "expected of the collection {name} is {got:?}, not its operations in tree order {want:?}"
                 ),
             );
         }

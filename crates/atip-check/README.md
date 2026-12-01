@@ -3,12 +3,12 @@
 `atip check`: the conformance checker of [ATIP](https://github.com/journeyWorker/atip) (`atip/2`). It drives a built
 tool from outside through the driver of a binding and checks the contract. This version has the CLI driver (argv in;
 stdout, stderr, exit status and file-system changes out), the HTTP driver (the tool started as a server per copy of
-the state; `POST {base}/<words>` in; status, headers, body and file-system changes out) and the MCP driver (the tool
-started as an MCP server over stdio per copy of the state; `tools/call` in; the tool result, notifications and
-file-system changes out), and compares two bindings of one tool (parity). It knows nothing about the tool's source or
-framework. What it reports is evidence for or against a conformance claim such as "ATIP 2.0 CLI L2" or "ATIP 2.0 MCP
-L2", never the definition of one. `atip`
-itself is ATIP 2.0 CLI L2, and CI checks that claim with `atip check`.
+the state; each request on the route the catalog folds it into under `{base}/{surface}`; status, headers, body and
+file-system changes out) and the MCP driver (the tool started as an MCP server over stdio per copy of the state;
+`tools/call` in; the tool result, notifications and file-system changes out), and compares two bindings of one tool
+(parity). It knows nothing about the tool's source or framework. What it reports is evidence for or against a
+conformance claim such as "ATIP 2.0 CLI L2" or "ATIP 2.0 MCP L2", never the definition of one. `atip` itself is
+ATIP 2.0 CLI L2, and CI checks that claim with `atip check`.
 
 Tools that still speak `atip/1` stay on `atip-check` 0.4.
 
@@ -47,14 +47,16 @@ their strengths and the fixture format are in
 ## Describe
 
 ```sh
-atip schema --json                    # the tree: check, schema, skills show; level L2
+atip schema --json                    # the tree: check, schema and the collection skills; level L2
 atip schema check --json              # the operation check: arguments, errors, output, examples
 atip schema check --schemas --json    # the JSON Schema of the check report
 atip schema --errors --json           # the error registry; --error <CODE>, --warnings, --warning <CODE>
-atip skills show                      # the guide for agents, built into the binary (--json for its document)
+atip skills list                      # the guides for agents, built into the binary (--json for the document)
+atip skills get checker               # one guide
 ```
 
-0.5.0 is the cutover to `atip/2`: the fixture names requests as invocations under `operations`, `--contract` is gone
-(atip/2 has one minor, 2.0), and `--binding` names the driver: `cli`, `http` or `mcp`, or two of them for parity.
+0.5.0 is the cutover to `atip/2`: operations are `[collection "."] verb` (`skills.list`, `skills.get`), the fixture
+names requests as invocations under `operations`, `--contract` is gone (atip/2 has one minor, 2.0), and `--binding`
+names the driver: `cli`, `http` or `mcp`, or two of them for parity.
 
 MIT.

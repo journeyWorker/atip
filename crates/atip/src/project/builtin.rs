@@ -14,7 +14,7 @@ use crate::doc::{Constraint, Fields, Level};
 use crate::error::CodeInfo;
 use crate::schema::ID_BASE;
 
-use super::Op;
+use super::{ArgRow, Op};
 
 /// `SKILL_NOT_FOUND`, the refusal of `skills.get` for an unknown guide (core 12.8.1). An L2 tool has it in its error
 /// registry.
@@ -86,7 +86,8 @@ pub fn skills_command() -> Command {
         .subcommand(
             Command::new("get")
                 .about("Show one guide for agents")
-                .arg(Arg::new("id").required(true))
+                // required by the table, not by clap: `id` may arrive in `--input` instead (CLI binding 7.4 step 2)
+                .arg(Arg::new("id"))
                 .arg(
                     Arg::new("full")
                         .long("full")
@@ -132,6 +133,7 @@ pub fn schema_row(example: &str, collection: Option<&str>) -> Op {
 pub fn skills_get_row(first: &str, second: &str) -> Op {
     Op::read()
         .errors([SKILL_NOT_FOUND.code])
+        .argument("id", ArgRow::new().required(true))
         .report("Guide")
         .schema(
             "Guide",

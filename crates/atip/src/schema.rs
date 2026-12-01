@@ -38,7 +38,7 @@ pub enum Shape {
     Envelope,
     /// `error.schema.json`: the `error` member of a failure envelope.
     Error,
-    /// `guide.schema.json`: the `data` of `skills_show`.
+    /// `guide.schema.json`: the `data` of `skills.get`.
     Guide,
     /// `registry-entry.schema.json`: one row of the error registry.
     RegistryEntry,
