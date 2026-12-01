@@ -77,9 +77,12 @@ judged like any other. Each exchange has a `request` and a `response`, and optio
 must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9, of that `meta.next` step) and, on MCP,
 `notifications`.
 
-The answer of a few operations is fixed by their arguments alone (`build`): within one session, with no other write between
-them, equal arguments get equal answers. No such rule holds for the others (a monitor answers `working`, then `completed`).
-`http/stream-after-write.json` has a write between two equal `build` requests, so it compares nothing across it.
+The answer of a few operations is fixed by their arguments alone (`build` decides from `quiet` and `verbose`, and reads no
+store): within one session, equal arguments get equal answers anywhere, whatever happens between. Left out of the comparison
+are the requests refused before the operation runs, for a reason that is no argument of it: no credential or an invalid one,
+a framing failure, `WRONG_TOOL` (core 4.4 step 1). No such rule holds for the other operations (a monitor answers `working`,
+then `completed`). `mcp/invalid/stream-equal-arguments-other-answer.json` and
+`http/invalid/build-answer-changes-after-unrelated-write.json` are the two witnesses.
 
 Every file of `cli/`, `http/` and `mcp/` (the `invalid/` ones too) is `JSON.stringify(value, null, 2)` and a newline, so a
 person can read it and a diff shows what changed; the checker fails on any other layout. An invalid session holds the

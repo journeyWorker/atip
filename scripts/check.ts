@@ -3330,8 +3330,25 @@ const EXC = {
   scenarioUnknown: rule("exchange.scenario-unknown"),
   sameArguments: rule("exchange.same-arguments-other-answer"),
 }
-/** The acme operations whose answer is fixed by their arguments alone: a session that sends equal arguments twice, with no other write between, gets equal answers. */
+/**
+ * The acme operations whose answer is fixed by their arguments alone: an operation is listed only if nothing but its
+ * arguments decides its answer (no store, no clock, no earlier request). `build` decides from `quiet` and `verbose`:
+ * `quiet: true` is the quiet result, `verbose: 0` the failure after one event, otherwise three events and the result.
+ * Within one session, equal arguments then get equal answers, whatever happens between. Left out of the comparison are the
+ * requests refused before the operation runs, for a reason that is no argument of it (core 4.4 step 1): no credential or
+ * an invalid one (`AUTHENTICATION_REQUIRED`), a framing failure (`INPUT_INVALID` with a framing reason, or
+ * `INPUT_TOO_LARGE` with `TOO_MANY_BYTES`), and `WRONG_TOOL`. A refusal of the arguments themselves (step 2) is compared.
+ */
 const FIXED_BY_ARGUMENTS = ["build"]
+const FRAMING_REASONS = ["SYNTAX", "NOT_JSON", "NOT_OBJECT", "EMPTY", "UNREADABLE", "STDIN_TTY", "BATCH_UNSUPPORTED"]
+/** Whether an answer is a refusal before the operation ran (core 4.4 step 1), which no argument of the operation decides. */
+function refusedBeforeTheOperation(env: JO | undefined): boolean {
+  const error = env === undefined ? undefined : errorOf(env)
+  if (!error) return false
+  if (error.code === "AUTHENTICATION_REQUIRED") return true
+  if (error.code === "INPUT_INVALID") return error.reason === "WRONG_TOOL" || FRAMING_REASONS.includes(String(error.reason))
+  return error.code === "INPUT_TOO_LARGE" && error.reason === "TOO_MANY_BYTES"
+}
 /** The operation a recorded request names, and the request without what does not belong to the arguments (a CLI argv is compared as parsed, an MCP `_meta` is left out). */
 function requestedOperation(file: ExchangeFile, ex: Exchange, cat: Catalog, base: string): { operation: string; request: J } | undefined {
   if (file.binding === "cli") {
@@ -3392,13 +3409,13 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
       missing401 ??= key
     }
     const asked = requestedOperation(file, ex, cat, base)
-    if (asked && FIXED_BY_ARGUMENTS.includes(asked.operation)) {
+    if (asked && FIXED_BY_ARGUMENTS.includes(asked.operation) && !refusedBeforeTheOperation(recordedEnvelope(file, ex))) {
       const key = canonical([asked.operation, asked.request])
       const answer = canonical(ex.response.result ?? ex.response.body ?? ex.response)
       const first = fixedAnswers.get(key)
       if (first === undefined) fixedAnswers.set(key, { answer, at: n })
       else if (first.answer !== answer) out.push(bad(EXC.sameArguments, `${where}: the request of exchange ${first.at}, answered otherwise: ${asked.operation} answers the same arguments the same way`))
-    } else if (asked && cat.ops.get(asked.operation)?.effect !== "read") fixedAnswers.clear()
+    }
   })
   return out
 }

@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "A write between two equal build requests: POST /v1/members shares its path with the read of the collection, and the session compares no answers across it",
+  "title": "build answers the same arguments otherwise after POST /v1/members: nothing but quiet and verbose decides its answer, so no write between can change it",
   "base": "/api",
   "authentication": {
     "credentials": [
