@@ -1,10 +1,11 @@
 /**
  * The types `defineOperation` gives a handler, checked by `bun run typecheck`: every `@ts-expect-error` line must be an
- * error. The handler's arguments come from the zod input, its result from the output schema, its error channel from
- * the declared errors and the core codes.
+ * error. The handler's arguments come from the input (zod's output type, Effect Schema's `Type`), its result from the
+ * output schema (zod's input type, Effect Schema's `Encoded`), its error channel from the declared errors and the core
+ * codes.
  */
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { CoreErrors, defineError, defineOperation, report } from "../src/index.ts";
 
@@ -30,5 +31,29 @@ test("handlers are typed by the declaration", () => {
   defineOperation(spec, () => Effect.succeed({ title: "Ada" }));
   // @ts-expect-error the arguments are the input's output type
   defineOperation(spec, (args) => Effect.succeed({ name: args.team }));
+  expect(true).toBe(true);
+});
+
+const effectSpec = {
+  operation: "member_show",
+  summary: "Show a member",
+  effect: "read",
+  input: Schema.Struct({
+    number: Schema.Int.annotate({ description: "The number" }),
+    limit: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(50))).annotate({ description: "At most" }),
+  }),
+  outputs: [report("Member", Schema.Struct({ name: Schema.String, joined: Schema.NumberFromString }))],
+  errors: [Declared],
+  examples: [{ number: 1 }],
+} as const;
+
+test("handlers of Effect Schema operations are typed by the declaration", () => {
+  defineOperation(effectSpec, (args) =>
+    args.number + args.limit === 1 ? Effect.succeed({ name: "Ada", joined: "2024" }) : Declared.fail({ message: "no member" }),
+  );
+  // @ts-expect-error the data is the output's encoded form: joined is the string on the wire
+  defineOperation(effectSpec, () => Effect.succeed({ name: "Ada", joined: 2024 }));
+  // @ts-expect-error the arguments are the input's decoded type
+  defineOperation(effectSpec, (args) => Effect.succeed({ name: args.team, joined: "2024" }));
   expect(true).toBe(true);
 });

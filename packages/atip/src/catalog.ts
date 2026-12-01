@@ -5,7 +5,6 @@
  * operation (core 4.2.2), the error and warning registries (6.5, 6.6), the OpenAPI 3.1 document (binding-http 5.2) and
  * the `tools/list` entries (binding-mcp 5.2), each a pure function of the catalog.
  */
-import { z } from "zod";
 import {
   type AnyDefinedError,
   coreErrors,
@@ -16,18 +15,8 @@ import {
 } from "./codes.ts";
 import { refName, reachable, relaxSchemas, walkRefs } from "./fields.ts";
 import { isJsonObject, type Json, type JsonObject, omitKeys } from "./json.ts";
-import {
-  type AnyOperation,
-  type AnyOutput,
-  type ArgumentDocument,
-  type ArgumentEntry,
-  argumentEntries,
-  type Constraint,
-  OPERATION_ID,
-  type OutputSchema,
-  reservedDocument,
-  SAFE_INTEGER,
-} from "./operation.ts";
+import { type AnyOperation, type AnyOutput, type ArgumentDocument, type Constraint, OPERATION_ID, reservedDocument, SAFE_INTEGER } from "./operation.ts";
+import { type ArgumentEntry, argumentEntries, assertPublishable, outputJson } from "./schemas.ts";
 
 export type Binding = "cli" | "http" | "mcp";
 export type Level = "L1" | "L2";
@@ -124,28 +113,6 @@ export const deriveInput = (args: ReadonlyArray<AnyArgument>): JsonObject => {
     properties: Object.fromEntries(args.map((argument) => [argument.name, propertySchema(argument)])),
     ...(required.length > 0 ? { required } : {}),
   };
-};
-
-// ---------------------------------------------------------------------------------------------------- outputs
-
-/** An output schema as JSON Schema with its named schemas: zod's `$defs` become `#/schemas/` entries. */
-const outputJson = (schema: OutputSchema): { readonly root: JsonObject; readonly named: Record<string, JsonObject> } => {
-  if (!(schema instanceof z.ZodType)) return { root: schema, named: {} };
-  const json = z.toJSONSchema(schema, { io: "output", unrepresentable: "any" }) as Record<string, Json>;
-  const named: Record<string, JsonObject> = {};
-  const defs = json["$defs"];
-  delete json["$schema"];
-  delete json["$defs"];
-  const rewrite = (node: JsonObject): JsonObject => {
-    const copy = structuredClone(node) as Record<string, Json>;
-    walkRefs(copy, (at) => {
-      const ref = at["$ref"];
-      if (typeof ref === "string" && ref.startsWith("#/$defs/")) at["$ref"] = `#/schemas/${ref.slice("#/$defs/".length)}`;
-    });
-    return copy;
-  };
-  if (isJsonObject(defs)) for (const [name, def] of Object.entries(defs)) if (isJsonObject(def)) named[name] = rewrite(def);
-  return { root: rewrite(json), named };
 };
 
 // ---------------------------------------------------------------------------------------------------- builtins
@@ -259,7 +226,7 @@ const catalogOperation = (
   shared: ReadonlyMap<string, ArgumentDocument>,
 ): CatalogOperation => {
   const spec = definition.spec;
-  const { entries } = argumentEntries(spec.input);
+  const { entries } = argumentEntries(spec.input, spec.operation);
   const resolve = (entry: ArgumentEntry): AnyArgument =>
     typeof entry !== "string" ? entry : (shared.get(entry) ?? reservedDocument(entry));
   const args = entries.map(resolve);
@@ -269,19 +236,20 @@ const catalogOperation = (
       throw new Error(`${spec.operation}: fields is implied by an output's fields and not declared (core 12.5.1)`);
     args.push(reservedDocument("fields"));
   }
-  const schemas: Record<string, Json> = { ...(spec.schemas ?? {}) };
+  const schemas: Record<string, Json> = {};
+  for (const [name, schema] of Object.entries(spec.schemas ?? {})) {
+    assertPublishable(schema, `${spec.operation}: schema ${name}`);
+    schemas[name] = schema;
+  }
+  const publish = (name: string, schema: AnyOutput["schema"]): void => {
+    const json = outputJson(schema, `${spec.operation}: output schema ${name}`);
+    Object.assign(schemas, json.named, { [name]: json.root });
+  };
   for (const output of outputs) {
-    const main = outputJson(output.schema);
-    Object.assign(schemas, main.named, { [output.name]: main.root });
-    if (output.kind === "stream") {
-      const event = outputJson(output.event);
-      Object.assign(schemas, event.named, { [output.eventName]: event.root });
-    }
+    publish(output.name, output.schema);
+    if (output.kind === "stream") publish(output.eventName, output.event);
   }
-  if (spec.batch !== undefined) {
-    const batch = outputJson(spec.batch.schema);
-    Object.assign(schemas, batch.named, { [spec.batch.name]: batch.root });
-  }
+  if (spec.batch !== undefined) publish(spec.batch.name, spec.batch.schema);
   const documents = [
     ...outputs.map(outputDocument),
     ...(spec.batch === undefined
@@ -364,10 +332,12 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
   const shared = new Map<string, ArgumentDocument>();
   const order: Array<string> = [];
   for (const definition of spec.operations)
-    for (const argument of argumentEntries(definition.spec.input).shared) {
+    for (const argument of argumentEntries(definition.spec.input, definition.spec.operation).shared) {
       const seen = shared.get(argument.name);
       if (seen !== undefined && JSON.stringify(seen) !== JSON.stringify(argument))
-        throw new Error(`shared argument ${argument.name} is defined twice`);
+        throw new Error(
+          `${definition.spec.operation}: shared argument ${argument.name} differs from its other uses; an operation that changes a shared argument declares its own, without sharedArgument`,
+        );
       if (seen === undefined) order.push(argument.name);
       shared.set(argument.name, argument);
     }

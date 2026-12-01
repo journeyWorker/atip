@@ -37,6 +37,7 @@ import {
 } from "./operation.ts";
 import { planDigest } from "./plan.ts";
 import { checkValue } from "./schema-check.ts";
+import { decodeInput } from "./schemas.ts";
 import { suggest } from "./suggest.ts";
 
 export const CONTRACT = "atip/2";
@@ -244,7 +245,7 @@ export const unresolved = (core: Core, catalog: Catalog, id: string, written: st
 
 /** A document that passed steps 1-3 of core 4.4. */
 export interface Validated {
-  /** The handler's arguments: zod's output of the document with its defaults. */
+  /** The handler's arguments: the input schema's decoded document, with its defaults. */
   readonly values: unknown;
   /** The arguments as given (no defaults): what a step that repeats the request carries. */
   readonly echo: JsonObject;
@@ -386,17 +387,17 @@ export const validate = (
   const definition = operation.definition;
   let values: unknown = document;
   if (definition !== undefined) {
-    const parsed = definition.spec.input.safeParse(document);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      const path = (issue?.path ?? []).map(String);
+    const decoded = decodeInput(definition.spec.input, document);
+    if ("issues" in decoded) {
+      const issue = decoded.issues[0];
+      const path = issue?.path ?? [];
       return failureOf("INPUT_INVALID", {
         message: `${path.join(".") || "the input document"} ${issue?.message ?? "is not valid"}`,
         reason: "INVALID_VALUE",
         field: pointer(...path),
       });
     }
-    values = parsed.data;
+    values = decoded.value;
     for (const validator of definition.spec.validators ?? []) {
       const refusal = validator.check(values);
       if (refusal === undefined) continue;

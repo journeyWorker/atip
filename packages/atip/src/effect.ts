@@ -1,0 +1,198 @@
+/**
+ * `@journeykit/atip/effect`: Effect Schema (Effect 4) as an operation's schema library. The adapter decodes through
+ * `Schema.toStandardSchemaV1` and publishes `Schema.toJsonSchemaDocument` (draft 2020-12, objects closed with
+ * `onExcessProperty: "error"`, the metadata keys kept); the argument helpers give the reserved arguments in their fixed
+ * shapes, `path` and `json` arguments, and shared arguments, as Effect schemas. Metadata is
+ * `.annotate({ description, cli, defaultNote })`.
+ *
+ * An optional argument is a `Schema.optionalKey` field (`Schema.optional` admits `undefined`, which JSON Schema writes as
+ * `null`), a default is `Schema.withDecodingDefaultKey`, a number is `Schema.Finite` (`Schema.Number` admits the
+ * non-finite numbers as strings), and a pattern carries the `u` flag (Effect publishes no pattern without it).
+ */
+import { Schema, SchemaAST } from "effect";
+import { isJsonObject, type Json, type JsonObject } from "./json.ts";
+import type { CliFacts } from "./operation.ts";
+import {
+  fromStandard,
+  IDEMPOTENCY_KEY_PATTERN,
+  type JsonSchemaForm,
+  META_KEYS,
+  type SchemaAdapter,
+  TAG_KEY,
+  type Tag,
+} from "./schema-adapter.ts";
+import { checkValue } from "./schema-check.ts";
+
+const OPTIONS = {
+  onExcessProperty: "error",
+  includeAnnotationKey: (key: string) => META_KEYS.includes(key) || key.startsWith("x-"),
+} as const;
+
+const standards = new WeakMap<Schema.Top, { readonly "~standard": { validate(value: unknown): unknown } }>();
+
+const astOf = (field: unknown): SchemaAST.AST => (field as Schema.Top).ast;
+
+/** The checks of an AST and of its encoded form, through array elements. */
+const checksOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Check<unknown>> => {
+  const out: Array<SchemaAST.Check<unknown>> = [];
+  const seen = new Set<SchemaAST.AST>();
+  const visit = (node: SchemaAST.AST): void => {
+    if (seen.has(node)) return;
+    seen.add(node);
+    out.push(...((node.checks ?? []) as ReadonlyArray<SchemaAST.Check<unknown>>));
+    if (SchemaAST.isArrays(node)) for (const child of [...node.elements, ...node.rest]) visit(child);
+    const encoded = SchemaAST.toEncoded(node);
+    if (encoded !== node) visit(encoded);
+  };
+  visit(ast);
+  return out;
+};
+
+/**
+ * The name of a check its JSON Schema leaves out: one without a `toJsonSchema` annotation, or one whose fragment is an
+ * approximation that drops the constraint (`[{}, true]`, as `isPattern` gives a pattern without the `u` flag). A
+ * looser fragment that keeps its bound (`isMaxLength` counts UTF-16 code units, JSON Schema code points, as zod's
+ * `.max()` does) is published.
+ */
+const unpublishedCheck = (check: SchemaAST.Check<unknown>): string | undefined => {
+  if (check._tag === "FilterGroup") {
+    for (const child of check.checks) {
+      const name = unpublishedCheck(child as SchemaAST.Check<unknown>);
+      if (name !== undefined) return name;
+    }
+    return undefined;
+  }
+  const annotations: Readonly<Record<string, unknown>> = check.annotations ?? {};
+  const callback = annotations["toJsonSchema"];
+  const named = `the check "${String(annotations["expected"] ?? annotations["title"] ?? annotations["description"] ?? "a filter")}"`;
+  if (typeof callback !== "function") return named;
+  const fragment: unknown = callback({ type: undefined, schemas: [] });
+  return Array.isArray(fragment) && isJsonObject(fragment[0]) && Object.keys(fragment[0]).length === 0 ? named : undefined;
+};
+
+/** Bounds two schemas of an `allOf` may both state: the tighter one is their intersection. */
+const LOWER = ["minimum", "exclusiveMinimum", "minLength", "minItems", "minProperties"];
+const UPPER = ["maximum", "exclusiveMaximum", "maxLength", "maxItems", "maxProperties"];
+
+/** `node` with the members of `member` merged in, or `undefined` when a keyword of both differs in a way a merge cannot say. */
+const merge = (node: Readonly<Record<string, Json>>, member: JsonObject): Record<string, Json> | undefined => {
+  const out: Record<string, Json> = { ...node };
+  for (const [key, value] of Object.entries(member)) {
+    const held = out[key];
+    if (held === undefined || JSON.stringify(held) === JSON.stringify(value)) out[key] = value;
+    else if (typeof held === "number" && typeof value === "number" && LOWER.includes(key)) out[key] = Math.max(held, value);
+    else if (typeof held === "number" && typeof value === "number" && UPPER.includes(key)) out[key] = Math.min(held, value);
+    else return undefined;
+  }
+  return out;
+};
+
+/**
+ * A JSON Schema with each `allOf` merged into its node where the merge says the same: Effect writes a check that
+ * carries annotations (`.check(...).annotate({ description })`) as an `allOf` member. Merged, an argument's property
+ * reads as one schema and an output as written by hand.
+ */
+const flattened = (node: Json): Json => {
+  if (Array.isArray(node)) return node.map(flattened);
+  if (!isJsonObject(node)) return node;
+  const out: Record<string, Json> = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, flattened(value)]));
+  const all = out["allOf"];
+  if (!Array.isArray(all) || !all.every(isJsonObject)) return out;
+  let merged: Record<string, Json> | undefined = Object.fromEntries(Object.entries(out).filter(([key]) => key !== "allOf"));
+  for (const member of all) merged = merged === undefined ? undefined : merge(merged, member);
+  return merged ?? out;
+};
+
+export const effectAdapter: SchemaAdapter = {
+  library: "Effect Schema",
+  owns: (value) => Schema.isSchema(value),
+  decode: (schema, value) => {
+    const top = schema as Schema.Top;
+    let standard = standards.get(top);
+    if (standard === undefined) {
+      standard = Schema.toStandardSchemaV1(top as Schema.Codec<unknown, unknown>) as unknown as typeof standard & object;
+      standards.set(top, standard);
+    }
+    return fromStandard("Effect Schema", standard["~standard"].validate(value) as Parameters<typeof fromStandard>[1]);
+  },
+  jsonSchema: (schema): JsonSchemaForm => {
+    const document = Schema.toJsonSchemaDocument(schema as Schema.Top, OPTIONS);
+    return {
+      root: flattened(document.schema as JsonObject) as JsonObject,
+      defs: Object.fromEntries(Object.entries(document.definitions).map(([name, def]) => [name, flattened(def as JsonObject) as JsonObject])),
+    };
+  },
+  fields: (schema) => {
+    if (!Schema.isSchema(schema) || !("fields" in schema)) return undefined;
+    return Object.entries(schema.fields as Record<string, unknown>);
+  },
+  objectOf: (name, field) => Schema.Struct({ [name]: field as Schema.Top }),
+  metadata: (field) => {
+    const annotations = (SchemaAST.resolve(astOf(field)) ?? {}) as Record<string, unknown>;
+    return Object.fromEntries(META_KEYS.filter((key) => annotations[key] !== undefined).map((key) => [key, annotations[key]]));
+  },
+  unpublished: (field) => {
+    for (const check of checksOf(astOf(field))) {
+      const name = unpublishedCheck(check);
+      if (name !== undefined) return name;
+    }
+    return undefined;
+  },
+};
+
+declare module "effect/Schema" {
+  namespace Annotations {
+    interface Augment {
+      /** The command-line facts of an argument (binding-cli 2.3): `position`, `short`, `env`, `valueName`, … */
+      readonly cli?: CliFacts | undefined;
+      /** What an argument's default means when its value alone does not say it (core 12.5.1). */
+      readonly defaultNote?: string | undefined;
+    }
+  }
+}
+
+const tagged = <S extends Schema.Top>(schema: S, tag: Tag): S =>
+  schema.annotate({ [TAG_KEY]: tag } as Schema.Annotations.Annotations) as S;
+
+/**
+ * An argument shared by several operations (core 12.3 `tree.arguments`): every operation that uses it refers to it by
+ * name. An operation that changes it declares a schema of its own instead.
+ */
+export const sharedArgument = <S extends Schema.Top>(name: string, schema: S): S => tagged(schema, { kind: "shared", name });
+
+/** A `path` argument (core 4.2.1): a string naming a file-system path, only in catalogs whose caller shares the files. */
+export const pathArgument = (): Schema.String => tagged(Schema.String, { kind: "path" });
+
+/** A `json` argument (core 4.2.1): any JSON value but a top-level `null`, restricted by `domain` (Annex V1). */
+export const jsonArgument = (domain: JsonObject = {}) =>
+  tagged(
+    Schema.Json.check(
+      Schema.makeFilter(
+        (value: unknown) => value !== null && checkValue(value as Json, { ...domain }) === undefined,
+        { toJsonSchema: () => ({}) },
+      ),
+    ),
+    { kind: "json", domain },
+  );
+
+const reservedArgument = <S extends Schema.Top>(name: string, schema: S): S => tagged(schema, { kind: "reserved", name });
+
+/**
+ * The reserved arguments in their fixed shapes (core 4.3.1), listed by name in the operation document. An operation
+ * that gives one a default or its own help declares it in full under the same name instead (core 12.5.1).
+ */
+export const reserved = {
+  commit: reservedArgument("commit", Schema.optionalKey(Schema.Boolean)),
+  // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (core 4.3.1)
+  planDigest: reservedArgument("planDigest", Schema.optionalKey(Schema.String)),
+  limit: reservedArgument("limit", Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)))),
+  cursor: reservedArgument("cursor", Schema.optionalKey(Schema.String)),
+  all: reservedArgument("all", Schema.optionalKey(Schema.Boolean)),
+  dryRun: reservedArgument("dryRun", Schema.optionalKey(Schema.Boolean)),
+  idempotencyKey: reservedArgument(
+    "idempotencyKey",
+    Schema.optionalKey(Schema.String.check(Schema.isPattern(new RegExp(IDEMPOTENCY_KEY_PATTERN, "u")))),
+  ),
+  wait: reservedArgument("wait", Schema.optionalKey(Schema.Boolean)),
+  timeout: reservedArgument("timeout", Schema.optionalKey(Schema.String)),
+} as const;
