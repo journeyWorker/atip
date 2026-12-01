@@ -15,6 +15,9 @@ exchanges-missing.json	exchange.shape
 failed-work-not-error.json	mcp.is-error
 field-not-in-document.json	error.field-unresolved
 fields-relation-only-lists-top-level.json	fields.meta-relation-only
+id-is-verb-answered.json	id.verb-collision
+include-limit-answered-before-fields-with-details.json	input.refusal-field-differs
+include-limit-answered-before-fields.json	input.refusal-field-differs
 initialize-answered.json	mcp.protocol-fields
 initialize-required.json	mcp.tools-list-fixed
 instructions-name-per-operation-tool.json	mcp.discover-instructions
@@ -39,6 +42,7 @@ operation-differs-from-request.json	meta.operation-differs-from-request	data.sch
 operation-named-as-tool.json	mcp.unknown-tool-name
 other-version-answered.json	mcp.other-revision
 other-version-error-without-data.json	mcp.other-revision
+parent-is-verb-answered.json	parent.verb-collision
 progress-message-differs.json	exchange.scenario-differs
 progress-message-pretty.json	mcp.progress
 progress-not-counting.json	mcp.progress
@@ -69,6 +73,7 @@ skills-resources-list-mime-differs.json	mcp.skills-surface
 skills-resources-list-without-ttl.json	mcp.skills-surface
 skills-templates-not-empty.json	mcp.skills-surface
 stale-not-error.json	mcp.is-error
+stream-equal-arguments-other-answer.json	exchange.same-arguments-other-answer
 stream-result-is-start-line.json	shape.envelope
 structured-content-missing.json	mcp.structured-content
 task-cancel-without-result-type.json	mcp.task-shape
@@ -77,6 +82,7 @@ task-completed-without-result.json	mcp.task-shape
 task-created-at-differs.json	mcp.task-shape
 task-failed-work-is-error-false.json	mcp.task-shape
 task-last-updated-at-differs.json	mcp.task-shape
+task-lookup-failed-answered-unknown.json	mcp.task-lookup-failed
 task-method-without-extension-answered.json	mcp.task-method-without-extension
 task-method-without-extension-no-required-capabilities.json	mcp.task-method-without-extension
 task-not-working.json	mcp.task-shape
@@ -84,6 +90,7 @@ task-on-an-operation-without-async.json	mcp.task-shape
 task-other-task-id.json	mcp.task-shape
 task-plain-envelope-to-extension-client.json	mcp.task-expected
 task-poll-interval-zero.json	mcp.task-shape
+task-result-carries-result-type.json	mcp.task-result-type
 task-result-text-differs.json	mcp.text-mirrors-structured-content
 task-returned-without-extension.json	mcp.task-without-extension
 task-start-refusal-as-task.json	mcp.task-shape
@@ -133,6 +140,5 @@ wrong-tool-hint-differs.json	mcp.wrong-tool-hint
 wrong-tool-hint-without-operation.json	mcp.wrong-tool-hint
 wrong-tool-not-refused.json	mcp.wrong-tool	error.refused-differs-from-registry	the registry fixes refused true for INPUT_INVALID
 wrong-tool-on-the-right-tool.json	mcp.wrong-tool
-id-is-verb-answered.json	id.verb-collision
-parent-is-verb-answered.json	parent.verb-collision
-task-result-carries-result-type.json	mcp.task-result-type
+task-lookup-failed-for-denied.json	mcp.task-unknown-id
+task-lookup-failed-for-invalid-id.json	mcp.task-unknown-id

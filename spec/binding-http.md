@@ -66,8 +66,13 @@ its `{collection}.{verb}` name, its `effect`, its `on` scope (`"collection"` or 
 | Root operation `verb` (`schema`, `lint`, `build`) | `GET`/`HEAD`/`QUERY` (`read`) or `POST` (`write`/`destructive`) | `/{surface}/{verb}` |
 | Any operation on a collection `c` with `parent: "p"` | Same method as above | `/{surface}/p/{parent}/c...` (e.g. `GET /{surface}/plans/{parent}/plan-items/{id}`) |
 
-2.1.3. **Path resolution and collision rules.** The server reads the request URL path's segments as sent: it MUST NOT
-normalise away dot-segments (`.` or `..`) before checking them, and it percent-decodes each segment once. It then matches
+2.1.3. **Path resolution and collision rules.** The server resolves the path its HTTP stack delivers, and
+percent-decodes each segment once. A path with dot-segments (`.`, `..`, or their percent-encoded forms) is equivalent to
+the path RFC 3986 §5.2.4 reduces it to, and many stacks deliver only the reduced path (the Fetch `Request` of Bun,
+Deno and Workers does); the server then answers the reduced path. The server applies no reduction of its own: a `.` or
+`..` segment that does reach it in the position of an `id` or `parent` is that value, and is refused under
+`spec/core.md` 4.1.4. What keeps a dot-segment from selecting another resource is the caller's side of that rule: a
+tool issues no such `id`, and a client refuses to render one into a path (3.3). The server then matches
 the segments from left to right against the HTTP catalog using the collision rules R1–R5 of `spec/core.md` 4.1.3:
 
 - After `/{surface}`, a segment matches either a root operation `verb` or a `collection` (disjoint by R1).
@@ -490,8 +495,10 @@ never hand-written:
      `"#/components/schemas/<operation>.<X>"`.
 3. **Responses (`responses`)**:
    - **Success response**: status `"202"` when the operation declares `async` (7.1), `"201"` when the operation is
-     `c.create` without `async` (3.2), and `"200"` otherwise (when `c.create` also declares `dryRun`, both `"201"` and
-     `"200"` are listed), with the fixed `description` of Table T12:
+     `c.create` without `async` (3.2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
+     and that can answer without doing its work, because it declares `dryRun` or its `effect` is `"destructive"` (a
+     preview), lists `"200"` as well, after it: a preview or a dry run accepts no work and creates nothing, so it answers
+     `200` (Table T3). Each success response carries the fixed `description` of Table T12:
      - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
        "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
        `<dataSchema>` is `{"$ref": "#/components/schemas/<operation>.<Name>"}` for a single report output or

@@ -324,7 +324,14 @@ On every binding, a request is processed in this order, and steps 1–3 read no 
    profile rules of `spec/annex-query.md` (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`,
    `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), after filling any absent arguments from declared CLI `env` variables or
    defaults where applicable. When one input document has several validation errors, the tool MAY list all of them in
-   `error.details` (6.1.1).
+   `error.details` (6.1.1). The checks of this step run in a fixed order, so that every implementation reports the same
+   error for a document that breaks several rules: (a) `query.limits` on `where` and `include`; (b) on `id` and then
+   on `parent`, the pattern, then the dot-segment rule, then R2; (c) the query profile rules on `where`, then `sort`,
+   then `include`, where everything about a relation's options except the upper bound of its `limit` belongs here; (d)
+   `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations; (e)
+   the `Input` schema: required arguments, then unknown argument keys, then values. The code and `error.field` of the
+   answer are those of the first class that fails. Which of several failures inside one class is reported first is
+   fixed only as far as this list says.
 3. **Check `constraints` and `validators`** (12.5.3) on the complete argument set, refusing violations with the
    declared error code (or `INPUT_INVALID`, reason `CONSTRAINT` when a constraint declares no code).
 4. **Resolve context and objects, check preconditions** (6.3), reserve `idempotencyKey` when given (7.4), and execute
@@ -675,7 +682,13 @@ reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the 
    reconcile with the system that holds the effect. If it still cannot determine the outcome, it refuses with a
    registered code of its own whose condition is `REQUIRED` (such as `RECONCILIATION_REQUIRED`, `refused: true`,
    `retryable: false`), with `hint` or `meta.next` naming a durable inspection operation; the key remains reserved and
-   a new key MUST NOT start the same work meanwhile.
+   a new key MUST NOT start the same work meanwhile. An operation that declares `idempotencyKey` and whose
+   `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (12.5.2). The one exception is an
+   operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (7.3), it MAY run the
+   work again on such a repeat instead of reconciling, and then needs no such code. The exception allows only the
+   second run: the key stays reserved and bound to its payload throughout, so a repeat with a different payload is still
+   refused under step 4 without starting any work, and concurrent repeats with the same payload start the second run
+   only once (step 2).
 6. **Retention.** Keys are retained at least until their work finishes; callers MUST NOT reuse a key for new work after
    its documented retention window.
 
@@ -964,10 +977,12 @@ A `tree` document (`data.kind: "tree"`) carries:
 - `arguments` (OPTIONAL): non-empty array of argument objects (12.5.1) shared across operations, defined once here and
   referenced by name in operation documents.
 - `collections` (OPTIONAL; required when any operation belongs to a collection): non-empty array of collection summaries
-  `{collection, summary, parent?, singleton?, item?, query?}` in deterministic order (each parent collection before its
-  child collections).
+  `{collection, summary, parent?, singleton?, item?, query?}` in the order the tool declares them, the same in every
+  answer, each parent collection before its child collections. The tool places the reserved collection `skills` in that
+  order like any other.
 - `query` (OPTIONAL): the search query string, present only on a `search` answer (12.7.1).
-- `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in a deterministic order.
+- `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in the order the tool declares
+  them, the same in every answer that is not a `search` answer; a `search` answer ranks them best first (12.7.1).
   `effect` (`"read"`, `"write"`, `"destructive"`) is required on every entry. `on` (`"collection"` or `"item"`) is
   required on every custom action of a collection (4.1.5) and omitted on the five standard verbs and on root operations.
 
@@ -1111,8 +1126,9 @@ Calling `schema` with `{"operation": "<id>", "schemas": true}` returns `data.kin
 ### 12.7. Search and extensions
 
 12.7.1. **`search` (OPTIONAL).** Calling `schema` with `{"search": "<TASK>"}` returns a `tree` document with `query` set
-to `"<TASK>"` and `operations` ranked best first (possibly empty). Tools with more than about fifty operations SHOULD
-support `search`.
+to `"<TASK>"` and `operations` ranked best first (possibly empty). Each entry is an entry of the tool's tree, unchanged.
+Which operations match and how they are ranked is the tool's choice; the answer SHOULD be much shorter than the tree.
+Tools with more than about fifty operations SHOULD support `search`.
 
 12.7.2. **Extension members (`x-`).** Members matching `^x-[a-z][a-z0-9-]*$` MAY appear in
 `meta`, `error`, error details, steps, registry entries, catalog documents and guide documents. Any such name is allowed

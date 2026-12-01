@@ -986,6 +986,49 @@
           }
         ]
       }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-include-fields-and-limit",
+      "request": {
+        "argv": [
+          "members",
+          "list",
+          "-t",
+          "core",
+          "--include={\"owners\":{\"fields\":[\"nope\"],\"limit\":21}}",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "nope is not a selectable path of owners",
+              "field": "/include/owners/fields/0",
+              "expected": [
+                "name",
+                "email",
+                "id"
+              ],
+              "received": "nope",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
     }
   ]
 }

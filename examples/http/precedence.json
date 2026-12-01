@@ -1482,6 +1482,65 @@
           }
         }
       }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/lint",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "file": [
+            "acme.yaml"
+          ]
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/OPERATION_NOT_FOUND",
+          "title": "The operation id or collection is not in the catalog",
+          "status": 404,
+          "detail": "no operation or collection lint",
+          "ok": false,
+          "error": {
+            "code": "OPERATION_NOT_FOUND",
+            "message": "no operation or collection lint",
+            "expected": [
+              "build",
+              "schema",
+              "deploys",
+              "filters",
+              "members",
+              "pages",
+              "skills",
+              "comments",
+              "quota",
+              "users"
+            ],
+            "hint": {
+              "text": "the schema operation lists the operations",
+              "operation": "schema",
+              "arguments": {}
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
     }
   ]
 }
