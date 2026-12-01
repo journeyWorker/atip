@@ -14,10 +14,13 @@ the cross-engine evidence: `scripts/regex-cases.json`.
 | `json` | the keywords of both rows above, and `type`, `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`; inside `properties`, `items` and `additionalProperties` the same profile applies again; `enum` and `const` take scalar values only |
 | `boolean`, `enum` | none |
 
-Besides these, a domain MAY carry the annotations `title`, `description`, `$comment` and `format`. No other keyword is
-allowed (no `$ref`, `anyOf`, `oneOf`, `allOf`, `not`, `if`). The check is structural: a `properties` member *named*
-`$ref` is allowed. `format` asserts nothing; an operation that refuses values not in a format declares a validator. A
-stateless check outside this profile is a validator (`spec/core.md` 12.5.3), never a precondition.
+Besides these, a domain MAY carry the annotations `title`, `description`, `$comment` and `format` (including
+`format: "cel"` on a `string` argument that holds a Common Expression Language condition stored and evaluated by the
+tool, alongside standard JSON Schema formats such as `"date"` and `"date-time"`). No other keyword is allowed (no
+`$ref`, `anyOf`, `oneOf`, `allOf`, `not`, `if`). The check is structural: a `properties` member *named* `$ref` is
+allowed. `format` asserts nothing; an operation that refuses values not in a format (such as an invalid CEL expression)
+declares a validator (`spec/core.md` 12.5.3). A stateless check outside this profile is a validator, never a
+precondition.
 
 ## V2. Patterns
 

@@ -34,7 +34,12 @@ does not have is absent from the projection. The map's schema is a cut node (F5)
 
 For each record:
 
-1. The kept paths are the selected paths plus the declaration's `keep` paths.
+1. The kept paths are the selected paths plus the declaration's `keep` paths, together with, for each relation named in
+   `include` (`spec/annex-query.md` Q5), either the relation's selected paths and its target collection's `keep` paths
+   under the relation's path (`owners[].id`, `owners[].name`, or `owner.id` when `many` is `false`) when the relation
+   has a field selection, or the relation's path alone (`owners`) when it has no selection. A relation member that
+   `include` names is present whatever `fields` selects, and a relation member that `include` does not name is absent
+   even if `fields` selects it (`spec/annex-query.md` Q5 rule 1).
 2. A kept path *covers* a member when the member's path equals or extends it. A member is present exactly when a kept
    path covers it or when it is a proper ancestor of a kept path. A covered member is kept whole.
 3. An ancestor that is not covered keeps only its members present by rule 2; an array on the way keeps every element,
@@ -47,11 +52,17 @@ For each record:
 ## F5. The projected schema
 
 The projected `data` validates against the output schema with one change: in every object cut node at or below the
-record, `required` is reduced to the members present by F4 rule 2. Above the record nothing is removed.
+record, `required` is reduced to the members present by F4 rule 2. Above the record nothing is removed. When `include`
+names a relation with a field selection (`spec/annex-query.md` Q5 rule 4), the same projection applies per occurrence of
+the relation's item `$ref` in the output schema, reducing `required` in every object cut node at or below the related
+item to the members present in that relation's selection without altering the target item schema where referenced
+elsewhere.
 
 The *cut nodes* of an output are the schemas from its root schema to every selectable field: the root; the schemas
 `fields.records` goes through and the one it reaches; the record schema; every schema of a proper ancestor of a
-declared path; a declared map. Each is reached through `$ref`, a null-admitting union and, for an array, `items`.
+declared path; a declared map; and, for each declared relation of the collection (`spec/annex-query.md` Q5 rule 5), the
+relation member and the target collection's item schema and cut nodes. Each is reached through `$ref`, a null-admitting
+union and, for an array, `items`.
 
 Every cut node MUST be **projectable**, so that a projection of a valid value is always valid:
 
