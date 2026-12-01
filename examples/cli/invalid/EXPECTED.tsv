@@ -1,0 +1,86 @@
+batch-failed-before-written.json	batch.order
+batch-failed-item-without-error.json	shape.batch-report
+batch-incomplete-as-success.json	batch.incomplete-code
+batch-incomplete-without-data.json	error.batch-incomplete-without-data
+batch-incomplete-wrong-field.json	batch.incomplete-code
+batch-item-data-wrong.json	batch.item-data
+batch-item-error-refused-differs.json	batch.item-error
+batch-item-error-unregistered.json	batch.item-error
+batch-item-index-wrong.json	batch.index
+batch-items-fewer-than-submitted.json	batch.count
+batch-preflight-with-data.json	error.refusal-with-data	batch.count,batch.success-with-failure	the refusal's data is a batch report of one item for two submitted; a batch report without a failed item cannot belong to a failure
+batch-skipped-with-data.json	shape.batch-report
+batch-two-failed.json	batch.two-failed
+binding-unknown.json	exchange.binding
+collection-without-verb-answers-not-found.json	error.operation-required-or-not-found
+commit-answer-without-committed.json	data.schema	preview.committed-missing	the report schema and the preview rule both require committed
+commit-step-digest-differs.json	exchange.step-not-rendered
+commit-step-input-word-value-differs.json	exchange.step-not-rendered
+commit-step-without-digest-flag.json	input.accepted-though-invalid	exchange.step-not-rendered	a commit without a digest is also not the rendering of the commit step
+constraint-field-not-a-member.json	error.field-unresolved
+exchanges-missing.json	exchange.shape
+exit-0-on-refusal.json	cli.exit-status
+exit-0-on-timeout.json	cli.exit-status
+exit-0-on-unknown-outcome.json	cli.exit-status
+exit-1-on-refusal.json	cli.exit-status
+exit-2-on-failed-work.json	cli.exit-status
+exit-2-on-rate-limit.json	cli.exit-status
+field-not-in-document.json	error.field-unresolved
+fields-relation-only-lists-top-level.json	fields.meta-relation-only
+fields-relation-unprojected.json	fields.record-holds-unselected
+flags-and-input-disagree.json	cli.flags-and-input-differ
+input-acme.members.get.batch-not-accepted.json	cli-input.batch-not-accepted
+input-acme.members.get.id-dot-segment.json	id.dot-segment
+input-acme.members.list.where-too-deep.json	query.limit-depth
+input-acme.members.tag.batch-item-invalid.json	input.invalid-value
+input-acme.members.tag.batch-item-not-object.json	shape.cli-input
+input-acme.members.tag.batch-over-max-items.json	cli-input.batch-over-max-items
+input-acme.members.tag.control-key-commit.json	shape.cli-input
+input-acme.members.tag.control-key-fields.json	shape.cli-input
+input-acme.members.tag.control-key-plan-digest.json	shape.cli-input
+input-acme.members.tag.empty-batch.json	shape.cli-input
+input-acme.members.tag.id-numeric.json	id.pattern
+input-acme.members.tag.key-not-camel-case.json	shape.cli-input
+input-acme.members.tag.null-value.json	shape.cli-input
+input-acme.members.tag.operands-key.json	input.unknown-argument
+input-acme.members.tag.scalar.json	shape.cli-input
+key-conflict-accepted.json	cli.exit-status
+missing-argument-field-not-declared.json	error.field-missing-argument
+missing-argument-field-present.json	error.field-missing-argument
+monitor-working-without-next.json	work.monitor-next-missing
+next-step-from-without-step.json	exchange.from-without-step
+next-step-input-word-differs.json	exchange.step-not-rendered
+next-step-not-rendered.json	exchange.step-not-rendered
+no-json-flag.json	cli.no-json-flag
+not-found-expected-whole-catalog.json	error.expected-differs
+operation-differs-from-request.json	meta.operation-differs-from-request	data.schema,fields.projection-without-meta	the answer is checked against the schema of the operation it names; the answer is checked against the projection of the operation it names
+operation-not-found-with-operation.json	meta.operation-on-not-found
+page-step-arguments-differ.json	page.step-arguments	exchange.step-not-rendered	the next exchange follows the step whose arguments the case changes
+page-step-limit-differs.json	page.step-arguments	exchange.step-not-rendered	the next exchange follows the step whose arguments the case changes
+preview-answers-a-commit-request.json	preview.request-with-commit
+preview-next-step-arguments-differ.json	preview.commit-step-arguments	exchange.step-not-rendered	the next exchange follows the step whose arguments the case changes
+refusal-reason-differs.json	input.refusal-reason-differs
+relation-record-not-in-schema.json	data.schema
+request-not-a-list.json	cli.request-words
+scenario-envelope-differs.json	exchange.scenario-differs
+scenario-unknown.json	exchange.scenario-unknown
+schema-answer-differs.json	schema.answer-differs
+schema-answers-broken-input.json	schema.answer-for-broken-input
+schema-collection-answer-differs.json	schema.answer-differs
+schema-error-entry-differs.json	schema.answer-differs
+schema-meta-schema-version-1-0.json	schema.answer-meta
+schema-refusal-field-differs.json	schema.refusal-code
+schema-tree-without-schema-operation.json	schema.answer-differs
+schema-unknown-operation-answers.json	schema.answers-unknown
+stale-next-arguments-differ.json	preview.stale-next-arguments	exchange.step-not-rendered	the next exchange follows the step whose arguments the case changes
+stale-plan-exit-1.json	cli.exit-status
+stdout-empty.json	cli.stdout
+stream-exit-differs-from-end.json	cli.exit-status
+stream-missing-end.json	stream.cut-off
+stream-on-success-as-one-envelope.json	cli.stream-success-as-one-envelope
+two-documents-on-stdout.json	cli.stdout-document-count
+unexpected-operand.json	cli.unexpected-operands
+unknown-work-exit-1.json	cli.exit-status
+wait-ends-working.json	work.wait-ends-done
+wait-without-wait.json	work.monitor-without-wait-fails
+where-limit-answered-invalid-value.json	query.limit-answered-invalid

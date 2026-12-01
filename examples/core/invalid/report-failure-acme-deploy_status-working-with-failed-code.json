@@ -1,1 +1,0 @@
-{"ok":false,"error":{"code":"DEPLOYMENT_FAILED","message":"failed","retryable":false,"refused":false},"data":{"deployment":"d-7f3a","environment":"staging","state":"running"},"meta":{"operation":"deploy_status","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-7f3a","state":"working"}}}
