@@ -1,9 +1,8 @@
 # @journeykit/atip-check
 
-`atip check`: the conformance checker of [ATIP](https://github.com/journeyWorker/atip) (`atip/1`), the Agent Terminal
-Invocation Protocol. It runs a built binary and checks the contract from outside: argv in; stdout, stderr, exit status
-and file-system changes out. What it reports is evidence for or against a conformance claim, never the definition of
-one. `atip` itself is an ATIP 1.6 L2 tool: `atip schema --json` describes its commands, options and error codes, and
+`atip check`: the conformance checker of [ATIP](https://github.com/journeyWorker/atip) (`atip/2`), the Agent Transport-Independent
+Protocol. It runs a built binary and checks the contract from outside, through the driver of a binding: the command line, HTTP or MCP. What it reports is evidence for or against a conformance claim, never the definition of
+one. `atip` itself is an ATIP 2.0 CLI L2 tool: `atip schema --json` describes its operations, arguments and error codes, and
 `atip skills show` prints its guide.
 
 ```sh

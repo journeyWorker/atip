@@ -2,7 +2,7 @@
 /**
  * `acme` (test/acme.ts) served by the package's adapters: the subject of the cross-implementation runs of `atip check`
  * (the checker of crates/atip-check against the TypeScript adapters). The world is the one every recorded session of
- * examples/2 starts from, kept in memory for the life of the process.
+ * examples starts from, kept in memory for the life of the process.
  *
  * - `serve.ts http`: `fetchHandler` behind `Bun.serve` on a free port of the loopback interface under the base `/api`;
  *   it prints its base URL once it listens. `Authorization: Bearer example-token` is the credential, and `schema` and

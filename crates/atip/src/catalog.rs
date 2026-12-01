@@ -11,7 +11,7 @@
 //! - [`Catalog::schema_answer`]: what the `schema` operation answers for its arguments;
 //! - [`Catalog::openapi`]: the OpenAPI 3.1 document of `GET {base}/openapi.json`.
 //!
-//! Each derivation is a pure function of the catalog, in catalog order, and agrees with `scripts/check-2.ts`.
+//! Each derivation is a pure function of the catalog, in catalog order, and agrees with `scripts/check.ts`.
 
 use std::collections::{BTreeMap, BTreeSet};
 

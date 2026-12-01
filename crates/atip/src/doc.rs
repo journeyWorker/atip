@@ -1,4 +1,4 @@
-//! The documents the `schema` operation answers (core 12, `schema/2/catalog.schema.json`), typed for a tool that
+//! The documents the `schema` operation answers (core 12, `schema/catalog.schema.json`), typed for a tool that
 //! builds them: [`TreeDoc`], [`GroupDoc`], [`OperationDoc`] with its [`Argument`]s (and their [`Cli`] member),
 //! [`Constraint`]s, [`Validator`]s and [`Output`]s, and [`SchemasDoc`].
 //!

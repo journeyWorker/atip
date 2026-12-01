@@ -1,8 +1,8 @@
-# Annex F: field selection (`atip/1`, 1.3.0)
+# Annex F: field selection (`atip/2`, 2.0.0-draft)
 
-Normative where `spec/atip-1.md` 6.10 refers to it. It defines the field paths a command declares in
-`outputs[].fields` (spec 9.9.1), how a selection projects `data`, and the schema the projected `data` validates
-against.
+Normative where `spec/core.md` 8.2 refers to it. This annex defines the field paths an operation declares in
+`outputs[].fields` (`spec/core.md` 12.5), how a selection projects `data`, and the schema the projected `data`
+validates against.
 
 ## F1. Paths
 
@@ -14,7 +14,8 @@ A member whose name is not an identifier (`[A-Za-z_][A-Za-z0-9_]*`) is written a
 `.name`: `attributes["http.status-code"]`, `["x.y"].value`. Inside the quotes only `\"` and `\\` are escapes; every
 other character except U+0000 stands for itself, and the quotes may enclose nothing (`attributes[""]`). A member
 whose name is an identifier is always written with a dot, so each member has exactly one spelling and `meta.fields`
-compares as text. In a `--fields` value, commas inside a bracketed key do not separate paths.
+compares as text. On the CLI (`spec/binding-cli.md` 3.3), commas inside a bracketed key in a `--fields` value do
+not separate paths.
 
 ## F2. Records
 
@@ -40,7 +41,8 @@ For each record:
    each projected the same way; a `null` ancestor stays `null`.
 4. A present member appears whenever the unprojected record has it; a member that is not present is absent.
 5. `meta.fields` lists the kept paths.
-6. An unknown path refuses with `USAGE`, `field` `--fields`, `expected` the selectable paths.
+6. An unknown path is refused with `INPUT_INVALID` (or the tool's registered finer code, `spec/core.md` 6.4.2),
+   `field` `/fields` (or `/fields/<index>` for the offending element), `expected` the selectable paths.
 
 ## F5. The projected schema
 
@@ -64,8 +66,8 @@ Every other schema (a leaf, a member kept whole, a member outside every declared
 
 ## F6. Outputs of several shapes
 
-Selection is declared per output: a command whose answer takes one of two shapes declares two report outputs, each
-with its own `fields`, and `--fields` is read against the output the invocation selects. An output whose root or
-record schema is a union other than the nullable form of F5 declares no `fields`. A batch input selects the batch
-output (spec 10.11): `--fields` is read against that output's `fields`, as paths into the batch report, and refuses
-with `USAGE` when it declares none.
+Selection is declared per output: an operation whose answer takes one of two shapes declares two report outputs, each
+with its own `fields`, and `fields` is read against the output the request selects. An output whose root or record
+schema is a union other than the nullable form of F5 declares no `fields`. On the CLI (`spec/binding-cli.md` 7.5),
+a batch input selects the batch output: `fields` is read against that output's `fields`, as paths into the batch
+report, and is refused with `INPUT_INVALID` when that output declares none.

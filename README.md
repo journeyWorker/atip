@@ -1,18 +1,20 @@
 # ATIP: Agent Transport-Independent Protocol
 
-ATIP is a protocol between a tool and its agent caller. It fixes how output is selected, the JSON envelope, errors and
-their registry, exit status, the `schema` self-description, whole-command input documents, preview and commit for
-destructive commands, long-running work, streams, and the guide a tool ships for agents. Today it binds command-line
-tools; the spec's binding is the CLI. It is growing beyond the command line to MCP and HTTP APIs under the same
-convention ([decisions/D46](decisions/D46-beyond-the-cli.md)).
+ATIP is a protocol between a tool and its agent caller. One transport-free core (`atip/2`) fixes the operations a tool
+offers and how each is called, the input document, the JSON envelope, errors and their registry, the `schema`
+self-description, paging and field selection, preview and commit for destructive operations, long-running work, streams
+and the guide a tool ships for agents. Three bindings map it onto a transport: the command line (`spec/binding-cli.md`),
+HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`). The core says what an answer is, a binding says how it
+travels.
+
+`atip/1` lives at the tag `v1.6.2` and in the published crate `atip` 0.3, checker `atip-check` 0.4 and TypeScript package
+`@journeykit/atip` 0.2.
 
 ## Status
 
-Spec 1.6.2 (contract id `atip/1`, the CLI binding). Rust crate `atip` 0.3.2 (`atip/1`; 0.4.0, unreleased, speaks
-`atip/2`), checker `atip-check` 0.4.1 (command `atip`, `atip/1`; 0.5.0, unreleased, checks `atip/2` through its CLI,
-HTTP and MCP drivers), TypeScript package `@journeykit/atip` 0.2 (`atip/1`; 0.3.0, unreleased, speaks `atip/2`).
-[CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
-their reasons.
+Spec 2.0.0-draft (contract id `atip/2`). Rust crate `atip` 0.4.0, checker `atip-check` 0.5.0 (command `atip`; its CLI,
+HTTP and MCP drivers) and TypeScript package `@journeykit/atip` 0.3.0, all unreleased. [CHANGELOG.md](CHANGELOG.md) lists
+every version; [decisions/](decisions/README.md) holds the owner's decisions and their reasons.
 
 ## Quick start
 
@@ -40,8 +42,7 @@ atip check --bin target/release/<server> --binding mcp --fixture atip.fixture.js
 ```
 
 The npm package carries static binaries for macOS arm64 and Linux x64 and arm64. A passing check is evidence for a
-conformance claim such as "ATIP 2.0 CLI L2"; the spec defines the claim, not the checker. Checker 0.5 checks `atip/2`
-tools; a tool on `atip/1` stays on checker 0.4.
+conformance claim such as "ATIP 2.0 CLI L2"; the spec defines the claim, not the checker.
 
 ### Write a tool in Rust
 
@@ -56,7 +57,7 @@ The crate `atip` 0.4 speaks `atip/2` on the CLI, HTTP and MCP bindings: it proje
 documents and derives `Input`, OpenAPI 3.1 and MCP `tools/list` from them, and provides the error object with
 `refused`, the outcome tables (exit, HTTP status, `isError`), steps and their renderings, the envelope, the CLI
 `--input` handling, cursors, plan digests and field projection; its feature `validate` checks documents against
-`schema/2/` and the rules of the core. A tool that speaks `atip/1` stays on `atip = "0.3"`. See
+`schema/` and the rules of the core. See
 [approaches/rust.md](approaches/rust.md).
 
 ### Write a tool in TypeScript
@@ -67,22 +68,23 @@ For tools on Effect 4 and zod 4:
 bun add @journeykit/atip effect zod
 ```
 
-`@journeykit/atip` 0.3 speaks `atip/2` (`spec/2/`). `defineOperation` declares an operation with a zod object as its
+`@journeykit/atip` 0.3 speaks `atip/2` (`spec/`). `defineOperation` declares an operation with a zod object as its
 input; `defineTool` derives the catalog, the registries, each `Input` schema and the OpenAPI document from the
 operations and answers every request through one transport-free core, which `runCli`, `fetchHandler` and `mcpHandler`
 serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `read`, `write`, `destructive`). The `atip/2` wire shapes are in zod, and
-`@journeykit/atip/validate` checks documents against them in a tool's tests. A tool on `atip/1` stays on 0.2. See
+`@journeykit/atip/validate` checks documents against them in a tool's tests. See
 [packages/atip/README.md](packages/atip/README.md) and [approaches/typescript.md](approaches/typescript.md).
 
 ## Documents
 
 | Path | What |
 |---|---|
-| [spec/atip-1.md](spec/atip-1.md) | The normative specification (BCP 14 keywords, conformance levels L0, L1, L2). |
-| [spec/annex-fields.md](spec/annex-fields.md), [annex-domains.md](spec/annex-domains.md), [annex-schema.md](spec/annex-schema.md) | Normative annexes: field selection and projection (F), argument domains and the pattern dialect (V), command design and self-description rules (S). |
-| [schema/](schema/) | JSON Schemas, draft 2020-12, normative for wire shapes. The `$id`s under `https://atip.dev/1/` are placeholders. |
-| [examples/](examples/README.md) | Documents that must pass, in `examples/`, and documents that must be rejected, in `examples/invalid/`; plan digest test vectors in `examples/plan-digest/`. |
-| [approaches/](approaches/) | Not normative: Rust, TypeScript, the checker, migration, and implementation recommendations. |
+| [spec/core.md](spec/core.md) | The normative core: operations, the input document, the envelope, errors, the `schema` self-description, effects, paging, streams, conformance levels L0, L1, L2. |
+| [spec/binding-cli.md](spec/binding-cli.md), [binding-http.md](spec/binding-http.md), [binding-mcp.md](spec/binding-mcp.md) | Normative bindings: how the core travels on the command line, on HTTP and on MCP. |
+| [spec/annex-fields.md](spec/annex-fields.md), [annex-domains.md](spec/annex-domains.md), [annex-design.md](spec/annex-design.md) | Normative annexes: field selection and projection (F), argument domains and the pattern dialect (V), operation design and self-description rules (S). |
+| [schema/](schema/) | JSON Schemas, draft 2020-12, normative for wire shapes. The `$id`s under `https://atip.dev/2/` are identifiers, not locations. |
+| [examples/](examples/README.md) | Documents and recorded exchanges that must pass, in `examples/{core,cli,http,mcp}/`, and ones that must be rejected, in their `invalid/` directories; plan digest test vectors in `examples/plan-digest/`. |
+| [approaches/](approaches/) | Not normative: Rust, TypeScript and the checker. |
 | [decisions/](decisions/README.md) | The owner's decisions and their reasons, kept out of the spec. |
 | [CHANGELOG.md](CHANGELOG.md) | What each version of the contract and of the crates is. |
 
@@ -91,7 +93,7 @@ serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `re
 | Path | What |
 |---|---|
 | `spec/`, `schema/`, `examples/`, `approaches/`, `decisions/` | The documents above. |
-| `crates/atip/` | The Rust crate `atip` (`atip/2`). It embeds `crates/atip/schema/`, a copy of `schema/2/` that its test `schema_copy` keeps byte-identical. |
+| `crates/atip/` | The Rust crate `atip` (`atip/2`). It embeds `crates/atip/schema/`, a copy of `schema/` that its test `schema_copy` keeps byte-identical. |
 | `crates/atip-check/` | The checker `atip check` (`atip/2`; it builds on the workspace crate `atip` with its feature `validate`), with its drivers (CLI, HTTP and MCP) and the parity checks, and its test subject, a fake tool whose violations are seeds planted one per check and which serves its HTTP binding with `fake serve` and its MCP binding over stdio with `FAKE_MCP` set (`fake-tool/`). |
 | `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; its test and `scripts/check_no_jsonschema.sh` prove with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
 | `packages/atip/` | The TypeScript package `@journeykit/atip` (`atip/2`), with its own lockfile. |
@@ -104,9 +106,9 @@ serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `re
 
 ### Validate the spec and examples
 
-Needs `bun`. `scripts/check.ts` validates the `atip/1` examples with zod: the contract's shapes are its wire shapes in
-`scripts/wire-1.ts`, and the JSON Schemas inside the examples (outputs, events, fragments, domains) are converted with
-`z.fromJSONSchema`. `scripts/check-2.ts` validates `examples/2/` against `schema/2/` the same way. `scripts/validate.sh` installs the package's dependencies in `packages/atip` from its
+Needs `bun`. `scripts/check.ts` validates `examples/` against `schema/` with zod: the schemas are read with
+`z.fromJSONSchema`, their cross-file `$ref`s bundled, and each document then goes through the rules a schema cannot state
+(Annex S2 and the others the script lists). `scripts/validate.sh` installs the package's dependencies in `packages/atip` from its
 lock file when they are missing, never into the repository root, with Bun's cache under `TMPDIR`. With `cargo`, the
 Rust regex check is built through the Cargo workspace (build output where `CARGO_TARGET_DIR` points); without it, that
 half is reported as skipped.
@@ -134,7 +136,7 @@ just build      # cargo build --workspace
 just test       # cargo test --workspace
 just lint       # cargo clippy --workspace --all-targets -D warnings, and scripts/check_visibility.sh
 just fmt        # cargo fmt (just fmt-check fails instead of rewriting)
-just validate   # scripts/validate.sh: examples, schemas, spec references, plan digest vectors, regex parity
+just validate   # scripts/validate.sh: examples, schemas, plan digest vectors, regex parity
 just check      # the checker, `atip check` at L2, on its own fake tool: the default mode, `--deep`, over HTTP and MCP, and parity
 just check-http-acme  # the HTTP driver against the TypeScript fetchHandler serving acme (needs bun)
 just check-mcp-acme   # the MCP driver against the TypeScript mcpHandler serving acme over stdio (needs bun)
@@ -144,9 +146,9 @@ just ci         # everything .github/workflows/ci.yml runs but `package`
 
 Lint levels are set in `[workspace.lints]` in the root `Cargo.toml` and in CI, never in code; a suppression is
 `#[expect(lint, reason = "...")]`. Crate sources do not use `pub(super)` or `pub(in ..)`
-(`scripts/check_visibility.sh`). A schema edit of `atip/2` is made in `schema/2/` and copied with
-`cp schema/2/*.json crates/atip/schema/`; the crate's test `schema_copy` fails while the two differ. The crate's test
-`examples_verdict` gives every document under `examples/2/` the verdict `scripts/check-2.ts` gives it.
+(`scripts/check_visibility.sh`). A schema edit of `atip/2` is made in `schema/` and copied with
+`cp schema/*.json crates/atip/schema/`; the crate's test `schema_copy` fails while the two differ. The crate's test
+`examples_verdict` gives every document under `examples/` the verdict `scripts/check.ts` gives it.
 
 ### TypeScript package
 
@@ -156,13 +158,13 @@ Needs Bun 1.4.4; the smoke step needs Node too.
 cd packages/atip
 bun install --frozen-lockfile
 bun run typecheck   # tsc over src/ and test/ (test/define-types.test.ts holds the negative type tests)
-bun run test        # bun test: every exchange of examples/2 replayed, the catalog, the wire-shape parity
+bun run test        # bun test: every exchange of examples replayed, the catalog, the wire-shape parity
 bun run build       # dist/: ESM JavaScript and .d.ts
 bun run smoke       # the built package loaded by Node and by Bun
 ```
 
-A schema edit in `schema/2/` is made in `packages/atip/src/wire.ts` too, its zod form; the package's
-`test/wire-parity.test.ts` holds the zod form to the JSON Schemas' verdict on every example of `examples/2/`.
+A schema edit in `schema/` is made in `packages/atip/src/wire.ts` too, its zod form; the package's
+`test/wire-parity.test.ts` holds the zod form to the JSON Schemas' verdict on every example of `examples/`.
 
 ### Releases
 
@@ -193,8 +195,8 @@ What changed for callers of `atip` between versions is in [CHANGELOG.md](CHANGEL
 ## Related
 
 ATIP was written for [canon](https://github.com/journeyWorker/canon) (npm `@journeykit/canon`) and
-[lute](https://github.com/journeyWorker/lute), both Rust and clap. canon is the source of the translated examples and
-the reference implementation ([approaches/migration.md](approaches/migration.md)).
+[lute](https://github.com/journeyWorker/lute), both Rust and clap; [approaches/rust.md](approaches/rust.md) shows how a
+clap tool speaks it.
 
 ## License
 

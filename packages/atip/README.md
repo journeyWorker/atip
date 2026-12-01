@@ -397,7 +397,7 @@ You can also call the transport-free core directly with `tool.handle(binding, { 
 
 ## Wire shapes and `@journeykit/atip/validate`
 
-`Wire` holds the zod schemas for every normative wire contract in `schema/2/`: `envelope`, `success`, `failure`, `meta`,
+`Wire` holds the zod schemas for every normative wire contract in `schema/`: `envelope`, `success`, `failure`, `meta`,
 `work`, `page`, `truncated`, `warning`, `error`, `detail`, `hint`, `step`, `registryEntry`, `reasonEntry`,
 `warningEntry`, `schemaAnswer`, `catalogData`, `tree`, `treeEntry`, `group`, `operation`, `argument`, `cli`, `domain`,
 `constraint`, `validator`, `output`, `input`, `schemas`, `errors`, `batchReport`, `batchItem`, `streamLine`, `start`,

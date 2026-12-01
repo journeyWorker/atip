@@ -1,4 +1,4 @@
-//! Small helpers over `serde_json::Value` that carry the semantics of the JavaScript `scripts/check-2.ts` was written in:
+//! Small helpers over `serde_json::Value` that carry the semantics of the JavaScript `scripts/check.ts` was written in:
 //! an absent member and `null`, `String(x)`, equality of documents independent of member order.
 
 use std::borrow::Cow;

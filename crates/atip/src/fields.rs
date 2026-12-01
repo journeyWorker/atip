@@ -102,7 +102,7 @@ impl FieldPath {
         self.0.len() <= other.0.len() && self.0.iter().zip(&other.0).all(|(a, b)| a.key == b.key)
     }
 
-    /// Parses a path in its one spelling (Annex F1, `schema/2/envelope.schema.json#/$defs/fieldPath`).
+    /// Parses a path in its one spelling (Annex F1, `schema/envelope.schema.json#/$defs/fieldPath`).
     ///
     /// # Errors
     /// When the text is not a path, or spells a member some other way than the one spelling: an identifier in brackets,

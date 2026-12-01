@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://atip.dev/2/catalog.schema.json",
   "title": "atip/2 catalog (the `schema` operation's answers)",
-  "description": "A successful answer of the `schema` operation (core: self-description). `data.kind` selects one of eight documents: `tree`, `group`, `operation`, `schemas`, `errors`, `error`, `warnings` and `warning`. The catalog a binding serves describes exactly the operations reachable through that binding; the `cli` members of arguments and the `input.batch`, `input.maxItems`, `artifact` and `batch` members appear only in a CLI catalog. A member at its default is absent. The conditional rules are closed branches here (an output's kind, a constraint's rule, an argument's value type); the rest of the self-description rules (Annex S2) are checked by scripts/check-2.ts. Level-neutral: rules that apply only at L2 are checked by the L2 checker. Closed for tools of the current minor; callers read it open.",
+  "description": "A successful answer of the `schema` operation (core: self-description). `data.kind` selects one of eight documents: `tree`, `group`, `operation`, `schemas`, `errors`, `error`, `warnings` and `warning`. The catalog a binding serves describes exactly the operations reachable through that binding; the `cli` members of arguments and the `input.batch`, `input.maxItems`, `artifact` and `batch` members appear only in a CLI catalog. A member at its default is absent. The conditional rules are closed branches here (an output's kind, a constraint's rule, an argument's value type); the rest of the self-description rules (Annex S2) are checked by scripts/check.ts. Level-neutral: rules that apply only at L2 are checked by the L2 checker. Closed for tools of the current minor; callers read it open.",
   "allOf": [
     { "$ref": "https://atip.dev/2/envelope.schema.json#/$defs/success" },
     {
@@ -349,7 +349,7 @@
       "uniqueItems": true
     },
     "domain": {
-      "description": "The interoperable domain profile (Annex V1): which keywords fit which valueType, safe-integer bounds and the I-Regexp form of `pattern` are checked by scripts/check-2.ts.",
+      "description": "The interoperable domain profile (Annex V1): which keywords fit which valueType, safe-integer bounds and the I-Regexp form of `pattern` are checked by scripts/check.ts.",
       "$ref": "#/$defs/domainNode",
       "minProperties": 1
     },

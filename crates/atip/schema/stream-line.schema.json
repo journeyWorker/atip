@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://atip.dev/2/stream-line.schema.json",
   "title": "atip/2 stream line",
-  "description": "One line of a stream output (core: streams): a `start` line first, `event` lines, an `end` line last. An event's `data` follows the output's eventRef. The CLI prints a line as one NDJSON line and HTTP sends it as one server-sent event whose `event:` is the line's `type`; MCP has no frame and answers the `end` line's envelope. The order is a rule over the whole stream, checked by scripts/check-2.ts.",
+  "description": "One line of a stream output (core: streams): a `start` line first, `event` lines, an `end` line last. An event's `data` follows the output's eventRef. The CLI prints a line as one NDJSON line and HTTP sends it as one server-sent event whose `event:` is the line's `type`; MCP has no frame and answers the `end` line's envelope. The order is a rule over the whole stream, checked by scripts/check.ts.",
   "oneOf": [
     { "$ref": "#/$defs/start" },
     { "$ref": "#/$defs/event" },

@@ -21,7 +21,7 @@ atip = { version = "0.4", features = ["validate"] }
 links `jsonschema`; a tool that only builds documents and refuses arguments leaves it off. A tool that still speaks
 `atip/1` stays on `atip = "0.3"`.
 
-The spec (`spec/2/`), the approaches (`approaches/rust.md` for clap tools) and the changelog are in the
+The spec (`spec/`), the approaches (`approaches/rust.md` for clap tools) and the changelog are in the
 [repository](https://github.com/journeyWorker/atip).
 
 MIT.

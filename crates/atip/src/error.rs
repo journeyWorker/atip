@@ -34,7 +34,7 @@ pub struct ReasonInfo {
 }
 
 /// One row of a tool's error registry (core 6.5.1): `{code, refused, retryable, meaning, fix, reasons?}`, serialized
-/// as `schema/2/registry-entry.schema.json`. Build a tool's own row with [`CodeInfo::of`] and a core code's with
+/// as `schema/registry-entry.schema.json`. Build a tool's own row with [`CodeInfo::of`] and a core code's with
 /// [`CodeInfo::core`], so that `refused` and `retryable` are the condition's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct CodeInfo {
@@ -589,7 +589,7 @@ impl Serialize for DetailView<'_> {
     }
 }
 
-/// The `error` member of a failure envelope (`schema/2/error.schema.json`): absent members left out, `received`
+/// The `error` member of a failure envelope (`schema/error.schema.json`): absent members left out, `received`
 /// redacted, `details` only when two or more errors are listed.
 impl Serialize for Error {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {

@@ -1,5 +1,5 @@
 /**
- * `@journeykit/atip/validate`: validation against the atip/2 wire shapes (wire.ts, the zod form of `schema/2/`), for a
+ * `@journeykit/atip/validate`: validation against the atip/2 wire shapes (wire.ts, the zod form of `schema/`), for a
  * tool's test suite. Each function returns why its value is not of the shape, one line per problem (`/pointer
  * message`), or nothing when it is.
  */

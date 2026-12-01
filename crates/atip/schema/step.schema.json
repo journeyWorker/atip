@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://atip.dev/2/step.schema.json",
   "title": "atip/2 step",
-  "description": "A runnable next step: an operation id and the arguments to call it with (core: next steps). The members of `meta.next` and the operation part of an `error.hint` are steps. A step holds no invocation in a binding's syntax; a caller renders it by the binding. It validates against the target operation's `Input` schema, which `scripts/check-2.ts` checks. Closed for tools of the current minor; callers read it open.",
+  "description": "A runnable next step: an operation id and the arguments to call it with (core: next steps). The members of `meta.next` and the operation part of an `error.hint` are steps. A step holds no invocation in a binding's syntax; a caller renders it by the binding. It validates against the target operation's `Input` schema, which `scripts/check.ts` checks. Closed for tools of the current minor; callers read it open.",
   "type": "object",
   "required": ["operation", "arguments"],
   "properties": {

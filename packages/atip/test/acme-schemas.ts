@@ -1,4 +1,4 @@
-// The output schemas of the reference tool `acme` as examples/2/core/schema-schemas-acme.*.json declares them (every
+// The output schemas of the reference tool `acme` as examples/core/schema-schemas-acme.*.json declares them (every
 // schema of each operation but the derived `Input`): the JSON Schemas test/acme.ts gives its outputs, member for member.
 import type { JsonSchema } from "../src/index.ts";
 

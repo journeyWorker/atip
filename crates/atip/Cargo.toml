@@ -13,7 +13,7 @@ readme = "README.md"
 keywords = ["cli", "mcp", "openapi", "agent", "contract"]
 categories = ["command-line-interface"]
 # The published crate: the sources and the schemas they embed. The tests read the repository around the crate
-# (`../../examples/2`, `../../schema/2`) and stay in the repository.
+# (`../../examples`, `../../schema`) and stay in the repository.
 include = ["/src/**", "/schema/*.json", "/README.md"]
 
 [lib]

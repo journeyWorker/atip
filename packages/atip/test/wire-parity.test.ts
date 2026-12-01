@@ -1,8 +1,8 @@
-// The parity test of decisions/D47: the zod wire shapes (src/wire.ts) and the JSON Schemas (schema/2) give the same
-// verdict on every example of examples/2.
+// The parity test of decisions/D47: the zod wire shapes (src/wire.ts) and the JSON Schemas (schema) give the same
+// verdict on every example of examples.
 //
-//  - JSON Schema side: schema/2/*.schema.json bundled and rewritten as scripts/check-2.ts does, read by z.fromJSONSchema.
-//  - check-2 side: `bun scripts/check-2.ts <repo>` runs once; its per-file lines say which invalid examples the contract
+//  - JSON Schema side: schema/*.schema.json bundled and rewritten as scripts/check.ts does, read by z.fromJSONSchema.
+//  - check side: `bun scripts/check.ts <repo>` runs once; its per-file lines say which invalid examples the contract
 //    schemas reject (the others fail its semantic rules).
 //  - Documents: every wire document an example file holds, with the shape it must have. Core `input-*` documents are
 //    judged by the operation's derived `Input` schema, which is no contract shape: they are skipped.
@@ -14,7 +14,7 @@ import { z } from "zod"
 import { Wire, wireProblems } from "../src/wire.ts"
 
 // ---- the contract schemas, bundled and read with zod ----
-// Ported from scripts/check-2.ts (`walkSchemas`, `bundle`, `rewrite`, `withUnicodePatterns`, `compile`): it reads
+// Ported from scripts/check.ts (`walkSchemas`, `bundle`, `rewrite`, `withUnicodePatterns`, `compile`): it reads
 // process.argv[2] at load, so it cannot be imported. Keep the two in step.
 
 type J = string | number | boolean | null | J[] | { [key: string]: J }
@@ -28,7 +28,7 @@ const omit = (o: JO, keys: string[]): JO => Object.fromEntries(Object.entries(o)
 const repo = fileURLToPath(new URL("../../../", import.meta.url))
 const readJson = (path: string): J => JSON.parse(readFileSync(path, "utf8")) as J
 
-const SCHEMA_DIR = join(repo, "schema", "2")
+const SCHEMA_DIR = join(repo, "schema")
 const REF = /^(?:https:\/\/atip\.dev\/2\/([a-z0-9-]+)\.schema\.json)?(?:#\/\$defs\/([A-Za-z0-9]+))?$/
 
 /** Calls `visit` on every schema position of a schema, not on a property that merely has a keyword's name. */
@@ -61,7 +61,7 @@ function bundle(): Record<string, JO> {
         const m = REF.exec(ref)
         if (!m || (m[1] === undefined && m[2] === undefined)) throw new Error(`${stem} ${path}: $ref ${ref} is neither a local $defs ref nor a full $id URL`)
         const file = m[1] ?? stem
-        if (!loaded.has(file)) throw new Error(`${stem} ${path}: $ref ${ref} names no schema of schema/2/`)
+        if (!loaded.has(file)) throw new Error(`${stem} ${path}: $ref ${ref} names no schema of schema/`)
         node.$ref = `#/$defs/${file}${m[2] !== undefined ? `__${m[2]}` : ""}`
       })
       return copy
@@ -89,7 +89,7 @@ const only = (value: J): SchemaNode =>
       ? { type: "object", required: Object.keys(value), properties: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, only(v)])), additionalProperties: false }
       : { const: value }
 
-/** The schema as zod reads it as the draft does (the gaps of `z.fromJSONSchema` that check-2's `rewrite` closes; see its comment). */
+/** The schema as zod reads it as the draft does (the gaps of `z.fromJSONSchema` that check's `rewrite` closes; see its comment). */
 function rewrite(node: SchemaNode): SchemaNode {
   if (typeof node === "boolean") return node
   if (!isObject(node)) throw new Error("a schema is an object or a boolean")
@@ -159,18 +159,18 @@ const SHAPES: Record<ShapeName, { wire: z.ZodType; json: z.ZodType }> = {
   batchReport: { wire: Wire.batchReport, json: compile("batch-report", defs) },
 }
 
-// ---- check-2, run once ----
+// ---- check, run once ----
 
-const run = Bun.spawnSync([process.execPath, "scripts/check-2.ts", repo], { cwd: repo })
+const run = Bun.spawnSync([process.execPath, "scripts/check.ts", repo], { cwd: repo })
 const check2Out = run.stdout.toString()
-/** check-2's verdict per example file: `ok  <rel>` / `FAIL <rel>`, and `rejected: <reason>` after an invalid file. */
+/** check's verdict per example file: `ok  <rel>` / `FAIL <rel>`, and `rejected: <reason>` after an invalid file. */
 const check2 = new Map<string, { ok: boolean; reason?: string }>()
 for (const line of check2Out.split("\n")) {
   const m = /^(ok|FAIL)\s+((?:core|cli|http|mcp)\/\S+\.(?:nd)?json)(?:\s+rejected: (.*))?$/.exec(line)
   if (m) check2.set(m[2] as string, { ok: m[1] === "ok", ...(m[3] === undefined ? {} : { reason: m[3] }) })
 }
 
-/** A rejection by a contract schema, not by check-2's semantic rules; an exchange's reasons are prefixed `exchange <n>: `. */
+/** A rejection by a contract schema, not by check's semantic rules; an exchange's reasons are prefixed `exchange <n>: `. */
 const CONTRACT_REASON = /^(?:exchange \d+: )?(?:(?:envelope|catalog|stream-line|batch-report|cli-input): |line \d+: stream-line: )/
 
 // ---- the documents of the examples ----
@@ -178,7 +178,7 @@ const CONTRACT_REASON = /^(?:exchange \d+: )?(?:(?:envelope|catalog|stream-line|
 type Doc = { where: string; shape: ShapeName; value: unknown }
 type ExampleFile = { rel: string; invalid: boolean; docs: Doc[] }
 
-const EXAMPLES = join(repo, "examples", "2")
+const EXAMPLES = join(repo, "examples")
 const jsonFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => /\.(nd)?json$/.test(f)).toSorted() : [])
 
 /** The names of the batch outputs of the reference catalog: the `data` of an envelope with such a `meta.output` is a batch report. */
@@ -259,7 +259,7 @@ const verdict = (shape: ShapeName, value: unknown) => ({
 })
 const label = (file: ExampleFile, doc: Doc) => `${file.rel}${doc.where}`
 
-describe("check-2", () => {
+describe("check", () => {
   test("reports every example and no failure", () => {
     expect(run.exitCode, check2Out.split("\n").filter((l) => l.startsWith("FAIL")).join("\n")).toBe(0)
     expect(check2Out).toContain(" 0 failed")
@@ -287,14 +287,14 @@ describe(`zod and JSON Schema agree on ${examples.reduce((n, f) => n + f.docs.le
         })
       else {
         const reason = check2.get(file.rel)?.reason
-        test("check-2 rejects it with a reason", () => expect(reason).toBeString())
+        test("check rejects it with a reason", () => expect(reason).toBeString())
         if (reason !== undefined && CONTRACT_REASON.test(reason))
           test(`a contract schema rejects it (${reason.slice(0, 80)}): one document is rejected by both`, () => {
             const rejectedByBoth = file.docs.filter((doc) => {
               const v = verdict(doc.shape, doc.value)
               return !v.wire && !v.json
             })
-            expect(rejectedByBoth.length, `no document of ${file.rel} is rejected by both; check-2: ${reason}`).toBeGreaterThan(0)
+            expect(rejectedByBoth.length, `no document of ${file.rel} is rejected by both; check: ${reason}`).toBeGreaterThan(0)
           })
       }
     })

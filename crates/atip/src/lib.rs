@@ -1,7 +1,7 @@
 //! `atip`: what a tool shares to speak the `atip/2` contract (Agent Transport-Independent Protocol), its core and its
 //! CLI, HTTP and MCP bindings.
 //!
-//! The crate lives in the atip repository next to the spec (`spec/2/`) and its schemas (`schema/2/`), and depends on
+//! The crate lives in the atip repository next to the spec (`spec/`) and its schemas (`schema/`), and depends on
 //! no tool's crate.
 //!
 //! **Features.** `validate` (off by default) adds the JSON Schema validation of documents and links `jsonschema`. A tool
@@ -28,7 +28,7 @@
 //!   `schemas`).
 //! - [`catalog`]: the catalog as its `schema` answers hold it, and what derives from it: the full argument set and
 //!   `Input`, the projection onto each binding, the `schema` answers and OpenAPI 3.1.
-//! - [`schema`]: the contract's JSON Schemas (`schema/2/`), embedded, and with `validate` their validators.
+//! - [`schema`]: the contract's JSON Schemas (`schema/`), embedded, and with `validate` their validators.
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
 //! - [`argv`]: JSON mode, `--json` anywhere before the first `--` (CLI binding 3.1.4).
 //! - [`help`]: the command words over the clap tree (`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`) and `--help --json`
@@ -42,7 +42,7 @@
 //!   part-way (core 7.5, 6.3.2).
 //! - [`fields`]: field selection and projection, and the checks of a `fields` declaration (core 8.2, Annex F).
 //! - `check` (feature `validate`): the rules of the core and the three bindings that JSON Schema cannot state, over
-//!   catalogs, envelopes, streams, input documents and recorded exchanges: what `scripts/check-2.ts` checks.
+//!   catalogs, envelopes, streams, input documents and recorded exchanges: what `scripts/check.ts` checks.
 
 pub mod argv;
 pub mod catalog;
