@@ -59,3 +59,4 @@ section number inside one is that of the release that took it; `approaches/migra
 | D48 | 2026-11-30 | 1.6.2 | [Decisions are kept in decisions/, never in the spec or its annexes](D48-decisions-outside-the-spec.md) |
 | D49 | 2026-12-01 | 2.0 (draft) | [The design of atip/2: one core, three bindings](D49-atip-2-design.md) |
 | D50 | 2026-12-01 | 2.0 (draft) | [The MCP binding serves umbrella tools, one per effect](D50-mcp-umbrella-tools.md) |
+| D51 | 2026-12-01 | TS 0.3.0 | [Operations take zod or Effect Schema; atip needs no JSON Schema validator](D51-schema-libraries.md) |
