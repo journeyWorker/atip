@@ -62,3 +62,4 @@ section number inside one is that of the release that took it; `approaches/migra
 | D51 | 2026-12-01 | TS 0.3.0 | [Operations take zod or Effect Schema; atip needs no JSON Schema validator](D51-schema-libraries.md) |
 | D52 | 2026-12-01 | 2.0 (draft) | [The MCP binding follows the latest MCP revision only](D52-mcp-latest-revision.md) |
 | D53 | 2026-12-01 | 2.0 (draft) | [Follow the global standards first; add only what atip needs](D53-standards-first.md) |
+| D54 | 2026-12-01 | 2.0 (draft) | [One declaration folded into three surfaces; existing tools follow](D54-one-declaration-three-surfaces.md) |
