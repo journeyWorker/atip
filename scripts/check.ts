@@ -3670,7 +3670,8 @@ function requestAnswerProblems(cat: Catalog, op: JO, args: JO, env: JO): string[
   }
   const refusal = why.length ? refusalOf(why[0]) : undefined
   const error = errorOf(env)
-  if (!refusal || !error || isObject(error) === false || asList(error.details).length) return []
+  // An answer that lists several errors in `details` is held to the same rule: its own code, reason and field are those of the first class that fails (core 4.4 step 2).
+  if (!refusal || !error || isObject(error) === false) return []
   if (error.code === refusal.code && error.reason === refusal.reason) {
     const at = why[0].slice(why[0].indexOf(": ") + 2).split(" ")[0].replace(/:$/, "")
     return at.startsWith("/") && error.field !== at ? [bad(REQ.field, `the request is refused at ${at}, the first check that fails; the answer names ${JSON.stringify(error.field)} (core 4.4 step 2)`)] : []
