@@ -675,7 +675,10 @@ reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the 
    reconcile with the system that holds the effect. If it still cannot determine the outcome, it refuses with a
    registered code of its own whose condition is `REQUIRED` (such as `RECONCILIATION_REQUIRED`, `refused: true`,
    `retryable: false`), with `hint` or `meta.next` naming a durable inspection operation; the key remains reserved and
-   a new key MUST NOT start the same work meanwhile.
+   a new key MUST NOT start the same work meanwhile. An operation that declares `idempotencyKey` and whose
+   `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (12.5.2). The one exception is an
+   operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (7.3), it MAY run the
+   work again on such a repeat instead of reconciling, and then needs no such code.
 6. **Retention.** Keys are retained at least until their work finishes; callers MUST NOT reuse a key for new work after
    its documented retention window.
 
