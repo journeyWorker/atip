@@ -824,6 +824,12 @@ fn subscription_problems(exchange: &Exchange) -> Vec<String> {
             "subscriptions/listen: no acknowledgement {acknowledged} came before the response"
         )),
     }
+    // a server that sends no task notification sends nothing between the acknowledgement and the closure (MCP binding 7.2.4)
+    if let Some(extra) = exchange.notifications.get(1) {
+        out.push(format!(
+            "subscriptions/listen: {extra} follows the acknowledgement; only the closure does"
+        ));
+    }
     match exchange.result() {
         Some(result) if *result == atip::mcp::subscription_closed(id) => {}
         Some(result) => out.push(format!(
@@ -1387,6 +1393,11 @@ mod tests {
             json!({"jsonrpc": "2.0", "id": 7, "result": atip::mcp::subscription_closed(&json!(7))}),
         );
         assert!(subscription_problems(&listen).is_empty());
+        listen
+            .notifications
+            .push(json!({"jsonrpc": "2.0", "method": "notifications/tasks/status", "params": {}}));
+        assert_eq!(subscription_problems(&listen).len(), 1);
+        listen.notifications.truncate(1);
         listen.response = Some(
             json!({"jsonrpc": "2.0", "id": 7, "result": {"resultType": "complete", "taskIds": []}}),
         );
