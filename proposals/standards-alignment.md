@@ -1232,6 +1232,36 @@ Two changes, both for context and for intermediaries:
 A `CreateTaskResult` and a `tasks/get` result are not tool results and have no `outputSchema`. The `result` inside a
 completed task is a tool result, and conforms to it.
 
+### 6.7. Open: `operation` as an enum in each tool's `inputSchema`
+
+Not settled. It is put to the owner when the spec is written (11.3).
+
+**The measurement.** forca's owner measured forca's per-domain umbrella tools on real transcripts: 8 days, 38
+sessions, 781 round trips (`forca-storage/projects/forca/owner/survey/2026-12-01-mcp-umbrella/roundtrips/RESULT.md`).
+Wrong calls were 37 of 730. Five were a wrong operation name and 19 a wrong or missing argument name. Operation names
+were rarely wrong because the host checks the tool's `enum`. The owner's criterion for the grouping, given the same
+day, is the number of round trips and wrong calls, not tokens.
+
+**The proposal.** Each of the three tools lists the operations it serves as an `enum` of `operation`, in place of
+the pattern. A host that checks the schema then refuses a wrong name or a wrong tool before the call.
+
+**What it changes, and must change with it.**
+
+- 6.1's `tools/list` is no longer fixed. It becomes a function of the catalog, and the checker derives it and
+  compares, as it does for the OpenAPI document.
+- Where a deployment serves a catalog per caller (`spec/core.md` 12.2.1), the list differs per caller. Its
+  `cacheScope` then follows the caller's authorisation: `public` only when every caller sees the same catalog,
+  `private` otherwise, and `ttlMs` no longer than the catalog stays true.
+- The cost is the operation names in every session's context: about 15 to 25 characters each.
+- The server's own checks stay as they are. An `enum` helps only a host that validates against it. A host may skip
+  validation, hold a cached list, or be called directly. So the resolution order of `spec/binding-mcp.md` 2.1.2
+  stands whole: `OPERATION_NOT_FOUND`, `WRONG_TOOL` and the structured refusals for arguments are still answered
+  by the server, and the checker still tests them.
+
+**Two rules follow from the same measurement whatever is decided about the enum.** A refusal for an unknown or a
+missing argument lists every argument name of the operation in `expected`, so that the next call needs no lookup.
+A failure is the same JSON document as a success on every surface.
+
 ## 7. Core changes
 
 `refused` keeps its meaning and stays the member every binding reads first.
@@ -1387,6 +1417,13 @@ routes and methods, the version segment as the tool's surface, `GET` or `QUERY` 
 expired item, 422 for input errors, the statuses that stay, `Accept-Query`, the `Idempotency-Key` header (house
 practice already), `Location` on a 202, caching, OpenAPI 3.2.1, no `If-Match`, no `Prefer`, no input-required
 result, the smaller `outputSchema`, `x-mcp-header`.
+
+### 11.3. Open, for the owner
+
+| # | Question | Recommendation |
+|---|---|---|
+| O1 | `operation` as an `enum` in each MCP tool's `inputSchema` (6.7) | Adopt, with the list derived from the catalog and its `cacheScope` following the caller's authorisation |
+| O2 | MCP tools grouped by effect (D50) or by domain, as forca groups them today | Decide after both are measured by the same script on real sessions (6.7) |
 
 ## 12. Sources
 
