@@ -32,42 +32,56 @@ const standards = new WeakMap<Schema.Top, { readonly "~standard": { validate(val
 
 const astOf = (field: unknown): SchemaAST.AST => (field as Schema.Top).ast;
 
-/** The checks of an AST and of its encoded form, through array elements. */
-const checksOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.Check<unknown>> => {
-  const out: Array<SchemaAST.Check<unknown>> = [];
-  const seen = new Set<SchemaAST.AST>();
-  const visit = (node: SchemaAST.AST): void => {
-    if (seen.has(node)) return;
-    seen.add(node);
-    out.push(...((node.checks ?? []) as ReadonlyArray<SchemaAST.Check<unknown>>));
-    if (SchemaAST.isArrays(node)) for (const child of [...node.elements, ...node.rest]) visit(child);
-    const encoded = SchemaAST.toEncoded(node);
-    if (encoded !== node) visit(encoded);
-  };
-  visit(ast);
-  return out;
+/** The filters of a check, a group's members included. */
+const filtersOf = (check: SchemaAST.Check<unknown>): ReadonlyArray<SchemaAST.Filter<unknown>> =>
+  check._tag === "FilterGroup" ? check.checks.flatMap((member) => filtersOf(member as SchemaAST.Check<unknown>)) : [check];
+
+const filtersOn = (node: SchemaAST.AST): ReadonlyArray<SchemaAST.Filter<unknown>> =>
+  ((node.checks ?? []) as ReadonlyArray<SchemaAST.Check<unknown>>).flatMap(filtersOf);
+
+/** The nodes the encoding chain of `node` reaches: its wire side. */
+const encodedNodes = (node: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>
+  (node.encoding ?? []).flatMap((link) => [link.to, ...encodedNodes(link.to)]);
+
+const nameOf = (filter: SchemaAST.Filter<unknown>): string => {
+  const annotations: Readonly<Record<string, unknown>> = filter.annotations ?? {};
+  return `the check "${String(annotations["expected"] ?? annotations["title"] ?? annotations["description"] ?? "a filter")}"`;
 };
 
 /**
- * The name of a check its JSON Schema leaves out: one without a `toJsonSchema` annotation, or one whose fragment is an
+ * Whether a filter's JSON Schema leaves it out: it has no `toJsonSchema` annotation, or its fragment is an
  * approximation that drops the constraint (`[{}, true]`, as `isPattern` gives a pattern without the `u` flag). A
  * looser fragment that keeps its bound (`isMaxLength` counts UTF-16 code units, JSON Schema code points, as zod's
  * `.max()` does) is published.
  */
-const unpublishedCheck = (check: SchemaAST.Check<unknown>): string | undefined => {
-  if (check._tag === "FilterGroup") {
-    for (const child of check.checks) {
-      const name = unpublishedCheck(child as SchemaAST.Check<unknown>);
-      if (name !== undefined) return name;
-    }
-    return undefined;
-  }
-  const annotations: Readonly<Record<string, unknown>> = check.annotations ?? {};
-  const callback = annotations["toJsonSchema"];
-  const named = `the check "${String(annotations["expected"] ?? annotations["title"] ?? annotations["description"] ?? "a filter")}"`;
-  if (typeof callback !== "function") return named;
+const dropped = (filter: SchemaAST.Filter<unknown>): boolean => {
+  const callback: unknown = filter.annotations?.["toJsonSchema"];
+  if (typeof callback !== "function") return true;
   const fragment: unknown = callback({ type: undefined, schemas: [] });
-  return Array.isArray(fragment) && isJsonObject(fragment[0]) && Object.keys(fragment[0]).length === 0 ? named : undefined;
+  return Array.isArray(fragment) && isJsonObject(fragment[0]) && Object.keys(fragment[0]).length === 0;
+};
+
+/**
+ * The first check of an argument schema its JSON Schema leaves out. Effect publishes the encoded side, so a check on
+ * the decoded side of a transformation (`Schema.NumberFromString.check(...)`) is left out, unless the encoded side
+ * runs the same filter (as `withDecodingDefaultKey` keeps them); on the encoded side, a filter its JSON Schema drops.
+ */
+const unpublishedCheck = (node: SchemaAST.AST): string | undefined => {
+  const filters = filtersOn(node);
+  if (node.encoding !== undefined) {
+    const wire = new Set(encodedNodes(node).flatMap(filtersOn).map((filter) => filter.run));
+    const decoded = filters.find((filter) => !wire.has(filter.run));
+    if (decoded !== undefined) return `${nameOf(decoded)} on the decoded side of a transformation`;
+  } else {
+    const left = filters.find(dropped);
+    if (left !== undefined) return nameOf(left);
+  }
+  const children = [...(node.encoding ?? []).map((link) => link.to), ...(SchemaAST.isArrays(node) ? [...node.elements, ...node.rest] : [])];
+  for (const child of children) {
+    const found = unpublishedCheck(child);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 };
 
 /** Bounds two schemas of an `allOf` may both state: the tighter one is their intersection. */
@@ -131,13 +145,7 @@ export const effectAdapter: SchemaAdapter = {
     const annotations = (SchemaAST.resolve(astOf(field)) ?? {}) as Record<string, unknown>;
     return Object.fromEntries(META_KEYS.filter((key) => annotations[key] !== undefined).map((key) => [key, annotations[key]]));
   },
-  unpublished: (field) => {
-    for (const check of checksOf(astOf(field))) {
-      const name = unpublishedCheck(check);
-      if (name !== undefined) return name;
-    }
-    return undefined;
-  },
+  unpublished: (field) => unpublishedCheck(astOf(field)),
 };
 
 declare module "effect/Schema" {

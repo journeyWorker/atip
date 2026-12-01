@@ -11,10 +11,34 @@ import { checkValue } from "./schema-check.ts";
 
 const isZod = (value: unknown): value is z.ZodType => value instanceof z.ZodType;
 
-/** The wrapped schema of a zod definition (`optional`, `default`, …) and an array's element. */
-const children = (schema: z.ZodType): ReadonlyArray<z.ZodType> => {
-  const def: object = schema._zod.def;
-  return ["innerType", "element"].map((key) => Reflect.get(def, key)).filter(isZod);
+type ZodCheck = { readonly _zod: { readonly def: { readonly check: string } } };
+
+const member = (schema: z.ZodType, key: string): z.ZodType | undefined => {
+  const value: unknown = Reflect.get(schema._zod.def, key);
+  return isZod(value) ? value : undefined;
+};
+
+/**
+ * The first check of `schema` its input-side JSON Schema leaves out: a `.refine()` anywhere, and any check after a
+ * transformation (the `out` side of a `.transform()` or `.pipe()`), which JSON Schema of the input never sees.
+ */
+const unpublishedCheck = (schema: z.ZodType, decoded: boolean): string | undefined => {
+  const checks: ReadonlyArray<ZodCheck> = Reflect.get(schema._zod.def, "checks") ?? [];
+  if (checks.some((check) => check._zod.def.check === "custom")) return "a .refine() check";
+  const after = checks[0];
+  if (decoded && after !== undefined) return `a ${after._zod.def.check} check after a .transform() or .pipe()`;
+  // the wrapped schema (optional, default, …) and an array's element are on the same side; a pipe's out is decoded
+  const sides: ReadonlyArray<readonly [z.ZodType | undefined, boolean]> = [
+    [member(schema, "innerType"), decoded],
+    [member(schema, "element"), decoded],
+    [member(schema, "in"), decoded],
+    [member(schema, "out"), true],
+  ];
+  for (const [child, side] of sides) {
+    const found = child === undefined ? undefined : unpublishedCheck(child, side);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 };
 
 export const zodAdapter: SchemaAdapter = {
@@ -33,17 +57,7 @@ export const zodAdapter: SchemaAdapter = {
   objectOf: (name, field) => z.object({ [name]: field as z.ZodType }),
   // zod's JSON Schema carries the metadata itself
   metadata: () => ({}),
-  unpublished: (field) => {
-    const todo = [field as z.ZodType];
-    while (todo.length > 0) {
-      const schema = todo.pop() as z.ZodType;
-      const checks: ReadonlyArray<{ readonly _zod: { readonly def: { readonly check: string } } }> =
-        Reflect.get(schema._zod.def, "checks") ?? [];
-      if (checks.some((check) => check._zod.def.check === "custom")) return "a .refine() check";
-      todo.push(...children(schema));
-    }
-    return undefined;
-  },
+  unpublished: (field) => unpublishedCheck(field as z.ZodType, false),
 };
 
 const tagged = <S extends z.ZodType>(schema: S, tag: Tag): S => schema.meta({ [TAG_KEY]: tag as unknown as Json }) as S;

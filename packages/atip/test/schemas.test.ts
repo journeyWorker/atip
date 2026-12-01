@@ -1,10 +1,11 @@
 /**
- * The schemas `defineTool` refuses, whatever their library (D51): an argument check its JSON Schema leaves out, an
- * argument that is no value type, a domain outside Annex V, a published schema outside the subset of Annex S2 rule 18,
+ * The schemas `defineTool` refuses, whatever their library (D51): an argument check its JSON Schema leaves out (before
+ * or after a transformation), an argument that is no value type, a default a caller could not send or that changes
+ * from one decoding to the next, a domain outside Annex V, a published schema outside the subset of Annex S2 rule 18,
  * and a shared argument declared two ways. Each refusal names the operation, the argument or schema, and the rule.
  */
 import { describe, expect, test } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, SchemaTransformation } from "effect";
 import { z } from "zod";
 import { defineOperation, defineTool, type InputSchema, type OutputSchema, report } from "../src/index.ts";
 import { sharedArgument as effectShared } from "../src/effect.ts";
@@ -120,6 +121,86 @@ describe("zod arguments", () => {
         operations: [operation("team_show", z.object({ team })), operation("team_list", z.object({ team: team.optional() }))],
       }),
     ).toThrow(/team_list: shared argument team differs from its other uses/);
+  });
+});
+
+describe("checks around a transformation", () => {
+  test("zod: a .refine() before a .transform() is refused", () => {
+    const name = z
+      .string()
+      .refine((value) => value.length % 2 === 0)
+      .transform((value) => value.trim())
+      .describe("A name");
+    expect(() => tool(z.object({ name }))).toThrow(/argument name: its zod schema checks a \.refine\(\) check, which its JSON Schema leaves out/);
+  });
+
+  test("zod: a check on the out side of a .pipe() is refused", () => {
+    const count = z.string().transform(Number).pipe(z.number().min(1)).describe("A count");
+    expect(() => tool(z.object({ count }))).toThrow(/argument count: its zod schema checks a \w+ check after a \.transform\(\) or \.pipe\(\)/);
+  });
+
+  test("Effect Schema: a check on the decoded side of a transformation is refused", () => {
+    const count = Schema.NumberFromString.check(Schema.isGreaterThan(0)).annotate({ description: "A count" });
+    expect(() => tool(Schema.Struct({ count }))).toThrow(
+      /argument count: its Effect Schema schema checks the check ".*" on the decoded side of a transformation/,
+    );
+  });
+
+  test("Effect Schema: a filter without a JSON Schema on the encoded side is refused", () => {
+    const even = Schema.makeFilter((value: string) => value.length % 2 === 0, { expected: "an even length" });
+    const count = Schema.String.check(even)
+      .pipe(Schema.decodeTo(Schema.Number, SchemaTransformation.numberFromString))
+      .annotate({ description: "A count" });
+    expect(() => tool(Schema.Struct({ count }))).toThrow(/argument count: .*checks the check "an even length", which its JSON Schema leaves out/);
+  });
+
+  test("Effect Schema: a transformation without checks publishes its wire type", () => {
+    const count = Schema.optionalKey(Schema.NumberFromString).annotate({ description: "A count" });
+    expect(() => tool(Schema.Struct({ count }))).not.toThrow();
+  });
+});
+
+describe("defaults", () => {
+  test("zod: a default transformed off the wire type is refused", () => {
+    const count = z.string().default("42").transform(Number).describe("A count");
+    expect(() => tool(z.object({ count }))).toThrow(
+      /argument count: its default 42 must be a string; a default is a value a caller could send, so declare it on the wire type/,
+    );
+  });
+
+  test("zod: a default that is no JSON value is refused", () => {
+    const since = z
+      .string()
+      .default("2024-01-01")
+      .transform((value) => new Date(value))
+      .describe("Since");
+    expect(() => tool(z.object({ since }))).toThrow(/argument since: its default .* is no JSON value; .*defaultNote/);
+  });
+
+  test("zod: a default outside the argument's domain is refused", () => {
+    expect(() => tool(z.object({ limit: z.int().min(1).default(0).describe("At most") }))).toThrow(/argument limit: its default 0 must be/);
+  });
+
+  test("Effect Schema: a default decoded off the wire type is refused", () => {
+    const count = Schema.NumberFromString.pipe(Schema.withDecodingDefaultKey(Effect.succeed("42"))).annotate({ description: "A count" });
+    expect(() => tool(Schema.Struct({ count }))).toThrow(/argument count: its default 42 must be a string; .*declare it on the wire type/);
+  });
+
+  test("zod: a default computed at each decoding is refused", () => {
+    const token = z
+      .string()
+      .default(() => crypto.randomUUID())
+      .describe("A token");
+    expect(() => tool(z.object({ token }))).toThrow(
+      /argument token: its default differs from one decoding to the next; .*optional .*defaultNote/,
+    );
+  });
+
+  test("Effect Schema: a default computed at each decoding is refused", () => {
+    const token = Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID()))).annotate({
+      description: "A token",
+    });
+    expect(() => tool(Schema.Struct({ token }))).toThrow(/argument token: its default differs from one decoding to the next/);
   });
 });
 

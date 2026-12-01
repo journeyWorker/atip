@@ -49,7 +49,10 @@ thing publish the same catalog.
 2. **Required, optional and the default.** The package decodes `{}` against a one-member object: a failure makes the
    argument `required`, a success without the member makes it optional, and a success with it gives its `default`. The
    rule needs no knowledge of either library's wrappers (`.optional()`, `.default()`, `Schema.optionalKey`,
-   `Schema.withDecodingDefaultKey`).
+   `Schema.withDecodingDefaultKey`). It decodes twice and refuses a default that differs between the two (a default
+   computed at each decoding, such as a fresh id), and it refuses a default that is no JSON value or fails the
+   argument's own `Input` property (a default transformed off the wire type, such as `.default("42").transform(Number)`).
+   A catalog states one default a caller could send; a computed one is an optional argument with a `defaultNote`.
 3. **Value type and domain from JSON Schema.** A JSON Schema `array` makes the argument repeatable, and its `items`
    carry the value; a keyword on the list itself (`maxItems`, `uniqueItems`) is refused, since no domain states it.
    - `type: "string"` with `enum` becomes `valueType: "enum"` and `possibleValues: [...]` (`z.enum`, `Schema.Literals`).
@@ -81,10 +84,12 @@ thing publish the same catalog.
    (`variadic: false`, `commaList: false`, `count: false`, and `valueName` when equal to the argument's `UPPER_SNAKE`
    name) before emitting the CLI catalog (`binding-cli 9.2` rule 4).
 
-An argument check its JSON Schema leaves out (a zod `.refine()`, an Effect filter without a JSON Schema, a pattern
-without the `u` flag) is refused: a domain states every restriction of the argument's value (Annex V), so such a check
-is a validator (`core 12.5.3`). One looser fragment is accepted: a length bound counts UTF-16 code units in JavaScript
-and code points in JSON Schema, in both libraries.
+An argument check its JSON Schema leaves out is refused: a zod `.refine()` anywhere, including before a `.transform()`,
+a check after a `.transform()` or on the `out` side of a `.pipe()`, an Effect filter without a JSON Schema, a pattern
+without the `u` flag, and an Effect filter on the decoded side of a transformation (`Schema.NumberFromString.check(...)`;
+Effect publishes the encoded side). A domain states every restriction of the argument's value (Annex V), so such a
+check is a validator (`core 12.5.3`). One looser fragment is accepted: a length bound counts UTF-16 code units in
+JavaScript and code points in JSON Schema, in both libraries.
 
 ### 1.3 Publishing output schemas
 

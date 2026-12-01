@@ -195,8 +195,10 @@ const input = Schema.Struct({
 - **Required, optional and defaults.** An argument is `required: true` unless it is optional (`.optional()`,
   `Schema.optionalKey`) or has a default (`.default(value)`, `Schema.withDecodingDefaultKey(Effect.succeed(value))`).
   `Schema.optional` is refused: it also admits `undefined`, which JSON has no value for. A `boolean` argument and a
-  `cli.count` integer argument are always optional and default to `false` and `0`. A runtime-computed default is
-  declared optional with the metadata `defaultNote: "..."`.
+  `cli.count` integer argument are always optional and default to `false` and `0`. A default must be a JSON value a
+  caller could send: one that fails the argument's own value type and domain (a default transformed off the wire type,
+  such as `.default("42").transform(Number)`) is refused, and so is one that differs between two decodings (computed at
+  each call). Declare such a default as an optional argument with the metadata `defaultNote: "..."`.
 - **CLI metadata (`CliFacts`).** Pass `cli: { ... }` in the metadata for CLI-only facts (`binding-cli 2.3`): `position`
   (0-based positional operand index; absent means a `--kebab-case` option flag), `variadic` (`true` on the last
   positional array operand), `short` (single ASCII letter), `valueName` (placeholder in `--help`; omitted when equal to
@@ -204,10 +206,11 @@ const input = Schema.Struct({
   and `count` (each `--flag` increments an integer from `0`). `@journeykit/atip/effect` adds `cli` and `defaultNote` to
   Effect's annotation types.
 - **Every check is published.** A domain states every restriction of an argument's value (Annex V), so `defineTool`
-  refuses a check the argument's JSON Schema leaves out: a zod `.refine()`, an Effect filter without a JSON Schema, a
-  pattern without the `u` flag (Effect publishes no pattern without it), and a restriction of a repeatable argument's
-  list (`.max(3)` on the array). It also refuses a domain outside the profile of Annex V, such as a pattern with `.` or
-  a `|` outside parentheses. Declare such a check as a validator.
+  refuses a check the argument's JSON Schema leaves out: a zod `.refine()` (before or after a `.transform()`), a check
+  after a `.transform()` or `.pipe()`, an Effect filter without a JSON Schema or on the decoded side of a
+  transformation, a pattern without the `u` flag (Effect publishes no pattern without it), and a restriction of a
+  repeatable argument's list (`.max(3)` on the array). It also refuses a domain outside the profile of Annex V, such as
+  a pattern with `.` or a `|` outside parentheses. Declare such a check as a validator.
 - **Shared arguments.** `sharedArgument(name, schema)` tags a schema so every operation using it under `name` lists
   `"name"` by string in `operation.arguments` and shares one definition in `tree.arguments` (`core 12.3`). An operation
   that uses it otherwise (optional where the others require it) is refused; declare its own argument instead.

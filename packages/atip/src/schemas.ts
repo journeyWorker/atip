@@ -4,10 +4,11 @@
  * domains (Annex V), publishes the output schemas, checks that everything published stays within Annex S2 rule 18 and
  * the domain profile of Annex V, and decodes an input document for the handler.
  */
+import { propertySchema } from "./catalog.ts";
 import { domainProblem, orderedDomain } from "./domain.ts";
 import { effectAdapter } from "./effect.ts";
 import { walkRefs } from "./fields.ts";
-import { isJsonObject, type Json, type JsonObject } from "./json.ts";
+import { isJson, isJsonObject, type Json, type JsonObject, sameJson } from "./json.ts";
 import { type ArgumentDocument, type CliFacts, RESERVED, SAFE_INTEGER, type ValueType } from "./operation.ts";
 import {
   type DecodeIssue,
@@ -19,6 +20,7 @@ import {
   TAG_KEY,
   type Tag,
 } from "./schema-adapter.ts";
+import { checkValue } from "./schema-check.ts";
 import { zodAdapter } from "./zod.ts";
 
 const ADAPTERS: ReadonlyArray<SchemaAdapter> = [zodAdapter, effectAdapter];
@@ -120,8 +122,10 @@ const deriveArgument = (
   if (["json", "input", "help", "version"].includes(name)) throw new Error(`${where}: the name is reserved for a CLI flag (core 4.3.3)`);
   const object = adapter.objectOf(name, field);
   const tag = tagOf(meta as JsonObject);
-  // required and the default: what decoding a document without the argument gives
+  // required and the default: what decoding a document without the argument gives, twice, so a default computed at
+  // each decoding shows itself
   const empty = adapter.decode(object, {});
+  const again = adapter.decode(object, {});
   let optional = false;
   let hasDefault = false;
   let defaultValue: unknown;
@@ -132,6 +136,10 @@ const deriveArgument = (
       defaultValue = value[name];
     } else optional = true;
   }
+  if (hasDefault && !("value" in again && sameJson((again.value as Record<string, unknown>)[name], defaultValue)))
+    throw new Error(
+      `${where}: its default differs from one decoding to the next; a catalog states one default, so make the argument optional and say what the handler uses in defaultNote`,
+    );
   let valueType: ValueType;
   let possibleValues: ReadonlyArray<string> | undefined;
   let repeatable = false;
@@ -175,6 +183,21 @@ const deriveArgument = (
   }
   const problem = domainProblem(valueType, domain);
   if (problem !== undefined) throw new Error(`${where}: ${problem}`);
+  if (hasDefault) {
+    // the default is checked as a caller's value is: against the argument's property in Input (core 4.2.2)
+    const inputProperty = propertySchema({
+      name,
+      ...(valueType === "string" ? {} : { valueType }),
+      ...(possibleValues === undefined ? {} : { possibleValues }),
+      ...(repeatable ? { repeatable: true as const } : {}),
+      ...(Object.keys(domain).length > 0 ? { domain } : {}),
+    });
+    const why = isJson(defaultValue) ? checkValue(defaultValue, inputProperty) : "is no JSON value";
+    if (why !== undefined)
+      throw new Error(
+        `${where}: its default ${isJson(defaultValue) ? JSON.stringify(defaultValue) : String(defaultValue)} ${why}; a default is a value a caller could send, so declare it on the wire type (before any transformation), or make the argument optional and say what the handler uses in defaultNote`,
+      );
+  }
   const cli = isJsonObject(meta["cli"]) ? (meta["cli"] as CliFacts) : undefined;
   const help = meta["description"];
   if (typeof help !== "string" || help === "") throw new Error(`${where}: give it a description (help, core 12.5.1)`);

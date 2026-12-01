@@ -172,9 +172,11 @@ handshake (`server/discover` answers the versions, the capabilities and the inst
   gives the argument helpers for Effect Schema under the same names, and types the annotations `cli` and `defaultNote`.
   Both libraries take one path: Standard Schema decodes the input, JSON Schema (draft 2020-12) is published. A handler's
   data is what the published output schema describes (zod's output type, Effect's `Encoded`), sent as it is.
-- **`defineTool` refuses what a catalog cannot state.** An argument check its JSON Schema leaves out (a zod
-  `.refine()`; in Effect Schema, a filter without a JSON Schema or a pattern without the `u` flag), a restriction of a
-  repeatable argument's list, an argument that is no value type (`Schema.optional`, `Schema.Number`), a domain outside
+- **`defineTool` refuses what a catalog cannot state.** An argument check its JSON Schema leaves out (a zod `.refine()`
+  or a check after a `.transform()` or `.pipe()`; in Effect Schema, a filter without a JSON Schema, a pattern without
+  the `u` flag, or a filter on the decoded side of a transformation), a restriction of a repeatable argument's list, an
+  argument that is no value type (`Schema.optional`, `Schema.Number`), a default a caller could not send (no JSON value,
+  or outside the argument's value type and domain) or that differs from one decoding to the next, a domain outside
   Annex V, a published schema outside Annex S2 rule 18 (`if`, `unevaluatedProperties`, …), and a shared argument one
   operation declares otherwise. Each message names the operation, the argument or schema, and the rule.
 - **Examples are input documents**, not command lines.
