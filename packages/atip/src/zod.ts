@@ -22,11 +22,8 @@ export const zodAdapter: SchemaAdapter = {
   owns: isZod,
   decode: (schema, value) => fromStandard("zod", (schema as z.ZodType)["~standard"].validate(value)),
   jsonSchema: (schema, use): JsonSchemaForm => {
-    const json = z.toJSONSchema(schema as z.ZodType, {
-      target: "draft-2020-12",
-      io: use === "argument" ? "input" : "output",
-      unrepresentable: "any",
-    }) as Record<string, Json>;
+    const options = { target: "draft-2020-12", io: use === "argument" ? "input" : "output", unrepresentable: "any" } as const;
+    const json = z.toJSONSchema(schema as z.ZodType, options) as Record<string, Json>;
     const defs = json["$defs"];
     delete json["$schema"];
     delete json["$defs"];

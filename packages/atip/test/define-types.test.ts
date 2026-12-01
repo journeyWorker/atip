@@ -1,7 +1,7 @@
 /**
  * The types `defineOperation` gives a handler, checked by `bun run typecheck`: every `@ts-expect-error` line must be an
  * error. The handler's arguments come from the input (zod's output type, Effect Schema's `Type`), its result from the
- * output schema (zod's input type, Effect Schema's `Encoded`), its error channel from the declared errors and the core
+ * output schema (zod's output type, Effect Schema's `Encoded`), its error channel from the declared errors and the core
  * codes.
  */
 import { expect, test } from "bun:test";
@@ -55,5 +55,7 @@ test("handlers of Effect Schema operations are typed by the declaration", () => 
   defineOperation(effectSpec, () => Effect.succeed({ name: "Ada", joined: 2024 }));
   // @ts-expect-error the arguments are the input's decoded type
   defineOperation(effectSpec, (args) => Effect.succeed({ name: args.team, joined: "2024" }));
+  // @ts-expect-error cli is typed in Effect's annotations: a position is a number
+  Schema.String.annotate({ cli: { position: "first" } });
   expect(true).toBe(true);
 });

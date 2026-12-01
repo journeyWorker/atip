@@ -56,7 +56,7 @@ export interface SchemaAdapter {
   decode(schema: unknown, value: unknown): Decoded;
   /**
    * The JSON Schema (draft 2020-12) of the schema: what a caller sends for an `argument`, what the tool answers for an
-   * `output`. The metadata keys of `META_KEYS` stay in it.
+   * `output` (zod's output type, Effect's encoded form). The metadata keys of `META_KEYS` stay in it.
    */
   jsonSchema(schema: unknown, use: "argument" | "output"): JsonSchemaForm;
   /** The members of an object schema in order, or `undefined` when the schema is no object. */
@@ -103,5 +103,8 @@ export type OutputSchema = z.ZodType | Schema.Top | JsonObject;
 /** The arguments a handler gets: the decoded input. */
 export type ArgumentsOf<I> = I extends z.ZodType ? z.output<I> : I extends Schema.Top ? I["Type"] : never;
 
-/** The `data` of an output on the wire: zod's input, Effect's encoded form, any JSON for a JSON Schema. */
-export type DataOf<S> = S extends z.ZodType ? z.input<S> : S extends Schema.Top ? S["Encoded"] : Json;
+/**
+ * The `data` of an output, as the package sends it and its published JSON Schema says: zod's output type, Effect's
+ * encoded form, any JSON for a JSON Schema.
+ */
+export type DataOf<S> = S extends z.ZodType ? z.output<S> : S extends Schema.Top ? S["Encoded"] : Json;
