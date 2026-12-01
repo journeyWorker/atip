@@ -148,7 +148,9 @@ fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, V
 }
 
 /// `L1.paging`: a paged request with `limit: 1` returns at most one item and a next-page step that returns the next one,
-/// and its cursor with other arguments is refused with `CURSOR_INVALID` at `/cursor` (core 8.1).
+/// and its cursor with other arguments is refused with `CURSOR_INVALID` at `/cursor` (core 8.1). An operation the
+/// fixture lists no paged request of, and that needs no argument, is asked with none: what it lists then pages unless
+/// it is at most one item, which leaves nothing to page in the fixture state.
 fn paging(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.paging";
     let paged = operations_where(ctx, |_, arguments| takes(arguments, "cursor"));
@@ -161,18 +163,38 @@ fn paging(ctx: &mut Ctx<'_>) -> Res<()> {
             ctx.skip(ID, format!("{id}: paged: notRun"));
             continue;
         }
-        let entries = ctx.fixture.entries(&id).paged.clone();
+        let mut entries: Vec<Map<String, Value>> = ctx
+            .fixture
+            .entries(&id)
+            .paged
+            .iter()
+            .map(|invocation| invocation.arguments.clone())
+            .collect();
         if entries.is_empty() {
-            missing(
-                ctx,
-                ID,
-                format!("{id} pages and the fixture lists no paged request of it"),
-            );
-            continue;
+            match derived_page(ctx, &id)? {
+                Derived::Request(arguments) => entries.push(arguments),
+                Derived::Nothing(count) => {
+                    ctx.skip(
+                        ID,
+                        format!(
+                            "{id}: lists {count} item(s) in the fixture state, nothing to page"
+                        ),
+                    );
+                    continue;
+                }
+                Derived::Missing => {
+                    missing(
+                        ctx,
+                        ID,
+                        format!("{id} pages and the fixture lists no paged request of it"),
+                    );
+                    continue;
+                }
+            }
         }
         let arguments = ctx.arguments(&id);
-        for invocation in entries {
-            let request = Request::new(id.clone(), invocation.arguments).with("limit", json!(1));
+        for given in entries {
+            let request = Request::new(id.clone(), given).with("limit", json!(1));
             let first = ctx.send(&request)?;
             ctx.keep(&first);
             if !ctx.listed_ok(ID, &first) {
@@ -235,6 +257,33 @@ fn paging(ctx: &mut Ctx<'_>) -> Res<()> {
         }
     }
     Ok(())
+}
+
+/// What a paged operation without a fixture entry gives the paging check.
+enum Derived {
+    /// The request with no argument, which lists more than one item.
+    Request(Map<String, Value>),
+    /// The request with no argument lists this many items: nothing to page.
+    Nothing(u64),
+    /// The operation needs an argument, or its answer shows nothing: the fixture has to name a request.
+    Missing,
+}
+
+/// Asks `id` with no argument when it needs none, to page what it lists in the fixture state.
+fn derived_page(ctx: &mut Ctx<'_>, id: &str) -> Res<Derived> {
+    if ctx.arguments(id).iter().any(atip::catalog::is_required) {
+        return Ok(Derived::Missing);
+    }
+    let listed = ctx.send(&Request::new(id.to_string(), Map::new()))?;
+    let page = &listed.meta()["page"];
+    let Some(returned) = page["returned"].as_u64().filter(|_| listed.succeeded()) else {
+        return Ok(Derived::Missing);
+    };
+    Ok(if page["nextCursor"].is_string() || returned > 1 {
+        Derived::Request(Map::new())
+    } else {
+        Derived::Nothing(returned)
+    })
 }
 
 /// `L1.fields`: a selection keeps its paths and the declared `keep` (`meta.fields`), every selected member the
@@ -914,59 +963,58 @@ fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L2.skills` and `L2.guide-commands`: `skills_show` answers each guide without state and changes nothing, an unknown
-/// name is refused at `/name` with `expected`, and every fenced line of a guide that starts with the tool name parses
-/// as a request of the catalog once its placeholders are filled (core 12.8, CLI binding 5.3).
+/// `L2.skills` and `L2.guide-commands`: `skills.list` answers without state and changes nothing, `skills.get` answers
+/// each guide it lists, an unknown id is refused at `/id` with `expected`, and every fenced line of a guide that starts
+/// with the tool name parses as a request of the catalog once its placeholders are filled (core 12.8, CLI binding 5.3).
 fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.skills";
-    let first = ctx.send(&Request::new("skills_show", Map::new()).in_state(State::Empty))?;
-    if !first.succeeded() {
+    let listed = ctx.send(&Request::new("skills.list", Map::new()).in_state(State::Empty))?;
+    if !listed.succeeded() {
         ctx.fail_at(
             ID,
-            &first,
+            &listed,
             format!(
-                "skills_show without state answered {}",
-                first.outcome_words()
+                "skills.list without state answered {}",
+                listed.outcome_words()
             ),
         );
         return Ok(());
     }
-    if !first.changes.is_empty() {
+    if !listed.changes.is_empty() {
         ctx.fail_at(
             ID,
-            &first,
-            format!("skills_show changed {}", first.changes.join(", ")),
+            &listed,
+            format!("skills.list changed {}", listed.changes.join(", ")),
         );
     }
-    let names: Vec<String> = first
+    let ids: Vec<String> = listed
         .data()
-        .and_then(|data| data["guides"].as_array())
+        .and_then(|data| data["items"].as_array())
         .into_iter()
         .flatten()
-        .filter_map(|name| name.as_str().map(str::to_string))
+        .filter_map(|guide| guide["id"].as_str().map(str::to_string))
         .collect();
-    let mut requests: Vec<Request> = names
+    if ids.is_empty() {
+        ctx.fail_at(ID, &listed, "skills.list lists no guide".to_string());
+    }
+    let mut requests: Vec<Request> = ids
         .iter()
-        .map(|name| Request::new("skills_show", Map::new()).with("name", json!(name)))
+        .map(|id| Request::new("skills.get", Map::new()).with("id", json!(id)))
         .collect();
-    requests.push(Request::new("skills_show", Map::new()).with("name", json!("nosuch-xyz")));
+    requests.push(Request::new("skills.get", Map::new()).with("id", json!(UNKNOWN_GUIDE)));
     let answers = ctx.send_many(&requests)?;
-    let mut texts = vec![first
-        .data()
-        .and_then(|data| data["text"].as_str())
-        .unwrap_or_default()
-        .to_string()];
-    for (name, answer) in names.iter().zip(&answers) {
+    let mut texts = Vec::new();
+    for (id, answer) in ids.iter().zip(&answers) {
         let data = answer.data().cloned().unwrap_or_default();
-        if !answer.succeeded() || data["name"] != *name.as_str() {
+        if !answer.succeeded() || data["id"] != *id.as_str() {
             ctx.fail_at(
                 ID,
                 answer,
-                format!("the guide {name} answered {}", answer.outcome_words()),
+                format!("the guide {id} answered {}", answer.outcome_words()),
             );
         } else if let Some(why) = atip::schema::problems(atip::schema::Shape::Guide, &data).first()
         {
-            ctx.fail_at(ID, answer, format!("the guide {name}: {why}"));
+            ctx.fail_at(ID, answer, format!("the guide {id}: {why}"));
         }
         texts.push(data["text"].as_str().unwrap_or_default().to_string());
     }
@@ -976,12 +1024,12 @@ fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
                 .as_array()
                 .is_some_and(|items| !items.is_empty())
         });
-        if !unknown.refused() || unknown.field() != Some("/name") || !expected {
+        if !unknown.refused() || unknown.field() != Some("/id") || !expected {
             ctx.fail_at(
                 ID,
                 unknown,
                 format!(
-                    "an unknown guide answered {}, not a refusal at /name with expected",
+                    "an unknown guide answered {}, not a refusal at /id with expected",
                     unknown.outcome_words()
                 ),
             );
@@ -992,6 +1040,9 @@ fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
     }
     Ok(())
 }
+
+/// A guide id no tool has.
+const UNKNOWN_GUIDE: &str = "nosuch-xyz";
 
 /// The words of a fenced guide line with every `<UPPER_CASE>` placeholder replaced by `x`.
 fn filled(line: &str) -> Vec<String> {
@@ -1176,7 +1227,9 @@ fn effects(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.effects";
     let mut requests = Vec::new();
     for op in ctx.operation_ids() {
-        if ctx.effect(&op) != "read" || op == "schema" || op == "skills_show" {
+        if ctx.effect(&op) != "read"
+            || matches!(op.as_str(), "schema" | "skills.list" | "skills.get")
+        {
             continue;
         }
         if ctx.fixture.is_not_run(&op) {
@@ -1211,27 +1264,29 @@ mod tests {
     fn a_guide_step_is_a_request_of_the_catalog_with_its_placeholders_left_to_fill() {
         let mut catalog = atip::Catalog::new("fake", "1.0.0");
         catalog.insert(json!({"kind": "tree", "binding": "http", "level": "L2",
-            "operations": [{"operation": "item_show", "summary": "Show", "effect": "read"}]}));
-        catalog.insert(json!({"kind": "operation", "operation": "item_show", "summary": "Show", "effect": "read",
+            "collections": [{"collection": "items", "summary": "Items"}],
+            "operations": [{"operation": "items.find", "summary": "Find", "effect": "read", "on": "collection"}]}));
+        catalog.insert(json!({"kind": "operation", "operation": "items.find", "summary": "Find", "effect": "read",
+            "on": "collection",
             "arguments": [{"name": "name", "required": true, "domain": {"pattern": "^[a-z]+$"}}],
             "input": {"maxBytes": 4096}}));
         let problems = |line: &str| step_problems(&catalog, line);
         assert_eq!(
-            problems(r#"{"operation":"item_show","arguments":{"name":"<NAME>"}}"#),
+            problems(r#"{"operation":"items.find","arguments":{"name":"<NAME>"}}"#),
             Some(Vec::new())
         );
         assert_eq!(
-            problems(r#"{"operation":"item_show","arguments":{"name":"alpha"}}"#),
+            problems(r#"{"operation":"items.find","arguments":{"name":"alpha"}}"#),
             Some(Vec::new())
         );
         assert!(
-            problems(r#"{"operation":"item_show","arguments":{"name":"Alpha"}}"#)
+            problems(r#"{"operation":"items.find","arguments":{"name":"Alpha"}}"#)
                 .is_some_and(|found| !found.is_empty())
         );
-        assert!(problems(r#"{"operation":"item_show","arguments":{}}"#)
+        assert!(problems(r#"{"operation":"items.find","arguments":{}}"#)
             .is_some_and(|found| !found.is_empty()));
-        assert!(problems(r#"{"operation":"item_nosuch"}"#).is_some_and(|found| !found.is_empty()));
-        assert_eq!(problems("fake item show alpha --json"), None);
+        assert!(problems(r#"{"operation":"items.nosuch"}"#).is_some_and(|found| !found.is_empty()));
+        assert_eq!(problems("fake items find --name alpha --json"), None);
     }
 
     #[test]

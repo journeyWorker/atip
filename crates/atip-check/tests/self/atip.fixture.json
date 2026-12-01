@@ -25,6 +25,16 @@
       "retryable": false
     },
     {
+      "code": "CURSOR_INVALID",
+      "refused": true,
+      "retryable": false,
+      "reasons": [
+        "ARGUMENTS_CHANGED",
+        "EXPIRED",
+        "FOREIGN"
+      ]
+    },
+    {
       "code": "FIXTURE_INVALID",
       "refused": true,
       "retryable": false,
@@ -35,11 +45,6 @@
         "UNREADABLE",
         "WRONG_SHAPE"
       ]
-    },
-    {
-      "code": "GUIDE_NOT_FOUND",
-      "refused": true,
-      "retryable": false
     },
     {
       "code": "INPUT_CONFLICT",
@@ -102,6 +107,11 @@
       "code": "SCRATCH_UNAVAILABLE",
       "refused": true,
       "retryable": true
+    },
+    {
+      "code": "SKILL_NOT_FOUND",
+      "refused": true,
+      "retryable": false
     }
   ],
   "warnings": [
@@ -137,11 +147,21 @@
         }
       ]
     },
-    "skills_show": {
+    "skills.list": {
       "ok": [
         {
-          "operation": "skills_show",
+          "operation": "skills.list",
           "arguments": {}
+        }
+      ]
+    },
+    "skills.get": {
+      "ok": [
+        {
+          "operation": "skills.get",
+          "arguments": {
+            "id": "checker"
+          }
         }
       ]
     }

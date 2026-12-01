@@ -351,13 +351,15 @@ enum Kind {
 }
 
 /// The argument object of `arg` of the operation `operation` (core 12.5.1). `position` is the zero-based rank of an
-/// operand among the operation's operands and whether it is the last. A reserved argument ([`reserved_argument`]) must have
-/// its fixed shape, and merges its fixed domain into the one clap and the table give.
+/// operand among the operation's operands and whether it is the last; `item` says the operation acts on one item (core
+/// 4.1.5). A reserved argument ([`reserved_argument`]) must have its fixed shape (an `id` of an operation on an item is its
+/// first operand, every other one a flag), and merges its fixed domain into the one clap and the table give.
 pub fn project(
     operation: &str,
     arg: &Arg,
     name: String,
     position: Option<(u32, bool)>,
+    item: bool,
     rows: Rows<'_>,
 ) -> Result<Projected, Problem> {
     let unsupported = |shape: String| Problem::Unsupported {
@@ -502,15 +504,26 @@ pub fn project(
     };
     let reserved = reserved_argument(&name);
     if let Some(reserved) = reserved {
-        if positional || value_type != reserved.value_type || repeatable != reserved.repeatable {
+        let operand = name == "id" && item;
+        let placed = if operand {
+            position.is_some_and(|(at, _)| at == 0)
+        } else {
+            !positional
+        };
+        if !placed || value_type != reserved.value_type || repeatable != reserved.repeatable {
             return Err(unsupported(format!(
-                "`{name}` is a reserved argument: {}{}, given as a flag (core 4.3.1)",
+                "`{name}` is a reserved argument: {}{}, given {} (core 4.3.1, CLI binding 2.1)",
                 if reserved.repeatable {
                     "a repeatable "
                 } else {
                     ""
                 },
-                reserved.value_type.as_str()
+                reserved.value_type.as_str(),
+                if operand {
+                    "as the first operand"
+                } else {
+                    "as a flag"
+                }
             )));
         }
     }
@@ -639,7 +652,7 @@ mod tests {
             .get_arguments()
             .find(|arg| !is_transport(arg))
             .expect("the command has its argument");
-        project("run", arg, name_of(arg), None, Rows::default())
+        project("run", arg, name_of(arg), None, false, Rows::default())
     }
 
     #[test]
@@ -738,6 +751,7 @@ mod tests {
             arg,
             name_of(arg),
             None,
+            false,
             Rows {
                 tool: None,
                 op: Some(&row),
@@ -762,6 +776,7 @@ mod tests {
             arg,
             name_of(arg),
             None,
+            false,
             Rows {
                 tool: Some(&row),
                 op: None,

@@ -23,7 +23,7 @@ pub const CONTRACT: &str = "atip/2";
 /// minor; `atip/2` has one, `2.0`.
 pub const CONTRACT_VERSION: &str = "2.0";
 /// The base of every `$id` of the contract's schemas.
-pub const ID_BASE: &str = "https://atip.dev/2/";
+pub const ID_BASE: &str = "https://atip.chorok.dev/2/";
 
 /// One schema file of `schema/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -38,7 +38,7 @@ pub enum Shape {
     Envelope,
     /// `error.schema.json`: the `error` member of a failure envelope.
     Error,
-    /// `guide.schema.json`: the `data` of `skills_show`.
+    /// `guide.schema.json`: the `data` of `skills.get`.
     Guide,
     /// `registry-entry.schema.json`: one row of the error registry.
     RegistryEntry,
@@ -97,14 +97,14 @@ impl Shape {
         }
     }
 
-    /// The schema's `$id`: `https://atip.dev/2/<stem>.schema.json`.
+    /// The schema's `$id`: `https://atip.chorok.dev/2/<stem>.schema.json`.
     pub fn id(self) -> String {
         format!("{ID_BASE}{}.schema.json", self.stem())
     }
 }
 
 /// The registry of the contract's schemas by `$id`, for a validator of this crate or of a tool's own schemas that `$ref`
-/// them (`https://atip.dev/2/catalog.schema.json#/$defs/data`).
+/// them (`https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`).
 #[cfg(feature = "validate")]
 pub fn contract_registry() -> Registry<'static> {
     Shape::ALL
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn an_envelope_of_atip_2_validates_and_one_of_atip_1_does_not() {
-        let meta = json!({"operation": "member_show", "contract": "atip/2", "contractVersion": "2.0",
+        let meta = json!({"operation": "members.get", "contract": "atip/2", "contractVersion": "2.0",
             "schemaVersion": "1.0", "tool": "acme", "toolVersion": "1.0.0"});
         assert_eq!(
             problems(
@@ -213,7 +213,7 @@ mod tests {
             Vec::<String>::new()
         );
         let mut old = meta.clone();
-        old["command"] = json!("member show");
+        old["command"] = json!("members get");
         assert!(!problems(
             Shape::Envelope,
             &json!({"ok": true, "data": {}, "meta": old})

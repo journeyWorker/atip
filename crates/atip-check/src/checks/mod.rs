@@ -130,7 +130,7 @@ const M: Strength = Strength::Must;
 const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
-pub const CHECKS: [Def; 86] = [
+pub const CHECKS: [Def; 88] = [
     def("L0.envelope", 0, M, true, &["core 5", "core 10.1"]),
     def("L0.no-null", 0, M, true, &["core 5.5"]),
     def("L0.compact", 0, M, true, &["core 5"]),
@@ -192,7 +192,7 @@ pub const CHECKS: [Def; 86] = [
     ),
     def("L1.no-state", 1, M, false, &["core 12.2.1", "core 7.2"]),
     def("L1.deterministic", 1, S, false, &["core 12.2.1"]),
-    def("L1.groups", 1, M, false, &["core 4.1.2", "core 5.6"]),
+    def("L1.collections", 1, M, false, &["core 4.1.2", "core 5.6"]).except(HTTP),
     def("L1.answers", 1, M, false, &["core 5", "core 6", "core 11"]),
     def("L1.error-field", 1, M, false, &["core 6.1.1"]),
     def("L1.output-data", 1, M, false, &["core 5.8", "core 12.5.4"]),
@@ -353,6 +353,8 @@ pub const CHECKS: [Def; 86] = [
     )
     .on(MCP),
     def("L2.mcp-progress", 2, M, false, &["mcp 6.2"]).on(MCP),
+    def("L2.mcp-tasks", 2, M, false, &["mcp 7.1", "mcp 7.2"]).on(MCP),
+    def("L2.mcp-skills", 2, M, false, &["mcp 5.3"]).on(MCP),
     def(
         "L1.parity-catalog",
         1,
@@ -552,6 +554,14 @@ impl<'a> Ctx<'a> {
     /// Keeps the copy `answer` ran in for a request that continues it.
     pub fn keep(&mut self, answer: &Answer) {
         self.driver.keep(answer);
+    }
+
+    /// Whether the run's binding can carry `request` to its operation ([`crate::driver::Driver::carries`]).
+    ///
+    /// # Errors
+    /// Why it cannot.
+    pub fn carries(&self, request: &Request) -> Result<(), String> {
+        self.driver.carries(request)
     }
 
     /// What breaks the binding's outcome rule in `answer` (Table T3).

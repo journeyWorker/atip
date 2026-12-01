@@ -1,297 +1,331 @@
-//! The input document a CLI argv gives (CLI binding 4): the words of the id, flags by their kebab-case names, `-x` shorts,
-//! operands by `cli.position`, comma lists, repeated flags and `--input` (merged; a conflict is `INPUT_CONFLICT`).
+//! The CLI binding seen from the checker: the argv a step renders to (Table T9) and the input document an argv gives
+//! (CLI binding 2.2, 7.3).
 
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 
-use super::json::{camel, is_true, list, same, text};
+use super::json::{camel, list, same, text};
 use crate::catalog::{is_repeatable, value_type_of, Catalog};
+use crate::step::CONTROL_ARGUMENTS;
 
-/// What an argv says: the operation its words name, the input document the tool receives, and what is wrong with it.
+/// `forAgent` as `for-agent`.
+fn kebab(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 2);
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('-');
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// `String(value)` of a flag value: an array joined by commas.
+fn flag_text(value: &Value) -> String {
+    match value {
+        Value::Array(items) => items
+            .iter()
+            .map(|item| text(item).into_owned())
+            .collect::<Vec<_>>()
+            .join(","),
+        other => text(other).into_owned(),
+    }
+}
+
+/// T9 (CLI binding 7.4): the argv of a step in its two forms: `id` and `parent` as operand and flag, or left in
+/// `--input`.
+pub fn render_cli_forms(catalog: &Catalog, step: &Value) -> [Vec<String>; 2] {
+    let empty = Map::new();
+    let arguments = step["arguments"].as_object().unwrap_or(&empty);
+    let id = text(&step["operation"]);
+    let item = catalog
+        .operations
+        .get(id.as_ref())
+        .is_some_and(|operation| catalog.is_item_operation(operation));
+    let mut controls: Vec<String> = Vec::new();
+    for name in CONTROL_ARGUMENTS {
+        match arguments.get(name) {
+            None | Some(Value::Bool(false)) => {}
+            Some(Value::Bool(true)) => controls.push(format!("--{}", kebab(name))),
+            Some(value) => controls.push(format!("--{}={}", kebab(name), flag_text(value))),
+        }
+    }
+    let form = |inline: bool| -> Vec<String> {
+        let mut argv: Vec<String> = id.split('.').map(str::to_string).collect();
+        let mut emitted: Vec<&str> = Vec::new();
+        if inline {
+            if let (true, Some(value)) = (item, arguments.get("id")) {
+                argv.push(text(value).into_owned());
+                emitted.push("id");
+            }
+            if let Some(value) = arguments.get("parent") {
+                argv.push(format!("--parent={}", text(value)));
+                emitted.push("parent");
+            }
+        }
+        argv.extend(controls.iter().cloned());
+        let rest: Map<String, Value> = arguments
+            .iter()
+            .filter(|(name, _)| {
+                !CONTROL_ARGUMENTS.contains(&name.as_str()) && !emitted.contains(&name.as_str())
+            })
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        if !rest.is_empty() {
+            argv.push(format!("--input={}", Value::Object(rest)));
+        }
+        argv.push("--json".to_string());
+        argv
+    };
+    [form(true), form(false)]
+}
+
+/// What an argv gives: the operation it names (when it names one), the words the caller wrote (`attempted`, `""` for none),
+/// the input document or the batch, and what does not parse.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ParsedArgv {
-    /// The operation the leading words name, when the catalog has it.
     pub operation: Option<String>,
-    /// The id the caller wrote, resolved or not: the leading words, and the next word that is no flag when they name no
-    /// operation (`""` for none).
     pub attempted: String,
-    /// The input document: the flags, shorts and operands, merged with an `--input` object.
     pub arguments: Map<String, Value>,
-    /// The documents of an `--input` array (a batch), instead of `arguments`.
     pub batch: Option<Vec<Value>>,
-    /// Surplus operands, a value that is no JSON, and `INPUT_CONFLICT:` lines for an argument given twice with
-    /// different values.
     pub problems: Vec<String>,
 }
 
-/// `Number(text)` of JavaScript for the texts an argument takes: the number it reads, else the text itself.
-fn number_or_text(word: &str) -> Value {
-    let trimmed = word.trim();
-    let parsed = if trimmed.is_empty() {
-        Some(0.0)
+/// `Number(text)` as JavaScript reads it, as a JSON number; `None` for `NaN`.
+fn js_number(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim();
+    let number: f64 = if trimmed.is_empty() {
+        0.0
     } else {
-        trimmed
-            .parse::<f64>()
-            .ok()
-            .filter(|number| number.is_finite())
+        trimmed.parse().ok()?
     };
-    match parsed {
-        Some(number) => {
-            if number.fract() == 0.0 && number.abs() < 9.0e15 {
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "an integral value below 9e15 fits an i64"
-                )]
-                let whole = number as i64;
-                Value::from(whole)
-            } else {
-                Number::from_f64(number)
-                    .map_or_else(|| Value::String(word.to_string()), Value::Number)
-            }
-        }
-        None => Value::String(word.to_string()),
+    if !number.is_finite() {
+        return None;
     }
+    if number.fract() == 0.0 && number.abs() < 9_007_199_254_740_992.0 {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an integral value within ±2^53 converts exactly"
+        )]
+        return Some(Value::from(number as i64));
+    }
+    serde_json::Number::from_f64(number).map(Value::Number)
 }
 
-struct Reading<'a> {
-    document: Map<String, Value>,
-    problems: Vec<String>,
-    arguments: &'a [Value],
-}
-
-impl Reading<'_> {
-    fn one(&mut self, value_type: &str, word: &str) -> Value {
-        match value_type {
-            "integer" | "number" => number_or_text(word),
-            "json" => serde_json::from_str(word).unwrap_or_else(|error| {
-                self.problems.push(format!("{word} is not JSON: {error}"));
-                Value::String(word.to_string())
-            }),
-            _ => Value::String(word.to_string()),
-        }
-    }
-
-    /// Records a flag, short or operand for `argument`; `word` is `None` for a flag that takes no value.
-    fn put(&mut self, argument: &Value, word: Option<&str>) {
-        let name = text(&argument["name"]).into_owned();
-        let value_type = value_type_of(argument).to_string();
-        let cli = &argument["cli"];
-        if value_type == "boolean" {
-            self.document.insert(name, Value::Bool(true));
-        } else if is_true(&cli["count"]) {
-            let count = self
-                .document
-                .get(&name)
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0)
-                + 1.0;
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "a count of repeated flags is small"
-            )]
-            let count = count as i64;
-            self.document.insert(name, Value::from(count));
-        } else if let Some(word) = word {
-            let values: Vec<Value> = if is_true(&cli["commaList"]) {
-                word.split(',')
-                    .map(|part| self.one(&value_type, part))
-                    .collect()
-            } else {
-                vec![self.one(&value_type, word)]
-            };
-            if is_repeatable(argument) {
-                let mut all = list(self.document.get(&name).unwrap_or(&Value::Null)).to_vec();
-                all.extend(values);
-                self.document.insert(name, Value::Array(all));
-            } else if let Some(first) = values.into_iter().next() {
-                self.document.insert(name, first);
-            }
-        }
-    }
-
-    fn flag_takes_no_value(argument: &Value) -> bool {
-        value_type_of(argument) == "boolean" || is_true(&argument["cli"]["count"])
-    }
-
-    fn find(&self, name: &str) -> Option<&Value> {
-        self.arguments
-            .iter()
-            .find(|argument| argument["name"] == name)
-    }
-}
-
-/// The input document `argv` (the words after the tool name) gives with `catalog` (CLI binding 4): the leading words that
-/// name an operation or group, flags by their kebab-case names (`--for-agent`), `-x` shorts, operands by `cli.position`
-/// (the last variadic takes the rest), comma lists, repeated flags, `--` before operands, `--input` (a document merged in,
-/// or an array: a batch). A flag the operation does not know is kept under its name, so that the tool's refusal can point
-/// at it.
+/// The input document a CLI argv gives (CLI binding 2.2): the words of the id, flags by their kebab-case names, `-x`
+/// shorts, operands by `cli.position`, comma lists, repeated flags, `--input` (merged; a conflict is `INPUT_CONFLICT`).
+/// A flag the operation does not know is kept under its name, so that the tool's refusal can point at it.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over argv, as check.ts reads it"
+)]
 pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
-    let ids: Vec<&String> = catalog
-        .operations
-        .keys()
-        .chain(catalog.groups.keys())
-        .collect();
-    let mut words: Vec<&str> = Vec::new();
-    let mut at = 0;
-    while at < argv.len() && !argv[at].starts_with('-') {
-        let joined = [words.as_slice(), &[argv[at].as_str()]].concat().join("_");
-        let prefix = format!("{joined}_");
-        if ids
-            .iter()
-            .any(|id| **id == joined || id.starts_with(&prefix))
-        {
-            words.push(&argv[at]);
-            at += 1;
+    let word = |at: usize| argv.get(at).filter(|word| !word.starts_with('-'));
+    let mut index = 0;
+    let mut id = String::new();
+    let mut attempted = String::new();
+    if let Some(first) = word(0) {
+        index = 1;
+        if catalog.collections.contains_key(first) {
+            if let Some(second) = word(1) {
+                index = 2;
+                attempted = format!("{first}.{second}");
+                id.clone_from(&attempted);
+            } else {
+                attempted.clone_from(first);
+            }
         } else {
-            break;
+            attempted.clone_from(first);
+            id.clone_from(first);
         }
     }
-    let id = words.join("_");
     let operation = catalog.operations.get(&id);
-    let attempted = match argv.get(at) {
-        Some(next) if operation.is_none() && !next.starts_with('-') => {
-            [words.as_slice(), &[next.as_str()]].concat().join("_")
-        }
-        _ => id.clone(),
-    };
     let mut result = ParsedArgv {
-        operation: operation.map(|_| id.clone()),
         attempted,
         ..ParsedArgv::default()
     };
-    let arguments = operation.map_or_else(Vec::new, |op| catalog.full_arguments(op));
-    let mut reading = Reading {
-        document: Map::new(),
-        problems: Vec::new(),
-        arguments: &arguments,
+    if operation.is_some() {
+        result.operation = Some(id.clone());
+    }
+    let arguments = operation.map_or_else(Default::default, |operation| {
+        catalog.full_arguments(operation)
+    });
+    let by_name = |name: &str| arguments.iter().find(|argument| argument["name"] == name);
+    let by_short = |short: char| {
+        arguments.iter().find(|argument| {
+            argument["cli"]["short"]
+                .as_str()
+                .is_some_and(|held| held.chars().eq([short]))
+        })
     };
     let mut operands: Vec<&Value> = arguments
         .iter()
         .filter(|argument| argument["cli"]["position"].is_number())
         .collect();
     operands.sort_by(|a, b| {
-        let position = |argument: &Value| argument["cli"]["position"].as_f64().unwrap_or(0.0);
-        position(a).total_cmp(&position(b))
+        a["cli"]["position"]
+            .as_f64()
+            .unwrap_or_default()
+            .total_cmp(&b["cli"]["position"].as_f64().unwrap_or_default())
     });
+    let mut document = Map::new();
     let mut input: Option<Value> = None;
-    let mut operand_words: Vec<&str> = Vec::new();
-    while at < argv.len() {
-        let word = argv[at].as_str();
-        at += 1;
-        if word == "--json" {
+    let mut operand_words: Vec<String> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
+    let put = |document: &mut Map<String, Value>,
+               argument: &Value,
+               raw: Option<&str>,
+               problems: &mut Vec<String>| {
+        let name = text(&argument["name"]).into_owned();
+        let value_type = value_type_of(argument);
+        let one = |raw: &str, problems: &mut Vec<String>| -> Value {
+            match value_type {
+                "integer" | "number" => js_number(raw).unwrap_or_else(|| Value::from(raw)),
+                "json" => serde_json::from_str(raw).unwrap_or_else(|error| {
+                    problems.push(format!("--{} is not JSON: {error}", kebab(&name)));
+                    Value::from(raw)
+                }),
+                _ => Value::from(raw),
+            }
+        };
+        if value_type == "boolean" {
+            document.insert(name, Value::Bool(true));
+        } else if argument["cli"]["count"] == true {
+            let count = document.get(&name).and_then(Value::as_u64).unwrap_or(0);
+            document.insert(name, Value::from(count + 1));
+        } else if let Some(raw) = raw {
+            let values: Vec<Value> = if argument["cli"]["commaList"] == true {
+                raw.split(',').map(|part| one(part, problems)).collect()
+            } else {
+                vec![one(raw, problems)]
+            };
+            if is_repeatable(argument) {
+                let mut held: Vec<Value> = document
+                    .get(&name)
+                    .map_or_else(Default::default, |value| list(value).to_vec());
+                held.extend(values);
+                document.insert(name, Value::Array(held));
+            } else if let Some(first) = values.into_iter().next() {
+                document.insert(name, first);
+            }
+        }
+    };
+    while index < argv.len() {
+        let current = &argv[index];
+        if current == "--json" {
+            index += 1;
             continue;
         }
-        if word == "--" {
-            operand_words.extend(argv[at..].iter().map(String::as_str));
+        if current == "--" {
+            operand_words.extend(argv[index + 1..].iter().cloned());
             break;
         }
-        if let Some((flag, value)) = long_flag(word) {
-            let name = camel(flag);
-            if name == "input" {
-                let raw = value.or_else(|| {
-                    at += 1;
-                    argv.get(at - 1).map(String::as_str)
-                });
-                match raw.map(serde_json::from_str::<Value>) {
-                    Some(Ok(parsed)) => input = Some(parsed),
-                    Some(Err(error)) => reading
-                        .problems
-                        .push(format!("--input is not JSON: {error}")),
-                    None => reading.problems.push("--input has no value".to_string()),
-                }
-                continue;
-            }
-            let Some(argument) = reading.find(&name).cloned() else {
-                reading.document.insert(
-                    name,
-                    value.map_or(Value::Bool(true), |v| Value::String(v.to_string())),
-                );
-                continue;
+        if let Some(rest) = current
+            .strip_prefix("--")
+            .filter(|rest| rest.starts_with(|c: char| c.is_ascii_lowercase()))
+        {
+            let (flag, value) = match rest.split_once('=') {
+                Some((flag, value)) => (flag, Some(value.to_string())),
+                None => (rest, None),
             };
-            if Reading::flag_takes_no_value(&argument) {
-                reading.put(&argument, None);
-            } else {
-                let word = value.or_else(|| {
-                    at += 1;
-                    argv.get(at - 1).map(String::as_str)
-                });
-                reading.put(&argument, word);
-            }
-            if name == "fields" {
-                if let Some(value) = value {
-                    let split = value.split(',').map(|part| Value::String(part.to_string()));
-                    reading
-                        .document
-                        .insert("fields".to_string(), Value::Array(split.collect()));
+            if flag
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            {
+                let name = camel(flag);
+                if name == "input" {
+                    let raw = value.or_else(|| {
+                        index += 1;
+                        argv.get(index).cloned()
+                    });
+                    match raw.as_deref().map(serde_json::from_str::<Value>) {
+                        Some(Ok(parsed)) => input = Some(parsed),
+                        Some(Err(error)) => problems.push(format!("--input is not JSON: {error}")),
+                        None => problems.push("--input has no value".to_string()),
+                    }
+                    index += 1;
+                    continue;
                 }
-            }
-        } else if let Some(letters) = word.strip_prefix('-').filter(|letters| {
-            !letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic())
-        }) {
-            let chars: Vec<char> = letters.chars().collect();
-            for (n, letter) in chars.iter().enumerate() {
-                let found = reading
-                    .arguments
-                    .iter()
-                    .find(|argument| argument["cli"]["short"].as_str() == Some(&letter.to_string()))
-                    .cloned();
-                let Some(argument) = found else {
-                    reading
-                        .document
-                        .insert(letter.to_string(), Value::Bool(true));
+                let Some(argument) = by_name(&name) else {
+                    document.insert(name, value.map_or(Value::Bool(true), Value::from));
+                    index += 1;
                     continue;
                 };
-                if Reading::flag_takes_no_value(&argument) {
-                    reading.put(&argument, None);
-                } else if n == chars.len() - 1 {
-                    at += 1;
-                    let next = argv.get(at - 1).map(String::as_str);
-                    reading.put(&argument, next);
+                if value_type_of(argument) == "boolean" || argument["cli"]["count"] == true {
+                    put(&mut document, argument, None, &mut problems);
                 } else {
-                    let rest: String = chars[n + 1..].iter().collect();
-                    reading.put(&argument, Some(&rest));
+                    let raw = value.clone().or_else(|| {
+                        index += 1;
+                        argv.get(index).cloned()
+                    });
+                    put(&mut document, argument, raw.as_deref(), &mut problems);
+                }
+                if let (true, Some(value)) = (name == "fields", &value) {
+                    document.insert(
+                        "fields".into(),
+                        Value::Array(value.split(',').map(Value::from).collect()),
+                    );
+                }
+                index += 1;
+                continue;
+            }
+        }
+        let short = current.strip_prefix('-').filter(|letters| {
+            !letters.is_empty() && letters.bytes().all(|b| b.is_ascii_alphabetic())
+        });
+        if let Some(letters) = short {
+            let chars: Vec<char> = letters.chars().collect();
+            for (at, letter) in chars.iter().enumerate() {
+                let Some(argument) = by_short(*letter) else {
+                    document.insert(letter.to_string(), Value::Bool(true));
+                    continue;
+                };
+                if value_type_of(argument) == "boolean" || argument["cli"]["count"] == true {
+                    put(&mut document, argument, None, &mut problems);
+                } else {
+                    let raw: Option<String> = if at == chars.len() - 1 {
+                        index += 1;
+                        argv.get(index).cloned()
+                    } else {
+                        Some(chars[at + 1..].iter().collect())
+                    };
+                    put(&mut document, argument, raw.as_deref(), &mut problems);
+                    break;
                 }
             }
-        } else {
-            operand_words.push(word);
+            index += 1;
+            continue;
         }
+        operand_words.push(current.clone());
+        index += 1;
     }
     let mut rest = operand_words.into_iter();
+    let mut left: Vec<String> = Vec::new();
     for argument in operands {
-        let Some(first) = rest.next() else {
-            break;
-        };
-        if is_true(&argument["cli"]["variadic"]) {
-            reading.put(argument, Some(first));
+        if argument["cli"]["variadic"] == true {
             for word in rest.by_ref() {
-                reading.put(argument, Some(word));
+                put(&mut document, argument, Some(&word), &mut problems);
             }
+        } else if let Some(word) = rest.next() {
+            put(&mut document, argument, Some(&word), &mut problems);
         } else {
-            reading.put(argument, Some(first));
+            break;
         }
     }
-    let surplus: Vec<&str> = rest.collect();
-    if !surplus.is_empty() && operation.is_some() {
-        reading
-            .problems
-            .push(format!("unexpected operands {}", surplus.join(" ")));
+    left.extend(rest);
+    if !left.is_empty() && operation.is_some() {
+        problems.push(format!("unexpected operands {}", left.join(" ")));
     }
-    let Reading {
-        document,
-        mut problems,
-        ..
-    } = reading;
     match input {
-        Some(Value::Array(items)) => {
-            result.batch = Some(items);
-            result.arguments = Map::new();
+        Some(Value::Array(batch)) => {
+            // The documents of a batch are the input; the argv's own arguments are no document of it.
+            result.batch = Some(batch);
         }
         Some(Value::Object(given)) => {
             let mut merged = document.clone();
             for (name, value) in given {
-                if document
-                    .get(&name)
-                    .is_some_and(|earlier| !same(earlier, &value))
-                {
+                if document.get(&name).is_some_and(|held| !same(held, &value)) {
                     problems.push(format!(
                         "INPUT_CONFLICT: {name} is given twice with different values"
                     ));
@@ -306,15 +340,17 @@ pub fn parse_argv(catalog: &Catalog, argv: &[String]) -> ParsedArgv {
     result
 }
 
-/// `--name` or `--name=value`: the flag's kebab-case name and its value.
-fn long_flag(word: &str) -> Option<(&str, Option<&str>)> {
-    let rest = word.strip_prefix("--")?;
-    let (name, value) = match rest.split_once('=') {
-        Some((name, value)) => (name, Some(value)),
-        None => (rest, None),
-    };
-    let mut chars = name.chars();
-    let valid = chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    valid.then_some((name, value))
+#[cfg(test)]
+mod tests {
+    use super::{js_number, kebab};
+    use serde_json::json;
+
+    #[test]
+    fn a_number_reads_as_javascript_reads_it() {
+        assert_eq!(js_number("7"), Some(json!(7)));
+        assert_eq!(js_number(" 2.5 "), Some(json!(2.5)));
+        assert_eq!(js_number(""), Some(json!(0)));
+        assert_eq!(js_number("seven"), None);
+        assert_eq!(kebab("planDigest"), "plan-digest");
+    }
 }

@@ -283,21 +283,28 @@ fn a_shared_argument_is_defined_once_and_an_operation_whose_own_differs_defines_
 }
 
 #[test]
-fn a_reserved_argument_is_named_when_it_has_the_fixed_shape_and_defined_when_it_says_more() {
+fn a_reserved_argument_is_named_when_it_has_the_fixed_shape_and_no_help_and_defined_when_it_says_more(
+) {
     let run = |limit: Arg| {
-        Command::new("run").arg(limit).arg(
-            Arg::new("all")
-                .long("all")
-                .action(ArgAction::SetTrue)
-                .help("Everything"),
-        )
+        Command::new("run")
+            .arg(limit)
+            .arg(Arg::new("all").long("all").action(ArgAction::SetTrue))
     };
     let bare = Arg::new("limit")
         .long("limit")
-        .value_parser(value_parser!(u64).range(1..))
-        .help("A page");
+        .value_parser(value_parser!(u64).range(1..));
     let projection = tool(run(bare), row().example(json!({}))).expect("a tree");
     assert_eq!(arguments(&projection), json!(["limit", "all"]));
+    let helped = Arg::new("limit")
+        .long("limit")
+        .value_parser(value_parser!(u64).range(1..))
+        .help("A page");
+    let projection = tool(run(helped), row().example(json!({}))).expect("a tree");
+    assert_eq!(
+        arguments(&projection),
+        json!([{"name": "limit", "valueType": "integer", "domain": {"minimum": 1}, "help": "A page"}, "all"]),
+        "help is more than the reserved definition says"
+    );
     let more = Arg::new("limit")
         .long("limit")
         .value_parser(value_parser!(u64).range(1..))
@@ -341,7 +348,8 @@ fn operands_take_their_positions_in_order_and_the_last_may_take_several_words() 
 fn the_first_line_of_help_names_schema_and_at_l2_the_guide() {
     assert!(help_line("tool", Level::L1).contains("tool schema --json"));
     assert!(!help_line("tool", Level::L1).contains("skills"));
-    assert!(help_line("tool", Level::L2).contains("tool skills show"));
+    assert!(help_line("tool", Level::L2).contains("tool skills list"));
+    assert!(help_line("tool", Level::L2).contains("tool skills get"));
     let root = point_help_at_schema(
         Command::new("tool")
             .about("Does things")

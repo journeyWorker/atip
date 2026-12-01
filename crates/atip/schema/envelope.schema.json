@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/2/envelope.schema.json",
+  "$id": "https://atip.chorok.dev/2/envelope.schema.json",
   "title": "atip/2 envelope",
-  "description": "The one JSON document every operation answers on every binding (core: the envelope): the stdout line of the CLI, the HTTP response body, the MCP `structuredContent`. `ok` is true exactly when the outcome is a success (exit 0, status 200 or 202, `isError` false). A failure with `error.refused: true` carries no `data`. Closed for tools of the current minor; callers read it open.",
+  "description": "The one JSON document every operation answers on every binding (core: the envelope): the stdout line of the CLI, the HTTP response body (a success as it is, a failure inside an RFC 9457 problem object whose extension members are these members), the MCP `structuredContent`. `ok` is true exactly when the outcome is a success (exit 0, status 200, 201 or 202, `isError` false). A failure with `error.refused: true` carries no `data`. Closed for tools of the current minor; callers read it open.",
   "oneOf": [
     { "$ref": "#/$defs/success" },
     { "$ref": "#/$defs/failure" }
@@ -23,7 +23,7 @@
       "required": ["ok", "error", "meta"],
       "properties": {
         "ok": { "const": false },
-        "error": { "$ref": "https://atip.dev/2/error.schema.json" },
+        "error": { "$ref": "https://atip.chorok.dev/2/error.schema.json" },
         "data": { "description": "The partial output of an operation that ran (`error.refused` false): a failed check's findings, a stopped batch's report. Never on a refusal." },
         "meta": { "$ref": "#/$defs/meta" }
       },
@@ -33,7 +33,7 @@
       "type": "object",
       "required": ["contract", "contractVersion", "schemaVersion", "tool", "toolVersion"],
       "properties": {
-        "operation": { "$ref": "https://atip.dev/2/step.schema.json#/$defs/operationId" },
+        "operation": { "$ref": "https://atip.chorok.dev/2/step.schema.json#/$defs/operationId" },
         "contract": { "$ref": "#/$defs/contract" },
         "contractVersion": { "$ref": "#/$defs/contractVersion" },
         "schemaVersion": { "$ref": "#/$defs/schemaVersion" },
@@ -49,7 +49,7 @@
         "next": {
           "description": "Steps a caller can run as they stand, best first, on success and on failure.",
           "type": "array",
-          "items": { "$ref": "https://atip.dev/2/step.schema.json" }
+          "items": { "$ref": "https://atip.chorok.dev/2/step.schema.json" }
         },
         "work": { "$ref": "#/$defs/work" },
         "warnings": {
@@ -102,13 +102,21 @@
       "type": "string",
       "pattern": "^([A-Za-z_][A-Za-z0-9_]*|\\[\"(?:[^\"\\\\\\u0000]|\\\\[\"\\\\])*\"\\])(\\[\\])?((\\.[A-Za-z_][A-Za-z0-9_]*|\\[\"(?:[^\"\\\\\\u0000]|\\\\[\"\\\\])*\"\\])(\\[\\])?)*$"
     },
+    "timestamp": {
+      "description": "An RFC 3339 date-time.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+    },
     "work": {
-      "description": "Accepted work and every answer of its monitor (core: accepted work). `state` is `working`, `done`, `failed` or `cancelled`; a caller treats an unknown value as `working`.",
+      "description": "Accepted work and every non-refusal answer of its monitor (core: accepted work). `state` is `working`, `done`, `failed` or `cancelled`; a caller treats an unknown value as `working`.",
       "type": "object",
-      "required": ["id", "state"],
+      "required": ["id", "state", "createdAt", "updatedAt"],
       "properties": {
         "id": { "type": "string", "minLength": 1 },
-        "state": { "enum": ["working", "done", "failed", "cancelled"] }
+        "state": { "enum": ["working", "done", "failed", "cancelled"] },
+        "createdAt": { "$ref": "#/$defs/timestamp" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" }
       },
       "patternProperties": {
         "^x-[a-z][a-z0-9-]*$": true
@@ -119,9 +127,9 @@
       "type": "object",
       "required": ["code", "message"],
       "properties": {
-        "code": { "$ref": "https://atip.dev/2/error.schema.json#/$defs/code" },
+        "code": { "$ref": "https://atip.chorok.dev/2/error.schema.json#/$defs/code" },
         "message": { "type": "string", "minLength": 1 },
-        "field": { "$ref": "https://atip.dev/2/error.schema.json#/$defs/field" }
+        "field": { "$ref": "https://atip.chorok.dev/2/error.schema.json#/$defs/field" }
       },
       "additionalProperties": false
     },

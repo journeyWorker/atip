@@ -1,16 +1,17 @@
 //! The validators the rules compile, cached as `scripts/check.ts` caches them: a bare value schema (an argument's
 //! element, a derived `Input`) and a named schema of an operation's `schemas` answer (Annex S2 rule 2), whose
-//! `#/schemas/X` references resolve in the answer and whose `https://atip.dev/2/…` references in the contract.
+//! `#/schemas/X` references resolve in the answer and whose `https://atip.chorok.dev/2/…` references in the contract.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use jsonschema::Validator;
+use jsonschema::{error::ValidationErrorKind, Validator};
 use serde_json::{Map, Value};
 
+use super::json::escape_pointer;
 use crate::catalog::walk_schemas_mut;
-use crate::schema::{compile, problems, problems_of, Shape, ID_BASE};
+use crate::schema::{compile, problems_of, Shape, ID_BASE};
 
 type Cache = Mutex<HashMap<String, Result<Arc<Validator>, String>>>;
 
@@ -62,11 +63,6 @@ pub(crate) fn describe(mut problems: Vec<String>) -> Option<String> {
     Some(shortened.join("; "))
 }
 
-/// Why the contract schema `shape` rejects `value`, or `None` when it accepts it.
-pub(crate) fn contract_rejection(shape: Shape, value: &Value) -> Option<String> {
-    describe(problems(shape, value))
-}
-
 /// Why `schema` (without references of its own) rejects `value`, or `None` when it accepts it. A schema that does not
 /// compile rejects everything, with the reason.
 pub(crate) fn rejection(schema: &Value, value: &Value) -> Option<String> {
@@ -76,7 +72,68 @@ pub(crate) fn rejection(schema: &Value, value: &Value) -> Option<String> {
     }
 }
 
-/// Whether `reference` is a reference into the contract's schemas, `https://atip.dev/2/<stem>.schema.json` with
+/// The class of a failure of a derived `Input`, in the order core 4.4 step 2 (e) reports them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Class {
+    /// A required argument is absent; the pointer names it.
+    Missing,
+    /// A key is no argument; the pointer names the object that holds it.
+    Unknown,
+    /// A value breaks its schema.
+    Value,
+}
+
+/// The first failure of the derived `Input` `schema` for `value`: missing arguments, then unknown keys, then values, the
+/// deepest first within a class; with its pointer and what is wrong. `None` when `value` conforms.
+pub(crate) fn input_issue(schema: &Value, value: &Value) -> Option<(Class, String, String)> {
+    let validator = match cached(format!("value\u{0}{schema}"), || Ok(schema.clone())) {
+        Ok(validator) => validator,
+        Err(error) => {
+            return Some((
+                Class::Value,
+                String::new(),
+                format!("the schema does not compile: {error}"),
+            ))
+        }
+    };
+    let mut issues: Vec<(Class, String, String)> = Vec::new();
+    for error in validator.iter_errors(value) {
+        let at = error.instance_path().to_string();
+        match error.kind() {
+            ValidationErrorKind::Required { property } => {
+                let name = property
+                    .as_str()
+                    .map_or_else(|| property.to_string(), str::to_string);
+                issues.push((
+                    Class::Missing,
+                    format!("{at}/{}", escape_pointer(&name)),
+                    "is required".to_string(),
+                ));
+            }
+            ValidationErrorKind::AdditionalProperties { unexpected } => {
+                for key in unexpected {
+                    issues.push((
+                        Class::Unknown,
+                        at.clone(),
+                        format!("has the unknown key {key:?}"),
+                    ));
+                }
+            }
+            _ => issues.push((Class::Value, at, error.to_string())),
+        }
+    }
+    let depth = |at: &str| at.matches('/').count();
+    issues.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| depth(&b.1).cmp(&depth(&a.1))));
+    issues.into_iter().next().map(|(class, at, message)| {
+        let message = match message.char_indices().nth(MAX_PROBLEM) {
+            Some((cut, _)) => format!("{}…", &message[..cut]),
+            None => message,
+        };
+        (class, at, message)
+    })
+}
+
+/// Whether `reference` is a reference into the contract's schemas, `https://atip.chorok.dev/2/<stem>.schema.json` with
 /// an optional `#/$defs/<Name>`.
 fn is_contract_ref(reference: &str) -> bool {
     let Some(rest) = reference.strip_prefix(ID_BASE) else {

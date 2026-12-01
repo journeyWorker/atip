@@ -6,21 +6,26 @@ use clap::{Arg, Command};
 use serde_json::{json, Map, Value};
 
 use crate::catalog::{
-    derive_input, implied_codes, is_required, name_of, name_of_ref, reserved_argument, schema_refs,
-    Catalog,
+    implied_codes, is_required, name_of, name_of_ref, reserved_argument, schema_refs, Catalog,
 };
 use crate::constraint::clap_constraints;
 use crate::doc::{
-    errors_doc, warnings_doc, Argument, ArgumentItem, Binding, Constraint, Effect, EntryKind,
-    GroupDoc, InputDoc, Level, OperationDoc, Output, SchemasDoc, TreeDoc, TreeEntry, Validator,
+    errors_doc, schema_ref, warnings_doc, Argument, ArgumentItem, Binding, CollectionDoc,
+    Constraint, Effect, InputDoc, Level, On, OperationDoc, Output, SchemasDoc, TreeDoc, TreeEntry,
+    Validator,
 };
 use crate::error::find_code;
-use crate::input::full_arguments;
+use crate::id;
+use crate::idempotency::reconciliation_problem;
+use crate::input::{full_arguments, reserved_in};
 
 use super::arg::{self, Rows};
-use super::builtin::{schema_row, skills_row};
-use super::walk::{nodes, Node};
-use super::{Op, Problem, Projection, Table};
+use super::builtin::{schema_row, skills_get_row, skills_list_row};
+use super::walk::nodes;
+use super::{Collection, Op, Problem, Projection, Table};
+
+/// The operations the crate supplies: a table has no row for them.
+const BUILTIN: [&str; 3] = ["schema", "skills.get", "skills.list"];
 
 fn table_problem(operation: &str, message: impl Into<String>) -> Problem {
     Problem::Table {
@@ -40,11 +45,24 @@ fn unsupported(operation: &str, shape: impl Into<String>) -> Problem {
 impl Table {
     /// Projects the clap tree `root` and this table onto the documents of the CLI catalog and the [`Catalog`] built from
     /// them. `root` is the tool's whole command, with [`schema_command`](super::schema_command) (and at L2
-    /// [`skills_command`](super::skills_command)) among its subcommands; it is cloned and built once. A tree or table the
-    /// catalog cannot say is a [`Problem`].
+    /// [`skills_command`](super::skills_command)) among its subcommands; it is cloned and built once.
+    ///
+    /// # Errors
+    /// A tree or table the catalog cannot say is a [`Problem`].
     pub fn project(&self, root: &Command) -> Result<Projection, Problem> {
         project(self, root)
     }
+}
+
+/// Where an operation stands in its collection (core 4.1.2, 4.1.5).
+#[derive(Debug, Clone, Copy, Default)]
+struct Scope {
+    /// It acts on one item of a non-singleton collection.
+    item: bool,
+    /// Its collection has a `parent`.
+    nested: bool,
+    /// Its collection is a singleton.
+    singleton: bool,
 }
 
 /// What the arguments of one operation came to.
@@ -66,21 +84,21 @@ fn has_fields(row: &Op) -> bool {
     })
 }
 
-/// Whether the projected argument says nothing more than the reserved argument of its name (core 4.3.1), whose help is
-/// the spec's: it is then named, not defined.
-fn is_bare(argument: &Argument, name: &str) -> bool {
-    let Some(reserved) = reserved_argument(name) else {
+/// Whether the projected argument has exactly the shape of the reserved argument of its name as the operation names it
+/// (core 4.3.1, 12.5.1), help aside: without help of its own it is then named, not defined.
+fn is_bare(argument: &Argument, item: bool) -> bool {
+    let Some(reserved) = reserved_in(&argument.name, item, true) else {
         return false;
     };
     argument.value_type == reserved.value_type
         && argument.repeatable == reserved.repeatable
-        && !argument.required
+        && argument.required == reserved.required
         && argument.default.is_none()
         && argument.default_note.is_none()
         && argument.possible_values.is_empty()
-        && argument.cli.is_none()
+        && argument.cli == reserved.cli
         && argument.extensions.is_empty()
-        && argument.domain == reserved.domain()
+        && argument.domain == reserved.domain
 }
 
 fn leaf(
@@ -89,6 +107,7 @@ fn leaf(
     id: &str,
     cmd: &Command,
     row: &Op,
+    item: bool,
 ) -> Result<Leaf, Problem> {
     let args: Vec<&Arg> = cmd
         .get_arguments()
@@ -123,17 +142,17 @@ fn leaf(
         if !seen.insert(name.clone()) {
             return Err(unsupported(id, format!("two arguments are named `{name}`")));
         }
-        let projected = arg::project(id, arg, name, position, rows)?;
+        let projected = arg::project(id, arg, name, position, item, rows)?;
         let argument = projected.argument;
         if argument.name == "fields" && fields_output {
             fields = true;
             continue;
         }
-        if is_bare(&argument, &argument.name) {
-            items.push(ArgumentItem::Named(argument.name));
-            continue;
-        }
         if projected.help_missing {
+            if is_bare(&argument, item) {
+                items.push(ArgumentItem::Named(argument.name));
+                continue;
+            }
             return Err(Problem::MissingText {
                 operation: id.to_string(),
                 what: format!("the help of `{}`", argument.name),
@@ -221,6 +240,21 @@ fn document_problem(
         })
 }
 
+/// One operation's documents: the typed `operation` document, the same as JSON, and its `schemas` answer.
+struct Projected {
+    doc: OperationDoc,
+    value: Value,
+    schemas: SchemasDoc,
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over the rules of core 12.5 and Annex S2 for one operation, in the order the documents state them"
+)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the tool's table and catalog, then what the walk found of this one operation: each is read once"
+)]
 fn operation(
     table: &Table,
     catalog: &Catalog,
@@ -229,7 +263,8 @@ fn operation(
     row: &Op,
     leaf: Leaf,
     shared: &[Argument],
-) -> Result<(OperationDoc, SchemasDoc), Problem> {
+    scope: Scope,
+) -> Result<Projected, Problem> {
     let problem = |message: String| table_problem(id, message);
     if row.idempotency.is_some() != (row.effect != Effect::Read) {
         return Err(problem(
@@ -277,15 +312,38 @@ fn operation(
         constraints: clap_rules,
     } = leaf;
     // The full argument set and the codes it implies, as the catalog derives them (Annex S2).
-    let probe = json!({
+    let mut probe = json!({
+        "operation": id,
         "arguments": serde_json::to_value(&items).expect("arguments serialize"),
         "outputs": serde_json::to_value(&row.outputs).expect("outputs serialize"),
         "input": { "batch": input.batch },
     });
+    if let Some(on) = row.on {
+        probe["on"] = json!(on.as_str());
+    }
     let full = catalog.full_arguments(&probe);
-    let declared = full_arguments(&items, &row.outputs, shared);
+    let declared = full_arguments(&items, &row.outputs, shared, scope.item, true);
     let implied = implied_codes(&probe, &full);
     let names: BTreeSet<&str> = full.iter().map(name_of).collect();
+    if scope.item && !names.contains("id") {
+        return Err(problem(
+            "an operation on an item takes the reserved argument `id` (core 4.1.5)".to_string(),
+        ));
+    }
+    if scope.singleton && names.contains("id") {
+        return Err(problem(
+            "an operation of a singleton takes no `id` (core 4.1.2)".to_string(),
+        ));
+    }
+    if scope.nested && !names.contains("parent") {
+        return Err(problem("every operation of a collection with a `parent` takes the reserved argument `parent` (core 4.1.2)".to_string()));
+    }
+    if !scope.nested && names.contains("parent") {
+        return Err(problem(
+            "only an operation of a collection with a `parent` takes `parent` (core 4.1.2)"
+                .to_string(),
+        ));
+    }
     let required: Vec<&str> = full
         .iter()
         .filter(|argument| is_required(argument))
@@ -416,7 +474,9 @@ fn operation(
             examples.push(map.clone());
         }
     }
-    // The schemas the outputs reach: the operation's own win over the tool's.
+    // The schemas the catalog derives (the query schemas and `Input`), then the ones the outputs reach: the operation's
+    // own win over the tool's.
+    let derived = catalog.operation_schemas(&probe);
     let mut roots: Vec<String> = Vec::new();
     for output in &row.outputs {
         let (schema_ref, event_ref) = match output {
@@ -440,10 +500,10 @@ fn operation(
     }
     let lookup = |name: &str| row.schemas.get(name).or_else(|| table.schemas.get(name));
     let mut reached: BTreeSet<String> = BTreeSet::new();
-    let mut todo = roots.clone();
+    let mut todo = roots;
     while let Some(name) = todo.pop() {
-        if name == "Input" {
-            return Err(problem("`Input` is the derived input schema: no output or schema refers to it by name (Annex S2 rule 2)".to_string()));
+        if name == "Input" || derived.contains_key(&name) {
+            return Err(problem(format!("`{name}` is a schema the catalog derives: no output or schema refers to it by name, and the table holds none of that name (Annex S2 rule 2)")));
         }
         let Some(schema) = lookup(&name) else {
             return Err(problem(format!(
@@ -464,17 +524,17 @@ fn operation(
             "the schema `{name}` of the operation is reached by none of its outputs"
         )));
     }
-    let mut schemas = Map::new();
+    let mut schemas = derived;
     for name in &reached {
         if let Some(schema) = lookup(name) {
             schemas.insert(name.clone(), schema.clone());
         }
     }
-    schemas.insert("Input".to_string(), derive_input(&full));
     let doc = OperationDoc {
         operation: id.to_string(),
         summary,
         effect: row.effect,
+        on: row.on,
         idempotency: row.idempotency,
         effect_note: row.effect_note.clone(),
         monitor: row.monitor.clone(),
@@ -487,31 +547,178 @@ fn operation(
         examples,
         extensions: row.extensions.clone(),
     };
-    Ok((
+    let value = serde_json::to_value(&doc).expect("an operation serializes");
+    if let Some(message) = reconciliation_problem(&value, &full) {
+        return Err(problem(message));
+    }
+    Ok(Projected {
         doc,
-        SchemasDoc {
+        value,
+        schemas: SchemasDoc {
             operation: id.to_string(),
             schemas,
             rejects,
         },
-    ))
+    })
 }
 
+/// The collections in declared order, the crate's `skills` placed: where the table names it, else last at L2.
+fn declared_collections(table: &Table) -> Result<Vec<(&str, &Collection)>, Problem> {
+    static SKILLS: Collection = Collection {
+        parent: None,
+        singleton: false,
+        item: None,
+        query: None,
+        extensions: BTreeMap::new(),
+    };
+    let mut order: Vec<(&str, &Collection)> = Vec::with_capacity(table.collections.len() + 1);
+    for (name, collection) in &table.collections {
+        if name == "skills" {
+            if table.level == Level::L1 {
+                return Err(table_problem(
+                    name,
+                    "`skills` is the guide collection of an L2 tool (core 4.1.3 R5, 12.8)",
+                ));
+            }
+            if *collection != SKILLS {
+                return Err(table_problem(name, "the crate supplies the collection `skills`: the table only places it, with `Collection::new()` (core 4.1.3 R5)"));
+            }
+            order.push((name, &SKILLS));
+            continue;
+        }
+        if let Some(parent_name) = &collection.parent {
+            let Some((_, parent)) = order.iter().find(|(held, _)| *held == parent_name.as_str())
+            else {
+                return Err(table_problem(
+                    name,
+                    format!("its parent `{parent_name}` is declared before it (core 12.3)"),
+                ));
+            };
+            if parent.parent.is_some() || parent.singleton || parent_name == "skills" {
+                return Err(table_problem(name, format!("its parent `{parent_name}` has no parent, is no singleton and is not `skills` (core 4.1.2)")));
+            }
+        }
+        if let Some(item) = &collection.item {
+            if !table.schemas.contains_key(item)
+                && !table.operations.iter().any(|(id, row)| {
+                    id::split(id).0 == Some(name.as_str()) && row.schemas.contains_key(item)
+                })
+            {
+                return Err(table_problem(name, format!("the item schema `{item}` is in no schema of the table or of the collection's operations (core 12.4)")));
+            }
+        }
+        order.push((name, collection));
+    }
+    if table.level == Level::L2 && !order.iter().any(|(name, _)| *name == "skills") {
+        order.push(("skills", &SKILLS));
+    }
+    for (name, collection) in &order {
+        for relation in collection.query.iter().flat_map(|query| &query.relations) {
+            if !order.iter().any(|(held, _)| *held == relation.collection) {
+                return Err(table_problem(name, format!("the relation `{}` names `{}`, which is no collection of the tool (Annex Q5)", relation.name, relation.collection)));
+            }
+        }
+    }
+    Ok(order)
+}
+
+/// The scope of the operation `id`, which must be a root operation, a standard verb, or an action with `on`.
+fn scope_of(
+    id: &str,
+    row: &Op,
+    collection: Option<&Collection>,
+    children: &[&str],
+) -> Result<Scope, Problem> {
+    let (named, verb) = id::split(id);
+    let Some(collection) = collection else {
+        if row.on.is_some() {
+            return Err(table_problem(
+                id,
+                "a root operation has no `on` (core 4.1.5)",
+            ));
+        }
+        return Ok(Scope::default());
+    };
+    let standard = id::is_standard_verb(verb);
+    if standard == row.on.is_some() {
+        return Err(table_problem(
+            id,
+            "an action on a collection declares `on`, and a standard verb does not (core 4.1.5)",
+        ));
+    }
+    if collection.singleton
+        && (matches!(verb, "list" | "create" | "delete") || row.on == Some(On::Item))
+    {
+        return Err(table_problem(
+            id,
+            "a singleton offers `get`, `update` and actions on the collection (core 4.1.2)",
+        ));
+    }
+    if row.on == Some(On::Item) && children.contains(&verb) {
+        return Err(table_problem(
+            id,
+            format!(
+                "an action on an item has the name of a child collection of `{}` (core 4.1.3 R3)",
+                named.unwrap_or_default()
+            ),
+        ));
+    }
+    Ok(Scope {
+        item: !collection.singleton
+            && (matches!(verb, "get" | "update" | "delete") || row.on == Some(On::Item)),
+        nested: collection.parent.is_some(),
+        singleton: collection.singleton,
+    })
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "the projection's passes over the tree, in order: names, rows, collections, shared arguments, documents"
+)]
 fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
     if let Some(defect) = table.defects.first() {
         return Err(table_problem("", defect.clone()));
     }
     let mut root = root.clone();
     root.build();
-    let nodes = nodes(&root)?;
-    let leaves: BTreeSet<&str> = nodes
+    let tree = nodes(&root)?;
+    let ids: BTreeSet<&str> = tree
+        .operations
         .iter()
-        .filter(|node| !node.is_group())
         .map(|node| node.id.as_str())
         .collect();
 
-    // The rows: the tool's, and the crate's for `schema` and `skills_show`.
-    for reserved in ["schema", "skills_show"] {
+    // The reserved names (core 4.1.3 R5) and the crate's operations.
+    if let Some((name, _)) = tree.collections.iter().find(|(name, _)| name == "schema") {
+        return Err(unsupported(
+            name,
+            "`schema` is the root self-description operation, never a collection (core 4.1.3 R5)",
+        ));
+    }
+    if ids.contains("skills") {
+        return Err(unsupported(
+            "skills",
+            "`skills` is the guide collection, never a root operation (core 4.1.3 R5)",
+        ));
+    }
+    let skills_ops: Vec<&str> = ids
+        .iter()
+        .copied()
+        .filter(|id| id::split(id).0 == Some("skills"))
+        .collect();
+    match table.level {
+        Level::L1 if !skills_ops.is_empty() => {
+            return Err(unsupported(
+                "skills",
+                "`skills` is the guide collection of an L2 tool (core 4.1.3 R5, 12.8)",
+            ));
+        }
+        Level::L2 if skills_ops != ["skills.get", "skills.list"] => {
+            return Err(table_problem("skills", "an L2 tree has the collection `skills` with `get` and `list` and nothing else: add `project::skills_command()` (core 4.1.3 R5, 12.8)"));
+        }
+        _ => {}
+    }
+    for reserved in BUILTIN {
         if table.operations.contains_key(reserved) {
             return Err(table_problem(
                 reserved,
@@ -519,49 +726,94 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
             ));
         }
     }
-    for node in &nodes {
-        let word = node.id.split('_').next().unwrap_or_default();
-        let under = node.id != word;
-        let reserved = match word {
-            "schema" => under || node.is_group(),
-            "skills" => table.level == Level::L1 || (under && node.id != "skills_show"),
-            _ => false,
-        };
-        if reserved {
-            return Err(unsupported(
-                &node.id,
-                "`schema` is the one operation of its name, and `skills` the group of `skills_show` (L2): a tool defines nothing else under them (core 4.1.3)",
-            ));
-        }
-    }
-    if !leaves.contains("schema") {
+    if !ids.contains("schema") {
         return Err(table_problem(
             "schema",
             "the tree has no `schema` command: add `project::schema_command()` (core 12.1)",
         ));
     }
+
+    // The collections, in declared order, against the tree.
+    let order = declared_collections(table)?;
+    let command_of: BTreeMap<&str, &Command> = tree
+        .collections
+        .iter()
+        .map(|(name, cmd)| (name.as_str(), *cmd))
+        .collect();
+    if let Some((name, _)) = tree
+        .collections
+        .iter()
+        .find(|(name, _)| !order.iter().any(|(held, _)| held == name))
+    {
+        return Err(table_problem(
+            name,
+            "the collection has no row in the table (`Table::collection`)",
+        ));
+    }
+    if let Some((name, _)) = order
+        .iter()
+        .find(|(name, _)| !command_of.contains_key(name))
+    {
+        return Err(table_problem(
+            name,
+            "the table has a row for a collection the command tree does not have",
+        ));
+    }
+    for (name, cmd) in &tree.collections {
+        if let Some(arg) = cmd
+            .get_arguments()
+            .find(|arg| !arg::is_transport(arg) && !arg.is_global_set())
+        {
+            return Err(unsupported(
+                name,
+                format!(
+                    "a collection takes no argument of its own, and has `{}` (core 4.1.2)",
+                    arg::name_of(arg)
+                ),
+            ));
+        }
+    }
+    let collection_of = |id: &str| -> Option<&Collection> {
+        let name = id::split(id).0?;
+        order
+            .iter()
+            .find(|(held, _)| *held == name)
+            .map(|(_, collection)| *collection)
+    };
+
+    // The rows: the tool's, and the crate's.
     let Some(example) = table
         .schema_example
         .as_deref()
-        .filter(|id| leaves.contains(id))
+        .filter(|id| ids.contains(id))
     else {
         return Err(table_problem(
             "schema",
             "`Table::schema_example` names an operation of the tool, for the examples of `schema`",
         ));
     };
-    let schema_op = schema_row(example);
-    let skills_op = if table.level == Level::L2 {
-        if !leaves.contains("skills_show") {
+    let example_collection = id::split(example)
+        .0
+        .or_else(|| order.first().map(|(name, _)| *name));
+    let schema_op = schema_row(example, example_collection);
+    let skills_ops = if table.level == Level::L2 {
+        let Some(first) = table.guides.first() else {
+            return Err(table_problem("skills.get", "`Table::guides` names the tool's guides, for the examples of `skills.get` (core 12.8)"));
+        };
+        if let Some(bad) = table
+            .guides
+            .iter()
+            .find(|guide| !id::is_word(guide) || guide.len() > 64)
+        {
             return Err(table_problem(
-                "skills_show",
-                "an L2 tree has the guide operation: add `project::skills_command()` (core 12.8)",
+                "skills.get",
+                format!(
+                    "the guide id `{bad}` is not kebab-case of at most 64 characters (core 12.8.1)"
+                ),
             ));
         }
-        let Some((not_found, example)) = &table.guide else {
-            return Err(table_problem("skills_show", "`Table::guides` gives the code `skills_show` refuses an unknown guide with, and the name of one guide"));
-        };
-        Some(skills_row(not_found, example))
+        let second = table.guides.get(1).unwrap_or(first);
+        Some((skills_get_row(first, second), skills_list_row()))
     } else {
         None
     };
@@ -571,38 +823,37 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         .map(|(id, row)| (id.as_str(), row))
         .collect();
     rows.insert("schema", &schema_op);
-    if let Some(row) = &skills_op {
-        rows.insert("skills_show", row);
+    if let Some((get, list)) = &skills_ops {
+        rows.insert("skills.get", get);
+        rows.insert("skills.list", list);
     }
-    if let Some(id) = leaves.iter().find(|id| !rows.contains_key(**id)) {
+    if let Some(id) = ids.iter().find(|id| !rows.contains_key(**id)) {
         return Err(table_problem(id, "the command has no row in the table"));
     }
-    if let Some(id) = rows.keys().find(|id| !leaves.contains(**id)) {
+    if let Some(id) = rows.keys().find(|id| !ids.contains(**id)) {
         return Err(table_problem(
             id,
             "the table has a row for an operation the command tree does not have",
         ));
     }
-    if let Some(group) = table.group_extensions.keys().find(|group| {
-        !nodes
+    let mut scopes: BTreeMap<&str, Scope> = BTreeMap::new();
+    for node in &tree.operations {
+        let collection = collection_of(&node.id);
+        let named = id::split(&node.id).0;
+        let children: Vec<&str> = order
             .iter()
-            .any(|node| node.is_group() && node.id == **group)
-    }) {
-        return Err(table_problem(
-            group,
-            "the table has extensions for a group the command tree does not have",
-        ));
-    }
-    for node in &nodes {
-        if !table.path_shape.is_empty() && node.id.split('_').count() > table.path_shape.len() {
-            return Err(unsupported(
-                &node.id,
-                format!(
-                    "the id has more words than `pathShape` has labels ({}, Annex S2 rule 16)",
-                    table.path_shape.len()
-                ),
-            ));
-        }
+            .filter(|(_, child)| {
+                child
+                    .parent
+                    .as_deref()
+                    .is_some_and(|parent| Some(parent) == named)
+            })
+            .map(|(name, _)| *name)
+            .collect();
+        scopes.insert(
+            &node.id,
+            scope_of(&node.id, rows[node.id.as_str()], collection, &children)?,
+        );
     }
 
     // The shared arguments: the root's global ones, then the table's.
@@ -635,27 +886,15 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         shared.insert(name.clone(), None);
     }
 
-    // Pass 1: each operation's arguments and relations; a group takes none of its own.
+    // Pass 1: each operation's arguments and relations.
     let mut leaf_of: BTreeMap<&str, Leaf> = BTreeMap::new();
-    for node in &nodes {
-        if node.is_group() {
-            if let Some(arg) = node
-                .cmd
-                .get_arguments()
-                .find(|arg| !arg::is_transport(arg) && !arg.is_global_set())
-            {
-                return Err(unsupported(
-                    &node.id,
-                    format!(
-                        "a group takes no argument of its own, and has `{}` (core 4.1.2)",
-                        arg::name_of(arg)
-                    ),
-                ));
-            }
-            continue;
-        }
+    for node in &tree.operations {
         let row = rows[node.id.as_str()];
-        leaf_of.insert(&node.id, leaf(table, &mut shared, &node.id, node.cmd, row)?);
+        let item = scopes[node.id.as_str()].item;
+        leaf_of.insert(
+            &node.id,
+            leaf(table, &mut shared, &node.id, node.cmd, row, item)?,
+        );
     }
     let mut tree_arguments = Vec::with_capacity(shared_order.len());
     for name in &shared_order {
@@ -672,74 +911,72 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         }
     }
 
-    // The tree and the groups.
-    let mut entries: Vec<TreeEntry> = Vec::with_capacity(nodes.len());
-    for node in &nodes {
-        let text = summary(&node.id, node.cmd)?;
+    // The tree and the collections.
+    let mut entries: Vec<TreeEntry> = Vec::with_capacity(tree.operations.len());
+    for node in &tree.operations {
+        let row = rows[node.id.as_str()];
         entries.push(TreeEntry {
             operation: node.id.clone(),
-            summary: text,
-            kind: if node.is_group() {
-                EntryKind::Group
-            } else {
-                EntryKind::Operation(rows[node.id.as_str()].effect)
-            },
+            summary: summary(&node.id, node.cmd)?,
+            effect: row.effect,
+            on: row.on,
         });
     }
-    let entry_of: BTreeMap<&str, &TreeEntry> = entries
-        .iter()
-        .map(|entry| (entry.operation.as_str(), entry))
-        .collect();
-    let groups: Vec<GroupDoc> = nodes
-        .iter()
-        .filter(|node| node.is_group())
-        .map(|node: &Node<'_>| GroupDoc {
-            operation: node.id.clone(),
-            summary: entry_of[node.id.as_str()].summary.clone(),
-            operations: node
-                .children
+    let mut collections: Vec<CollectionDoc> = Vec::with_capacity(order.len());
+    for (name, collection) in &order {
+        collections.push(CollectionDoc {
+            collection: (*name).to_string(),
+            summary: summary(name, command_of[name])?,
+            parent: collection.parent.clone(),
+            singleton: collection.singleton,
+            item: collection.item.as_deref().map(schema_ref),
+            query: collection.query.clone(),
+            operations: entries
                 .iter()
-                .map(|child| entry_of[child.as_str()].clone())
-                .collect(),
-            extensions: table
-                .group_extensions
-                .get(&node.id)
+                .filter(|entry| id::split(&entry.operation).0 == Some(*name))
                 .cloned()
-                .unwrap_or_default(),
-        })
-        .collect();
-    let tree = TreeDoc {
+                .collect(),
+            extensions: collection.extensions.clone(),
+        });
+    }
+    let tree_doc = TreeDoc {
         binding: Binding::Cli,
         level: table.level,
-        path_shape: table.path_shape.clone(),
+        surface: table.surface.clone(),
         arguments: tree_arguments,
+        collections,
         query: None,
-        operations: entries.clone(),
+        operations: entries,
         extensions: table.extensions.clone(),
     };
     let mut catalog = Catalog::new(table.tool.clone(), table.tool_version.clone());
-    catalog.insert(serde_json::to_value(&tree).expect("the tree serializes"));
-    for group in &groups {
-        catalog.insert(serde_json::to_value(group).expect("a group serializes"));
+    catalog.insert(serde_json::to_value(&tree_doc).expect("the tree serializes"));
+    for collection in &tree_doc.collections {
+        catalog.insert(serde_json::to_value(collection).expect("a collection serializes"));
     }
 
     // Pass 2: each operation's documents.
-    let mut operations = Vec::with_capacity(leaves.len());
-    let mut schemas = Vec::with_capacity(leaves.len());
-    for node in nodes.iter().filter(|node| !node.is_group()) {
+    let mut operations = Vec::with_capacity(tree.operations.len());
+    let mut schemas = Vec::with_capacity(tree.operations.len());
+    for (node, entry) in tree.operations.iter().zip(&tree_doc.operations) {
         let Some(leaf) = leaf_of.remove(node.id.as_str()) else {
             continue;
         };
-        let (doc, answer) = operation(
+        let Projected {
+            doc,
+            value,
+            schemas: answer,
+        } = operation(
             table,
             &catalog,
             &node.id,
-            entry_of[node.id.as_str()].summary.clone(),
+            entry.summary.clone(),
             rows[node.id.as_str()],
             leaf,
-            &tree.arguments,
+            &tree_doc.arguments,
+            scopes[node.id.as_str()],
         )?;
-        catalog.insert(serde_json::to_value(&doc).expect("an operation serializes"));
+        catalog.insert(value);
         catalog.insert(serde_json::to_value(&answer).expect("schemas serialize"));
         operations.push(doc);
         schemas.push(answer);
@@ -754,8 +991,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
     catalog.insert(errors_doc(&table.errors));
     catalog.insert(warnings_doc(&table.warnings));
     Ok(Projection {
-        tree,
-        groups,
+        tree: tree_doc,
         operations,
         schemas,
         catalog,

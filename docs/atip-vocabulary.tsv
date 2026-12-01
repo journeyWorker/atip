@@ -1,11 +1,15 @@
 name	value-name	concept
 bin	BINARY	the binary under test: a path, or the name of a program on PATH
 binding	BINDING	the binding of atip/2 the checks drive the tool through
+collection	COLLECTION	a collection of atip's catalog
+cursor	CURSOR	where the last page of a listing ended
 error	CODE	a code of atip's error registry
+fields	FIELDS	the field paths of a listing to keep
 fixture	FILE	the fixture file of the tool under test
+id	ID	the id of a guide built into atip
 jobs	JOBS	how many requests of a deep run run at once
 level	LEVEL	a conformance level of the contract
-name	NAME	the name of a guide built into atip
-operation	OPERATION	an operation or group id of atip's catalog
+limit	LIMIT	the most items of a listing in one page
+operation	OPERATION	an operation or collection id of atip's catalog
 search	TASK	a task to rank atip's operations for
 warning	CODE	a code of atip's warning registry

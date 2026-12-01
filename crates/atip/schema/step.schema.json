@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/2/step.schema.json",
+  "$id": "https://atip.chorok.dev/2/step.schema.json",
   "title": "atip/2 step",
   "description": "A runnable next step: an operation id and the arguments to call it with (core: next steps). The members of `meta.next` and the operation part of an `error.hint` are steps. A step holds no invocation in a binding's syntax; a caller renders it by the binding. It validates against the target operation's `Input` schema, which `scripts/check.ts` checks. Closed for tools of the current minor; callers read it open.",
   "type": "object",
@@ -21,10 +21,10 @@
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
     },
     "operationId": {
-      "description": "Words joined by `_`, at most 64 characters (a tool-calling API's limit). `_` never occurs in a word, so the id and its words convert both ways.",
+      "description": "`[collection \".\"] verb`: a word, or two words joined by `.`, at most 64 characters. `.` and `_` never occur in a word, so the id splits into its collection and verb, and converts both ways.",
       "type": "string",
       "maxLength": 64,
-      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$"
     },
     "argumentName": {
       "description": "An argument's name, the key of the input document: camelCase. No name ends in `Id`, which a script checks.",

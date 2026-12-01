@@ -112,7 +112,7 @@ pub const FIXTURE_INVALID_REASONS: [ReasonInfo; 5] = [
 
 /// `atip`'s error registry (core 6.5), sorted by code: the core codes it registers and its own codes, each
 /// `<SUBJECT>_<CONDITION>` with the condition's `refused` and `retryable` ([`CodeInfo::of`] builds no other row).
-pub static ERRORS: [CodeInfo; 13] = [
+pub static ERRORS: [CodeInfo; 14] = [
     CodeInfo::core(
         "AUTHENTICATION_REQUIRED",
         "atip takes no credential; a universal core code every tool registers",
@@ -126,19 +126,18 @@ pub static ERRORS: [CodeInfo; 13] = [
         "Pass bin the path of a built, executable binary, or the name of one on PATH.",
         &[],
     ),
+    CodeInfo::core(
+        "CURSOR_INVALID",
+        "the cursor of skills list is not one it issued for these arguments, or its position is gone",
+        "Pass the nextCursor skills list returned with the same arguments, or list again without a cursor.",
+        &atip::cursor::CURSOR_INVALID_REASONS,
+    ),
     CodeInfo::of(
         "FIXTURE_INVALID",
         Condition::Invalid,
         "the fixture file cannot be read, is not JSON, has a member of the wrong shape, or its prepare program or setup request failed",
         "Fix the member the message names, or the prepare program or setup request, then run atip check again.",
         &FIXTURE_INVALID_REASONS,
-    ),
-    CodeInfo::of(
-        "GUIDE_NOT_FOUND",
-        Condition::NotFound,
-        "no guide built into atip has this name",
-        "Pick one of expected; atip skills show lists the guides.",
-        &[],
     ),
     CodeInfo::core(
         "INPUT_CONFLICT",
@@ -177,13 +176,13 @@ pub static ERRORS: [CodeInfo; 13] = [
     ),
     CodeInfo::core(
         "OPERATION_NOT_FOUND",
-        "a command word is no operation or group of atip",
+        "a command word is no operation or collection of atip",
         "Use one of expected; atip schema --json lists the operations.",
         &[],
     ),
     CodeInfo::core(
         "OPERATION_REQUIRED",
-        "atip was run without an operation, or with a group",
+        "atip was run without an operation, or with a collection",
         "Run one of the operations in expected.",
         &[],
     ),
@@ -202,6 +201,7 @@ pub static ERRORS: [CodeInfo; 13] = [
         "Free space under TMPDIR, or point TMPDIR at a writable directory, then run atip check again.",
         &[],
     ),
+    atip::project::SKILL_NOT_FOUND,
 ];
 
 /// `atip`'s warning registry (core 6.6), sorted by code.
@@ -265,6 +265,26 @@ pub fn success(operation: &str, data: Value, text: Option<String>) -> Answer {
     Answer {
         envelope: Envelope::success(data, meta(Some(operation), schema_version(Some(operation)))),
         text,
+        detail: None,
+    }
+}
+
+/// A page of `operation` with `meta.page`, `meta.next` (the step that continues it) and `meta.fields` (core 8.1, 8.2).
+pub fn listed(
+    operation: &str,
+    arguments: &serde_json::Map<String, Value>,
+    listed: crate::guides::Listed,
+) -> Answer {
+    let mut meta = meta(Some(operation), schema_version(Some(operation)));
+    if let Some(cursor) = &listed.page.next_cursor {
+        meta = meta.next(atip::cursor::next_page(operation, arguments, cursor));
+    }
+    if let Some(fields) = listed.fields {
+        meta = meta.fields(fields);
+    }
+    Answer {
+        envelope: Envelope::success(listed.data, meta.page(listed.page)),
+        text: None,
         detail: None,
     }
 }

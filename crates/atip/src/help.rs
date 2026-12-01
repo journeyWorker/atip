@@ -1,27 +1,26 @@
-//! The command words of a request over the tool's clap tree, and `--help --json` and `--version --json`, refused (CLI
+//! The command words of a request over the CLI catalog, and `--help --json` and `--version --json`, refused (CLI
 //! binding 2.1, 5.1.2).
 //!
 //! The machine-readable self-description is `schema`, never `--help`: with `--json`, `--help` and `--version` first
 //! resolve the command words (so a word that is no command still answers `OPERATION_NOT_FOUND`) and then refuse with
-//! `INPUT_INVALID`, `field` `""`. `--help` carries the hint `{text, operation: "schema", arguments: {operation: "<id>"}}`
-//! for the operation or group the words resolved to (`{operation: "schema"}` at the root); `--version` carries a hint
-//! whose text names `<tool> --version` and `meta.toolVersion`. [`json_request`] reads the flag from argv before clap has
-//! parsed it, and [`Request::refusal`] builds the refusal over the tool's `clap::Command`. [`refuse_help`] and
-//! [`refuse_version`] are the same refusals for a tool that finds the path words itself (a tool with a global option that
-//! takes a value before the command names its words explicitly).
+//! `INPUT_INVALID`, `field` `""`. `--help` carries the hint `{text, operation: "schema", arguments}` with the
+//! `arguments` that describe what the words resolved to (`{operation}`, `{collection}`, `{}` at the root); `--version`
+//! carries a hint whose text names `<tool> --version` and `meta.toolVersion`. [`json_request`] reads the flag from argv
+//! before clap has parsed it, and [`Request::refusal`] builds the refusal.
 //!
-//! [`resolve`] and [`require_operation`] are the resolution itself, for the request that is not a help request: a word
-//! that is no command is `OPERATION_NOT_FOUND` (core 4.1.2), and a request that stops at a group or names nothing is
-//! `OPERATION_REQUIRED`. Both list in `expected` the operation or group ids below the position where the words stopped
-//! (core 4.1.2 asks for ids of the catalog; the CLI words are their last parts), and `OPERATION_NOT_FOUND` adds the
-//! nearest of them as `suggestions`. The command words are the names of the clap tree's subcommands, without clap's own
-//! `help`; an id is [`id::from_words`] of them (an operation id is its words joined by `_`, core 4.1.1).
+//! [`resolve`] and [`require_operation`] are the resolution itself, for the request that is not a help request: the
+//! first word is a root operation or a collection, the second a verb of the collection (core 4.1.1); a word that names
+//! nothing is `OPERATION_NOT_FOUND`, and a request that stops at a collection or names nothing is `OPERATION_REQUIRED`.
+//! Both list in `expected` the ids valid at that position ([`Catalog::expected_at`], core 4.1.2), and
+//! `OPERATION_NOT_FOUND` adds the nearest of them as `suggestions`. [`leaf`] follows a clap parse to the command whose
+//! arguments [`crate::input`] reads.
 
 use std::ffi::OsStr;
 
 use clap::{ArgMatches, Command};
 use serde_json::{Map, Value};
 
+use crate::catalog::Catalog;
 use crate::error::{Error, Hint};
 use crate::id;
 
@@ -71,12 +70,12 @@ where
 }
 
 impl Request {
-    /// The refusal of this request over the tool `tool` whose command tree is `root`: `OPERATION_NOT_FOUND` for a path that
+    /// The refusal of this request over the tool `tool` whose catalog is `catalog`: `OPERATION_NOT_FOUND` for a path that
     /// does not resolve, else the `INPUT_INVALID` refusal of the flag.
-    pub fn refusal(&self, root: &Command, tool: &str) -> Error {
+    pub fn refusal(&self, catalog: &Catalog, tool: &str) -> Error {
         match self.flag {
-            Flag::Help => refuse_help(root, &self.words),
-            Flag::Version => refuse_version(root, tool, &self.words),
+            Flag::Help => refuse_help(catalog, &self.words),
+            Flag::Version => refuse_version(catalog, tool, &self.words),
         }
     }
 }
@@ -86,121 +85,108 @@ impl Request {
 pub enum Resolved {
     /// No word: the root.
     Root,
-    /// A group: the id of a node that has subcommands.
-    Group(String),
-    /// An operation: the id of a node that has none. Words after it are its operands and are not read.
+    /// A collection without a verb.
+    Collection(String),
+    /// An operation id. Words after it are its operands and are not read.
     Operation(String),
 }
 
 impl Resolved {
-    /// The id of the group or operation; `None` at the root.
-    pub fn id(&self) -> Option<&str> {
+    /// The `schema` arguments that describe what the words resolved to: `{operation}`, `{collection}`, or none.
+    fn schema_arguments(&self) -> Map<String, Value> {
+        let mut arguments = Map::new();
         match self {
-            Resolved::Root => None,
-            Resolved::Group(id) | Resolved::Operation(id) => Some(id),
+            Resolved::Root => {}
+            Resolved::Collection(name) => {
+                arguments.insert("collection".to_string(), Value::String(name.clone()));
+            }
+            Resolved::Operation(id) => {
+                arguments.insert("operation".to_string(), Value::String(id.clone()));
+            }
         }
+        arguments
     }
 }
 
-/// The subcommands of `command` a caller can run: everything but clap's own `help`, sorted by name.
-fn subcommands(command: &Command) -> Vec<&Command> {
-    let mut subs: Vec<&Command> = command
-        .get_subcommands()
-        .filter(|sub| sub.get_name() != "help")
-        .collect();
-    subs.sort_by(|a, b| a.get_name().cmp(b.get_name()));
-    subs
+/// The `schema` step that describes what the words resolved to: the recovery a refusal's hint names.
+fn schema_hint(resolved: &Resolved, text: &str) -> Hint {
+    Hint::operation("schema", resolved.schema_arguments()).with_text(text)
 }
 
-/// The ids of the children of the node at `path`: its operations and groups.
-fn child_ids(command: &Command, path: &[String]) -> Vec<String> {
-    subcommands(command)
-        .iter()
-        .map(|sub| id::from_words(path.iter().map(String::as_str).chain([sub.get_name()])))
-        .collect()
-}
-
-/// The `schema` step that describes the node `id` (the tree at the root): the recovery a refusal's hint names.
-fn schema_hint(id: Option<&str>, text: &str) -> Hint {
-    let mut arguments = Map::new();
-    if let Some(id) = id {
-        arguments.insert("operation".to_string(), Value::String(id.to_string()));
-    }
-    Hint::operation("schema", arguments).with_text(text)
-}
-
-/// The words `words` resolve to over `root`, and the command they reach: the walk stops at the first command that has no
-/// subcommands, whose following words are operands. There are no aliases and no abbreviations: a word is the name of a
-/// subcommand or it is unknown (Annex S1 items 4 and 5).
-fn walk<'c>(root: &'c Command, words: &[String]) -> Result<(Vec<String>, &'c Command), Error> {
-    let mut command = root;
-    let mut resolved: Vec<String> = Vec::new();
-    for word in words {
-        let subs = subcommands(command);
-        if subs.is_empty() {
-            break;
-        }
-        let Some(next) = subs.iter().find(|sub| sub.get_name() == word) else {
-            let attempted =
-                id::from_words(resolved.iter().map(String::as_str).chain([word.as_str()]));
-            let expected = child_ids(command, &resolved);
-            let suggestions = nearest(&attempted, &expected);
-            let at = (!resolved.is_empty()).then(|| id::from_words(&resolved));
-            return Err(
-                Error::core("OPERATION_NOT_FOUND", format!("no operation {attempted}"))
-                    .received(word.as_str())
-                    .expected(expected)
-                    .suggestions(suggestions)
-                    .hint(schema_hint(
-                        at.as_deref(),
-                        "the schema operation lists the operations",
-                    )),
-            );
+/// Resolves the command words `words` over the CLI catalog (CLI binding 2.1, core 4.1.2): the first word is a root
+/// operation or a collection, the second the verb of a collection's operation. There are no aliases and no
+/// abbreviations (Annex S1 items 4 and 5).
+///
+/// # Errors
+/// `OPERATION_NOT_FOUND` for a word that names nothing, with `received` the word, `expected` the ids valid at that
+/// position ([`Catalog::expected_at`]: the collection's operations after a known collection, else the root operations
+/// and the collections), `suggestions` the nearest of them, and a hint to `schema` there. It names no `field`.
+pub fn resolve(catalog: &Catalog, words: &[String]) -> Result<Resolved, Error> {
+    let Some(first) = words.first() else {
+        return Ok(Resolved::Root);
+    };
+    if catalog.collections.contains_key(first.as_str()) {
+        let Some(verb) = words.get(1) else {
+            return Ok(Resolved::Collection(first.clone()));
         };
-        resolved.push(next.get_name().to_string());
-        command = next;
+        let id = id::join(Some(first), verb);
+        if catalog.operation(&id).is_some() {
+            return Ok(Resolved::Operation(id));
+        }
+        return Err(not_found(catalog, &id, verb, Some(first)));
     }
-    Ok((resolved, command))
+    if id::split(first).0.is_none() && catalog.operation(first).is_some() {
+        return Ok(Resolved::Operation(first.clone()));
+    }
+    Err(not_found(catalog, first, first, None))
 }
 
-/// Resolves `words` (each already one command word) over the clap tree `root`.
-///
-/// # Errors
-/// `OPERATION_NOT_FOUND` (core 4.1.2) for the first word that is no subcommand of the node before it, with `received` the
-/// word, `expected` the ids of the node's children, `suggestions` the nearest of them, and a hint to `schema` for the
-/// node. It names no `field`: the id did not resolve.
-pub fn resolve(root: &Command, words: &[String]) -> Result<Resolved, Error> {
-    let (resolved, command) = walk(root, words)?;
-    Ok(
-        match (resolved.is_empty(), subcommands(command).is_empty()) {
-            (true, _) => Resolved::Root,
-            (false, false) => Resolved::Group(id::from_words(&resolved)),
-            (false, true) => Resolved::Operation(id::from_words(&resolved)),
-        },
-    )
+/// `OPERATION_NOT_FOUND` for `attempted`, the word `word` at the position of `collection` (the root for `None`).
+fn not_found(catalog: &Catalog, attempted: &str, word: &str, collection: Option<&str>) -> Error {
+    let expected: Vec<String> = catalog
+        .expected_at(collection)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let suggestions = nearest(attempted, &expected);
+    let at = collection.map_or(Resolved::Root, |name| {
+        Resolved::Collection(name.to_string())
+    });
+    Error::core("OPERATION_NOT_FOUND", format!("no operation {attempted}"))
+        .received(word)
+        .expected(expected)
+        .suggestions(suggestions)
+        .hint(schema_hint(
+            &at,
+            "the schema operation lists the operations",
+        ))
 }
 
-/// The id of the operation `words` name over `root`.
+/// The id of the operation `words` name over the CLI catalog.
 ///
 /// # Errors
-/// `OPERATION_NOT_FOUND` as [`resolve`]; `OPERATION_REQUIRED` (core 4.1.2) when the words stop at a group or name nothing,
-/// with `expected` the ids of the group's children (the top-level ids at the root) and a hint to `schema` for the group.
-pub fn require_operation(root: &Command, words: &[String]) -> Result<String, Error> {
-    let (resolved, command) = walk(root, words)?;
-    if !resolved.is_empty() && subcommands(command).is_empty() {
-        return Ok(id::from_words(&resolved));
-    }
-    let group = (!resolved.is_empty()).then(|| id::from_words(&resolved));
-    let message = match &group {
-        Some(group) => format!("{group} is a group, not an operation"),
+/// `OPERATION_NOT_FOUND` as [`resolve`]; `OPERATION_REQUIRED` (core 4.1.2) when the words stop at a collection or name
+/// nothing, with `expected` the collection's operation ids (the root operations and collections at the root) and a hint
+/// to `schema` there. With the error, what the words resolved to: the answer's `meta.operation` is the collection, none
+/// at the root or for an unknown word.
+pub fn require_operation(catalog: &Catalog, words: &[String]) -> Result<String, (Resolved, Error)> {
+    let resolved = resolve(catalog, words).map_err(|error| (Resolved::Root, error))?;
+    let collection = match &resolved {
+        Resolved::Operation(id) => return Ok(id.clone()),
+        Resolved::Collection(name) => Some(name.as_str()),
+        Resolved::Root => None,
+    };
+    let message = match collection {
+        Some(name) => format!("{name} is a collection: name one of its operations"),
         None => "no operation was named".to_string(),
     };
-    Err(Error::core("OPERATION_REQUIRED", message)
-        .expected(child_ids(command, &resolved))
+    let error = Error::core("OPERATION_REQUIRED", message)
+        .expected(catalog.expected_at(collection))
         .hint(schema_hint(
-            group.as_deref(),
+            &resolved,
             "pick one of the operations listed; the schema operation describes them",
-        )))
+        ));
+    Err((resolved, error))
 }
 
 /// The command a parse resolved to: its words, its clap command and its matches.
@@ -236,17 +222,17 @@ pub fn leaf<'a>(root: &'a Command, matches: &'a ArgMatches) -> Leaf<'a> {
 }
 
 /// `--help --json` over the path `words` (CLI binding 5.1.2): `OPERATION_NOT_FOUND` when a word is no command, else
-/// `INPUT_INVALID` with `field` `""` and the hint `{text, operation: "schema", arguments: {operation: "<id>"}}` for the
-/// operation or group the words resolved to (`{operation: "schema"}` at the root).
-pub fn refuse_help(root: &Command, words: &[String]) -> Error {
-    match resolve(root, words) {
+/// `INPUT_INVALID` with `field` `""` and the hint to `schema` with the arguments that describe what the words resolved
+/// to (`{operation}`, `{collection}`, or `{}` at the root).
+pub fn refuse_help(catalog: &Catalog, words: &[String]) -> Error {
+    match resolve(catalog, words) {
         Ok(resolved) => Error::core(
             "INPUT_INVALID",
             "`--help` prints text for people and has no JSON form; the machine-readable description is the schema operation",
         )
         .field("")
         .hint(schema_hint(
-            resolved.id(),
+            &resolved,
             "use schema for machine-readable self-description",
         )),
         Err(unknown) => unknown,
@@ -255,8 +241,8 @@ pub fn refuse_help(root: &Command, words: &[String]) -> Error {
 
 /// `--version --json` over the path `words` (CLI binding 5.1.2): `OPERATION_NOT_FOUND` when a word is no command, else
 /// `INPUT_INVALID` with `field` `""` and a hint whose text names `<tool> --version` and `meta.toolVersion`.
-pub fn refuse_version(root: &Command, tool: &str, words: &[String]) -> Error {
-    match resolve(root, words) {
+pub fn refuse_version(catalog: &Catalog, tool: &str, words: &[String]) -> Error {
+    match resolve(catalog, words) {
         Ok(_) => Error::core(
             "INPUT_INVALID",
             "`--version` prints text for people and has no JSON form; `meta.toolVersion` of every answer carries the version",
@@ -270,12 +256,16 @@ pub fn refuse_version(root: &Command, tool: &str, words: &[String]) -> Error {
 }
 
 /// The candidates nearest to `word` by edit distance, best first, at most three: what a refusal lists as `suggestions`.
-/// A candidate is near when its distance is at most a third of the word's length (at least two). `pub(crate)`: the one
-/// edit-distance helper of the crate's refusals.
+/// A candidate is near when its distance is at most a third of the word's length (at least two). A candidate whose length
+/// differs from the word's by more than that is never near and is skipped before any distance is computed, so a long
+/// unknown word costs one length comparison per candidate. `pub(crate)`: the one edit-distance helper of the crate's
+/// refusals.
 pub(crate) fn nearest(word: &str, candidates: &[String]) -> Vec<String> {
-    let limit = (word.chars().count() / 3).max(2);
+    let length = word.chars().count();
+    let limit = (length / 3).max(2);
     let mut near: Vec<(usize, &String)> = candidates
         .iter()
+        .filter(|candidate| candidate.chars().count().abs_diff(length) <= limit)
         .map(|candidate| (distance(word, candidate), candidate))
         .filter(|(distance, _)| *distance <= limit)
         .collect();
@@ -309,21 +299,28 @@ mod tests {
 
     use super::*;
 
-    /// The hint a `--help --json` refusal carries for the node `id`.
-    fn schema_step(id: &str) -> Value {
-        json!({"text": "use schema for machine-readable self-description", "operation": "schema", "arguments": {"operation": id}})
+    /// The hint a `--help --json` refusal carries for what the words resolved to.
+    fn schema_step(arguments: Value) -> Value {
+        json!({"text": "use schema for machine-readable self-description", "operation": "schema", "arguments": arguments})
     }
 
-    fn tool() -> Command {
-        Command::new("acme")
-            .subcommand(Command::new("build").about("Build"))
-            .subcommand(
-                Command::new("member")
-                    .about("Members")
-                    .subcommand(Command::new("list").about("List"))
-                    .subcommand(Command::new("show").about("Show")),
-            )
-            .subcommand(Command::new("schema").about("Describe"))
+    /// A CLI catalog with two root operations and one collection of two operations.
+    fn catalog() -> Catalog {
+        let entry = |id: &str| json!({"operation": id, "summary": id, "effect": "read"});
+        let mut catalog = Catalog::default();
+        catalog.insert(json!({"kind": "tree", "binding": "cli", "level": "L1",
+            "collections": [{"collection": "members", "summary": "Members"}],
+            "operations": [entry("build"), entry("members.get"), entry("members.list"), entry("schema")]}));
+        catalog.insert(
+            json!({"kind": "collection", "collection": "members", "summary": "Members",
+            "operations": [entry("members.get"), entry("members.list")]}),
+        );
+        for id in ["build", "members.get", "members.list", "schema"] {
+            catalog.insert(
+                json!({"kind": "operation", "operation": id, "summary": id, "effect": "read"}),
+            );
+        }
+        catalog
     }
 
     fn words(text: &str) -> Vec<String> {
@@ -370,35 +367,46 @@ mod tests {
 
     #[test]
     fn help_json_is_an_input_refusal_whose_hint_is_the_schema_step_of_the_path() {
-        let root = tool();
-        let error = refuse_help(&root, &words("member list"));
+        let catalog = catalog();
+        let error = refuse_help(&catalog, &words("members list"));
         assert_eq!(
             (error.code(), error.refused(), error.retryable()),
             ("INPUT_INVALID", true, false)
         );
         assert_eq!(error.field_pointer(), Some(""));
-        assert_eq!(hint_of(&error), schema_step("member_list"));
-        let group = refuse_help(&root, &words("member"));
-        assert_eq!(hint_of(&group), schema_step("member"));
-        let at_root = refuse_help(&root, &[]);
+        assert_eq!(
+            hint_of(&error),
+            schema_step(json!({"operation": "members.list"}))
+        );
+        let collection = refuse_help(&catalog, &words("members"));
+        assert_eq!(
+            hint_of(&collection),
+            schema_step(json!({"collection": "members"}))
+        );
+        let at_root = refuse_help(&catalog, &[]);
         assert_eq!(
             hint_of(&at_root),
             json!({"text": "use schema for machine-readable self-description", "operation": "schema"})
         );
-        let operands = refuse_help(&root, &words("member show 7 now"));
+        let operands = refuse_help(&catalog, &words("members get 7 now"));
         assert_eq!(
             hint_of(&operands),
-            schema_step("member_show"),
+            schema_step(json!({"operation": "members.get"})),
             "operands are not path words"
+        );
+        let root_operation = refuse_help(&catalog, &words("build --quiet"));
+        assert_eq!(
+            hint_of(&root_operation),
+            schema_step(json!({"operation": "build"}))
         );
     }
 
     #[test]
     fn the_path_is_resolved_first_so_an_unknown_word_is_operation_not_found() {
-        let root = tool();
+        let catalog = catalog();
         for error in [
-            refuse_help(&root, &words("nosuch-xyz")),
-            refuse_version(&root, "acme", &words("nosuch-xyz")),
+            refuse_help(&catalog, &words("nosuch-xyz")),
+            refuse_version(&catalog, "acme", &words("nosuch-xyz")),
         ] {
             assert_eq!(
                 (error.code(), error.refused(), error.retryable()),
@@ -406,24 +414,35 @@ mod tests {
             );
             assert_eq!(error.field_pointer(), None, "the id did not resolve");
             assert_eq!(error.received_value(), Some(&json!("nosuch-xyz")));
-            assert_eq!(error.expected_values(), ["build", "member", "schema"]);
+            assert_eq!(error.expected_values(), ["build", "schema", "members"]);
         }
-        let nested = refuse_help(&root, &words("member lst"));
+        let nested = refuse_help(&catalog, &words("members lst"));
         assert_eq!(nested.code(), "OPERATION_NOT_FOUND");
-        assert_eq!(nested.expected_values(), ["member_list", "member_show"]);
-        assert_eq!(nested.suggested(), ["member_list"]);
+        assert_eq!(nested.received_value(), Some(&json!("lst")));
+        assert_eq!(nested.expected_values(), ["members.get", "members.list"]);
+        assert_eq!(
+            nested.suggested().first().map(String::as_str),
+            Some("members.list"),
+            "the nearest first"
+        );
         assert_eq!(
             hint_of(&nested)["arguments"],
-            json!({"operation": "member"}),
-            "the schema of the group that did resolve"
+            json!({"collection": "members"}),
+            "the schema of the collection that did resolve"
+        );
+        let dotted = refuse_help(&catalog, &words("members.list"));
+        assert_eq!(
+            dotted.code(),
+            "OPERATION_NOT_FOUND",
+            "an id is two words on the CLI, never one dotted word"
         );
     }
 
     #[test]
     fn version_json_is_an_input_refusal_whose_hint_names_the_text_flag_and_the_meta_member() {
-        let root = tool();
-        for path in ["", "member", "member list"] {
-            let error = refuse_version(&root, "acme", &words(path));
+        let catalog = catalog();
+        for path in ["", "members", "members list"] {
+            let error = refuse_version(&catalog, "acme", &words(path));
             assert_eq!(
                 (error.code(), error.refused(), error.retryable()),
                 ("INPUT_INVALID", true, false)
@@ -444,32 +463,46 @@ mod tests {
                 None
             );
         }
-        let request = json_request(["member", "list", "--version", "--json"]).expect("a request");
-        assert_eq!(request.refusal(&root, "acme").code(), "INPUT_INVALID");
+        let request = json_request(["members", "list", "--version", "--json"]).expect("a request");
+        assert_eq!(request.refusal(&catalog, "acme").code(), "INPUT_INVALID");
         let unknown = json_request(["nosuch-xyz", "--version", "--json"]).expect("a request");
-        assert_eq!(unknown.refusal(&root, "acme").code(), "OPERATION_NOT_FOUND");
+        assert_eq!(
+            unknown.refusal(&catalog, "acme").code(),
+            "OPERATION_NOT_FOUND"
+        );
     }
 
     #[test]
-    fn a_group_or_nothing_is_operation_required_with_the_ids_below_it() {
-        let root = tool();
+    fn a_collection_or_nothing_is_operation_required_with_the_ids_below_it() {
+        let catalog = catalog();
         assert_eq!(
-            require_operation(&root, &words("member list")),
-            Ok("member_list".to_string())
+            require_operation(&catalog, &words("members list")),
+            Ok("members.list".to_string())
         );
-        let group = require_operation(&root, &words("member")).expect_err("a group");
+        let (resolved, collection) =
+            require_operation(&catalog, &words("members")).expect_err("a collection");
+        assert_eq!(resolved, Resolved::Collection("members".to_string()));
         assert_eq!(
-            (group.code(), group.refused(), group.retryable()),
+            (
+                collection.code(),
+                collection.refused(),
+                collection.retryable()
+            ),
             ("OPERATION_REQUIRED", true, false)
         );
-        assert_eq!(group.expected_values(), ["member_list", "member_show"]);
-        assert_eq!(group.field_pointer(), None);
-        let nothing = require_operation(&root, &[]).expect_err("no word");
-        assert_eq!(nothing.code(), "OPERATION_REQUIRED");
-        assert_eq!(nothing.expected_values(), ["build", "member", "schema"]);
         assert_eq!(
-            require_operation(&root, &words("memberx"))
+            collection.expected_values(),
+            ["members.get", "members.list"]
+        );
+        assert_eq!(collection.field_pointer(), None);
+        let (resolved, nothing) = require_operation(&catalog, &[]).expect_err("no word");
+        assert_eq!(resolved, Resolved::Root);
+        assert_eq!(nothing.code(), "OPERATION_REQUIRED");
+        assert_eq!(nothing.expected_values(), ["build", "schema", "members"]);
+        assert_eq!(
+            require_operation(&catalog, &words("memberx"))
                 .expect_err("unknown")
+                .1
                 .code(),
             "OPERATION_NOT_FOUND"
         );
@@ -497,13 +530,15 @@ mod tests {
     #[cfg(feature = "validate")]
     #[test]
     fn every_refusal_is_a_valid_error_object() {
-        let root = tool();
+        let catalog = catalog();
         let refusals = [
-            refuse_help(&root, &words("member list")),
-            refuse_help(&root, &[]),
-            refuse_version(&root, "acme", &[]),
-            refuse_help(&root, &words("member lst")),
-            require_operation(&root, &words("member")).expect_err("a group"),
+            refuse_help(&catalog, &words("members list")),
+            refuse_help(&catalog, &[]),
+            refuse_version(&catalog, "acme", &[]),
+            refuse_help(&catalog, &words("members lst")),
+            require_operation(&catalog, &words("members"))
+                .expect_err("a collection")
+                .1,
         ];
         for error in refusals {
             let value = serde_json::to_value(&error).expect("JSON");

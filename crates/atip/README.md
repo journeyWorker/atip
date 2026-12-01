@@ -2,11 +2,12 @@
 
 The Rust pieces a tool shares to speak [ATIP](https://github.com/journeyWorker/atip) `atip/2`, the Agent
 Transport-Independent Protocol: one transport-free core and its CLI, HTTP and MCP bindings. The crate gives operation
-ids and their renderings, the error object with `refused` and its registry rows, the condition table and each binding's
-outcome signal (exit status, HTTP status, `isError`), steps `{operation, arguments}` and their three renderings, the
-envelope, the projection of a clap tree onto the catalog documents, the derived `Input`, OpenAPI 3.1 and MCP
-`tools/list`, the CLI `--input` handling, cursors, plan digests, field projection, domains, and the contract's own JSON
-Schemas.
+ids (`[collection "."] verb`) and their renderings, the error object with `refused` and its registry rows, the condition
+table and each binding's outcome signal (exit status, HTTP status, `isError`), steps `{operation, arguments}` and their
+three renderings, the envelope, the projection of a clap tree and a table of collections onto the catalog documents, the
+derived `Input` and query schemas, the HTTP routes and OpenAPI 3.2.1, MCP `tools/list`, tasks and the Skills extension,
+the CLI `--input` handling, the query profile, idempotency keys, cursors, plan digests, field projection, domains, and the
+contract's own JSON Schemas.
 
 ```toml
 [dependencies]

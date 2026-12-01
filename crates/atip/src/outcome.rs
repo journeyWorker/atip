@@ -2,11 +2,13 @@
 //!
 //! Every answer has one [`Outcome`] (success, a failure after the operation ran, or a refusal), read from `ok` and
 //! `error.refused`; the CLI maps it to an exit status ([`Outcome::exit`]) and MCP to `isError`
-//! ([`Outcome::is_error`]). HTTP maps a failure by its code's condition instead ([`http_status`]), so that the status
-//! is the code's everywhere, and adds the framing failures of Table T10 ([`HttpFraming`]).
+//! ([`Outcome::is_error`]). HTTP maps a failure by its code, its condition, its registered `verdict` and, for
+//! `INPUT_INVALID` and `EXPIRED`, its `reason` and `field` ([`failure_status`]); a derived OpenAPI document lists every
+//! status a code can map to ([`code_statuses`]) with the fixed description of Table T12 ([`status_description`]).
 
 use crate::condition::condition_of;
 use crate::condition::Condition;
+use crate::error::Error;
 
 /// The CLI exit status of a success (CLI binding 6.1).
 pub const EXIT_SUCCESS: u8 = 0;
@@ -51,23 +53,21 @@ impl Outcome {
     }
 }
 
-/// The HTTP status of a success (HTTP binding 4.1): `202` when an operation with `async` accepted work, else `200`.
-pub const fn http_success(accepted: bool) -> u16 {
-    if accepted {
-        202
-    } else {
-        200
-    }
-}
+/// The reasons of `INPUT_INVALID` that say the HTTP request frame itself is malformed: `400`, every other is `422`
+/// (HTTP binding 4.2 note 1).
+pub const FRAMING_REASONS: [&str; 3] = ["SYNTAX", "NOT_JSON", "NOT_OBJECT"];
 
-/// The HTTP status of a condition (HTTP binding 4.1, Table T3).
+/// The HTTP status of a condition with no other fact to read (HTTP binding 4.1, Table T3); `FAILED` is `500` here, `422`
+/// for a verdict.
 pub const fn condition_status(condition: Condition) -> u16 {
     match condition {
-        Condition::Invalid | Condition::Required => 400,
+        Condition::Invalid => 422,
+        Condition::Required => 400,
         Condition::Denied => 403,
         Condition::NotFound => 404,
         Condition::Exists | Condition::Conflict | Condition::Stale | Condition::Expired => 409,
         Condition::TooLarge => 413,
+        Condition::Limited => 429,
         Condition::Corrupt | Condition::Failed | Condition::Incomplete => 500,
         Condition::Unsupported => 501,
         Condition::Unavailable => 503,
@@ -75,29 +75,72 @@ pub const fn condition_status(condition: Condition) -> u16 {
     }
 }
 
-/// The HTTP status of a failure with `code` (HTTP binding 4.1, Table T3): `401` for `AUTHENTICATION_REQUIRED`, else
-/// the status of its condition; `500` for `INTERNAL`, `UNVERIFIABLE` and a code no condition reads (a defect of the
-/// tool). A `reason` never changes it.
-pub fn http_status(code: &str) -> u16 {
+/// The HTTP status of a failure (HTTP binding 4.1, Table T3, and 4.2 note 1): `401` for `AUTHENTICATION_REQUIRED`;
+/// `400` for `INPUT_INVALID` with a framing reason (`SYNTAX`, `NOT_JSON`, `NOT_OBJECT`) and `422` for any other;
+/// `410` for an `EXPIRED` code on `/id` and `409` on anything else; `422` for a `FAILED` verdict and `UNVERIFIABLE`;
+/// else the status of the code's condition; `500` for `INTERNAL` and a code no condition reads. A `405` or `415` of the
+/// request frame is the binding's, not a code's.
+pub fn failure_status(error: &Error) -> u16 {
+    let code = error.code();
     if code == "AUTHENTICATION_REQUIRED" {
         return 401;
     }
-    condition_of(code).map_or(500, condition_status)
+    if code == "INPUT_INVALID" {
+        return if error
+            .reason_name()
+            .is_some_and(|reason| FRAMING_REASONS.contains(&reason))
+        {
+            400
+        } else {
+            422
+        };
+    }
+    if error.verdict() {
+        return 422;
+    }
+    match condition_of(code) {
+        Some(Condition::Expired) if error.field_pointer() == Some("/id") => 410,
+        Some(condition) => condition_status(condition),
+        None => 500,
+    }
 }
 
-/// The fixed description of an HTTP status in a derived OpenAPI document (HTTP binding 5.2.1), for every status
-/// Table T3 maps to and `415`; `None` for another.
+/// Every HTTP status a failure with `code` can map to, ascending (Table T3), for the responses of a derived OpenAPI
+/// document (HTTP binding 5.2.1): `INPUT_INVALID` is `400` or `422`; an `EXPIRED` code is `409`, or `410` as well on an
+/// operation that takes an item `id` (`item`); a `FAILED` code registered as a `verdict` is `422`.
+pub fn code_statuses(code: &str, verdict: bool, item: bool) -> Vec<u16> {
+    match code {
+        "AUTHENTICATION_REQUIRED" => return vec![401],
+        "INPUT_INVALID" => return vec![400, 422],
+        "OPERATION_REQUIRED" => return vec![400],
+        "UNVERIFIABLE" => return vec![422],
+        _ => {}
+    }
+    match condition_of(code) {
+        Some(Condition::Expired) if item => vec![409, 410],
+        Some(Condition::Failed) if verdict => vec![422],
+        Some(condition) => vec![condition_status(condition)],
+        None => vec![500],
+    }
+}
+
+/// The fixed description of an HTTP status in a derived OpenAPI document (HTTP binding 5.2.1, Table T12); `None` for a
+/// status the table does not list.
 pub const fn status_description(status: u16) -> Option<&'static str> {
     Some(match status {
         200 => "Success",
+        201 => "Created",
         202 => "Accepted: the work was started and is not done",
-        400 => "Refused: the request is invalid or lacks something it needs",
+        400 => "Refused: malformed request frame or missing prerequisite",
         401 => "Refused: authentication is required",
         403 => "Refused: the caller is not permitted",
-        404 => "Refused: a named object does not exist",
+        404 => "Refused: a named object or route does not exist",
         409 => "Refused: the request conflicts with the target's state or an earlier answer",
-        413 => "Refused: the request is too large",
+        410 => "Refused: the target item has expired",
+        413 => "Refused: the request is too large or too complex",
         415 => "Refused: the media type is not application/json",
+        422 => "Unprocessable: an argument value is invalid or a check verdict is negative",
+        429 => "Refused: rate or quota limit exceeded; repeat after Retry-After",
         500 => "The operation failed, or the tool did",
         501 => "Refused: not supported here",
         503 => "Refused: unavailable now; repeat later",
@@ -106,65 +149,10 @@ pub const fn status_description(status: u16) -> Option<&'static str> {
     })
 }
 
-/// A failure of the HTTP request frame (HTTP binding 4.3, Table T10), answered before any operation runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HttpFraming {
-    /// A method other than `POST` on an operation route: `405`, with `Allow: POST`.
-    MethodNotAllowed,
-    /// A non-empty body without `Content-Type: application/json`: `415`.
-    UnsupportedMediaType,
-    /// A query string on an operation route: `400`.
-    QueryString,
-    /// A body over the operation's `input.maxBytes`: `413`.
-    TooManyBytes,
-    /// A body that is not UTF-8 JSON: `400`.
-    NotJson,
-    /// A JSON body that is not an object: `400`.
-    NotObject,
-}
-
-impl HttpFraming {
-    /// The HTTP status.
-    pub const fn status(self) -> u16 {
-        match self {
-            HttpFraming::MethodNotAllowed => 405,
-            HttpFraming::UnsupportedMediaType => 415,
-            HttpFraming::QueryString | HttpFraming::NotJson | HttpFraming::NotObject => 400,
-            HttpFraming::TooManyBytes => 413,
-        }
-    }
-
-    /// The error code of the failure envelope.
-    pub const fn code(self) -> &'static str {
-        match self {
-            HttpFraming::TooManyBytes => "INPUT_TOO_LARGE",
-            _ => "INPUT_INVALID",
-        }
-    }
-
-    /// The reason of the failure envelope (core 6.4.3).
-    pub const fn reason(self) -> &'static str {
-        match self {
-            HttpFraming::MethodNotAllowed
-            | HttpFraming::UnsupportedMediaType
-            | HttpFraming::QueryString => "SYNTAX",
-            HttpFraming::TooManyBytes => "TOO_MANY_BYTES",
-            HttpFraming::NotJson => "NOT_JSON",
-            HttpFraming::NotObject => "NOT_OBJECT",
-        }
-    }
-
-    /// The failure as an error, `field` `""` (the request as a whole).
-    pub fn error(self, message: impl Into<String>) -> crate::Error {
-        crate::Error::core(self.code(), message)
-            .reason(self.reason())
-            .field("")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::CodeInfo;
 
     #[test]
     fn the_outcome_maps_to_the_exit_and_is_error() {
@@ -176,43 +164,73 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_s_http_status_is_its_code_s() {
+    fn a_failure_s_http_status_follows_table_t3() {
+        let row =
+            |code: &'static str, condition: Condition| CodeInfo::of(code, condition, "m", "f", &[]);
         let cases = [
-            ("INPUT_INVALID", 400),
-            ("OPERATION_REQUIRED", 400),
-            ("AUTHENTICATION_REQUIRED", 401),
-            ("DEPLOY_DENIED", 403),
-            ("OPERATION_NOT_FOUND", 404),
-            ("PLAN_STALE", 409),
-            ("IDEMPOTENCY_KEY_CONFLICT", 409),
-            ("INPUT_TOO_LARGE", 413),
-            ("STORE_CORRUPT", 500),
-            ("BATCH_INCOMPLETE", 500),
-            ("INTERNAL", 500),
-            ("UNVERIFIABLE", 500),
-            ("FEATURE_UNSUPPORTED", 501),
-            ("STORE_UNAVAILABLE", 503),
-            ("DEPLOYMENT_TIMEOUT", 504),
-            ("NO_CONDITION", 500),
+            (Error::core("INPUT_INVALID", "m").reason("SYNTAX"), 400),
+            (Error::core("INPUT_INVALID", "m").reason("NOT_OBJECT"), 400),
+            (
+                Error::core("INPUT_INVALID", "m").reason("INVALID_VALUE"),
+                422,
+            ),
+            (Error::core("CURSOR_INVALID", "m"), 422),
+            (Error::core("OPERATION_REQUIRED", "m"), 400),
+            (Error::core("AUTHENTICATION_REQUIRED", "m"), 401),
+            (
+                Error::new(&row("DEPLOY_DENIED", Condition::Denied), "m"),
+                403,
+            ),
+            (Error::core("OPERATION_NOT_FOUND", "m"), 404),
+            (Error::core("PLAN_STALE", "m"), 409),
+            (
+                Error::new(&row("DEPLOYMENT_EXPIRED", Condition::Expired), "m").field("/id"),
+                410,
+            ),
+            (
+                Error::new(&row("LEASE_EXPIRED", Condition::Expired), "m").field("/lease"),
+                409,
+            ),
+            (Error::core("INPUT_TOO_LARGE", "m"), 413),
+            (
+                Error::new(&row("RATE_LIMITED", Condition::Limited), "m"),
+                429,
+            ),
+            (
+                Error::new(&row("STORE_CORRUPT", Condition::Corrupt), "m"),
+                500,
+            ),
+            (
+                Error::new(&row("BUILD_FAILED", Condition::Failed), "m"),
+                500,
+            ),
+            (
+                Error::new(&row("LINT_FAILED", Condition::Failed).verdict(), "m"),
+                422,
+            ),
+            (Error::core("UNVERIFIABLE", "m"), 422),
+            (Error::core("INTERNAL", "m"), 500),
+            (
+                Error::new(&row("FEATURE_UNSUPPORTED", Condition::Unsupported), "m"),
+                501,
+            ),
+            (
+                Error::new(&row("STORE_UNAVAILABLE", Condition::Unavailable), "m"),
+                503,
+            ),
+            (
+                Error::new(&row("DEPLOYMENT_TIMEOUT", Condition::Timeout), "m"),
+                504,
+            ),
         ];
-        for (code, status) in cases {
-            assert_eq!(http_status(code), status, "{code}");
+        for (error, status) in cases {
+            assert_eq!(failure_status(&error), status, "{error}");
             assert!(status_description(status).is_some());
         }
-        assert_eq!(http_success(true), 202);
-        assert_eq!(http_success(false), 200);
-    }
-
-    #[test]
-    fn a_framing_failure_has_its_status_code_and_reason() {
-        let error = HttpFraming::MethodNotAllowed.error("only POST");
-        assert_eq!(HttpFraming::MethodNotAllowed.status(), 405);
-        assert_eq!(error.code(), "INPUT_INVALID");
-        assert_eq!(error.reason_name(), Some("SYNTAX"));
-        assert_eq!(error.field_pointer(), Some(""));
-        assert_eq!(
-            HttpFraming::TooManyBytes.error("big").code(),
-            "INPUT_TOO_LARGE"
-        );
+        assert_eq!(code_statuses("INPUT_INVALID", false, false), [400, 422]);
+        assert_eq!(code_statuses("DEPLOYMENT_EXPIRED", false, true), [409, 410]);
+        assert_eq!(code_statuses("DEPLOYMENT_EXPIRED", false, false), [409]);
+        assert_eq!(code_statuses("LINT_FAILED", true, false), [422]);
+        assert_eq!(code_statuses("RATE_LIMITED", false, false), [429]);
     }
 }

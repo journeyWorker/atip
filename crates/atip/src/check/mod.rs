@@ -2,40 +2,61 @@
 //! checker of a real tool needs, and what `scripts/check.ts` applies to `examples/`.
 //!
 //! The documents are read as JSON, not through a typed model: a typed model would lose an invalid member (a `kind` at its
-//! default) that a checker must refuse. Every function returns one line per problem, empty when the document is right,
-//! and the first line is the one to show; where the contract's schema rejects a document, the line says which branch of
-//! the schema (`envelope`, `stream-line`, `catalog` by `ok`, `type`, `data.kind`).
+//! default) that a checker must refuse. Every function returns one line per problem, empty when the document is right;
+//! the first line is the one to show. A line is `<rule id>: <text>` ([`rule_of`] reads the id), the rule ids of
+//! `scripts/check.ts`.
 //!
 //! - [`catalog_problems`]: Annex S2 and the rules of each binding's catalog (core 12.2), the domains (Annex V), the
 //!   `fields` of an output (Annex F), the `schemas` answers and the registries (core 6).
-//! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive and the
-//!   relations of the operation (core 4); the framing documents of the CLI's `--input` (CLI binding 4.3).
+//! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive, the
+//!   relations of the operation, the identifiers and the query profile (core 4, Annex Q); a value of the CLI's `--input`
+//!   (CLI binding 7).
 //! - [`envelope_problems`], [`stream_problems`]: one envelope or stream in the context of the catalog and the request it
-//!   answers (core 5 to 11); [`contract_problem`] and [`schema_answer_problems`] are the parts they share.
-//! - [`parse_argv`]: the input document a CLI argv gives (CLI binding 4).
-//! - [`exchange_problems`]: a recorded session of the CLI, HTTP or MCP binding against its tables (T1 to T11), with the rendering of a step
-//!   (T9) and a [`Reference`] of the core documents.
+//!   answers (core 5 to 11); [`contract_problem`] is the shape check they share.
+//! - [`parse_argv`], [`render_cli_forms`]: the input document a CLI argv gives, and the argv a step renders to (CLI
+//!   binding 4, T9).
+//! - [`exchange_problems`]: a recorded session of the CLI, HTTP or MCP binding against its tables (T1 to T11), with a
+//!   [`Reference`] of the core documents; [`schema_answer_problems`] judges an answer of `schema`.
+//! - [`core_file_problems`], [`exchange_file_problems`]: one file of an example tree, as `scripts/check.ts` judges it;
+//!   [`substitute`] puts one `schema` answer into a catalog.
 //!
-//! A catalog that is built from the `data` of the `schema` answers ([`crate::Catalog`]); the HTTP and MCP catalogs derive
-//! from the CLI one ([`crate::Catalog::project`]).
+//! A catalog is built from the `data` of the `schema` answers ([`crate::Catalog::from_answers`]); the HTTP and MCP
+//! catalogs derive from the CLI one ([`crate::Catalog::project`]).
 
 mod argv;
 mod catalog_rules;
 mod envelope_rules;
+mod examples;
 mod exchange;
+mod http_exchange;
 mod input;
 mod json;
-mod stream;
+mod mcp_exchange;
+mod projection;
 mod validator;
+
+use std::fmt::Display;
 
 use serde_json::{Map, Value};
 
-pub use argv::{parse_argv, ParsedArgv};
+pub use argv::{parse_argv, render_cli_forms, ParsedArgv};
 pub use catalog_rules::catalog_problems;
-pub use envelope_rules::{contract_problem, envelope_problems};
-pub use exchange::{exchange_problems, schema_answer_problems, Reference};
-pub use input::{cli_input_problems, input_problems};
-pub use stream::stream_problems;
+pub use envelope_rules::{contract_problem, envelope_problems, stream_problems};
+pub use examples::{
+    cli_input_problems, core_file_problems, exchange_file_problems, is_foreign, REFERENCE_TOOL,
+};
+pub use exchange::{exchange_problems, schema_answer_problems, substitute, Reference};
+pub use input::input_problems;
+
+/// A problem line: the rule id, `: `, and what is wrong.
+pub(crate) fn bad(rule: &str, text: impl Display) -> String {
+    format!("{rule}: {text}")
+}
+
+/// The rule id of a problem line: the text before its first `: `.
+pub fn rule_of(problem: &str) -> &str {
+    problem.split_once(": ").map_or(problem, |(rule, _)| rule)
+}
 
 /// The request an answer is judged against: the operation it named and the input document the tool received (a CLI
 /// batch: the documents of `--input`). With it a `field` pointer must resolve in the document, a preview's commit step
@@ -45,8 +66,9 @@ pub use stream::stream_problems;
 pub struct Request {
     /// The operation the request resolved to, when it did.
     pub operation: Option<String>,
-    /// The operation or group id the caller wrote, resolved or not (`""` for none): the position `expected` of
-    /// `OPERATION_NOT_FOUND` and `OPERATION_REQUIRED` is judged at. Without it `expected` is not judged.
+    /// The operation or collection id the caller wrote, resolved or not (`""` for none, `~` for no collection): the
+    /// position `expected` of `OPERATION_NOT_FOUND` and `OPERATION_REQUIRED` is judged at. Without it `expected` is not
+    /// judged.
     pub attempted: Option<String>,
     /// The input document.
     pub arguments: Map<String, Value>,
@@ -72,10 +94,10 @@ mod tests {
 
     use serde_json::{json, Value};
 
-    use super::{catalog_problems, parse_argv};
+    use super::{catalog_problems, is_foreign, parse_argv, rule_of};
     use crate::Catalog;
 
-    /// The reference catalog of `acme`, from the valid `schema-*` answers of `examples/core`.
+    /// The reference catalog of `acme`, from the `schema-*` answers of `examples/core`.
     fn acme() -> Catalog {
         let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/core");
         let mut names: Vec<_> = fs::read_dir(&core)
@@ -83,11 +105,7 @@ mod tests {
             .filter_map(Result::ok)
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| {
-                name.starts_with("schema-")
-                    && name
-                        .split('-')
-                        .nth(2)
-                        .is_some_and(|rest| rest.starts_with("acme"))
+                name.starts_with("schema-") && name.ends_with(".json") && !is_foreign(name)
             })
             .collect();
         names.sort();
@@ -102,6 +120,12 @@ mod tests {
     }
 
     #[test]
+    fn a_problem_line_starts_with_its_rule() {
+        assert_eq!(rule_of("id.pattern: /id is not an id"), "id.pattern");
+        assert_eq!(rule_of("no rule"), "no rule");
+    }
+
+    #[test]
     fn the_reference_catalog_has_no_problem() {
         assert_eq!(catalog_problems(&acme()), Vec::<String>::new());
     }
@@ -111,14 +135,14 @@ mod tests {
         let mut catalog = acme();
         let purge = catalog
             .operations
-            .get_mut("member_purge")
-            .expect("member_purge");
+            .get_mut("members.purge")
+            .expect("members.purge");
         let arguments = purge["arguments"].as_array_mut().expect("arguments");
         arguments.retain(|argument| *argument != json!("planDigest"));
         let problems = catalog_problems(&catalog);
         assert!(
             problems.iter().any(|problem| problem
-                .contains("member_purge: a destructive operation takes commit and planDigest")),
+                .contains("members.purge: a destructive operation takes commit and planDigest")),
             "{problems:?}"
         );
     }
@@ -126,10 +150,10 @@ mod tests {
     #[test]
     fn an_argv_gives_the_input_document_of_its_operation() {
         let catalog = acme();
-        let argv: Vec<String> = ["member", "show", "7", "--json"].map(String::from).to_vec();
+        let argv: Vec<String> = ["members", "get", "7", "--json"].map(String::from).to_vec();
         let parsed = parse_argv(&catalog, &argv);
-        assert_eq!(parsed.operation.as_deref(), Some("member_show"));
-        assert_eq!(Value::Object(parsed.arguments), json!({"number": 7}));
+        assert_eq!(parsed.operation.as_deref(), Some("members.get"));
+        assert_eq!(Value::Object(parsed.arguments), json!({"id": "7"}));
         assert!(parsed.problems.is_empty(), "{:?}", parsed.problems);
     }
 
@@ -138,11 +162,11 @@ mod tests {
         let catalog = acme();
         let refusal = json!({"ok": false, "error": {"code": "INPUT_INVALID", "message": "half a commit",
             "retryable": false, "refused": true, "reason": "CONSTRAINT", "field": "/planDigest"},
-            "meta": {"operation": "member_purge", "contract": "atip/2", "contractVersion": "2.0",
+            "meta": {"operation": "members.purge", "contract": "atip/2", "contractVersion": "2.0",
                 "schemaVersion": "1.0", "tool": "acme", "toolVersion": "1.0.0"}});
         let request = |arguments: Value| super::Request {
-            operation: Some("member_purge".to_string()),
-            attempted: Some("member_purge".to_string()),
+            operation: Some("members.purge".to_string()),
+            attempted: Some("members.purge".to_string()),
             arguments: arguments.as_object().cloned().expect("an object"),
             batch: None,
         };

@@ -1,31 +1,165 @@
-//! The catalog (Annex S2 and the rules of each binding's catalog): the tree, the operations and their arguments, the
-//! domains (Annex V), the `fields` of an output (Annex F), the `schemas` answers and the registries.
+//! The catalog a tool serves: Annex S2, the collections and R1–R5 (core 4.1), the query registries (Annex Q), the domains
+//! (Annex V), the `fields` of an output (Annex F), the `schemas` answers (core 12.6) and the registries (core 6).
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
-use super::input::input_problems;
-use super::json::{has, is_identifier, is_true, list, pointer_tokens, same, text, texts};
+use super::bad;
+use super::input::{collection_action_verbs, input_problems, PARENT_VERB};
+use super::json::{has, is_identifier, list, omit, pointer_tokens, same, text, texts};
 use super::validator::{rejection, user_validator};
 use crate::catalog::{
-    cut_node, derive_input, implied_codes, is_repeatable, name_of_ref, output_refs, path_segments,
-    reach, reserved_argument, value_schema, value_type_of, Catalog,
+    cut_node, implied_codes, is_repeatable, name_of_ref, output_refs, path_segments, reach,
+    reserved_argument, schema_refs, value_schema, value_type_of, walk_schemas, Catalog,
+    SAFE_INTEGER,
 };
-use crate::condition::{registration_problem, UNIVERSAL_CODES};
-use crate::doc::ValueType;
-use crate::domain::profile_problems;
+use crate::condition::{condition_of, core_code, Condition};
+use crate::domain::pattern_problem;
+use crate::id;
 
-/// The code names of atip/1 that atip/2 no longer has: a tool that uses one is refused, never an alias (core 6.4).
-pub(crate) const RETIRED_CODES: [&str; 4] = [
+const DEFAULT: &str = "cat.default-member";
+const RELATION_MAX_MISSING: &str = "cat.query-relation-max-limit-missing";
+const OP_TWICE: &str = "cat.operation-twice";
+const SCHEMA_MISSING: &str = "cat.schema-missing";
+const SKILLS_MISSING: &str = "cat.skills-missing";
+const NO_DOCUMENT: &str = "cat.operation-without-document";
+const NO_ENTRY: &str = "cat.document-without-entry";
+const ENTRY_DIFFERS: &str = "cat.entry-differs";
+const COLLECTION_UNDECLARED: &str = "cat.collection-undeclared";
+const COLLECTION_NO_DOCUMENT: &str = "cat.collection-without-document";
+const COLLECTION_DIFFERS: &str = "cat.collection-document-differs";
+const COLLECTION_OPERATIONS: &str = "cat.collection-operations";
+const COLLECTION_ORDER: &str = "cat.collection-order";
+const R1: &str = "cat.r1-root-is-collection";
+const R2: &str = "cat.r2-id-verb";
+const R3: &str = "cat.r3-action-is-child";
+const R4: &str = "cat.r4-collection-twice";
+const R5: &str = "cat.r5-reserved-name";
+const R5_CHILD: &str = "cat.r5-skills-child-collection";
+const PARENT_MISSING: &str = "cat.parent-missing";
+const PARENT_NESTED: &str = "cat.parent-has-parent";
+const PARENT_SINGLETON: &str = "cat.parent-singleton";
+const PARENT_ARGUMENT: &str = "cat.parent-argument";
+const SINGLETON_VERB: &str = "cat.singleton-verb";
+const VERB_EFFECT: &str = "cat.verb-effect";
+const VERB_ID: &str = "cat.verb-id";
+const DELETE_ARGUMENTS: &str = "cat.delete-arguments";
+const DRY_RUN: &str = "cat.dry-run";
+const ACTION_ON: &str = "cat.action-on";
+const LIST_OUTPUT: &str = "cat.list-output";
+const ITEM_SCHEMA: &str = "cat.item-schema";
+const QUERY_FIELD: &str = "cat.query-field";
+const QUERY_OPERATORS: &str = "cat.query-operators";
+const QUERY_SORTABLE: &str = "cat.query-sortable-repeatable";
+const QUERY_DEFAULT_SORT: &str = "cat.query-default-sort";
+const QUERY_RELATION: &str = "cat.query-relation";
+const QUERY_RELATION_MAX: &str = "cat.query-relation-max-limit";
+const QUERY_ARGUMENTS: &str = "cat.query-arguments";
+const LAYERS: &str = "cat.query-layers";
+const ARG_ID: &str = "cat.argument-ends-in-id";
+const ARG_FORBIDDEN: &str = "cat.argument-name-reserved-for-cli";
+const ARG_RESERVED: &str = "cat.reserved-shape";
+const ARG_BOOLEAN: &str = "cat.boolean-argument";
+const ARG_REQUIRED_DEFAULT: &str = "cat.required-with-default";
+const ARG_ENUM_DEFAULT: &str = "cat.enum-default";
+const ARG_DEFAULT_DOMAIN: &str = "cat.default-outside-domain";
+const ARG_TWICE: &str = "cat.argument-twice";
+const ARG_UNKNOWN: &str = "cat.argument-unknown-reference";
+const ARG_FIELDS: &str = "cat.fields-listed-and-implied";
+const ARG_SHARED: &str = "cat.argument-shared-and-full";
+const ARG_TYPE: &str = "cat.argument-type-differs";
+const ARG_UNUSED: &str = "cat.shared-argument-unused";
+const CLI_VARIADIC: &str = "cat.cli-variadic";
+const CLI_COUNT: &str = "cat.cli-count";
+const CLI_COMMA_LIST: &str = "cat.cli-comma-list";
+const CLI_POSITION: &str = "cat.cli-position-gap";
+const CLI_SHORT: &str = "cat.cli-short-twice";
+const CLI_MEMBER: &str = "cat.cli-member-on-other-binding";
+const PATH_ARGUMENT: &str = "cat.path-argument-without-file-system";
+const IDEMPOTENCY: &str = "cat.idempotency";
+const IDEMPOTENCY_RECONCILE: &str = "cat.idempotency-required-code";
+const ASYNC: &str = "cat.async";
+const COMMIT: &str = "cat.commit-digest-pair";
+const CURSOR: &str = "cat.cursor-without-limit";
+const BATCH: &str = "cat.batch";
+const OUTPUTS: &str = "cat.outputs";
+const OUTPUTS_TOLD: &str = "cat.outputs-not-told-apart";
+const ERROR_IMPLIED: &str = "cat.implied-code-listed";
+const ERROR_UNREGISTERED: &str = "cat.code-unregistered";
+const CONSTRAINT_NAME: &str = "cat.constraint-names-unknown";
+const CONSTRAINT_TWICE: &str = "cat.constraint-twice";
+const CONSTRAINT_CODE: &str = "cat.constraint-code-unlisted";
+const CONSTRAINT_IN: &str = "cat.constraint-in";
+const VALIDATOR: &str = "cat.validator";
+const EXAMPLE: &str = "cat.example-invalid";
+const NO_SCHEMAS: &str = "cat.schemas-missing";
+const INPUT_MISSING: &str = "cat.input-missing";
+const INPUT_DIFFERS: &str = "cat.input-differs";
+const SCHEMA_REF: &str = "cat.schema-ref";
+const SCHEMA_UNREACHED: &str = "cat.schema-unreached";
+const SCHEMA_SUBSET: &str = "cat.schema-dialect-subset";
+const SCHEMA_COMPILE: &str = "cat.schema-does-not-compile";
+const REJECTS: &str = "cat.rejects";
+const FIELDS_DEFAULT: &str = "fields.default-not-in-paths";
+const FIELDS_KEEP: &str = "fields.keep-also-path";
+const FIELDS_RECORDS: &str = "fields.records-leave-declared";
+const FIELDS_PATH: &str = "fields.path-undeclared";
+const FIELDS_ARRAY: &str = "fields.path-array-brackets";
+const FIELDS_SPELLING: &str = "fields.path-spelling";
+const FIELDS_CUT: &str = "fields.cut-node-not-projectable";
+const REGISTRY_TWICE: &str = "registry.code-twice";
+const REGISTRY_RETIRED: &str = "registry.code-of-atip1";
+const REGISTRY_CORE: &str = "registry.core-code-fixed";
+const REGISTRY_GRAMMAR: &str = "registry.code-grammar";
+const REGISTRY_REFUSED: &str = "registry.refused-differs-from-condition";
+const REGISTRY_RETRYABLE: &str = "registry.retryable-differs-from-condition";
+const REGISTRY_VERDICT: &str = "registry.verdict";
+const REGISTRY_REASON: &str = "registry.reason-twice";
+const REGISTRY_MISSING: &str = "registry.core-code-missing";
+const WARNING_TWICE: &str = "registry.warning-twice";
+
+const DOMAIN_TYPE: &str = "domain.value-type";
+const DOMAIN_KEYWORD: &str = "domain.keyword";
+const DOMAIN_PATTERN: &str = "domain.pattern";
+const DOMAIN_SAFE: &str = "domain.safe-integer";
+
+const NUMERIC_KEYWORDS: [&str; 5] = [
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "multipleOf",
+];
+const STRING_KEYWORDS: [&str; 3] = ["minLength", "maxLength", "pattern"];
+const STRUCTURAL_KEYWORDS: [&str; 7] = [
+    "type",
+    "enum",
+    "const",
+    "properties",
+    "required",
+    "additionalProperties",
+    "items",
+];
+const DOMAIN_ANNOTATIONS: [&str; 4] = ["title", "description", "$comment", "format"];
+const FORBIDDEN_NAMES: [&str; 4] = ["json", "input", "help", "version"];
+const ALWAYS_CODES: [&str; 6] = [
+    "INPUT_INVALID",
+    "INPUT_TOO_LARGE",
+    "OPERATION_NOT_FOUND",
+    "OPERATION_REQUIRED",
+    "AUTHENTICATION_REQUIRED",
+    "INTERNAL",
+];
+/// The code names of atip/1 that atip/2 no longer has.
+const RETIRED_CODES: [&str; 4] = [
     "USAGE",
     "UNKNOWN_COMMAND",
     "COMMAND_REQUIRED",
     "OPERATION_REUSED",
 ];
-
-/// The keywords a published schema never uses: zod does not read them (Annex S2 rule 18).
-const OUTSIDE_SUBSET: [&str; 8] = [
+/// The keywords outside the subset the checker reads (no conditional, unevaluated or dependent schemas).
+pub(crate) const FORBIDDEN_KEYWORDS: [&str; 8] = [
     "if",
     "then",
     "else",
@@ -35,312 +169,634 @@ const OUTSIDE_SUBSET: [&str; 8] = [
     "dependentSchemas",
     "dependencies",
 ];
+const CUT_ANNOTATIONS: [&str; 8] = [
+    "title",
+    "description",
+    "default",
+    "examples",
+    "deprecated",
+    "readOnly",
+    "writeOnly",
+    "$comment",
+];
 
-/// The names no operation defines an argument under (core 4.3).
-const FORBIDDEN_NAMES: [&str; 4] = ["json", "input", "help", "version"];
-
-/// Annex V: a domain keeps to its value type's profile, patterns have the restricted I-Regexp form and the Rust `regex`
-/// crate compiles them, integer bounds are safe ([`crate::domain::profile_problems`]).
-fn domain_problems(value_type: &str, domain: &Value, place: &str, out: &mut Vec<String>) {
-    match ValueType::parse(value_type) {
-        Some(value_type) => out.extend(
-            profile_problems(value_type, domain)
-                .into_iter()
-                .map(|problem| format!("{place}: {problem}")),
+/// The domain keywords of a value type, `None` for a type that has no domain.
+fn domain_keywords(value_type: &str) -> Option<Vec<&'static str>> {
+    match value_type {
+        "integer" | "number" => Some(NUMERIC_KEYWORDS.to_vec()),
+        "string" | "path" => Some(STRING_KEYWORDS.to_vec()),
+        "json" => Some(
+            NUMERIC_KEYWORDS
+                .iter()
+                .chain(&STRING_KEYWORDS)
+                .chain(&STRUCTURAL_KEYWORDS)
+                .copied()
+                .collect(),
         ),
-        None => out.push(format!("{place}: a {value_type} argument has no domain")),
+        _ => None,
     }
 }
 
-/// The codes an operation document must leave implied and the registry must hold, for the features the catalog offers
-/// (core 6.5.1, 12.5.2).
-fn required_codes(catalog: &Catalog) -> Vec<String> {
-    let mut codes: Vec<String> = UNIVERSAL_CODES.iter().map(ToString::to_string).collect();
-    let mut add = |code: &str| {
-        if !codes.iter().any(|known| known == code) {
-            codes.push(code.to_string());
-        }
-    };
-    for operation in catalog.operations.values() {
-        for code in implied_codes(operation, &catalog.full_arguments(operation)) {
-            if code != "INPUT_CONFLICT" && code != "BATCH_INCOMPLETE" {
-                add(code);
-            }
-        }
-    }
-    for operation in catalog.operations.values() {
-        if is_true(&operation["input"]["batch"]) {
-            add("BATCH_INCOMPLETE");
-        }
-    }
-    codes
-}
-
-/// The element schema of an argument's `default` or `in` value, rejecting `value`, or `None`.
-fn element_rejection(argument: &Value, value: &Value) -> Option<String> {
-    rejection(&value_schema(argument), value)
-}
-
-/// The rules over one argument (core 4.2, 4.3; Annex S2 rules 9 and 15, Annex V; the CLI binding's `cli` members).
-fn argument_problems(catalog: &Catalog, argument: &Value, place: &str, out: &mut Vec<String>) {
-    let name = text(&argument["name"]);
-    let name = &*name;
-    let value_type = value_type_of(argument);
-    let repeatable = is_repeatable(argument);
-    let binding = catalog.binding();
-    if name.ends_with("Id") {
-        out.push(format!(
-            "{place}: argument {name} ends in Id (core: operation identity)"
-        ));
-    }
-    if FORBIDDEN_NAMES.contains(&name) {
-        out.push(format!(
-            "{place}: no operation defines an argument named {name}"
-        ));
-    }
-    if let Some(reserved) = reserved_argument(name) {
-        if value_type != reserved.value_type.as_str() || repeatable != reserved.repeatable {
-            out.push(format!(
-                "{place}: reserved argument {name} has its fixed shape ({}{}), not {value_type}",
-                reserved.value_type.as_str(),
-                if reserved.repeatable {
-                    ", repeatable"
-                } else {
-                    ""
-                }
+/// Annex V: a domain keeps to its value type's profile; patterns have the I-Regexp form; integer bounds are safe. A `json`
+/// domain's `properties`, `items` and `additionalProperties` are judged one level down, as check.ts does.
+fn domain_problems(value_type: &str, domain: &Map<String, Value>, at: &str, out: &mut Vec<String>) {
+    let mut todo: Vec<(&Map<String, Value>, String, bool)> = vec![(domain, at.to_string(), false)];
+    while let Some((domain, at, nested)) = todo.pop() {
+        let Some(allowed) = domain_keywords(value_type) else {
+            out.push(bad(
+                DOMAIN_TYPE,
+                format!("{at}: a {value_type} argument has no domain"),
             ));
-        }
-        if let Some(Value::Object(fixed)) = reserved.domain() {
-            let domain = argument["domain"].as_object();
-            for (keyword, want) in &fixed {
-                let kept = domain
-                    .and_then(|domain| domain.get(keyword))
-                    .is_some_and(|found| same(found, want));
-                if !kept {
-                    out.push(format!(
-                        "{place}: reserved argument {name} keeps the domain {{\"{keyword}\":{want}}}"
+            return;
+        };
+        let mut below: Vec<(&Map<String, Value>, String, bool)> = Vec::new();
+        for (key, value) in domain {
+            if DOMAIN_ANNOTATIONS.contains(&key.as_str()) {
+                continue;
+            }
+            if !allowed.contains(&key.as_str()) {
+                out.push(bad(DOMAIN_KEYWORD, format!("{at}: domain keyword {key} is outside the profile of {value_type} (Annex V1)")));
+                continue;
+            }
+            if key == "pattern" {
+                let pattern = text(value);
+                if let Some(problem) = pattern_problem(&pattern) {
+                    out.push(bad(
+                        DOMAIN_PATTERN,
+                        format!("{at}: pattern {pattern} {problem} (Annex V2)"),
                     ));
                 }
             }
+            if value_type == "integer"
+                && NUMERIC_KEYWORDS.contains(&key.as_str())
+                && key != "multipleOf"
+            {
+                let safe = value
+                    .as_f64()
+                    .is_some_and(|number| number.abs() <= SAFE_INTEGER as f64);
+                if !safe {
+                    out.push(bad(
+                        DOMAIN_SAFE,
+                        format!(
+                            "{at}: integer bound {key} {} is outside ±(2^53-1) (Annex V3)",
+                            text(value)
+                        ),
+                    ));
+                }
+            }
+            if value_type == "json" && !nested && key == "properties" {
+                if let Some(children) = value.as_object() {
+                    for (name, child) in children {
+                        if let Some(child) = child.as_object() {
+                            below.push((child, format!("{at}.{name}"), true));
+                        }
+                    }
+                }
+            }
+            if value_type == "json" && (key == "items" || key == "additionalProperties") {
+                if let Some(child) = value.as_object() {
+                    below.push((child, format!("{at}.{key}"), true));
+                }
+            }
+        }
+        todo.extend(below.into_iter().rev());
+    }
+}
+
+/// The operators Annex Q1 allows for a field of its type.
+fn allowed_operators(field: &Value) -> Vec<&'static str> {
+    if field["repeatable"] == true {
+        return vec!["$exists", "$contains"];
+    }
+    let eq = ["$eq", "$ne", "$in", "$nin", "$exists"];
+    let order = ["$lt", "$lte", "$gt", "$gte"];
+    match value_type_of(field) {
+        "enum" => eq.to_vec(),
+        "boolean" => vec!["$eq", "$ne", "$exists"],
+        "integer" | "number" => eq.iter().chain(&order).copied().collect(),
+        _ => {
+            let date = matches!(
+                field["domain"]["format"].as_str(),
+                Some("date" | "date-time")
+            );
+            let mut out: Vec<&str> = eq.to_vec();
+            out.extend(["$contains", "$startsWith"]);
+            if date {
+                out.extend(order);
+            }
+            out
         }
     }
-    let has_default = has(argument, "default");
-    if value_type == "boolean" && (has_default || is_true(&argument["required"]) || repeatable) {
-        out.push(format!(
-            "{place}: a boolean argument is never required or repeatable and has no default"
+}
+
+/// Whether a pattern of a comma list may admit a comma, by the textual test check.ts makes.
+fn comma_pattern(pattern: &str) -> bool {
+    let admits = pattern.contains(',')
+        || pattern.contains("[^")
+        || pattern.contains("\\S")
+        || pattern.contains(".*");
+    let class_first = pattern.strip_prefix("^[").is_some_and(|rest| {
+        rest.find(']').is_some_and(|end| {
+            rest[..end]
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+    });
+    admits && !class_first
+}
+
+fn argument_problems(
+    catalog: &Catalog,
+    argument: &Value,
+    at: &str,
+    out: &mut Vec<String>,
+    operation: Option<&Value>,
+) {
+    let name = text(&argument["name"]);
+    let value_type = value_type_of(argument);
+    if name.ends_with("Id") {
+        out.push(bad(
+            ARG_ID,
+            format!("{at}: argument {name} ends in Id (core 4.1.4)"),
         ));
     }
-    if is_true(&argument["required"]) && has_default {
-        out.push(format!("{place}: a required argument has no default"));
+    if FORBIDDEN_NAMES.contains(&name.as_ref()) {
+        out.push(bad(
+            ARG_FORBIDDEN,
+            format!("{at}: no operation defines an argument named {name}"),
+        ));
     }
-    let defaults: Vec<&Value> = match argument.get("default") {
-        None => Vec::new(),
-        Some(Value::Array(items)) => items.iter().collect(),
-        Some(single) => vec![single],
-    };
+    if let Some(reserved) = reserved_argument(&name) {
+        if value_type != reserved.value_type.as_str()
+            || is_repeatable(argument) != reserved.repeatable
+        {
+            out.push(bad(
+                ARG_RESERVED,
+                format!(
+                    "{at}: reserved argument {name} has its fixed shape ({}{}), not {value_type}",
+                    reserved.value_type.as_str(),
+                    if reserved.repeatable {
+                        ", repeatable"
+                    } else {
+                        ""
+                    }
+                ),
+            ));
+        }
+        let query_limits = operation
+            .and_then(|operation| super::input::query_of(catalog, operation))
+            .map(|query| &query["limits"])
+            .filter(|limits| limits.is_object());
+        let wanted = reserved.domain().map(|mut domain| {
+            if let (true, Some(limits), Some(object)) =
+                (name == "limit", query_limits, domain.as_object_mut())
+            {
+                object.insert(
+                    "maximum".into(),
+                    limits.get("maxLimit").cloned().unwrap_or(Value::Null),
+                );
+            }
+            domain
+        });
+        if let Some(wanted) = wanted {
+            if !argument["domain"].is_object() || !same(&argument["domain"], &wanted) {
+                out.push(bad(
+                    ARG_RESERVED,
+                    format!("{at}: reserved argument {name} keeps the domain {wanted}"),
+                ));
+            }
+        }
+        if name == "sort" && catalog.binding() == "cli" && argument["cli"]["commaList"] != true {
+            out.push(bad(ARG_RESERVED, format!("{at}: reserved argument sort declares cli.commaList: true on the CLI (Annex Q4 rule 6)")));
+        }
+    }
+    let default = argument.get("default");
+    if value_type == "boolean"
+        && (default.is_some() || argument["required"] == true || is_repeatable(argument))
+    {
+        out.push(bad(
+            ARG_BOOLEAN,
+            format!("{at}: a boolean argument is never required or repeatable and has no default"),
+        ));
+    }
+    if argument["required"] == true && default.is_some() {
+        out.push(bad(
+            ARG_REQUIRED_DEFAULT,
+            format!("{at}: a required argument has no default"),
+        ));
+    }
     if value_type == "enum" {
         let values = list(&argument["possibleValues"]);
-        for default in &defaults {
-            if !values.iter().any(|value| same(value, default)) {
-                out.push(format!(
-                    "{place}: default {} is not in possibleValues",
-                    text(default)
+        let defaults: Vec<&Value> = match default {
+            Some(Value::Array(items)) => items.iter().collect(),
+            Some(other) => vec![other],
+            None => Vec::new(),
+        };
+        for value in defaults {
+            if !values.contains(value) {
+                out.push(bad(
+                    ARG_ENUM_DEFAULT,
+                    format!("{at}: default {} is not in possibleValues", text(value)),
                 ));
             }
         }
     }
-    let each_default: Vec<&Value> = match argument.get("default") {
-        Some(Value::Array(items)) if repeatable => items.iter().collect(),
-        Some(single) if !repeatable => vec![single],
-        _ => Vec::new(),
+    let defaults = |default: &Value| -> Vec<Value> {
+        if is_repeatable(argument) {
+            list(default).to_vec()
+        } else {
+            vec![default.clone()]
+        }
     };
-    if argument["domain"].is_object() {
-        domain_problems(value_type, &argument["domain"], place, out);
-        if !argument["default"].is_null() {
-            for default in each_default {
-                if let Some(why) = element_rejection(argument, default) {
-                    out.push(format!(
-                        "{place}: default {default} is outside the domain ({why})"
+    if let Some(domain) = argument["domain"].as_object() {
+        domain_problems(value_type, domain, at, out);
+        if let Some(default) = default.filter(|default| !default.is_null()) {
+            let element = value_schema(argument);
+            for value in defaults(default) {
+                if let Some(why) = rejection(&element, &value) {
+                    out.push(bad(
+                        ARG_DEFAULT_DOMAIN,
+                        format!("{at}: default {value} is outside the domain ({why})"),
                     ));
                 }
             }
         }
-    } else if has_default {
-        for default in each_default {
-            if let Some(why) = element_rejection(argument, default) {
-                out.push(format!(
-                    "{place}: default {default} does not fit the value type ({why})"
+    }
+    if let (Some(default), false) = (default, argument["domain"].is_object()) {
+        let element = value_schema(argument);
+        for value in defaults(default) {
+            if let Some(why) = rejection(&element, &value) {
+                out.push(bad(
+                    ARG_DEFAULT_DOMAIN,
+                    format!("{at}: default {value} does not fit the value type ({why})"),
                 ));
             }
         }
     }
-    if let Some(cli) = argument.get("cli").filter(|cli| cli.is_object()) {
-        if binding != "cli" {
-            out.push(format!(
-                "{place}: a catalog served by {binding} carries no cli member (Annex S2 rule 17)"
+    let cli = argument["cli"].as_object();
+    let binding = catalog.binding();
+    if cli.is_some() && binding != "cli" {
+        out.push(bad(
+            CLI_MEMBER,
+            format!("{at}: a catalog served by {binding} carries no cli member (Annex S2 rule 16)"),
+        ));
+    }
+    if value_type == "path" && (binding == "http" || (binding == "mcp" && !catalog.stdio)) {
+        out.push(bad(PATH_ARGUMENT, format!("{at}: a {binding} catalog has no path argument (no shared file system, Annex S2 rule 16)")));
+    }
+    if let Some(cli) = cli {
+        if cli.get("variadic") == Some(&Value::Bool(true))
+            && (!cli.contains_key("position") || !is_repeatable(argument))
+        {
+            out.push(bad(
+                CLI_VARIADIC,
+                format!("{at}: cli.variadic needs cli.position and a repeatable argument"),
             ));
         }
-        if is_true(&cli["variadic"]) && (!has(cli, "position") || !repeatable) {
-            out.push(format!(
-                "{place}: cli.variadic needs cli.position and a repeatable argument"
+        if cli.get("count") == Some(&Value::Bool(true))
+            && (value_type != "integer" || is_repeatable(argument))
+        {
+            out.push(bad(
+                CLI_COUNT,
+                format!("{at}: cli.count is for a single integer argument"),
             ));
         }
-        if is_true(&cli["count"]) && (value_type != "integer" || repeatable) {
-            out.push(format!(
-                "{place}: cli.count is for a single integer argument"
-            ));
-        }
-        if is_true(&cli["commaList"]) {
-            if !repeatable || !["string", "integer", "number", "path", "enum"].contains(&value_type)
+        if cli.get("commaList") == Some(&Value::Bool(true)) {
+            if !is_repeatable(argument)
+                || !matches!(
+                    value_type,
+                    "string" | "integer" | "number" | "path" | "enum"
+                )
             {
-                out.push(format!(
-                    "{place}: cli.commaList needs a repeatable string, integer, number, path or enum argument"
-                ));
+                out.push(bad(CLI_COMMA_LIST, format!("{at}: cli.commaList needs a repeatable string, integer, number, path or enum argument")));
             }
             if list(&argument["possibleValues"])
                 .iter()
                 .any(|value| text(value).contains(','))
             {
-                out.push(format!("{place}: a comma list's values hold no comma"));
+                out.push(bad(
+                    CLI_COMMA_LIST,
+                    format!("{at}: a comma list's values hold no comma"),
+                ));
             }
-            if let Some(pattern) = argument["domain"]["pattern"].as_str() {
-                if admits_comma(pattern) {
-                    out.push(format!(
-                        "{place}: a comma list's pattern must not admit a comma"
-                    ));
-                }
+            if name != "sort"
+                && argument["domain"]["pattern"]
+                    .as_str()
+                    .is_some_and(comma_pattern)
+            {
+                out.push(bad(
+                    CLI_COMMA_LIST,
+                    format!("{at}: a comma list's pattern must not admit a comma"),
+                ));
             }
         }
     }
-    if value_type == "path" && binding == "http" {
-        out.push(format!(
-            "{place}: an HTTP catalog has no path argument (no shared file system)"
-        ));
+}
+
+/// The schema a field path leads to in a record schema (Annex F1, F3), or `None`.
+pub(crate) fn resolve_path<'s>(
+    schemas: &'s Map<String, Value>,
+    record: &'s Value,
+    path: &str,
+) -> Option<&'s Value> {
+    static EMPTY: Value = Value::Null;
+    let segments = path_segments(path)?;
+    let mut at: &Value = record;
+    for (index, segment) in segments.iter().enumerate() {
+        let properties = at["properties"].as_object();
+        let next: &Value =
+            if let Some(next) = properties.and_then(|properties| properties.get(&segment.key)) {
+                next
+            } else if index > 0
+                && properties.is_none_or(Map::is_empty)
+                && (at["additionalProperties"].is_object() || at["additionalProperties"] == true)
+            {
+                if at["additionalProperties"].is_object() {
+                    &at["additionalProperties"]
+                } else {
+                    &EMPTY
+                }
+            } else {
+                return None;
+            };
+        at = cut_node(schemas, Some(next)).unwrap_or(next);
+        if segment.array {
+            if at["type"] != "array" {
+                return None;
+            }
+            let items = &at["items"];
+            at = cut_node(schemas, Some(items)).unwrap_or(items);
+        }
     }
-    if value_type == "path" && binding == "mcp" && !catalog.stdio {
-        out.push(format!(
-            "{place}: an MCP catalog not served over stdio has no path argument"
-        ));
+    Some(at)
+}
+
+/// Why `node` is not a projectable cut node (Annex F5), or `None` when it is.
+fn projectable_reason(node: Option<&Value>) -> Option<String> {
+    let Some(object) = node.and_then(Value::as_object) else {
+        return Some("a cut node is never a boolean schema".to_string());
+    };
+    let keys: Vec<&str> = object
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !CUT_ANNOTATIONS.contains(key))
+        .collect();
+    if keys == ["$ref"] {
+        return None;
+    }
+    if keys == ["anyOf"] {
+        let branches = list(&object["anyOf"]);
+        let nullable = branches.len() == 2
+            && branches.iter().any(|branch| {
+                branch.is_object()
+                    && same(&omit(branch, &CUT_ANNOTATIONS), &json!({"type": "null"}))
+            });
+        return (!nullable).then(|| {
+            "an anyOf cut node has exactly two branches, one of them {\"type\": \"null\"}"
+                .to_string()
+        });
+    }
+    let types: Vec<&Value> = match &object.get("type") {
+        Some(Value::Array(types)) => types.iter().collect(),
+        Some(other) => vec![other],
+        None => vec![&Value::Null],
+    };
+    let kind = if types.len() == 2 && types.iter().any(|t| **t == "null") {
+        types
+            .iter()
+            .find(|t| ***t != "null")
+            .and_then(|t| t.as_str())
+    } else if types.len() == 1 {
+        types[0].as_str()
+    } else {
+        None
+    };
+    let allowed: &[&str] = match kind {
+        Some("object") => &["type", "properties", "required", "additionalProperties"],
+        Some("array") => &["type", "items", "minItems", "maxItems"],
+        _ => {
+            return Some(
+                "a cut node is an object or array schema, a $ref or a nullable union".to_string(),
+            )
+        }
+    };
+    let extra: Vec<&str> = keys
+        .into_iter()
+        .filter(|key| !allowed.contains(key))
+        .collect();
+    (!extra.is_empty()).then(|| {
+        format!(
+            "{} cut nodes use only {}; this one has {}",
+            kind.unwrap_or_default(),
+            allowed.join(", "),
+            extra.join(", ")
+        )
+    })
+}
+
+/// The projectability of every schema `node` reaches through `$ref`, the null-admitting union and `items` (Annex F5).
+fn cut_problems(
+    schemas: &Map<String, Value>,
+    node: Option<&Value>,
+    label: &str,
+    out: &mut Vec<String>,
+) {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut current = node;
+    for _ in 0..50 {
+        let Some(node) = current else {
+            return;
+        };
+        if let Some(why) = projectable_reason(Some(node)) {
+            let problem = bad(
+                FIELDS_CUT,
+                format!("{label} is not a projectable cut node: {why} (Annex F5)"),
+            );
+            if !out.contains(&problem) {
+                out.push(problem);
+            }
+            return;
+        }
+        let Some(object) = node.as_object() else {
+            return;
+        };
+        if let Some(reference) = object.get("$ref").and_then(Value::as_str) {
+            let name = name_of_ref(reference);
+            if !seen.insert(name) {
+                return;
+            }
+            current = schemas.get(name);
+        } else if let Some(branches) = object.get("anyOf").and_then(Value::as_array) {
+            current = branches
+                .iter()
+                .find(|branch| !(branch.is_object() && branch["type"] == "null"));
+        } else if object.get("type") == Some(&json!("array"))
+            || object
+                .get("type")
+                .and_then(Value::as_array)
+                .is_some_and(|types| types.contains(&json!("array")))
+        {
+            current = object.get("items");
+        } else {
+            return;
+        }
     }
 }
 
-/// Whether a comma list's pattern may admit a comma (CLI binding 4.6): it holds `,`, `[^`, `\S` or `.*`, and does not
-/// start with a class of lower-case letters, digits and hyphens.
-fn admits_comma(pattern: &str) -> bool {
-    let suspect = [",", "[^", "\\S", ".*"]
-        .iter()
-        .any(|part| pattern.contains(part));
-    let closed = pattern.strip_prefix("^[").is_some_and(|rest| {
-        rest.trim_start_matches(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-            .starts_with(']')
-    });
-    suspect && !closed
-}
-
-/// Annex F: the declared `fields` of an output are consistent: its default and kept paths, its records, every path
-/// (`output` is the output document, `schemas` the `schemas` of the operation's answer).
+/// Annex F: the declared `fields` of an output are consistent.
 fn fields_problems(
+    catalog: &Catalog,
+    operation: &Value,
     output: &Value,
     schemas: &Map<String, Value>,
-    place: &str,
-    problems: &mut Vec<String>,
+    at: &str,
+    out: &mut Vec<String>,
 ) {
     let fields = &output["fields"];
     let paths = texts(&fields["paths"]);
     let keep = texts(&fields["keep"]);
     for path in texts(&fields["default"]) {
         if !paths.contains(&path) {
-            problems.push(format!(
-                "{place}: default path {path} is not in paths (Annex S2 rule 10)"
+            out.push(bad(
+                FIELDS_DEFAULT,
+                format!("{at}: default path {path} is not in paths (Annex S2 rule 10)"),
             ));
         }
     }
     for path in &keep {
         if paths.contains(path) {
-            problems.push(format!(
-                "{place}: {path} is both kept and selectable (Annex S2 rule 10)"
+            out.push(bad(
+                FIELDS_KEEP,
+                format!("{at}: {path} is both kept and selectable (Annex S2 rule 10)"),
             ));
         }
     }
     let Some(root) = schemas.get(name_of_ref(&text(&output["schemaRef"]))) else {
         return;
     };
+    cut_problems(schemas, Some(root), &format!("{at}: the root schema"), out);
     let mut current = cut_node(schemas, Some(root));
-    let records = text(&fields["records"]);
-    for token in pointer_tokens(&records) {
-        let next = current
-            .and_then(|node| node["properties"].as_object())
-            .and_then(|properties| properties.get(&token));
-        current = next.and_then(|node| cut_node(schemas, Some(node)));
+    for token in pointer_tokens(&text(&fields["records"])) {
+        let next = current.and_then(|node| node["properties"].get(&token));
+        if let Some(next) = next {
+            cut_problems(
+                schemas,
+                Some(next),
+                &format!("{at}: the schema at {token}"),
+                out,
+            );
+        }
+        current = next.and_then(|next| cut_node(schemas, Some(next)));
         if current.is_none() {
-            problems.push(format!(
-                "{place}: records {records} leaves the declared members at {token} (Annex S2 rule 10)"
+            out.push(bad(
+                FIELDS_RECORDS,
+                format!(
+                    "{at}: records {} leaves the declared members at {token} (Annex S2 rule 10)",
+                    text(&fields["records"])
+                ),
             ));
             return;
         }
     }
     if current.is_some_and(|node| node["type"] == "array") {
-        current = cut_node(schemas, current.and_then(|node| node.get("items")));
+        current = current.and_then(|node| cut_node(schemas, node.get("items")));
     }
     for path in paths.iter().chain(&keep) {
         let Some(segments) = path_segments(path) else {
-            problems.push(format!("{place}: {path} is not a field path (Annex F1)"));
             continue;
         };
-        let mut at = current;
-        for (i, segment) in segments.iter().enumerate() {
-            let Some(node) = at else {
+        let mut at_node = current;
+        for (index, segment) in segments.iter().enumerate() {
+            let Some(node) = at_node else {
                 break;
             };
             let properties = node["properties"].as_object();
             let declared =
                 properties.is_some_and(|properties| properties.contains_key(&segment.key));
-            if segment.bracket == is_identifier(&segment.key) {
-                problems.push(format!(
-                    "{place}: {path} writes {} {} (Annex S2 rule 14)",
-                    segment.key,
-                    if segment.bracket {
-                        "in brackets although it is an identifier"
-                    } else {
-                        "without brackets although it is not an identifier"
-                    }
+            let identifier = is_identifier(&segment.key);
+            if segment.bracket == identifier {
+                out.push(bad(
+                    FIELDS_SPELLING,
+                    format!(
+                        "{at}: {path} writes {} {} (Annex S2 rule 14)",
+                        segment.key,
+                        if segment.bracket {
+                            "in brackets although it is an identifier"
+                        } else {
+                            "without brackets although it is not an identifier"
+                        }
+                    ),
                 ));
             }
             if !declared {
-                let extra = node.get("additionalProperties");
-                let map_node = extra.is_some_and(|extra| extra.is_object() || *extra == true);
-                if map_node && i > 0 && properties.is_none_or(Map::is_empty) {
-                    at = extra
-                        .filter(|extra| extra.is_object())
-                        .and_then(|extra| cut_node(schemas, Some(extra)));
+                let map_node = node["additionalProperties"].is_object()
+                    || node["additionalProperties"] == true;
+                if map_node && index > 0 && properties.is_none_or(Map::is_empty) {
+                    at_node = node
+                        .get("additionalProperties")
+                        .filter(|value| value.is_object())
+                        .and_then(|value| cut_node(schemas, Some(value)));
                     if segment.array {
-                        at = at.and_then(|node| cut_node(schemas, node.get("items")));
+                        at_node = at_node.and_then(|value| cut_node(schemas, value.get("items")));
                     }
                     continue;
                 }
-                problems.push(format!(
-                    "{place}: path {path} names {}, which is not declared (Annex S2 rule 10)",
-                    segment.key
+                out.push(bad(
+                    FIELDS_PATH,
+                    format!(
+                        "{at}: path {path} names {}, which is not declared (Annex S2 rule 10)",
+                        segment.key
+                    ),
                 ));
                 break;
             }
             let member = properties.and_then(|properties| properties.get(&segment.key));
-            at = cut_node(schemas, member);
+            at_node = cut_node(schemas, member);
             if segment.array {
-                if !at.is_some_and(|node| node["type"] == "array") {
-                    problems.push(format!(
-                        "{place}: path {path} goes through {}[] but it is not an array (Annex F1)",
-                        segment.key
+                if !at_node.is_some_and(|value| value["type"] == "array") {
+                    out.push(bad(
+                        FIELDS_ARRAY,
+                        format!(
+                            "{at}: path {path} goes through {}[] but it is not an array (Annex F1)",
+                            segment.key
+                        ),
                     ));
                     break;
                 }
-                at = at.and_then(|node| cut_node(schemas, node.get("items")));
-            } else if at.is_some_and(|node| node["type"] == "array") && i + 1 < segments.len() {
-                problems.push(format!(
-                    "{place}: path {path} goes through the array {} without [] (Annex F1)",
-                    segment.key
+                at_node = at_node.and_then(|value| cut_node(schemas, value.get("items")));
+            } else if at_node.is_some_and(|value| value["type"] == "array")
+                && index < segments.len() - 1
+            {
+                out.push(bad(
+                    FIELDS_ARRAY,
+                    format!(
+                        "{at}: path {path} goes through the array {} without [] (Annex F1)",
+                        segment.key
+                    ),
                 ));
                 break;
+            }
+            if index < segments.len() - 1 {
+                cut_problems(
+                    schemas,
+                    member,
+                    &format!("{at}: {}, an ancestor of {path}", segment.key),
+                    out,
+                );
+            }
+        }
+    }
+    // The cut nodes of the relations are projectable too (Annex Q5 rule 5).
+    if let Some(query) = super::input::query_of(catalog, operation) {
+        for relation in list(&query["relations"]) {
+            let name = text(&relation["name"]);
+            if let Some(member) = current.and_then(|node| node["properties"].get(name.as_ref())) {
+                cut_problems(
+                    schemas,
+                    Some(member),
+                    &format!("{at}: relation {name}"),
+                    out,
+                );
             }
         }
     }
@@ -348,16 +804,9 @@ fn fields_problems(
 
 /// Annex S2 rule 15: a member that holds its default value is absent from every document.
 fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
-    for entry in catalog.entries() {
-        if entry["kind"] == "operation" {
-            out.push(format!(
-                "tree entry {}: kind operation is the default and is omitted (Annex S2 rule 15)",
-                text(&entry["operation"])
-            ));
-        }
-    }
     let mut arguments: Vec<(String, &Value)> = list(&catalog.tree["arguments"])
         .iter()
+        .filter(|argument| argument.is_object())
         .map(|argument| {
             (
                 format!("tree argument {}", text(&argument["name"])),
@@ -365,10 +814,40 @@ fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
             )
         })
         .collect();
+    for collection in catalog.collections.values() {
+        if collection["singleton"] == false {
+            out.push(bad(DEFAULT, format!("collection {}: singleton false is the default and is omitted (Annex S2 rule 15)", text(&collection["collection"]))));
+        }
+        for field in list(&collection["query"]["fields"]) {
+            if field["valueType"] == "string" {
+                out.push(bad(
+                    DEFAULT,
+                    format!(
+                        "query field {}: valueType string is the default and is omitted",
+                        text(&field["name"])
+                    ),
+                ));
+            }
+            if field["repeatable"] == false || field["sortable"] == false {
+                out.push(bad(DEFAULT, format!("query field {}: repeatable false and sortable false are the default and are omitted", text(&field["name"]))));
+            }
+        }
+        for relation in list(&collection["query"]["relations"]) {
+            if relation["many"] == false {
+                out.push(bad(
+                    DEFAULT,
+                    format!(
+                        "relation {}: many false is the default and is omitted",
+                        text(&relation["name"])
+                    ),
+                ));
+            }
+        }
+    }
     for (id, operation) in &catalog.operations {
         for argument in list(&operation["arguments"])
             .iter()
-            .filter(|a| a.is_object())
+            .filter(|argument| argument.is_object())
         {
             arguments.push((
                 format!("{id} argument {}", text(&argument["name"])),
@@ -377,259 +856,580 @@ fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
         }
         for output in list(&operation["outputs"]) {
             if output["kind"] == "report" {
-                out.push(format!(
-                    "{id}: output kind report is the default and is omitted (Annex S2 rule 15)"
+                out.push(bad(
+                    DEFAULT,
+                    format!(
+                        "{id}: output kind report is the default and is omitted (Annex S2 rule 15)"
+                    ),
                 ));
             }
             if output["schemaVersion"] == "1.0" {
-                out.push(format!(
-                    "{id}: output schemaVersion 1.0 is the default and is omitted (Annex S2 rule 15)"
-                ));
+                out.push(bad(DEFAULT, format!("{id}: output schemaVersion 1.0 is the default and is omitted (Annex S2 rule 15)")));
             }
         }
         if operation["input"]["batch"] == false {
-            out.push(format!(
-                "{id}: input.batch false is the default and is omitted (Annex S2 rule 15)"
+            out.push(bad(
+                DEFAULT,
+                format!("{id}: input.batch false is the default and is omitted (Annex S2 rule 15)"),
             ));
         }
     }
-    for (place, argument) in arguments {
+    for (at, argument) in arguments {
         let value_type = value_type_of(argument);
-        let cli = argument.get("cli").filter(|cli| cli.is_object());
-        let defaults = [
+        let default = argument.get("default");
+        let at_default = [
             ("required", argument["required"] == false),
             ("repeatable", argument["repeatable"] == false),
             ("valueType", argument["valueType"] == "string"),
             (
                 "default",
-                argument.get("default").is_some_and(Value::is_null)
-                    || (value_type == "boolean" && argument["default"] == false)
-                    || (cli.is_some_and(|cli| is_true(&cli["count"])) && argument["default"] == 0),
+                default == Some(&Value::Null)
+                    || (value_type == "boolean" && default == Some(&Value::Bool(false)))
+                    || (argument["cli"]["count"] == true
+                        && default.is_some_and(|value| value.as_f64() == Some(0.0))),
             ),
         ];
-        for (member, at_default) in defaults {
-            if at_default {
-                out.push(format!(
-                    "{place}: {member} holds its default and is omitted (Annex S2 rule 15)"
+        for (member, held) in at_default {
+            if held {
+                out.push(bad(
+                    DEFAULT,
+                    format!("{at}: {member} holds its default and is omitted (Annex S2 rule 15)"),
                 ));
             }
         }
-        if let Some(cli) = cli {
+        if argument["cli"].is_object() {
             for key in ["variadic", "commaList", "count"] {
-                if cli[key] == false {
-                    out.push(format!(
-                        "{place}: cli.{key} false is the default and is omitted (Annex S2 rule 15)"
+                if argument["cli"][key] == false {
+                    out.push(bad(DEFAULT, format!("{at}: cli.{key} false is the default and is omitted (Annex S2 rule 15)")));
+                }
+            }
+        }
+    }
+    for entry in &catalog.errors {
+        if entry["verdict"] == false {
+            out.push(bad(
+                DEFAULT,
+                format!(
+                    "registry {}: verdict false is the default and is omitted",
+                    text(&entry["code"])
+                ),
+            ));
+        }
+    }
+}
+
+/// The codes an operation document must leave implied and the registry must hold, for the features the catalog offers.
+fn required_codes(catalog: &Catalog) -> Vec<&'static str> {
+    let mut codes: Vec<&'static str> = ALWAYS_CODES.to_vec();
+    for operation in catalog.operations.values() {
+        for code in implied_codes(operation, &catalog.full_arguments(operation)) {
+            if code != "INPUT_CONFLICT" && code != "BATCH_INCOMPLETE" && !codes.contains(&code) {
+                codes.push(code);
+            }
+        }
+    }
+    if catalog
+        .operations
+        .values()
+        .any(|operation| operation["input"]["batch"] == true)
+        && !codes.contains(&"BATCH_INCOMPLETE")
+    {
+        codes.push("BATCH_INCOMPLETE");
+    }
+    codes
+}
+
+/// The collections, their documents, R1–R5, nesting and singletons (core 4.1, Annex S2 rule 1).
+fn collection_problems(catalog: &Catalog, out: &mut Vec<String>) {
+    let entries = catalog.entries();
+    let ids: Vec<String> = entries
+        .iter()
+        .map(|entry| text(&entry["operation"]).into_owned())
+        .collect();
+    let summaries = list(&catalog.tree["collections"]);
+    let names: Vec<String> = summaries
+        .iter()
+        .map(|collection| text(&collection["collection"]).into_owned())
+        .collect();
+    let distinct: BTreeSet<&String> = names.iter().collect();
+    if distinct.len() != names.len() {
+        out.push(bad(
+            R4,
+            "a collection name appears twice in tree.collections (R4)",
+        ));
+    }
+    for id in &ids {
+        let (collection, verb) = id::split(id);
+        match collection {
+            None => {
+                if names.iter().any(|name| name == verb) {
+                    out.push(bad(
+                        R1,
+                        format!("the root operation {id} has the name of a collection (R1)"),
                     ));
+                }
+                if (verb == "skills" || verb == "schema") && id != "schema" {
+                    out.push(bad(
+                        R5,
+                        format!(
+                            "{id}: the root operation names schema and skills are reserved (R5)"
+                        ),
+                    ));
+                }
+            }
+            Some(collection) if !names.iter().any(|name| name == collection) => {
+                out.push(bad(COLLECTION_UNDECLARED, format!("{id}: its collection {collection} is not in tree.collections (Annex S2 rule 1)")));
+            }
+            Some(_) => {}
+        }
+        if collection == Some("schema") {
+            out.push(bad(R5, format!("{id}: no collection is named schema (R5)")));
+        }
+    }
+    for name in &names {
+        if name == "schema" {
+            out.push(bad(R5, "a collection is named schema (R5)"));
+        }
+    }
+    for (index, summary) in summaries.iter().enumerate() {
+        let name = text(&summary["collection"]);
+        let own: Vec<&Value> = entries
+            .iter()
+            .filter(|entry| {
+                entry["operation"]
+                    .as_str()
+                    .is_some_and(|id| id::split(id).0 == Some(name.as_ref()))
+            })
+            .collect();
+        let Some(document) = catalog.collections.get(name.as_ref()) else {
+            out.push(bad(
+                COLLECTION_NO_DOCUMENT,
+                format!("collection {name} is in the tree and has no collection document"),
+            ));
+            continue;
+        };
+        for key in ["summary", "parent", "singleton", "item", "query"] {
+            if !same(&summary[key], &document[key]) {
+                out.push(bad(COLLECTION_DIFFERS, format!("collection {name}: {key} differs between the tree and the collection document")));
+            }
+        }
+        let own_value = Value::Array(own.iter().map(|entry| (*entry).clone()).collect());
+        if !same(&document["operations"], &own_value) {
+            out.push(bad(
+                COLLECTION_OPERATIONS,
+                format!("collection {name}: its operations are not the tree entries of {name}.*"),
+            ));
+        }
+        if own.is_empty() {
+            out.push(bad(
+                COLLECTION_OPERATIONS,
+                format!("collection {name} has no operation"),
+            ));
+        }
+        if let Some(parent) = summary["parent"].as_str() {
+            if parent == "skills" {
+                out.push(bad(R5_CHILD, format!("collection {name}: skills, the guide collection, has no child collection (R5)")));
+            }
+            match summaries.iter().find(|other| other["collection"] == parent) {
+                None => out.push(bad(
+                    PARENT_MISSING,
+                    format!("collection {name}: its parent {parent} is not in tree.collections"),
+                )),
+                Some(found) => {
+                    if has(found, "parent") {
+                        out.push(bad(PARENT_NESTED, format!("collection {name}: its parent {parent} has a parent itself (one level of nesting)")));
+                    }
+                    if found["singleton"] == true {
+                        out.push(bad(
+                            PARENT_SINGLETON,
+                            format!("collection {name}: its parent {parent} is a singleton"),
+                        ));
+                    }
+                    if names
+                        .iter()
+                        .position(|other| other == parent)
+                        .is_some_and(|at| at > index)
+                    {
+                        out.push(bad(
+                            COLLECTION_ORDER,
+                            format!("collection {name} comes before its parent {parent}"),
+                        ));
+                    }
+                }
+            }
+        }
+        if summary["singleton"] == true
+            && summaries
+                .iter()
+                .any(|other| other["parent"] == name.as_ref())
+        {
+            out.push(bad(
+                PARENT_SINGLETON,
+                format!("singleton {name} is the parent of a collection"),
+            ));
+        }
+        let children: Vec<String> = summaries
+            .iter()
+            .filter(|other| other["parent"] == name.as_ref())
+            .map(|other| text(&other["collection"]).into_owned())
+            .collect();
+        for entry in &own {
+            let id = text(&entry["operation"]);
+            let verb = id::split(&id).1;
+            if entry["on"] == "item" && children.iter().any(|child| child == verb) {
+                out.push(bad(
+                    R3,
+                    format!("{id}: an action on an item has the name of a child collection (R3)"),
+                ));
+            }
+        }
+        for entry in &own {
+            let id = text(&entry["operation"]);
+            let verb = id::split(&id).1;
+            let standard = id::is_standard_verb(verb);
+            if standard && has(entry, "on") {
+                out.push(bad(ACTION_ON, format!("{id}: a standard verb has no on")));
+            }
+            if !standard && entry["on"] != "collection" && entry["on"] != "item" {
+                out.push(bad(
+                    ACTION_ON,
+                    format!("{id}: an action says on: collection or on: item"),
+                ));
+            }
+            if summary["singleton"] == true
+                && (matches!(verb, "list" | "create" | "delete") || entry["on"] == "item")
+            {
+                out.push(bad(
+                    SINGLETON_VERB,
+                    format!("{id}: a singleton offers get, update and actions on the collection"),
+                ));
+            }
+            let effect = &entry["effect"];
+            if matches!(verb, "list" | "get") && effect != "read" {
+                out.push(bad(VERB_EFFECT, format!("{id}: {verb} is a read")));
+            }
+            if verb == "create" && effect != "write" {
+                out.push(bad(VERB_EFFECT, format!("{id}: create is a write")));
+            }
+            if matches!(verb, "update" | "delete") && effect == "read" {
+                out.push(bad(
+                    VERB_EFFECT,
+                    format!("{id}: {verb} is a write or destructive"),
+                ));
+            }
+        }
+    }
+    let skills: Vec<&str> = ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| id::split(id).0 == Some("skills"))
+        .collect();
+    if skills
+        .iter()
+        .any(|id| !matches!(*id, "skills.list" | "skills.get"))
+    {
+        out.push(bad(
+            R5,
+            "skills offers only skills.list and skills.get (R5)",
+        ));
+    }
+    if catalog.level() == "L2"
+        && !(skills.contains(&"skills.list") && skills.contains(&"skills.get"))
+    {
+        out.push(bad(
+            SKILLS_MISSING,
+            "an L2 tree lists skills.list and skills.get",
+        ));
+    }
+}
+
+/// The query registry of one collection (Annex Q1, Q4, Q5, Annex S2 rule 4).
+fn query_registry_problems(
+    catalog: &Catalog,
+    name: &str,
+    collection: &Value,
+    out: &mut Vec<String>,
+) {
+    let query = &collection["query"];
+    if !query.is_object() {
+        return;
+    }
+    let at = format!("collection {name} query");
+    let item_name = collection["item"].as_str().map(name_of_ref);
+    let mut item_schemas: Option<&Map<String, Value>> = None;
+    for id in catalog.operations.keys() {
+        if id::split(id).0 != Some(name) {
+            continue;
+        }
+        let schemas = catalog
+            .schemas
+            .get(id)
+            .and_then(|answer| answer["schemas"].as_object());
+        if let (Some(schemas), Some(item_name)) = (schemas, item_name) {
+            if schemas.contains_key(item_name) {
+                item_schemas = Some(schemas);
+            }
+        }
+    }
+    let item = match (item_schemas, item_name) {
+        (Some(schemas), Some(item_name)) => cut_node(schemas, schemas.get(item_name)),
+        _ => None,
+    };
+    let fields = list(&query["fields"]);
+    for field in fields {
+        let label = format!("{at} field {}", text(&field["name"]));
+        let field_name = text(&field["name"]);
+        if let (Some(item), Some(schemas)) = (item, item_schemas) {
+            if resolve_path(schemas, item, &field_name).is_none() {
+                out.push(bad(
+                    QUERY_FIELD,
+                    format!("{label} is no path into the item schema (Annex F1)"),
+                ));
+            }
+        }
+        if path_segments(&field_name).is_none() {
+            out.push(bad(QUERY_FIELD, format!("{label} is not a field path")));
+        }
+        let allowed = allowed_operators(field);
+        for operator in texts(&field["operators"]) {
+            if !allowed.contains(&operator.as_str()) {
+                out.push(bad(
+                    QUERY_OPERATORS,
+                    format!("{label}: {operator} is not an operator of its type (Annex Q1)"),
+                ));
+            }
+        }
+        if field["repeatable"] == true && field["sortable"] == true {
+            out.push(bad(
+                QUERY_SORTABLE,
+                format!("{label}: a repeatable field is not sortable"),
+            ));
+        }
+        if let Some(domain) = field["domain"].as_object() {
+            domain_problems(value_type_of(field), domain, &label, out);
+        }
+    }
+    let mut sortable: Vec<String> = vec!["id".to_string()];
+    sortable.extend(
+        fields
+            .iter()
+            .filter(|field| field["sortable"] == true)
+            .map(|field| text(&field["name"]).into_owned()),
+    );
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for entry in texts(&query["defaultSort"]) {
+        let path = entry.strip_prefix('-').unwrap_or(&entry).to_string();
+        if !sortable.contains(&path) || seen.contains(&path) {
+            out.push(bad(
+                QUERY_DEFAULT_SORT,
+                format!("{at}: defaultSort {entry} is not a sortable field named once"),
+            ));
+        }
+        seen.insert(path);
+    }
+    for relation in list(&query["relations"]) {
+        let label = format!("{at} relation {}", text(&relation["name"]));
+        let target = text(&relation["collection"]);
+        if !catalog.collections.contains_key(target.as_ref()) {
+            out.push(bad(
+                QUERY_RELATION,
+                format!("{label}: its collection {target} is not in the catalog"),
+            ));
+        }
+        let member = text(&relation["name"]);
+        if let Some(item) = item {
+            if !item["properties"]
+                .as_object()
+                .is_some_and(|properties| properties.contains_key(member.as_ref()))
+            {
+                out.push(bad(
+                    QUERY_RELATION,
+                    format!("{label} is no member of the item schema"),
+                ));
+            }
+            if list(&item["required"])
+                .iter()
+                .any(|required| *required == member.as_ref())
+            {
+                out.push(bad(
+                    QUERY_RELATION,
+                    format!("{label}: a relation member is optional in the item schema"),
+                ));
+            }
+        }
+        if relation["many"] == true && !has(relation, "maxLimit") {
+            out.push(bad(
+                RELATION_MAX_MISSING,
+                format!("{label}: a relation with many declares maxLimit (Annex Q5)"),
+            ));
+        }
+        if relation["many"] != true && has(relation, "maxLimit") {
+            out.push(bad(
+                QUERY_RELATION_MAX,
+                format!("{label}: maxLimit only with many"),
+            ));
+        }
+        if relation["fields"].is_array() {
+            if let Some((paths, keep)) = catalog.target_fields(&target) {
+                for path in texts(&relation["fields"]) {
+                    if !paths.contains(&path) && !keep.contains(&path) {
+                        out.push(bad(
+                            QUERY_RELATION,
+                            format!("{label}: field {path} is not selectable on {target}"),
+                        ));
+                    }
                 }
             }
         }
     }
 }
 
-/// Every rule of Annex S2 and the binding rules over the catalog a tool serves, whatever the binding it serves: one line
-/// per problem, empty when the catalog is consistent. The registries and the `schemas` answers are part of it.
+/// Every rule of Annex S2 and the binding rules over the catalog a tool serves: one line per problem, empty when the
+/// catalog is right.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over the rules of Annex S2 in the order check.ts reports them"
+)]
 pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
     let mut out = Vec::new();
     default_problems(catalog, &mut out);
     let tree = &catalog.tree;
     let entries = catalog.entries();
-    let ids = catalog.operation_ids();
-    let entry_id = |entry: &Value| text(&entry["operation"]).into_owned();
-    let group_ids: Vec<String> = entries
-        .iter()
-        .filter(|entry| entry["kind"] == "group")
-        .map(entry_id)
+    let ids: Vec<String> = catalog
+        .operation_ids()
+        .into_iter()
+        .map(str::to_string)
         .collect();
     let tree_arguments: Vec<String> = list(&tree["arguments"])
         .iter()
+        .filter(|argument| argument.is_object())
         .map(|argument| text(&argument["name"]).into_owned())
         .collect();
-
-    // the tree
-    let distinct: HashSet<String> = entries.iter().map(entry_id).collect();
-    if distinct.len() != entries.len() {
-        out.push("an operation or group appears twice in the tree".to_string());
+    let distinct: BTreeSet<&String> = ids.iter().collect();
+    if distinct.len() != ids.len() {
+        out.push(bad(OP_TWICE, "an operation appears twice in the tree"));
     }
-    if !ids.contains(&"schema") {
-        out.push("the tree lists no `schema` operation".to_string());
+    if !ids.iter().any(|id| id == "schema") {
+        out.push(bad(SCHEMA_MISSING, "the tree lists no `schema` operation"));
     }
-    if catalog.level() == "L2" && !ids.contains(&"skills_show") {
-        out.push("an L2 tree lists no `skills_show` operation".to_string());
+    if list(&tree["collections"]).is_empty() && ids.iter().any(|id| id::split(id).0.is_some()) {
+        out.push(bad(
+            COLLECTION_UNDECLARED,
+            "the tree declares no collection although operations belong to one",
+        ));
     }
-    if !has(tree, "query") && entries.is_empty() {
-        out.push("the tree lists no operation".to_string());
-    }
-    let shape_labels = list(&tree["pathShape"]);
-    for (at, entry) in entries.iter().enumerate() {
-        let id = entry_id(entry);
-        let words: Vec<&str> = id.split('_').collect();
-        if !shape_labels.is_empty() && words.len() > shape_labels.len() {
-            out.push(format!(
-                "{id} has {} words, more than pathShape has labels (Annex S2 rule 16)",
-                words.len()
-            ));
-        }
-        if words[0] == "schema" && id != "schema" {
-            out.push(format!(
-                "{id}: the first word schema is reserved for the schema operation"
-            ));
-        }
-        if words[0] == "skills" && id != "skills_show" && id != "skills" {
-            out.push(format!(
-                "{id}: the first word skills is reserved for skills_show"
-            ));
-        }
-        let parent = words[..words.len() - 1].join("_");
-        if words.len() > 1 && !group_ids.contains(&parent) {
-            out.push(format!(
-                "{id}: its group {parent} is not in the tree (Annex S2 rule 1)"
-            ));
-        }
-        let below = |other: &Value| entry_id(other).starts_with(&format!("{id}_"));
-        if entry["kind"] == "group" {
-            let first_operation = entries
-                .iter()
-                .position(|other| below(other) && other["kind"] != "group");
-            let after = first_operation.is_none_or(|first| at > first);
-            if after && entries.iter().any(below) {
-                out.push(format!("group {id} comes after one of its operations"));
-            }
-        }
-        if entry["kind"] != "group" && !catalog.operations.contains_key(&id) {
-            out.push(format!("{id} is in the tree and has no operation document"));
-        }
-        if entry["kind"] == "group" && !catalog.groups.contains_key(&id) {
-            out.push(format!(
-                "group {id} is in the tree and has no group document"
-            ));
-        }
-    }
-    for (id, group) in &catalog.groups {
-        let depth = id.split('_').count() + 1;
-        let children: Vec<Value> = entries
-            .iter()
-            .filter(|entry| {
-                let child = entry_id(entry);
-                child.starts_with(&format!("{id}_")) && child.split('_').count() == depth
-            })
-            .cloned()
-            .collect();
-        if !same(&group["operations"], &Value::Array(children)) {
-            out.push(format!(
-                "group {id}: its operations are not the tree entries one word below it"
-            ));
-        }
-        if let Some(entry) = entries.iter().find(|entry| entry["operation"] == *id) {
-            if entry["summary"] != group["summary"] {
-                out.push(format!(
-                    "group {id}: its summary differs from the tree entry"
-                ));
-            }
-        }
+    collection_problems(catalog, &mut out);
+    for (name, collection) in &catalog.collections {
+        query_registry_problems(catalog, name, collection, &mut out);
     }
     for id in &ids {
-        let Some(operation) = catalog.operations.get(*id) else {
+        let Some(operation) = catalog.operations.get(id) else {
+            out.push(bad(
+                NO_DOCUMENT,
+                format!("{id} is in the tree and has no operation document"),
+            ));
             continue;
         };
-        let entry = entries.iter().find(|entry| entry["operation"] == *id);
-        if let Some(entry) = entry {
-            if operation["summary"] != entry["summary"] || operation["effect"] != entry["effect"] {
-                out.push(format!(
-                    "{id}: the tree entry says another summary or effect than the operation document"
-                ));
-            }
-        }
-        if operation["operation"] != *id {
-            out.push(format!(
-                "{id}: the operation document names {}",
-                text(&operation["operation"])
-            ));
+        let entry = entries
+            .iter()
+            .find(|entry| entry["operation"] == id.as_str())
+            .unwrap_or(&Value::Null);
+        if operation["summary"] != entry["summary"]
+            || operation["effect"] != entry["effect"]
+            || operation["on"] != entry["on"]
+        {
+            out.push(bad(ENTRY_DIFFERS, format!("{id}: the tree entry says another summary, effect or on than the operation document")));
         }
     }
     for id in catalog.operations.keys() {
-        if !ids.contains(&id.as_str()) {
-            out.push(format!(
-                "{id} has an operation document and is not in the tree"
+        if !ids.contains(id) {
+            out.push(bad(
+                NO_ENTRY,
+                format!("{id} has an operation document and is not in the tree"),
             ));
         }
     }
-
-    // the shared arguments
     for argument in list(&tree["arguments"]) {
-        let place = format!("tree argument {}", text(&argument["name"]));
-        argument_problems(catalog, argument, &place, &mut out);
+        argument_problems(
+            catalog,
+            argument,
+            &format!("tree argument {}", text(&argument["name"])),
+            &mut out,
+            None,
+        );
     }
-    let mut used: HashSet<String> = HashSet::new();
-
-    // every operation
-    let mut types: Vec<(String, String)> = Vec::new();
-    for id in ids.iter().copied() {
+    let mut used: BTreeSet<String> = BTreeSet::new();
+    let mut types: BTreeMap<String, String> = BTreeMap::new();
+    for id in &ids {
         let Some(operation) = catalog.operations.get(id) else {
             continue;
         };
         let answer = catalog.schemas.get(id);
+        let at = id.as_str();
+        let (collection, verb) = id::split(id);
+        let owner = collection.and_then(|name| catalog.collections.get(name));
         let arguments = catalog.full_arguments(operation);
-        let own = list(&operation["arguments"]);
         let names: Vec<String> = arguments
             .iter()
             .map(|argument| text(&argument["name"]).into_owned())
             .collect();
-        let named = |name: &str| names.iter().any(|known| known == name);
-        let distinct: HashSet<&String> = names.iter().collect();
-        if distinct.len() != names.len() {
-            out.push(format!(
-                "{id}: an argument name is given twice (Annex S2 rule 9)"
-            ));
-        }
-        let declares_fields = list(&operation["outputs"])
-            .iter()
-            .any(|output| has(output, "fields"));
-        for argument in own {
-            match argument {
-                Value::String(name) => {
-                    used.insert(name.clone());
-                    let shared = tree_arguments.contains(name);
-                    let reserved = reserved_argument(name).is_some();
-                    if !shared && !reserved {
-                        out.push(format!(
-                            "{id}: argument {name} is neither a shared argument of the tree nor a reserved one (Annex S2 rule 15)"
-                        ));
-                    }
-                    if name == "fields" && declares_fields {
-                        out.push(format!(
-                            "{id}: fields is implied by an output's fields and is not listed (Annex S2 rule 15)"
-                        ));
-                    }
-                    if shared && reserved {
-                        out.push(format!(
-                            "{id}: {name} names a shared and a reserved argument"
-                        ));
+        let has_name = |name: &str| names.iter().any(|held| held == name);
+        let mut shared_and_full = false;
+        for argument in list(&operation["arguments"]) {
+            if let Some(named) = argument.as_str() {
+                used.insert(named.to_string());
+                let reserved = reserved_argument(named).is_some();
+                if !tree_arguments.iter().any(|shared| shared == named) && !reserved {
+                    out.push(bad(ARG_UNKNOWN, format!("{at}: argument {named} is neither a shared argument of the tree nor a reserved one (Annex S2 rule 15)")));
+                }
+                if named == "fields"
+                    && list(&operation["outputs"])
+                        .iter()
+                        .any(|output| output.is_object() && has(output, "fields"))
+                {
+                    out.push(bad(ARG_FIELDS, format!("{at}: fields is implied by an output's fields and is not listed (Annex S2 rule 15)")));
+                }
+                if tree_arguments.iter().any(|shared| shared == named) && reserved {
+                    out.push(bad(
+                        ARG_SHARED,
+                        format!("{at}: {named} names a shared and a reserved argument"),
+                    ));
+                }
+            } else if argument.is_object() {
+                let name = text(&argument["name"]).into_owned();
+                if tree_arguments.contains(&name) {
+                    shared_and_full = true;
+                    out.push(bad(
+                        ARG_SHARED,
+                        format!(
+                            "{at}: argument {name} is given in full and shared (Annex S2 rule 15)"
+                        ),
+                    ));
+                }
+                let value_type = value_type_of(argument).to_string();
+                if let Some(previous) = types.get(&name) {
+                    if *previous != value_type && !argument["cli"].is_object() {
+                        out.push(bad(ARG_TYPE, format!("{at}: argument {name} is {value_type} here and {previous} in another operation (Annex S1 item 3)")));
                     }
                 }
-                Value::Object(_) => {
-                    let name = text(&argument["name"]);
-                    if tree_arguments.iter().any(|shared| *shared == *name) {
-                        out.push(format!(
-                            "{id}: argument {name} is given in full and shared (Annex S2 rule 15)"
-                        ));
-                    }
-                    let kind = value_type_of(argument).to_string();
-                    if let Some((_, previous)) = types.iter().find(|(known, _)| *known == *name) {
-                        if *previous != kind && !argument["cli"].is_object() {
-                            out.push(format!(
-                                "{id}: argument {name} is {kind} here and {previous} in another operation (Annex S1 item 3)"
-                            ));
-                        }
-                    }
-                    types.retain(|(known, _)| *known != *name);
-                    types.push((name.into_owned(), kind));
-                }
-                _ => {}
+                types.insert(name, value_type);
             }
         }
+        let distinct_names: BTreeSet<&String> = names.iter().collect();
+        if !shared_and_full && distinct_names.len() != names.len() {
+            out.push(bad(
+                ARG_TWICE,
+                format!("{at}: an argument name is given twice (Annex S2 rule 9)"),
+            ));
+        }
         for argument in &arguments {
-            let place = format!("{id} argument {}", text(&argument["name"]));
-            argument_problems(catalog, argument, &place, &mut out);
+            argument_problems(
+                catalog,
+                argument,
+                &format!("{at} argument {}", text(&argument["name"])),
+                &mut out,
+                Some(operation),
+            );
         }
         let positions: Vec<f64> = arguments
             .iter()
@@ -638,258 +1438,444 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         let mut sorted = positions.clone();
         sorted.sort_by(f64::total_cmp);
         if !positions.is_empty()
-            && !sorted
+            && sorted
                 .iter()
                 .enumerate()
-                .all(|(at, position)| *position == at as f64)
+                .any(|(index, position)| *position != index as f64)
         {
-            out.push(format!(
-                "{id}: operand positions are not 0, 1, 2, … (CLI binding)"
+            out.push(bad(
+                CLI_POSITION,
+                format!("{at}: operand positions are not 0, 1, 2, … (CLI binding)"),
             ));
         }
         let shorts: Vec<&str> = arguments
             .iter()
             .filter_map(|argument| argument["cli"]["short"].as_str())
             .collect();
-        if shorts.iter().collect::<HashSet<_>>().len() != shorts.len() {
-            out.push(format!("{id}: a short letter is used twice"));
+        let distinct_shorts: BTreeSet<&&str> = shorts.iter().collect();
+        if distinct_shorts.len() != shorts.len() {
+            out.push(bad(
+                CLI_SHORT,
+                format!("{at}: a short letter is used twice"),
+            ));
         }
 
-        // effect, idempotency, async
-        let effect = text(&operation["effect"]);
+        // Collections, verbs, identifiers.
+        if let Some(owner) = owner {
+            let item = catalog.is_item_operation(operation);
+            let required = |name: &str| {
+                arguments
+                    .iter()
+                    .any(|argument| argument["name"] == name && argument["required"] == true)
+            };
+            if item && !required("id") {
+                out.push(bad(
+                    VERB_ID,
+                    format!("{at}: an operation on an item takes id, required"),
+                ));
+            }
+            if owner["parent"].is_string() && !required("parent") {
+                out.push(bad(
+                    PARENT_ARGUMENT,
+                    format!(
+                        "{at}: an operation of a collection with a parent takes parent, required"
+                    ),
+                ));
+            }
+            if owner["singleton"] == true && has_name("id") {
+                out.push(bad(
+                    SINGLETON_VERB,
+                    format!("{at}: a singleton's operations take no id"),
+                ));
+            }
+            if verb == "delete" {
+                for name in &names {
+                    if !matches!(
+                        name.as_str(),
+                        "id" | "parent" | "commit" | "planDigest" | "idempotencyKey"
+                    ) {
+                        out.push(bad(DELETE_ARGUMENTS, format!("{at}: delete takes only id, parent, commit, planDigest and idempotencyKey, not {name}")));
+                    }
+                }
+            }
+            let query = owner["query"].is_object();
+            let relations = !list(&owner["query"]["relations"]).is_empty();
+            if verb == "list" && query && !(has_name("where") && has_name("sort")) {
+                out.push(bad(
+                    QUERY_ARGUMENTS,
+                    format!("{at}: a list of a collection with query takes where and sort"),
+                ));
+            }
+            if matches!(verb, "list" | "get") && query && relations && !has_name("include") {
+                out.push(bad(
+                    QUERY_ARGUMENTS,
+                    format!("{at}: {verb} of a collection with relations takes include"),
+                ));
+            }
+            if !query && (has_name("where") || has_name("sort") || has_name("include")) {
+                out.push(bad(
+                    QUERY_ARGUMENTS,
+                    format!(
+                        "{at}: where, sort and include need a query registry on the collection"
+                    ),
+                ));
+            }
+            if query && has_name("include") && !relations {
+                out.push(bad(
+                    QUERY_ARGUMENTS,
+                    format!("{at}: include needs query.relations"),
+                ));
+            }
+            if let (Some(item_ref), Some(answer)) = (owner["item"].as_str(), answer) {
+                let empty = Map::new();
+                let schemas = answer["schemas"].as_object().unwrap_or(&empty);
+                let refs: Vec<String> = list(&operation["outputs"])
+                    .iter()
+                    .filter(|output| output.is_object() && output["batch"] != true)
+                    .map(|output| name_of_ref(&text(&output["schemaRef"])).to_string())
+                    .collect();
+                if verb == "list" {
+                    let root = refs
+                        .first()
+                        .and_then(|name| cut_node(schemas, schemas.get(name)));
+                    let items = root.and_then(|root| root["properties"].get("items"));
+                    let fits = root.is_some_and(|root| {
+                        list(&root["required"]).iter().any(|name| name == "items")
+                    }) && items.is_some_and(|items| {
+                        items["type"] == "array"
+                            && items["items"].is_object()
+                            && items["items"]["$ref"] == item_ref
+                    });
+                    if !fits {
+                        out.push(bad(LIST_OUTPUT, format!("{at}: a list output is an object requiring items, an array of {item_ref}")));
+                    }
+                }
+                if verb == "get"
+                    && !refs
+                        .iter()
+                        .any(|name| format!("#/schemas/{name}") == item_ref)
+                {
+                    out.push(bad(
+                        ITEM_SCHEMA,
+                        format!("{at}: get answers the item {item_ref}"),
+                    ));
+                }
+            }
+        }
+        if (verb == "dryRun" || has_name("dryRun"))
+            && (operation["effect"] != "write" || verb == "delete")
+        {
+            out.push(bad(DRY_RUN, format!("{at}: dryRun is declared only on a write operation that has a body, never on delete")));
+        }
+
+        // Effect, idempotency, async.
+        let effect = &operation["effect"];
         if effect == "read" && has(operation, "idempotency") {
-            out.push(format!(
-                "{id}: a read operation has no idempotency (Annex S2 rule 6)"
+            out.push(bad(
+                IDEMPOTENCY,
+                format!("{at}: a read operation has no idempotency (Annex S2 rule 6)"),
             ));
         }
         if effect != "read" && !has(operation, "idempotency") {
-            out.push(format!(
-                "{id}: a {effect} operation declares idempotency (Annex S2 rule 6)"
+            out.push(bad(
+                IDEMPOTENCY,
+                format!(
+                    "{at}: a {} operation declares idempotency (Annex S2 rule 6)",
+                    text(effect)
+                ),
             ));
         }
-        if let Some(work) = operation.get("async") {
-            let monitor = if work.is_object() {
-                text(&work["monitor"]).into_owned()
+        if verb == "delete" && operation["idempotency"] == "appends" {
+            out.push(bad(IDEMPOTENCY, format!("{at}: a delete is never appends")));
+        }
+        if has_name("idempotencyKey")
+            && operation["idempotency"] != "replay-safe"
+            && !list(&operation["errors"]).iter().any(|code| {
+                let code = text(code);
+                core_code(&code).is_none() && condition_of(&code) == Some(Condition::Required)
+            })
+        {
+            out.push(bad(
+                IDEMPOTENCY_RECONCILE,
+                format!("{at}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED for a repeat it cannot reconcile (core 7.4 step 5)"),
+            ));
+        }
+        if let Some(asynchronous) = operation.get("async") {
+            let monitor = if asynchronous.is_object() {
+                text(&asynchronous["monitor"]).into_owned()
             } else {
                 String::new()
             };
             match catalog.operations.get(&monitor) {
-                None => out.push(format!(
-                    "{id}: async.monitor {monitor} is not an operation of the catalog (Annex S2 rule 6)"
-                )),
+                None => out.push(bad(ASYNC, format!("{at}: async.monitor {monitor} is not an operation of the catalog (Annex S2 rule 6)"))),
                 Some(target) => {
                     if target["effect"] != "read" {
-                        out.push(format!(
-                            "{id}: async.monitor {monitor} is not a read operation"
-                        ));
+                        out.push(bad(ASYNC, format!("{at}: async.monitor {monitor} is not a read operation")));
                     }
-                    let offered: Vec<String> = catalog
-                        .full_arguments(target)
-                        .iter()
-                        .map(|argument| text(&argument["name"]).into_owned())
-                        .collect();
-                    if !offered.iter().any(|n| n == "wait") || !offered.iter().any(|n| n == "timeout")
-                    {
-                        out.push(format!(
-                            "{id}: async.monitor {monitor} offers no wait and timeout"
-                        ));
+                    let monitor_names: Vec<String> = catalog.full_arguments(target).iter().map(|argument| text(&argument["name"]).into_owned()).collect();
+                    if !monitor_names.iter().any(|name| name == "wait") || !monitor_names.iter().any(|name| name == "timeout") {
+                        out.push(bad(ASYNC, format!("{at}: async.monitor {monitor} offers no wait and timeout")));
                     }
                 }
             }
             if effect == "read" {
-                out.push(format!("{id}: a read operation does not start work"));
+                out.push(bad(
+                    ASYNC,
+                    format!("{at}: a read operation does not start work"),
+                ));
             }
         }
-        if effect == "destructive" && !(named("commit") && named("planDigest")) {
-            out.push(format!(
-                "{id}: a destructive operation takes commit and planDigest (core: preview and commit)"
+        if effect == "destructive" && !(has_name("commit") && has_name("planDigest")) {
+            out.push(bad(
+                COMMIT,
+                format!("{at}: a destructive operation takes commit and planDigest (core 7.5)"),
             ));
         }
-        if named("commit") != named("planDigest") {
-            out.push(format!("{id}: commit and planDigest come together"));
+        if has_name("commit") != has_name("planDigest") {
+            out.push(bad(
+                COMMIT,
+                format!("{at}: commit and planDigest come together"),
+            ));
         }
-        if !named("limit") && named("cursor") {
-            out.push(format!("{id}: cursor without limit"));
+        if has_name("cursor") && !has_name("limit") {
+            out.push(bad(CURSOR, format!("{at}: cursor without limit")));
         }
 
-        // the CLI-only members
+        // The CLI-only members.
         let input = &operation["input"];
-        let binding = catalog.binding();
-        if is_true(&input["batch"]) {
-            if binding != "cli" {
-                out.push(format!(
-                    "{id}: a batch is a CLI feature; a catalog served by {binding} has none"
+        if input["batch"] == true {
+            if catalog.binding() != "cli" {
+                out.push(bad(
+                    BATCH,
+                    format!(
+                        "{at}: a batch is a CLI feature; a catalog served by {} has none",
+                        catalog.binding()
+                    ),
                 ));
             }
             if !has(input, "maxItems") {
-                out.push(format!("{id}: a batch declares input.maxItems"));
+                out.push(bad(BATCH, format!("{at}: a batch declares input.maxItems")));
             }
             if effect == "destructive" {
-                out.push(format!("{id}: a destructive operation takes no batch"));
+                out.push(bad(
+                    BATCH,
+                    format!("{at}: a destructive operation takes no batch"),
+                ));
             }
         } else if has(input, "maxItems") {
-            out.push(format!("{id}: input.maxItems without input.batch"));
+            out.push(bad(
+                BATCH,
+                format!("{at}: input.maxItems without input.batch"),
+            ));
         }
         let outputs: Vec<&Value> = list(&operation["outputs"])
             .iter()
             .filter(|output| output.is_object())
             .collect();
-        if outputs.iter().any(|output| is_true(&output["batch"])) != is_true(&input["batch"]) {
-            out.push(format!(
-                "{id}: an output has batch: true exactly when input.batch is true"
+        if catalog.binding() != "cli" && outputs.iter().any(|output| output["kind"] == "artifact") {
+            out.push(bad(
+                CLI_MEMBER,
+                format!("{at}: an artifact output is a CLI text-mode fact (Annex S2 rule 16)"),
             ));
         }
-        if binding != "cli" && outputs.iter().any(|output| output["kind"] == "artifact") {
-            out.push(format!("{id}: an artifact output is a CLI text-mode fact"));
+        if outputs.iter().any(|output| output["batch"] == true) != (input["batch"] == true) {
+            out.push(bad(
+                BATCH,
+                format!("{at}: an output has batch: true exactly when input.batch is true"),
+            ));
         }
 
-        // outputs
+        // Outputs.
         let refs: Vec<String> = outputs
             .iter()
             .map(|output| text(&output["schemaRef"]).into_owned())
             .collect();
-        if refs.iter().collect::<HashSet<_>>().len() != refs.len() {
-            out.push(format!(
-                "{id}: two outputs share a schemaRef (Annex S2 rule 2)"
+        let distinct_refs: BTreeSet<&String> = refs.iter().collect();
+        if distinct_refs.len() != refs.len() {
+            out.push(bad(
+                OUTPUTS,
+                format!("{at}: two outputs share a schemaRef (Annex S2 rule 2)"),
             ));
         }
-        let plain = |output: &&Value| !has(output, "when") && !is_true(&output["batch"]);
-        let unnamed: Vec<usize> = outputs
+        if outputs
             .iter()
-            .enumerate()
-            .filter(|(_, output)| plain(output))
-            .map(|(at, _)| at)
-            .collect();
-        if unnamed.len() > 1 {
-            out.push(format!(
-                "{id}: more than one output has neither when nor batch (Annex S2 rule 7)"
-            ));
-        }
-        if outputs.len() > 1
-            && outputs
-                .iter()
-                .enumerate()
-                .any(|(at, output)| plain(output) && Some(&at) != unnamed.first())
+            .filter(|output| !has(output, "when") && output["batch"] != true)
+            .count()
+            > 1
         {
-            out.push(format!("{id}: outputs are not told apart"));
+            out.push(bad(
+                OUTPUTS_TOLD,
+                format!("{at}: more than one output has neither when nor batch (Annex S2 rule 7)"),
+            ));
         }
 
-        // errors
+        // Errors.
         let errors = texts(&operation["errors"]);
         let implied = implied_codes(operation, &arguments);
+        let listed = |code: &str| errors.iter().any(|held| held == code) || implied.contains(&code);
         for code in &errors {
             if implied.contains(&code.as_str()) {
-                out.push(format!(
-                    "{id}: {code} is implied and not listed (Annex S2 rule 5)"
+                out.push(bad(
+                    ERROR_IMPLIED,
+                    format!("{at}: {code} is implied and not listed (Annex S2 rule 5)"),
                 ));
             }
-            if catalog.error_entry(code).is_none() {
-                out.push(format!("{id}: {code} is not in the error registry"));
+            if !catalog
+                .errors
+                .iter()
+                .any(|entry| entry["code"] == code.as_str())
+            {
+                out.push(bad(
+                    ERROR_UNREGISTERED,
+                    format!("{at}: {code} is not in the error registry"),
+                ));
             }
         }
-        let constraints = list(&operation["constraints"]);
-        for constraint in constraints.iter().filter(|c| c.is_object()) {
-            let mut mentioned = texts(&constraint["names"]);
-            mentioned.extend(texts(&constraint["require"]));
-            mentioned.extend(texts(&constraint["forbid"]));
+        for constraint in list(&operation["constraints"]) {
+            let mut members: Vec<String> = texts(&constraint["names"]);
+            members.extend(texts(&constraint["require"]));
+            members.extend(texts(&constraint["forbid"]));
             if constraint["if"].is_object() {
-                mentioned.push(text(&constraint["if"]["name"]).into_owned());
+                members.push(text(&constraint["if"]["name"]).into_owned());
             }
-            for name in mentioned {
-                if !named(&name) {
-                    out.push(format!(
-                        "{id}: constraint names {name}, which is no argument (Annex S2 rule 5)"
+            for member in &members {
+                if !has_name(member) {
+                    out.push(bad(CONSTRAINT_NAME, format!("{at}: constraint names {member}, which is no argument (Annex S2 rule 5)")));
+                }
+            }
+            if let Some(code) = constraint.get("code") {
+                if !listed(&text(code)) {
+                    out.push(bad(
+                        CONSTRAINT_CODE,
+                        format!("{at}: constraint code {} is not in errors", text(code)),
                     ));
                 }
             }
-            if has(constraint, "code") {
-                let code = text(&constraint["code"]);
-                if !errors.iter().any(|known| *known == *code) && !implied.contains(&&*code) {
-                    out.push(format!("{id}: constraint code {code} is not in errors"));
-                }
-            }
-            if let Value::Array(values) = &constraint["if"]["in"] {
+            if let Some(values) = constraint["if"]["in"].as_array() {
                 let target = arguments
                     .iter()
                     .find(|argument| argument["name"] == constraint["if"]["name"]);
-                match target {
-                    Some(target) if value_type_of(target) == "boolean" => out.push(format!(
-                        "{id}: a constraint's in is never on a boolean argument"
-                    )),
-                    Some(target) => {
+                if let Some(target) = target {
+                    if value_type_of(target) == "boolean" {
+                        out.push(bad(
+                            CONSTRAINT_IN,
+                            format!("{at}: a constraint's in is never on a boolean argument"),
+                        ));
+                    } else {
+                        let element = value_schema(target);
                         for value in values {
-                            if let Some(why) = element_rejection(target, value) {
-                                out.push(format!(
-                                    "{id}: in value {value} is not a value of {} ({why})",
-                                    text(&target["name"])
+                            if let Some(why) = rejection(&element, value) {
+                                out.push(bad(
+                                    CONSTRAINT_IN,
+                                    format!(
+                                        "{at}: in value {value} is not a value of {} ({why})",
+                                        text(&target["name"])
+                                    ),
                                 ));
                             }
                         }
                     }
-                    None => {}
                 }
             }
         }
-        let twice = constraints.iter().enumerate().any(|(at, relation)| {
-            constraints[..at]
-                .iter()
-                .any(|earlier| same(earlier, relation))
-        });
-        if twice {
-            out.push(format!(
-                "{id}: a relation is stated twice (Annex S2 rule 5)"
+        let relations = list(&operation["constraints"]);
+        if relations
+            .iter()
+            .enumerate()
+            .any(|(index, relation)| relations[..index].iter().any(|seen| same(seen, relation)))
+        {
+            out.push(bad(
+                CONSTRAINT_TWICE,
+                format!("{at}: a relation is stated twice (Annex S2 rule 5)"),
             ));
         }
         for validator in list(&operation["validators"]) {
             for name in texts(&validator["arguments"]) {
-                if !named(&name) {
-                    out.push(format!(
-                        "{id}: validator names {name}, which is no argument (Annex S2 rule 12)"
+                if !has_name(&name) {
+                    out.push(bad(
+                        VALIDATOR,
+                        format!(
+                            "{at}: validator names {name}, which is no argument (Annex S2 rule 12)"
+                        ),
                     ));
                 }
             }
             let code = text(&validator["code"]);
-            if !errors.iter().any(|known| *known == *code) && !implied.contains(&&*code) {
-                out.push(format!(
-                    "{id}: validator code {code} is not in errors (Annex S2 rule 12)"
+            if !listed(&code) {
+                out.push(bad(
+                    VALIDATOR,
+                    format!("{at}: validator code {code} is not in errors (Annex S2 rule 12)"),
                 ));
             }
             if catalog
-                .error_entry(&code)
-                .is_some_and(|entry| entry["refused"] != true)
+                .errors
+                .iter()
+                .any(|entry| entry["code"] == validator["code"] && entry["refused"] != true)
             {
-                out.push(format!(
-                    "{id}: validator code {code} is not a refusal (Annex S2 rule 12)"
+                out.push(bad(
+                    VALIDATOR,
+                    format!("{at}: validator code {code} is not a refusal (Annex S2 rule 12)"),
                 ));
             }
         }
 
-        // examples
-        for (at, example) in list(&operation["examples"]).iter().enumerate() {
+        // Examples.
+        let scope = if owner.is_some() {
+            collection_action_verbs(catalog, collection)
+        } else {
+            Vec::new()
+        };
+        for (index, example) in list(&operation["examples"]).iter().enumerate() {
             if !example.is_object() {
                 continue;
             }
-            if let Some(why) = input_problems(catalog, operation, example, &[]).first() {
-                out.push(format!("{id}: example {at}: {why} (Annex S2 rule 11)"));
+            if let Some(item) = example["id"].as_str().filter(|item| scope.contains(item)) {
+                out.push(bad(R2, format!("{at}: example {index} has id {item}, the verb of an action on the collection (R2)")));
+                continue;
+            }
+            if let Some(first) = input_problems(catalog, operation, example, &[]).first() {
+                let (rule, rest) = first.split_once(": ").unwrap_or(("", first));
+                out.push(bad(
+                    if rule == PARENT_VERB { R2 } else { EXAMPLE },
+                    format!("{at}: example {index}: {rest} (Annex S2 rule 11)"),
+                ));
+            }
+        }
+        for argument in &arguments {
+            let name = &argument["name"];
+            if let Some(default) = argument.get("default") {
+                if (name == "id" || name == "parent") && scope.contains(&text(default).as_ref()) {
+                    out.push(bad(R2, format!("{at}: the default {} of {} is the verb of an action on the collection (R2)", text(default), text(name))));
+                }
             }
         }
 
-        // the schemas answer
+        // The schemas answer.
         let Some(answer) = answer else {
-            out.push(format!("{id}: no schemas answer"));
+            out.push(bad(NO_SCHEMAS, format!("{at}: no schemas answer")));
             continue;
         };
-        schemas_problems(catalog, id, operation, answer, &arguments, &mut out);
+        schemas_problems(catalog, id, operation, answer, &mut out);
         let empty = Map::new();
         let schemas = answer["schemas"].as_object().unwrap_or(&empty);
-        for output in outputs.iter().filter(|output| output["fields"].is_object()) {
-            fields_problems(output, schemas, &format!("{id} fields"), &mut out);
+        for output in &outputs {
+            if output["fields"].is_object() {
+                fields_problems(
+                    catalog,
+                    operation,
+                    output,
+                    schemas,
+                    &format!("{at} fields"),
+                    &mut out,
+                );
+            }
         }
     }
     for name in &tree_arguments {
         if !used.contains(name) {
-            out.push(format!(
-                "tree argument {name} is named by no operation (Annex S2 rule 15)"
+            out.push(bad(
+                ARG_UNUSED,
+                format!("tree argument {name} is named by no operation (Annex S2 rule 15)"),
             ));
         }
     }
@@ -897,118 +1883,200 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
     out
 }
 
-/// The `schemas` answer of an operation (Annex S2 rules 2, 3, 11, 12): `Input` is the derived one, every ref resolves and
-/// is reached, every named schema compiles, `rejects` match the validators.
 fn schemas_problems(
     catalog: &Catalog,
     id: &str,
     operation: &Value,
     answer: &Value,
-    arguments: &[Value],
     out: &mut Vec<String>,
 ) {
-    let place = format!("{id} schemas");
+    let at = format!("{id} schemas");
     let empty = Map::new();
     let schemas = answer["schemas"].as_object().unwrap_or(&empty);
-    if answer["operation"] != *id {
-        out.push(format!(
-            "{place}: the answer names {}",
-            text(&answer["operation"])
+    if answer["operation"] != id {
+        out.push(bad(
+            INPUT_DIFFERS,
+            format!("{at}: the answer names {}", text(&answer["operation"])),
         ));
     }
-    let derived = derive_input(arguments);
+    let derived = catalog.operation_schemas(operation);
     match schemas.get("Input") {
-        None => out.push(format!("{place}: no Input (Annex S2 rule 3)")),
-        Some(input) if !same(input, &derived) => out.push(format!(
-            "{place}: Input differs from the schema derived from the arguments (Annex S2 rule 3)"
+        None => out.push(bad(
+            INPUT_MISSING,
+            format!("{at}: no Input (Annex S2 rule 3)"),
         )),
+        Some(input)
+            if !derived
+                .get("Input")
+                .is_some_and(|derived| same(input, derived)) =>
+        {
+            out.push(bad(INPUT_DIFFERS, format!("{at}: Input differs from the schema derived from the arguments (Annex S2 rule 3)")));
+        }
         Some(_) => {}
+    }
+    for (name, schema) in &derived {
+        if name == "Input" {
+            continue;
+        }
+        if !schemas.get(name).is_some_and(|held| same(held, schema)) {
+            out.push(bad(LAYERS, format!("{at}: {name} differs from the layered schema the query registry derives (Annex Q6)")));
+        }
     }
     let roots = output_refs(operation);
     for root in &roots {
         if !schemas.contains_key(root) {
-            out.push(format!(
-                "{place}: a ref names {root}, which the answer does not hold (Annex S2 rule 2)"
+            out.push(bad(
+                SCHEMA_REF,
+                format!(
+                    "{at}: a ref names {root}, which the answer does not hold (Annex S2 rule 2)"
+                ),
             ));
         }
     }
-    let reached = reach(schemas, &roots);
+    let mut all_roots = roots.clone();
+    all_roots.extend(schema_refs(schemas.get("Input").unwrap_or(&Value::Null)));
+    let reached = reach(schemas, &all_roots);
     for name in schemas.keys() {
         if name != "Input" && !reached.contains(name) {
-            out.push(format!(
-                "{place}: {name} is reached by no ref (Annex S2 rule 2)"
+            out.push(bad(
+                SCHEMA_UNREACHED,
+                format!("{at}: {name} is reached by no ref (Annex S2 rule 2)"),
             ));
         }
     }
     if roots.iter().any(|root| root == "Input") {
-        out.push(format!("{place}: no ref takes the name Input"));
+        out.push(bad(
+            SCHEMA_REF,
+            format!("{at}: no ref takes the name Input"),
+        ));
     }
-    let mut outside_subset: HashSet<&String> = HashSet::new();
-    for (name, schema) in schemas.iter().filter(|(name, _)| *name != "Input") {
-        crate::catalog::walk_schemas(schema, &mut |node| {
-            for key in OUTSIDE_SUBSET {
+    let mut subset_broken: BTreeSet<&str> = BTreeSet::new();
+    for (name, schema) in schemas {
+        if name == "Input" {
+            continue;
+        }
+        walk_schemas(schema, &mut |node| {
+            for key in FORBIDDEN_KEYWORDS {
                 if node.contains_key(key) {
-                    out.push(format!(
-                        "{place}: {name} uses {key}, outside the zod-readable subset (Annex S2 rule 18)"
-                    ));
-                    outside_subset.insert(name);
+                    out.push(bad(SCHEMA_SUBSET, format!("{at}: {name} uses {key}, outside the zod-readable subset (Annex S2 rule 17)")));
+                    subset_broken.insert(name);
                 }
             }
         });
     }
-    for name in schemas
-        .keys()
-        .filter(|name| *name != "Input" && !outside_subset.contains(name))
-    {
+    for name in schemas.keys() {
+        if name == "Input" || subset_broken.contains(name.as_str()) {
+            continue;
+        }
         if let Err(error) = user_validator(schemas, name) {
-            out.push(format!(
-                "{place}: {name} does not compile: {error} (Annex S2 rule 2)"
+            out.push(bad(
+                SCHEMA_COMPILE,
+                format!("{at}: {name} does not compile: {error} (Annex S2 rule 2)"),
             ));
         }
     }
     let validators = list(&operation["validators"]);
     let rejects = list(&answer["rejects"]);
     if validators.len() != rejects.len() {
-        out.push(format!(
-            "{place}: rejects holds {} lists for {} validators (Annex S2 rule 12)",
-            rejects.len(),
-            validators.len()
+        out.push(bad(
+            REJECTS,
+            format!(
+                "{at}: rejects holds {} lists for {} validators (Annex S2 rule 12)",
+                rejects.len(),
+                validators.len()
+            ),
         ));
     }
     let examples = list(&operation["examples"]);
-    for (at, documents) in rejects.iter().enumerate() {
-        for document in list(documents).iter().filter(|d| d.is_object()) {
-            if let Some(why) = input_problems(catalog, operation, document, &[]).first() {
-                out.push(format!(
-                    "{place}: rejects {at} holds a document that is not complete: {why} (Annex S2 rule 12)"
-                ));
+    for (index, documents) in rejects.iter().enumerate() {
+        for document in list(documents)
+            .iter()
+            .filter(|document| document.is_object())
+        {
+            if let Some(first) = input_problems(catalog, operation, document, &[]).first() {
+                out.push(bad(REJECTS, format!("{at}: rejects {index} holds a document that is not complete: {first} (Annex S2 rule 12)")));
             }
             if examples.iter().any(|example| same(example, document)) {
-                out.push(format!(
-                    "{place}: a rejects document is also an example (Annex S2 rule 12)"
+                out.push(bad(
+                    REJECTS,
+                    format!("{at}: a rejects document is also an example (Annex S2 rule 12)"),
                 ));
             }
         }
     }
 }
 
-/// Annex S2 rule 13 and the presence of the core codes: the error and warning registries (core 6.2, 6.4, 6.5).
+/// Annex S2 rule 13 and the presence of the core codes: the error and warning registries.
 fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
     for entry in &catalog.errors {
         let code = text(&entry["code"]).into_owned();
-        if !seen.insert(code.clone()) {
-            out.push(format!("registry: {code} appears twice (Annex S2 rule 13)"));
-        }
-        if RETIRED_CODES.contains(&code.as_str()) {
-            out.push(format!(
-                "registry: {code} is a code name of atip/1 and no atip/2 code (core: errors)"
+        if seen.contains(&code) {
+            out.push(bad(
+                REGISTRY_TWICE,
+                format!("registry: {code} appears twice (Annex S2 rule 13)"),
             ));
         }
-        if let Some(problem) =
-            registration_problem(&code, entry["refused"] == true, entry["retryable"] == true)
-        {
-            out.push(format!("registry: {problem} (Annex S2 rule 13)"));
+        seen.insert(code.clone());
+        if RETIRED_CODES.contains(&code.as_str()) {
+            out.push(bad(
+                REGISTRY_RETIRED,
+                format!("registry: {code} is a code name of atip/1 and no atip/2 code (core 6.4)"),
+            ));
+        }
+        if let Some(core) = core_code(&code) {
+            if entry["refused"] != core.refused || entry["retryable"] != core.retryable {
+                out.push(bad(
+                    REGISTRY_CORE,
+                    format!(
+                        "registry: {code} is registered refused {}, retryable {}; the core code is refused {}, retryable {} (Annex S2 rule 13)",
+                        text(&entry["refused"]),
+                        text(&entry["retryable"]),
+                        core.refused,
+                        core.retryable
+                    ),
+                ));
+            }
+            if entry["verdict"] == true && core.code != "UNVERIFIABLE" {
+                out.push(bad(
+                    REGISTRY_VERDICT,
+                    format!("registry: {code} is no verdict"),
+                ));
+            }
+        } else {
+            match Condition::of_code(&code) {
+                None => out.push(bad(REGISTRY_GRAMMAR, format!("registry: code {code} is neither a core code nor <SUBJECT>_<CONDITION> (Annex S2 rule 13)"))),
+                Some((_, condition)) => {
+                    if code.len() > 63 {
+                        out.push(bad(REGISTRY_GRAMMAR, format!("registry: {code} is over 63 characters")));
+                    }
+                    let refused = condition.refused();
+                    if entry["refused"] != refused {
+                        out.push(bad(
+                            REGISTRY_REFUSED,
+                            format!(
+                                "registry: {code} is registered refused {}, but its condition {} fixes {refused} (Annex S2 rule 13)",
+                                text(&entry["refused"]),
+                                condition.suffix()
+                            ),
+                        ));
+                    }
+                    let fixed = condition.retryable();
+                    if refused && entry["retryable"] != fixed {
+                        out.push(bad(
+                            REGISTRY_RETRYABLE,
+                            format!(
+                                "registry: {code} is registered retryable {}, but its condition {} fixes {fixed} (Annex S2 rule 13)",
+                                text(&entry["retryable"]),
+                                condition.suffix()
+                            ),
+                        ));
+                    }
+                    if entry["verdict"] == true && condition != Condition::Failed {
+                        out.push(bad(REGISTRY_VERDICT, format!("registry: {code} has verdict true and is not a FAILED code (core 6.5.1)")));
+                    }
+                }
+            }
         }
         let reasons: Vec<String> = list(&entry["reasons"])
             .iter()
@@ -1020,15 +2088,20 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
                 }
             })
             .collect();
-        if reasons.iter().collect::<HashSet<_>>().len() != reasons.len() {
-            out.push(format!(
-                "registry: a reason appears twice under {code} (Annex S2 rule 13)"
+        let distinct: BTreeSet<&String> = reasons.iter().collect();
+        if distinct.len() != reasons.len() {
+            out.push(bad(
+                REGISTRY_REASON,
+                format!("registry: a reason appears twice under {code} (Annex S2 rule 13)"),
             ));
         }
     }
     for code in required_codes(catalog) {
-        if !seen.contains(&code) {
-            out.push(format!("registry: the core code {code} is not registered"));
+        if !seen.contains(code) {
+            out.push(bad(
+                REGISTRY_MISSING,
+                format!("registry: the core code {code} is not registered"),
+            ));
         }
     }
     let warnings: Vec<String> = catalog
@@ -1036,7 +2109,24 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
         .iter()
         .map(|warning| text(&warning["code"]).into_owned())
         .collect();
-    if warnings.iter().collect::<HashSet<_>>().len() != warnings.len() {
-        out.push("warnings: a code appears twice (Annex S2 rule 13)".to_string());
+    let distinct: BTreeSet<&String> = warnings.iter().collect();
+    if distinct.len() != warnings.len() {
+        out.push(bad(
+            WARNING_TWICE,
+            "warnings: a code appears twice (Annex S2 rule 13)",
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::comma_pattern;
+
+    #[test]
+    fn a_comma_list_pattern_admits_a_comma_by_the_text_check_ts_reads() {
+        assert!(comma_pattern("^[^:]+$"));
+        assert!(comma_pattern("^.*$"));
+        assert!(!comma_pattern("^[a-z0-9-]+$"));
+        assert!(!comma_pattern("^[a-z][^,]*$"));
     }
 }

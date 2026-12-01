@@ -2,9 +2,9 @@
 //! and the table below by `atip::project`, and the input processing each of its operations runs (core 4.4).
 //!
 //! The table holds what clap cannot say: the effect and note of `check`, its codes, its output (the report's JSON Schema,
-//! written by schemars), its example, which arguments are required, and the bounds of `jobs`. The crate adds `schema` and
-//! `skills_show` with their documents. `docs/atip.cli.json` holds every `schema` answer as `atip` gives it; a test keeps
-//! it equal (`tests/cli_spec.rs`).
+//! written by schemars), its example, which arguments are required, and the bounds of `jobs`. The crate adds `schema`
+//! and the `skills` collection with their documents. `docs/atip.cli.json` holds every `schema` answer as `atip` gives
+//! it; a test keeps it equal (`tests/cli_spec.rs`).
 
 use std::sync::LazyLock;
 
@@ -73,7 +73,7 @@ fn table() -> Table {
         .errors(ERRORS)
         .warnings(WARNINGS)
         .schema_example("check")
-        .guides("GUIDE_NOT_FOUND", crate::guides::DEFAULT)
+        .guides(crate::guides::ids())
         .op("check", check)
 }
 
@@ -104,6 +104,7 @@ impl Described {
                 constraints: &spec.constraints,
                 input: spec.input,
                 errors: &ERRORS,
+                catalog: &self.projection.catalog,
             })
     }
 
@@ -114,9 +115,12 @@ impl Described {
 }
 
 /// The full argument set of `doc` (core 12.5.1): its own arguments, the shared ones of the tree and the reserved ones it
-/// names, and `fields` when an output declares it.
-fn full_set(doc: &OperationDoc, shared: &[Argument]) -> Vec<Argument> {
-    atip::input::full_arguments(&doc.arguments, &doc.outputs, shared)
+/// names (`id` on an operation on an item, `cli` in this CLI catalog), and `fields` when an output declares it.
+fn full_set(doc: &OperationDoc, shared: &[Argument], catalog: &Catalog) -> Vec<Argument> {
+    let item = catalog
+        .operation(&doc.operation)
+        .is_some_and(|operation| catalog.is_item_operation(operation));
+    atip::input::full_arguments(&doc.arguments, &doc.outputs, shared, item, true)
 }
 
 /// The described `atip`: the projection of [`crate::cli::command`] and the table.
@@ -135,7 +139,7 @@ pub fn described() -> &'static Described {
                 (
                     doc.operation.clone(),
                     OperationSpec {
-                        arguments: full_set(doc, &projection.tree.arguments),
+                        arguments: full_set(doc, &projection.tree.arguments, &projection.catalog),
                         constraints: doc.constraints.clone(),
                         input: doc.input,
                     },
@@ -153,114 +157,14 @@ pub fn described() -> &'static Described {
 /// The answer of `schema` for the validated `arguments` (core 12.1): the `data` of the answer, or its refusal.
 ///
 /// # Errors
-/// `OPERATION_NOT_FOUND` for an id the catalog lacks (`field` `/operation`), `INPUT_INVALID` for an unknown error or
-/// warning code (`/error`, `/warning`) and for `schemas` of a group (`/schemas`).
+/// `OPERATION_NOT_FOUND` for an id or collection the catalog lacks (`field` `/operation` or `/collection`),
+/// `INPUT_INVALID` for an unknown error or warning code (`/error`, `/warning`) and for `schemas` of a collection
+/// (`/schemas`).
 pub fn answer(arguments: &Map<String, Value>) -> Result<Value, Error> {
     let catalog = described().catalog();
-    if let Some(task) = arguments.get("search").and_then(Value::as_str) {
-        return Ok(search(catalog, task));
-    }
-    catalog.schema_answer(arguments).map_err(|code| {
-        if code == "OPERATION_NOT_FOUND" {
-            let named = arguments["operation"].as_str().unwrap_or_default();
-            return Error::core(
-                "OPERATION_NOT_FOUND",
-                format!(
-                    "{} is no operation or group of atip",
-                    arguments["operation"]
-                ),
-            )
-            .field("/operation")
-            .expected(catalog.expected_at(named));
-        }
-        let (field, expected, what): (&str, Vec<String>, &str) = if arguments.contains_key("error")
-        {
-            (
-                "/error",
-                codes(&catalog.errors),
-                "no code of the error registry",
-            )
-        } else if arguments.contains_key("warning") {
-            (
-                "/warning",
-                codes(&catalog.warnings),
-                "no code of the warning registry",
-            )
-        } else {
-            (
-                "/schemas",
-                Vec::new(),
-                "a group has no schemas: name an operation",
-            )
-        };
-        let named = arguments
-            .get(&field[1..])
-            .map_or_else(String::new, Value::to_string);
-        let mut error = Error::core("INPUT_INVALID", format!("{named} is {what}"))
-            .reason("INVALID_VALUE")
-            .field(field);
-        if !expected.is_empty() {
-            error = error.expected(expected);
-        }
-        if field == "/error"
-            && catalog
-                .warnings
-                .iter()
-                .any(|entry| entry["code"] == arguments["error"])
-        {
-            let mut step = Map::new();
-            step.insert("warning".to_string(), arguments["error"].clone());
-            error = error.hint(
-                atip::Hint::operation("schema", step)
-                    .with_text("the code is a warning: read it from the warning registry"),
-            );
-        }
-        error
-    })
-}
-
-fn codes(entries: &[Value]) -> Vec<String> {
-    entries
-        .iter()
-        .filter_map(|entry| entry["code"].as_str().map(str::to_string))
-        .collect()
-}
-
-/// `schema` with `search` (core 12.7.1): the tree with `query`, its operations ranked by how many words of the task their
-/// id and summary share, best first; those that share none are left out.
-fn search(catalog: &Catalog, task: &str) -> Value {
-    let words: Vec<String> = task
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    let mut ranked: Vec<(usize, usize, Value)> = catalog
-        .entries()
-        .iter()
-        .enumerate()
-        .filter(|(_, entry)| entry.get("kind").is_none())
-        .filter_map(|(at, entry)| {
-            let text = format!(
-                "{} {}",
-                entry["operation"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .replace('_', " "),
-                entry["summary"].as_str().unwrap_or_default()
-            )
-            .to_lowercase();
-            let hits = words
-                .iter()
-                .filter(|word| text.contains(word.as_str()))
-                .count();
-            (hits > 0).then(|| (hits, at, entry.clone()))
-        })
-        .collect();
-    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut tree = catalog.tree.clone();
-    tree["query"] = Value::String(task.to_string());
-    tree["operations"] = Value::Array(ranked.into_iter().map(|(_, _, entry)| entry).collect());
-    tree
+    catalog
+        .schema_answer(arguments)
+        .map_err(|refusal| refusal.error(catalog, arguments))
 }
 
 #[cfg(test)]
@@ -278,7 +182,10 @@ mod tests {
         let catalog = described().catalog();
         assert_eq!(atip::check::catalog_problems(catalog), Vec::<String>::new());
         assert_eq!(catalog.level(), "L2");
-        assert_eq!(catalog.operation_ids(), ["check", "schema", "skills_show"]);
+        assert_eq!(
+            catalog.operation_ids(),
+            ["check", "schema", "skills.get", "skills.list"]
+        );
         for id in catalog.operation_ids() {
             assert!(described().spec(id).is_some(), "{id}");
         }
@@ -296,6 +203,11 @@ mod tests {
                 json!({"operation": "skills", "schemas": true}),
                 "INPUT_INVALID",
                 "/schemas",
+            ),
+            (
+                json!({"collection": "nosuch"}),
+                "OPERATION_NOT_FOUND",
+                "/collection",
             ),
             (json!({"error": "NOSUCH_XYZ"}), "INPUT_INVALID", "/error"),
             (json!({"error": "SHOULD_FAILED"}), "INPUT_INVALID", "/error"),

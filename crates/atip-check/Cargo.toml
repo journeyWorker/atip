@@ -10,7 +10,7 @@ description = "atip check: drives a built tool from outside and checks the atip/
 readme = "README.md"
 keywords = ["cli", "conformance", "checker", "json", "agent"]
 categories = ["command-line-utilities", "development-tools::testing"]
-# The published crate: the library, the `atip` binary and the guides it embeds (`atip skills show`). The fake tool, its
+# The published crate: the library, the `atip` binary and the guides it embeds (`atip skills get`). The fake tool, its
 # fixtures and the tests are the checker's own test subject and stay in the repository.
 include = ["/src/**", "/guides/**", "/README.md"]
 autobins = false
@@ -19,12 +19,12 @@ autobins = false
 name = "atip_check"
 path = "src/lib.rs"
 
-# The checker. Its bin is `atip`; its operations are `check`, `schema` and `skills_show`.
+# The checker. Its bin is `atip`; its operations are `check`, `schema`, `skills.list` and `skills.get`.
 [[bin]]
 name = "atip"
 path = "src/main.rs"
 
-# A small atip/2 CLI tool whose behaviour is a list of seeded violations: the checker's tests run `atip check` against
+# A small atip/2 tool (CLI, HTTP and MCP) whose behaviour is a list of seeded violations: the checker's tests run `atip check` against
 # it, once conforming and once per seeded violation (approaches/checker.md 7.2). Test-only: it is built only with the
 # feature `test-support`, which the crate's own dev-dependency turns on, so `cargo build`, `cargo install` and the
 # release never build or ship it.
@@ -43,7 +43,7 @@ test-support = []
 # The atip/2 pieces: the catalog projected from clap (`atip schema`), the CLI request processing, the envelope, and with
 # `validate` the contract's schemas and the document rules of `atip::check` the checks reuse.
 atip = { workspace = true, features = ["validate"] }
-# The command line (`check`, `schema`, `skills show`): the clap tree the `atip` crate projects onto `atip schema`'s documents.
+# The command line (`check`, `schema`, `skills list`, `skills get`): the clap tree the `atip` crate projects onto `atip schema`'s documents.
 clap = { workspace = true }
 # The JSON Schema of the check report, which `atip schema --operation check --schemas` serves.
 schemars = { workspace = true }
