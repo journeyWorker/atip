@@ -13,7 +13,7 @@ import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import { splitId } from "./operation.ts";
 import { failureStatus, openApi } from "./openapi.ts";
 import { canonicalJson, sha256Hex } from "./plan.ts";
-import { CONTROL_ORDER, onItem, operationMethods, renderPath, resolveRoute, type Route, unresolvedPrefix } from "./routes.ts";
+import { bodyless, CONTROL_ORDER, operationMethods, renderPath, resolveRoute, type Route, unresolvedPrefix } from "./routes.ts";
 import { renderHttpStep } from "./steps.ts";
 import type { Tool } from "./tool.ts";
 
@@ -70,21 +70,35 @@ const sfString = (value: string): string | undefined => {
   return match === null ? undefined : (match[1] as string).replace(/\\(["\\])/gu, "$1");
 };
 
-/** A request body read up to `max` bytes (4.4); `undefined` as soon as it holds more, without reading the rest. */
-const readBody = async (request: Request, max: number): Promise<Uint8Array | undefined> => {
-  if (request.body === null) return new Uint8Array();
-  const reader = request.body.getReader();
-  const chunks: Array<Uint8Array> = [];
-  let length = 0;
+/** The default reader of a request's body stream. */
+const readerOf = (body: NonNullable<Request["body"]>) => body.getReader();
+type BodyReader = ReturnType<typeof readerOf>;
+
+/** Reads a stream until its first byte or its end: the first chunk that holds a byte, `undefined` for an empty stream. */
+const firstChunk = async (reader: BodyReader): Promise<Uint8Array | undefined> => {
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) break;
-    length += value.length;
-    if (length > max) {
-      await reader.cancel();
-      return undefined;
+    if (done) return undefined;
+    if (value.length > 0) return value;
+  }
+};
+
+/** A request body read up to `max` bytes (4.4), from `first` on; `undefined` as soon as it holds more, without reading the rest. */
+const readBody = async (reader: BodyReader, first: Uint8Array | undefined, max: number): Promise<Uint8Array | undefined> => {
+  const chunks: Array<Uint8Array> = [];
+  let length = 0;
+  for (let chunk = first; ; ) {
+    if (chunk !== undefined) {
+      length += chunk.length;
+      if (length > max) {
+        await reader.cancel();
+        return undefined;
+      }
+      chunks.push(chunk);
     }
-    chunks.push(value);
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunk = value;
   }
   const body = new Uint8Array(length);
   let offset = 0;
@@ -182,7 +196,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     }
     if (DISCOVERY_OPERATIONS.includes(id)) return cached(request, compact(envelope), envelope["data"] as Json, "application/json", headers);
     let status = 200;
-    if (operation.document["async"] !== undefined) {
+    if (operation.document["async"] !== undefined && isJsonObject(meta["work"])) {
       status = 202;
       const next = (meta["next"] as ReadonlyArray<JsonObject> | undefined)?.[0];
       if (next !== undefined) {
@@ -287,16 +301,20 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     if (method === "OPTIONS")
       return new Response(null, { status: 204, headers: { allow: route.methods.join(", "), link: serviceDesc, "cache-control": "no-store", ...queryable } });
     const selected = method === "HEAD" ? "GET" : method;
-    const operation = route.operations.find((candidate) => operationMethods(candidate).includes(selected));
+    const operation = route.operations.find((candidate) => operationMethods(catalog, candidate).includes(selected));
     if (operation === undefined)
       return syntax(`this route takes ${listed(route.methods.filter((name) => name !== "OPTIONS"))}`, "", undefined, { allow: route.methods.join(", "), ...queryable }, 405);
     const id = operation.document["operation"] as string;
     // 5. the caller of the operation
     if (missing !== undefined && !isOpen(missing, id)) return missingCaller(missing);
-    // 6. body presence and media type
-    // a body announced by its length or its transfer coding, or a stream whose length nobody declared
-    const length = request.headers.get("content-length");
-    const hasBody = (length !== null ? Number(length) > 0 : request.body !== null) || request.headers.has("transfer-encoding");
+    // 6. body presence and media type: a body its framing announces (a Content-Length over 0, a transfer coding), or
+    // one found by reading: a stream whose Content-Length is absent, 0 or no number holds a body when it holds a byte
+    const length = request.headers.get("content-length")?.trim();
+    const declared = length !== undefined && /^[0-9]+$/u.test(length) ? Number(length) : 0;
+    const framed = declared > 0 || request.headers.has("transfer-encoding");
+    const reader = request.body === null ? undefined : readerOf(request.body);
+    const first = reader === undefined || framed ? undefined : await firstChunk(reader);
+    const hasBody = framed || first !== undefined;
     const contentType = request.headers.get("content-type");
     const media = contentType?.split(";")[0]?.trim().toLowerCase();
     if (selected === "GET" || method === "DELETE") {
@@ -346,8 +364,8 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     let bytes = 0;
     let body: unknown = {};
     if (method === "QUERY" || method === "POST" || method === "PATCH") {
-      if (Number(request.headers.get("content-length") ?? "0") > max) return tooLarge();
-      const raw = hasBody ? await readBody(request, max) : new Uint8Array();
+      if (declared > max) return tooLarge();
+      const raw = hasBody && reader !== undefined ? await readBody(reader, first, max) : new Uint8Array();
       if (raw === undefined) return tooLarge();
       bytes = raw.length;
       // 10. the body is a JSON object
@@ -361,18 +379,11 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       }
     }
     // 11. reassembly: an argument of another carrier is refused in the body (2.3.2)
-    const item = onItem(catalog, operation);
+    const outside = bodyless(catalog, operation);
     for (const name of Object.keys(body as JsonObject)) {
-      const carrier =
-        name === "idempotencyKey"
-          ? "the Idempotency-Key header"
-          : CONTROL_ORDER.includes(name)
-            ? "the URL query string"
-            : name === "parent" || (name === "id" && item)
-              ? "the URL path"
-              : undefined;
-      if (carrier !== undefined)
-        return fail(failureOf("INPUT_INVALID", { message: `${name} travels in ${carrier}`, reason: "UNKNOWN_ARGUMENT", field: `/${name}` }), operation, queryable);
+      if (!outside.includes(name)) continue;
+      const carrier = name === "idempotencyKey" ? "the Idempotency-Key header" : CONTROL_ORDER.includes(name) ? "the URL query string" : "the URL path";
+      return fail(failureOf("INPUT_INVALID", { message: `${name} travels in ${carrier}`, reason: "UNKNOWN_ARGUMENT", field: `/${name}` }), operation, queryable);
     }
     const args: JsonObject = { ...resolved.params, ...document, ...(body as JsonObject) };
     const answer = await tool.handle("http", { operation: id, arguments: args }, { bytes, ...(caller === undefined ? {} : { caller }) });

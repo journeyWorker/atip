@@ -8,7 +8,7 @@ import { type FieldsDeclaration, refName, relaxSchemas, walkRefs } from "./field
 import { isJsonObject, type Json, type JsonObject } from "./json.ts";
 import { splitId } from "./operation.ts";
 import { relationSelectable } from "./query.ts";
-import { BODYLESS, CONTROL_ORDER, onItem, operationMethods, routeSegments, routeTemplate } from "./routes.ts";
+import { bodyless, CONTROL_ORDER, onItem, operationMethods, routeSegments, routeTemplate } from "./routes.ts";
 
 /** The response description of each status (binding-http 5.2.1). */
 export const STATUS_TEXT: Readonly<Record<number, string>> = {
@@ -198,7 +198,7 @@ export const openApi = (catalog: Catalog): JsonObject => {
     const names = operation.arguments.map((argument) => argument.name);
     const required = (name: string) => operation.arguments.find((argument) => argument.name === name)?.required === true;
     const segments = routeSegments(catalog, operation);
-    const methods = operationMethods(operation).map((method) => method.toLowerCase());
+    const methods = operationMethods(catalog, operation).map((method) => method.toLowerCase());
     const item = (paths[routeTemplate(segments)] ??= {});
     const parameters: Array<Json> = [];
     for (const segment of segments)
@@ -208,16 +208,27 @@ export const openApi = (catalog: Catalog): JsonObject => {
     const bodyInput = (): Json => {
       const copy = structuredClone(input) as Record<string, Json>;
       const props = copy["properties"] as Record<string, Json>;
-      for (const name of BODYLESS) delete props[name];
-      const left = ((copy["required"] as ReadonlyArray<string> | undefined) ?? []).filter((name) => !BODYLESS.includes(name));
+      const outside = bodyless(catalog, operation);
+      for (const name of outside) delete props[name];
+      const left = ((copy["required"] as ReadonlyArray<string> | undefined) ?? []).filter((name) => !outside.includes(name));
       if (left.length === 0) delete copy["required"];
       else copy["required"] = left;
       return rewriteRefs(copy, target);
     };
     const data = outputs.map((output) => ({ $ref: target(refName(output["schemaRef"] as string)) }));
     const dataSchema: Json = data.length === 1 ? (data[0] as Json) : { oneOf: data };
+    // accepted work is 202; a preview or a dry run of the same operation accepts none and is 200 (Table T3)
+    const previews = names.includes("dryRun") || document["effect"] === "destructive";
     const ok =
-      document["async"] !== undefined ? ["202"] : splitId(id).verb === "create" ? (names.includes("dryRun") ? ["201", "200"] : ["201"]) : ["200"];
+      document["async"] !== undefined
+        ? previews
+          ? ["202", "200"]
+          : ["202"]
+        : splitId(id).verb === "create"
+          ? names.includes("dryRun")
+            ? ["201", "200"]
+            : ["201"]
+          : ["200"];
     const success = (status: string): Json =>
       stream !== undefined
         ? { description: STATUS_TEXT[Number(status)] as string, content: { "text/event-stream": { itemSchema: { $ref: `#/components/schemas/${id}.StreamItem` } } } }

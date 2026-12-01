@@ -258,6 +258,10 @@ export const failureEnvelope = (
 /** One envelope as the answer of `handle`. */
 const single = (envelope: Envelope): Answer_ => ({ kind: "envelope", envelope });
 
+/** `envelope` with `meta.context` (core 5.7) when the operation's resolver gave one. */
+const withContext = (envelope: Envelope, context: JsonObject | undefined): Envelope =>
+  context === undefined ? envelope : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), context } };
+
 /**
  * The failure of a request that names no operation of the catalog (core 4.1.2): nothing or a collection is
  * `OPERATION_REQUIRED`, anything else `OPERATION_NOT_FOUND`; `expected` lists the ids valid where it stopped.
@@ -588,6 +592,23 @@ const run = async <D>(code: () => Effect.Effect<D, unknown>): Promise<Outcome<D>
   return { kind: "failure", failure: failureOf("INTERNAL", { message: `an unexpected defect: ${defect}` }), defect: true };
 };
 
+/**
+ * The request's context from the operation's resolver (core 5.7, 4.4 step 4): `undefined` without one, the failure it
+ * answered, or `INTERNAL` for a defect. It runs before a key is reserved, so nothing has happened when it fails.
+ */
+const resolveContext = async (
+  definition: AnyOperation,
+  validated: Validated,
+  request: Parameters<NonNullable<AnyOperation["spec"]["context"]>>[1],
+): Promise<JsonObject | ToolFailure | undefined> => {
+  const resolver = definition.spec.context;
+  if (resolver === undefined) return undefined;
+  const outcome = await run(() => resolver(validated.values, request));
+  if (outcome.kind === "failure") return outcome.failure;
+  if (!isJsonObject(outcome.value)) return failureOf("INTERNAL", { message: `${definition.spec.operation}: its context resolver answered no object` });
+  return outcome.value;
+};
+
 /** The success envelope of a handler's value (core 5): projection, page step, work and monitor steps. */
 const successEnvelope = (
   catalog: Catalog,
@@ -602,7 +623,10 @@ const successEnvelope = (
   let data = answer.data as Json;
   const next: Array<Step> = [...(extras.next ?? [])];
   let work: Required<NonNullable<AnswerExtras["work"]>> | undefined;
-  if (definition?.spec.async !== undefined) {
+  const values = validated.values as Record<string, unknown>;
+  // a dry run or a preview makes no effect (core 7.5, 7.6), so it accepts no work, even of an operation that does
+  const previewing = values["dryRun"] === true || (definition?.spec.effect === "destructive" && values["commit"] !== true);
+  if (definition?.spec.async !== undefined && !previewing) {
     if (extras.work === undefined) return failureOf("INTERNAL", { message: `${id} accepted work without answering its id` });
     work = { ...extras.work, state: "working" };
     next.unshift(waitStep(catalog, definition.spec.async.monitor, extras.work.id));
@@ -625,7 +649,6 @@ const successEnvelope = (
       ...baseMeta(catalog, id, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : schemaVersionOf(operation)),
       ...(reports.length > 1 && outputName !== undefined ? { output: outputName } : {}),
       ...(work === undefined ? {} : { work: work as unknown as Json }),
-      ...(extras.context === undefined ? {} : { context: extras.context }),
       ...(extras.warnings === undefined || extras.warnings.length === 0 ? {} : { warnings: extras.warnings as unknown as Json }),
       ...(extras.coverage === undefined ? {} : { coverage: extras.coverage }),
       ...(validated.selection?.plan.meta === undefined ? {} : { fields: [...validated.selection.plan.meta] }),
@@ -776,7 +799,8 @@ const executeOnce = async (
   const store = core.idempotency;
   if (typeof key !== "string" || store === undefined) return (await execute(core, catalog, operation, validated, context)).envelope;
   const id = operation.document["operation"] as string;
-  const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, key]);
+  // the context joins the scope in its canonical form: one key in two contexts is two keys (core 7.4 step 1)
+  const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, context.context === undefined ? null : sortedJson(context.context), key]);
   const payload = Object.fromEntries(Object.entries(validated.values as Record<string, unknown>).filter(([name]) => name !== "idempotencyKey"));
   const fingerprint = sortedJson(payload);
   const hold = await store.reserve(scope, fingerprint);
@@ -1058,13 +1082,16 @@ export const handle = async (
     operation: id,
     schemaVersion: schemaVersionOf(operation),
   };
+  const definition = operation.definition as AnyOperation;
+  const request_ = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: validated.echo };
+  // the context, before a key is reserved (core 4.4 step 4); every answer from here on carries it (5.7)
+  const resolved = await resolveContext(definition, validated, request_);
+  if (resolved instanceof ToolFailure) return single(operationFailure(core, operation, validated, resolved));
   let started = false;
   const firstEvent = Promise.withResolvers<"event">();
   const handlerContext: OperationContext<unknown> = {
-    operation: id,
-    binding: catalog.binding,
-    ...(context.caller === undefined ? {} : { caller: context.caller }),
-    request: validated.echo,
+    ...request_,
+    ...(resolved === undefined ? {} : { context: resolved }),
     // a report, not a control channel: whatever the binding does with it never reaches the handler
     progress: (message) => {
       try {
@@ -1083,7 +1110,7 @@ export const handle = async (
       lines.push({ type: "event", data: event as Json });
     },
   };
-  const running = executeOnce(core, catalog, operation, validated, handlerContext);
+  const running = executeOnce(core, catalog, operation, validated, handlerContext).then((envelope) => withContext(envelope, resolved));
   if (streamOutput === undefined) return single(await running);
   // a stream starts at its first event, or at the end of a run that did not refuse (core 10.3)
   const first = await Promise.race([running.then(() => "done" as const), firstEvent.promise]);
@@ -1153,21 +1180,27 @@ export const handleBatch = async (
     if (checked instanceof ToolFailure) return failureEnvelope(core, id, version, underItem(checked, index));
     validated.push(checked);
   }
+  const definition = operation.definition as AnyOperation;
   const name = refName(batchOutput["schemaRef"] as string);
   const report: Array<JsonObject> = [];
+  const contexts: Array<JsonObject | undefined> = [];
   for (const [index, item] of validated.entries()) {
-    const outcome = await run(() =>
-      (operation.definition?.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, {
-        operation: id,
-        binding: catalog.binding,
-        ...(context.caller === undefined ? {} : { caller: context.caller }),
-        request: item.echo,
-        progress: () => {},
-        emit: async () => {
-          throw new Error(`${id} has no stream output to emit an event on`);
-        },
-      }),
-    );
+    const request = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: item.echo };
+    const resolved = await resolveContext(definition, item, request);
+    const outcome: Outcome<unknown> =
+      resolved instanceof ToolFailure
+        ? { kind: "failure", failure: resolved, defect: false }
+        : await run(() =>
+            (definition.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, {
+              ...request,
+              ...(resolved === undefined ? {} : { context: resolved }),
+              progress: () => {},
+              emit: async () => {
+                throw new Error(`${id} has no stream output to emit an event on`);
+              },
+            }),
+          );
+    if (!(resolved instanceof ToolFailure)) contexts.push(resolved);
     if (outcome.kind === "data") {
       const result = outcome.value instanceof Answer ? outcome.value : new Answer(outcome.value, {});
       report.push({ index, status: result.extras.unchanged === true ? "unchanged" : "written", data: result.data as Json });
@@ -1177,17 +1210,21 @@ export const handleBatch = async (
     report.push({ index, status: "failed", error: errorObject(core, outcome.failure) });
     for (let rest = index + 1; rest < items.length; rest++) report.push({ index: rest, status: "skipped" });
     const skipped = items.length - index - 1;
-    return failureEnvelope(
-      core,
-      id,
-      version,
-      failureOf("BATCH_INCOMPLETE", {
-        message: `item ${index} of ${items.length} failed (${outcome.failure.code}): ${done} written, ${skipped} skipped`,
-        field: `/${index}`,
-        data: { items: report },
-      }),
-      { output: name },
-    );
+    const incomplete = failureOf("BATCH_INCOMPLETE", {
+      message: `item ${index} of ${items.length} failed (${outcome.failure.code}): ${done} written, ${skipped} skipped`,
+      field: `/${index}`,
+      data: { items: report },
+    });
+    return withContext(failureEnvelope(core, id, version, incomplete, { output: name }), shared(contexts));
   }
-  return { ok: true, data: { items: report }, meta: { ...baseMeta(catalog, id, version), output: name } };
+  return withContext({ ok: true, data: { items: report }, meta: { ...baseMeta(catalog, id, version), output: name } }, shared(contexts));
+};
+
+/**
+ * The one context of a batch's items (core 5.7), or `undefined` when an item resolved none or another one. binding-cli
+ * 7.5 says nothing of `meta.context` on a batch report, and one `meta` cannot hold several contexts.
+ */
+const shared = (contexts: ReadonlyArray<JsonObject | undefined>): JsonObject | undefined => {
+  const [first] = contexts;
+  return first !== undefined && contexts.every((each) => each !== undefined && sortedJson(each) === sortedJson(first)) ? first : undefined;
 };

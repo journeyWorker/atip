@@ -7,7 +7,7 @@
 import type { Catalog, CatalogOperation, McpTool } from "./catalog.ts";
 import type { JsonObject } from "./json.ts";
 import { CONTROL_ARGUMENTS, splitId } from "./operation.ts";
-import { CONTROL_ORDER, onItem, renderPath } from "./routes.ts";
+import { bodyless, CONTROL_ORDER, onItem, pathParamFailure, renderPath } from "./routes.ts";
 
 /** A step to render. */
 export interface StepLike {
@@ -70,15 +70,10 @@ const controlQuery = (args: JsonObject): string =>
 export const renderHttpStep = (catalog: Catalog, step: StepLike, base = ""): HttpStep => {
   const operation = operationOf(catalog, step);
   const args = step.arguments ?? {};
-  const item = onItem(catalog, operation);
-  for (const name of ["id", "parent"] as const) {
-    const value = args[name];
-    if ((name === "parent" || item) && value !== undefined && (typeof value !== "string" || !/^[A-Za-z0-9._~-]+$/u.test(value) || value === "." || value === ".."))
-      throw new Error(`${step.operation}: ${name} ${JSON.stringify(value)} cannot travel in a URL path (binding-http 3.3 step 1)`);
-  }
-  const body = Object.fromEntries(
-    Object.entries(args).filter(([name]) => !(CONTROL_ORDER.includes(name) || name === "parent" || name === "idempotencyKey" || (name === "id" && item))),
-  );
+  const why = pathParamFailure(catalog, operation, args);
+  if (why !== undefined) throw new Error(`${step.operation}: ${why} (binding-http 3.3 step 1)`);
+  const outside = bodyless(catalog, operation);
+  const body = Object.fromEntries(Object.entries(args).filter(([name]) => !outside.includes(name)));
   const query = controlQuery(args);
   const path = `${base}${renderPath(catalog, operation, args)}${query === "" ? "" : `?${query}`}`;
   const key = args["idempotencyKey"];

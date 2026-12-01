@@ -34,6 +34,16 @@ const SKILLS_TTL_MS = 3_600_000;
 /** The Skills extension (binding-mcp 5.3). */
 const SKILLS = "io.modelcontextprotocol/skills";
 
+/**
+ * A string as a YAML scalar of one line that reads back as that string: plain when it starts with a letter, holds no
+ * `:`, `#`, control or line-break character, ends in no space and is no YAML 1.1 boolean or null; otherwise
+ * double-quoted, JSON's escapes being YAML's, with the characters YAML wants escaped and JSON leaves raw escaped too.
+ */
+const yamlScalar = (text: string): string =>
+  /^[A-Za-z][^\p{Cc}\p{Zl}\p{Zp}:#]*$/u.test(text) && !/\s$/u.test(text) && !/^(?:y|n|yes|no|on|off|true|false|null)$/iu.test(text)
+    ? text
+    : JSON.stringify(text).replace(/[\p{Cc}\u0085\u2028\u2029]/gu, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 export interface McpHandlerOptions {
   /** The server shares the caller's file system (stdio): operations with a `path` argument are served (core 12.2.2). */
   readonly stdio?: boolean;
@@ -113,7 +123,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       uri: `skill://${guide.id}/SKILL.md`,
       name: guide.id,
       description: guide.description,
-      text: `---\nname: ${guide.id}\ndescription: ${guide.description}\n---\n\n${guide.text}`,
+      text: `---\nname: ${guide.id}\ndescription: ${yamlScalar(guide.description)}\n---\n\n${guide.text}`,
     },
     ...(guide.full === undefined
       ? []

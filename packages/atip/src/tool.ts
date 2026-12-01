@@ -24,7 +24,7 @@ export interface Tool {
   handle(binding: Binding, request: Request, context?: RequestContext & { readonly stdio?: boolean }): Promise<Answer_>;
   /** A CLI batch (binding-cli 7.5). */
   handleBatch(operation: string, items: ReadonlyArray<unknown>, context?: RequestContext): Promise<JsonObject>;
-  /** The OpenAPI 3.1 document of the HTTP catalog (binding-http 5.2). */
+  /** The OpenAPI 3.2.1 document of the HTTP catalog (binding-http 5.2). */
   openApi(): JsonObject;
   /** The MCP `tools/list` entries: the three effect tools `read`, `write` and `destructive` (binding-mcp). */
   toolsList(): ReadonlyArray<JsonObject>;

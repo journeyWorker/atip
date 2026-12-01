@@ -7,7 +7,7 @@
 import { type FailureDetails, ToolFailure } from "./codes.ts";
 import { LOGICAL_OPERATORS, type QueryField, type QueryRegistry, type Relation } from "./collection.ts";
 import { valueSchema } from "./input.ts";
-import { isJsonObject, type Json, type JsonObject, pointerToken, sameJson } from "./json.ts";
+import { isJsonObject, type Json, type JsonObject, pointerToken } from "./json.ts";
 import { checkValue } from "./schema-check.ts";
 
 /** What a relation's target collection offers a request: its registry and its selectable paths (Annex Q5 rule 2). */
@@ -120,9 +120,11 @@ const countWhere = (
       expected: [String(limits.listItems)],
     });
   };
+  // the walk stops below `limits.depth`: one level past it is all the refusal needs, so a deep nest costs no stack
   const walk = (node: Json, depth: number, pointer: string): void => {
     if (!isJsonObject(node)) return;
     deepest = Math.max(deepest, depth);
+    if (depth > limits.depth) return;
     for (const [key, value] of Object.entries(node)) {
       const here = `${pointer}/${pointerToken(key)}`;
       if (key === "$and" || key === "$or") {
@@ -194,20 +196,17 @@ export const maxLimitFailure = (scope: QueryScope, document: JsonObject): ToolFa
 
 // ---------------------------------------------------------------------------------------------------- the profile
 
+/** The pointer of the first `null` in a value, found without recursion: a field's value may nest as deep as its bytes allow. */
 const nullAt = (value: Json, pointer: string): string | undefined => {
-  if (value === null) return pointer;
-  if (Array.isArray(value)) {
-    for (const [index, element] of value.entries()) {
-      const found = nullAt(element, `${pointer}/${index}`);
-      if (found !== undefined) return found;
-    }
-    return undefined;
+  const pending: Array<readonly [Json, string]> = [[value, pointer]];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const [node, at] = next;
+    if (node === null) return at;
+    // children go on the stack last first, so the first null in document order is the one found
+    if (Array.isArray(node)) for (let index = node.length - 1; index >= 0; index--) pending.push([node[index] as Json, `${at}/${index}`]);
+    else if (isJsonObject(node))
+      for (const [key, element] of Object.entries(node).toReversed()) pending.push([element, `${at}/${pointerToken(key)}`]);
   }
-  if (isJsonObject(value))
-    for (const [key, element] of Object.entries(value)) {
-      const found = nullAt(element, `${pointer}/${pointerToken(key)}`);
-      if (found !== undefined) return found;
-    }
   return undefined;
 };
 
@@ -236,8 +235,8 @@ const conditionFailure = (field: QueryField, value: Json, pointer: string): Tool
       if (typeof operand !== "boolean") return bad(`${operator} takes true or false`);
     } else if (operator === "$in" || operator === "$nin") {
       if (!Array.isArray(operand) || operand.length === 0) return bad(`${operator} takes a non-empty list of values of ${field.name}`);
-      const distinct = operand.every((element, index) => operand.findIndex((other) => sameJson(other, element)) === index);
-      if (!distinct || !operand.every((element) => scalarFits(field, element)))
+      // the values are scalars before they are compared, so the comparison never descends into a nested value
+      if (!operand.every((element) => scalarFits(field, element)) || new Set(operand).size !== operand.length)
         return bad(`${operator} takes distinct values of ${field.name}`);
     } else if (operator === "$contains") {
       const fits = field.repeatable === true ? scalarFits(field, operand) : typeof operand === "string" && operand.length > 0;
@@ -334,21 +333,26 @@ export const queryFailure = (scope: QueryScope, document: JsonObject): ToolFailu
         const failure = whereFailure(relation.collection, target.query, options["where"], whereAt);
         if (failure !== undefined) return failure;
       }
+      // what the `Include` schema says of the options, said here: `checkValue` follows no `$ref` (Annex Q6)
       const limit = options["limit"];
-      if (typeof limit === "number" && relation.maxLimit !== undefined && limit > relation.maxLimit)
-        return invalid("INVALID_VALUE", `the limit of ${name} is over ${relation.maxLimit}`, `${at}/limit`, {
-          expected: [String(relation.maxLimit)],
-          received: limit,
-        });
+      const maxLimit = relation.maxLimit ?? Number.MAX_SAFE_INTEGER;
+      if (limit !== undefined && !(typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 1 && limit <= maxLimit))
+        return invalid(
+          "INVALID_VALUE",
+          relation.maxLimit === undefined ? `the limit of ${name} is an integer of at least 1` : `the limit of ${name} is an integer from 1 to ${relation.maxLimit}`,
+          `${at}/limit`,
+          { ...(relation.maxLimit === undefined ? {} : { expected: [String(relation.maxLimit)] }), ...(limit === null ? {} : { received: limit }) },
+        );
       const fields = options["fields"];
+      if (fields !== undefined && !Array.isArray(fields))
+        return invalid("INVALID_VALUE", `the fields of ${name} are a list of field paths`, `${at}/fields`, fields === null ? {} : { received: fields });
       if (Array.isArray(fields)) {
         const selectable = relationSelectable(relation, target);
-        for (const [index, path] of fields.entries())
-          if (typeof path !== "string" || !selectable.includes(path))
-            return invalid("INVALID_VALUE", `${String(path)} is no field of ${name}`, `${at}/fields/${index}`, {
-              expected: [...selectable],
-              received: path,
-            });
+        for (const [index, path] of fields.entries()) {
+          const here = `${at}/fields/${index}`;
+          if (typeof path !== "string") return invalid("INVALID_VALUE", `the fields of ${name} are field paths`, here, path === null ? {} : { received: path });
+          if (!selectable.includes(path)) return invalid("INVALID_VALUE", `${path} is no field of ${name}`, here, { expected: [...selectable], received: path });
+        }
       }
     }
   return undefined;

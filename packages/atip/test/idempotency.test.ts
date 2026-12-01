@@ -151,6 +151,72 @@ describe("a replay-safe operation", () => {
     expect(data(await tool("alpha", store, () => "run").handle("http", start))).toEqual({ tool: "alpha" });
     expect(data(await tool("beta", store, () => "run").handle("http", start))).toEqual({ tool: "beta" });
   });
+
+  test("a key is scoped to the caller: another caller with the same key and payload runs, and replays nothing of the first", async () => {
+    const entered = { count: 0 };
+    const jobs = tool("jobs", memoryIdempotencyStore(), () => "run", Promise.resolve(), entered);
+    const first = await jobs.handle("http", start, { caller: "a" });
+    const other = await jobs.handle("http", start, { caller: "b" });
+    expect([error(first), error(other)]).toEqual([undefined, undefined]);
+    expect(entered.count).toBe(2);
+    // the first caller's repeat replays its own answer
+    await jobs.handle("http", start, { caller: "a" });
+    expect(entered.count).toBe(2);
+  });
+});
+
+describe("a key is scoped to the resolved context (core 7.4 step 1, 5.7)", () => {
+  /** A replay-safe `start` whose context, the account, comes from `environment`; each answer names its run. */
+  const contextual = (environment: { account: string }, entered: { count: number }) =>
+    defineTool({
+      name: "jobs",
+      version: "1.0.0",
+      level: "L1",
+      surface: "v1",
+      idempotency: memoryIdempotencyStore(),
+      operations: [
+        defineOperation(
+          {
+            operation: "start",
+            summary: "Start a job in the account",
+            effect: "write",
+            idempotency: "replay-safe",
+            input: z.object({ idempotencyKey: reserved.idempotencyKey, size: z.int().optional().describe("The job's size") }),
+            outputs: [report("Started", z.object({ run: z.int(), account: z.string() }))],
+            examples: [{}],
+            context: () => Effect.succeed({ account: environment.account }),
+          },
+          (_args, context) => {
+            entered.count += 1;
+            return Effect.succeed({ run: entered.count, account: String(context.context?.["account"]) });
+          },
+        ),
+      ],
+    });
+
+  test("one caller, key and payload in two contexts runs twice; neither replays the other nor conflicts", async () => {
+    const environment = { account: "north" };
+    const entered = { count: 0 };
+    const jobs = contextual(environment, entered);
+    const north = await jobs.handle("http", start, { caller: "a" });
+    environment.account = "south";
+    const south = await jobs.handle("http", start, { caller: "a" });
+    expect([data(north), data(south)]).toEqual([
+      { run: 1, account: "north" },
+      { run: 2, account: "south" },
+    ]);
+    expect([meta(north), meta(south)]).toMatchObject([{ context: { account: "north" } }, { context: { account: "south" } }]);
+    // each context's repeat replays its own answer
+    environment.account = "north";
+    expect(data(await jobs.handle("http", start, { caller: "a" }))).toEqual({ run: 1, account: "north" });
+    expect(entered.count).toBe(2);
+  });
+
+  test("an answer before the context was resolved carries none", async () => {
+    const answer = await contextual({ account: "north" }, { count: 0 }).handle("http", { operation: "start", arguments: { size: "big" } });
+    expect(error(answer)).toMatchObject({ code: "INPUT_INVALID" });
+    expect(meta(answer)).not.toHaveProperty("context");
+  });
 });
 
 describe("an unknown outcome keeps the key (core 7.4 step 5)", () => {

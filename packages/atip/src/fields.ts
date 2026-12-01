@@ -358,18 +358,35 @@ const scopeOf = (plan: Selection, path: string): { readonly present: boolean; re
   return { present: covers(plan.topKept, path) || ancestorOf(plan.topKept, path), whole: covers(plan.topKept, path) };
 };
 
-/** A record projected by the plan (F4 rules 2-4): arrays keep every element, `null` stays. */
-const projectAt = (value: Json, path: string, plan: Selection): Json => {
-  if (Array.isArray(value)) return value.map((element: Json) => projectAt(element, `${path}[]`, plan));
-  if (!isJsonObject(value)) return value;
-  const out: Record<string, Json> = {};
-  for (const [key, member] of Object.entries(value)) {
-    const at = keyPath(path, key);
-    const scope = scopeOf(plan, at);
-    if (!scope.present) continue;
-    out[key] = scope.whole ? member : projectAt(member, at, plan);
+/**
+ * A record projected by the plan (F4 rules 2-4): arrays keep every element, `null` stays. It walks with a stack of
+ * its own: a record may carry a request's value back, nested as deep as the request's bytes allowed.
+ */
+const projectAt = (record: Json, recordPath: string, plan: Selection): Json => {
+  let projected: Json = null;
+  const pending: Array<{ readonly value: Json; readonly path: string; readonly put: (value: Json) => void }> = [
+    { value: record, path: recordPath, put: (value) => (projected = value) },
+  ];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { value, path, put } = next;
+    if (Array.isArray(value)) {
+      const out: Array<Json> = [...value];
+      put(out);
+      out.forEach((element, index) => pending.push({ value: element, path: `${path}[]`, put: (element_) => (out[index] = element_) }));
+    } else if (isJsonObject(value)) {
+      const out: Record<string, Json> = {};
+      put(out);
+      for (const [key, member] of Object.entries(value)) {
+        const at = keyPath(path, key);
+        const scope = scopeOf(plan, at);
+        if (!scope.present) continue;
+        // the member takes its place now, so the projection keeps the record's member order
+        out[key] = member;
+        if (!scope.whole) pending.push({ value: member, path: at, put: (member_) => (out[key] = member_) });
+      }
+    } else put(value);
   }
-  return out;
+  return projected;
 };
 
 /** `data` with every record at `records` projected by the plan (F4); members above the records stay as they are. */

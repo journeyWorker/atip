@@ -15,9 +15,14 @@ const META = {
 };
 const WORK = { createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
 const QueueUnavailable = defineError({ code: "QUEUE_UNAVAILABLE", meaning: "The queue does not answer", fix: "Repeat later" });
+const WorkNotFound = defineError({ code: "WORK_NOT_FOUND", meaning: "No work of the caller has this id", fix: "Use an id the caller was given" });
 
-/** A collection whose `create` accepts work that `get` monitors, with `extra` operations besides. */
-const workCollection = (name: string, get: (id: string) => Effect.Effect<unknown, unknown>, extra: ReadonlyArray<ReturnType<typeof defineOperation>> = []) => ({
+/** A collection whose `create` accepts work that `get` monitors (given the work id and the caller), with `extra` operations besides. */
+const workCollection = (
+  name: string,
+  get: (id: string, caller: string | undefined) => Effect.Effect<unknown, unknown>,
+  extra: ReadonlyArray<ReturnType<typeof defineOperation>> = [],
+) => ({
   collection: defineCollection({ collection: name, summary: `Work of ${name}: create, get` }),
   operations: [
     defineOperation(
@@ -40,10 +45,10 @@ const workCollection = (name: string, get: (id: string) => Effect.Effect<unknown
         effect: "read",
         input: z.object({ id: reserved.id, wait: reserved.wait, timeout: reserved.timeout }),
         outputs: [report("Status", z.object({ id: z.string() }))],
-        errors: [QueueUnavailable],
+        errors: [QueueUnavailable, WorkNotFound],
         examples: [{ id: "w1" }],
       },
-      (args) => get(args.id) as Effect.Effect<{ id: string }, never>,
+      (args, context) => get(args.id, context.caller) as Effect.Effect<{ id: string }, never>,
     ),
     ...extra,
   ],
@@ -87,4 +92,16 @@ test("a monitor that could not look makes the task unreachable (-32603), not unk
   const jobs = workCollection("jobs", () => QueueUnavailable.fail({ message: "the queue does not answer" }));
   const answered = await taskGet(mcpHandler(tool(jobs)), "w1");
   expect(answered["error"]).toMatchObject({ code: -32603 });
+});
+
+test("a task is its caller's: another caller's tasks/get of its id is -32602, as for an id nobody issued", async () => {
+  // the work w1 is caller a's; the monitor looks among the caller's own work
+  const jobs = workCollection("jobs", (id, caller) =>
+    caller === "a" && id === "w1"
+      ? Effect.succeed(answer({ id }, { work: { id, state: "working", ...WORK } }))
+      : WorkNotFound.fail({ message: `no work ${id} of this caller`, field: "/id" }),
+  );
+  const works = tool(jobs);
+  expect((await taskGet(mcpHandler(works, { caller: "a" }), "w1"))["result"]).toMatchObject({ taskId: "w1", status: "working" });
+  expect((await taskGet(mcpHandler(works, { caller: "b" }), "w1"))["error"]).toMatchObject({ code: -32602 });
 });

@@ -246,7 +246,6 @@ export interface AnswerExtras {
    */
   readonly work?: { readonly id: string; readonly state?: WorkState; readonly createdAt: string; readonly updatedAt: string };
   readonly truncated?: { readonly path: string; readonly kept: number; readonly total?: number; readonly bytes?: number; readonly maxBytes?: number };
-  readonly context?: JsonObject;
   readonly coverage?: Json;
   /** The output `data` follows when the operation declares several (core 5.6 `output`). */
   readonly output?: string;
@@ -275,6 +274,8 @@ export interface OperationContext<Event = never> {
   readonly caller?: string;
   /** The arguments as the request gave them (no defaults filled): what a step that repeats the request carries. */
   readonly request: JsonObject;
+  /** What the operation's `context` resolver returned for this request (core 5.7): the answer's `meta.context`. */
+  readonly context?: JsonObject;
   /**
    * Reports how a wait on accepted work goes, such as the work's state each time it changes (binding-mcp 7.1): MCP
    * sends each report as a `notifications/progress` when the caller gave a `progressToken`; the CLI and HTTP drop it.
@@ -283,6 +284,9 @@ export interface OperationContext<Event = never> {
   /** Emits one stream `event` (core 10); only on an operation with a stream output. */
   readonly emit: (event: Event) => Promise<void>;
 }
+
+/** What a `context` resolver is given besides the arguments: the request, before the handler runs. */
+export type ContextRequest = Pick<OperationContext, "operation" | "binding" | "caller" | "request">;
 
 export type Handler<Args, D, F, Event = never> = (
   args: Args,
@@ -382,6 +386,14 @@ export interface OperationSpec<
   readonly extensions?: Readonly<Record<`x-${string}`, Json>>;
   /** CLI text mode (binding-cli 3.1): `data` for a person; default indented JSON. An artifact returns its bytes. */
   readonly text?: (data: OutputData<O>) => string | Uint8Array;
+  /**
+   * The request's context (core 5.7): the values of the context arguments the operation uses, given or resolved from
+   * the environment or the workspace, under their camelCase names. It runs after validation and before an
+   * `idempotencyKey` is reserved (core 4.4 step 4). Its result is `meta.context` on every answer of the operation and
+   * `context.context` in the handler, and is part of a key's scope (core 7.4 step 1): one key in two contexts is two
+   * keys. A failure refuses the request before the handler runs. Only a resolver gives an answer `meta.context`.
+   */
+  readonly context?: (args: ArgumentsOf<I>, request: ContextRequest) => Effect.Effect<JsonObject, FailureOf<E> | CoreFailure>;
   /**
    * A repeat of a key whose first request ended with an unknown outcome (core 7.4 step 5). Required of an operation
    * that takes `idempotencyKey` unless it is `replay-safe` (or `read`): such an operation needs no reconciler, because

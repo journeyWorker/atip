@@ -367,8 +367,26 @@ return Effect.succeed(
 
 When `page.nextCursor` is set, the core automatically appends a step `{ operation, arguments: { ...request, cursor:
 nextCursor }, reason: "the next page" }` to `meta.next` (`core 8.1`). `AnswerExtras` also accepts `work`, `truncated`,
-`context`, `coverage`, `output` (required when an operation declares more than one non-batch report output) and
-`unchanged` (marks a CLI batch item as `status: "unchanged"`).
+`coverage`, `output` (required when an operation declares more than one non-batch report output) and `unchanged` (marks
+a CLI batch item as `status: "unchanged"`).
+
+`meta.context` (`core 5.7`) comes only from the operation's `context` resolver: the values of the context arguments it
+uses (a workspace, an account), given or resolved from the environment. It runs after validation and before an
+idempotency key is reserved; its result is `meta.context` on every answer from then on, `context.context` in the
+handler, and part of a key's scope, so one key in two contexts is two keys. A failure it answers refuses the request
+before the handler runs. A cursor is bound to the context too (`core 8.1.2`): a handler that issues cursors binds
+`context.context` into them and refuses one from another context with `CURSOR_INVALID`.
+
+```ts
+defineOperation(
+  {
+    operation: "deploys.create",
+    // ...
+    context: (args, request) => Effect.succeed({ account: args.account ?? accountOf(request.caller) }),
+  },
+  (args, context) => deploy(context.context?.["account"], args),
+);
+```
 
 ## Preview and commit for destructive operations
 
@@ -495,7 +513,8 @@ const tool = defineTool({
 });
 ```
 
-Keys are scoped to `[tool, operation, caller, idempotencyKey]` (`core 7.4`, `14.4`). Repeating a request with the same
+Keys are scoped to `[tool, operation, caller, context, idempotencyKey]` (`core 7.4`, `14.4`), the context being what
+the operation's `context` resolver returned (see Answers, paging and next steps). Repeating a request with the same
 key and normalized arguments replays the settled envelope; reusing the key with different arguments is refused with
 `IDEMPOTENCY_KEY_CONFLICT`. When the first request ends, its key leaves the in-flight state one of three ways, and the
 requests waiting on it learn which (none waits forever):
@@ -570,7 +589,12 @@ operation.
 You can also call the transport-free core directly with `tool.handle(binding, { operation, arguments }, context?)` and
 `tool.handleBatch(operation, items, context?)`, and render a step of `meta.next` into a request of a binding with
 `renderCliStep(catalog, step)`, `renderHttpStep(catalog, step, base)` (`{ method, path, headers, body? }`) and
-`renderMcpStep(catalog, step)`.
+`renderMcpStep(catalog, step)`. `renderHttpStep` throws for an `id` or `parent` that cannot travel in a path: one
+outside `^[A-Za-z0-9._~-]+$`, `.` or `..`, or the verb of a collection action, which the path would name instead
+(`binding-http 3.3` step 1).
+
+A Fetch `Request` holds the path its runtime reduced: Bun, Deno and Workers remove dot-segments before the handler sees
+them, so `/v1/members/..` is answered as `/v1/` (`binding-http 2.1.3`). The handler reduces nothing of its own.
 
 ## Wire shapes and `@journeykit/atip/validate`
 

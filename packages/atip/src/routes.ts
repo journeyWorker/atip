@@ -13,8 +13,6 @@ export type RouteSegment = { readonly literal: string } | { readonly param: "id"
 
 /** The control arguments that travel in the query string, in their order (binding-http Table T2). */
 export const CONTROL_ORDER: ReadonlyArray<string> = ["commit", "planDigest", "limit", "cursor", "all", "fields"];
-/** The arguments that never travel in a body: controls, path parameters and the idempotency key. */
-export const BODYLESS: ReadonlyArray<string> = [...CONTROL_ORDER, "id", "parent", "idempotencyKey"];
 /** The order of `Allow` (binding-http 2.2.2). */
 export const METHOD_ORDER: ReadonlyArray<string> = ["GET", "HEAD", "QUERY", "POST", "PATCH", "DELETE", "OPTIONS"];
 
@@ -46,15 +44,28 @@ export const routeSegments = (catalog: Catalog, operation: CatalogOperation): Re
 export const routeTemplate = (segments: ReadonlyArray<RouteSegment>): string =>
   `/${segments.map((segment) => ("literal" in segment ? segment.literal : `{${segment.param}}`)).join("/")}`;
 
+/**
+ * The arguments that never travel in an operation's body (binding-http Table T2): the controls, the idempotency key,
+ * and its path parameters: `parent` of a nested collection, `id` only on an item (on `create` or a collection action
+ * a client-chosen `id` is an ordinary body argument, core 4.1.5).
+ */
+export const bodyless = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<string> => [
+  ...CONTROL_ORDER,
+  "idempotencyKey",
+  ...routeSegments(catalog, operation).flatMap((segment) => ("param" in segment ? [segment.param] : [])),
+];
+
 /** The arguments of an operation that travel in the JSON body (binding-http Table T2). */
-export const bodyArguments = (operation: CatalogOperation): ReadonlyArray<string> =>
-  operation.arguments.map((argument) => argument.name).filter((name) => !BODYLESS.includes(name));
+const bodyArguments = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<CatalogOperation["arguments"][number]> => {
+  const outside = bodyless(catalog, operation);
+  return operation.arguments.filter((argument) => !outside.includes(argument.name));
+};
 
 /** The methods of an operation, in the order of `Allow` (binding-http 2.2.1). */
-export const operationMethods = (operation: CatalogOperation): ReadonlyArray<string> => {
+export const operationMethods = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<string> => {
   const verb = splitId(operation.document["operation"] as string).verb;
   if (operation.document["effect"] === "read") {
-    const body = operation.arguments.filter((argument) => !BODYLESS.includes(argument.name));
+    const body = bodyArguments(catalog, operation);
     return [...(body.some((argument) => argument.required === true) ? [] : ["GET", "HEAD"]), ...(body.length > 0 ? ["QUERY"] : [])];
   }
   return [verb === "update" ? "PATCH" : verb === "delete" ? "DELETE" : "POST"];
@@ -79,7 +90,7 @@ export const routes = (catalog: Catalog): ReadonlyArray<Route> => {
     else found.operations.push(operation);
   }
   return [...byTemplate.values()].map(({ operations, segments }) => {
-    const methods = new Set(operations.flatMap(operationMethods));
+    const methods = new Set(operations.flatMap((operation) => operationMethods(catalog, operation)));
     return { operations, segments, methods: METHOD_ORDER.filter((method) => method === "OPTIONS" || methods.has(method)) };
   });
 };
@@ -175,3 +186,24 @@ export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: 
   routeSegments(catalog, operation)
     .map((segment) => `/${encodeURIComponent("literal" in segment ? segment.literal : String(args[segment.param]))}`)
     .join("");
+
+/**
+ * Why a step's `id` or `parent` cannot travel in its operation's path (binding-http 3.3 step 1), or `undefined`: a
+ * value outside `^[A-Za-z0-9._~-]+$`, a dot-segment, or the verb of an `on: "collection"` action on the collection the
+ * segment follows, which the server would resolve to that action (core 4.1.3 R2).
+ */
+export const pathParamFailure = (catalog: Catalog, operation: CatalogOperation, args: JsonObject): string | undefined => {
+  const segments = routeSegments(catalog, operation);
+  for (const [index, segment] of segments.entries()) {
+    if (!("param" in segment)) continue;
+    const value = args[segment.param];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !/^[A-Za-z0-9._~-]+$/u.test(value) || value === "." || value === "..")
+      return `${segment.param} ${JSON.stringify(value)} cannot travel in a URL path`;
+    // the segment before a parameter is the literal of the collection it belongs to
+    const owner = segments[index - 1];
+    if (owner !== undefined && "literal" in owner && catalog.operations.get(`${owner.literal}.${value}`)?.document["on"] === "collection")
+      return `${segment.param} ${JSON.stringify(value)} is the verb of an action on ${owner.literal}, which its path would name instead`;
+  }
+  return undefined;
+};
