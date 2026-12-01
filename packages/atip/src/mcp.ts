@@ -8,12 +8,14 @@
  * revision the binding speaks: every request carries its protocol version and the client's capabilities in `_meta`
  * (a request without them, an `initialize` among them, is `-32602`; another version is `-32022`), and the server answers
  * `server/discover` (with the server's info in `_meta`), `tools/list` and `tools/call`, each result with
- * `resultType: "complete"`. `serveStdio` runs it over newline-delimited stdin and stdout.
+ * `resultType: "complete"`; at L2 also the Skills extension and the guides' resources, and the Tasks extension when an
+ * operation accepts work. `serveStdio` runs it over newline-delimited stdin and stdout.
  */
 import { type CatalogOperation, MCP_TOOLS, type McpTool } from "./catalog.ts";
 import { conditionOf, type FailureDetails } from "./codes.ts";
 import { type Envelope, failureEnvelope, failureOf, tooLarge, unresolved } from "./core.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
+import { sha256Hex } from "./plan.ts";
 import type { Tool } from "./tool.ts";
 
 /** The MCP revision the binding speaks (binding-mcp 1.2). */
@@ -27,6 +29,10 @@ const UNSUPPORTED_PROTOCOL_VERSION = -32022;
 const TOOLS_LIST_TTL_MS = 86_400_000;
 /** How long a client may keep the `server/discover` result: a minute, as long as HTTP discovery by default. */
 const DISCOVER_TTL_MS = 60_000;
+/** How long a client may keep the guides of the Skills extension and their resources: an hour. */
+const SKILLS_TTL_MS = 3_600_000;
+/** The Skills extension (binding-mcp 5.3). */
+const SKILLS = "io.modelcontextprotocol/skills";
 
 export interface McpHandlerOptions {
   /** The server shares the caller's file system (stdio): operations with a `path` argument are served (core 12.2.2). */
@@ -93,10 +99,58 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       }),
     ),
   ];
-  /** What the server offers (binding-mcp 5.1.4): the three tools, which never change, and the Tasks extension at L2. */
+  /** What the server offers (binding-mcp 5.1.4): the three tools, which never change; at L2 the guides as skills and
+   * resources, and the Tasks extension when an operation accepts work. */
+  const l2 = level === "L2";
+  const tasksOffered = l2 && monitors.length > 0;
   const capabilities: JsonObject = {
     tools: {},
-    ...(level === "L2" && monitors.length > 0 ? { extensions: { [TASKS]: {} } } : {}),
+    ...(l2 ? { resources: {}, extensions: { [SKILLS]: {}, ...(tasksOffered ? { [TASKS]: {} } : {}) } } : {}),
+  };
+  /** The files of each guide (binding-mcp 5.3): its `SKILL.md`, and its full material when it has some. */
+  const files = catalog.guides.flatMap((guide) => [
+    {
+      uri: `skill://${guide.id}/SKILL.md`,
+      name: guide.id,
+      description: guide.description,
+      text: `---\nname: ${guide.id}\ndescription: ${guide.description}\n---\n\n${guide.text}`,
+    },
+    ...(guide.full === undefined
+      ? []
+      : [{ uri: `skill://${guide.id}/references/full.md`, name: `${guide.id}-full`, description: `The full material of ${guide.id}`, text: guide.full }]),
+  ]);
+  /** One skill per guide, in catalog order, with its static resource manifest. */
+  const skills: ReadonlyArray<JsonObject> = catalog.guides.map((guide) => ({
+    uri: `skill://${guide.id}`,
+    frontmatter: { name: guide.id, description: guide.description },
+    resources: files
+      .filter((file) => file.uri.startsWith(`skill://${guide.id}/`))
+      .map((file) => {
+        const bytes = new TextEncoder().encode(file.text);
+        return { uri: file.uri, digest: `sha256:${sha256Hex(bytes)}`, size: bytes.length };
+      }),
+  }));
+  const cached = { ttlMs: SKILLS_TTL_MS, cacheScope: "public" };
+  /** A method of the Skills extension or of resources (binding-mcp 5.3.4, 5.3.5). */
+  const skillMethod = (id: Json, method: string, params: JsonObject): JsonRpcMessage => {
+    switch (method) {
+      case "skills/list":
+        return answer(id, { skills: skills as Json, ...cached });
+      case "skills/get": {
+        const skill = skills.find((entry) => entry["uri"] === params["uri"]);
+        return skill === undefined ? rpcError(id, -32602, "Invalid params: unknown skill") : answer(id, { ...skill, ...cached });
+      }
+      case "resources/list":
+        return answer(id, { resources: files.map(({ uri, name, description }) => ({ uri, name, description, mimeType: "text/markdown" })), ...cached });
+      case "resources/templates/list":
+        return answer(id, { resourceTemplates: [] });
+      default: {
+        const file = files.find((entry) => entry.uri === params["uri"]);
+        return file === undefined
+          ? rpcError(id, -32602, "Invalid params: unknown resource")
+          : answer(id, { contents: [{ uri: file.uri, mimeType: "text/markdown", text: file.text }] });
+      }
+    }
   };
   const context = { stdio, ...(options.caller === undefined ? {} : { caller: options.caller }) };
   const settings = { ttlMs, ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }) };
@@ -299,12 +353,18 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       case "tasks/update":
       case "tasks/cancel":
       case "subscriptions/listen":
-        if (capabilities["extensions"] === undefined) return rpcError(id, -32601, "Method not found");
+        if (!tasksOffered) return rpcError(id, -32601, "Method not found");
         if (!tasksOn)
           return rpcError(id, MISSING_REQUIRED_CLIENT_CAPABILITY, "The Tasks extension is required", {
             requiredCapabilities: { extensions: { [TASKS]: {} } },
           });
         return taskMethod(id, parsed["method"], params);
+      case "skills/list":
+      case "skills/get":
+      case "resources/list":
+      case "resources/templates/list":
+      case "resources/read":
+        return l2 ? skillMethod(id, parsed["method"], params) : rpcError(id, -32601, "Method not found");
       default:
         return rpcError(id, -32601, "Method not found");
     }
