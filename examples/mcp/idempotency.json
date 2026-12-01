@@ -1,11 +1,11 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "An idempotency key: the repeat returns the first answer, another payload is refused",
+  "title": "An idempotency key: a replay and a conflict",
   "transport": "stdio",
   "exchanges": [
     {
-      "scenario": "report-acme-deploy_start-accepted",
+      "scenario": "report-acme-deploys.create-accepted",
       "request": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -13,7 +13,7 @@
         "params": {
           "name": "write",
           "arguments": {
-            "operation": "deploy_start",
+            "operation": "deploys.create",
             "arguments": {
               "environment": "staging",
               "idempotencyKey": "release-42"
@@ -37,18 +37,18 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"deployment\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"accepted\"},\"meta\":{\"operation\":\"deploy_start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\"},\"next\":[{\"operation\":\"deploy_status\",\"arguments\":{\"deployment\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
+              "text": "{\"ok\":true,\"data\":{\"id\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"accepted\"},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\",\"createdAt\":\"2026-12-01T09:00:00Z\",\"updatedAt\":\"2026-12-01T09:00:00Z\"},\"next\":[{\"operation\":\"deploys.get\",\"arguments\":{\"id\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
             }
           ],
           "structuredContent": {
             "ok": true,
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "accepted"
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -56,13 +56,15 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "working"
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
               },
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a",
+                    "id": "d-7f3a",
                     "wait": true
                   },
                   "reason": "wait for the deployment to end"
@@ -70,18 +72,12 @@
               ]
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     },
     {
-      "scenario": "report-acme-deploy_start-accepted",
+      "scenario": "report-acme-deploys.create-accepted",
       "request": {
         "jsonrpc": "2.0",
         "id": 2,
@@ -89,7 +85,7 @@
         "params": {
           "name": "write",
           "arguments": {
-            "operation": "deploy_start",
+            "operation": "deploys.create",
             "arguments": {
               "environment": "staging",
               "idempotencyKey": "release-42"
@@ -113,18 +109,18 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"deployment\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"accepted\"},\"meta\":{\"operation\":\"deploy_start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\"},\"next\":[{\"operation\":\"deploy_status\",\"arguments\":{\"deployment\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
+              "text": "{\"ok\":true,\"data\":{\"id\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"accepted\"},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\",\"createdAt\":\"2026-12-01T09:00:00Z\",\"updatedAt\":\"2026-12-01T09:00:00Z\"},\"next\":[{\"operation\":\"deploys.get\",\"arguments\":{\"id\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
             }
           ],
           "structuredContent": {
             "ok": true,
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "accepted"
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -132,13 +128,15 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "working"
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
               },
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a",
+                    "id": "d-7f3a",
                     "wait": true
                   },
                   "reason": "wait for the deployment to end"
@@ -146,18 +144,12 @@
               ]
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_start-key-conflict",
+      "scenario": "report-failure-acme-deploys.create-key-conflict",
       "request": {
         "jsonrpc": "2.0",
         "id": 3,
@@ -165,7 +157,7 @@
         "params": {
           "name": "write",
           "arguments": {
-            "operation": "deploy_start",
+            "operation": "deploys.create",
             "arguments": {
               "environment": "production",
               "idempotencyKey": "release-42"
@@ -189,7 +181,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"IDEMPOTENCY_KEY_CONFLICT\",\"message\":\"the key release-42 was used with other arguments\",\"retryable\":false,\"refused\":true,\"field\":\"/idempotencyKey\",\"hint\":{\"text\":\"use a new key\"}},\"meta\":{\"operation\":\"deploy_start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"IDEMPOTENCY_KEY_CONFLICT\",\"message\":\"the key release-42 was used with other arguments\",\"field\":\"/idempotencyKey\",\"hint\":{\"text\":\"use a new key\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -197,15 +189,15 @@
             "error": {
               "code": "IDEMPOTENCY_KEY_CONFLICT",
               "message": "the key release-42 was used with other arguments",
-              "retryable": false,
-              "refused": true,
               "field": "/idempotencyKey",
               "hint": {
                 "text": "use a new key"
-              }
+              },
+              "retryable": false,
+              "refused": true
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -213,13 +205,67 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true,
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-key-invalid",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "production",
+              "idempotencyKey": "deploy 7"
+            }
+          },
           "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
               "version": "1.0.0"
             }
           }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"idempotencyKey must match ^[!-~]{1,255}$\",\"field\":\"/idempotencyKey\",\"received\":\"deploy 7\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "idempotencyKey must match ^[!-~]{1,255}$",
+              "field": "/idempotencyKey",
+              "received": "deploy 7",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
         }
       }
     }

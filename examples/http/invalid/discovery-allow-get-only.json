@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "The Allow of a discovery route lists HEAD",
+  "title": "The derived OpenAPI document and the api-catalog; discovery takes GET, HEAD and OPTIONS",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,14 +9,15 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
       "request": {
         "method": "POST",
-        "path": "/api/openapi.json",
+        "path": "/api/v1/openapi.json",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -26,15 +27,20 @@
       "response": {
         "status": 405,
         "headers": {
-          "content-type": "application/json",
-          "allow": "GET"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "allow": "GET, HEAD"
         },
         "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 405,
+          "detail": "openapi.json takes GET, HEAD and OPTIONS",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "SYNTAX",
-            "message": "openapi.json takes GET and HEAD",
+            "message": "openapi.json takes GET, HEAD and OPTIONS",
             "retryable": false,
             "refused": true,
             "field": ""

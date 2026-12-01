@@ -1,0 +1,76 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Two pages of a list; a GET list carries Link rel=next, a QUERY list the cursor in the envelope only",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/users?limit=2",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json",
+          "link": "</api/v1/users?limit=2&cursor=other>; rel=\"next\""
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "id": "u1",
+                "name": "Grace",
+                "email": "lead@example.org"
+              },
+              {
+                "id": "u2",
+                "name": "Linus",
+                "email": "linus@example.org"
+              }
+            ]
+          },
+          "meta": {
+            "operation": "users.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "page": {
+              "returned": 2,
+              "nextCursor": "dXNlcjoy",
+              "total": 3
+            },
+            "next": [
+              {
+                "operation": "users.list",
+                "arguments": {
+                  "limit": 2,
+                  "cursor": "dXNlcjoy"
+                },
+                "reason": "the next page"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

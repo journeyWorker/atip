@@ -1,0 +1,48 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "Refusals: unknown things, bad values, queries over their limits, and a bad name",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "members",
+          "list",
+          "-t",
+          "core",
+          "--sort=tags",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "tags is not sortable",
+              "field": "/sort/0",
+              "expected": [
+                "id",
+                "name",
+                "joinedAt"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

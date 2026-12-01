@@ -1,0 +1,118 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Accepted work for a client with the Tasks extension: CreateTaskResult, tasks/get to every end, and the refusals",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploys.create-accepted",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "staging",
+              "idempotencyKey": "release-42"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "task",
+          "taskId": "d-7f3a",
+          "status": "working",
+          "createdAt": "2026-12-01T09:00:00Z",
+          "lastUpdatedAt": "2026-12-01T09:00:00Z",
+          "ttlMs": 86400000,
+          "pollIntervalMs": 2000
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-deploys.get-done",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-7f3a",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "resultType": "complete",
+          "taskId": "d-7f3a",
+          "status": "working",
+          "createdAt": "2026-12-01T09:00:00Z",
+          "lastUpdatedAt": "2026-12-01T09:03:41Z",
+          "ttlMs": 86400000,
+          "pollIntervalMs": 2000,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"ok\":true,\"data\":{\"id\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"done\"},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"done\",\"createdAt\":\"2026-12-01T09:00:00Z\",\"updatedAt\":\"2026-12-01T09:03:41Z\"}}}"
+              }
+            ],
+            "structuredContent": {
+              "ok": true,
+              "data": {
+                "id": "d-7f3a",
+                "environment": "staging",
+                "state": "done"
+              },
+              "meta": {
+                "operation": "deploys.get",
+                "contract": "atip/2",
+                "contractVersion": "2.0",
+                "schemaVersion": "1.0",
+                "tool": "acme",
+                "toolVersion": "1.0.0",
+                "work": {
+                  "id": "d-7f3a",
+                  "state": "done",
+                  "createdAt": "2026-12-01T09:00:00Z",
+                  "updatedAt": "2026-12-01T09:03:41Z"
+                }
+              }
+            },
+            "isError": false
+          }
+        }
+      }
+    }
+  ]
+}

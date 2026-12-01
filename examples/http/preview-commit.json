@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "Preview, commit, a stale plan, and the preview again",
+  "title": "Preview and commit: purge, a stale digest, and delete",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,15 +9,16 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
-      "scenario": "report-acme-member_purge-preview",
+      "scenario": "report-acme-members.purge-preview",
       "request": {
         "method": "POST",
-        "path": "/api/member/purge",
+        "path": "/api/v1/members/purge",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -30,7 +31,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/json",
+          "cache-control": "no-store"
         },
         "body": {
           "ok": true,
@@ -58,7 +60,7 @@
             ]
           },
           "meta": {
-            "operation": "member_purge",
+            "operation": "members.purge",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -66,7 +68,7 @@
             "toolVersion": "1.0.0",
             "next": [
               {
-                "operation": "member_purge",
+                "operation": "members.purge",
                 "arguments": {
                   "team": "core",
                   "before": "2020-01-01",
@@ -81,29 +83,28 @@
       }
     },
     {
-      "scenario": "report-acme-member_purge-commit",
+      "scenario": "report-acme-members.purge-commit",
       "from": {
         "exchange": 0,
         "next": 0
       },
       "request": {
         "method": "POST",
-        "path": "/api/member/purge",
+        "path": "/api/v1/members/purge?commit=true&planDigest=sha256%3A9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
         },
         "body": {
           "team": "core",
-          "before": "2020-01-01",
-          "commit": true,
-          "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d"
+          "before": "2020-01-01"
         }
       },
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/json",
+          "cache-control": "no-store"
         },
         "body": {
           "ok": true,
@@ -131,7 +132,7 @@
             "deleted": 800
           },
           "meta": {
-            "operation": "member_purge",
+            "operation": "members.purge",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -142,46 +143,49 @@
       }
     },
     {
-      "scenario": "report-failure-acme-member_purge-stale",
+      "scenario": "report-failure-acme-members.purge-stale",
       "request": {
         "method": "POST",
-        "path": "/api/member/purge",
+        "path": "/api/v1/members/purge?commit=true&planDigest=sha256%3A0000000000000000000000000000000000000000000000000000000000000000",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
         },
         "body": {
           "team": "core",
-          "before": "2020-01-01",
-          "commit": true,
-          "planDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          "before": "2020-01-01"
         }
       },
       "response": {
         "status": 409,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
         },
         "body": {
+          "type": "/api/v1/schema/errors/PLAN_STALE",
+          "title": "The recomputed plan has another digest than the one committed",
+          "status": 409,
+          "detail": "the plan changed since the preview: 3 more records match; nothing was deleted",
           "ok": false,
           "error": {
             "code": "PLAN_STALE",
             "message": "the plan changed since the preview: 3 more records match; nothing was deleted",
-            "retryable": false,
-            "refused": true,
             "field": "/planDigest",
             "received": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
             "hint": {
               "text": "preview again for a new digest",
-              "operation": "member_purge",
+              "operation": "members.purge",
               "arguments": {
                 "team": "core",
                 "before": "2020-01-01"
               }
-            }
+            },
+            "retryable": false,
+            "refused": true
           },
           "meta": {
-            "operation": "member_purge",
+            "operation": "members.purge",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -189,7 +193,7 @@
             "toolVersion": "1.0.0",
             "next": [
               {
-                "operation": "member_purge",
+                "operation": "members.purge",
                 "arguments": {
                   "team": "core",
                   "before": "2020-01-01"
@@ -202,14 +206,14 @@
       }
     },
     {
-      "scenario": "report-acme-member_purge-preview-again",
+      "scenario": "report-acme-members.purge-preview-again",
       "from": {
         "exchange": 2,
         "next": 0
       },
       "request": {
         "method": "POST",
-        "path": "/api/member/purge",
+        "path": "/api/v1/members/purge",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -222,7 +226,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/json",
+          "cache-control": "no-store"
         },
         "body": {
           "ok": true,
@@ -255,7 +260,7 @@
             ]
           },
           "meta": {
-            "operation": "member_purge",
+            "operation": "members.purge",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -263,7 +268,7 @@
             "toolVersion": "1.0.0",
             "next": [
               {
-                "operation": "member_purge",
+                "operation": "members.purge",
                 "arguments": {
                   "team": "core",
                   "before": "2020-01-01",
@@ -271,6 +276,167 @@
                   "planDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                 },
                 "reason": "carry out exactly this plan"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-members.delete-preview",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v1/members/41",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "41",
+            "committed": false,
+            "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d",
+            "effects": [
+              {
+                "action": "delete",
+                "target": "members/41.json",
+                "detail": "1 record"
+              },
+              {
+                "action": "append",
+                "target": "audit/access.jsonl",
+                "detail": "one audit line for this deletion"
+              }
+            ]
+          },
+          "meta": {
+            "operation": "members.delete",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "next": [
+              {
+                "operation": "members.delete",
+                "arguments": {
+                  "id": "41",
+                  "commit": true,
+                  "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d"
+                },
+                "reason": "carry out exactly this plan"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-members.delete-commit",
+      "from": {
+        "exchange": 4,
+        "next": 0
+      },
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v1/members/41?commit=true&planDigest=sha256%3A9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "41",
+            "committed": true,
+            "effects": [
+              {
+                "action": "delete",
+                "target": "members/41.json",
+                "detail": "1 record"
+              },
+              {
+                "action": "append",
+                "target": "audit/access.jsonl",
+                "detail": "one audit line for this deletion"
+              }
+            ],
+            "deleted": true
+          },
+          "meta": {
+            "operation": "members.delete",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.delete-stale",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v1/members/41?commit=true&planDigest=sha256%3A0000000000000000000000000000000000000000000000000000000000000000",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/PLAN_STALE",
+          "title": "The recomputed plan has another digest than the one committed",
+          "status": 409,
+          "detail": "the plan changed since the preview: the member was edited; nothing was deleted",
+          "ok": false,
+          "error": {
+            "code": "PLAN_STALE",
+            "message": "the plan changed since the preview: the member was edited; nothing was deleted",
+            "field": "/planDigest",
+            "received": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "hint": {
+              "text": "preview again for a new digest",
+              "operation": "members.delete",
+              "arguments": {
+                "id": "41"
+              }
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.delete",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "next": [
+              {
+                "operation": "members.delete",
+                "arguments": {
+                  "id": "41"
+                },
+                "reason": "preview again for a new digest"
               }
             ]
           }

@@ -1,14 +1,14 @@
 {
   "binding": "cli",
   "tool": "acme",
-  "title": "An idempotency key: the repeat returns the first answer, another payload is refused",
+  "title": "An idempotency key: a replay and a conflict",
   "exchanges": [
     {
-      "scenario": "report-acme-deploy_start-accepted",
+      "scenario": "report-acme-deploys.create-accepted",
       "request": {
         "argv": [
-          "deploy",
-          "start",
+          "deploys",
+          "create",
           "staging",
           "--idempotency-key",
           "release-42",
@@ -21,12 +21,12 @@
           {
             "ok": true,
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "accepted"
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -34,13 +34,15 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "working"
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
               },
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a",
+                    "id": "d-7f3a",
                     "wait": true
                   },
                   "reason": "wait for the deployment to end"
@@ -52,11 +54,11 @@
       }
     },
     {
-      "scenario": "report-acme-deploy_start-accepted",
+      "scenario": "report-acme-deploys.create-accepted",
       "request": {
         "argv": [
-          "deploy",
-          "start",
+          "deploys",
+          "create",
           "staging",
           "--idempotency-key",
           "release-42",
@@ -69,12 +71,12 @@
           {
             "ok": true,
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "accepted"
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -82,13 +84,15 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "working"
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
               },
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a",
+                    "id": "d-7f3a",
                     "wait": true
                   },
                   "reason": "wait for the deployment to end"
@@ -100,11 +104,11 @@
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_start-key-conflict",
+      "scenario": "report-failure-acme-deploys.create-key-conflict",
       "request": {
         "argv": [
-          "deploy",
-          "start",
+          "deploys",
+          "create",
           "production",
           "--idempotency-key",
           "release-42",
@@ -119,15 +123,15 @@
             "error": {
               "code": "IDEMPOTENCY_KEY_CONFLICT",
               "message": "the key release-42 was used with other arguments",
-              "retryable": false,
-              "refused": true,
               "field": "/idempotencyKey",
               "hint": {
                 "text": "use a new key"
-              }
+              },
+              "retryable": false,
+              "refused": true
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

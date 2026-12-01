@@ -1,189 +1,10 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "Preview, commit, a stale plan, and the preview again",
+  "title": "Preview and commit through the destructive tool: purge, a stale digest, and delete",
   "transport": "stdio",
   "exchanges": [
     {
-      "scenario": "report-acme-member_purge-preview",
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {
-          "name": "destructive",
-          "arguments": {
-            "operation": "member_purge",
-            "arguments": {
-              "team": "core",
-              "before": "2020-01-01"
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            }
-          }
-        }
-      },
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "result": {
-          "resultType": "complete",
-          "content": [
-            {
-              "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"before\":\"2020-01-01\",\"committed\":false,\"planDigest\":\"sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d\",\"effects\":[{\"action\":\"delete\",\"target\":\"members/2019-11.jsonl\",\"detail\":\"412 records\"},{\"action\":\"delete\",\"target\":\"members/2019-12.jsonl\",\"detail\":\"388 records\"},{\"action\":\"append\",\"target\":\"audit/access.jsonl\",\"detail\":\"one audit line for this purge\"}]},\"meta\":{\"operation\":\"member_purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"member_purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\",\"commit\":true,\"planDigest\":\"sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d\"},\"reason\":\"carry out exactly this plan\"}]}}"
-            }
-          ],
-          "structuredContent": {
-            "ok": true,
-            "data": {
-              "team": "core",
-              "before": "2020-01-01",
-              "committed": false,
-              "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d",
-              "effects": [
-                {
-                  "action": "delete",
-                  "target": "members/2019-11.jsonl",
-                  "detail": "412 records"
-                },
-                {
-                  "action": "delete",
-                  "target": "members/2019-12.jsonl",
-                  "detail": "388 records"
-                },
-                {
-                  "action": "append",
-                  "target": "audit/access.jsonl",
-                  "detail": "one audit line for this purge"
-                }
-              ]
-            },
-            "meta": {
-              "operation": "member_purge",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0",
-              "next": [
-                {
-                  "operation": "member_purge",
-                  "arguments": {
-                    "team": "core",
-                    "before": "2020-01-01",
-                    "commit": true,
-                    "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d"
-                  },
-                  "reason": "carry out exactly this plan"
-                }
-              ]
-            }
-          },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
-    {
-      "scenario": "report-acme-member_purge-commit",
-      "from": {
-        "exchange": 0,
-        "next": 0
-      },
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {
-          "name": "destructive",
-          "arguments": {
-            "operation": "member_purge",
-            "arguments": {
-              "team": "core",
-              "before": "2020-01-01",
-              "commit": true,
-              "planDigest": "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d"
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            }
-          }
-        }
-      },
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "result": {
-          "resultType": "complete",
-          "content": [
-            {
-              "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"before\":\"2020-01-01\",\"committed\":true,\"effects\":[{\"action\":\"delete\",\"target\":\"members/2019-11.jsonl\",\"detail\":\"412 records\"},{\"action\":\"delete\",\"target\":\"members/2019-12.jsonl\",\"detail\":\"388 records\"},{\"action\":\"append\",\"target\":\"audit/access.jsonl\",\"detail\":\"one audit line for this purge\"}],\"deleted\":800},\"meta\":{\"operation\":\"member_purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
-            }
-          ],
-          "structuredContent": {
-            "ok": true,
-            "data": {
-              "team": "core",
-              "before": "2020-01-01",
-              "committed": true,
-              "effects": [
-                {
-                  "action": "delete",
-                  "target": "members/2019-11.jsonl",
-                  "detail": "412 records"
-                },
-                {
-                  "action": "delete",
-                  "target": "members/2019-12.jsonl",
-                  "detail": "388 records"
-                },
-                {
-                  "action": "append",
-                  "target": "audit/access.jsonl",
-                  "detail": "one audit line for this purge"
-                }
-              ],
-              "deleted": 800
-            },
-            "meta": {
-              "operation": "member_purge",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0"
-            }
-          },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
-    {
-      "scenario": "report-failure-acme-member_purge-stale",
       "request": {
         "jsonrpc": "2.0",
         "id": 3,
@@ -191,7 +12,7 @@
         "params": {
           "name": "destructive",
           "arguments": {
-            "operation": "member_purge",
+            "operation": "members.purge",
             "arguments": {
               "team": "core",
               "before": "2020-01-01",
@@ -217,7 +38,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"PLAN_STALE\",\"message\":\"the plan changed since the preview: 3 more records match; nothing was deleted\",\"retryable\":false,\"refused\":true,\"field\":\"/planDigest\",\"received\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"hint\":{\"text\":\"preview again for a new digest\",\"operation\":\"member_purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\"}}},\"meta\":{\"operation\":\"member_purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"member_purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\"},\"reason\":\"preview again for a new digest\"}]}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"PLAN_STALE\",\"message\":\"the plan changed since the preview: 3 more records match; nothing was deleted\",\"field\":\"/planDigest\",\"received\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"hint\":{\"text\":\"preview again for a new digest\",\"operation\":\"members.purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"members.purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\"},\"reason\":\"preview again for a new digest\"}]}}"
             }
           ],
           "structuredContent": {
@@ -225,21 +46,21 @@
             "error": {
               "code": "PLAN_STALE",
               "message": "the plan changed since the preview: 3 more records match; nothing was deleted",
-              "retryable": false,
-              "refused": true,
               "field": "/planDigest",
               "received": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
               "hint": {
                 "text": "preview again for a new digest",
-                "operation": "member_purge",
+                "operation": "members.purge",
                 "arguments": {
                   "team": "core",
                   "before": "2020-01-01"
                 }
-              }
+              },
+              "retryable": false,
+              "refused": true
             },
             "meta": {
-              "operation": "member_purge",
+              "operation": "members.purge",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -247,7 +68,7 @@
               "toolVersion": "1.0.0",
               "next": [
                 {
-                  "operation": "member_purge",
+                  "operation": "members.purge",
                   "arguments": {
                     "team": "core",
                     "before": "2020-01-01"
@@ -257,114 +78,7 @@
               ]
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
-    {
-      "scenario": "report-acme-member_purge-preview-again",
-      "from": {
-        "exchange": 2,
-        "next": 0
-      },
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "method": "tools/call",
-        "params": {
-          "name": "destructive",
-          "arguments": {
-            "operation": "member_purge",
-            "arguments": {
-              "team": "core",
-              "before": "2020-01-01"
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            }
-          }
-        }
-      },
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "result": {
-          "resultType": "complete",
-          "content": [
-            {
-              "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"before\":\"2020-01-01\",\"committed\":false,\"planDigest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"effects\":[{\"action\":\"delete\",\"target\":\"members/2019-11.jsonl\",\"detail\":\"412 records\"},{\"action\":\"delete\",\"target\":\"members/2019-12.jsonl\",\"detail\":\"388 records\"},{\"action\":\"delete\",\"target\":\"members/2020-01.jsonl\",\"detail\":\"3 records\"},{\"action\":\"append\",\"target\":\"audit/access.jsonl\",\"detail\":\"one audit line for this purge\"}]},\"meta\":{\"operation\":\"member_purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"member_purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\",\"commit\":true,\"planDigest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"reason\":\"carry out exactly this plan\"}]}}"
-            }
-          ],
-          "structuredContent": {
-            "ok": true,
-            "data": {
-              "team": "core",
-              "before": "2020-01-01",
-              "committed": false,
-              "planDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "effects": [
-                {
-                  "action": "delete",
-                  "target": "members/2019-11.jsonl",
-                  "detail": "412 records"
-                },
-                {
-                  "action": "delete",
-                  "target": "members/2019-12.jsonl",
-                  "detail": "388 records"
-                },
-                {
-                  "action": "delete",
-                  "target": "members/2020-01.jsonl",
-                  "detail": "3 records"
-                },
-                {
-                  "action": "append",
-                  "target": "audit/access.jsonl",
-                  "detail": "one audit line for this purge"
-                }
-              ]
-            },
-            "meta": {
-              "operation": "member_purge",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0",
-              "next": [
-                {
-                  "operation": "member_purge",
-                  "arguments": {
-                    "team": "core",
-                    "before": "2020-01-01",
-                    "commit": true,
-                    "planDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-                  },
-                  "reason": "carry out exactly this plan"
-                }
-              ]
-            }
-          },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     }

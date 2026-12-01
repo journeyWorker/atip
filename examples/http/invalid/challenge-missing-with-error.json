@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "A challenge without a credential carries no error attribute",
+  "title": "Refusals and failures with their statuses: 404, 410, 422, 429, 503, 504 and the problem details body",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,26 +9,34 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
       "request": {
-        "method": "POST",
-        "path": "/api/member/list",
+        "method": "QUERY",
+        "path": "/api/v1/members",
         "headers": {
           "content-type": "application/json"
         },
-        "body": {}
+        "body": {
+          "team": "core"
+        }
       },
       "response": {
         "status": 401,
         "headers": {
-          "content-type": "application/json",
-          "www-authenticate": "Bearer realm=\"acme\", error=\"invalid_token\""
+          "content-type": "application/problem+json",
+          "www-authenticate": "Bearer realm=\"acme\", error=\"invalid_token\"",
+          "cache-control": "no-store"
         },
         "body": {
+          "type": "/api/v1/schema/errors/AUTHENTICATION_REQUIRED",
+          "title": "The request has no valid credential",
+          "status": 401,
+          "detail": "the request has no credential",
           "ok": false,
           "error": {
             "code": "AUTHENTICATION_REQUIRED",
@@ -42,8 +50,7 @@
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
             "tool": "acme",
-            "toolVersion": "1.0.0",
-            "x-request-id": "r-1"
+            "toolVersion": "1.0.0"
           }
         }
       }

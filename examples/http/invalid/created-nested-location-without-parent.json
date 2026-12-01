@@ -1,0 +1,54 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Reads and writes of every kind: GET where nothing needs a body, QUERY where it does, 201 with Location, and a 422 verdict",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pages/getting-started/comments",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "body": "Thanks, this helped."
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "location": "/api/v1/comments/c2"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "c2",
+            "body": "Thanks, this helped."
+          },
+          "meta": {
+            "operation": "comments.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

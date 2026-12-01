@@ -1,11 +1,10 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "A read with paging and field selection, and the next-page step",
+  "title": "Reads and writes of every kind, through the tool of their effect, and the lint verdict",
   "transport": "stdio",
   "exchanges": [
     {
-      "scenario": "report-acme-member_list-page-1",
       "request": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -13,14 +12,9 @@
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "member_list",
+            "operation": "members.get",
             "arguments": {
-              "team": "core",
-              "limit": 2,
-              "fields": [
-                "profile.name",
-                "owners[].email"
-              ]
+              "id": "7"
             }
           },
           "_meta": {
@@ -41,173 +35,37 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"members\":[{\"id\":1,\"profile\":{\"name\":\"Ada\"},\"owners\":[{\"email\":\"lead@example.org\"}]},{\"id\":2,\"profile\":{\"name\":\"Grace\"},\"owners\":[]}]},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"fields\":[\"id\",\"profile.name\",\"owners[].email\"],\"page\":{\"returned\":2,\"nextCursor\":\"bWVtYmVyOjI\",\"total\":3},\"next\":[{\"operation\":\"member_show\",\"arguments\":{\"number\":1},\"reason\":\"the first member in full\"},{\"operation\":\"member_list\",\"arguments\":{\"team\":\"core\",\"limit\":2,\"fields\":[\"profile.name\",\"owners[].email\"],\"cursor\":\"bWVtYmVyOjI\"},\"reason\":\"the next page\"}]}}"
+              "text": "{\"ok\":true,\"data\":{\"id\":\"7\",\"name\":\"Ada Lovelace\",\"profile\":{\"name\":\"Ada Lovelace\",\"email\":\"ada@example.org\",\"timezone\":\"Europe/Berlin\"},\"tags\":[\"core\"]},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             },
             {
               "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"members\":[{\"id\":1,\"profile\":{\"name\":\"Ada\"},\"owners\":[{\"email\":\"lead@example.org\"}]},{\"id\":2,\"profile\":{\"name\":\"Grace\"},\"owners\":[]}]},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"fields\":[\"id\",\"profile.name\",\"owners[].email\"],\"page\":{\"returned\":2,\"nextCursor\":\"bWVtYmVyOjI\",\"total\":3},\"next\":[{\"operation\":\"member_show\",\"arguments\":{\"number\":1},\"reason\":\"the first member in full\"},{\"operation\":\"member_list\",\"arguments\":{\"team\":\"core\",\"limit\":2,\"fields\":[\"profile.name\",\"owners[].email\"],\"cursor\":\"bWVtYmVyOjI\"},\"reason\":\"the next page\"}]}}"
+              "text": "done"
             }
           ],
           "structuredContent": {
             "ok": true,
             "data": {
-              "team": "core",
-              "members": [
-                {
-                  "id": 1,
-                  "profile": {
-                    "name": "Ada"
-                  },
-                  "owners": [
-                    {
-                      "email": "lead@example.org"
-                    }
-                  ]
-                },
-                {
-                  "id": 2,
-                  "profile": {
-                    "name": "Grace"
-                  },
-                  "owners": []
-                }
-              ]
-            },
-            "meta": {
-              "operation": "member_list",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0",
-              "fields": [
-                "id",
-                "profile.name",
-                "owners[].email"
-              ],
-              "page": {
-                "returned": 2,
-                "nextCursor": "bWVtYmVyOjI",
-                "total": 3
+              "id": "7",
+              "name": "Ada Lovelace",
+              "profile": {
+                "name": "Ada Lovelace",
+                "email": "ada@example.org",
+                "timezone": "Europe/Berlin"
               },
-              "next": [
-                {
-                  "operation": "member_show",
-                  "arguments": {
-                    "number": 1
-                  },
-                  "reason": "the first member in full"
-                },
-                {
-                  "operation": "member_list",
-                  "arguments": {
-                    "team": "core",
-                    "limit": 2,
-                    "fields": [
-                      "profile.name",
-                      "owners[].email"
-                    ],
-                    "cursor": "bWVtYmVyOjI"
-                  },
-                  "reason": "the next page"
-                }
-              ]
-            }
-          },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
-    {
-      "scenario": "report-acme-member_list-page-2",
-      "from": {
-        "exchange": 0,
-        "next": 1
-      },
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {
-          "name": "read",
-          "arguments": {
-            "operation": "member_list",
-            "arguments": {
-              "team": "core",
-              "limit": 2,
-              "fields": [
-                "profile.name",
-                "owners[].email"
-              ],
-              "cursor": "bWVtYmVyOjI"
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            }
-          }
-        }
-      },
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "result": {
-          "resultType": "complete",
-          "content": [
-            {
-              "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"team\":\"core\",\"members\":[{\"id\":3,\"profile\":{\"name\":\"Alan\"},\"owners\":[]}]},\"meta\":{\"operation\":\"member_list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"fields\":[\"id\",\"profile.name\",\"owners[].email\"],\"page\":{\"returned\":1,\"total\":3}}}"
-            }
-          ],
-          "structuredContent": {
-            "ok": true,
-            "data": {
-              "team": "core",
-              "members": [
-                {
-                  "id": 3,
-                  "profile": {
-                    "name": "Alan"
-                  },
-                  "owners": []
-                }
+              "tags": [
+                "core"
               ]
             },
             "meta": {
-              "operation": "member_list",
+              "operation": "members.get",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
               "tool": "acme",
-              "toolVersion": "1.0.0",
-              "fields": [
-                "id",
-                "profile.name",
-                "owners[].email"
-              ],
-              "page": {
-                "returned": 1,
-                "total": 3
-              }
+              "toolVersion": "1.0.0"
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     }

@@ -1,0 +1,61 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "Refusals: unknown things, bad values, queries over their limits, and a bad name",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "members",
+          "lst",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no operation members.lst",
+              "expected": [
+                "members.create",
+                "members.delete",
+                "members.export",
+                "members.find",
+                "members.get",
+                "members.list",
+                "members.purge",
+                "members.roster",
+                "members.select",
+                "members.tag",
+                "members.update"
+              ],
+              "suggestions": [
+                "members.list"
+              ],
+              "hint": {
+                "text": "the schema operation lists the operations of the collection",
+                "operation": "schema",
+                "arguments": {
+                  "collection": "members"
+                }
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "operation": "members.list"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

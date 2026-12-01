@@ -1,1 +1,0 @@
-{"ok":false,"error":{"code":"INTERNAL","message":"an unexpected defect: Error: the deploy queue closed the connection","retryable":false,"refused":false},"meta":{"operation":"deploy_start","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}

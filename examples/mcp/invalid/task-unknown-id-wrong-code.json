@@ -1,0 +1,38 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Accepted work for a client with the Tasks extension: CreateTaskResult, tasks/get to every end, and the refusals",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-0000",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "error": {
+          "code": -32601,
+          "message": "Invalid params: unknown taskId"
+        }
+      }
+    }
+  ]
+}

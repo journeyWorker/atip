@@ -1,19 +1,22 @@
 {
   "binding": "cli",
   "tool": "acme",
-  "title": "A read with paging and field selection, and the next-page step",
+  "title": "Two pages of a list; the second repeats the arguments and adds the cursor",
   "exchanges": [
     {
-      "scenario": "report-acme-member_list-page-1",
+      "scenario": "report-acme-members.list-page-1",
       "request": {
         "argv": [
-          "member",
+          "members",
           "list",
           "-t",
           "core",
           "--limit",
           "2",
-          "--fields=profile.name,owners[].email",
+          "--fields=profile.name",
+          "--where={\"tags\":{\"$contains\":\"core\"}}",
+          "--sort=name",
+          "--include={\"owners\":{\"fields\":[\"email\"]}}",
           "--json"
         ]
       },
@@ -23,21 +26,21 @@
           {
             "ok": true,
             "data": {
-              "team": "core",
-              "members": [
+              "items": [
                 {
-                  "id": 1,
+                  "id": "1",
                   "profile": {
                     "name": "Ada"
                   },
                   "owners": [
                     {
+                      "id": "u1",
                       "email": "lead@example.org"
                     }
                   ]
                 },
                 {
-                  "id": 2,
+                  "id": "2",
                   "profile": {
                     "name": "Grace"
                   },
@@ -46,7 +49,7 @@
               ]
             },
             "meta": {
-              "operation": "member_list",
+              "operation": "members.list",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -55,6 +58,7 @@
               "fields": [
                 "id",
                 "profile.name",
+                "owners[].id",
                 "owners[].email"
               ],
               "page": {
@@ -64,21 +68,35 @@
               },
               "next": [
                 {
-                  "operation": "member_show",
+                  "operation": "members.get",
                   "arguments": {
-                    "number": 1
+                    "id": "1"
                   },
                   "reason": "the first member in full"
                 },
                 {
-                  "operation": "member_list",
+                  "operation": "members.list",
                   "arguments": {
                     "team": "core",
                     "limit": 2,
                     "fields": [
-                      "profile.name",
-                      "owners[].email"
+                      "profile.name"
                     ],
+                    "where": {
+                      "tags": {
+                        "$contains": "core"
+                      }
+                    },
+                    "sort": [
+                      "name"
+                    ],
+                    "include": {
+                      "owners": {
+                        "fields": [
+                          "email"
+                        ]
+                      }
+                    },
                     "cursor": "bWVtYmVyOjI"
                   },
                   "reason": "the next page"
@@ -90,21 +108,18 @@
       }
     },
     {
-      "scenario": "report-acme-member_list-page-2",
+      "scenario": "report-acme-members.list-page-2",
       "from": {
         "exchange": 0,
         "next": 1
       },
       "request": {
         "argv": [
-          "member",
+          "members",
           "list",
-          "-t",
-          "core",
-          "--limit",
-          "2",
-          "--cursor",
-          "bWVtYmVyOjI",
+          "--limit=2",
+          "--fields=profile.name",
+          "--input={\"team\":\"core\",\"where\":{\"tags\":{\"$contains\":\"core\"}},\"sort\":[\"name\"],\"include\":{\"owners\":{\"fields\":[\"email\"]}}}",
           "--json"
         ]
       },
@@ -114,10 +129,9 @@
           {
             "ok": true,
             "data": {
-              "team": "core",
-              "members": [
+              "items": [
                 {
-                  "id": 3,
+                  "id": "3",
                   "profile": {
                     "name": "Alan"
                   },
@@ -126,7 +140,7 @@
               ]
             },
             "meta": {
-              "operation": "member_list",
+              "operation": "members.list",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -135,6 +149,7 @@
               "fields": [
                 "id",
                 "profile.name",
+                "owners[].id",
                 "owners[].email"
               ],
               "page": {

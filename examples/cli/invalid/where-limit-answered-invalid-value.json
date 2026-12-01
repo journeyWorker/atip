@@ -1,0 +1,46 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "Refusals: unknown things, bad values, queries over their limits, and a bad name",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "members",
+          "list",
+          "-t",
+          "core",
+          "--where={\"$or\":[{\"$not\":{\"$and\":[{\"name\":\"Ada\"}]}}]}",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "the where is 3 logical operators deep; the limit is 2",
+              "field": "/where",
+              "expected": [
+                "2"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

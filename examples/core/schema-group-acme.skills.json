@@ -1,1 +1,0 @@
-{"ok":true,"data":{"kind":"group","operation":"skills","summary":"Guides for agents: show","operations":[{"operation":"skills_show","summary":"Show the guide for agents","effect":"read"}]},"meta":{"operation":"schema","contract":"atip/2","contractVersion":"2.0","schemaVersion":"2.0","tool":"acme","toolVersion":"1.0.0"}}

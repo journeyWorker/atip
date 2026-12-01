@@ -1,0 +1,242 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Two pages of a list; the second repeats the arguments and adds the cursor",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-acme-members.list-page-1",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "limit": 2,
+              "fields": [
+                "profile.name"
+              ],
+              "where": {
+                "tags": {
+                  "$contains": "core"
+                }
+              },
+              "sort": [
+                "name"
+              ],
+              "include": {
+                "owners": {
+                  "fields": [
+                    "email"
+                  ]
+                }
+              }
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"data\":{\"items\":[{\"id\":\"1\",\"profile\":{\"name\":\"Ada\"},\"owners\":[{\"id\":\"u1\",\"email\":\"lead@example.org\"}]},{\"id\":\"2\",\"profile\":{\"name\":\"Grace\"},\"owners\":[]}]},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"fields\":[\"id\",\"profile.name\",\"owners[].id\",\"owners[].email\"],\"page\":{\"returned\":2,\"nextCursor\":\"bWVtYmVyOjI\",\"total\":3},\"next\":[{\"operation\":\"members.get\",\"arguments\":{\"id\":\"1\"},\"reason\":\"the first member in full\"},{\"operation\":\"members.list\",\"arguments\":{\"team\":\"core\",\"limit\":2,\"fields\":[\"profile.name\"],\"where\":{\"tags\":{\"$contains\":\"core\"}},\"sort\":[\"name\"],\"include\":{\"owners\":{\"fields\":[\"email\"]}},\"cursor\":\"bWVtYmVyOjI\"},\"reason\":\"the next page\"}]}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": true,
+            "data": {
+              "items": [
+                {
+                  "id": "1",
+                  "profile": {
+                    "name": "Ada"
+                  },
+                  "owners": [
+                    {
+                      "id": "u1",
+                      "email": "lead@example.org"
+                    }
+                  ]
+                },
+                {
+                  "id": "2",
+                  "profile": {
+                    "name": "Grace"
+                  },
+                  "owners": []
+                }
+              ]
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "fields": [
+                "id",
+                "profile.name",
+                "owners[].id",
+                "owners[].email"
+              ],
+              "page": {
+                "returned": 2,
+                "nextCursor": "bWVtYmVyOjI",
+                "total": 3
+              },
+              "next": [
+                {
+                  "operation": "members.get",
+                  "arguments": {
+                    "id": "1"
+                  },
+                  "reason": "the first member in full"
+                },
+                {
+                  "operation": "members.list",
+                  "arguments": {
+                    "team": "core",
+                    "limit": 2,
+                    "fields": [
+                      "profile.name"
+                    ],
+                    "where": {
+                      "tags": {
+                        "$contains": "core"
+                      }
+                    },
+                    "sort": [
+                      "name"
+                    ],
+                    "include": {
+                      "owners": {
+                        "fields": [
+                          "email"
+                        ]
+                      }
+                    },
+                    "cursor": "bWVtYmVyOjI"
+                  },
+                  "reason": "the next page"
+                }
+              ]
+            }
+          },
+          "isError": false
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-members.list-page-2",
+      "from": {
+        "exchange": 0,
+        "next": 0
+      },
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "limit": 2,
+              "fields": [
+                "profile.name"
+              ],
+              "where": {
+                "tags": {
+                  "$contains": "core"
+                }
+              },
+              "sort": [
+                "name"
+              ],
+              "include": {
+                "owners": {
+                  "fields": [
+                    "email"
+                  ]
+                }
+              },
+              "cursor": "bWVtYmVyOjI"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"data\":{\"items\":[{\"id\":\"3\",\"profile\":{\"name\":\"Alan\"},\"owners\":[]}]},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"fields\":[\"id\",\"profile.name\",\"owners[].id\",\"owners[].email\"],\"page\":{\"returned\":1,\"total\":3}}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": true,
+            "data": {
+              "items": [
+                {
+                  "id": "3",
+                  "profile": {
+                    "name": "Alan"
+                  },
+                  "owners": []
+                }
+              ]
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "fields": [
+                "id",
+                "profile.name",
+                "owners[].id",
+                "owners[].email"
+              ],
+              "page": {
+                "returned": 1,
+                "total": 3
+              }
+            }
+          },
+          "isError": false
+        }
+      }
+    }
+  ]
+}

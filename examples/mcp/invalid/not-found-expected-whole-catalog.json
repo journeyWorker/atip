@@ -1,19 +1,18 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "OPERATION_NOT_FOUND after a group word lists the group's children",
+  "title": "Refusals through the tools: unknown operations, wrong tool, bad arguments, and queries over their limits",
   "transport": "stdio",
   "exchanges": [
     {
       "request": {
         "jsonrpc": "2.0",
-        "id": 9,
+        "id": 20,
         "method": "tools/call",
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "member_lst",
-            "arguments": {}
+            "operation": "members.lst"
           },
           "_meta": {
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -27,49 +26,45 @@
       },
       "response": {
         "jsonrpc": "2.0",
-        "id": 9,
+        "id": 20,
         "result": {
           "resultType": "complete",
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation member_lst\",\"retryable\":false,\"refused\":true,\"expected\":[\"build\",\"deploy_history\",\"deploy_start\",\"deploy_status\",\"filter_test\",\"lint\",\"member_export\",\"member_find\",\"member_list\",\"member_purge\",\"member_roster\",\"member_select\",\"member_show\",\"member_tag\",\"page_label\",\"schema\",\"skills_show\"],\"suggestions\":[\"member_list\"],\"hint\":{\"text\":\"the schema operation lists the operations\",\"operation\":\"schema\",\"arguments\":{}}},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation members.lst\",\"expected\":[\"build\",\"lint\",\"schema\",\"deploys\",\"filters\",\"members\",\"pages\",\"skills\",\"comments\",\"quota\",\"users\"],\"suggestions\":[\"members.list\"],\"hint\":{\"text\":\"the schema operation lists the operations of the collection\",\"operation\":\"schema\",\"arguments\":{\"collection\":\"members\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
             "ok": false,
             "error": {
               "code": "OPERATION_NOT_FOUND",
-              "message": "no operation member_lst",
-              "retryable": false,
-              "refused": true,
+              "message": "no operation members.lst",
               "expected": [
                 "build",
-                "deploy_history",
-                "deploy_start",
-                "deploy_status",
-                "filter_test",
                 "lint",
-                "member_export",
-                "member_find",
-                "member_list",
-                "member_purge",
-                "member_roster",
-                "member_select",
-                "member_show",
-                "member_tag",
-                "page_label",
                 "schema",
-                "skills_show"
+                "deploys",
+                "filters",
+                "members",
+                "pages",
+                "skills",
+                "comments",
+                "quota",
+                "users"
               ],
               "suggestions": [
-                "member_list"
+                "members.list"
               ],
               "hint": {
-                "text": "the schema operation lists the operations",
+                "text": "the schema operation lists the operations of the collection",
                 "operation": "schema",
-                "arguments": {}
-              }
+                "arguments": {
+                  "collection": "members"
+                }
+              },
+              "retryable": false,
+              "refused": true
             },
             "meta": {
               "contract": "atip/2",
@@ -79,13 +74,7 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": true
         }
       }
     }

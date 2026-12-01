@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "The challenge for an invalid or expired credential carries error=\"invalid_token\"",
+  "title": "The derived OpenAPI document and the api-catalog; discovery takes GET, HEAD and OPTIONS",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,27 +9,31 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
       "request": {
-        "method": "POST",
-        "path": "/api/member/lst",
+        "method": "GET",
+        "path": "/api/v1/openapi.json",
         "headers": {
-          "authorization": "Bearer expired-token",
-          "content-type": "application/json"
-        },
-        "body": {}
+          "authorization": "Bearer expired-token"
+        }
       },
       "response": {
         "status": 401,
         "headers": {
-          "content-type": "application/json",
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
           "www-authenticate": "Bearer realm=\"acme\""
         },
         "body": {
+          "type": "/api/v1/schema/errors/AUTHENTICATION_REQUIRED",
+          "title": "The request has no valid credential",
+          "status": 401,
+          "detail": "the credential has expired",
           "ok": false,
           "error": {
             "code": "AUTHENTICATION_REQUIRED",

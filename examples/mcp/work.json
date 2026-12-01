@@ -1,11 +1,11 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "Accepted work and its monitor: working, done, failed, cancelled, timeout, unknown",
+  "title": "A deployment as work for a client without Tasks: start, poll through the monitor, wait with progress, and every end",
   "transport": "stdio",
   "exchanges": [
     {
-      "scenario": "report-acme-deploy_start-accepted",
+      "scenario": "report-acme-deploys.create-accepted",
       "request": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -13,7 +13,7 @@
         "params": {
           "name": "write",
           "arguments": {
-            "operation": "deploy_start",
+            "operation": "deploys.create",
             "arguments": {
               "environment": "staging",
               "idempotencyKey": "release-42"
@@ -37,18 +37,18 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"deployment\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"accepted\"},\"meta\":{\"operation\":\"deploy_start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\"},\"next\":[{\"operation\":\"deploy_status\",\"arguments\":{\"deployment\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
+              "text": "{\"ok\":true,\"data\":{\"id\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"accepted\"},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\",\"createdAt\":\"2026-12-01T09:00:00Z\",\"updatedAt\":\"2026-12-01T09:00:00Z\"},\"next\":[{\"operation\":\"deploys.get\",\"arguments\":{\"id\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
             }
           ],
           "structuredContent": {
             "ok": true,
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "accepted"
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -56,13 +56,15 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "working"
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
               },
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a",
+                    "id": "d-7f3a",
                     "wait": true
                   },
                   "reason": "wait for the deployment to end"
@@ -70,18 +72,12 @@
               ]
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     },
     {
-      "scenario": "report-acme-deploy_status-working",
+      "scenario": "report-acme-deploys.get-working",
       "request": {
         "jsonrpc": "2.0",
         "id": 2,
@@ -89,9 +85,9 @@
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "deploy_status",
+            "operation": "deploys.get",
             "arguments": {
-              "deployment": "d-7f3a"
+              "id": "d-7f3a"
             }
           },
           "_meta": {
@@ -112,18 +108,18 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"deployment\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"running\"},\"meta\":{\"operation\":\"deploy_status\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\"},\"next\":[{\"operation\":\"deploy_status\",\"arguments\":{\"deployment\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
+              "text": "{\"ok\":true,\"data\":{\"id\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"running\"},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\",\"createdAt\":\"2026-12-01T09:00:00Z\",\"updatedAt\":\"2026-12-01T09:00:12Z\"},\"next\":[{\"operation\":\"deploys.get\",\"arguments\":{\"id\":\"d-7f3a\",\"wait\":true},\"reason\":\"wait for the deployment to end\"}]}}"
             }
           ],
           "structuredContent": {
             "ok": true,
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "running"
             },
             "meta": {
-              "operation": "deploy_status",
+              "operation": "deploys.get",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -131,13 +127,15 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "working"
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:12Z"
               },
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a",
+                    "id": "d-7f3a",
                     "wait": true
                   },
                   "reason": "wait for the deployment to end"
@@ -145,22 +143,36 @@
               ]
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     },
     {
-      "scenario": "report-acme-deploy_status-done",
+      "scenario": "report-acme-deploys.get-done",
       "from": {
         "exchange": 0,
         "next": 0
       },
+      "notifications": [
+        {
+          "jsonrpc": "2.0",
+          "method": "notifications/progress",
+          "params": {
+            "progressToken": "w1",
+            "progress": 1,
+            "message": "working"
+          }
+        },
+        {
+          "jsonrpc": "2.0",
+          "method": "notifications/progress",
+          "params": {
+            "progressToken": "w1",
+            "progress": 2,
+            "message": "done"
+          }
+        }
+      ],
       "request": {
         "jsonrpc": "2.0",
         "id": 3,
@@ -168,9 +180,9 @@
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "deploy_status",
+            "operation": "deploys.get",
             "arguments": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "wait": true
             }
           },
@@ -180,7 +192,8 @@
             "io.modelcontextprotocol/clientInfo": {
               "name": "example",
               "version": "1.0.0"
-            }
+            },
+            "progressToken": "w1"
           }
         }
       },
@@ -192,18 +205,18 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"deployment\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"done\"},\"meta\":{\"operation\":\"deploy_status\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"done\"}}}"
+              "text": "{\"ok\":true,\"data\":{\"id\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"done\"},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"done\",\"createdAt\":\"2026-12-01T09:00:00Z\",\"updatedAt\":\"2026-12-01T09:03:41Z\"}}}"
             }
           ],
           "structuredContent": {
             "ok": true,
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "done"
             },
             "meta": {
-              "operation": "deploy_status",
+              "operation": "deploys.get",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -211,22 +224,18 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "done"
+                "state": "done",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:03:41Z"
               }
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_status-failed",
+      "scenario": "report-failure-acme-deploys.get-failed",
       "request": {
         "jsonrpc": "2.0",
         "id": 4,
@@ -234,9 +243,9 @@
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "deploy_status",
+            "operation": "deploys.get",
             "arguments": {
-              "deployment": "d-9a10",
+              "id": "d-9a10",
               "wait": true
             }
           },
@@ -258,7 +267,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_FAILED\",\"message\":\"the deployment failed: the health check timed out\",\"retryable\":false,\"refused\":false},\"data\":{\"deployment\":\"d-9a10\",\"environment\":\"production\",\"state\":\"failed\"},\"meta\":{\"operation\":\"deploy_status\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-9a10\",\"state\":\"failed\"},\"next\":[{\"operation\":\"deploy_history\",\"arguments\":{\"group\":\"production\"},\"reason\":\"the earlier deployments\"}]}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_FAILED\",\"message\":\"the deployment failed: the health check timed out\",\"refused\":false,\"retryable\":false},\"data\":{\"id\":\"d-9a10\",\"environment\":\"production\",\"state\":\"failed\"},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-9a10\",\"state\":\"failed\",\"createdAt\":\"2026-12-01T07:00:00Z\",\"updatedAt\":\"2026-12-01T07:05:00Z\"},\"next\":[{\"operation\":\"deploys.history\",\"arguments\":{\"group\":\"production\"},\"reason\":\"the earlier deployments\"}]}}"
             }
           ],
           "structuredContent": {
@@ -266,16 +275,16 @@
             "error": {
               "code": "DEPLOYMENT_FAILED",
               "message": "the deployment failed: the health check timed out",
-              "retryable": false,
-              "refused": false
+              "refused": false,
+              "retryable": false
             },
             "data": {
-              "deployment": "d-9a10",
+              "id": "d-9a10",
               "environment": "production",
               "state": "failed"
             },
             "meta": {
-              "operation": "deploy_status",
+              "operation": "deploys.get",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -283,11 +292,13 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-9a10",
-                "state": "failed"
+                "state": "failed",
+                "createdAt": "2026-12-01T07:00:00Z",
+                "updatedAt": "2026-12-01T07:05:00Z"
               },
               "next": [
                 {
-                  "operation": "deploy_history",
+                  "operation": "deploys.history",
                   "arguments": {
                     "group": "production"
                   },
@@ -296,18 +307,12 @@
               ]
             }
           },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": true
         }
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_status-cancelled",
+      "scenario": "report-failure-acme-deploys.get-cancelled",
       "request": {
         "jsonrpc": "2.0",
         "id": 5,
@@ -315,9 +320,9 @@
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "deploy_status",
+            "operation": "deploys.get",
             "arguments": {
-              "deployment": "d-5b22",
+              "id": "d-5b22",
               "wait": true
             }
           },
@@ -339,7 +344,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_INCOMPLETE\",\"reason\":\"CANCELLED\",\"message\":\"the deployment was cancelled while it ran\",\"retryable\":false,\"refused\":false},\"data\":{\"deployment\":\"d-5b22\",\"environment\":\"staging\",\"state\":\"cancelled\"},\"meta\":{\"operation\":\"deploy_status\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-5b22\",\"state\":\"cancelled\"}}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_INCOMPLETE\",\"reason\":\"CANCELLED\",\"message\":\"the deployment was cancelled while it ran\",\"refused\":false,\"retryable\":false},\"data\":{\"id\":\"d-5b22\",\"environment\":\"staging\",\"state\":\"cancelled\"},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-5b22\",\"state\":\"cancelled\",\"createdAt\":\"2026-12-01T08:00:00Z\",\"updatedAt\":\"2026-12-01T08:02:10Z\"}}}"
             }
           ],
           "structuredContent": {
@@ -348,16 +353,16 @@
               "code": "DEPLOYMENT_INCOMPLETE",
               "reason": "CANCELLED",
               "message": "the deployment was cancelled while it ran",
-              "retryable": false,
-              "refused": false
+              "refused": false,
+              "retryable": false
             },
             "data": {
-              "deployment": "d-5b22",
+              "id": "d-5b22",
               "environment": "staging",
               "state": "cancelled"
             },
             "meta": {
-              "operation": "deploy_status",
+              "operation": "deploys.get",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -365,22 +370,18 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-5b22",
-                "state": "cancelled"
+                "state": "cancelled",
+                "createdAt": "2026-12-01T08:00:00Z",
+                "updatedAt": "2026-12-01T08:02:10Z"
               }
             }
           },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": true
         }
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_status-timeout",
+      "scenario": "report-failure-acme-deploys.get-timeout",
       "request": {
         "jsonrpc": "2.0",
         "id": 6,
@@ -388,9 +389,9 @@
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "deploy_status",
+            "operation": "deploys.get",
             "arguments": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "wait": true,
               "timeout": "30s"
             }
@@ -413,7 +414,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_TIMEOUT\",\"message\":\"the deployment had not ended after 30s\",\"retryable\":true,\"refused\":false},\"data\":{\"deployment\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"running\"},\"meta\":{\"operation\":\"deploy_status\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\"},\"next\":[{\"operation\":\"deploy_status\",\"arguments\":{\"deployment\":\"d-7f3a\",\"wait\":true,\"timeout\":\"30s\"},\"reason\":\"wait again\"}]}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_TIMEOUT\",\"message\":\"the deployment had not ended after 30s\",\"retryable\":true,\"refused\":false},\"data\":{\"id\":\"d-7f3a\",\"environment\":\"staging\",\"state\":\"running\"},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-7f3a\",\"state\":\"working\",\"createdAt\":\"2026-12-01T09:00:00Z\",\"updatedAt\":\"2026-12-01T09:00:30Z\"},\"next\":[{\"operation\":\"deploys.get\",\"arguments\":{\"id\":\"d-7f3a\",\"wait\":true,\"timeout\":\"30s\"},\"reason\":\"wait again\"}]}}"
             }
           ],
           "structuredContent": {
@@ -425,12 +426,12 @@
               "refused": false
             },
             "data": {
-              "deployment": "d-7f3a",
+              "id": "d-7f3a",
               "environment": "staging",
               "state": "running"
             },
             "meta": {
-              "operation": "deploy_status",
+              "operation": "deploys.get",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -438,13 +439,15 @@
               "toolVersion": "1.0.0",
               "work": {
                 "id": "d-7f3a",
-                "state": "working"
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:30Z"
               },
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a",
+                    "id": "d-7f3a",
                     "wait": true,
                     "timeout": "30s"
                   },
@@ -453,18 +456,12 @@
               ]
             }
           },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": true
         }
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_status-not-found",
+      "scenario": "report-failure-acme-deploys.get-not-found",
       "request": {
         "jsonrpc": "2.0",
         "id": 7,
@@ -472,9 +469,9 @@
         "params": {
           "name": "read",
           "arguments": {
-            "operation": "deploy_status",
+            "operation": "deploys.get",
             "arguments": {
-              "deployment": "d-0000",
+              "id": "d-0000",
               "wait": true
             }
           },
@@ -496,7 +493,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_NOT_FOUND\",\"message\":\"no deployment has the identifier d-0000\",\"retryable\":false,\"refused\":true,\"field\":\"/deployment\"},\"meta\":{\"operation\":\"deploy_status\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_NOT_FOUND\",\"message\":\"no deployment has the identifier d-0000\",\"field\":\"/id\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -504,12 +501,12 @@
             "error": {
               "code": "DEPLOYMENT_NOT_FOUND",
               "message": "no deployment has the identifier d-0000",
+              "field": "/id",
               "retryable": false,
-              "refused": true,
-              "field": "/deployment"
+              "refused": true
             },
             "meta": {
-              "operation": "deploy_status",
+              "operation": "deploys.get",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -517,28 +514,22 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": true
         }
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_start-incomplete",
+      "scenario": "report-failure-acme-deploys.get-expired",
       "request": {
         "jsonrpc": "2.0",
         "id": 8,
         "method": "tools/call",
         "params": {
-          "name": "write",
+          "name": "read",
           "arguments": {
-            "operation": "deploy_start",
+            "operation": "deploys.get",
             "arguments": {
-              "environment": "staging"
+              "id": "d-0001"
             }
           },
           "_meta": {
@@ -559,7 +550,67 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_INCOMPLETE\",\"reason\":\"DEPLOYMENT_DENIED\",\"message\":\"recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between\",\"retryable\":false,\"refused\":false},\"meta\":{\"operation\":\"deploy_start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"deploy_status\",\"arguments\":{\"deployment\":\"d-7f3a\"},\"reason\":\"see the recorded deployment the stop left\"}]}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_EXPIRED\",\"message\":\"the record of deployment d-0001 was removed after its retention window\",\"field\":\"/id\",\"hint\":{\"text\":\"start a new deployment if it is still wanted\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "DEPLOYMENT_EXPIRED",
+              "message": "the record of deployment d-0001 was removed after its retention window",
+              "field": "/id",
+              "hint": {
+                "text": "start a new deployment if it is still wanted"
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-incomplete",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "staging"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_INCOMPLETE\",\"reason\":\"DEPLOYMENT_DENIED\",\"message\":\"recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between\",\"refused\":false,\"retryable\":false},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"deploys.get\",\"arguments\":{\"id\":\"d-7f3a\"},\"reason\":\"see the recorded deployment the stop left\"}]}}"
             }
           ],
           "structuredContent": {
@@ -568,11 +619,11 @@
               "code": "DEPLOYMENT_INCOMPLETE",
               "reason": "DEPLOYMENT_DENIED",
               "message": "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
-              "retryable": false,
-              "refused": false
+              "refused": false,
+              "retryable": false
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -580,22 +631,76 @@
               "toolVersion": "1.0.0",
               "next": [
                 {
-                  "operation": "deploy_status",
+                  "operation": "deploys.get",
                   "arguments": {
-                    "deployment": "d-7f3a"
+                    "id": "d-7f3a"
                   },
                   "reason": "see the recorded deployment the stop left"
                 }
               ]
             }
           },
-          "isError": true,
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-rate-limited",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "production"
+            }
+          },
           "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
               "version": "1.0.0"
             }
           }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"the deploy queue takes no more deployments from this caller for 30 seconds\",\"retryable\":true,\"retryAfter\":30,\"hint\":{\"text\":\"repeat the request after 30 seconds\"},\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "RATE_LIMITED",
+              "message": "the deploy queue takes no more deployments from this caller for 30 seconds",
+              "retryable": true,
+              "retryAfter": 30,
+              "hint": {
+                "text": "repeat the request after 30 seconds"
+              },
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
         }
       }
     }

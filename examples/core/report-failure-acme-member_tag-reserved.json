@@ -1,1 +1,0 @@
-{"ok":false,"error":{"code":"TAG_INVALID","reason":"RESERVED","message":"admin is reserved for the directory","retryable":false,"refused":true,"field":"/tag"},"meta":{"operation":"member_tag","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}

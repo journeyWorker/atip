@@ -1,0 +1,209 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Two pages of a list; a GET list carries Link rel=next, a QUERY list the cursor in the envelope only",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "scenario": "report-acme-members.list-page-1",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members?limit=2&fields=profile.name",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "where": {
+            "tags": {
+              "$contains": "core"
+            }
+          },
+          "sort": [
+            "name"
+          ],
+          "include": {
+            "owners": {
+              "fields": [
+                "email"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "id": "1",
+                "profile": {
+                  "name": "Ada"
+                },
+                "owners": [
+                  {
+                    "id": "u1",
+                    "email": "lead@example.org"
+                  }
+                ]
+              },
+              {
+                "id": "2",
+                "profile": {
+                  "name": "Grace"
+                },
+                "owners": []
+              }
+            ]
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "fields": [
+              "id",
+              "profile.name",
+              "owners[].id",
+              "owners[].email"
+            ],
+            "page": {
+              "returned": 2,
+              "nextCursor": "bWVtYmVyOjI",
+              "total": 3
+            },
+            "next": [
+              {
+                "operation": "members.get",
+                "arguments": {
+                  "id": "1"
+                },
+                "reason": "the first member in full"
+              },
+              {
+                "operation": "members.list",
+                "arguments": {
+                  "team": "core",
+                  "limit": 2,
+                  "fields": [
+                    "profile.name"
+                  ],
+                  "where": {
+                    "tags": {
+                      "$contains": "core"
+                    }
+                  },
+                  "sort": [
+                    "name"
+                  ],
+                  "include": {
+                    "owners": {
+                      "fields": [
+                        "email"
+                      ]
+                    }
+                  },
+                  "cursor": "bWVtYmVyOjI"
+                },
+                "reason": "the next page"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "from": {
+        "exchange": 0,
+        "next": 1
+      },
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members?limit=2&cursor=bWVtYmVyOjI&fields=profile.name",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "where": {
+            "tags": {
+              "$contains": "core"
+            }
+          },
+          "sort": [
+            "name"
+          ],
+          "include": {
+            "owners": {
+              "fields": [
+                "email"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json",
+          "link": "</api/v1/members?cursor=x>; rel=\"next\""
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "id": "3",
+                "profile": {
+                  "name": "Alan"
+                },
+                "owners": []
+              }
+            ]
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "fields": [
+              "id",
+              "profile.name",
+              "owners[].id",
+              "owners[].email"
+            ],
+            "page": {
+              "returned": 1,
+              "total": 3
+            }
+          }
+        }
+      }
+    }
+  ]
+}

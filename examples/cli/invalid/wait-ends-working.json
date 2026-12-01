@@ -1,0 +1,108 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "A deployment as work: start, poll, wait, and every end",
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploys.create-accepted",
+      "request": {
+        "argv": [
+          "deploys",
+          "create",
+          "staging",
+          "--idempotency-key",
+          "release-42",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "id": "d-7f3a",
+              "environment": "staging",
+              "state": "accepted"
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "work": {
+                "id": "d-7f3a",
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
+              },
+              "next": [
+                {
+                  "operation": "deploys.get",
+                  "arguments": {
+                    "id": "d-7f3a",
+                    "wait": true
+                  },
+                  "reason": "wait for the deployment to end"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": {
+        "exchange": 0,
+        "next": 0
+      },
+      "request": {
+        "argv": [
+          "deploys",
+          "get",
+          "--input={\"id\":\"d-7f3a\",\"wait\":true}",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "id": "d-7f3a",
+              "environment": "staging",
+              "state": "done"
+            },
+            "meta": {
+              "operation": "deploys.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "work": {
+                "id": "d-7f3a",
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:03:41Z"
+              },
+              "next": [
+                {
+                  "operation": "deploys.get",
+                  "arguments": {
+                    "id": "d-7f3a",
+                    "wait": true
+                  },
+                  "reason": "wait for the deployment to end"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

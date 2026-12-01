@@ -1,80 +1,20 @@
 {
   "binding": "cli",
   "tool": "acme",
-  "title": "A read with paging and field selection, and the next-page step",
+  "title": "Reads and writes of every kind, and the lint verdict",
   "exchanges": [
     {
-      "scenario": "report-acme-member_list-page-1",
       "request": {
         "argv": [
-          "member",
-          "list",
-          "-t",
-          "core",
-          "--limit",
-          "2",
-          "--fields=profile.name,owners[].email",
+          "members",
+          "get",
+          "7",
           "--json"
         ]
       },
       "response": {
         "exit": 0,
         "stdout": []
-      }
-    },
-    {
-      "scenario": "report-acme-member_list-page-2",
-      "from": {
-        "exchange": 0,
-        "next": 1
-      },
-      "request": {
-        "argv": [
-          "member",
-          "list",
-          "--limit=2",
-          "--cursor=bWVtYmVyOjI",
-          "--fields=profile.name,owners[].email",
-          "--input={\"team\":\"core\"}",
-          "--json"
-        ]
-      },
-      "response": {
-        "exit": 0,
-        "stdout": [
-          {
-            "ok": true,
-            "data": {
-              "team": "core",
-              "members": [
-                {
-                  "id": 3,
-                  "profile": {
-                    "name": "Alan"
-                  },
-                  "owners": []
-                }
-              ]
-            },
-            "meta": {
-              "operation": "member_list",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0",
-              "fields": [
-                "id",
-                "profile.name",
-                "owners[].email"
-              ],
-              "page": {
-                "returned": 1,
-                "total": 3
-              }
-            }
-          }
-        ]
       }
     }
   ]

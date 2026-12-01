@@ -1,0 +1,33 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Accepted work for a client with the Tasks extension: CreateTaskResult, tasks/get to every end, and the refusals",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-7f3a",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "result": {
+          "resultType": "complete"
+        }
+      }
+    }
+  ]
+}

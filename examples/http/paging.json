@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "A read with paging and field selection, and the next-page step",
+  "title": "Two pages of a list; a GET list carries Link rel=next, a QUERY list the cursor in the envelope only",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,51 +9,64 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
-      "scenario": "report-acme-member_list-page-1",
+      "scenario": "report-acme-members.list-page-1",
       "request": {
-        "method": "POST",
-        "path": "/api/member/list",
+        "method": "QUERY",
+        "path": "/api/v1/members?limit=2&fields=profile.name",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
         },
         "body": {
           "team": "core",
-          "limit": 2,
-          "fields": [
-            "profile.name",
-            "owners[].email"
-          ]
+          "where": {
+            "tags": {
+              "$contains": "core"
+            }
+          },
+          "sort": [
+            "name"
+          ],
+          "include": {
+            "owners": {
+              "fields": [
+                "email"
+              ]
+            }
+          }
         }
       },
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
         },
         "body": {
           "ok": true,
           "data": {
-            "team": "core",
-            "members": [
+            "items": [
               {
-                "id": 1,
+                "id": "1",
                 "profile": {
                   "name": "Ada"
                 },
                 "owners": [
                   {
+                    "id": "u1",
                     "email": "lead@example.org"
                   }
                 ]
               },
               {
-                "id": 2,
+                "id": "2",
                 "profile": {
                   "name": "Grace"
                 },
@@ -62,7 +75,7 @@
             ]
           },
           "meta": {
-            "operation": "member_list",
+            "operation": "members.list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -71,6 +84,7 @@
             "fields": [
               "id",
               "profile.name",
+              "owners[].id",
               "owners[].email"
             ],
             "page": {
@@ -80,21 +94,35 @@
             },
             "next": [
               {
-                "operation": "member_show",
+                "operation": "members.get",
                 "arguments": {
-                  "number": 1
+                  "id": "1"
                 },
                 "reason": "the first member in full"
               },
               {
-                "operation": "member_list",
+                "operation": "members.list",
                 "arguments": {
                   "team": "core",
                   "limit": 2,
                   "fields": [
-                    "profile.name",
-                    "owners[].email"
+                    "profile.name"
                   ],
+                  "where": {
+                    "tags": {
+                      "$contains": "core"
+                    }
+                  },
+                  "sort": [
+                    "name"
+                  ],
+                  "include": {
+                    "owners": {
+                      "fields": [
+                        "email"
+                      ]
+                    }
+                  },
                   "cursor": "bWVtYmVyOjI"
                 },
                 "reason": "the next page"
@@ -105,40 +133,50 @@
       }
     },
     {
-      "scenario": "report-acme-member_list-page-2",
+      "scenario": "report-acme-members.list-page-2",
       "from": {
         "exchange": 0,
         "next": 1
       },
       "request": {
-        "method": "POST",
-        "path": "/api/member/list",
+        "method": "QUERY",
+        "path": "/api/v1/members?limit=2&cursor=bWVtYmVyOjI&fields=profile.name",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
         },
         "body": {
           "team": "core",
-          "limit": 2,
-          "fields": [
-            "profile.name",
-            "owners[].email"
+          "where": {
+            "tags": {
+              "$contains": "core"
+            }
+          },
+          "sort": [
+            "name"
           ],
-          "cursor": "bWVtYmVyOjI"
+          "include": {
+            "owners": {
+              "fields": [
+                "email"
+              ]
+            }
+          }
         }
       },
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
         },
         "body": {
           "ok": true,
           "data": {
-            "team": "core",
-            "members": [
+            "items": [
               {
-                "id": 3,
+                "id": "3",
                 "profile": {
                   "name": "Alan"
                 },
@@ -147,7 +185,7 @@
             ]
           },
           "meta": {
-            "operation": "member_list",
+            "operation": "members.list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -156,12 +194,125 @@
             "fields": [
               "id",
               "profile.name",
+              "owners[].id",
               "owners[].email"
             ],
             "page": {
               "returned": 1,
               "total": 3
             }
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-users.list-page-1",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/users?limit=2",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json",
+          "link": "</api/v1/users?limit=2&cursor=dXNlcjoy>; rel=\"next\""
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "id": "u1",
+                "name": "Grace",
+                "email": "lead@example.org"
+              },
+              {
+                "id": "u2",
+                "name": "Linus",
+                "email": "linus@example.org"
+              }
+            ]
+          },
+          "meta": {
+            "operation": "users.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "page": {
+              "returned": 2,
+              "nextCursor": "dXNlcjoy",
+              "total": 3
+            },
+            "next": [
+              {
+                "operation": "users.list",
+                "arguments": {
+                  "limit": 2,
+                  "cursor": "dXNlcjoy"
+                },
+                "reason": "the next page"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-skills.list-page-1",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/skills?limit=1",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "public, max-age=60",
+          "etag": "W/\"v1\"",
+          "link": "</api/v1/skills?limit=1&cursor=c2tpbGw6MQ>; rel=\"next\""
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "id": "acme",
+                "description": "How to read acme's answers and find its operations"
+              }
+            ]
+          },
+          "meta": {
+            "operation": "skills.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "page": {
+              "returned": 1,
+              "nextCursor": "c2tpbGw6MQ",
+              "total": 2
+            },
+            "next": [
+              {
+                "operation": "skills.list",
+                "arguments": {
+                  "limit": 1,
+                  "cursor": "c2tpbGw6MQ"
+                },
+                "reason": "the next page"
+              }
+            ]
           }
         }
       }

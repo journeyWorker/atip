@@ -1,0 +1,73 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "An idempotency key travels in the Idempotency-Key header as a structured-field string",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploys.create-accepted",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/deploys",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "idempotency-key": "release-42",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "staging"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "location": "/api/v1/deploys/d-7f3a"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "d-7f3a",
+            "environment": "staging",
+            "state": "accepted"
+          },
+          "meta": {
+            "operation": "deploys.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working",
+              "createdAt": "2026-12-01T09:00:00Z",
+              "updatedAt": "2026-12-01T09:00:00Z"
+            },
+            "next": [
+              {
+                "operation": "deploys.get",
+                "arguments": {
+                  "id": "d-7f3a",
+                  "wait": true
+                },
+                "reason": "wait for the deployment to end"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

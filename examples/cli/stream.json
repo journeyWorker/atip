@@ -1,7 +1,7 @@
 {
   "binding": "cli",
   "tool": "acme",
-  "title": "A stream: success, failure after the start, the quiet output, and a refusal before it begins",
+  "title": "A streamed operation: verbose, a failure, quiet, and a refusal before the stream",
   "exchanges": [
     {
       "scenario": "stream-acme-build",
@@ -178,8 +178,6 @@
               "code": "INPUT_INVALID",
               "reason": "UNKNOWN_ARGUMENT",
               "message": "unknown argument bogus",
-              "retryable": false,
-              "refused": true,
               "field": "/bogus",
               "expected": [
                 "quiet",
@@ -191,7 +189,9 @@
                 "arguments": {
                   "operation": "build"
                 }
-              }
+              },
+              "retryable": false,
+              "refused": true
             },
             "meta": {
               "operation": "build",

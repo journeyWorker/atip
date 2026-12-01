@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "A body that is not JSON is refused after the route resolved: meta.operation is present",
+  "title": "Refusals and failures with their statuses: 404, 410, 422, 429, 503, 504 and the problem details body",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,34 +9,47 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
       "request": {
-        "method": "POST",
-        "path": "/api/member/list",
+        "method": "GET",
+        "path": "/api/v1/members/41",
         "headers": {
-          "authorization": "Bearer example-token",
-          "content-type": "application/json"
-        },
-        "body": "{not json"
+          "authorization": "Bearer example-token"
+        }
       },
       "response": {
-        "status": 400,
+        "status": 404,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
         },
         "body": {
+          "type": "/api/v1/schema/errors/MEMBER_NOT_FOUND",
+          "title": "No member has this id",
+          "status": 404,
+          "detail": "no member has id 41",
           "ok": false,
           "error": {
-            "code": "INPUT_INVALID",
-            "reason": "NOT_JSON",
-            "message": "the body is not JSON",
+            "code": "MEMBER_NOT_FOUND",
+            "reason": "NEVER_EXISTED",
+            "message": "no member has id 41",
+            "field": "/id",
+            "hint": {
+              "text": "list the members of the team",
+              "operation": "members.list",
+              "arguments": {},
+              "missing": [
+                "team"
+              ]
+            },
             "retryable": false,
-            "refused": true,
-            "field": ""
+            "refused": true
           },
           "meta": {
             "contract": "atip/2",

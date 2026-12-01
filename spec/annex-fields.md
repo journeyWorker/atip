@@ -55,17 +55,26 @@ For each record:
    each projected the same way; a `null` ancestor stays `null`.
 4. A present member appears whenever the unprojected record has it; a member that is not present is absent.
 5. **`meta.fields`.** Whenever at least one projection ran (top-level or relation), `meta.fields` lists the paths that
-   were kept by whichever projections ran:
+   were kept by whichever projections ran. Within the top-level scope, the kept paths are ordered as follows:
+   - first the `keep` paths, in the order `keep` lists them;
+   - then each selected path, placed by the position in `paths` of the declared entry it equals or extends (a map key
+     such as `attributes.region` or `attributes["http.status-code"]` takes the place of its declared map `attributes`,
+     F1, F3);
+   - several selected paths under one declared entry keep the order of the request (or of `default`);
+   - each path once (a path that is both in `keep` and selected appears at its `keep` position).
+   The same rule orders an included relation's kept paths, using the target collection's `keep` and `paths`, with the
+   included relations following the top-level kept paths in `query.relations` order (or the relation's path alone when
+   an included relation has no effective selection and the top level is projected):
    - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths and each
-     included relation's kept paths (or the relation's path alone for an included relation without a selection).
+     included relation's kept paths (or the relation's path alone for an included relation without a selection) in that
+     order.
    - When only a relation is projected (no top-level `fields` and no `fields.default`), `meta.fields` lists only the
      projected relation's kept paths under the relation's path (`owners[].id`, `owners[].name`), and nothing for the
      top level.
-   - Whether the top level was projected is **not** read from `meta.fields` (a request with `fields: ["owners[].name"]`
-     and `include.owners.fields: ["name"]` projects the top level and still leaves only relation paths in
-     `meta.fields`); it follows from the request (`fields` given) and the catalog (`fields.default` declared). A path
-     under a relation's path scopes that relation. A caller that validates `data` builds the projected schema from those
-     two top-level facts and the effective relation selections, never from the shape of `meta.fields`.
+   - Whether the top level was projected is **not** read from `meta.fields`; it follows from the request (`fields`
+     given) and the catalog (`fields.default` declared). A path under a relation's path scopes that relation. A caller
+     that validates `data` builds the projected schema from those two top-level facts and the effective relation
+     selections, never from the shape of `meta.fields`.
 6. An unknown path is refused with `INPUT_INVALID` (or the tool's registered finer code, `spec/core.md` 6.4.2),
    `field` `/fields` (or `/fields/<index>` for the offending element), `expected` the selectable paths.
 

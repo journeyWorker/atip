@@ -62,9 +62,11 @@ shared tree arguments and reserved arguments it names by string, and the reserve
      arguments other than `id` (and `parent` when the collection has a parent), control arguments (`commit`,
      `planDigest`) and `idempotencyKey` (never `dryRun`); `dryRun` is declared only on `write` operations whose HTTP
      method carries a body (`create`, `update`, a `write` action or a `write` root operation, `spec/core.md` 7.6); a
-     `list` output's schema is an object requiring `items` (an array of the collection's item schema); every action on
-     a collection declares `on` (`"collection"` or `"item"`) in both its tree entry and its operation document, and
-     standard verbs and root operations omit `on`.
+     `list` output's schema is an object requiring `items` (an array of the collection's item schema, where a
+     collection's item object is described by its declared `item` schema or otherwise by its `get` operation's output
+     schema, and `skills` declares no `item`, `spec/core.md` 4.1.5, 12.4, 12.8); every action on a collection declares
+     `on` (`"collection"` or `"item"`) in both its tree entry and its operation document, and standard verbs and root
+     operations omit `on`.
    - **R1:** No root operation id equals any collection name in `tree.collections`.
    - **R2:** No example or default `id` equals the verb of an action with `on: "collection"` on that collection, and no
      example or default `parent` equals the verb of an action with `on: "collection"` on the parent collection.
@@ -72,8 +74,9 @@ shared tree arguments and reserved arguments it names by string, and the reserve
      `parent` is that collection.
    - **R4:** Every collection name in `tree.collections` is unique in the tool.
    - **R5:** `schema` is the sole root self-description operation (no collection is named `schema` and no other
-     operation starts with `schema.`), and `skills` is the reserved guide collection offering only `skills.list` and
-     `skills.get` at L2 (`spec/core.md` 12.8).
+     operation starts with `schema.`), and `skills` is the reserved guide collection: a tool defines no other operation
+     or collection named `skills`, defines no operation in `skills` other than `skills.list` and `skills.get` at L2, and
+     defines no child collection with `parent: "skills"` (`spec/core.md` 4.1.3, 12.8).
 2. **Schema references.** Every `schemaRef`, `eventRef` and `#/schemas/<Name>` reference in `Input` names a member of
    `schemas` in the `schemas` answer (`spec/core.md` 12.6), by membership (`false` is a valid schema). The `schemas`
    answer holds exactly the schemas reachable from the operation's `outputs` and `Input` via `#/schemas/<Name>`, plus
@@ -93,8 +96,9 @@ shared tree arguments and reserved arguments it names by string, and the reserve
    Annex F1 path into the collection's item schema, its `operators` is a non-empty subset of Q1's table for its type,
    a `repeatable: true` field is not `sortable: true`, each entry of `defaultSort` names a `sortable: true` field (or
    `id`) with an optional `-` and no duplicate field, each relation in `relations` names a target `collection` in the
-   catalog and an optional member of the collection's item schema, `maxLimit` on a relation appears only with
-   `many: true`, and `limits` declares positive integers for `depth`, `conditions`, `listItems` and `maxLimit`.
+   catalog and an optional member of the collection's item schema, `maxLimit` on a relation is required when
+   `many: true` and forbidden otherwise, and `limits` declares positive integers for `depth`, `conditions`, `listItems`
+   and `maxLimit`.
 5. **Constraints and implied members.** Every argument name and `code` of a constraint resolves (`code` in `errors` or
    implied); no relation is stated twice; an operation document lists neither an implied code nor an implied argument
    (`spec/core.md` 12.5.1, 12.5.2).

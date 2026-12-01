@@ -1,110 +1,13 @@
 {
   "binding": "cli",
   "tool": "acme",
-  "title": "An idempotency key: the repeat returns the first answer, another payload is refused",
+  "title": "An idempotency key: a replay and a conflict",
   "exchanges": [
     {
-      "scenario": "report-acme-deploy_start-accepted",
       "request": {
         "argv": [
-          "deploy",
-          "start",
-          "staging",
-          "--idempotency-key",
-          "release-42",
-          "--json"
-        ]
-      },
-      "response": {
-        "exit": 0,
-        "stdout": [
-          {
-            "ok": true,
-            "data": {
-              "deployment": "d-7f3a",
-              "environment": "staging",
-              "state": "accepted"
-            },
-            "meta": {
-              "operation": "deploy_start",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0",
-              "work": {
-                "id": "d-7f3a",
-                "state": "working"
-              },
-              "next": [
-                {
-                  "operation": "deploy_status",
-                  "arguments": {
-                    "deployment": "d-7f3a",
-                    "wait": true
-                  },
-                  "reason": "wait for the deployment to end"
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "scenario": "report-acme-deploy_start-accepted",
-      "request": {
-        "argv": [
-          "deploy",
-          "start",
-          "staging",
-          "--idempotency-key",
-          "release-42",
-          "--json"
-        ]
-      },
-      "response": {
-        "exit": 0,
-        "stdout": [
-          {
-            "ok": true,
-            "data": {
-              "deployment": "d-7f3a",
-              "environment": "staging",
-              "state": "accepted"
-            },
-            "meta": {
-              "operation": "deploy_start",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0",
-              "work": {
-                "id": "d-7f3a",
-                "state": "working"
-              },
-              "next": [
-                {
-                  "operation": "deploy_status",
-                  "arguments": {
-                    "deployment": "d-7f3a",
-                    "wait": true
-                  },
-                  "reason": "wait for the deployment to end"
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "scenario": "report-failure-acme-deploy_start-key-conflict",
-      "request": {
-        "argv": [
-          "deploy",
-          "start",
+          "deploys",
+          "create",
           "production",
           "--idempotency-key",
           "release-42",
@@ -119,15 +22,15 @@
             "error": {
               "code": "IDEMPOTENCY_KEY_CONFLICT",
               "message": "the key release-42 was used with other arguments",
-              "retryable": false,
-              "refused": true,
               "field": "/idempotencyKey",
               "hint": {
                 "text": "use a new key"
-              }
+              },
+              "retryable": false,
+              "refused": true
             },
             "meta": {
-              "operation": "deploy_start",
+              "operation": "deploys.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
