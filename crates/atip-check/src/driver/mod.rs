@@ -276,11 +276,14 @@ impl Answer {
     }
 
     /// Whether the answer ended without a document to expect: on the CLI a signal, the time limit or the checker's own
-    /// signal; on HTTP no response, or a body read only in part; on MCP no response.
+    /// signal, or a terminal run whose wait for input the checker ended with end of file (what the tool did then answers
+    /// that end of file, not the request, whether it printed or exited first); on HTTP no response, or a body read only
+    /// in part; on MCP no response.
     pub fn ended_early(&self) -> bool {
         match &self.transport {
             Transport::Cli(outcome) => {
                 outcome.served
+                    || outcome.at_deadline.is_some()
                     || matches!(
                         outcome.exit,
                         crate::exec::Exit::Signal(_) | crate::exec::Exit::TimedOut
