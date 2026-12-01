@@ -1,20 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/2/guide.schema.json",
-  "title": "atip/2 `skills_show` data",
-  "description": "The `data` of the guide operation `skills_show` (core: the guide), on every binding.",
+  "$id": "https://atip.chorok.dev/2/guide.schema.json",
+  "title": "atip/2 `skills.get` data",
+  "description": "The `data` of the guide operation `skills.get` (core: the guide), on every binding. `skills.list` answers `{items: [{id, description}]}` with `meta.page`.",
   "type": "object",
-  "required": ["name", "text", "guides"],
+  "required": ["id", "description", "text"],
   "properties": {
-    "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "id": { "description": "The guide's name.", "type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+    "description": { "description": "What the guide covers and when to read it.", "type": "string", "minLength": 1, "maxLength": 1024 },
     "text": { "description": "The guide as Markdown.", "type": "string", "minLength": 1 },
-    "guides": {
-      "description": "The name of every guide in this build, this one included.",
-      "type": "array",
-      "items": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
-      "minItems": 1,
-      "uniqueItems": true
-    },
     "full": { "description": "Whether the `full` material is included.", "type": "boolean" }
   },
   "patternProperties": { "^x-[a-z][a-z0-9-]*$": true },

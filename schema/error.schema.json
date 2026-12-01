@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/2/error.schema.json",
+  "$id": "https://atip.chorok.dev/2/error.schema.json",
   "title": "atip/2 error object",
   "description": "The `error` member of a failure envelope (core: errors). Optional members are omitted when absent, never null. `refused` says whether the operation ran: true means it did not start and nothing changed; false means it ran and the answer is negative or incomplete. Which of the two a code has follows from its condition, checked by scripts/check.ts. Closed for tools of the current minor; callers read it open.",
   "type": "object",
@@ -10,6 +10,11 @@
     "reason": { "$ref": "#/$defs/reason" },
     "message": { "type": "string", "minLength": 1 },
     "retryable": { "type": "boolean" },
+    "retryAfter": {
+      "description": "Seconds after which the caller may repeat the request; only when `retryable` is true. On HTTP it is also the `Retry-After` header.",
+      "type": "integer",
+      "minimum": 0
+    },
     "refused": { "type": "boolean" },
     "hint": { "$ref": "#/$defs/hint" },
     "field": { "$ref": "#/$defs/field" },
@@ -80,11 +85,11 @@
       "required": ["operation"],
       "properties": {
         "text": { "type": "string", "minLength": 1 },
-        "operation": { "$ref": "https://atip.dev/2/step.schema.json#/$defs/operationId" },
-        "arguments": { "$ref": "https://atip.dev/2/step.schema.json#/$defs/arguments" },
+        "operation": { "$ref": "https://atip.chorok.dev/2/step.schema.json#/$defs/operationId" },
+        "arguments": { "$ref": "https://atip.chorok.dev/2/step.schema.json#/$defs/arguments" },
         "missing": {
           "type": "array",
-          "items": { "$ref": "https://atip.dev/2/step.schema.json#/$defs/argumentName" },
+          "items": { "$ref": "https://atip.chorok.dev/2/step.schema.json#/$defs/argumentName" },
           "minItems": 1,
           "uniqueItems": true
         }
