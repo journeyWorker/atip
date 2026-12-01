@@ -969,7 +969,7 @@ A `tree` document (`data.kind: "tree"`) carries:
   order like any other.
 - `query` (OPTIONAL): the search query string, present only on a `search` answer (12.7.1).
 - `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in the order the tool declares
-  them, the same in every answer.
+  them, the same in every answer that is not a `search` answer; a `search` answer ranks them best first (12.7.1).
   `effect` (`"read"`, `"write"`, `"destructive"`) is required on every entry. `on` (`"collection"` or `"item"`) is
   required on every custom action of a collection (4.1.5) and omitted on the five standard verbs and on root operations.
 
