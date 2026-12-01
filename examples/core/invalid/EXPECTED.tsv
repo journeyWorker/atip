@@ -352,10 +352,10 @@ schema-tree-acme.operation-id-three-segments.json	name.grammar
 schema-tree-acme.operation-id-too-long.json	shape.catalog
 schema-tree-acme.operation-id-underscore.json	name.grammar
 schema-tree-acme.operation-twice.json	cat.operation-twice
-schema-tree-acme.operation-without-document.json	cat.collection-operations	cat.action-on,cat.operation-without-document	the added operation is also an action without on; the added operation has no operation document
+schema-tree-acme.collection-operation-not-in-document.json	cat.collection-operations	cat.operation-without-document	the tree alone cannot give the collection document the added operation, and the added operation has no operation document of its own
 schema-tree-acme.options-member.json	shape.catalog
 schema-tree-acme.root-operation-named-as-collection.json	cat.r1-root-is-collection	cat.operation-without-document	the added root operation has no operation document
-schema-tree-acme.root-operation-named-skills.json	cat.r1-root-is-collection	cat.r5-reserved-name,cat.operation-without-document	a collection named schema is also a collection named like the reserved root operation; the added root operation has no operation document
+schema-tree-acme.root-operation-named-skills.json	cat.r1-root-is-collection	cat.r5-reserved-name,cat.operation-without-document	the root operation named skills is also an operation of the reserved collection skills (R5); the added root operation has no operation document
 schema-tree-acme.schema-missing.json	cat.schema-missing	cat.document-without-entry	the schema operation keeps its document and has no tree entry
 schema-tree-acme.schema-version-1-0.json	schema.answer-schema-version
 schema-tree-acme.search-entry-unknown.json	schema.search-lists-unknown
@@ -408,3 +408,5 @@ report-failure-acme-operation-required-order.json	error.expected-differs
 report-failure-acme-operation-required-root-order.json	error.expected-differs
 report-acme-members.get-fields-map-keys-last.json	fields.meta-order
 schema-collection-acme.comments.parent-is-skills.json	cat.r5-skills-child-collection
+schema-tree-acme.http-shared-argument-with-cli-member.json	cat.cli-member-on-other-binding
+schema-tree-acme.http-shared-argument-is-a-path.json	cat.path-argument-without-file-system

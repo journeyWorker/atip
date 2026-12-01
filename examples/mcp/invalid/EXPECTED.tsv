@@ -23,8 +23,8 @@ is-error-false-on-refusal.json	mcp.is-error
 is-error-true-on-success.json	mcp.is-error
 missing-operation-accepted.json	mcp.operation-member
 missing-operation-wrong-reason.json	mcp.operation-member
-next-step-arguments-not-nested.json	data.schema	fields.meta-differs,input.accepted-though-invalid,exchange.step-not-rendered	the request is not the one the answer was recorded for: the projection differs; the request lacks the arguments the answer was recorded for; the request is no longer the rendering of the step it follows
-next-step-in-meta.json	data.schema	fields.meta-differs,input.accepted-though-invalid,exchange.step-not-rendered	the request is not the one the answer was recorded for: the projection differs; the request lacks the arguments the answer was recorded for; the request is no longer the rendering of the step it follows
+next-step-arguments-not-nested.json	exchange.step-not-rendered
+next-step-in-meta.json	exchange.step-not-rendered
 next-step-not-rendered.json	exchange.step-not-rendered
 next-step-through-the-wrong-tool.json	mcp.wrong-tool
 not-found-expected-whole-catalog.json	error.expected-differs

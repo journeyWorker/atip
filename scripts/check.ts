@@ -21,7 +21,7 @@
 import { z } from "../packages/atip/node_modules/zod/index.js"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 
 type J = string | number | boolean | null | J[] | { [key: string]: J }
 type JO = { [key: string]: J }
@@ -721,6 +721,7 @@ function declarationOrder(paths: string[], decl: { keep: string[]; paths: string
     decl.paths.forEach((e, i) => {
       if ((p === e || p.startsWith(`${e}.`) || p.startsWith(`${e}[`)) && (best < 0 || e.length > (decl.paths[best] ?? "").length)) best = i
     })
+    // a valid answer matches an entry; the checker also runs on invalid ones (a request or meta.fields naming an undeclared path), where the path goes last
     return decl.keep.length + (best >= 0 ? best : decl.paths.length)
   }
   return [...new Set(paths)].map((p, i) => ({ p, i })).sort((a, b) => entryOf(a.p) - entryOf(b.p) || a.i - b.i).map((x) => x.p)
@@ -890,7 +891,13 @@ function resolveRoute(cat: Catalog, base: string, path: string): Resolved {
   if (rest === "" || rest === "/" || rest === `/${surface}` || rest === `/${surface}/`) return { kind: "required" }
   const parts = rest.split("/").slice(1)
   if (parts[0] !== surface) return { kind: "not-found" }
-  const segs = parts.slice(1).map((p) => decodeURIComponent(p))
+  // an empty or undecodable segment matches nothing, an item id or parent included (binding-http 2.1.3)
+  const segs: string[] = []
+  for (const part of parts.slice(1)) {
+    const segment = decodeSegment(part)
+    if (segment === undefined) return { kind: "not-found" }
+    segs.push(segment)
+  }
   if (segs.length === 1 && segs[0] === "openapi.json") return { kind: "openapi" }
   if (segs.length === 3 && segs[0] === "schema" && segs[1] === "errors") return { kind: "error-entry", code: segs[2] }
   let best: { routes: Route[]; params: JO; lits: number } | undefined
@@ -923,15 +930,27 @@ function unresolvedPrefix(cat: Catalog, base: string, path: string): string {
   if (!route.startsWith(`${base}/`)) return "~"
   const parts = route.slice(base.length).split("/").slice(1)
   if (parts[0] !== String(cat.tree.surface)) return "~"
-  const segs = parts.slice(1).map((s) => decodeURIComponent(s))
+  const segs = parts.slice(1)
   let deepest = "~"
-  for (let i = 0; i < segs.length; i += 2) {
-    const name = segs[i] ?? ""
-    const c = cat.collections.get(name)
-    if (!c || (deepest === "~" ? c.parent !== undefined : c.parent !== deepest)) break
+  for (let i = 0; ; i += 2) {
+    const name = decodeSegment(segs[i])
+    const c = name === undefined ? undefined : cat.collections.get(name)
+    if (name === undefined || !c || (deepest === "~" ? c.parent !== undefined : c.parent !== deepest)) break
     deepest = name
+    // the next segment is an item id; an empty or undecodable one matches nothing, and the verb of an action on the collection is the end of the route
+    const id = decodeSegment(segs[i + 1])
+    if (id === undefined || cat.ops.get(`${name}.${id}`)?.on === "collection") break
   }
   return deepest
+}
+/** A path segment percent-decoded; undefined when it is absent, empty, or not the percent-encoding of UTF-8 (`%FF`, `%ZZ`): such a segment matches nothing. */
+function decodeSegment(segment: string | undefined): string | undefined {
+  if (segment === undefined || segment === "") return undefined
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return undefined
+  }
 }
 /** The path of a step's request (binding-http 3.3 step 2). */
 function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
@@ -1834,6 +1853,8 @@ const CAT = {
   cliCommaList: rule("cat.cli-comma-list"),
   cliPosition: rule("cat.cli-position-gap"),
   cliShort: rule("cat.cli-short-twice"),
+  cliMember: rule("cat.cli-member-on-other-binding"),
+  pathArgument: rule("cat.path-argument-without-file-system"),
   idempotency: rule("cat.idempotency"),
   async: rule("cat.async"),
   commit: rule("cat.commit-digest-pair"),
@@ -1923,6 +1944,8 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?
     }
   }
   const cli = isObject(a.cli) ? a.cli : undefined
+  if (cli && cat.binding !== "cli") out.push(bad(CAT.cliMember, `${where}: a catalog served by ${cat.binding} carries no cli member (Annex S2 rule 16)`))
+  if (type === "path" && (cat.binding === "http" || (cat.binding === "mcp" && !cat.stdio))) out.push(bad(CAT.pathArgument, `${where}: a ${cat.binding} catalog has no path argument (no shared file system, Annex S2 rule 16)`))
   if (cli) {
     if (cli.variadic === true && (cli.position === undefined || !argRepeatable(a))) out.push(bad(CAT.cliVariadic, `${where}: cli.variadic needs cli.position and a repeatable argument`))
     if (cli.count === true && (type !== "integer" || argRepeatable(a))) out.push(bad(CAT.cliCount, `${where}: cli.count is for a single integer argument`))
@@ -2332,6 +2355,7 @@ function catalogProblems(cat: Catalog): string[] {
       if (op.effect === "destructive") out.push(bad(CAT.batch, `${where}: a destructive operation takes no batch`))
     } else if (input.maxItems !== undefined) out.push(bad(CAT.batch, `${where}: input.maxItems without input.batch`))
     const outputs = asList(op.outputs).filter(isObject)
+    if (cat.binding !== "cli" && outputs.some((o) => o.kind === "artifact")) out.push(bad(CAT.cliMember, `${where}: an artifact output is a CLI text-mode fact (Annex S2 rule 16)`))
     if (outputs.some((o) => o.batch === true) !== (input.batch === true)) out.push(bad(CAT.batch, `${where}: an output has batch: true exactly when input.batch is true`))
 
     // outputs
@@ -4257,9 +4281,11 @@ function rederive(next: Catalog, ids: string[]): void {
 }
 
 /** A catalog with one answer of core/ replaced by an invalid example's. */
-function substitute(cat: Catalog, env: JO): Catalog {
-  const next = { ...cat, collections: new Map(cat.collections), ops: new Map(cat.ops), schemas: new Map(cat.schemas) }
+function substitute(base: Catalog, env: JO): Catalog {
   const data = env.data as JO
+  // a tree of another binding is judged in that binding's catalog: the full catalog has cli members, batches and path arguments the binding omits (core 12.2.2)
+  const cat = data.kind === "tree" && data.query === undefined && (data.binding === "http" || data.binding === "mcp") ? projectCatalog(base, data.binding) : base
+  const next = { ...cat, collections: new Map(cat.collections), ops: new Map(cat.ops), schemas: new Map(cat.schemas) }
   if (data.kind === "tree") next.tree = data
   if (data.kind === "collection") {
     next.collections.set(String(data.collection), data)
@@ -4362,9 +4388,10 @@ function checkExchangeFile(dir: string, name: string, cat: Catalog, ref: Referen
 }
 
 // ---- the verdicts ----
-// The two ids below report the example tree itself (a manifest line without a file, a rule without a witness), never a document, so no example can break them and they are not in ALL_RULES.
+// The ids below report the example tree itself (a manifest line without a file, a rule without a witness, a file's layout), never a document's content, so no example can break them and they are not in ALL_RULES.
 const MANIFEST = "manifest.entry"
 const WITNESS = "witness.entry"
+const LAYOUT = "layout.indent"
 /** Rules no document in `examples/` can express: rule id → why. Every other rule is the first problem of some invalid example, and an entry an example reaches is itself a failure. */
 const RULES_WITHOUT_EXAMPLE: Record<string, string> = {
   "schema.empty-registry-expected":
@@ -4431,6 +4458,14 @@ function manifestProblems(dir: string, label: string, present: string[]): void {
   for (const problem of manifest.problems) report(`${label}/EXPECTED.tsv`, true, [problem])
   for (const file of manifest.entries.keys()) if (!present.includes(file)) report(`${label}/EXPECTED.tsv ${file}`, true, [bad(MANIFEST, `${file} has a line in EXPECTED.tsv and no file`)])
 }
+/** An exchange file is `JSON.stringify(value, null, 2)` and a newline, so a person can read it and a diff shows what changed. */
+function layoutProblems(dir: string, label: string): void {
+  const unindented = files(dir).filter((f) => f.endsWith(".json")).filter((f) => {
+    const text = readFileSync(join(dir, f), "utf8")
+    return text !== `${JSON.stringify(JSON.parse(text), null, 2)}\n`
+  })
+  report(`${label}/ the layout of every file (two-space indent, one newline at the end)`, true, unindented.map((f) => bad(LAYOUT, `${f} is not JSON.stringify(value, null, 2) and a newline`)))
+}
 /** Every rule has an invalid example that it rejects first, or an entry of RULES_WITHOUT_EXAMPLE; no entry is reached by an example. */
 function witnessProblems(): void {
   for (const id of [...ALL_RULES].sort())
@@ -4481,6 +4516,7 @@ function main() {
     manifestProblems(dir, `${label}/invalid`, present)
     for (const f of present) report(`${label}/invalid/${f}`, false, check(f), manifest?.entries.get(f))
   }
+  for (const binding of ["cli", "http", "mcp"]) for (const dir of [join(EXAMPLES, binding), join(EXAMPLES, binding, "invalid")]) layoutProblems(dir, relative(EXAMPLES, dir))
   witnessProblems()
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)

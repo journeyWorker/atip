@@ -37,7 +37,7 @@ run over stdio, so theirs keeps it. HTTP serves surface `v1` under the base `/ap
 | `members` (`list`, `get`, `create`, `update`, `delete`, `tag`, `select`, `purge`, `export`, `roster`, `find`) | the query profile (`where`, `sort`, `include`, the relation `owners`, `limits`), field selection with relations and with two keys of one declared map (`attributes.region`, `attributes["http.status-code"]`, listed in `meta.fields` at the place of `attributes`), an item action (`tag`), collection actions (`select`, `purge`), a destructive preview and commit, a batch, a validator and its `rejects` |
 | `users` | the target of the relation `owners`; a collection with a query registry and `GET` routes |
 | `deploys` (`create`, `get`, `history`) | accepted work and its monitor (`wait`, `timeout`), an idempotency key, every ending, `410` for an expired item; its `item` is the `DeployStatus` that `get` answers |
-| `pages` (`label`, `recent`) and `comments` (child of `pages`) | `dryRun`, a nested route (`POST /v1/pages/{parent}/comments`, `201` with `Location`), `STORE_UNAVAILABLE`; `pages.recent` is an action on the collection, so `recent` is no `id` of a page and no `parent` of a comment (R2); `/v1/pages` has no route of its own and answers `404`, and so does `/v1/pages/{id}/comments/{id}/nope`, listing `comments.*` (the deepest collection the path resolved) |
+| `pages` (`label`, `recent`) and `comments` (child of `pages`) | `dryRun`, a nested route (`POST /v1/pages/{parent}/comments`, `201` with `Location`), `STORE_UNAVAILABLE`; `pages.recent` is an action on the collection, so `recent` is no `id` of a page and no `parent` of a comment (R2); `/v1/pages` has no route of its own and answers `404`, and so does every path that stops matching: `/v1/pages/{id}/comments/{id}/nope` lists `comments.*` (the deepest collection the path resolved), `/v1/pages//comments/nope` and `/v1/pages/recent/comments/nope` list `pages.*` (an empty segment matches nothing; `recent` ends the route), `/v1/members/` and `/v1/members/%FF` list `members.*` |
 | `quota` | a singleton (`GET /v1/quota`); its `item` is the `Quota` that `get` answers |
 | `filters` (`test`) | a `json` argument whose domain admits `true`, `false` and objects |
 | `skills` (`list`, `get`) | the guides, open without a credential, the Skills extension on MCP |
@@ -56,7 +56,9 @@ run over stdio, so theirs keeps it. HTTP serves surface `v1` under the base `/ap
 Every document that is not an input document is stored compact. The scenario names (`report-acme-members.list-page-1`) are
 what the exchanges of the bindings refer to. In an invalid `schema-*` file the document under test replaces its counterpart
 in the catalog; its tree entry, its collection document and its derived `Input` follow it, so that the case breaks one
-rule (agreement between the tree and the documents is what the `schema-tree-*` cases break).
+rule (agreement between the tree and the documents is what the `schema-tree-*` cases break). A tree of `binding: "http"` or
+`"mcp"` is judged in the catalog that binding serves (the full catalog less what it omits, core 12.2.2), so the
+`schema-tree-acme.http-*` cases break the rules of Annex S2 rule 16 and nothing else.
 
 ## Recorded exchanges
 
@@ -65,6 +67,11 @@ A file in `cli/`, `http/` or `mcp/` is one session: `{binding, tool, title, base
 Each exchange has a `request` and a `response`, and optionally `scenario` (a document of `core/` the recorded envelope
 must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9, of that `meta.next` step) and, on MCP,
 `notifications`.
+
+Every file of `cli/`, `http/` and `mcp/` (the `invalid/` ones too) is `JSON.stringify(value, null, 2)` and a newline, so a
+person can read it and a diff shows what changed; the checker fails on any other layout. An invalid session holds the
+exchange under test and the exchanges it depends on (the `from` predecessor of a step, an earlier exchange whose state the
+check reads), no more.
 
 **CLI.** `request.argv`, `response` `{exit, stdout}`. The exit follows Table T3; flags and `--input` must give one answer.
 `input-acme.members.tag.*.json` hold values of `--input`.

@@ -147,3 +147,8 @@ unknown-work-500.json	http.status
 working-without-wait-202.json	http.status
 collection-without-route-answers-operation-required.json	http.t10-order	meta.operation-on-required	an answer that names a collection is also judged as one that resolved the collection (its meta.operation)
 nested-path-answers-root-expected.json	error.expected-differs
+collection-action-then-child-answers-comments-expected.json	error.expected-differs
+empty-code-answers-error-entry.json	http.t10-order
+empty-parent-answers-comments-expected.json	error.expected-differs
+empty-segment-answers-members-get.json	http.t10-order
+undecodable-segment-answers-input-invalid.json	http.t10-order

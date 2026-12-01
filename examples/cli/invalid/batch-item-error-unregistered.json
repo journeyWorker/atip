@@ -8,59 +8,6 @@
         "argv": [
           "members",
           "tag",
-          "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"lead\"}]",
-          "--json"
-        ]
-      },
-      "response": {
-        "exit": 0,
-        "stdout": [
-          {
-            "ok": true,
-            "data": {
-              "items": [
-                {
-                  "index": 0,
-                  "status": "written",
-                  "data": {
-                    "id": "7",
-                    "tags": [
-                      "core"
-                    ],
-                    "unchanged": false
-                  }
-                },
-                {
-                  "index": 1,
-                  "status": "unchanged",
-                  "data": {
-                    "id": "8",
-                    "tags": [
-                      "lead"
-                    ],
-                    "unchanged": true
-                  }
-                }
-              ]
-            },
-            "meta": {
-              "operation": "members.tag",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0",
-              "output": "BatchMemberTagReport"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "request": {
-        "argv": [
-          "members",
-          "tag",
           "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"lead\"},{\"id\":\"9\",\"tag\":\"core\"}]",
           "--json"
         ]
@@ -115,40 +62,6 @@
               "tool": "acme",
               "toolVersion": "1.0.0",
               "output": "BatchMemberTagReport"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "request": {
-        "argv": [
-          "members",
-          "tag",
-          "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"admin\"}]",
-          "--json"
-        ]
-      },
-      "response": {
-        "exit": 2,
-        "stdout": [
-          {
-            "ok": false,
-            "error": {
-              "code": "TAG_INVALID",
-              "reason": "RESERVED",
-              "message": "item 1: admin is reserved for the directory",
-              "retryable": false,
-              "refused": true,
-              "field": "/1/tag"
-            },
-            "meta": {
-              "operation": "members.tag",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0"
             }
           }
         ]
