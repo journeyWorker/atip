@@ -265,19 +265,15 @@ impl Driver for CliDriver {
     }
 
     /// Table T3 on the CLI (CLI binding 6.1): exit 0 exactly when `ok`, 1 for a failure that ran, 2 for a refusal; a run
-    /// ended by a signal answers no envelope and has no exit to judge. In text mode only the three exits are allowed.
+    /// that ended early ([`Answer::ended_early`]: a signal, the time limit, the checker's own end) answers no envelope and
+    /// has no exit to judge. In text mode only the three exits are allowed.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
-        let outcome = answer.cli();
-        if outcome.served {
+        if answer.ended_early() {
             return Vec::new();
         }
-        let Exit::Code(code) = outcome.exit else {
+        let Exit::Code(code) = answer.cli().exit else {
             return Vec::new();
         };
-        // A launcher reports a signal as 128 + n (CLI binding 6.3).
-        if code > 128 && code < 160 {
-            return Vec::new();
-        }
         if !(0..=2).contains(&code) {
             return vec![format!(
                 "exit {code}: a tool exits 0, 1 or 2 (CLI binding 6.1)"
@@ -315,6 +311,7 @@ mod tests {
     use serde_json::{json, Map, Value};
 
     use super::{documents, render, CliDriver};
+    use crate::driver::Driver;
     use crate::exec::{Call, Exit, Runner, Setting};
 
     #[test]
@@ -343,26 +340,50 @@ mod tests {
         assert!(documents(b"usage: tool").is_empty());
     }
 
-    /// The losing order of `L0.no-prompt`'s terminal run, forced: a tool that prompts and, once the checker's end of file
-    /// comes at the deadline, exits without printing more. Its exit is the only event after the end of file, so the
-    /// run keeps the tool's own exit status every time; before the fix that answer did not count as ended early, and
-    /// `L0.json-mode` judged the prompt as a JSON-mode answer.
-    #[test]
-    fn a_terminal_run_the_checker_ended_with_end_of_file_ended_early_however_the_tool_then_exits() {
+    /// `L0.no-prompt`'s terminal run of a tool that prompts and, once the checker's end of file comes at the deadline,
+    /// exits with `exit` without printing more: its exit is the only event after the end of file, so the run keeps the
+    /// tool's own exit status every time (the order that lost the race).
+    fn exits_after_end_of_file(exit: u8) -> super::Answer {
         let setting = Setting {
             timeout: std::time::Duration::from_secs(10),
             ..Setting::default()
         };
-        let mut runner = Runner::new("/bin/sh".as_ref(), &setting).expect("runner");
-        let prompting = Call::new(["-c", "printf 'id? '; read line; exit 2"]).on_terminal();
-        let outcome = runner
+        let runner = Runner::new("/bin/sh".as_ref(), &setting).expect("runner");
+        let mut driver = CliDriver {
+            runner,
+            catalog: None,
+        };
+        let script = format!("printf 'id? '; read line; exit {exit}");
+        let prompting = Call::new(["-c", script.as_str()]).on_terminal();
+        let outcome = driver
+            .runner
             .run_on_terminal(&prompting, std::time::Duration::from_millis(200))
             .expect("run");
-        assert_eq!(outcome.exit, Exit::Code(2), "the tool exited on its own");
+        assert_eq!(
+            outcome.exit,
+            Exit::Code(i32::from(exit)),
+            "the tool exited on its own"
+        );
         assert!(
             outcome.at_deadline.is_some(),
             "the checker ended the wait for input"
         );
-        assert!(CliDriver::answer(None, outcome, None).ended_early());
+        let answer = CliDriver::answer(None, outcome, None);
+        assert_eq!(
+            driver.outcome_problems(&answer),
+            Vec::<String>::new(),
+            "what the tool did after the checker's end of file is not judged as an exit"
+        );
+        answer
+    }
+
+    #[test]
+    fn a_terminal_run_the_checker_ended_with_end_of_file_ended_early_however_the_tool_then_exits() {
+        assert!(exits_after_end_of_file(2).ended_early());
+    }
+
+    #[test]
+    fn an_exit_after_the_checkers_end_of_file_is_not_judged_by_table_t3() {
+        assert!(exits_after_end_of_file(3).ended_early());
     }
 }
