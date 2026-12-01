@@ -36,9 +36,9 @@ run over stdio, so theirs keeps it. HTTP serves surface `v1` under the base `/ap
 |---|---|
 | `members` (`list`, `get`, `create`, `update`, `delete`, `tag`, `select`, `purge`, `export`, `roster`, `find`) | the query profile (`where`, `sort`, `include`, the relation `owners`, `limits`), field selection with relations, an item action (`tag`), collection actions (`select`, `purge`), a destructive preview and commit, a batch, a validator and its `rejects` |
 | `users` | the target of the relation `owners`; a collection with a query registry and `GET` routes |
-| `deploys` (`create`, `get`, `history`) | accepted work and its monitor (`wait`, `timeout`), an idempotency key, every ending, `410` for an expired item |
-| `pages` (`label`) and `comments` (child of `pages`) | `dryRun`, a nested route (`POST /v1/pages/{parent}/comments`, `201` with `Location`), `STORE_UNAVAILABLE` |
-| `quota` | a singleton (`GET /v1/quota`) |
+| `deploys` (`create`, `get`, `history`) | accepted work and its monitor (`wait`, `timeout`), an idempotency key, every ending, `410` for an expired item; its `item` is the `DeployStatus` that `get` answers |
+| `pages` (`label`, `recent`) and `comments` (child of `pages`) | `dryRun`, a nested route (`POST /v1/pages/{parent}/comments`, `201` with `Location`), `STORE_UNAVAILABLE`; `pages.recent` is an action on the collection, so `recent` is no `id` of a page and no `parent` of a comment (R2); `/v1/pages` has no route of its own and answers `404` |
+| `quota` | a singleton (`GET /v1/quota`); its `item` is the `Quota` that `get` answers |
 | `filters` (`test`) | a `json` argument whose domain admits `true`, `false` and objects |
 | `skills` (`list`, `get`) | the guides, open without a credential, the Skills extension on MCP |
 | `build`, `lint`, `schema` | a stream, a `path` argument, the self-description |
@@ -101,5 +101,9 @@ The checker fails when
   (fourth column). Extras are only for rules that cannot be told apart in one file, such as a report schema and a preview
   rule both requiring the field the case removes.
 
+The checker also fails when a rule id is no invalid example's FIRST problem, unless `RULES_WITHOUT_EXAMPLE` in `scripts/check.ts`
+lists it with the reason no document can express its input, and when an example does reach a rule that table lists. So a
+check no file exercises cannot stay in the checker unseen: it gets an example, or is deleted when a shape check already
+rejects every input it could see, or is listed.
 
 Check every example with `TMPDIR=<scratch dir> scripts/validate.sh`.

@@ -208,7 +208,7 @@
         "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
         "collection": { "$ref": "#/$defs/word" },
         "many": { "type": "boolean", "default": false },
-        "maxLimit": { "description": "Bounds `include.<relation>.limit`; only with `many`.", "type": "integer", "minimum": 1 },
+        "maxLimit": { "description": "Bounds `include.<relation>.limit`; required with `many: true` and absent otherwise (a pairing scripts/check.ts judges).", "type": "integer", "minimum": 1 },
         "fields": {
           "description": "Paths into the target item that narrow the selectable paths and are the default selection.",
           "type": "array",

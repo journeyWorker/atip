@@ -106,11 +106,11 @@ report-acme-members.list-page-cursor-step-without-next-cursor.json	page.cursor-s
 report-acme-members.list-page-next-missing.json	page.next-cursor-without-step
 report-acme-members.list-page-next-wrong-cursor.json	page.next-cursor-without-step
 report-acme-members.list-page-returned-wrong.json	page.returned-differs
-report-acme-members.purge-commit-without-committed.json	data.schema	preview.committed-missing	the report schema and the preview rule both require committed
+report-acme-members.purge-commit-without-committed.json	preview.committed-missing	data.schema	the report schema and the preview rule both require committed; the output schema requires the member the case removes as well
 report-acme-members.purge-preview-next-digest-differs.json	preview.commit-step-differs
 report-acme-members.purge-preview-next-not-commit.json	preview.commit-step-differs
 report-acme-members.purge-preview-no-digest.json	preview.digest-missing	preview.commit-step-differs	a preview without a digest has none for the commit step to carry
-report-acme-members.purge-preview-no-effects.json	data.schema	preview.effects-missing	the report schema and the preview rule both require effects
+report-acme-members.purge-preview-no-effects.json	preview.effects-missing	data.schema	the report schema and the preview rule both require effects; the output schema requires the member the case removes as well
 report-acme-members.purge-preview-no-next.json	preview.commit-step-missing
 report-acme-not-an-object.json	document.not-object
 report-failure-acme-deploys.get-failed-code-not-failed.json	work.ended-not-failed-or-incomplete
@@ -250,7 +250,7 @@ schema-operation-acme.members.create.write-without-idempotency.json	cat.idempote
 schema-operation-acme.members.delete.dry-run.json	cat.delete-arguments	cat.dry-run	dryRun is one of the arguments a delete does not take
 schema-operation-acme.members.delete.extra-argument.json	cat.delete-arguments
 schema-operation-acme.members.delete.without-id.json	cat.verb-id	cat.example-invalid	an example of the operation still carries the id the case removes
-schema-operation-acme.members.export.argument-shared-and-full.json	cat.argument-twice	cat.argument-shared-and-full	the argument given in full is also the shared one
+schema-operation-acme.members.export.argument-shared-and-full.json	cat.argument-shared-and-full
 schema-operation-acme.members.export.fields-listed-and-implied.json	cat.fields-listed-and-implied
 schema-operation-acme.members.export.shared-argument-twice.json	cat.argument-twice	cat.cli-short-twice	the doubled argument carries its short letter twice
 schema-operation-acme.members.get.async-on-read.json	cat.async
@@ -307,7 +307,7 @@ schema-operation-acme.pages.comments.action-named-as-child.json	cat.r3-action-is
 schema-operation-acme.quota.get.argument-added.json	cat.example-invalid
 schema-operation-acme.quota.get.singleton-list.json	cat.singleton-verb	cat.schemas-missing	the added operation document has no schemas answer
 schema-operation-acme.schema.requires-then.json	shape.catalog
-schema-operation-acme.skills.search.collection-offers-only-list-and-get.json	cat.action-on	cat.r5-reserved-name,cat.schemas-missing	skills offers only skills.list and skills.get; the added operation document has no schemas answer
+schema-operation-acme.skills.search.collection-offers-only-list-and-get.json	cat.r5-reserved-name	cat.schemas-missing,cat.action-on	skills offers only skills.list and skills.get; the added operation document has no schemas answer; NEEDS REASON
 schema-schemas-acme.build.schema-ref-unresolved.json	cat.schema-does-not-compile
 schema-schemas-acme.members.get.extra-schema.json	cat.schema-unreached
 schema-schemas-acme.members.get.input-differs.json	cat.input-differs
@@ -317,9 +317,9 @@ schema-schemas-acme.members.get.input-without-required.json	cat.input-differs
 schema-schemas-acme.members.get.layer-where-differs.json	cat.query-layers	cat.schema-unreached	the layers the case drops are reached by no schema
 schema-schemas-acme.members.get.missing-schema.json	cat.schema-does-not-compile
 schema-schemas-acme.members.get.rejects-without-validator.json	cat.rejects
-schema-schemas-acme.members.get.schema-with-dependent-required.json	cat.schema-dialect-subset	cat.schema-does-not-compile	a keyword outside the subset is not read by the compiler either
-schema-schemas-acme.members.get.schema-with-if.json	cat.schema-dialect-subset	cat.schema-does-not-compile	a keyword outside the subset is not read by the compiler either
-schema-schemas-acme.members.get.schema-with-unevaluated.json	cat.schema-dialect-subset	cat.schema-does-not-compile	a keyword outside the subset is not read by the compiler either
+schema-schemas-acme.members.get.schema-with-dependent-required.json	cat.schema-dialect-subset	cat.schema-does-not-compile,fields.cut-node-not-projectable	a keyword outside the subset is not read by the compiler either; the keyword is outside the projectable cut-node profile as well (the record schema is a cut node)
+schema-schemas-acme.members.get.schema-with-if.json	cat.schema-dialect-subset	cat.schema-does-not-compile,fields.cut-node-not-projectable	a keyword outside the subset is not read by the compiler either; the keyword is outside the projectable cut-node profile as well (the record schema is a cut node)
+schema-schemas-acme.members.get.schema-with-unevaluated.json	cat.schema-dialect-subset	cat.schema-does-not-compile,fields.cut-node-not-projectable	a keyword outside the subset is not read by the compiler either; the keyword is outside the projectable cut-node profile as well (the record schema is a cut node)
 schema-schemas-acme.members.list.include-differs.json	cat.query-layers
 schema-schemas-acme.members.list.where-missing-layer.json	cat.query-layers	cat.schema-does-not-compile	the layers name each other by ref
 schema-schemas-acme.members.tag.rejects-command-line.json	shape.catalog
@@ -385,3 +385,24 @@ stream-acme-build-start-operation-unknown.ndjson	stream.operation-unknown
 stream-acme-build-start-output-unknown.ndjson	stream.output
 stream-acme-build-two-ends.ndjson	stream.line-after-end
 stream-acme-build-two-starts.ndjson	stream.start-or-end-twice
+input-acme.comments.create.parent-is-verb.json	parent.verb-collision
+input-acme.comments.list.parent-is-verb.json	parent.verb-collision
+input-acme.members.get.include-where-empty-nested.json	query.empty
+input-acme.members.list.where-empty-nested.json	query.empty
+report-acme-members.get-fields-include-relation-unprojected.json	fields.relation-unprojected
+report-acme-members.list-fields-meta-order.json	fields.meta-order
+report-acme-members.list-fields-meta-relation-order.json	fields.meta-order
+schema-collection-acme.members.relation-many-without-max-limit.json	cat.query-relation-max-limit-missing
+schema-operation-acme.audit.without-schemas-answer.json	cat.schemas-missing
+schema-operation-acme.build.boolean-with-domain.json	domain.value-type
+schema-operation-acme.filters.test.dry-run-on-read.json	cat.dry-run
+schema-operation-acme.members.select.argument-twice.json	cat.argument-twice
+schema-operation-acme.members.select.constraint-in-not-a-value.json	cat.constraint-in
+schema-schemas-acme.members.get.relation-not-a-cut-node.json	fields.cut-node-not-projectable
+schema-schemas-acme.users.list.output-without-items-required.json	cat.list-output
+schema-tree-acme.collection-before-parent.json	cat.collection-order
+schema-tree-acme.operation-entry-missing.json	cat.document-without-entry
+schema-tree-acme.root-operation-without-document.json	cat.operation-without-document
+schema-tree-acme.skills-operations-missing.json	cat.skills-missing	cat.document-without-entry	the operation documents of the skills collection stay when the tree entries go
+report-failure-acme-operation-required-order.json	error.expected-differs
+report-failure-acme-operation-required-root-order.json	error.expected-differs

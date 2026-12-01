@@ -133,3 +133,6 @@ wrong-tool-hint-differs.json	mcp.wrong-tool-hint
 wrong-tool-hint-without-operation.json	mcp.wrong-tool-hint
 wrong-tool-not-refused.json	mcp.wrong-tool	error.refused-differs-from-registry	the registry fixes refused true for INPUT_INVALID
 wrong-tool-on-the-right-tool.json	mcp.wrong-tool
+id-is-verb-answered.json	id.verb-collision
+parent-is-verb-answered.json	parent.verb-collision
+task-result-carries-result-type.json	mcp.task-result-type

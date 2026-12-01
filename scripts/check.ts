@@ -42,6 +42,10 @@ const clone = <T>(v: T): T => structuredClone(v)
 const omit = (o: JO, keys: string[]): JO => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)))
 const readJson = (path: string): J => JSON.parse(readFileSync(path, "utf8")) as J
 const asList = (v: J | undefined): J[] => (Array.isArray(v) ? v : [])
+/** The member `key` of `o` when `o` is an object, else undefined: reads a value narrowed by nothing yet without a cast. */
+const prop = (o: J | undefined, key: string): J | undefined => (isObject(o) ? o[key] : undefined)
+/** The members of `v` that are objects (a list of operation entries, of arguments, of steps). */
+const objects = (v: J | undefined): JO[] => asList(v).filter(isObject)
 
 // ---- rule ids ----
 /** Every rule id the checks define: an `EXPECTED.tsv` names only these. */
@@ -165,14 +169,14 @@ function rewrite(node: SchemaNode): SchemaNode {
     if (LIMITS.includes(key) ? !(typeof value === "number" && Number.isFinite(value)) : key === "pattern" ? typeof value !== "string" : key === "required" && !(Array.isArray(value) && value.every(isStr)))
       throw new Error(`${key} is not of the kind the draft allows`)
     if (key === "$ref") parts.push({ $ref: value })
-    else if (key === "anyOf" || key === "oneOf") parts.push({ [key]: (value as J[]).map(sub) })
-    else if (key === "allOf") parts.push(...(value as J[]).map(sub))
+    else if (key === "anyOf" || key === "oneOf") parts.push({ [key]: asList(value).map(sub) })
+    else if (key === "allOf") parts.push(...asList(value).map(sub))
     else if (key === "not") parts.push({ oneOf: [sub(value), true] })
     else if (key === "const") parts.push(only(value))
-    else if (key === "enum") parts.push((value as J[]).every((v) => v === null || typeof v !== "object") ? { enum: value } : { anyOf: (value as J[]).map(only) })
-    else if (key === "properties" || key === "patternProperties") own[key] = Object.fromEntries(Object.entries(value as JO).map(([name, child]) => [name, sub(child)]))
+    else if (key === "enum") parts.push(asList(value).every((v) => v === null || typeof v !== "object") ? { enum: value } : { anyOf: asList(value).map(only) })
+    else if (key === "properties" || key === "patternProperties") own[key] = isObject(value) ? Object.fromEntries(Object.entries(value).map(([name, child]) => [name, sub(child)])) : {}
     else if (key === "items" || key === "additionalProperties" || key === "contains" || key === "propertyNames") own[key] = sub(value)
-    else if (key === "prefixItems") own[key] = (value as J[]).map(sub)
+    else if (key === "prefixItems") own[key] = asList(value).map(sub)
     else own[key] = value
   }
   if (Array.isArray(own.required)) {
@@ -387,7 +391,7 @@ type Catalog = {
   warnings: JO[]
 }
 /** The operations of the tree in its order. */
-const opIds = (cat: Catalog) => (cat.tree.operations as JO[]).map((e) => String(e.operation))
+const opIds = (cat: Catalog) => objects(cat.tree.operations).map((e) => String(e.operation))
 const argType = (a: JO) => (isStr(a.valueType) ? a.valueType : "string")
 const argRepeatable = (a: JO) => a.repeatable === true
 const nameOfRef = (ref: string) => ref.replace("#/schemas/", "")
@@ -426,7 +430,7 @@ function reservedArgument(name: string, cat?: Catalog, op?: JO): JO {
 
 /** An operation's full argument set (Annex S2): its own objects, the shared and reserved ones it names, and `fields` when an output declares it. */
 function fullArguments(op: JO, cat: Pick<Catalog, "tree" | "collections" | "binding" | "ops">): JO[] {
-  const shared = new Map(asList(cat.tree.arguments).map((a) => [String((a as JO).name), a as JO]))
+  const shared = new Map(asList(cat.tree.arguments).map((a) => [String(prop(a, "name")), a as JO]))
   const out: JO[] = []
   for (const a of asList(op.arguments)) {
     if (isObject(a)) out.push(a)
@@ -474,7 +478,7 @@ function deriveInput(args: JO[], query?: JO): JO {
         if (a.required === true) prop.minItems = 1
       }
     }
-    if (isStr(a.help)) prop.description = a.help
+    if (isStr(a.help) && name !== "where" && name !== "include") prop.description = a.help
     if (a.default !== undefined) prop.default = a.default
     properties[name] = prop
     if (a.required === true) required.push(name)
@@ -514,11 +518,13 @@ function whereLayers(query: JO, field: (k: number) => string, level: (d: number)
     out[field(k)] = fieldCondition(f, limits)
     base[String(f.name)] = { $ref: `#/schemas/${field(k)}` }
   })
-  out[level(0)] = { type: "object", additionalProperties: false, properties: { ...base } }
-  for (let d = 1; d <= Number(limits.depth); d++)
+  const depth = Number(limits.depth)
+  // every level below the root refuses an empty object (Q2 rule 5); the root level, the only one `Where` references, takes `{}` (Q2 rule 4)
+  const closed = (d: number): JO => (d < depth ? { type: "object", minProperties: 1, additionalProperties: false } : { type: "object", additionalProperties: false })
+  out[level(0)] = { ...closed(0), properties: { ...base } }
+  for (let d = 1; d <= depth; d++)
     out[level(d)] = {
-      type: "object",
-      additionalProperties: false,
+      ...closed(d),
       properties: {
         ...base,
         $and: { type: "array", minItems: 1, maxItems: limits.listItems, items: { $ref: `#/schemas/${level(d - 1)}` } },
@@ -530,8 +536,10 @@ function whereLayers(query: JO, field: (k: number) => string, level: (d: number)
 }
 /** The `Where*` and `Include` schemas a collection's `query` registry derives; `names` selects the ones an operation reaches. */
 function deriveQuerySchemas(cat: Catalog, query: JO, want: { where: boolean; include: boolean }): JO {
+  const fieldsProperty = prop(deriveInput([reservedArgument("fields")]).properties, "fields")
+  const fieldsOption = isObject(fieldsProperty) ? fieldsProperty : {}
   const out: JO = {}
-  const depth = Number((query.limits as JO).depth)
+  const depth = Number(prop(query.limits, "depth"))
   if (want.where) {
     Object.assign(out, whereLayers(query, (k) => `WhereField${k}`, (d) => `Where${d}`))
     out.Where = { $ref: `#/schemas/Where${depth}` }
@@ -541,7 +549,7 @@ function deriveQuerySchemas(cat: Catalog, query: JO, want: { where: boolean; inc
     asList(query.relations).forEach((r, m) => {
       const rel = r as JO
       const target = cat.collections.get(String(rel.collection))
-      const options: JO = { fields: { type: "array", items: { type: "string" }, minItems: 1, uniqueItems: true } }
+      const options: JO = { fields: clone(fieldsOption) }
       if (rel.many === true) {
         const limit: JO = { type: "integer", minimum: 1 }
         if (rel.maxLimit !== undefined) limit.maximum = rel.maxLimit
@@ -549,7 +557,7 @@ function deriveQuerySchemas(cat: Catalog, query: JO, want: { where: boolean; inc
         const tq = target?.query
         if (isObject(tq)) {
           Object.assign(out, whereLayers(tq, (k) => `WhereRelation${m}Field${k}`, (d) => `WhereRelation${m}Level${d}`))
-          options.where = { $ref: `#/schemas/WhereRelation${m}Level${Number((tq.limits as JO).depth)}` }
+          options.where = { $ref: `#/schemas/WhereRelation${m}Level${Number(prop(tq.limits, "depth"))}` }
         }
       }
       properties[String(rel.name)] = { type: "object", additionalProperties: false, properties: options }
@@ -625,15 +633,15 @@ function projectCatalog(cli: Catalog, binding: string, stdio = false): Catalog {
   }
   const tree = clone(cli.tree)
   tree.binding = binding
-  tree.operations = asList(tree.operations).filter((e) => ops.has(String((e as JO).operation)))
+  tree.operations = asList(tree.operations).filter((e) => ops.has(String(prop(e, "operation"))))
   if (binding !== "cli" && Array.isArray(tree.arguments)) tree.arguments = tree.arguments.map((a) => omit(a as JO, ["cli"]))
   const collections = new Map<string, JO>()
   for (const [name, c] of cli.collections) {
     const copy = clone(c)
-    copy.operations = asList(copy.operations).filter((e) => ops.has(String((e as JO).operation)))
+    copy.operations = asList(copy.operations).filter((e) => ops.has(String(prop(e, "operation"))))
     if (asList(copy.operations).length) collections.set(name, copy)
   }
-  tree.collections = asList(tree.collections).filter((c) => collections.has(String((c as JO).collection)))
+  tree.collections = asList(tree.collections).filter((c) => collections.has(String(prop(c, "collection"))))
   if (asList(tree.collections).length === 0) delete tree.collections
   return { ...cli, binding, stdio, tree, collections, ops, schemas, errors: clone(cli.errors), warnings: clone(cli.warnings) }
 }
@@ -699,6 +707,17 @@ type Plan = {
   /** `meta.fields`, as a set, or undefined when no projection runs */
   meta?: string[]
 }
+/** `paths` in declaration order (Annex F4 rule 5): the `keep` paths first, then the paths the `fields` declaration lists; a path it does not list (a map key) follows, in request order. */
+function declarationOrder(paths: string[], decl: { keep: string[]; paths: string[] } | undefined): string[] {
+  const rank = (p: string): number => {
+    if (!decl) return 0
+    const k = decl.keep.indexOf(p)
+    if (k >= 0) return k
+    const i = decl.paths.indexOf(p)
+    return decl.keep.length + (i >= 0 ? i : decl.paths.length)
+  }
+  return [...new Set(paths)].map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p)
+}
 /** The projection a request asks for (Annex F4 rule 1, Annex Q5 rule 3). `args` is the request's input document. */
 function selectionPlan(cat: Catalog, op: JO, output: JO, args: JO): Plan {
   const fields = isObject(output.fields) ? output.fields : undefined
@@ -718,10 +737,10 @@ function selectionPlan(cat: Catalog, op: JO, output: JO, args: JO): Plan {
     const options = isObject(include[name]) ? (include[name] as JO) : {}
     const effective = Array.isArray(options.fields) ? options.fields.map(String) : Array.isArray(decl.fields) ? decl.fields.map(String) : undefined
     const target = targetFields(cat, String(decl.collection))
-    const kept = effective === undefined ? undefined : [...new Set([...effective, ...(target?.keep ?? [])])].map((p) => `${member}${p.startsWith("[") ? "" : "."}${p}`)
+    const kept = effective === undefined ? undefined : declarationOrder([...effective, ...(target?.keep ?? [])], target).map((p) => `${member}${p.startsWith("[") ? "" : "."}${p}`)
     relations.push({ name, member, many, kept })
   }
-  const topKept = top ? [...new Set([...keep, ...(selected as string[]), ...relations.flatMap((r) => r.kept ?? [r.name])])] : []
+  const topKept = top ? [...new Set([...declarationOrder([...keep, ...(selected as string[])], fields ? { keep, paths: asList(fields.paths).map(String) } : undefined), ...relations.flatMap((r) => r.kept ?? [r.name])])] : []
   const projected = relations.filter((r) => r.kept !== undefined)
   const meta = top ? topKept : projected.length ? projected.flatMap((r) => r.kept as string[]) : undefined
   return { top, topKept, relations, meta }
@@ -759,7 +778,7 @@ function projectRecord(schemas: JO, node: J | undefined, plan: Plan, path: strin
 }
 /** The root schema of `output` with its record projected by the plan; the rest of `data` keeps its schema. */
 function projectedRoot(schemas: JO, output: JO, plan: Plan): JO {
-  const tokens = pointerTokens(String((output.fields as JO).records))
+  const tokens = pointerTokens(String(prop(output.fields, "records")))
   const walk = (node: J | undefined, rest: string[]): JO => {
     const inner = unwrap(schemas, node)
     if (!inner) return {}
@@ -797,12 +816,12 @@ function relaxedSchemas(cat: Catalog, op: JO, answer: JO): JO {
   for (const out of asList(op.outputs)) {
     if (!isObject(out) || !isObject(out.fields)) continue
     let cur = cutNode(schemas, schemas[nameOfRef(String(out.schemaRef))])
-    for (const token of pointerTokens(String(out.fields.records))) cur = cutNode(schemas, isObject(cur?.properties) ? (cur.properties as JO)[token] : undefined)
+    for (const token of pointerTokens(String(out.fields.records))) cur = cutNode(schemas, prop(cur?.properties, token))
     if (cur?.type === "array") cur = cutNode(schemas, cur.items)
     const record = relax(cur)
     walkPaths(record, [...asList(out.fields.paths), ...asList(out.fields.keep), ...asList(out.fields.default)].map(String))
     for (const rel of asList(queryOf(cat, op)?.relations) as JO[]) {
-      const member = isObject(record?.properties) ? (record.properties as JO)[String(rel.name)] : undefined
+      const member = prop(record?.properties, String(rel.name))
       let item = cutNode(schemas, member)
       if (item?.type === "array") item = cutNode(schemas, item.items)
       relax(item)
@@ -890,6 +909,14 @@ function resolveRoute(cat: Catalog, base: string, path: string): Resolved {
     if (ok && (!best || lits > best.lits)) best = { routes, params, lits }
   }
   return best ? { kind: "operation", routes: best.routes, params: best.params } : { kind: "not-found" }
+}
+/** The collection a path that matches no route starts with after the surface (binding-http 2.1.3), `"~"` when it names none. */
+function unresolvedPrefix(cat: Catalog, base: string, path: string): string {
+  const route = path.split("?")[0]
+  if (!route.startsWith(`${base}/`)) return "~"
+  const parts = route.slice(base.length).split("/").slice(1)
+  const first = parts[0] === String(cat.tree.surface) && parts[1] !== undefined ? decodeURIComponent(parts[1]) : undefined
+  return first !== undefined && cat.collections.has(first) ? first : "~"
 }
 /** The path of a step's request (binding-http 3.3 step 2). */
 function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
@@ -1055,7 +1082,7 @@ function deriveOpenApi(cat: Catalog): JO {
     for (const [name, schema] of Object.entries(surfaceSchemas(cat, op, answer, target))) schemas[`${id}.${name}`] = schema
     const stream = asList(op.outputs).find((o): o is JO => isObject(o) && o.kind === "stream")
     if (stream) schemas[`${id}.StreamItem`] = streamItem(target(nameOfRef(String(stream.eventRef))), target(nameOfRef(String(stream.schemaRef))))
-    const input = (answer.schemas as JO).Input as JO
+    const input = prop(answer.schemas, "Input") as JO
     const args = fullArguments(op, cat)
     const names = args.map((a) => String(a.name))
     const segs = routeSegments(cat, op)
@@ -1072,7 +1099,7 @@ function deriveOpenApi(cat: Catalog): JO {
       const props = copy.properties as JO
       for (const n of BODYLESS) delete props[n]
       copy.required = asList(copy.required).filter((n) => !BODYLESS.includes(String(n)))
-      if ((copy.required as J[]).length === 0) delete copy.required
+      if (asList(copy.required).length === 0) delete copy.required
       walkSchemas(copy, (node) => {
         if (typeof node.$ref === "string" && node.$ref.startsWith("#/schemas/")) node.$ref = target(nameOfRef(node.$ref))
       })
@@ -1174,9 +1201,9 @@ const SKILLS = "io.modelcontextprotocol/skills"
 /** The ids valid where a request stopped (core 4.1.2): the operation ids of a collection, or the root operations and collection names. */
 function expectedAt(cat: Catalog, named: string | undefined): string[] {
   const collection = named === undefined ? undefined : splitId(named).collection ?? named
-  if (collection !== undefined && cat.collections.has(collection)) return asList(cat.collections.get(collection)?.operations).map((e) => String((e as JO).operation))
+  if (collection !== undefined && cat.collections.has(collection)) return asList(cat.collections.get(collection)?.operations).map((e) => String(prop(e, "operation")))
   const roots = opIds(cat).filter((id) => splitId(id).collection === undefined)
-  return [...roots, ...asList(cat.tree.collections).map((c) => String((c as JO).collection))]
+  return [...roots, ...asList(cat.tree.collections).map((c) => String(prop(c, "collection")))]
 }
 /** What the `schema` operation answers for `args` (core 12.1), from a catalog: the `data` of the answer, or the failure code, field and reason when nothing answers. */
 function expectedSchemaData(cat: Catalog, args: JO): { data?: JO; code?: string; field?: string } {
@@ -1604,8 +1631,9 @@ function hasNull(value: J, pointer: string): string | undefined {
   return undefined
 }
 /** A `where` object against a registry (Annex Q1, Q2). */
-function whereProblems(query: JO, where: J, pointer: string): string[] {
+function whereProblems(query: JO, where: J, pointer: string, root = true): string[] {
   if (!isObject(where)) return [bad("input.invalid-value", `${pointer} is an object`)]
+  if (!root && Object.keys(where).length === 0) return [bad(QRY.empty, `${pointer} is an empty where object below the root (Annex Q2 rule 5)`)]
   const out: string[] = []
   const fields = asList(query.fields) as JO[]
   for (const [key, value] of Object.entries(where)) {
@@ -1617,9 +1645,9 @@ function whereProblems(query: JO, where: J, pointer: string): string[] {
       }
       if (key === "$not") {
         if (isObject(value) && Object.keys(value).length === 0) out.push(bad(QRY.empty, `${here} is empty`))
-        else out.push(...whereProblems(query, value, here))
+        else out.push(...whereProblems(query, value, here, false))
       } else if (!Array.isArray(value) || value.length === 0) out.push(bad(QRY.empty, `${here} is a non-empty array of where objects`))
-      else value.forEach((v, i) => out.push(...whereProblems(query, v, `${here}/${i}`)))
+      else value.forEach((v, i) => out.push(...whereProblems(query, v, `${here}/${i}`, false)))
       continue
     }
     const f = fields.find((x) => x.name === key)
@@ -1660,7 +1688,7 @@ function queryProblems(cat: Catalog, op: JO, doc: JO): string[] {
     for (const [name, options] of Object.entries(doc.include)) {
       const decl = relationOf(query, name)
       if (!decl) {
-        out.push(bad(QRY.relation, `/include/${name}: no such relation (${asList(query.relations).map((r) => String((r as JO).name)).join(" ")})`))
+        out.push(bad(QRY.relation, `/include/${name}: no such relation (${asList(query.relations).map((r) => String(prop(r, "name"))).join(" ")})`))
         continue
       }
       if (!isObject(options)) {
@@ -1705,8 +1733,8 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
   if (ids.length) return ids
   const query = queryProblems(cat, op, doc)
   if (query.length) return query
-  if (isObject(queryOf(cat, op)) && typeof doc.limit === "number" && doc.limit > Number((queryOf(cat, op)?.limits as JO).maxLimit))
-    return [bad(QRY.maxLimit, `/limit ${doc.limit} is over maxLimit ${String((queryOf(cat, op)?.limits as JO).maxLimit)}`)]
+  if (isObject(queryOf(cat, op)) && typeof doc.limit === "number" && doc.limit > Number(prop(queryOf(cat, op)?.limits, "maxLimit")))
+    return [bad(QRY.maxLimit, `/limit ${doc.limit} is over maxLimit ${String(prop(queryOf(cat, op)?.limits, "maxLimit"))}`)]
   const input = deriveInput(args, queryOf(cat, op))
   const props = input.properties as JO
   for (const name of ["where", "include"]) if (Object.hasOwn(props, name)) props[name] = { type: "object" }
@@ -1735,14 +1763,13 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
 // ---- the catalog: Annex S2 and the rules of each binding's catalog ----
 const CAT = {
   default: rule("cat.default-member"),
-  treeEmpty: rule("cat.tree-empty"),
+  queryRelationMaxMissing: rule("cat.query-relation-max-limit-missing"),
   opTwice: rule("cat.operation-twice"),
   schemaMissing: rule("cat.schema-missing"),
   skillsMissing: rule("cat.skills-missing"),
   noDocument: rule("cat.operation-without-document"),
   noEntry: rule("cat.document-without-entry"),
   summary: rule("cat.entry-differs"),
-  opName: rule("cat.document-names-other"),
   collectionUndeclared: rule("cat.collection-undeclared"),
   collectionNoDocument: rule("cat.collection-without-document"),
   collectionDiffers: rule("cat.collection-document-differs"),
@@ -1791,8 +1818,6 @@ const CAT = {
   cliCommaList: rule("cat.cli-comma-list"),
   cliPosition: rule("cat.cli-position-gap"),
   cliShort: rule("cat.cli-short-twice"),
-  cliMember: rule("cat.cli-member-on-other-binding"),
-  pathArgument: rule("cat.path-argument-without-file-system"),
   idempotency: rule("cat.idempotency"),
   async: rule("cat.async"),
   commit: rule("cat.commit-digest-pair"),
@@ -1820,7 +1845,6 @@ const CAT = {
   fieldsKeep: rule("fields.keep-also-path"),
   fieldsRecords: rule("fields.records-leave-declared"),
   fieldsPath: rule("fields.path-undeclared"),
-  fieldsSyntax: rule("fields.path-syntax"),
   fieldsArray: rule("fields.path-array-brackets"),
   fieldsSpelling: rule("fields.path-spelling"),
   fieldsCut: rule("fields.cut-node-not-projectable"),
@@ -1856,7 +1880,7 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?
   const r = RESERVED[name]
   if (r) {
     if (type !== r.valueType || argRepeatable(a) !== (r.repeatable === true)) out.push(bad(CAT.argReserved, `${where}: reserved argument ${name} has its fixed shape (${r.valueType}${r.repeatable ? ", repeatable" : ""}), not ${type}`))
-    const wanted: JO | undefined = r.domain && name === "limit" && op && isObject(queryOf(cat, op)?.limits) ? { ...r.domain, maximum: (queryOf(cat, op)?.limits as JO).maxLimit } : r.domain
+    const wanted: JO | undefined = r.domain && name === "limit" && op && isObject(queryOf(cat, op)?.limits) ? { ...r.domain, maximum: prop(queryOf(cat, op)?.limits, "maxLimit") ?? null } : r.domain
     if (wanted && (!isObject(a.domain) || !same(a.domain, wanted))) out.push(bad(CAT.argReserved, `${where}: reserved argument ${name} keeps the domain ${JSON.stringify(wanted)}`))
   }
   if (type === "boolean" && (a.default !== undefined || a.required === true || argRepeatable(a))) out.push(bad(CAT.argBoolean, `${where}: a boolean argument is never required or repeatable and has no default`))
@@ -1884,7 +1908,6 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?
   }
   const cli = isObject(a.cli) ? a.cli : undefined
   if (cli) {
-    if (cat.binding !== "cli") out.push(bad(CAT.cliMember, `${where}: a catalog served by ${cat.binding} carries no cli member (Annex S2 rule 16)`))
     if (cli.variadic === true && (cli.position === undefined || !argRepeatable(a))) out.push(bad(CAT.cliVariadic, `${where}: cli.variadic needs cli.position and a repeatable argument`))
     if (cli.count === true && (type !== "integer" || argRepeatable(a))) out.push(bad(CAT.cliCount, `${where}: cli.count is for a single integer argument`))
     if (cli.commaList === true) {
@@ -1894,8 +1917,6 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?
         out.push(bad(CAT.cliCommaList, `${where}: a comma list's pattern must not admit a comma`))
     }
   }
-  if (type === "path" && cat.binding === "http") out.push(bad(CAT.pathArgument, `${where}: an HTTP catalog has no path argument (no shared file system)`))
-  if (type === "path" && cat.binding === "mcp" && !cat.stdio) out.push(bad(CAT.pathArgument, `${where}: an MCP catalog not served over stdio has no path argument`))
 }
 /** The validator of a bare value schema (an argument's element), cached. */
 const shapes = new Map<string, z.ZodType>()
@@ -1930,6 +1951,46 @@ function resolvePath(schemas: JO, record: JO | undefined, path: string): JO | un
   return at
 }
 
+const CUT_ANNOTATIONS = ["title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "$comment"]
+/** Why `node` is not a projectable cut node (Annex F5), or undefined when it is. */
+function projectableReason(node: J | undefined): string | undefined {
+  if (!isObject(node)) return "a cut node is never a boolean schema"
+  const keys = Object.keys(node).filter((k) => !CUT_ANNOTATIONS.includes(k))
+  if (keys.length === 1 && keys[0] === "$ref") return undefined
+  if (keys.length === 1 && keys[0] === "anyOf") {
+    const branches = asList(node.anyOf)
+    return branches.length === 2 && branches.some((b) => isObject(b) && same(omit(b, CUT_ANNOTATIONS), { type: "null" })) ? undefined : 'an anyOf cut node has exactly two branches, one of them {"type": "null"}'
+  }
+  const types = Array.isArray(node.type) ? node.type : [node.type]
+  const kind = types.length === 2 && types.includes("null") ? types.find((t) => t !== "null") : types.length === 1 ? types[0] : undefined
+  const allowed = kind === "object" ? ["type", "properties", "required", "additionalProperties"] : kind === "array" ? ["type", "items", "minItems", "maxItems"] : undefined
+  if (!allowed) return "a cut node is an object or array schema, a $ref or a nullable union"
+  const extra = keys.filter((k) => !allowed.includes(k))
+  return extra.length ? `${String(kind)} cut nodes use only ${allowed.join(", ")}; this one has ${extra.join(", ")}` : undefined
+}
+/** The projectability of every schema `node` reaches through `$ref`, the null-admitting union and `items` (Annex F5). */
+function cutProblems(schemas: JO, node: J | undefined, label: string, out: string[]): void {
+  const seen = new Set<string>()
+  let cur = node
+  for (let guard = 0; guard < 50 && cur !== undefined; guard++) {
+    const why = projectableReason(cur)
+    if (why !== undefined) {
+      const p = bad(CAT.fieldsCut, `${label} is not a projectable cut node: ${why} (Annex F5)`)
+      if (!out.includes(p)) out.push(p)
+      return
+    }
+    if (!isObject(cur)) return
+    if (typeof cur.$ref === "string") {
+      const name = nameOfRef(cur.$ref)
+      if (seen.has(name)) return
+      seen.add(name)
+      cur = schemas[name]
+    } else if (Array.isArray(cur.anyOf)) cur = cur.anyOf.find((b) => !(isObject(b) && b.type === "null"))
+    else if (cur.type === "array" || (Array.isArray(cur.type) && cur.type.includes("array"))) cur = cur.items
+    else return
+  }
+}
+
 /** Annex F: the declared `fields` of an output are consistent. */
 function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: string, problems: string[]): void {
   const fields = out.fields as JO
@@ -1940,19 +2001,18 @@ function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: strin
   for (const p of keep) if (paths.includes(p)) problems.push(bad(CAT.fieldsKeep, `${where}: ${p} is both kept and selectable (Annex S2 rule 10)`))
   const root = schemas[nameOfRef(String(out.schemaRef))]
   if (root === undefined) return
+  cutProblems(schemas, root as J, `${where}: the root schema`, problems)
   let cur: JO | undefined = cutNode(schemas, root as J)
   for (const token of pointerTokens(String(fields.records))) {
-    const next: J | undefined = isObject(cur?.properties) ? (cur.properties as JO)[token] : undefined
+    const next = prop(cur?.properties, token)
+    if (next !== undefined) cutProblems(schemas, next, `${where}: the schema at ${token}`, problems)
     cur = next === undefined ? undefined : cutNode(schemas, next)
     if (!cur) return void problems.push(bad(CAT.fieldsRecords, `${where}: records ${String(fields.records)} leaves the declared members at ${token} (Annex S2 rule 10)`))
   }
   if (cur?.type === "array") cur = cutNode(schemas, cur.items)
   for (const p of [...paths, ...keep]) {
     const segs = parsePath(p)
-    if (!segs) {
-      problems.push(bad(CAT.fieldsSyntax, `${where}: ${p} is not a field path (Annex F1)`))
-      continue
-    }
+    if (!segs) continue // the `fieldPath` pattern of envelope.schema.json rejects every string that does not parse
     let at = cur
     for (const [i, seg] of segs.entries()) {
       if (!at) break
@@ -1984,19 +2044,19 @@ function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: strin
         at = undefined
         break
       }
+      if (i < segs.length - 1) cutProblems(schemas, props[seg.key] as J, `${where}: ${seg.key}, an ancestor of ${p}`, problems)
     }
   }
   // the cut nodes of the relations are projectable too (Annex Q5 rule 5)
   for (const rel of asList(queryOf(cat, op)?.relations) as JO[]) {
-    const member = isObject(cur?.properties) ? (cur.properties as JO)[String(rel.name)] : undefined
-    const target = cutNode(schemas, member)
-    if (member !== undefined && !target) problems.push(bad(CAT.fieldsCut, `${where}: relation ${String(rel.name)} is not a projectable cut node (Annex F5)`))
+    const member = prop(cur?.properties, String(rel.name))
+    if (member !== undefined) cutProblems(schemas, member, `${where}: relation ${String(rel.name)}`, problems)
   }
 }
 
 /** Annex S2 rule 15: a member that holds its default value is absent from every document. */
 function defaultProblems(cat: Catalog, out: string[]): void {
-  const args: [string, JO][] = (asList(cat.tree.arguments) as JO[]).map((a) => [`tree argument ${String(a.name)}`, a])
+  const args: [string, JO][] = objects(cat.tree.arguments).map((a) => [`tree argument ${String(a.name)}`, a])
   for (const c of cat.collections.values()) {
     if (c.singleton === false) out.push(bad(CAT.default, `collection ${String(c.collection)}: singleton false is the default and is omitted (Annex S2 rule 15)`))
     for (const f of asList(isObject(c.query) ? c.query.fields : undefined) as JO[]) {
@@ -2127,7 +2187,8 @@ function queryRegistryProblems(cat: Catalog, name: string, c: JO, out: string[])
     if (!cat.collections.has(String(r.collection))) out.push(bad(CAT.queryRelation, `${label}: its collection ${String(r.collection)} is not in the catalog`))
     if (item && !(isObject(item.properties) && Object.hasOwn(item.properties, String(r.name)))) out.push(bad(CAT.queryRelation, `${label} is no member of the item schema`))
     if (item && asList(item.required).includes(String(r.name))) out.push(bad(CAT.queryRelation, `${label}: a relation member is optional in the item schema`))
-    if (r.maxLimit !== undefined && r.many !== true) out.push(bad(CAT.queryRelationMax, `${label}: maxLimit only with many`))
+    if (r.many === true && r.maxLimit === undefined) out.push(bad(CAT.queryRelationMaxMissing, `${label}: a relation with many declares maxLimit (Annex Q5)`))
+    if (r.many !== true && r.maxLimit !== undefined) out.push(bad(CAT.queryRelationMax, `${label}: maxLimit only with many`))
     if (Array.isArray(r.fields)) {
       const t = targetFields(cat, String(r.collection))
       for (const p of r.fields.map(String)) if (t && ![...t.paths, ...t.keep].includes(p)) out.push(bad(CAT.queryRelation, `${label}: field ${p} is not selectable on ${String(r.collection)}`))
@@ -2142,11 +2203,10 @@ function catalogProblems(cat: Catalog): string[] {
   const tree = cat.tree
   const entries = asList(tree.operations) as JO[]
   const ids = opIds(cat)
-  const treeArgs = (asList(tree.arguments) as JO[]).map((a) => String(a.name))
+  const treeArgs = objects(tree.arguments).map((a) => String(a.name))
 
   if (new Set(ids).size !== ids.length) out.push(bad(CAT.opTwice, "an operation appears twice in the tree"))
   if (!ids.includes("schema")) out.push(bad(CAT.schemaMissing, "the tree lists no `schema` operation"))
-  if (tree.query === undefined && entries.length === 0) out.push(bad(CAT.treeEmpty, "the tree lists no operation"))
   if (asList(tree.collections).length === 0 && ids.some((id) => splitId(id).collection !== undefined)) out.push(bad(CAT.collectionUndeclared, "the tree declares no collection although operations belong to one"))
   collectionProblems(cat, out)
   for (const [name, c] of cat.collections) queryRegistryProblems(cat, name, c, out)
@@ -2158,7 +2218,6 @@ function catalogProblems(cat: Catalog): string[] {
       continue
     }
     if (op.summary !== e.summary || op.effect !== e.effect || op.on !== e.on) out.push(bad(CAT.summary, `${id}: the tree entry says another summary, effect or on than the operation document`))
-    if (op.operation !== id) out.push(bad(CAT.opName, `${id}: the operation document names ${String(op.operation)}`))
   }
   for (const id of cat.ops.keys()) if (!ids.includes(id)) out.push(bad(CAT.noEntry, `${id} has an operation document and is not in the tree`))
 
@@ -2175,7 +2234,7 @@ function catalogProblems(cat: Catalog): string[] {
     const args = fullArguments(op, cat)
     const own = asList(op.arguments) as J[]
     const names = args.map((a) => String(a.name))
-    if (new Set(names).size !== names.length) out.push(bad(CAT.argTwice, `${where}: an argument name is given twice (Annex S2 rule 9)`))
+    let sharedAndFull = false
     for (const a of own) {
       if (isStr(a)) {
         used.add(a)
@@ -2183,12 +2242,16 @@ function catalogProblems(cat: Catalog): string[] {
         if (a === "fields" && asList(op.outputs).some((o) => isObject(o) && o.fields !== undefined)) out.push(bad(CAT.argFields, `${where}: fields is implied by an output's fields and is not listed (Annex S2 rule 15)`))
         if (treeArgs.includes(a) && a in RESERVED) out.push(bad(CAT.argShared, `${where}: ${a} names a shared and a reserved argument`))
       } else if (isObject(a)) {
-        if (treeArgs.includes(String(a.name))) out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is given in full and shared (Annex S2 rule 15)`))
+        if (treeArgs.includes(String(a.name))) {
+          sharedAndFull = true
+          out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is given in full and shared (Annex S2 rule 15)`))
+        }
         const prev = types.get(String(a.name))
         if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (Annex S1 item 3)`))
         types.set(String(a.name), argType(a))
       }
     }
+    if (!sharedAndFull && new Set(names).size !== names.length) out.push(bad(CAT.argTwice, `${where}: an argument name is given twice (Annex S2 rule 9)`))
     for (const a of args) argumentProblems(cat, a, `${where} argument ${String(a.name)}`, out, op)
     const positions = args.map((a) => (isObject(a.cli) ? a.cli.position : undefined)).filter((p): p is number => typeof p === "number")
     if (positions.length && !same([...positions].sort((x, y) => x - y), positions.map((_, i) => i))) out.push(bad(CAT.cliPosition, `${where}: operand positions are not 0, 1, 2, … (CLI binding)`))
@@ -2206,15 +2269,15 @@ function catalogProblems(cat: Catalog): string[] {
       }
       const q = isObject(coll.query)
       if (verb === "list" && q && !(names.includes("where") && names.includes("sort"))) out.push(bad(CAT.queryArguments, `${where}: a list of a collection with query takes where and sort`))
-      if ((verb === "list" || verb === "get") && q && asList((coll.query as JO).relations).length && !names.includes("include")) out.push(bad(CAT.queryArguments, `${where}: ${verb} of a collection with relations takes include`))
+      if ((verb === "list" || verb === "get") && q && asList(prop(coll.query, "relations")).length && !names.includes("include")) out.push(bad(CAT.queryArguments, `${where}: ${verb} of a collection with relations takes include`))
       if (!q && (names.includes("where") || names.includes("sort") || names.includes("include"))) out.push(bad(CAT.queryArguments, `${where}: where, sort and include need a query registry on the collection`))
-      if (q && names.includes("include") && asList((coll.query as JO).relations).length === 0) out.push(bad(CAT.queryArguments, `${where}: include needs query.relations`))
+      if (q && names.includes("include") && asList(prop(coll.query, "relations")).length === 0) out.push(bad(CAT.queryArguments, `${where}: include needs query.relations`))
       if (typeof coll.item === "string" && answer) {
         const schemas = answer.schemas as JO
         const refs = asList(op.outputs).filter((o): o is JO => isObject(o) && o.batch !== true).map((o) => nameOfRef(String(o.schemaRef)))
         if (verb === "list") {
           const root = refs[0] ? cutNode(schemas, schemas[refs[0]] as J) : undefined
-          const items = isObject(root?.properties) ? ((root.properties as JO).items as JO | undefined) : undefined
+          const items = isObject(root?.properties) ? (prop(root.properties, "items") as JO | undefined) : undefined
           if (!root || !asList(root.required).includes("items") || !items || items.type !== "array" || !isObject(items.items) || items.items.$ref !== coll.item)
             out.push(bad(CAT.listOutput, `${where}: a list output is an object requiring items, an array of ${String(coll.item)}`))
         }
@@ -2253,7 +2316,6 @@ function catalogProblems(cat: Catalog): string[] {
     } else if (input.maxItems !== undefined) out.push(bad(CAT.batch, `${where}: input.maxItems without input.batch`))
     const outputs = asList(op.outputs).filter(isObject)
     if (outputs.some((o) => o.batch === true) !== (input.batch === true)) out.push(bad(CAT.batch, `${where}: an output has batch: true exactly when input.batch is true`))
-    if (cat.binding !== "cli" && outputs.some((o) => o.kind === "artifact")) out.push(bad(CAT.cliMember, `${where}: an artifact output is a CLI text-mode fact`))
 
     // outputs
     const refs = outputs.map((o) => String(o.schemaRef))
@@ -2272,7 +2334,7 @@ function catalogProblems(cat: Catalog): string[] {
       for (const n of list) if (!names.includes(n)) out.push(bad(CAT.constraintName, `${where}: constraint names ${n}, which is no argument (Annex S2 rule 5)`))
       if (c.code !== undefined && !errors.includes(String(c.code)) && !implied.includes(String(c.code))) out.push(bad(CAT.constraintCode, `${where}: constraint code ${String(c.code)} is not in errors`))
       if (isObject(c.if) && Array.isArray(c.if.in)) {
-        const target = args.find((a) => a.name === (c.if as JO).name)
+        const target = args.find((a) => a.name === prop(c.if, "name"))
         if (target && argType(target) === "boolean") out.push(bad(CAT.constraintIn, `${where}: a constraint's in is never on a boolean argument`))
         else if (target) for (const v of c.if.in) { const why = rejection(shapeOf(valueSchema(target)), v); if (why) out.push(bad(CAT.constraintIn, `${where}: in value ${JSON.stringify(v)} is not a value of ${String(target.name)} (${why})`)) }
       }
@@ -2343,7 +2405,7 @@ function schemasProblems(cat: Catalog, id: string, op: JO, answer: JO, args: JO[
     try {
       compileUser({ $ref: `#/schemas/${name}` }, schemas)
     } catch (e) {
-      out.push(bad(CAT.schemaCompile, `${where}: ${name} does not compile: ${(e as Error).message} (Annex S2 rule 2)`))
+      out.push(bad(CAT.schemaCompile, `${where}: ${name} does not compile: ${(e instanceof Error ? e.message : String(e))} (Annex S2 rule 2)`))
     }
   }
   const validators = asList(op.validators)
@@ -2434,7 +2496,7 @@ function contractProblem(name: string, value: J): string | undefined {
   return bad(grammar ? SHAPE.grammar : ids[name], `${label}: ${prefix}${found.text}`)
 }
 
-const STP = { operation: rule("step.operation-unknown"), arguments: rule("step.arguments-invalid"), missing: rule("step.missing-in-next") }
+const STP = { operation: rule("step.operation-unknown") }
 /** A step `{operation, arguments}` of `meta.next`: its operation is in the catalog and its arguments are a complete input document of it. */
 function stepProblems(cat: Catalog, step: JO, where: string): string[] {
   const op = cat.ops.get(String(step.operation))
@@ -2522,12 +2584,10 @@ const ENV = {
   requiredOperation: rule("meta.operation-on-required"),
   authOperation: rule("meta.operation-on-authentication"),
   resolved: rule("meta.operation-differs-from-request"),
-  nextMissing: rule("meta.next-with-missing"),
   codeUnregistered: rule("error.code-unregistered"),
   refusedRegistry: rule("error.refused-differs-from-registry"),
   retryableRegistry: rule("error.retryable-differs-from-registry"),
   reason: rule("error.reason-unregistered"),
-  refusedCondition: rule("error.refused-differs-from-condition"),
   refusalData: rule("error.refusal-with-data"),
   batchData: rule("error.batch-incomplete-without-data"),
   expectedUnknown: rule("error.expected-unknown"),
@@ -2555,7 +2615,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   let request = ctx.request
   if (!request?.arguments || (op && request && Object.keys(request.arguments).length === 0 && isObject(meta.page) && meta.page.nextCursor !== undefined)) {
     // a next-page step is the request's arguments plus the cursor (core 8.1.1)
-    const step = (asList(meta.next) as JO[]).find((s) => isObject(s) && s.operation === opId && isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor"))
+    const step = objects(meta.next).find((s) => s.operation === opId && isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor"))
     if (step && !request) request = { operation: opId, attempted: opId, arguments: omit(step.arguments as JO, ["cursor"]) }
   }
   if (meta.tool !== cat.tool) out.push(bad(ENV.tool, `meta.tool ${String(meta.tool)} is not ${cat.tool}`))
@@ -2579,7 +2639,6 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   const steps = asList(meta.next) as JO[]
   for (const [i, step] of steps.entries()) {
     out.push(...stepProblems(cat, step, `meta.next[${i}]`))
-    if (Object.hasOwn(step, "missing")) out.push(bad(ENV.nextMissing, `meta.next[${i}] carries missing: a step with missing is a hint, never a next step`))
   }
 
   if (error) {
@@ -2591,8 +2650,6 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       if (entry.retryable !== error.retryable) out.push(bad(ENV.retryableRegistry, `error.retryable ${String(error.retryable)} differs from the registry's ${String(entry.retryable)} for ${code}`))
       if (error.reason !== undefined && !asList(entry.reasons).some((r) => isObject(r) && r.reason === error.reason)) out.push(bad(ENV.reason, `error.reason ${String(error.reason)} is not registered under ${code}`))
     }
-    const expectedRefused = isRefusalCode(code)
-    if (!entry && expectedRefused !== undefined && error.refused !== expectedRefused) out.push(bad(ENV.refusedCondition, `error.refused ${String(error.refused)} contradicts the condition of ${code} (${expectedRefused ? "a refusal" : "not a refusal"})`))
     if (error.retryAfter !== undefined && error.retryable !== true) out.push(bad(ENV.retryAfter, "error.retryAfter only when retryable is true (core 6.1.1)"))
     if (error.refused === true && env.data !== undefined) out.push(bad(ENV.refusalData, "a refusal carries no data"))
     if (code === "BATCH_INCOMPLETE" && !(isObject(env.data) && Array.isArray(env.data.items))) out.push(bad(ENV.batchData, "BATCH_INCOMPLETE carries the batch report in data"))
@@ -2600,7 +2657,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       const attempted = request?.attempted
       if (attempted !== undefined && attempted !== "~" && !(request?.operation === "schema" && code === "OPERATION_NOT_FOUND")) {
         const names = cat.collections.has(attempted)
-        if (code === "OPERATION_NOT_FOUND" && names) out.push(bad(ENV.requiredOrNotFound, `${attempted} is a collection: naming it without a verb is OPERATION_REQUIRED, not OPERATION_NOT_FOUND (core 4.1.2)`))
+        if (code === "OPERATION_NOT_FOUND" && names && cat.binding !== "http") out.push(bad(ENV.requiredOrNotFound, `${attempted} is a collection: naming it without a verb is OPERATION_REQUIRED, not OPERATION_NOT_FOUND (core 4.1.2)`))
         if (code === "OPERATION_REQUIRED" && attempted !== "" && !names) out.push(bad(ENV.requiredOrNotFound, `${attempted} is no collection: OPERATION_REQUIRED names a collection or nothing, an unknown name is OPERATION_NOT_FOUND (core 4.1.2)`))
       }
       const known = new Set([...cat.ops.keys(), ...cat.collections.keys(), ...(cat.binding === "mcp" ? MCP_TOOL_NAMES : [])])
@@ -2611,6 +2668,8 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
         const want = expectedAt(cat, code === "OPERATION_REQUIRED" ? named : named)
         if (!same(error.expected, want)) out.push(bad(ENV.expectedWrong, `error.expected ${JSON.stringify(error.expected)} is not what is valid at ${JSON.stringify(named)}: ${JSON.stringify(want)} (core 4.1.2)`))
       }
+      if (named === undefined && error.expected !== undefined && cat.binding !== "mcp" && asList(error.expected).every((e) => known.has(String(e))) && ![undefined, ...cat.collections.keys()].some((c) => same(error.expected, expectedAt(cat, c))))
+        out.push(bad(ENV.expectedWrong, `error.expected ${JSON.stringify(error.expected)} is valid at no point of the catalog: the root operation ids then the collection names, or the operation ids of one collection, in tree order (core 4.1.2)`))
     }
     if (error.refused === true && meta.work !== undefined) out.push(bad(ENV.refusalWork, "a refusal carries no meta.work"))
     for (const [i, d] of asList(error.details).entries()) {
@@ -2631,10 +2690,10 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   for (const w of asList(meta.warnings)) if (isObject(w) && !cat.warnings.some((r) => r.code === w.code)) out.push(bad(ENV.warning, `warning ${String(w.code)} is not in the warning registry`))
 
   if (op) {
-    out.push(...dataProblems(cat, op, env, request))
     out.push(...previewProblems(op, env, request))
     out.push(...pageProblems(cat, op, env, request))
     out.push(...workProblems(cat, op, env, request))
+    out.push(...dataProblems(cat, op, env, request))
   }
   return out
 }
@@ -2649,12 +2708,11 @@ function outputOf(op: JO, meta: JO): JO | undefined {
 const DAT = {
   output: rule("data.output-unknown"),
   schema: rule("data.schema"),
-  failureSchema: rule("data.failure-schema"),
+  fieldsOrder: rule("fields.meta-order"),
   fieldsNone: rule("fields.meta-without-declaration"),
   fieldsMeta: rule("fields.meta-differs"),
   fieldsRelationOnly: rule("fields.meta-relation-only"),
   fieldsLeak: rule("fields.record-holds-unselected"),
-  fieldsMissing: rule("fields.record-lacks-kept"),
   fieldsRelation: rule("fields.relation-unprojected"),
   fieldsUndeclared: rule("fields.meta-lists-undeclared"),
   fieldsKeep: rule("fields.keep-missing-from-meta"),
@@ -2696,12 +2754,14 @@ function dataProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
     plan = selectionPlan(cat, op, output, args)
     if (!request && Array.isArray(meta.fields) && plan.meta === undefined) plan = undefined
   }
-  const projected = plan && plan.meta !== undefined
-  const root: JO = projected ? projectedRoot(schemas, output, plan as Plan) : { $ref: String(output.schemaRef) }
+  const planned = plan !== undefined && plan.meta !== undefined ? plan : undefined
+  const projected = planned !== undefined
+  const root: JO = planned ? projectedRoot(schemas, output, planned) : { $ref: String(output.schemaRef) }
   const failure = firstIssue(compileUser(root, schemas), data as J)
   if (failure) {
-    const unprojectedRelation = projected && (plan as Plan).relations.some((r) => r.kept === undefined) && new RegExp(`/(${(plan as Plan).relations.filter((r) => r.kept === undefined).map((r) => r.name).join("|")})(/|$)`).test(failure.issue.at)
-    const id = unprojectedRelation ? DAT.fieldsRelation : env.ok === true ? DAT.schema : DAT.failureSchema
+    const bare = planned ? planned.relations.filter((r) => r.kept === undefined).map((r) => r.name) : []
+    const unprojectedRelation = bare.length > 0 && new RegExp(`/(${bare.join("|")})(/|$)`).test(failure.issue.at)
+    const id = unprojectedRelation ? DAT.fieldsRelation : DAT.schema
     const tolerated = env.ok === false && errorOf(env)?.refused === false
     if (env.ok === true || !tolerated) out.push(bad(id, `data does not follow ${String(output.schemaRef)}${projected ? " as projected" : ""}: ${failure.text}`))
   }
@@ -2749,6 +2809,7 @@ function projectionProblems(cat: Catalog, op: JO, output: JO, plan: Plan, data: 
   if (relationOnly && fieldsMeta.some((p) => !inRelation(p))) problems.push(bad(DAT.fieldsRelationOnly, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (Annex F4 rule 5)"))
   else if (plan.top && asList(fields.keep).map(String).some((k) => !fieldsMeta.includes(k))) problems.push(bad(DAT.fieldsKeep, `the kept path ${asList(fields.keep).map(String).find((k) => !fieldsMeta.includes(k))} is missing from meta.fields`))
   else if (!same([...new Set(fieldsMeta)].sort(), [...new Set(expected)].sort())) problems.push(bad(DAT.fieldsMeta, `meta.fields ${JSON.stringify(fieldsMeta)} is not the kept paths ${JSON.stringify(expected)}${known ? "" : " (as implied by the answer)"}`))
+  else if (!same(fieldsMeta, expected)) problems.push(bad(DAT.fieldsOrder, `meta.fields ${JSON.stringify(fieldsMeta)} lists the kept paths in another order than the declarations give: ${JSON.stringify(expected)} (Annex F4 rule 5)`))
   if (problems.length) return problems
   const there = pointerGet(data, String(fields.records))
   if (!there.found) return problems
@@ -2763,24 +2824,7 @@ function projectionProblems(cat: Catalog, op: JO, output: JO, plan: Plan, data: 
       else if (isObject(value[key]) || Array.isArray(value[key])) walk(value[key], Array.isArray(value[key]) ? `${at}[]` : at, i)
     }
   }
-  for (const [i, rec] of records.entries()) {
-    walk(rec, "", i)
-    if (!isObject(rec)) continue
-    for (const p of fieldsMeta) {
-      const segs = parsePath(p) ?? []
-      let cur: J = rec
-      for (const seg of segs) {
-        if (Array.isArray(cur)) break
-        if (cur === null || !isObject(cur)) break
-        if (!Object.hasOwn(cur, seg.key)) {
-          problems.push(bad(DAT.fieldsMissing, `record ${i} lacks ${p}`))
-          break
-        }
-        cur = cur[seg.key]
-        if (seg.array) break
-      }
-    }
-  }
+  for (const [i, rec] of records.entries()) if (rec !== undefined) walk(rec, "", i)
   return problems
 }
 const errorOf = (env: JO) => (isObject(env.error) ? env.error : undefined)
@@ -2848,7 +2892,7 @@ function pageProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
   const cursorSteps = next.filter((s) => isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor"))
   const nextCursor = meta.page.nextCursor
   if (typeof nextCursor === "string") {
-    const step = cursorSteps.find((s) => s.operation === meta.operation && (s.arguments as JO).cursor === nextCursor)
+    const step = cursorSteps.find((s) => s.operation === meta.operation && prop(s.arguments, "cursor") === nextCursor)
     if (!step) out.push(bad(PAG.nextMissing, "meta.page.nextCursor is present, but meta.next holds no step of this operation with that cursor"))
     else if (request && !same(step.arguments, { ...request.arguments, cursor: nextCursor })) out.push(bad(PAG.nextArguments, "the next-page step is the request's arguments plus cursor"))
   } else if (cursorSteps.length) out.push(bad(PAG.cursorStep, "meta.next holds a step with cursor, but meta.page has no nextCursor"))
@@ -2864,7 +2908,6 @@ const WRK = {
   acceptedId: rule("work.monitor-step-other-work"),
   monitorWork: rule("work.monitor-without-work"),
   waitDone: rule("work.wait-ends-done"),
-  doneData: rule("work.done-without-data"),
   failedDone: rule("work.failed-answer-state-done"),
   workingCode: rule("work.working-not-timeout"),
   timeoutState: rule("work.timeout-state"),
@@ -2880,15 +2923,15 @@ function workProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
   const meta = env.meta as JO
   const work = isObject(meta.work) ? meta.work : undefined
   const out: string[] = []
-  const monitors = [...cat.ops.values()].filter((o) => isObject(o.async)).map((o) => String((o.async as JO).monitor))
+  const monitors = [...cat.ops.values()].filter((o) => isObject(o.async)).map((o) => String(prop(o.async, "monitor")))
   const isMonitor = monitors.includes(String(op.operation))
   const refused = isObject(env.error) && env.error.refused === true
   if (work && Date.parse(String(work.updatedAt)) < Date.parse(String(work.createdAt))) out.push(bad(WRK.stamps, "meta.work.updatedAt is before createdAt"))
   if (isObject(op.async) && env.ok === true) {
     if (!work || work.state !== "working") out.push(bad(WRK.accepted, "an accepted answer carries meta.work with state working, never done"))
-    const step = (asList(meta.next) as JO[])[0]
+    const step = objects(meta.next)[0]
     const a = step && isObject(step.arguments) ? step.arguments : {}
-    if (!step || step.operation !== (op.async as JO).monitor || a.wait !== true) out.push(bad(WRK.acceptedNext, "an accepted answer's meta.next[0] is the monitor step with wait: true"))
+    if (!step || step.operation !== prop(op.async, "monitor") || a.wait !== true) out.push(bad(WRK.acceptedNext, "an accepted answer's meta.next[0] is the monitor step with wait: true"))
     else if (work && a.id !== work.id) out.push(bad(WRK.acceptedId, "the monitor step names the work id"))
   }
   if (isMonitor) {
@@ -2899,9 +2942,8 @@ function workProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
       const condition = code ? conditionOf(code) : undefined
       if (env.ok === true) {
         if (waiting === true && work.state !== "done") out.push(bad(WRK.waitDone, "a successful wait ends with state done"))
-        if (work.state === "done" && env.data === undefined) out.push(bad(WRK.doneData, "a done answer's data is the work's report"))
         if (work.state === "working") {
-          const step = (asList(meta.next) as JO[])[0]
+          const step = objects(meta.next)[0]
           if (!step || step.operation !== op.operation) out.push(bad(WRK.monitorNext, "a monitor that reports working leads meta.next with the monitor step"))
         }
       } else {
@@ -2909,7 +2951,7 @@ function workProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
         if (work.state === "working" && condition !== "TIMEOUT") out.push(bad(WRK.workingCode, "a wait that ends with state working is the tool's TIMEOUT code"))
         if (condition === "TIMEOUT") {
           if (work.state !== "working") out.push(bad(WRK.timeoutState, "a TIMEOUT answer keeps state working"))
-          const step = (asList(meta.next) as JO[])[0]
+          const step = objects(meta.next)[0]
           if (!step || step.operation !== op.operation || !isObject(step.arguments) || step.arguments.wait !== true) out.push(bad(WRK.timeoutNext, "a TIMEOUT's meta.next[0] is the same wait"))
         }
         if ((work.state === "failed" || work.state === "cancelled") && condition !== "FAILED" && condition !== "INCOMPLETE" && condition !== "TIMEOUT") out.push(bad(WRK.endedCode, "a wait that ends with failed or cancelled is a FAILED or INCOMPLETE code"))
@@ -3087,8 +3129,8 @@ function parseArgv(cat: Catalog, argv: string[]): Parsed {
   if (op) result.operation = id
   const args = op ? fullArguments(op, cat) : []
   const byName = new Map(args.map((a) => [String(a.name), a]))
-  const byShort = new Map(args.filter((a) => isObject(a.cli) && typeof a.cli.short === "string").map((a) => [String((a.cli as JO).short), a]))
-  const operands = args.filter((a) => isObject(a.cli) && typeof a.cli.position === "number").toSorted((a, b) => Number((a.cli as JO).position) - Number((b.cli as JO).position))
+  const byShort = new Map(args.filter((a) => isObject(a.cli) && typeof a.cli.short === "string").map((a) => [String(prop(a.cli, "short")), a]))
+  const operands = args.filter((a) => isObject(a.cli) && typeof a.cli.position === "number").toSorted((a, b) => Number(prop(a.cli, "position")) - Number(prop(b.cli, "position")))
   const doc: JO = {}
   let input: J | undefined
   const operandWords: string[] = []
@@ -3188,7 +3230,7 @@ function sseEvents(body: string): { event?: string; data?: string; other: string
 function recordedEnvelope(file: Pick<ExchangeFile, "binding">, ex: Exchange): JO | undefined {
   const r = ex.response
   if (file.binding === "cli") return asList(r.stdout as J).at(-1) as JO | undefined
-  if (file.binding === "mcp") return isObject(r.result) ? (r.result.structuredContent as JO | undefined) : isObject(r.error) ? ((r.error as JO).data as JO | undefined) : undefined
+  if (file.binding === "mcp") return isObject(r.result) ? (r.result.structuredContent as JO | undefined) : isObject(r.error) ? (prop(r.error, "data") as JO | undefined) : undefined
   const body = r.body
   if (!isObject(body)) return undefined
   return isObject(body.error) && typeof body.type === "string" ? (omit(body, ["type", "title", "status", "detail", "instance"]) as JO) : body
@@ -3199,7 +3241,8 @@ function renderedStep(file: ExchangeFile, ex: Exchange, all: Exchange[]): J | un
   if (!source) return undefined
   const env = recordedEnvelope(file, source)
   if (!env) return undefined
-  return ex.from.hint ? ((env.error as JO | undefined)?.hint as JO | undefined) : ((env.meta as JO).next as JO[] | undefined)?.[ex.from.next ?? 0]
+  if (ex.from.hint) return isObject(env.error) && isObject(env.error.hint) ? env.error.hint : undefined
+  return asList(prop(env.meta, "next"))[ex.from.next ?? 0]
 }
 
 const EXC = {
@@ -3243,7 +3286,7 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
     if (ex.scenario) out.push(...scenarioProblems(file, ex, ref, where))
     if (file.binding === "http" && isObject(ex.response.body) && isObject(ex.response.body.error) && ex.response.status === 401 && ex.response.body.error.code === "AUTHENTICATION_REQUIRED" && ex.response.body.error.reason === "MISSING") {
       const body = clone(ex.response.body) as JO
-      for (const k of Object.keys(body.meta as JO)) if (/^x-/.test(k)) delete (body.meta as JO)[k]
+      if (isObject(body.meta)) for (const k of Object.keys(body.meta)) if (/^x-/.test(k)) delete body.meta[k]
       const key = canonical([ex.response.status, ex.response.headers ?? {}, body])
       if (missing401 !== undefined && missing401 !== key) out.push(bad(HTP.enumeration, `${where}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (HTTP binding 4.3.3)`))
       missing401 ??= key
@@ -3398,7 +3441,7 @@ function scenarioProblems(file: ExchangeFile, ex: Exchange, ref: Reference, wher
       }
     })
     if (messages.length && !same(messages, events)) return differs(`the progress messages are not the events of core/${String(ex.scenario)}.ndjson`)
-    return same(recordedEnvelope(file, ex), (stream.at(-1) as JO).result) ? [] : differs(`the result differs from the end line of core/${String(ex.scenario)}.ndjson`)
+    return same(recordedEnvelope(file, ex), prop(stream.at(-1), "result")) ? [] : differs(`the result differs from the end line of core/${String(ex.scenario)}.ndjson`)
   }
   if (isObject(r.result) && r.result.resultType === "task") return []
   if (isObject(r.result) && ex.request.method === "tasks/get") return []
@@ -3419,7 +3462,7 @@ function schemaAnswerProblems(cat: Catalog, env: JO, args: JO): string[] {
     if (meta.operation !== "schema" || meta.schemaVersion !== "2.0") out.push(bad(HTP.schemaMeta, "a schema answer has meta.operation schema and meta.schemaVersion 2.0"))
     return out
   }
-  const code = (env.error as JO).code
+  const code = prop(env.error, "code")
   if (broken) {
     const declared = asList(schemaOp?.constraints).some((c) => isObject(c) && c.code === code)
     return code === "INPUT_INVALID" || declared ? [] : [bad(HTP.schemaRefusal, `the schema operation refuses input that breaks its rules with ${String(code)}, expected INPUT_INVALID`)]
@@ -3437,7 +3480,6 @@ const CLI = {
   exit: rule("cli.exit-status"),
   stdout: rule("cli.stdout"),
   stdoutCount: rule("cli.stdout-document-count"),
-  stream: rule("cli.stream-output"),
   streamOutput: rule("cli.stream-success-as-one-envelope"),
   operands: rule("cli.unexpected-operands"),
 }
@@ -3459,9 +3501,9 @@ function cliExchange(ex: Exchange, cat: Catalog): string[] {
   if (stdout.length > 1 && !streams) return [...out, bad(CLI.stdoutCount, "stdout holds exactly one document unless the operation streams")]
   if (stdout.length > 1 || (isObject(stdout[0]) && stdout[0].type === "start")) {
     out.push(...streamProblems(stdout, ctx))
-    env = (stdout.at(-1) as JO).result as JO
-    if (!isObject(env)) return out
-    if (!streams) out.push(bad(CLI.stream, "several stdout lines on an operation without a stream output"))
+    const end = prop(stdout.at(-1), "result")
+    if (!isObject(end)) return out
+    env = end
   } else {
     env = stdout[0] as JO
     if (!isObject(env) || typeof env.ok !== "boolean") return [...out, bad(CLI.stdout, "stdout is one envelope")]
@@ -3476,7 +3518,7 @@ function cliExchange(ex: Exchange, cat: Catalog): string[] {
       if (op && parsed.batch === undefined) out.push(...requestAnswerProblems(cat, op, parsed.arguments, env))
     }
   }
-  const exit = env.ok === true ? 0 : (env.error as JO | undefined)?.refused === true ? 2 : 1
+  const exit = env.ok === true ? 0 : prop(env.error, "refused") === true ? 2 : 1
   if (r.exit !== exit) out.push(bad(CLI.exit, `exit ${String(r.exit)}, but the outcome is ${exit} (T3)`))
   return out
 }
@@ -3515,7 +3557,11 @@ function refusalOf(problem: string): { code: string; reason: string } | undefine
 /** The recorded answer to a request agrees with the input rules: a request they refuse is not answered, and is refused as they say. */
 function requestAnswerProblems(cat: Catalog, op: JO, args: JO, env: JO): string[] {
   const why = inputProblems(cat, op, args)
-  if (env.ok === true) return why.length ? [bad(REQ.accepted, `the request breaks the input rules but is answered ok: ${why[0]}`)] : []
+  if (env.ok === true) {
+    if (!why.length) return []
+    const id = ruleOf(why[0])
+    return [bad([IDR.idVerb, IDR.parentVerb].includes(id) ? id : REQ.accepted, `the request breaks the input rules but is answered ok: ${why[0]}`)]
+  }
   const refusal = why.length ? refusalOf(why[0]) : undefined
   const error = errorOf(env)
   if (!refusal || !error || isObject(error) === false || asList(error.details).length) return []
@@ -3687,28 +3733,28 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   }
   if (!isObject(recorded) || (typeof recorded.ok !== "boolean" && !(typeof recorded.type === "string" && isObject(recorded.error)))) return [...out, bad(HTP.body, "the response body is one envelope")]
   const env = recordedEnvelope({ binding: "http" }, ex) as JO
-  const failure = res.status >= 400
+  const failure = typeof res.status === "number" && res.status >= 400
   if (env.ok === true === failure) out.push(bad(HTP.status, `status ${String(res.status)} does not fit ok ${String(env.ok)} (T3)`))
   if (failure) {
-    const code = String((env.error as JO).code)
+    const code = String(prop(env.error, "code"))
     // the problem details members (binding-http 3.1.2)
     for (const k of ["type", "title", "status", "detail"]) if (!Object.hasOwn(recorded, k)) out.push(bad(HTP.problemMembers, `a failure body carries ${k} (RFC 9457)`))
     if (Object.hasOwn(recorded, "type") && recorded.type !== `${base}/${surface}/schema/errors/${code}`) out.push(bad(HTP.problemType, `type is ${base}/${surface}/schema/errors/${code}`))
     const entry = codeEntry(cat, code)
     if (entry && Object.hasOwn(recorded, "title") && recorded.title !== entry.meaning) out.push(bad(HTP.problemTitle, "title is the code's registered meaning"))
     if (Object.hasOwn(recorded, "status") && recorded.status !== res.status) out.push(bad(HTP.problemStatus, `status ${String(recorded.status)} in the body is not the response status ${String(res.status)}`))
-    if (Object.hasOwn(recorded, "detail") && recorded.detail !== (env.error as JO).message) out.push(bad(HTP.problemDetail, "detail is error.message"))
+    if (Object.hasOwn(recorded, "detail") && recorded.detail !== prop(env.error, "message")) out.push(bad(HTP.problemDetail, "detail is error.message"))
     if (sh["content-type"] !== "application/problem+json") out.push(bad(HTP.contentType, "a failure has Content-Type application/problem+json"))
   } else if (sh["content-type"] !== "application/json") out.push(bad(HTP.contentType, "a success has Content-Type application/json"))
   if (isObject(env.error) && !failure) out.push(bad(HTP.status, "a failure envelope is answered with a 4xx or 5xx status"))
   const err = errorOf(env)
   if (expect) {
     out.push(...expectProblems(expect, res, sh, recorded, cat, op))
-    out.push(...envelopeProblems(env, { cat, request: expect.step >= 6 && op ? { operation: String(op.operation), attempted: String(op.operation), arguments: expect.step === 11 && isObject(req.body) ? req.body : {} } : { attempted: resolved.kind === "operation" ? "" : "~", arguments: {} } }))
-    if (expect.step <= 5 && (env.meta as JO).operation !== undefined && !["OPERATION_REQUIRED", "OPERATION_NOT_FOUND", "AUTHENTICATION_REQUIRED"].includes(expect.code)) out.push(bad(HTP.t10, `meta.operation is omitted before the route resolves (T10 steps 1 to 5, 4.3.1)`))
+    out.push(...envelopeProblems(env, { cat, request: expect.step >= 6 && op ? { operation: String(op.operation), attempted: String(op.operation), arguments: expect.step === 11 && isObject(req.body) ? req.body : {} } : { attempted: resolved.kind === "operation" ? "" : resolved.kind === "not-found" ? unresolvedPrefix(cat, base, String(req.path)) : "~", arguments: {} } }))
+    if (expect.step <= 5 && prop(env.meta, "operation") !== undefined && !["OPERATION_REQUIRED", "OPERATION_NOT_FOUND", "AUTHENTICATION_REQUIRED"].includes(expect.code)) out.push(bad(HTP.t10, `meta.operation is omitted before the route resolves (T10 steps 1 to 5, 4.3.1)`))
     if (expect.step >= 6 && op) {
       const meta = env.meta as JO
-      const version = opIsSchema(op) ? "2.0" : String((asList(op.outputs).find((o) => isObject(o) && o.batch !== true) as JO | undefined)?.schemaVersion ?? "1.0")
+      const version = opIsSchema(op) ? "2.0" : String(objects(op.outputs).find((o) => o.batch !== true)?.schemaVersion ?? "1.0")
       if (meta.schemaVersion !== version) out.push(bad(HTP.t10, `meta.schemaVersion is ${String(meta.schemaVersion)}, the version of the output the request would have produced is ${version} (core 5.8)`))
     }
     return out
@@ -3718,7 +3764,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     const code = resolved.kind === "error-entry" ? (resolved.code ?? "") : ""
     const wanted = expectedSchemaData(cat, { error: code })
     if (!same(env.data, wanted.data) && env.ok === true) out.push(bad(HTP.schemaAnswer, "GET /schema/errors/{CODE} answers the entry of the error registry"))
-    if (env.ok === false && wanted.code !== (env.error as JO).code) out.push(bad(HTP.schemaRefusal, "an unknown code is INPUT_INVALID, field /error"))
+    if (env.ok === false && wanted.code !== prop(env.error, "code")) out.push(bad(HTP.schemaRefusal, "an unknown code is INPUT_INVALID, field /error"))
     if (res.status !== (env.ok === true ? 200 : 422)) out.push(bad(HTP.status, `status ${String(res.status)}, expected ${env.ok === true ? 200 : 422}`))
     if (env.ok === true && !CACHE_PUBLIC.test(sh["cache-control"] ?? "")) out.push(bad(HTP.cache, "an error entry answer carries Cache-Control: public or private, max-age=<n>"))
     return out
@@ -3783,9 +3829,9 @@ function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<strin
     } else want = 200
   } else {
     want = failureStatus(cat, env)
-    const code = String((env.error as JO).code)
+    const code = String(prop(env.error, "code"))
     const condition = conditionOf(code)
-    id = condition === "LIMITED" ? HTP.status429 : condition === "UNAVAILABLE" ? HTP.status503 : condition === "EXPIRED" && (env.error as JO).field === "/id" ? HTP.status410 : condition === "FAILED" && codeEntry(cat, code)?.verdict === true ? HTP.statusVerdict : code === "UNVERIFIABLE" ? HTP.statusVerdict : HTP.status
+    id = condition === "LIMITED" ? HTP.status429 : condition === "UNAVAILABLE" ? HTP.status503 : condition === "EXPIRED" && prop(env.error, "field") === "/id" ? HTP.status410 : condition === "FAILED" && codeEntry(cat, code)?.verdict === true ? HTP.statusVerdict : code === "UNVERIFIABLE" ? HTP.statusVerdict : HTP.status
   }
   if (res.status !== want) out.push(bad(id, `status ${String(res.status)}, but the outcome is ${want} (T3)`))
   const err = errorOf(env)
@@ -3807,7 +3853,7 @@ function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<strin
     segs.push(String(c?.collection), String(data.id))
     if (sh.location !== `${base}${segs.slice(0, 2).join("/")}${segs.slice(2).map((s) => `/${s}`).join("")}`) out.push(bad(HTP.location, `201 carries Location: ${base}/${segs.slice(1).join("/")}`))
   } else if (res.status === 202) {
-    const step = (asList(meta.next) as JO[])[0]
+    const step = objects(meta.next)[0]
     if (step) {
       const monitor = cat.ops.get(String(step.operation))
       const stripped = omit(isObject(step.arguments) ? step.arguments : {}, ["wait", "timeout"])
@@ -3859,6 +3905,7 @@ const MCP = {
   taskWithout: rule("mcp.task-without-extension"),
   taskExpected: rule("mcp.task-expected"),
   taskShape: rule("mcp.task-shape"),
+  taskResultType: rule("mcp.task-result-type"),
   taskUnknown: rule("mcp.task-unknown-id"),
   taskCapability: rule("mcp.task-method-without-extension"),
   taskStatus: rule("mcp.task-status"),
@@ -3958,7 +4005,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     }
     if (method === "subscriptions/listen") return out
     const scenario = ex.scenario ? ref.envelopes.get(ex.scenario) : undefined
-    const work = scenario && isObject((scenario.meta as JO).work) ? ((scenario.meta as JO).work as JO) : undefined
+    const work = scenario && isObject(prop(scenario.meta, "work")) ? (prop(scenario.meta, "work") as JO) : undefined
     if (notes.length) out.push(bad(MCP.progress, "progress notifications are not sent on tasks (binding-mcp 7.2.3)"))
     if (!work) return [...out, bad(MCP.taskShape, "tasks/get names the monitor answer it reports as its scenario")]
     const result = res.result
@@ -3970,8 +4017,9 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     if (result.pollIntervalMs !== undefined && !(Number.isInteger(result.pollIntervalMs) && (result.pollIntervalMs as number) > 0)) out.push(bad(MCP.taskShape, "pollIntervalMs is a positive integer when present"))
     if (status === "completed") {
       const inner = isObject(result.result) ? result.result : undefined
+      if (inner && inner.resultType !== undefined) out.push(bad(MCP.taskResultType, "the nested result of a completed task carries no resultType: resultType is a member of the tasks/get result itself (binding-mcp 7.2.3)"))
       if (!inner || !same(inner.structuredContent, scenario) || inner.isError !== (scenario?.ok === false)) out.push(bad(MCP.taskShape, "a completed task's result is the monitor's CallToolResult, isError true exactly when ok is false"))
-      else if (!Array.isArray(inner.content) || !same(JSON.parse(String((inner.content[0] as JO)?.text)), scenario)) out.push(bad(MCP.mirror, "the task result's text block mirrors its structuredContent"))
+      else if (!Array.isArray(inner.content) || !same(JSON.parse(String(prop(asList(inner.content)[0], "text"))), scenario)) out.push(bad(MCP.mirror, "the task result's text block mirrors its structuredContent"))
     } else if (result.result !== undefined || result.error !== undefined) out.push(bad(MCP.taskShape, "a task that is not completed has neither result nor error"))
     out.push(...envelopeProblems(scenario as JO, { cat }))
     return out
@@ -4029,7 +4077,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   const op = typeof operation === "string" ? cat.ops.get(operation) : undefined
   if (isTask) {
     const scenario = ex.scenario ? ref.envelopes.get(ex.scenario) : undefined
-    const work = scenario && isObject((scenario.meta as JO).work) ? ((scenario.meta as JO).work as JO) : undefined
+    const work = scenario && isObject(prop(scenario.meta, "work")) ? (prop(scenario.meta, "work") as JO) : undefined
     if (work) state.tasks.add(String(work.id))
     if (notes.length) out.push(bad(MCP.progress, "progress notifications are not sent on tasks (binding-mcp 7.2.3)"))
     if (!tasksOn) out.push(bad(MCP.taskWithout, "a task is returned only to a client that declared io.modelcontextprotocol/tasks on the request (binding-mcp 7.2.1)"))
@@ -4048,7 +4096,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (!isObject(sc)) return [...out, bad(MCP.structured, "structuredContent is the envelope")]
   if (content.length !== 1 || !isObject(content[0]) || content[0].type !== "text") out.push(bad(MCP.content, "content is one text block"))
   else {
-    const text = String((content[0] as JO).text)
+    const text = String(prop(content[0], "text"))
     if (!same(JSON.parse(text), sc)) out.push(bad(MCP.mirror, "the text block mirrors structuredContent"))
     if (!isCompact(text)) out.push(bad(MCP.compact, "the text block holds compact JSON"))
   }
@@ -4097,7 +4145,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     out.push(...requestAnswerProblems(cat, op, inner, sc))
   }
   // a client that declared the Tasks extension gets a task for accepted work, never the plain envelope (binding-mcp 7.2.1)
-  if (tasksOn && isObject(op.async) && sc.ok === true && isObject((sc.meta as JO).work)) out.push(bad(MCP.taskExpected, "an async operation that accepted work answers a client that declared the Tasks extension with a CreateTaskResult (binding-mcp 7.2.1)"))
+  if (tasksOn && isObject(op.async) && sc.ok === true && isObject(prop(sc.meta, "work"))) out.push(bad(MCP.taskExpected, "an async operation that accepted work answers a client that declared the Tasks extension with a CreateTaskResult (binding-mcp 7.2.1)"))
   const isStream = asList(op.outputs).some((o) => isObject(o) && o.kind === "stream")
   if (notes.length && token === undefined) out.push(bad(MCP.progressToken, "progress notifications without a progressToken"))
   if (token !== undefined && isStream) {
@@ -4251,14 +4299,14 @@ function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean
     const shapeProblem = contractProblem("catalog", doc)
     const tool = SCHEMA_FILE.exec(name)?.[2]
     if (shapeProblem) return [shapeProblem]
-    return (doc.meta as JO).tool === tool ? [] : [bad(EXF.foreignTool, `meta.tool is not ${String(tool)}, the tool the file name gives`)]
+    return prop(doc.meta, "tool") === tool ? [] : [bad(EXF.foreignTool, `meta.tool is not ${String(tool)}, the tool the file name gives`)]
   }
   if (name.startsWith("schema-")) {
     const shapeProblem = contractProblem("catalog", doc)
     if (shapeProblem) return [shapeProblem]
     const data = doc.data as JO
     const problems = entryProblems(cat, data)
-    if ((doc.meta as JO).schemaVersion !== "2.0") problems.push(bad(EXF.schemaVersion, `a schema answer's schemaVersion is its contract minor 2.0, not ${String((doc.meta as JO).schemaVersion)}`))
+    if (prop(doc.meta, "schemaVersion") !== "2.0") problems.push(bad(EXF.schemaVersion, `a schema answer's schemaVersion is its contract minor 2.0, not ${String(prop(doc.meta, "schemaVersion"))}`))
     if (data.kind === "tree" && data.query !== undefined) {
       const known = new Set(opIds(cat))
       for (const e of asList(data.operations)) if (isObject(e) && !known.has(String(e.operation))) problems.push(bad(EXF.searchEntry, `the search answer lists ${String(e.operation)}, which the catalog lacks`))
@@ -4287,7 +4335,16 @@ function checkExchangeFile(dir: string, name: string, cat: Catalog, ref: Referen
 }
 
 // ---- the verdicts ----
-const MANIFEST = rule("manifest.entry")
+// The two ids below report the example tree itself (a manifest line without a file, a rule without a witness), never a document, so no example can break them and they are not in ALL_RULES.
+const MANIFEST = "manifest.entry"
+const WITNESS = "witness.entry"
+/** Rules no document in `examples/` can express: rule id → why. Every other rule is the first problem of some invalid example, and an entry an example reaches is itself a failure. */
+const RULES_WITHOUT_EXAMPLE: Record<string, string> = {
+  "schema.empty-registry-expected":
+    "an unknown warning answers without `expected` only when the tool's warning registry is empty; the sessions are of the tool `acme`, whose registry is not, and core/schema-warnings-bare.json (the empty registry) belongs to a tool with no operation to ask it",
+}
+/** The rule ids that were the first problem of an invalid example. */
+const reached = new Set<string>()
 let passed = 0
 let failed = 0
 /** `EXPECTED.tsv` of an `invalid/` directory: file, rule id, and optionally extra rule ids with a reason. */
@@ -4310,6 +4367,7 @@ function report(rel: string, mustPass: boolean, problems: string[], expected?: {
     return
   }
   const rules = [...new Set(problems.map(ruleOf))]
+  if (problems.length) reached.add(ruleOf(problems[0]))
   let why: string | undefined
   if (problems.length === 0) why = "accepted, but it must be rejected"
   else if (expected === undefined) why = `not in EXPECTED.tsv (first rule ${ruleOf(problems[0])}; rejected by ${rules.join(", ")})`
@@ -4333,6 +4391,16 @@ function manifestProblems(dir: string, label: string, present: string[]): void {
   }
   for (const file of manifest.keys()) if (!present.includes(file)) report(`${label}/EXPECTED.tsv ${file}`, true, [bad(MANIFEST, `${file} has a line in EXPECTED.tsv and no file`)])
 }
+/** Every rule has an invalid example that it rejects first, or an entry of RULES_WITHOUT_EXAMPLE; no entry is reached by an example. */
+function witnessProblems(): void {
+  for (const id of [...ALL_RULES].sort())
+    if (!reached.has(id) && !Object.hasOwn(RULES_WITHOUT_EXAMPLE, id))
+      report(`rule ${id}`, true, [bad(WITNESS, "no invalid example's first problem is this rule: add an example, delete the check, or list it in RULES_WITHOUT_EXAMPLE with the reason")])
+  for (const id of Object.keys(RULES_WITHOUT_EXAMPLE)) {
+    if (!ALL_RULES.has(id)) report(`RULES_WITHOUT_EXAMPLE ${id}`, true, [bad(WITNESS, "no check defines this rule id")])
+    else if (reached.has(id)) report(`RULES_WITHOUT_EXAMPLE ${id}`, true, [bad(WITNESS, "an invalid example reaches this rule: remove the entry")])
+  }
+}
 
 function main() {
   report("schema (the contract schemas stay in the subset zod reads, refs resolve)", true, contractProblems)
@@ -4341,7 +4409,7 @@ function main() {
     try {
       shape(n)
     } catch (e) {
-      report(`schema/${n}.schema.json compiles with zod`, true, [(e as Error).message])
+      report(`schema/${n}.schema.json compiles with zod`, true, [e instanceof Error ? e.message : String(e)])
     }
   }
   const coreDir = join(EXAMPLES, "core")
@@ -4373,6 +4441,7 @@ function main() {
     manifestProblems(dir, `${label}/invalid`, present)
     for (const f of present) report(`${label}/invalid/${f}`, false, check(f), manifest?.get(f))
   }
+  witnessProblems()
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 }

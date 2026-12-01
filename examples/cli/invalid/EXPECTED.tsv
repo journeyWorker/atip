@@ -13,7 +13,7 @@ batch-skipped-with-data.json	shape.batch-report
 batch-two-failed.json	batch.two-failed
 binding-unknown.json	exchange.binding
 collection-without-verb-answers-not-found.json	error.operation-required-or-not-found
-commit-answer-without-committed.json	data.schema	preview.committed-missing	the report schema and the preview rule both require committed
+commit-answer-without-committed.json	preview.committed-missing	data.schema	the report schema and the preview rule both require committed; the output schema requires the member the case removes as well
 commit-step-digest-differs.json	exchange.step-not-rendered
 commit-step-input-word-value-differs.json	exchange.step-not-rendered
 commit-step-without-digest-flag.json	input.accepted-though-invalid	exchange.step-not-rendered	a commit without a digest is also not the rendering of the commit step
@@ -84,3 +84,9 @@ unknown-work-exit-1.json	cli.exit-status
 wait-ends-working.json	work.wait-ends-done
 wait-without-wait.json	work.monitor-without-wait-fails
 where-limit-answered-invalid-value.json	query.limit-answered-invalid
+batch-incomplete-without-failed-item.json	batch.success-with-failure
+batch-skipped-without-failure.json	batch.skipped-without-failure
+fields-meta-differs.json	fields.meta-differs
+fields-meta-order.json	fields.meta-order
+id-is-verb-answered.json	id.verb-collision
+parent-is-verb-answered.json	parent.verb-collision
