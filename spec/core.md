@@ -325,10 +325,13 @@ On every binding, a request is processed in this order, and steps 1–3 read no 
    `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), after filling any absent arguments from declared CLI `env` variables or
    defaults where applicable. When one input document has several validation errors, the tool MAY list all of them in
    `error.details` (6.1.1). The checks of this step run in a fixed order, so that every implementation reports the same
-   error for a document that breaks several rules: (a) `query.limits` on `where` and `include`; (b) the pattern, the
-   dot-segment rule and R2 on `id` and `parent`; (c) the query profile rules on `where`, `sort` and `include`; (d)
-   `maxLimit` on `limit` and on `include.<relation>.limit`; (e) the `Input` schema: required arguments, then unknown
-   argument keys, then values. The code and `error.field` of the answer are those of the first check that fails.
+   error for a document that breaks several rules: (a) `query.limits` on `where` and `include`; (b) on `id` and then
+   on `parent`, the pattern, then the dot-segment rule, then R2; (c) the query profile rules on `where`, then `sort`,
+   then `include`, where everything about a relation's options except the upper bound of its `limit` belongs here; (d)
+   `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations; (e)
+   the `Input` schema: required arguments, then unknown argument keys, then values. The code and `error.field` of the
+   answer are those of the first class that fails. Which of several failures inside one class is reported first is
+   fixed only as far as this list says.
 3. **Check `constraints` and `validators`** (12.5.3) on the complete argument set, refusing violations with the
    declared error code (or `INPUT_INVALID`, reason `CONSTRAINT` when a constraint declares no code).
 4. **Resolve context and objects, check preconditions** (6.3), reserve `idempotencyKey` when given (7.4), and execute
