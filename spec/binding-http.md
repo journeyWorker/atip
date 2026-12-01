@@ -83,8 +83,11 @@ the segments from left to right against the HTTP catalog using the collision rul
   with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`. That includes a path that names a known collection which has no
   collection-scoped route (such as `/{surface}/c` when `c` offers only item-scoped operations), a path with an empty
   segment (`/{surface}/members/`, `/{surface}/pages//comments`, or a trailing slash on an operation route), and a path
-  with a segment that is not valid percent-encoding of UTF-8 (`/{surface}/members/%ZZ`): an empty or undecodable segment
-  matches nothing, an item `id` or `parent` included. Its `expected` lists the operation ids of
+  with a segment whose percent-decoded bytes are not UTF-8 (`/{surface}/members/%FF`): an empty or undecodable segment
+  matches nothing, an item `id` or `parent` included. This rule covers requests that reach the tool's router. A request
+  target that is not valid URI syntax (`%ZZ`) may be refused earlier by the HTTP server with `400 Bad Request` (RFC
+  9112 §3.2), in a response this binding does not define; one that does reach the router matches nothing likewise. The
+  `expected` of the `404` lists the operation ids of
   the deepest collection the path resolved before the segment that matched nothing (`/{surface}/members/7/nope` lists
   the `members.*` operation ids; `/{surface}/pages/3/comments/9/nope` lists `comments.*`), or the root list of
   `spec/core.md` 4.1.2 when no collection resolved (`/{surface}/nope`) (subject to the authentication ordering of Table
