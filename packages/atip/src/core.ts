@@ -430,9 +430,12 @@ const relationsOf = (operation: CatalogOperation, include: Json | undefined): Re
 };
 
 /**
- * Steps 2 and 3 of core 4.4 for one input document: the query limits first, then the rules on `id` and `parent`, the
- * query profile, unknown keys, types and domains, requirements, then the constraints and validators. Several problems
- * of the `Input` check are reported together in `details` (core 6.1.1).
+ * Steps 2 and 3 of core 4.4 for one input document. Step 2 runs its classes in the fixed order of the spec, and the
+ * answer is the first class that fails: (a) `query.limits` on `where` and `include`; (b) on `id`, then `parent`, the
+ * pattern, the dot-segment rule, then R2; (c) the query profile on `where`, `sort`, then `include`; (d) `maxLimit` on
+ * `limit`, then on each relation's `limit` in declared order; (e) the `Input` schema: required arguments, unknown keys,
+ * then values, its problems listed together in `details` (core 6.1.1) under the first one's code and field. Then step
+ * 3, the constraints and validators.
  */
 export const validate = (
   catalog: Catalog,

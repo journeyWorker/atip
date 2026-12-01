@@ -186,12 +186,29 @@ export const limitFailure = (scope: QueryScope, document: JsonObject): ToolFailu
   return undefined;
 };
 
-/** A `limit` over `query.limits.maxLimit` (Annex Q3), refused before the `Input` schema reports it. */
+/**
+ * Class (d) of core 4.4 step 2: `limit` over `query.limits.maxLimit` (Annex Q3), then `include.<relation>.limit` over the
+ * relation's `maxLimit` (Annex Q5) in the order `query.relations` declares the relations, whatever order the request
+ * names them in. Refused before the `Input` schema reports it; a relation's limit that is no integer of at least 1 is
+ * class (c), `queryFailure`.
+ */
 export const maxLimitFailure = (scope: QueryScope, document: JsonObject): ToolFailure | undefined => {
   const limit = document["limit"];
   const max = scope.query.limits.maxLimit;
-  if (typeof limit !== "number" || limit <= max) return undefined;
-  return invalid("INVALID_VALUE", `limit is over the page size of ${max}`, "/limit", { expected: [String(max)], received: limit });
+  if (typeof limit === "number" && limit > max)
+    return invalid("INVALID_VALUE", `limit is over the page size of ${max}`, "/limit", { expected: [String(max)], received: limit });
+  const include = document["include"];
+  if (!isJsonObject(include)) return undefined;
+  for (const relation of scope.query.relations ?? []) {
+    const options = include[relation.name];
+    const given = isJsonObject(options) ? options["limit"] : undefined;
+    if (relation.maxLimit !== undefined && typeof given === "number" && given > relation.maxLimit)
+      return invalid("INVALID_VALUE", `limit is over the maxLimit of ${relation.name}`, `/include/${pointerToken(relation.name)}/limit`, {
+        expected: [String(relation.maxLimit)],
+        received: given,
+      });
+  }
+  return undefined;
 };
 
 // ---------------------------------------------------------------------------------------------------- the profile
@@ -333,16 +350,11 @@ export const queryFailure = (scope: QueryScope, document: JsonObject): ToolFailu
         const failure = whereFailure(relation.collection, target.query, options["where"], whereAt);
         if (failure !== undefined) return failure;
       }
-      // what the `Include` schema says of the options, said here: `checkValue` follows no `$ref` (Annex Q6)
+      // what the `Include` schema says of the options, said here: `checkValue` follows no `$ref` (Annex Q6); the upper
+      // bound of `limit` is class (d), `maxLimitFailure`
       const limit = options["limit"];
-      const maxLimit = relation.maxLimit ?? Number.MAX_SAFE_INTEGER;
-      if (limit !== undefined && !(typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 1 && limit <= maxLimit))
-        return invalid(
-          "INVALID_VALUE",
-          relation.maxLimit === undefined ? `the limit of ${name} is an integer of at least 1` : `the limit of ${name} is an integer from 1 to ${relation.maxLimit}`,
-          `${at}/limit`,
-          { ...(relation.maxLimit === undefined ? {} : { expected: [String(relation.maxLimit)] }), ...(limit === null ? {} : { received: limit }) },
-        );
+      if (limit !== undefined && !(typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 1))
+        return invalid("INVALID_VALUE", `the limit of ${name} is an integer of at least 1`, `${at}/limit`, limit === null ? {} : { received: limit });
       const fields = options["fields"];
       if (fields !== undefined && !Array.isArray(fields))
         return invalid("INVALID_VALUE", `the fields of ${name} are a list of field paths`, `${at}/fields`, fields === null ? {} : { received: fields });
@@ -351,7 +363,8 @@ export const queryFailure = (scope: QueryScope, document: JsonObject): ToolFailu
         for (const [index, path] of fields.entries()) {
           const here = `${at}/fields/${index}`;
           if (typeof path !== "string") return invalid("INVALID_VALUE", `the fields of ${name} are field paths`, here, path === null ? {} : { received: path });
-          if (!selectable.includes(path)) return invalid("INVALID_VALUE", `${path} is no field of ${name}`, here, { expected: [...selectable], received: path });
+          if (!selectable.includes(path))
+            return invalid("INVALID_VALUE", `${path} is not a selectable path of ${name}`, here, { expected: [...selectable], received: path });
         }
       }
     }

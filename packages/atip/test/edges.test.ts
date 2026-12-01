@@ -2,8 +2,10 @@
  * Requests at the edges of the profile and the surfaces, which the recorded exchanges do not show: `include` options,
  * `where` values nested as deep as their bytes allow, a client-chosen `id` on `create` and a collection action, paths
  * the router takes as they come, a dry run of an operation that accepts work, a body its framing does not announce, a
- * CLI `--sort` path with a comma in a bracketed key, and a cursor carried to another caller or context.
+ * CLI `--sort` path with a comma in a bracketed key, a cursor carried to another caller or context, the validation
+ * classes of a document that breaks two of them, and the package's own `search` ranking.
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -323,4 +325,96 @@ describe("a cursor is bound to the caller and the context it was issued for (cor
     expect(there.error).toMatchObject({ code: "CURSOR_INVALID" });
     expect(there.meta.context).toEqual({ account: "other" });
   });
+});
+
+describe("a document that breaks two validation classes is answered by the first (core 4.4 step 2)", () => {
+  // examples/core/invalid/input-acme.*-before-*.json: one document per adjacent pair of classes
+  const INVALID = new URL("../../../examples/core/invalid/", import.meta.url);
+  const expected: Readonly<Record<string, JsonObject>> = {
+    "input-acme.members.get.limits-before-id.json": { code: "INPUT_TOO_LARGE", reason: "TOO_COMPLEX", field: "/include/owners/where" },
+    "input-acme.members.get.id-before-profile.json": { code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/id" },
+    "input-acme.members.list.profile-before-max-limit.json": { code: "INPUT_INVALID", reason: "SORT_NOT_ALLOWED", field: "/sort/0" },
+    "input-acme.members.list.include-fields-before-limit.json": { code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/include/owners/fields/0" },
+    "input-acme.members.list.max-limit-before-required.json": { code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/limit" },
+    "input-acme.members.list.required-before-unknown.json": { code: "INPUT_INVALID", reason: "MISSING_ARGUMENT", field: "/team" },
+    "input-acme.members.list.unknown-before-values.json": { code: "INPUT_INVALID", reason: "UNKNOWN_ARGUMENT", field: "/bogus" },
+  };
+
+  test("every boundary of the examples, on every binding", async () => {
+    const boundaries = readdirSync(INVALID).filter((name) => name.startsWith("input-acme.") && name.includes("-before-"));
+    expect(boundaries.toSorted()).toEqual(Object.keys(expected).toSorted());
+    for (const name of boundaries) {
+      const operation = name.replace(/^input-acme\./, "").split(".").slice(0, 2).join(".");
+      const document = JSON.parse(readFileSync(new URL(name, INVALID), "utf8")) as JsonObject;
+      for (const binding of ["cli", "http", "mcp"] as const)
+        expect(errorOf(await acme().handle(binding, { operation, arguments: document })), `${name} on ${binding}`).toMatchObject(expected[name] as JsonObject);
+    }
+  });
+});
+
+describe("the package's own search ranking (core 12.7.1: the ranking is the tool's choice)", () => {
+  const tool = defineTool({
+    name: "notes",
+    version: "1.0.0",
+    level: "L1",
+    surface: "v1",
+    collections: [defineCollection({ collection: "notes", summary: "Notes: create, delete, list" })],
+    operations: [
+      defineOperation(
+        {
+          operation: "notes.create",
+          summary: "Add a note",
+          effect: "write",
+          idempotency: "appends",
+          input: z.object({}),
+          outputs: [report("Done", z.object({}))],
+          examples: [{}],
+        },
+        () => Effect.succeed({}),
+      ),
+      defineOperation(
+        {
+          operation: "notes.delete",
+          summary: "Delete a note",
+          effect: "write",
+          idempotency: "replay-safe",
+          input: z.object({ id: reserved.id }),
+          outputs: [report("Done", z.object({}))],
+          examples: [{ id: "n1" }],
+        },
+        () => Effect.succeed({}),
+      ),
+      defineOperation(
+        {
+          operation: "notes.list",
+          summary: "List the notes",
+          effect: "read",
+          input: z.object({}),
+          outputs: [report("Done", z.object({}))],
+          examples: [{}],
+        },
+        () => Effect.succeed({}),
+      ),
+    ],
+  });
+  const search = async (query: string) => {
+    const answered = await tool.handle("cli", { operation: "schema", arguments: { search: query } });
+    const data = (answered.kind === "envelope" ? answered.envelope["data"] : {}) as { operations: ReadonlyArray<JsonObject> };
+    return data.operations.map((entry) => entry["operation"]);
+  };
+
+  test("it answers the operations whose summary and id cover the most words of the task", async () => {
+    expect(await search("delete a note")).toEqual(["notes.delete"]);
+  });
+
+  test("operations that tie are answered in the order the tool declares them; no match is an empty answer", async () => {
+    expect(await search("notes")).toEqual(["notes.create", "notes.delete", "notes.list"]);
+    expect(await search("deploy")).toEqual([]);
+  });
+});
+
+test("a step that lacks the id or parent its path needs is not rendered (binding-http 3.3 step 1)", () => {
+  const catalog = acme().catalog("http");
+  expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: {} })).toThrow("binding-http 3.3 step 1");
+  expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: {} })).toThrow("binding-http 3.3 step 1");
 });

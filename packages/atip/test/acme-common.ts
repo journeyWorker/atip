@@ -47,6 +47,12 @@ export interface AcmeWorld {
   readonly worker?: WorkerOutcome;
   /** Whether the worker has finished d-7f3a, so that a look without `wait` finds it done. */
   deployEnded: boolean;
+  /**
+   * Whether the deploy store answers `deploys.get`, and the deployments the caller may not see: the world of a
+   * catalog whose `deploys.get` declares `STORE_UNAVAILABLE` and `DEPLOYMENT_DENIED` (mcp/tasks-lookup.json).
+   */
+  deployStore: "up" | "down";
+  readonly deniedDeploys: Set<string>;
 }
 
 export const newWorld = (worker?: WorkerOutcome): AcmeWorld => ({
@@ -57,6 +63,8 @@ export const newWorld = (worker?: WorkerOutcome): AcmeWorld => ({
   purges: 0,
   canaryRecorded: 0,
   deployEnded: false,
+  deployStore: "up",
+  deniedDeploys: new Set(),
   ...(worker === undefined ? {} : { worker }),
 });
 
@@ -178,7 +186,8 @@ const TeamSizeEstimated = defineWarning({
 /** The help of the `sort` argument of `members.list` and `users.list`. */
 export const SORT_HELP = "Sort order: field paths, - before one for descending (-joinedAt,name)";
 
-const collections = [
+/** acme's collections, in the order the tool declares them. */
+export const ACME_COLLECTIONS = [
   defineCollection({ collection: "deploys", summary: "Deployments: create, get, history", item: "DeployStatus" }),
   defineCollection({ collection: "filters", summary: "Member filters: test" }),
   defineCollection({
@@ -488,6 +497,9 @@ export const acmeOperations = (world: AcmeWorld) => ({
     }),
     handler: run<{ readonly id: string; readonly wait?: boolean | undefined; readonly timeout: string }>((args, context) => {
       const { id, wait, timeout } = args;
+      if (world.deployStore === "down" && id === "d-7f3a")
+        return StoreUnavailable.fail({ message: "the deploy store did not answer", hint: { text: "try again in a few seconds" }, retryAfter: 5 });
+      if (world.deniedDeploys.has(id)) return DeploymentDenied.fail({ message: `this caller may not see ${id}` });
       if (id === "d-9a10") {
         const data = { id, environment: "production", state: "failed" };
         const work = workOf(id, "failed", "2026-12-01T07:05:00Z");
@@ -585,7 +597,7 @@ export const acmeOperations = (world: AcmeWorld) => ({
       summary: "Add a member to a team",
       effect: "write",
       idempotency: "appends",
-      errors: [TeamNotFound],
+      errors: [ReconciliationRequired, TeamNotFound],
       reconciliation: {
         error: ReconciliationRequired,
         // the shared spec knows no input type: each acme's input says team and name are strings
@@ -884,8 +896,15 @@ export const acmeOperations = (world: AcmeWorld) => ({
   },
 });
 
-/** acme from its operations, with a fresh idempotency store (as each recorded session of examples starts) or `idempotency`. */
-export const acmeTool = (operations: ReadonlyArray<AnyOperation>, idempotency: IdempotencyStore = memoryIdempotencyStore()): Tool => {
+/**
+ * acme from its operations and collections (a session of examples may replace some of either), with a fresh
+ * idempotency store (as each recorded session of examples starts) or `idempotency`.
+ */
+export const acmeTool = (
+  operations: ReadonlyArray<AnyOperation>,
+  idempotency: IdempotencyStore = memoryIdempotencyStore(),
+  collections: typeof ACME_COLLECTIONS = ACME_COLLECTIONS,
+): Tool => {
   const byId = new Map(operations.map((operation) => [operation.spec.operation as string, operation]));
   const at = (id: string): AnyOperation => {
     const operation = byId.get(id);

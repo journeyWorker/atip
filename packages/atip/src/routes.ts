@@ -189,15 +189,16 @@ export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: 
 
 /**
  * Why a step's `id` or `parent` cannot travel in its operation's path (binding-http 3.3 step 1), or `undefined`: a
- * value outside `^[A-Za-z0-9._~-]+$`, a dot-segment, or the verb of an `on: "collection"` action on the collection the
- * segment follows, which the server would resolve to that action (core 4.1.3 R2).
+ * parameter the path needs and the step lacks, a value outside `^[A-Za-z0-9._~-]+$`, a dot-segment, or the verb of an
+ * `on: "collection"` action on the collection the segment follows, which the server would resolve to that action
+ * (core 4.1.3 R2).
  */
 export const pathParamFailure = (catalog: Catalog, operation: CatalogOperation, args: JsonObject): string | undefined => {
   const segments = routeSegments(catalog, operation);
   for (const [index, segment] of segments.entries()) {
     if (!("param" in segment)) continue;
     const value = args[segment.param];
-    if (value === undefined) continue;
+    if (value === undefined) return `the path needs ${segment.param}, which the step does not give`;
     if (typeof value !== "string" || !/^[A-Za-z0-9._~-]+$/u.test(value) || value === "." || value === "..")
       return `${segment.param} ${JSON.stringify(value)} cannot travel in a URL path`;
     // the segment before a parameter is the literal of the collection it belongs to

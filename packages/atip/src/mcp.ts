@@ -57,8 +57,8 @@ export interface McpHandlerOptions {
    * and `tasks/cancel` ask the operation's monitor. A `taskId` names no operation, so the handler asks the catalog's
    * monitors in declared order, each once, and the first answer that carries `meta.work` with that id is the task. A
    * tool with more than one monitor therefore issues work ids that are unique across them. When no answer is the task,
-   * the id is unknown (`-32602`) only if every monitor refused it as no work of its (`NOT_FOUND`, `EXPIRED`, or
-   * `INPUT_INVALID` on `/id`); any other failure means the server could not look (`-32603`).
+   * the id is unknown (`-32602`) only if every monitor refused it as no work the caller may see (condition `NOT_FOUND`,
+   * `EXPIRED` or `DENIED`, or `INVALID` on `/id`); any other answer means the server could not look (`-32603`).
    */
   readonly tasks?: { readonly ttlMs?: number | null; readonly pollIntervalMs?: number };
 }
@@ -172,12 +172,15 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     lastUpdatedAt: work["updatedAt"] as string,
     ...settings,
   });
-  /** Whether a monitor's refusal says the id is no work of its: `NOT_FOUND`, `EXPIRED`, or `INPUT_INVALID` on `/id`. */
+  /**
+   * Whether a monitor's refusal says the id is no work the caller may see (binding-mcp 7.2.4): condition `NOT_FOUND`,
+   * `EXPIRED` or `DENIED`, or `INVALID` with `field` `/id`.
+   */
   const notMine = (envelope: Envelope): boolean => {
     const error = envelope["error"];
     if (!isJsonObject(error) || error["refused"] !== true) return false;
     const condition = conditionOf(error["code"] as string);
-    return condition === "NOT_FOUND" || condition === "EXPIRED" || (error["code"] === "INPUT_INVALID" && error["field"] === "/id");
+    return condition === "NOT_FOUND" || condition === "EXPIRED" || condition === "DENIED" || (condition === "INVALID" && error["field"] === "/id");
   };
   type Lookup =
     | { readonly kind: "task"; readonly monitor: string; readonly work: JsonObject }
@@ -209,7 +212,12 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     if (method === "subscriptions/listen") return answer(id, { taskIds: [] });
     const found = await lookup(params["taskId"]);
     if (found.kind === "unknown") return rpcError(id, -32602, "Invalid params: unknown taskId");
-    if (found.kind === "unreachable") return rpcError(id, -32603, "Internal error", found.envelope);
+    if (found.kind === "unreachable") {
+      // the monitor's own words say why it could not look
+      const error = found.envelope?.["error"];
+      const why = isJsonObject(error) && typeof error["message"] === "string" ? `: ${error["message"]}` : "";
+      return rpcError(id, -32603, `Internal error${why}`);
+    }
     if (method !== "tasks/get") return answer(id, {});
     const { work } = found;
     const state = work["state"];

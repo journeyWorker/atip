@@ -12,7 +12,7 @@ import { acmeEffect } from "./acme-effect.ts";
 
 const CORE = new URL("../../../examples/core/", import.meta.url);
 const SELECTOR: Readonly<Record<string, (selector: string, expected: { readonly data: Record<string, Json> }) => Record<string, unknown>>> = {
-  tree: (selector, expected) => (selector === "search" ? { search: expected.data["query"] } : {}),
+  tree: (_selector, expected) => (expected.data["query"] === undefined ? {} : { search: expected.data["query"] }),
   collection: (selector) => ({ collection: selector }),
   operation: (selector) => ({ operation: selector }),
   schemas: (selector) => ({ operation: selector, schemas: true }),
@@ -108,10 +108,29 @@ for (const [library, make] of [
   test.each(files)(`${library}: %s`, async (name) => {
     const [, kind, selector] = /^schema-([a-z]+)-acme(?:\.(.+))?\.json$/.exec(name) as RegExpExecArray;
     const expected = JSON.parse(readFileSync(new URL(name, CORE), "utf8")) as { data: Record<string, Json> & { schemas?: Record<string, Json> } };
-    const answer = await make().handle("cli", { operation: "schema", arguments: SELECTOR[kind as string]?.(selector ?? "", expected) ?? {} });
+    const tool = make();
+    const answer = await tool.handle("cli", { operation: "schema", arguments: SELECTOR[kind as string]?.(selector ?? "", expected) ?? {} });
     expect(answer.kind).toBe("envelope");
+    const envelope = answer.kind === "envelope" ? (answer.envelope as { data: Record<string, Json> }) : undefined;
     if (library === "Effect Schema" && kind === "schemas")
       for (const [operation, pointer, value] of EFFECT_OUTPUT_SCHEMAS)
         if (operation === selector) patched(expected.data.schemas ?? {}, pointer, value);
-    expect(sortedJson(answer.kind === "envelope" ? answer.envelope : undefined)).toBe(sortedJson(expected));
+    if (expected.data["query"] !== undefined) {
+      // which operations a search answers and their order are the tool's choice (core 12.7.1), as check.ts judges them:
+      // every entry is the tree's own, unchanged, and the rest of the answer is the recorded one
+      const tree = await tool.handle("cli", { operation: "schema", arguments: {} });
+      const entries = ((tree.kind === "envelope" ? (tree.envelope as { data: Record<string, Json> }).data["operations"] : []) as ReadonlyArray<Record<string, Json>>).map(
+        (entry) => sortedJson(entry),
+      );
+      const answered = (envelope?.data["operations"] ?? []) as ReadonlyArray<Json>;
+      for (const entry of answered) expect(entries).toContain(sortedJson(entry));
+      const rest = (document: unknown) => {
+        const { data, ...others } = document as { data: Record<string, Json> };
+        const { operations: _operations, ...members } = data;
+        return sortedJson({ ...others, data: members });
+      };
+      expect(rest(envelope)).toBe(rest(expected));
+      return;
+    }
+    expect(sortedJson(envelope)).toBe(sortedJson(expected));
   });

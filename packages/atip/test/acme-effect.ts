@@ -163,7 +163,8 @@ const Outputs = {
 
 // ---------------------------------------------------------------------------------------------------- operations
 
-const operations = (world: AcmeWorld) => {
+/** acme's operations with Effect Schema inputs and outputs, before `acmeTool` places them in the tool. */
+export const operations = (world: AcmeWorld) => {
   const O = acmeOperations(world);
   return [
     defineOperation(
@@ -440,7 +441,7 @@ const operations = (world: AcmeWorld) => {
     defineOperation(
       {
         ...O["users.list"].spec,
-        input: Schema.Struct({ limit: limit(50), cursor: reserved.cursor, all: reserved.all, where: reserved.where, sort }),
+        input: Schema.Struct({ limit: limit(50), cursor: reserved.cursor, all: reserved.all, where: reserved.where, sort: reserved.sort }),
         outputs: [report("UserList", Outputs.UserList, { fields: FIELDS["users.list"] })],
       },
       O["users.list"].handler,

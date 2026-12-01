@@ -43,6 +43,7 @@ export {
   atMostOne,
   type CliFacts,
   type Constraint,
+  type ContextRequest,
   type DestructiveHandler,
   defineOperation,
   exactlyOne,
