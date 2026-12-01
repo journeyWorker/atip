@@ -4831,8 +4831,7 @@
                             "type": "array",
                             "items": {
                               "type": "string"
-                            },
-                            "description": "Sort order: field paths, - before one for descending (-joinedAt,name)"
+                            }
                           }
                         }
                       }

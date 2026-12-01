@@ -424,6 +424,7 @@ function reservedArgument(name: string, cat?: Catalog, op?: JO): JO {
     if (name === "id" && item) arg.required = true
     if (name === "parent") arg.required = true
     if (cat.binding === "cli" && name === "id" && item) arg.cli = { position: 0 }
+    if (cat.binding === "cli" && name === "sort") arg.cli = { commaList: true }
   }
   return arg
 }
@@ -1139,7 +1140,8 @@ function deriveOpenApi(cat: Catalog): JO {
       })
       return copy
     }
-    const ok = op.async !== undefined ? ["202"] : splitId(id).verb === "create" ? (names.includes("dryRun") ? ["201", "200"] : ["201"]) : ["200"]
+    const own = op.async !== undefined ? "202" : splitId(id).verb === "create" ? "201" : "200"
+    const ok = own !== "200" && (names.includes("dryRun") || op.effect === "destructive") ? [own, "200"] : [own]
     const success = (status: string): JO =>
       stream
         ? { description: STATUS_TEXT[Number(status)], content: { "text/event-stream": { itemSchema: { $ref: `#/components/schemas/${id}.StreamItem` } } } }
@@ -1739,16 +1741,32 @@ function queryProblems(cat: Catalog, op: JO, doc: JO): string[] {
       }
       if (options.limit !== undefined) {
         if (!many) out.push(bad(QRY.option, `/include/${name}/limit: only on a relation with many`))
-        else if (typeof options.limit === "number" && decl.maxLimit !== undefined && options.limit > Number(decl.maxLimit)) out.push(bad(QRY.maxLimit, `/include/${name}/limit ${options.limit} is over maxLimit ${String(decl.maxLimit)}`))
+        else if (!Number.isInteger(options.limit) || Number(options.limit) < 1) out.push(bad(INP.value, `/include/${name}/limit is an integer of at least 1`))
       }
-      if (Array.isArray(options.fields)) {
+      if (options.fields !== undefined && !Array.isArray(options.fields)) out.push(bad(INP.value, `/include/${name}/fields is a list of field paths`))
+      else if (Array.isArray(options.fields)) {
         const selectable = relationSelectable(cat, decl)
         options.fields.forEach((p, i) => {
-          if (!selectable.includes(String(p))) out.push(bad(QRY.includeFields, `/include/${name}/fields/${i}: ${String(p)} is not selectable (${selectable.join(" ")})`))
+          if (typeof p !== "string") out.push(bad(INP.value, `/include/${name}/fields/${i} is a field path`))
+          else if (!selectable.includes(p)) out.push(bad(QRY.includeFields, `/include/${name}/fields/${i}: ${p} is not selectable (${selectable.join(" ")})`))
         })
       }
     }
   }
+  return out
+}
+/** `maxLimit` on `limit` and on `include.<relation>.limit`, in that order (core 4.4 step 2 (d)); a `limit` that is no integer of at least 1 is the query profile's. */
+function maxLimitProblems(cat: Catalog, op: JO, doc: JO): string[] {
+  const query = queryOf(cat, op)
+  if (!query) return []
+  const out: string[] = []
+  const maxLimit = prop(query.limits, "maxLimit")
+  if (typeof doc.limit === "number" && typeof maxLimit === "number" && doc.limit > maxLimit) out.push(bad(QRY.maxLimit, `/limit ${doc.limit} is over maxLimit ${maxLimit}`))
+  if (isObject(doc.include))
+    for (const [name, options] of Object.entries(doc.include)) {
+      const decl = relationOf(query, name)
+      if (decl && isObject(options) && typeof options.limit === "number" && decl.maxLimit !== undefined && options.limit > Number(decl.maxLimit)) out.push(bad(QRY.maxLimit, `/include/${name}/limit ${options.limit} is over maxLimit ${String(decl.maxLimit)}`))
+    }
   return out
 }
 
@@ -1767,18 +1785,20 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
   if (ids.length) return ids
   const query = queryProblems(cat, op, doc)
   if (query.length) return query
-  if (isObject(queryOf(cat, op)) && typeof doc.limit === "number" && doc.limit > Number(prop(queryOf(cat, op)?.limits, "maxLimit")))
-    return [bad(QRY.maxLimit, `/limit ${doc.limit} is over maxLimit ${String(prop(queryOf(cat, op)?.limits, "maxLimit"))}`)]
+  const maxLimits = maxLimitProblems(cat, op, doc)
+  if (maxLimits.length) return maxLimits
   const input = deriveInput(args, queryOf(cat, op))
   const props = input.properties as JO
   for (const name of ["where", "include"]) if (Object.hasOwn(props, name)) props[name] = { type: "object" }
   if (missing.length) input.required = asList(input.required).filter((n) => !missing.includes(String(n)))
-  const failure = firstIssue(compile(input, {}), doc)
-  if (failure) {
-    const { issue, text } = failure
+  const parsed = compile(input, {}).safeParse(doc)
+  if (!parsed.success) {
+    // `Input` as required arguments first, then unknown keys, then values (core 4.4 step 2 (e)); within a class the deepest issue first
+    const rank = (i: Issue) => (i.code === "unrecognized_keys" ? 1 : /received undefined/.test(i.message) ? 0 : 2)
+    const issue = issuesOf(parsed.error).toSorted((a, b) => rank(a) - rank(b))[0]
     const first = issue.at.split("/")[1]
     const id = first === "id" || first === "parent" ? (first === "id" ? IDR.idPattern : IDR.parentPattern) : issue.code === "unrecognized_keys" ? INP.unknown : /received undefined/.test(issue.message) ? INP.missing : INP.value
-    return [bad(id, `${text} (Input)`)]
+    return [bad(id, `${issue.at || "/"} ${issue.message} (Input)`)]
   }
   const constraints = missing.length ? [] : constraintProblems(op, args, doc)
   if (constraints.length) return constraints
@@ -1856,6 +1876,7 @@ const CAT = {
   cliMember: rule("cat.cli-member-on-other-binding"),
   pathArgument: rule("cat.path-argument-without-file-system"),
   idempotency: rule("cat.idempotency"),
+  idempotencyReconcile: rule("cat.idempotency-required-code"),
   async: rule("cat.async"),
   commit: rule("cat.commit-digest-pair"),
   cursor: rule("cat.cursor-without-limit"),
@@ -1919,6 +1940,7 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?
     if (type !== r.valueType || argRepeatable(a) !== (r.repeatable === true)) out.push(bad(CAT.argReserved, `${where}: reserved argument ${name} has its fixed shape (${r.valueType}${r.repeatable ? ", repeatable" : ""}), not ${type}`))
     const wanted: JO | undefined = r.domain && name === "limit" && op && isObject(queryOf(cat, op)?.limits) ? { ...r.domain, maximum: prop(queryOf(cat, op)?.limits, "maxLimit") ?? null } : r.domain
     if (wanted && (!isObject(a.domain) || !same(a.domain, wanted))) out.push(bad(CAT.argReserved, `${where}: reserved argument ${name} keeps the domain ${JSON.stringify(wanted)}`))
+    if (name === "sort" && cat.binding === "cli" && !(isObject(a.cli) && a.cli.commaList === true)) out.push(bad(CAT.argReserved, `${where}: reserved argument sort declares cli.commaList: true on the CLI (Annex Q4 rule 6)`))
   }
   if (type === "boolean" && (a.default !== undefined || a.required === true || argRepeatable(a))) out.push(bad(CAT.argBoolean, `${where}: a boolean argument is never required or repeatable and has no default`))
   if (a.required === true && a.default !== undefined) out.push(bad(CAT.argRequiredDefault, `${where}: a required argument has no default`))
@@ -2332,6 +2354,7 @@ function catalogProblems(cat: Catalog): string[] {
     if (op.effect === "read" && op.idempotency !== undefined) out.push(bad(CAT.idempotency, `${where}: a read operation has no idempotency (Annex S2 rule 6)`))
     if (op.effect !== "read" && op.idempotency === undefined) out.push(bad(CAT.idempotency, `${where}: a ${String(op.effect)} operation declares idempotency (Annex S2 rule 6)`))
     if (verb === "delete" && op.idempotency === "appends") out.push(bad(CAT.idempotency, `${where}: a delete is never appends`))
+    if (names.includes("idempotencyKey") && op.idempotency !== "replay-safe" && !asList(op.errors).some((c) => conditionOf(String(c)) === "REQUIRED")) out.push(bad(CAT.idempotencyReconcile, `${where}: an operation with idempotencyKey that is not replay-safe lists a code of condition REQUIRED for a repeat it cannot reconcile (core 7.4 step 5)`))
     if (op.async !== undefined) {
       const monitor = isObject(op.async) ? String(op.async.monitor) : ""
       const target = cat.ops.get(monitor)
@@ -3260,7 +3283,7 @@ function parseArgv(cat: Catalog, argv: string[]): Parsed {
 type Exchange = { scenario?: string; from?: { exchange: number; next?: number; hint?: boolean }; request: JO; response: JO; notifications?: JO[] }
 /** An HTTP session's `authentication`: the `Authorization` values the deployment accepts, and the operations that answer without a caller. */
 type Authentication = { credentials?: string[]; open?: string[] }
-type ExchangeFile = { binding: string; tool: string; title?: string; base?: string; transport?: string; authentication?: Authentication; exchanges: Exchange[] }
+type ExchangeFile = { binding: string; tool: string; title?: string; base?: string; transport?: string; authentication?: Authentication; catalog?: { operations: JO[] }; exchanges: Exchange[] }
 type Reference = { cat: Catalog; envelopes: Map<string, JO>; streams: Map<string, JO[]> }
 
 function sseEvents(body: string): { event?: string; data?: string; other: string[] }[] {
@@ -3304,20 +3327,43 @@ const EXC = {
   rendering: rule("exchange.step-not-rendered"),
   scenario: rule("exchange.scenario-differs"),
   scenarioUnknown: rule("exchange.scenario-unknown"),
+  sameArguments: rule("exchange.same-arguments-other-answer"),
+}
+/** The acme operations whose answer is fixed by their arguments alone: a session that sends equal arguments twice, with no other write between, gets equal answers. */
+const FIXED_BY_ARGUMENTS = ["build"]
+/** The operation a recorded request names, and the request without what does not belong to the arguments (a CLI argv is compared as parsed, an MCP `_meta` is left out). */
+function requestedOperation(file: ExchangeFile, ex: Exchange, cat: Catalog, base: string): { operation: string; request: J } | undefined {
+  if (file.binding === "cli") {
+    const parsed = Array.isArray(ex.request.argv) ? parseArgv(cat, ex.request.argv as string[]) : undefined
+    return parsed?.operation ? { operation: parsed.operation, request: parsed.arguments } : undefined
+  }
+  if (file.binding === "http") {
+    const resolved = resolveRoute(cat, base, String(ex.request.path))
+    return resolved.kind === "operation" ? { operation: String(resolved.routes[0].op.operation), request: requestOf(file, ex) } : undefined
+  }
+  const inner = isObject(ex.request.params) ? prop(ex.request.params, "arguments") : undefined
+  return isObject(inner) && typeof inner.operation === "string" ? { operation: inner.operation, request: requestOf(file, ex) } : undefined
 }
 /** The rules over one exchange file of a binding (T1 to T11). */
 function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
   const out: string[] = []
   if (!["cli", "http", "mcp"].includes(file.binding)) return [bad(EXC.binding, `binding ${file.binding} is none of cli, http, mcp`)]
   const stdio = file.binding === "mcp" && file.transport === "stdio"
-  const cat = projectCatalog(ref.cat, file.binding, stdio)
+  // a session may talk to the reference catalog with some operation documents replaced; that catalog is judged like any other
+  const served = (file.catalog?.operations ?? []).reduce((c, doc) => substitute(c, { data: doc }), ref.cat)
+  if (file.catalog) out.push(...catalogProblems(served))
+  const cat = projectCatalog(served, file.binding, stdio)
   const base = file.base ?? ""
   const argumentsOf = new Map<string, string>()
   let missing401: string | undefined
-  const mcpState: McpState = { tasks: new Set() }
+  const mcpState: McpState = { tasks: new Set(), unlooked: new Set() }
+  const fixedAnswers = new Map<string, { answer: string; at: number }>()
   file.exchanges.forEach((ex, n) => {
     const where = `exchange ${n}`
-    if (n === 0) mcpState.tasks.clear()
+    if (n === 0) {
+      mcpState.tasks.clear()
+      mcpState.unlooked.clear()
+    }
     if (ex.scenario && file.binding === "cli" && Array.isArray(ex.request.argv)) {
       const parsed = parseArgv(cat, ex.request.argv as string[])
       const key = canonical([parsed.operation, parsed.arguments, parsed.batch])
@@ -3342,6 +3388,14 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
       if (missing401 !== undefined && missing401 !== key) out.push(bad(HTP.enumeration, `${where}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (HTTP binding 4.3.3)`))
       missing401 ??= key
     }
+    const asked = requestedOperation(file, ex, cat, base)
+    if (asked && FIXED_BY_ARGUMENTS.includes(asked.operation)) {
+      const key = canonical([asked.operation, asked.request])
+      const answer = canonical(ex.response.result ?? ex.response.body ?? ex.response)
+      const first = fixedAnswers.get(key)
+      if (first === undefined) fixedAnswers.set(key, { answer, at: n })
+      else if (first.answer !== answer) out.push(bad(EXC.sameArguments, `${where}: the request of exchange ${first.at}, answered otherwise: ${asked.operation} answers the same arguments the same way`))
+    } else if (asked && cat.ops.get(asked.operation)?.effect !== "read") fixedAnswers.clear()
   })
   return out
 }
@@ -3578,6 +3632,7 @@ const REQ = {
   refusal: rule("input.refusal-reason-differs"),
   tooComplex: rule("query.limit-answered-invalid"),
   accepted: rule("input.accepted-though-invalid"),
+  field: rule("input.refusal-field-differs"),
 }
 /** The refusal a problem of `inputProblems` calls for, when its class is fixed by the spec (query and identifier rules). */
 function refusalOf(problem: string): { code: string; reason: string } | undefined {
@@ -3616,7 +3671,10 @@ function requestAnswerProblems(cat: Catalog, op: JO, args: JO, env: JO): string[
   const refusal = why.length ? refusalOf(why[0]) : undefined
   const error = errorOf(env)
   if (!refusal || !error || isObject(error) === false || asList(error.details).length) return []
-  if (error.code === refusal.code && error.reason === refusal.reason) return []
+  if (error.code === refusal.code && error.reason === refusal.reason) {
+    const at = why[0].slice(why[0].indexOf(": ") + 2).split(" ")[0].replace(/:$/, "")
+    return at.startsWith("/") && error.field !== at ? [bad(REQ.field, `the request is refused at ${at}, the first check that fails; the answer names ${JSON.stringify(error.field)} (core 4.4 step 2)`)] : []
+  }
   if (!["INPUT_INVALID", "INPUT_TOO_LARGE"].includes(String(error.code))) return []
   return [bad(refusal.code === "INPUT_TOO_LARGE" ? REQ.tooComplex : REQ.refusal, `the request is refused with ${refusal.code}, reason ${refusal.reason}; the answer says ${String(error.code)}, reason ${String(error.reason)}`)]
 }
@@ -3958,6 +4016,7 @@ const MCP = {
   taskShape: rule("mcp.task-shape"),
   taskResultType: rule("mcp.task-result-type"),
   taskUnknown: rule("mcp.task-unknown-id"),
+  taskLookup: rule("mcp.task-lookup-failed"),
   taskCapability: rule("mcp.task-method-without-extension"),
   taskStatus: rule("mcp.task-status"),
   skills: rule("mcp.skills-surface"),
@@ -3965,7 +4024,7 @@ const MCP = {
 const CLIENT_CAPS = "io.modelcontextprotocol/clientCapabilities"
 const PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
 const SERVER_INFO = "io.modelcontextprotocol/serverInfo"
-type McpState = { tasks: Set<string> }
+type McpState = { tasks: Set<string>; unlooked: Set<string> }
 const sha256 = (text: string): string => `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`
 
 /** The guides of the reference tool, from the `skills.list` and `skills.get` answers of core/: id, description, text. */
@@ -4046,7 +4105,10 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     }
     const taskId = String(params.taskId)
     if (method !== "subscriptions/listen" && !state.tasks.has(taskId)) {
-      if (rpcError?.code !== -32602 || res.result !== undefined) out.push(bad(MCP.taskUnknown, "an unknown, lapsed or foreign taskId is the JSON-RPC error -32602 (binding-mcp 7.2.4)"))
+      // the id is no work a monitor answered: unknown (-32602), unless a monitor could not look at it (-32603)
+      const lookupFailed = state.unlooked.has(taskId)
+      const due = lookupFailed ? -32603 : -32602
+      if (rpcError?.code !== due || res.result !== undefined) out.push(bad(lookupFailed ? MCP.taskLookup : MCP.taskUnknown, lookupFailed ? "a monitor could not look at the id (it answered UNAVAILABLE or the like): the task is not unknown but the lookup failed, the JSON-RPC error -32603 (binding-mcp 7.2.4)" : "an unknown, lapsed or foreign taskId is the JSON-RPC error -32602 (binding-mcp 7.2.4)"))
       return out
     }
     if (!isObject(res.result)) return [...out, bad(MCP.taskShape, `${method} answers a result`)]
@@ -4161,6 +4223,9 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (typeof operation !== "string") return fail("INPUT_INVALID", operation === undefined ? "MISSING_ARGUMENT" : "INVALID_VALUE")
   if (!op) return fail(cat.collections.has(operation) ? "OPERATION_REQUIRED" : "OPERATION_NOT_FOUND")
   const inner = isObject(toolArguments.arguments) ? toolArguments.arguments : {}
+  // a monitor that failed for a reason other than "this id is no work of mine" leaves the id unlooked: the server could not look (binding-mcp 7.2.4)
+  const watched = typeof inner.id === "string" && opIds(cat).some((id) => isObject(cat.ops.get(id)?.async) && prop(cat.ops.get(id)?.async, "monitor") === operation)
+  if (watched && err && !isObject(prop(sc.meta, "work")) && !["NOT_FOUND", "EXPIRED"].includes(String(conditionOf(String(err.code))))) state.unlooked.add(String(inner.id))
   const notObject = toolArguments.arguments !== undefined && !isObject(toolArguments.arguments)
   if (op.effect !== tool) {
     const hint = err && isObject(err.hint) ? err.hint : undefined
@@ -4235,6 +4300,7 @@ const EXF = {
   batchItems: rule("cli-input.batch-over-max-items"),
   entry: rule("registry.entry-differs"),
   searchEntry: rule("schema.search-lists-unknown"),
+  searchDiffers: rule("schema.search-entry-differs"),
   schemaVersion: rule("schema.answer-schema-version"),
   foreignTool: rule("schema.foreign-tool"),
   compact: rule("document.not-compact"),
@@ -4361,8 +4427,13 @@ function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean
     const problems = entryProblems(cat, data)
     if (prop(doc.meta, "schemaVersion") !== "2.0") problems.push(bad(EXF.schemaVersion, `a schema answer's schemaVersion is its contract minor 2.0, not ${String(prop(doc.meta, "schemaVersion"))}`))
     if (data.kind === "tree" && data.query !== undefined) {
-      const known = new Set(opIds(cat))
-      for (const e of asList(data.operations)) if (isObject(e) && !known.has(String(e.operation))) problems.push(bad(EXF.searchEntry, `the search answer lists ${String(e.operation)}, which the catalog lacks`))
+      // each entry is an entry of the tool's tree, unchanged; the order is the tool's ranking and is not compared (core 12.7.1)
+      const entries = new Map(objects(cat.tree.operations).map((e) => [String(e.operation), e]))
+      for (const e of objects(data.operations)) {
+        const own = entries.get(String(e.operation))
+        if (!own) problems.push(bad(EXF.searchEntry, `the search answer lists ${String(e.operation)}, which the catalog lacks`))
+        else if (!same(e, own)) problems.push(bad(EXF.searchDiffers, `the search answer's entry ${String(e.operation)} is not the tree's entry`))
+      }
     } else if (invalid) problems.push(...catalogProblems(substitute(cat, doc)))
     return problems
   }
@@ -4396,6 +4467,8 @@ const LAYOUT = "layout.indent"
 const RULES_WITHOUT_EXAMPLE: Record<string, string> = {
   "schema.empty-registry-expected":
     "an unknown warning answers without `expected` only when the tool's warning registry is empty; the sessions are of the tool `acme`, whose registry is not, and core/schema-warnings-bare.json (the empty registry) belongs to a tool with no operation to ask it",
+  "query.layered-schema":
+    "every `where` and `include` the layered schemas of the registry reject is rejected earlier by the query profile rules, which the checker applies by hand (a relation's `fields` that is no list, a `limit` below 1, an unknown option); the check holds the two to the same verdicts for the valid inputs and is reached only by a defect of the profile rules",
 }
 /** The rule ids that were the first problem of an invalid example. */
 const reached = new Set<string>()

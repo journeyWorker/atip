@@ -42,7 +42,9 @@
           "name": "write",
           "arguments": {
             "operation": "build",
-            "arguments": {}
+            "arguments": {
+              "verbose": 2
+            }
           },
           "_meta": {
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",

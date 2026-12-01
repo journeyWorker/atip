@@ -1830,6 +1830,313 @@
           "message": "Method not found"
         }
       }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-include-fields-and-limit",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 30,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "include": {
+                "owners": {
+                  "fields": [
+                    "nope"
+                  ],
+                  "limit": 21
+                }
+              }
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 30,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"nope is not a selectable path of owners\",\"field\":\"/include/owners/fields/0\",\"expected\":[\"name\",\"email\",\"id\"],\"received\":\"nope\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "nope is not a selectable path of owners",
+              "field": "/include/owners/fields/0",
+              "expected": [
+                "name",
+                "email",
+                "id"
+              ],
+              "received": "nope",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 31,
+        "method": "tools/call",
+        "params": {
+          "name": "destructive",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": "7"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 31,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"members.get has effect read: call it through the read tool\",\"field\":\"/operation\",\"hint\":{\"text\":\"call it through the read tool\",\"operation\":\"members.get\",\"arguments\":{\"id\":\"7\"}}},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "members.get has effect read: call it through the read tool",
+              "field": "/operation",
+              "hint": {
+                "text": "call it through the read tool",
+                "operation": "members.get",
+                "arguments": {
+                  "id": "7"
+                }
+              }
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 32,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "schema",
+            "arguments": {}
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 32,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"schema has effect read: call it through the read tool\",\"field\":\"/operation\",\"hint\":{\"text\":\"call it through the read tool\",\"operation\":\"schema\",\"arguments\":{}}},\"meta\":{\"operation\":\"schema\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "schema has effect read: call it through the read tool",
+              "field": "/operation",
+              "hint": {
+                "text": "call it through the read tool",
+                "operation": "schema",
+                "arguments": {}
+              }
+            },
+            "meta": {
+              "operation": "schema",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 33,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": []
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 33,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"arguments is not an object\",\"field\":\"/arguments\",\"received\":[]},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "arguments is not an object",
+              "field": "/arguments",
+              "received": []
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 34,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": null
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 34,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"arguments is not an object\",\"field\":\"/arguments\"},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "arguments is not an object",
+              "field": "/arguments"
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
     }
   ]
 }

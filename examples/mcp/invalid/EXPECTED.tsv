@@ -136,3 +136,6 @@ wrong-tool-on-the-right-tool.json	mcp.wrong-tool
 id-is-verb-answered.json	id.verb-collision
 parent-is-verb-answered.json	parent.verb-collision
 task-result-carries-result-type.json	mcp.task-result-type
+stream-equal-arguments-other-answer.json	exchange.same-arguments-other-answer
+include-limit-answered-before-fields.json	input.refusal-field-differs
+task-lookup-failed-answered-unknown.json	mcp.task-lookup-failed

@@ -22,7 +22,7 @@ input-acme.members.get.id-pattern.json	id.pattern
 input-acme.members.get.id-verb.json	id.verb-collision
 input-acme.members.get.not-object.json	input.not-object
 input-acme.members.list.fields-scalar.json	input.invalid-value
-input-acme.members.list.include-fields-not-list.json	query.layered-schema
+input-acme.members.list.include-fields-not-list.json	input.invalid-value
 input-acme.members.list.include-fields-unknown-path.json	query.include-fields
 input-acme.members.list.include-limit-over.json	query.max-limit
 input-acme.members.list.include-option.json	query.include-option
@@ -410,3 +410,13 @@ report-acme-members.get-fields-map-keys-last.json	fields.meta-order
 schema-collection-acme.comments.parent-is-skills.json	cat.r5-skills-child-collection
 schema-tree-acme.http-shared-argument-with-cli-member.json	cat.cli-member-on-other-binding
 schema-tree-acme.http-shared-argument-is-a-path.json	cat.path-argument-without-file-system
+schema-operation-acme.users.list.sort-without-comma-list.json	cat.reserved-shape
+schema-operation-acme.members.create.reconciliation-code-missing.json	cat.idempotency-required-code
+input-acme.members.get.limits-before-id.json	query.limit-depth
+input-acme.members.get.id-before-profile.json	id.pattern
+input-acme.members.list.profile-before-max-limit.json	query.sort-not-allowed
+input-acme.members.list.max-limit-before-required.json	query.max-limit
+input-acme.members.list.required-before-unknown.json	input.missing-argument
+input-acme.members.list.unknown-before-values.json	input.unknown-argument
+input-acme.members.list.include-fields-before-limit.json	query.include-fields
+schema-tree-acme.search-entry-differs.json	schema.search-entry-differs

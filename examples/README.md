@@ -60,13 +60,24 @@ rule (agreement between the tree and the documents is what the `schema-tree-*` c
 `"mcp"` is judged in the catalog that binding serves (the full catalog less what it omits, core 12.2.2), so the
 `schema-tree-acme.http-*` cases break the rules of Annex S2 rule 16 and nothing else.
 
+The invalid `input-acme.*-before-*.json` documents break two classes of core 4.4 step 2 at once, one pair per adjacent
+boundary (limits, `id`/`parent`, the query profile, `maxLimit`, `Input`: required, then unknown keys, then values); the
+manifest line names the class that is reported. A `search` answer lists entries of the tree unchanged, in the tool's own
+order (`schema-tree-acme.search-ranked.json`).
+
 ## Recorded exchanges
 
-A file in `cli/`, `http/` or `mcp/` is one session: `{binding, tool, title, base?, transport?, authentication?, exchanges}`.
+A file in `cli/`, `http/` or `mcp/` is one session: `{binding, tool, title, base?, transport?, authentication?, catalog?, exchanges}`.
 `base` is the HTTP URL prefix, `"transport": "stdio"` marks an MCP server that shares a file system with its caller.
-Each exchange has a `request` and a `response`, and optionally `scenario` (a document of `core/` the recorded envelope
+`catalog` is `{operations: [<operation document>]}`: the session talks to the reference catalog of `acme` with those operation
+documents replaced (`http/openapi-async-preview.json`: an async `deploys.create` that can dry-run, an async destructive
+`members.purge`; `mcp/tasks-lookup.json`: a `deploys.get` that can answer `STORE_UNAVAILABLE`). The replaced catalog is
+judged like any other. Each exchange has a `request` and a `response`, and optionally `scenario` (a document of `core/` the recorded envelope
 must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9, of that `meta.next` step) and, on MCP,
 `notifications`.
+
+The answer of a few operations is fixed by their arguments alone (`build`): within one session, with no other write between
+them, equal arguments get equal answers. No such rule holds for the others (a monitor answers `working`, then `completed`).
 
 Every file of `cli/`, `http/` and `mcp/` (the `invalid/` ones too) is `JSON.stringify(value, null, 2)` and a newline, so a
 person can read it and a diff shows what changed; the checker fails on any other layout. An invalid session holds the
