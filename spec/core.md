@@ -1119,8 +1119,9 @@ Calling `schema` with `{"operation": "<id>", "schemas": true}` returns `data.kin
 ### 12.7. Search and extensions
 
 12.7.1. **`search` (OPTIONAL).** Calling `schema` with `{"search": "<TASK>"}` returns a `tree` document with `query` set
-to `"<TASK>"` and `operations` ranked best first (possibly empty). Tools with more than about fifty operations SHOULD
-support `search`.
+to `"<TASK>"` and `operations` ranked best first (possibly empty). Each entry is an entry of the tool's tree, unchanged.
+Which operations match and how they are ranked is the tool's choice; the answer SHOULD be much shorter than the tree.
+Tools with more than about fifty operations SHOULD support `search`.
 
 12.7.2. **Extension members (`x-`).** Members matching `^x-[a-z][a-z0-9-]*$` MAY appear in
 `meta`, `error`, error details, steps, registry entries, catalog documents and guide documents. Any such name is allowed
