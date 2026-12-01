@@ -41,7 +41,7 @@ const distinct = <T extends z.core.SomeType>(array: z.ZodArray<T>) =>
   array.refine((items) => new Set(items).size === items.length, { error: "Array items must be unique" })
 
 const word = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u)
-const operationId = z.string().max(64).regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$/u)
+const operationId = z.string().max(64).regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$/u)
 const argumentName = z.string().regex(/^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$/u)
 const argumentValue = nonNull
 const inputDocument = z.record(argumentName, argumentValue)
@@ -88,12 +88,22 @@ const errorMembers = {
 /** error.schema.json `detail`: one of the several errors of one input. */
 const detail = extensible(errorMembers)
 /** error.schema.json: the `error` member of a failure envelope. */
-const error = extensible({ ...errorMembers, retryable: z.boolean(), refused: z.boolean(), details: z.exactOptional(list(detail, 2)) })
+const error = extensible({
+  ...errorMembers,
+  retryable: z.boolean(),
+  retryAfter: z.exactOptional(count),
+  refused: z.boolean(),
+  details: z.exactOptional(list(detail, 2)),
+})
 
 // ---- envelope.schema.json ----
 
+/** envelope.schema.json `timestamp`: an RFC 3339 date-time. */
+const timestamp = z
+  .string()
+  .regex(/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/u)
 /** envelope.schema.json `work`: accepted work and every answer of its monitor. */
-const work = extensible({ id: text, state: z.enum(["working", "done", "failed", "cancelled"]) })
+const work = extensible({ id: text, state: z.enum(["working", "done", "failed", "cancelled"]), createdAt: timestamp, updatedAt: timestamp })
 /** envelope.schema.json `warning`: a warning of an answer. */
 const warning = z.strictObject({ code, message: text, field: z.exactOptional(pointer) })
 /** envelope.schema.json `page`: paging. */
@@ -142,6 +152,7 @@ const registryEntry = extensible({
   code,
   refused: z.boolean(),
   retryable: z.boolean(),
+  verdict: z.exactOptional(z.boolean()),
   meaning: text,
   fix: text,
   reasons: z.exactOptional(list(reasonEntry, 1)),
@@ -292,26 +303,73 @@ const input = z.strictObject({
   maxItems: z.exactOptional(integer.min(1)),
 })
 
-const treeEntry = z.union([
-  extensible({ operation: operationId, kind: z.literal("group"), summary: text }),
-  extensible({ operation: operationId, kind: z.exactOptional(z.literal("operation")), summary: text, effect }),
+/** catalog.schema.json `on`: what a custom action of a collection acts on. */
+const on = z.enum(["collection", "item"])
+/** catalog.schema.json `treeEntry`: one operation of the tree or of a collection document. */
+const treeEntry = extensible({ operation: operationId, summary: text, effect, on: z.exactOptional(on) })
+
+const operator = z.enum(["$eq", "$ne", "$lt", "$lte", "$gt", "$gte", "$in", "$nin", "$exists", "$contains", "$startsWith"])
+const queryFieldMembers = {
+  name: z.string(),
+  domain: z.exactOptional(domain),
+  repeatable: z.exactOptional(z.boolean()),
+  operators: distinct(list(operator, 1)),
+  sortable: z.exactOptional(z.boolean()),
+  help: text,
+}
+/** catalog.schema.json `queryField`: a field `where` and `sort` may name; an `enum` field has `possibleValues`, no other has. */
+const queryField = z.union([
+  extensible({ ...queryFieldMembers, valueType: z.exactOptional(z.enum(["boolean", "integer", "number", "string"])) }),
+  extensible({ ...queryFieldMembers, valueType: z.literal("enum"), possibleValues }),
 ])
+/** catalog.schema.json `queryRelation`: a relation `include` may name. */
+const queryRelation = extensible({
+  name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u),
+  collection: word,
+  many: z.exactOptional(z.boolean()),
+  maxLimit: z.exactOptional(integer.min(1)),
+  fields: z.exactOptional(distinct(list(fieldPath, 1))),
+})
+const atLeastOne = integer.min(1)
+/** catalog.schema.json `queryLimits`: the bounds of a query. */
+const queryLimits = extensible({ depth: atLeastOne, conditions: atLeastOne, listItems: atLeastOne, maxLimit: atLeastOne })
+/** catalog.schema.json `query`: the query registry of a collection (Annex Q). */
+const query = extensible({
+  defaultSort: z.exactOptional(distinct(list(z.string().min(1), 1))),
+  fields: list(queryField, 1),
+  relations: z.exactOptional(list(queryRelation, 1)),
+  limits: queryLimits,
+})
+
+const collectionMembers = {
+  collection: word,
+  summary: text,
+  parent: z.exactOptional(word),
+  singleton: z.exactOptional(z.boolean()),
+  item: z.exactOptional(schemaRef),
+  query: z.exactOptional(query),
+}
+/** catalog.schema.json `collectionSummary`: one collection of the tree. */
+const collectionSummary = extensible(collectionMembers)
 
 const tree = extensible({
   kind: z.literal("tree"),
   binding: z.enum(["cli", "http", "mcp"]),
   level: z.enum(["L1", "L2"]),
-  pathShape: z.exactOptional(distinct(list(word, 1))),
+  surface: z.string().regex(/^v[1-9][0-9]*$/u),
   arguments: z.exactOptional(list(argument, 1)),
+  collections: z.exactOptional(list(collectionSummary, 1)),
   query: z.exactOptional(text),
   operations: list(treeEntry),
 })
-const group = extensible({ kind: z.literal("group"), operation: operationId, summary: text, operations: list(treeEntry, 1) })
+/** catalog.schema.json `collection`: a collection's document, its operations in declared order. */
+const collection = extensible({ kind: z.literal("collection"), ...collectionMembers, operations: list(treeEntry, 1) })
 const operation = extensible({
   kind: z.literal("operation"),
   operation: operationId,
   summary: text,
   effect,
+  on: z.exactOptional(on),
   idempotency: z.exactOptional(idempotency),
   effectNote: z.exactOptional(text),
   async: z.exactOptional(extensible({ monitor: operationId })),
@@ -341,7 +399,7 @@ const errors = z.strictObject({ kind: z.literal("errors"), errors: list(registry
 /** catalog.schema.json `data`: one of the eight documents `data.kind` selects. */
 const catalogData = z.discriminatedUnion("kind", [
   tree,
-  group,
+  collection,
   operation,
   schemas,
   errors,
@@ -390,11 +448,11 @@ const streamLine = z.discriminatedUnion("type", [start, event, end])
 
 // ---- guide.schema.json and cli-input.schema.json ----
 
-/** guide.schema.json: the `data` of the guide operation `skills_show`. */
+/** guide.schema.json: the `data` of the guide operation `skills.get`. */
 const guide = extensible({
-  name: word,
+  id: word.max(64),
+  description: text.max(1024),
   text,
-  guides: distinct(list(word, 1)),
   full: z.exactOptional(z.boolean()),
 })
 
@@ -428,7 +486,8 @@ export const Wire = {
   catalogData,
   tree,
   treeEntry,
-  group,
+  collection,
+  collectionSummary,
   operation,
   argument,
   output,
@@ -478,10 +537,12 @@ export type WarningEntry = z.output<typeof Wire.warningEntry>
 export type CatalogData = z.output<typeof Wire.catalogData>
 /** catalog.schema.json `tree`. */
 export type Tree = z.output<typeof Wire.tree>
-/** catalog.schema.json `treeEntry`: a group's or an operation's entry of the tree. */
+/** catalog.schema.json `treeEntry`: an operation's entry of the tree or of a collection. */
 export type TreeEntry = z.output<typeof Wire.treeEntry>
-/** catalog.schema.json `group`. */
-export type GroupDocument = z.output<typeof Wire.group>
+/** catalog.schema.json `collection`. */
+export type CollectionDocument = z.output<typeof Wire.collection>
+/** catalog.schema.json `collectionSummary`. */
+export type CollectionSummary = z.output<typeof Wire.collectionSummary>
 /** catalog.schema.json `operation`. */
 export type OperationDocument = z.output<typeof Wire.operation>
 /** catalog.schema.json `argument`. */
@@ -502,7 +563,7 @@ export type StartLine = z.output<typeof Wire.start>
 export type EventLine = z.output<typeof Wire.event>
 /** stream-line.schema.json `end`. */
 export type EndLine = z.output<typeof Wire.end>
-/** guide.schema.json: the data of `skills_show`. */
+/** guide.schema.json: the data of `skills.get`. */
 export type Guide = z.output<typeof Wire.guide>
 /** cli-input.schema.json: one input document or a batch of them. */
 export type CliInput = z.output<typeof Wire.cliInput>

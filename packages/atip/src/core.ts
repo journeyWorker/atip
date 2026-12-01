@@ -6,25 +6,16 @@
  * binding answers the same envelope; a binding adds only its framing.
  */
 import { Cause, Effect, Exit, Option } from "effect";
-import {
-  type Catalog,
-  type CatalogOperation,
-  type GuideSpec,
-  expectedAt,
-  operationIds,
-  propertySchema,
-  search,
-  valueSchema,
-} from "./catalog.ts";
+import { type Catalog, type CatalogOperation, expectedAt, search } from "./catalog.ts";
 import {
   conditionOf,
   type FailureDetails,
   type RegistryEntry,
   type Step,
   ToolFailure,
-  type WorkState,
 } from "./codes.ts";
-import { type FieldsDeclaration, project, refName, selectable } from "./fields.ts";
+import { type FieldsDeclaration, type IncludedRelation, project, refName, type Selection, selectable, selectionPlan } from "./fields.ts";
+import { propertySchema, valueSchema } from "./input.ts";
 import { isJsonObject, type Json, type JsonObject, pointer, sortedJson } from "./json.ts";
 import {
   Answer,
@@ -32,11 +23,14 @@ import {
   type AnyOperation,
   type DestructiveHandler,
   type Handler,
+  ID_PATTERN,
   type OperationContext,
   type Plan,
   type Reconciliation,
+  splitId,
 } from "./operation.ts";
 import { planDigest } from "./plan.ts";
+import { limitFailure, maxLimitFailure, queryFailure, relationSelectable } from "./query.ts";
 import { checkValue } from "./schema-check.ts";
 import { decodeInput } from "./schemas.ts";
 import { suggest } from "./suggest.ts";
@@ -58,6 +52,8 @@ export interface RequestContext {
   readonly bytes?: number;
   /** Arguments a binding filled from its own sources (a CLI `cli.env`): given, though the caller did not write them. */
   readonly filled?: ReadonlyArray<string>;
+  /** Receives what a handler reports while it waits on accepted work (`OperationContext.progress`). */
+  readonly progress?: (message: string) => void;
 }
 
 /** The envelope (core 5). */
@@ -65,7 +61,7 @@ export type Envelope = JsonObject;
 
 /** The answer of `handle`: one envelope, or a stream of lines (core 10) whose last line holds the envelope. */
 export type Answer_ =
-  | { readonly kind: "envelope"; readonly envelope: Envelope; readonly retryAfter?: number }
+  | { readonly kind: "envelope"; readonly envelope: Envelope }
   | { readonly kind: "stream"; readonly lines: AsyncIterable<JsonObject> };
 
 /**
@@ -96,7 +92,7 @@ export type HeldOutcome =
  * finishes it one of three ways: `settle` (a terminal answer), `release` (a refusal: nothing happened, core 7.2) or
  * `markUnknown` (it broke after its work may have started). Every way out of `in-flight` gives the requests waiting
  * on the key their `HeldOutcome`: none waits forever. A repeat of an `unknown` key `claim`s it back to `in-flight`
- * before it reconciles, so that one repeat reconciles and runs the work at a time, and the others wait on it as on any
+ * before it reconciles or runs the work again, so that one repeat does so at a time, and the others wait on it as on any
  * key in flight. A store shared by processes keeps the rows where all of them see them, reserves and claims
  * atomically (a unique row per `scope`), and lets a waiter learn the outcome by watching the row; it takes a row whose
  * process died in flight for `unknown`, since that request's work may have started.
@@ -112,7 +108,8 @@ export interface IdempotencyStore {
   ): Promise<{ readonly kind: "reserved" } | { readonly kind: "held"; readonly fingerprint: string; readonly outcome: Promise<HeldOutcome> }>;
   /**
    * Turns the `unknown` row of `scope` back to `in-flight` for the caller, atomically: `true` for exactly one caller,
-   * which then reconciles and finishes the row; `false` when the row is not `unknown` (another caller claimed it).
+   * which then reconciles or runs the work again and finishes the row; `false` when the row is not `unknown` (another
+   * caller claimed it).
    */
   claim(scope: string): Promise<boolean>;
   /** The row of `scope` becomes `settled` with `answer`. */
@@ -187,7 +184,10 @@ const baseMeta = (catalog: Catalog, operation: string | undefined, schemaVersion
 export const failureOf = <Code extends string>(code: Code, details: FailureDetails): ToolFailure<Code> =>
   new ToolFailure({ code, details });
 
-/** The `error` object of a failure (core 6.1): `refused` and `retryable` from the registry, `reason` only when registered. */
+/**
+ * The `error` object of a failure (core 6.1): `refused` and `retryable` from the registry, `reason` only when
+ * registered, `retryAfter` only on a retryable code.
+ */
 const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
   const entry = core.registry.get(failure.code) ?? (core.registry.get("INTERNAL") as RegistryEntry);
   const details = failure.details;
@@ -199,6 +199,7 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
     ...(reason === undefined ? {} : { reason }),
     message: details.message,
     retryable: entry.retryable,
+    ...(entry.retryable && details.retryAfter !== undefined ? { retryAfter: details.retryAfter } : {}),
     refused: entry.refused,
     ...(details.field === undefined ? {} : { field: details.field }),
     ...(details.expected === undefined ? {} : { expected: [...details.expected] }),
@@ -225,9 +226,6 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
   };
 };
 
-/** The `Retry-After` seconds a refusal asked for (binding-http 4.1), kept beside its envelope, never in it. */
-export const retryAfters = new WeakMap<Envelope, number>();
-
 /** A failure envelope (core 5.1): a refusal carries no `data` and no `meta.work` (5.4, 9.3). */
 export const failureEnvelope = (
   core: Core,
@@ -247,51 +245,64 @@ export const failureEnvelope = (
     meta: {
       ...baseMeta(core.catalog, operation, schemaVersion),
       ...(refused || details.data === undefined || extra.output === undefined ? {} : { output: extra.output }),
-      ...(refused || details.work === undefined ? {} : { work: { id: details.work.id, state: details.work.state } }),
+      ...(refused || details.work === undefined ? {} : { work: details.work as unknown as Json }),
       ...(details.warnings === undefined || details.warnings.length === 0 ? {} : { warnings: details.warnings as unknown as Json }),
       ...(next.length === 0 ? {} : { next: next as unknown as Json }),
     },
   };
-  if (refused && details.retryAfter !== undefined) retryAfters.set(envelope, details.retryAfter);
   return envelope;
 };
 
 // ---------------------------------------------------------------------------------------------------- resolving
 
-const failed = (envelope: Envelope): Answer_ => {
-  const retryAfter = retryAfters.get(envelope);
-  return { kind: "envelope", envelope, ...(retryAfter === undefined ? {} : { retryAfter }) };
-};
+/** One envelope as the answer of `handle`. */
+const single = (envelope: Envelope): Answer_ => ({ kind: "envelope", envelope });
 
-/** The failure of an id the catalog has no operation for (core 4.1.2): a group or nothing, or an unknown id. */
-export const unresolved = (core: Core, catalog: Catalog, id: string, written: string = id): Envelope => {
-  const group = catalog.groups.get(id);
-  if (id === "" || group !== undefined)
+/** `envelope` with `meta.context` (core 5.7) when the operation's resolver gave one. */
+const withContext = (envelope: Envelope, context: JsonObject | undefined): Envelope =>
+  context === undefined ? envelope : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), context } };
+
+/**
+ * The failure of a request that names no operation of the catalog (core 4.1.2): nothing or a collection is
+ * `OPERATION_REQUIRED`, anything else `OPERATION_NOT_FOUND`; `expected` lists the ids valid where it stopped.
+ */
+export const unresolved = (core: Core, catalog: Catalog, id: string): Envelope => {
+  if (id === "")
     return failureEnvelope(
       core,
-      id === "" ? undefined : id,
+      undefined,
       "1.0",
       failureOf("OPERATION_REQUIRED", {
-        message: id === "" ? "no operation was named" : `${written} is a group, not an operation`,
-        expected: expectedAt(catalog, id),
-        hint: { text: "pick one of the operations of the group" },
+        message: "no operation was named",
+        expected: expectedAt(catalog),
+        hint: { text: "pick one of the operations or collections" },
       }),
     );
-  const ids = operationIds(catalog);
-  const last = id.split("_").at(-1) ?? id;
-  const near = ids
-    .map((candidate) => ({ candidate, near: suggest(id, [candidate]).length > 0 || suggest(last, [candidate.split("_").at(-1) ?? ""], new Set([candidate.split("_").at(-1) ?? ""])).length > 0 }))
-    .filter((entry) => entry.near)
-    .map((entry) => entry.candidate);
+  if (catalog.collections.has(id))
+    return failureEnvelope(
+      core,
+      id,
+      "1.0",
+      failureOf("OPERATION_REQUIRED", {
+        message: `${id} is a collection, not an operation`,
+        expected: expectedAt(catalog, id),
+        hint: { text: "pick one of the operations of the collection" },
+      }),
+    );
+  const collection = splitId(id).collection;
+  const known = collection !== undefined && catalog.collections.has(collection);
+  const expected = expectedAt(catalog, known ? id : undefined);
   return failureEnvelope(
     core,
     undefined,
     "1.0",
     failureOf("OPERATION_NOT_FOUND", {
-      message: `no operation ${written}`,
-      expected: expectedAt(catalog, id),
-      suggestions: near,
-      hint: { text: "the schema operation lists the operations", operation: "schema", arguments: {} },
+      message: known ? `no operation ${id}` : `no operation or collection ${id}`,
+      expected,
+      suggestions: suggest(id, expected),
+      hint: known
+        ? { text: "the schema operation lists the operations of the collection", operation: "schema", arguments: { collection: collection as string } }
+        : { text: "the schema operation lists the operations", operation: "schema", arguments: {} },
     }),
   );
 };
@@ -304,8 +315,8 @@ export interface Validated {
   readonly values: unknown;
   /** The arguments as given (no defaults): what a step that repeats the request carries. */
   readonly echo: JsonObject;
-  /** The field paths kept in `data`, when the request selects or the output defaults (core 8.2). */
-  readonly fields?: { readonly output: JsonObject; readonly kept: ReadonlyArray<string> };
+  /** The projection the request asks for (core 8.2, Annex Q5), when one runs. */
+  readonly selection?: { readonly records: string; readonly plan: Selection };
 }
 
 const outputsOf = (operation: CatalogOperation): ReadonlyArray<JsonObject> =>
@@ -370,17 +381,76 @@ const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): T
   return undefined;
 };
 
+/** The verbs of the actions with `on: "collection"` of a collection (core 4.1.3 R2). */
+const actionVerbs = (catalog: Catalog, collection: string | undefined): ReadonlyArray<string> => {
+  const document = collection === undefined ? undefined : catalog.collections.get(collection);
+  return ((document?.["operations"] as ReadonlyArray<JsonObject> | undefined) ?? [])
+    .filter((entry) => entry["on"] === "collection")
+    .map((entry) => splitId(entry["operation"] as string).verb);
+};
+
+const ID = new RegExp(ID_PATTERN, "u");
+
+/** The pattern, dot-segment and R2 rules on `id` and `parent` (core 4.1.4, 4.1.3), on every binding. */
+const identifierFailure = (catalog: Catalog, operation: CatalogOperation, document: JsonObject): ToolFailure | undefined => {
+  const own = splitId(operation.document["operation"] as string).collection;
+  const parent = own === undefined ? undefined : (catalog.collections.get(own)?.["parent"] as string | undefined);
+  for (const [name, scope] of [
+    ["id", own],
+    ["parent", parent],
+  ] as const) {
+    const value = document[name];
+    if (typeof value !== "string") continue;
+    const refuse = (message: string) => failureOf("INPUT_INVALID", { reason: "INVALID_VALUE", message, field: `/${name}`, received: value });
+    if (!ID.test(value)) return refuse(`${name} must match ${ID_PATTERN}`);
+    if (value === "." || value === "..") return refuse(`${name} is a dot-segment and names no item`);
+    if (actionVerbs(catalog, scope).includes(value)) return refuse(`${value} is the verb of an action on ${String(scope)} and is no ${name}`);
+  }
+  return undefined;
+};
+
+/** The declared relations of an operation's collection as a selection plan reads them (Annex Q5). */
+const relationsOf = (operation: CatalogOperation, include: Json | undefined): ReadonlyArray<IncludedRelation> => {
+  const scope = operation.scope;
+  if (scope === undefined) return [];
+  const options = isJsonObject(include) ? include : {};
+  return (scope.query.relations ?? []).map((relation) => {
+    const target = scope.target(relation).fields;
+    const given = options[relation.name];
+    const requested = isJsonObject(given) && Array.isArray(given["fields"]) ? (given["fields"] as ReadonlyArray<string>) : undefined;
+    const selection = requested ?? relation.fields;
+    return {
+      name: relation.name,
+      many: relation.many === true,
+      included: Object.hasOwn(options, relation.name),
+      ...(selection === undefined ? {} : { selection }),
+      ...(target === undefined ? {} : { target }),
+    };
+  });
+};
+
 /**
- * Steps 2 and 3 of core 4.4 for one input document: unknown keys, types and domains, requirements, then the
- * constraints and validators. Several problems of step 2 are reported together in `details` (core 6.1.1).
+ * Steps 2 and 3 of core 4.4 for one input document. Step 2 runs its classes in the fixed order of the spec, and the
+ * answer is the first class that fails: (a) `query.limits` on `where` and `include`; (b) on `id`, then `parent`, the
+ * pattern, the dot-segment rule, then R2; (c) the query profile on `where`, `sort`, then `include`; (d) `maxLimit` on
+ * `limit`, then on each relation's `limit` in declared order; (e) the `Input` schema: required arguments, unknown keys,
+ * then values, its problems listed together in `details` (core 6.1.1) under the first one's code and field. Then step
+ * 3, the constraints and validators.
  */
 export const validate = (
+  catalog: Catalog,
   operation: CatalogOperation,
   document: unknown,
   filled: ReadonlyArray<string> = [],
 ): Validated | ToolFailure => {
   const id = operation.document["operation"] as string;
   if (!isJsonObject(document)) return failureOf("INPUT_INVALID", { message: "the input document is not an object", reason: "NOT_OBJECT", field: "" });
+  const scope = operation.scope;
+  const early =
+    (scope === undefined ? undefined : limitFailure(scope, document)) ??
+    identifierFailure(catalog, operation, document) ??
+    (scope === undefined ? undefined : (queryFailure(scope, document) ?? maxLimitFailure(scope, document)));
+  if (early !== undefined) return early;
   const args = operation.arguments;
   const names = args.map((argument) => argument.name);
   const problems: Array<FailureDetails & { readonly code: string }> = [];
@@ -399,7 +469,7 @@ export const validate = (
         code: "INPUT_INVALID",
         reason: "UNKNOWN_ARGUMENT",
         message: `unknown argument ${key}`,
-        field: `/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`,
+        field: pointer(key),
         expected: names,
         hint: { text: "the schema operation lists the arguments", operation: "schema", arguments: { operation: id } },
       });
@@ -409,7 +479,8 @@ export const validate = (
     const invalid = (why: string, field: string, received: Json) =>
       problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message: `${argument.name} ${why}`, field, received });
     if (argument.repeatable) {
-      if (!Array.isArray(value) || value.length === 0) invalid("must be a non-empty list", `/${argument.name}`, value);
+      if (!Array.isArray(value)) invalid("must be a list", `/${argument.name}`, value);
+      else if (value.length === 0 && argument.required) invalid("must be a non-empty list", `/${argument.name}`, value);
       else
         for (const [index, element] of value.entries()) {
           const why = checkValue(element, valueSchema(argument));
@@ -419,7 +490,7 @@ export const validate = (
           }
         }
     } else {
-      const why = value === null ? "must not be null" : checkValue(value, propertySchema(argument));
+      const why = value === null ? "must not be null" : checkValue(value, propertySchema(argument, scope?.query));
       if (why !== undefined) invalid(why, `/${argument.name}`, value);
     }
   }
@@ -463,15 +534,22 @@ export const validate = (
       });
     }
   }
-  // field selection (core 8.2): the paths the request names, or the output's default, with its kept paths
+  // field selection (core 8.2) in two scopes: the paths the request names (or the output's default) and the
+  // effective selection of each included relation (Annex Q5)
   const output = outputsOf(operation).find((candidate) => isJsonObject(candidate["fields"]) && candidate["batch"] !== true);
   if (output === undefined) return { values, echo: document };
   const fields = output["fields"] as unknown as FieldsDeclaration;
   const requested = document["fields"] as ReadonlyArray<string> | undefined;
-  const schemas = operation.schemas["schemas"] as JsonObject;
-  const root = refName(output["schemaRef"] as string);
+  const relations = relationsOf(operation, document["include"]);
   if (requested !== undefined) {
-    const unknown = requested.findIndex((path) => !selectable(schemas, root, fields, path));
+    const schemas = operation.schemas["schemas"] as JsonObject;
+    const root = refName(output["schemaRef"] as string);
+    const underRelations = (scope?.query.relations ?? []).flatMap((relation) => {
+      const member = relation.many === true ? `${relation.name}[]` : relation.name;
+      const { fields: _declared, ...open } = relation;
+      return relationSelectable(open, scope?.target(relation) ?? {}).map((path) => `${member}.${path}`);
+    });
+    const unknown = requested.findIndex((path) => !selectable(schemas, root, fields, path) && !underRelations.includes(path));
     if (unknown >= 0)
       return failureOf("INPUT_INVALID", {
         message: `${requested[unknown] as string} is no field path of this answer`,
@@ -481,10 +559,10 @@ export const validate = (
         received: requested[unknown] as string,
       });
   }
-  const selected = requested ?? fields.default;
-  if (selected === undefined) return { values, echo: document };
-  const kept = [...new Set([...(fields.keep ?? []), ...selected])];
-  return { values, echo: document, fields: { output, kept } };
+  const plan = selectionPlan(fields, requested, relations);
+  // a relation the request does not include is absent from every record (Annex Q5 rule 1), projected or not
+  if (plan.meta === undefined && plan.excluded.length === 0) return { values, echo: document };
+  return { values, echo: document, selection: { records: fields.records, plan } };
 };
 
 // ---------------------------------------------------------------------------------------------------- running
@@ -493,15 +571,10 @@ export const validate = (
 const startOf = (catalog: Catalog, monitor: string): AnyOperation | undefined =>
   [...catalog.operations.values()].find((operation) => operation.definition?.spec.async?.monitor === monitor)?.definition;
 
-/** The argument a monitor names the work with: its one required argument. */
-const workArgument = (operation: CatalogOperation): string =>
-  operation.arguments.find((argument) => argument.required)?.name ?? "id";
-
-/** The step that waits on accepted work (core 9.1). */
+/** The step that waits on accepted work (core 9.1): the monitor with the work's `id` and `wait`. */
 const waitStep = (catalog: Catalog, monitor: string, id: string): Step => {
-  const target = catalog.operations.get(monitor);
   const reason = startOf(catalog, monitor)?.spec.async?.reason ?? "wait for the work to end";
-  return { operation: monitor, arguments: { [target === undefined ? "id" : workArgument(target)]: id, wait: true }, reason };
+  return { operation: monitor, arguments: { id, wait: true }, reason };
 };
 
 /**
@@ -522,6 +595,23 @@ const run = async <D>(code: () => Effect.Effect<D, unknown>): Promise<Outcome<D>
   return { kind: "failure", failure: failureOf("INTERNAL", { message: `an unexpected defect: ${defect}` }), defect: true };
 };
 
+/**
+ * The request's context from the operation's resolver (core 5.7, 4.4 step 4): `undefined` without one, the failure it
+ * answered, or `INTERNAL` for a defect. It runs before a key is reserved, so nothing has happened when it fails.
+ */
+const resolveContext = async (
+  definition: AnyOperation,
+  validated: Validated,
+  request: Parameters<NonNullable<AnyOperation["spec"]["context"]>>[1],
+): Promise<JsonObject | ToolFailure | undefined> => {
+  const resolver = definition.spec.context;
+  if (resolver === undefined) return undefined;
+  const outcome = await run(() => resolver(validated.values, request));
+  if (outcome.kind === "failure") return outcome.failure;
+  if (!isJsonObject(outcome.value)) return failureOf("INTERNAL", { message: `${definition.spec.operation}: its context resolver answered no object` });
+  return outcome.value;
+};
+
 /** The success envelope of a handler's value (core 5): projection, page step, work and monitor steps. */
 const successEnvelope = (
   catalog: Catalog,
@@ -535,17 +625,19 @@ const successEnvelope = (
   const extras: AnswerExtras = answer.extras;
   let data = answer.data as Json;
   const next: Array<Step> = [...(extras.next ?? [])];
-  let work: { readonly id: string; readonly state: WorkState } | undefined;
-  if (definition?.spec.async !== undefined) {
+  let work: Required<NonNullable<AnswerExtras["work"]>> | undefined;
+  const values = validated.values as Record<string, unknown>;
+  // a dry run or a preview makes no effect (core 7.5, 7.6), so it accepts no work, even of an operation that does
+  const previewing = values["dryRun"] === true || (definition?.spec.effect === "destructive" && values["commit"] !== true);
+  if (definition?.spec.async !== undefined && !previewing) {
     if (extras.work === undefined) return failureOf("INTERNAL", { message: `${id} accepted work without answering its id` });
-    work = { id: extras.work.id, state: "working" };
+    work = { ...extras.work, state: "working" };
     next.unshift(waitStep(catalog, definition.spec.async.monitor, extras.work.id));
   } else if (extras.work !== undefined) {
-    work = { id: extras.work.id, state: extras.work.state ?? "working" };
+    work = { ...extras.work, state: extras.work.state ?? "working" };
     if (work.state === "working" && validated.echo["wait"] !== true) next.unshift(waitStep(catalog, id, work.id));
   }
-  if (validated.fields !== undefined)
-    data = project(data, (validated.fields.output["fields"] as JsonObject)["records"] as string, validated.fields.kept);
+  if (validated.selection !== undefined) data = project(data, validated.selection.records, validated.selection.plan);
   if (extras.page?.nextCursor !== undefined)
     next.push({ operation: id, arguments: { ...validated.echo, cursor: extras.page.nextCursor }, reason: "the next page" });
   const reports = outputsOf(operation).filter((output) => output["batch"] !== true);
@@ -559,11 +651,10 @@ const successEnvelope = (
     meta: {
       ...baseMeta(catalog, id, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : schemaVersionOf(operation)),
       ...(reports.length > 1 && outputName !== undefined ? { output: outputName } : {}),
-      ...(work === undefined ? {} : { work }),
-      ...(extras.context === undefined ? {} : { context: extras.context }),
+      ...(work === undefined ? {} : { work: work as unknown as Json }),
       ...(extras.warnings === undefined || extras.warnings.length === 0 ? {} : { warnings: extras.warnings as unknown as Json }),
       ...(extras.coverage === undefined ? {} : { coverage: extras.coverage }),
-      ...(validated.fields === undefined ? {} : { fields: [...validated.fields.kept] }),
+      ...(validated.selection?.plan.meta === undefined ? {} : { fields: [...validated.selection.plan.meta] }),
       ...(extras.page === undefined ? {} : { page: extras.page as unknown as Json }),
       ...(extras.truncated === undefined ? {} : { truncated: extras.truncated as unknown as Json }),
       ...(next.length === 0 ? {} : { next: next as unknown as Json }),
@@ -669,8 +760,9 @@ const committedReport = (planned: unknown, value: unknown): Answer<unknown> => {
 
 /**
  * Runs a request whose key it holds `in-flight`, then finishes the key, whatever happens, so that no request waiting
- * on it waits forever. An unknown outcome keeps the key reserved as unknown when the operation reconciles; a
- * replay-safe operation without a reconciler releases it instead, and a repeat runs it again.
+ * on it waits forever. A refusal frees the key: nothing happened. An unknown outcome keeps the key reserved and bound
+ * to its payload (core 7.4 steps 4 and 5): a repeat with another payload is refused, and one with the same payload
+ * reconciles, or runs again once when the operation is `replay-safe` without a reconciliation.
  */
 const executeHeld = async (
   core: Core,
@@ -689,9 +781,8 @@ const executeHeld = async (
     const id = operation.document["operation"] as string;
     ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message })), finish: "unknown" };
   }
-  const reconciles = operation.definition?.spec.reconciliation !== undefined;
   if (ran.finish === "settle") await store.settle(scope, ran.envelope);
-  else if (ran.finish === "unknown" && reconciles) await store.markUnknown(scope);
+  else if (ran.finish === "unknown") await store.markUnknown(scope);
   else await store.release(scope);
   return ran.envelope;
 };
@@ -711,7 +802,8 @@ const executeOnce = async (
   const store = core.idempotency;
   if (typeof key !== "string" || store === undefined) return (await execute(core, catalog, operation, validated, context)).envelope;
   const id = operation.document["operation"] as string;
-  const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, key]);
+  // the context joins the scope in its canonical form: one key in two contexts is two keys (core 7.4 step 1)
+  const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, context.context === undefined ? null : sortedJson(context.context), key]);
   const payload = Object.fromEntries(Object.entries(validated.values as Record<string, unknown>).filter(([name]) => name !== "idempotencyKey"));
   const fingerprint = sortedJson(payload);
   const hold = await store.reserve(scope, fingerprint);
@@ -729,9 +821,12 @@ const executeOnce = async (
     );
   const held = await hold.outcome;
   if (held.state === "settled") return held.answer;
-  // the key's request refused, so nothing happened: this request reserves the key anew and runs; an unknown key is
-  // reconciled by the one repeat that claims it, and the others wait on that one as on any key in flight
+  // the key's request refused, so nothing happened: this request reserves the key anew and runs. An unknown key is
+  // taken by the one repeat that claims it, and the others wait on that one as on any key in flight: it reconciles, or,
+  // for a `replay-safe` operation without a reconciliation (`defineOperation` allows no other keyed operation without
+  // one), runs the work again (core 7.4 step 5)
   if (held.state === "released" || !(await store.claim(scope))) return executeOnce(core, catalog, operation, validated, context);
+  if (operation.definition?.spec.reconciliation === undefined) return executeHeld(core, catalog, operation, validated, context, scope);
   return reconcile(core, catalog, operation, validated, context, scope);
 };
 
@@ -786,67 +881,44 @@ const reconcile = async (
 // ---------------------------------------------------------------------------------------------------- builtins
 
 const schemaFailure = (core: Core, failure: ToolFailure): Answer_ =>
-  failed(failureEnvelope(core, "schema", CONTRACT_VERSION, failure));
+  single(failureEnvelope(core, "schema", CONTRACT_VERSION, failure));
+
+const refusedSelector = (field: string): ToolFailure =>
+  failureOf("INPUT_INVALID", { message: "the schema operation refuses this selector", reason: "INVALID_VALUE", field });
 
 /** The `schema` operation (core 12.1) over a binding's catalog. */
 const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ => {
   const answer = (data: JsonObject): Answer_ => ({ kind: "envelope", envelope: { ok: true, data, meta: baseMeta(catalog, "schema", CONTRACT_VERSION) } });
-  const codes = catalog.errors.map((entry) => entry.code);
-  const warningCodes = catalog.warnings.map((entry) => entry.code);
   if (args["errors"] === true) return answer({ kind: "errors", errors: catalog.errors as unknown as Json });
   if (args["warnings"] === true) return answer({ kind: "warnings", warnings: catalog.warnings as unknown as Json });
   if (typeof args["error"] === "string") {
-    const code = args["error"];
-    const entry = catalog.errors.find((row) => row.code === code);
-    if (entry !== undefined) return answer({ kind: "error", error: entry as unknown as Json });
-    return schemaFailure(
-      core,
-      failureOf("INPUT_INVALID", {
-        message: `no entry ${code}`,
-        reason: "INVALID_VALUE",
-        field: "/error",
-        expected: codes,
-        ...(warningCodes.includes(code)
-          ? { hint: { text: `${code} is a warning`, operation: "schema", arguments: { warning: code } } }
-          : {}),
-      }),
-    );
+    const entry = catalog.errors.find((row) => row.code === args["error"]);
+    return entry === undefined ? schemaFailure(core, refusedSelector("/error")) : answer({ kind: "error", error: entry as unknown as Json });
   }
   if (typeof args["warning"] === "string") {
-    const code = args["warning"];
-    const entry = catalog.warnings.find((row) => row.code === code);
-    if (entry !== undefined) return answer({ kind: "warning", warning: entry as unknown as Json });
-    return schemaFailure(
-      core,
-      failureOf("INPUT_INVALID", {
-        message: `no entry ${code}`,
-        reason: "INVALID_VALUE",
-        field: "/warning",
-        ...(warningCodes.length === 0 ? {} : { expected: warningCodes }),
-        ...(codes.includes(code) ? { hint: { text: `${code} is an error`, operation: "schema", arguments: { error: code } } } : {}),
-      }),
-    );
+    const entry = catalog.warnings.find((row) => row.code === args["warning"]);
+    return entry === undefined ? schemaFailure(core, refusedSelector("/warning")) : answer({ kind: "warning", warning: entry as unknown as Json });
   }
-  if (typeof args["operation"] === "string") {
-    const id = args["operation"];
-    const operation = catalog.operations.get(id);
-    const group = catalog.groups.get(id);
+  const selector = typeof args["collection"] === "string" ? "collection" : typeof args["operation"] === "string" ? "operation" : undefined;
+  if (selector !== undefined) {
+    const id = args[selector] as string;
+    const operation = selector === "operation" ? catalog.operations.get(id) : undefined;
+    const collection = catalog.collections.get(id);
     if (args["schemas"] === true) {
       if (operation !== undefined) return answer(operation.schemas);
-      if (group !== undefined)
-        return schemaFailure(
-          core,
-          failureOf("INPUT_INVALID", { message: `${id} is a group; schemas takes an operation`, reason: "INVALID_VALUE", field: "/schemas" }),
-        );
+      if (collection !== undefined) return schemaFailure(core, refusedSelector("/schemas"));
     } else if (operation !== undefined) return answer(operation.document);
-    else if (group !== undefined) return answer(group);
+    else if (collection !== undefined) return answer(collection);
+    const prefix = splitId(id).collection;
+    const known = selector === "operation" && prefix !== undefined && catalog.collections.has(prefix);
+    const expected = selector === "collection" ? [...catalog.collections.keys()] : expectedAt(catalog, known ? id : undefined);
     return schemaFailure(
       core,
       failureOf("OPERATION_NOT_FOUND", {
-        message: `no operation ${id}`,
-        field: "/operation",
-        expected: expectedAt(catalog, id),
-        hint: { text: "the schema operation without arguments lists the operations" },
+        message: selector === "collection" ? `no collection ${id}` : known ? `no operation ${id}` : `no operation or collection ${id}`,
+        field: `/${selector}`,
+        expected,
+        suggestions: suggest(id, expected),
       }),
     );
   }
@@ -855,40 +927,74 @@ const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ =
   return answer(catalog.tree);
 };
 
-/** The guide operation `skills_show` (core 12.8). */
-const skillsAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ => {
-  const guides: ReadonlyArray<GuideSpec> = catalog.guides;
-  const name = typeof args["name"] === "string" ? args["name"] : guides[0]?.name;
-  const guide = guides.find((candidate) => candidate.name === name);
-  const schemaVersion = schemaVersionOf(catalog.operations.get("skills_show") as CatalogOperation);
-  if (guide === undefined)
-    return failed(
-      failureEnvelope(
+/** The cursor of `skills.list` at `offset`: base64url of `skill:<offset>`, without padding. */
+const skillCursor = (offset: number): string => Buffer.from(`skill:${offset}`).toString("base64url");
+
+/** The guide list `skills.list` (core 12.8.1), a page at a time. */
+const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperation, validated: Validated): Envelope => {
+  const args = validated.echo;
+  const guides = catalog.guides;
+  let offset = 0;
+  if (typeof args["cursor"] === "string") {
+    const decoded = /^skill:(0|[1-9][0-9]*)$/.exec(Buffer.from(args["cursor"], "base64url").toString());
+    offset = decoded === null ? -1 : Number(decoded[1]);
+    if (offset < 0 || offset > guides.length) {
+      const first = Object.fromEntries(Object.entries(args).filter(([name]) => name !== "cursor"));
+      return operationFailure(
         core,
-        "skills_show",
-        schemaVersion,
-        failureOf("SKILL_NOT_FOUND", {
-          message: `no guide ${String(name)}`,
-          field: "/name",
-          expected: guides.map((candidate) => candidate.name),
-          suggestions: suggest(String(name), guides.map((candidate) => candidate.name)),
+        operation,
+        validated,
+        failureOf("CURSOR_INVALID", {
+          message: "skills.list printed no such cursor",
+          reason: "FOREIGN",
+          field: "/cursor",
+          hint: { text: "start again from the first page", operation: "skills.list", arguments: first },
         }),
-      ),
+      );
+    }
+  }
+  const limit = args["all"] === true ? guides.length : ((validated.values as JsonObject)["limit"] as number | undefined) ?? guides.length;
+  const page = guides.slice(offset, offset + limit);
+  const end = offset + page.length;
+  const paged = args["limit"] !== undefined || args["cursor"] !== undefined;
+  const result = new Answer(
+    { items: page.map((guide) => ({ id: guide.id, description: guide.description })) },
+    {
+      page: {
+        returned: page.length,
+        ...(end < guides.length ? { nextCursor: skillCursor(end) } : {}),
+        ...(paged ? { total: guides.length } : {}),
+      },
+    },
+  );
+  return answerOf(core, catalog, operation, validated, { kind: "data", value: result });
+};
+
+/** The guide `skills.get` (core 12.8.1): the guide's text, or its full material with `full`. */
+const skillsGetAnswer = (core: Core, catalog: Catalog, operation: CatalogOperation, validated: Validated): Envelope => {
+  const args = validated.echo;
+  const ids = catalog.guides.map((guide) => guide.id);
+  const guide = catalog.guides.find((candidate) => candidate.id === args["id"]);
+  if (guide === undefined)
+    return operationFailure(
+      core,
+      operation,
+      validated,
+      failureOf("SKILL_NOT_FOUND", {
+        message: `no guide has the id ${String(args["id"])}`,
+        field: "/id",
+        expected: ids,
+        suggestions: suggest(String(args["id"]), ids),
+      }),
     );
   const full = args["full"] === true;
-  return {
-    kind: "envelope",
-    envelope: {
-      ok: true,
-      data: {
-        name: guide.name,
-        text: full && guide.full !== undefined ? guide.full : guide.text,
-        guides: guides.map((candidate) => candidate.name),
-        ...(full ? { full: guide.full !== undefined } : {}),
-      },
-      meta: baseMeta(catalog, "skills_show", schemaVersion),
-    },
+  const data = {
+    id: guide.id,
+    description: guide.description,
+    text: full && guide.full !== undefined ? guide.full : guide.text,
+    ...(full ? { full: guide.full !== undefined } : {}),
   };
+  return answerOf(core, catalog, operation, validated, { kind: "data", value: data });
 };
 
 // ---------------------------------------------------------------------------------------------------- handle
@@ -940,20 +1046,21 @@ export const handle = async (
   context: RequestContext = {},
 ): Promise<Answer_> => {
   const operation = catalog.operations.get(request.operation);
-  if (operation === undefined) return failed(unresolved(core, catalog, request.operation));
+  if (operation === undefined) return single(unresolved(core, catalog, request.operation));
   const id = request.operation;
   const document = request.arguments ?? {};
   const large = tooLarge(core, operation, context.bytes ?? new TextEncoder().encode(JSON.stringify(document)).length);
-  if (large !== undefined) return failed(large);
-  const validated = validate(operation, document, context.filled);
+  if (large !== undefined) return single(large);
+  const validated = validate(catalog, operation, document, context.filled);
   if (validated instanceof ToolFailure)
-    return failed(failureEnvelope(core, id, schemaVersionOf(operation), validated));
+    return single(failureEnvelope(core, id, schemaVersionOf(operation), validated));
   if (id === "schema") return schemaAnswer(core, catalog, validated.echo);
-  if (id === "skills_show") return skillsAnswer(core, catalog, validated.echo);
+  if (id === "skills.list") return single(skillsListAnswer(core, catalog, operation, validated));
+  if (id === "skills.get") return single(skillsGetAnswer(core, catalog, operation, validated));
   if (validated.echo["cursor"] === "") {
     // an empty cursor was printed by no operation (core 4.3.1, 8.1.2): the first page is the way on
     const first = Object.fromEntries(Object.entries(validated.echo).filter(([name]) => name !== "cursor"));
-    return failed(
+    return single(
       failureEnvelope(
         core,
         id,
@@ -978,13 +1085,24 @@ export const handle = async (
     operation: id,
     schemaVersion: schemaVersionOf(operation),
   };
+  const definition = operation.definition as AnyOperation;
+  const request_ = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: validated.echo };
+  // the context, before a key is reserved (core 4.4 step 4); every answer from here on carries it (5.7)
+  const resolved = await resolveContext(definition, validated, request_);
+  if (resolved instanceof ToolFailure) return single(operationFailure(core, operation, validated, resolved));
   let started = false;
   const firstEvent = Promise.withResolvers<"event">();
   const handlerContext: OperationContext<unknown> = {
-    operation: id,
-    binding: catalog.binding,
-    ...(context.caller === undefined ? {} : { caller: context.caller }),
-    request: validated.echo,
+    ...request_,
+    ...(resolved === undefined ? {} : { context: resolved }),
+    // a report, not a control channel: whatever the binding does with it never reaches the handler
+    progress: (message) => {
+      try {
+        context.progress?.(message);
+      } catch {
+        // a report the binding could not deliver is dropped, as the CLI and HTTP drop every one
+      }
+    },
     emit: async (event) => {
       if (streamOutput === undefined) throw new Error(`${id} has no stream output to emit an event on`);
       if (!started) {
@@ -995,14 +1113,14 @@ export const handle = async (
       lines.push({ type: "event", data: event as Json });
     },
   };
-  const running = executeOnce(core, catalog, operation, validated, handlerContext);
-  if (streamOutput === undefined) return failed(await running);
+  const running = executeOnce(core, catalog, operation, validated, handlerContext).then((envelope) => withContext(envelope, resolved));
+  if (streamOutput === undefined) return single(await running);
   // a stream starts at its first event, or at the end of a run that did not refuse (core 10.3)
   const first = await Promise.race([running.then(() => "done" as const), firstEvent.promise]);
   if (first === "done" && !started) {
     const envelope = await running;
     const error = envelope["error"];
-    if (isJsonObject(error) && error["refused"] === true) return failed(envelope);
+    if (isJsonObject(error) && error["refused"] === true) return single(envelope);
     started = true;
     lines.push(startLine);
   }
@@ -1061,24 +1179,31 @@ export const handleBatch = async (
     );
   const validated: Array<Validated> = [];
   for (const [index, item] of items.entries()) {
-    const checked = validate(operation, item, context.filled);
+    const checked = validate(catalog, operation, item, context.filled);
     if (checked instanceof ToolFailure) return failureEnvelope(core, id, version, underItem(checked, index));
     validated.push(checked);
   }
+  const definition = operation.definition as AnyOperation;
   const name = refName(batchOutput["schemaRef"] as string);
   const report: Array<JsonObject> = [];
+  const contexts: Array<JsonObject | undefined> = [];
   for (const [index, item] of validated.entries()) {
-    const outcome = await run(() =>
-      (operation.definition?.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, {
-        operation: id,
-        binding: catalog.binding,
-        ...(context.caller === undefined ? {} : { caller: context.caller }),
-        request: item.echo,
-        emit: async () => {
-          throw new Error(`${id} has no stream output to emit an event on`);
-        },
-      }),
-    );
+    const request = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: item.echo };
+    const resolved = await resolveContext(definition, item, request);
+    const outcome: Outcome<unknown> =
+      resolved instanceof ToolFailure
+        ? { kind: "failure", failure: resolved, defect: false }
+        : await run(() =>
+            (definition.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, {
+              ...request,
+              ...(resolved === undefined ? {} : { context: resolved }),
+              progress: () => {},
+              emit: async () => {
+                throw new Error(`${id} has no stream output to emit an event on`);
+              },
+            }),
+          );
+    if (!(resolved instanceof ToolFailure)) contexts.push(resolved);
     if (outcome.kind === "data") {
       const result = outcome.value instanceof Answer ? outcome.value : new Answer(outcome.value, {});
       report.push({ index, status: result.extras.unchanged === true ? "unchanged" : "written", data: result.data as Json });
@@ -1088,17 +1213,21 @@ export const handleBatch = async (
     report.push({ index, status: "failed", error: errorObject(core, outcome.failure) });
     for (let rest = index + 1; rest < items.length; rest++) report.push({ index: rest, status: "skipped" });
     const skipped = items.length - index - 1;
-    return failureEnvelope(
-      core,
-      id,
-      version,
-      failureOf("BATCH_INCOMPLETE", {
-        message: `item ${index} of ${items.length} failed (${outcome.failure.code}): ${done} written, ${skipped} skipped`,
-        field: `/${index}`,
-        data: { items: report },
-      }),
-      { output: name },
-    );
+    const incomplete = failureOf("BATCH_INCOMPLETE", {
+      message: `item ${index} of ${items.length} failed (${outcome.failure.code}): ${done} written, ${skipped} skipped`,
+      field: `/${index}`,
+      data: { items: report },
+    });
+    return withContext(failureEnvelope(core, id, version, incomplete, { output: name }), shared(contexts));
   }
-  return { ok: true, data: { items: report }, meta: { ...baseMeta(catalog, id, version), output: name } };
+  return withContext({ ok: true, data: { items: report }, meta: { ...baseMeta(catalog, id, version), output: name } }, shared(contexts));
+};
+
+/**
+ * The one context of a batch's items (core 5.7), or `undefined` when an item resolved none or another one. binding-cli
+ * 7.5 says nothing of `meta.context` on a batch report, and one `meta` cannot hold several contexts.
+ */
+const shared = (contexts: ReadonlyArray<JsonObject | undefined>): JsonObject | undefined => {
+  const [first] = contexts;
+  return first !== undefined && contexts.every((each) => each !== undefined && sortedJson(each) === sortedJson(first)) ? first : undefined;
 };

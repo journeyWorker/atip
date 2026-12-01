@@ -1,12 +1,12 @@
 /**
- * `defineTool`: a tool's operations, groups, errors, warnings and guides become its catalog, its registries and the
- * transport-free `handle`; the three adapters (`runCli`, `fetchHandler`, `mcpHandler`) serve that one core.
+ * `defineTool`: a tool's collections, operations, errors, warnings and guides become its catalog, its registries and
+ * the transport-free `handle`; the three adapters (`runCli`, `fetchHandler`, `mcpHandler`) serve that one core.
  */
-import { buildCatalog, type Binding, type Catalog, openApi, projectCatalog, type ToolSpec, toolsList } from "./catalog.ts";
-import { conditionOf } from "./codes.ts";
-import { type Answer_, type Core, handle, handleBatch, type IdempotencyStore, type Request, type RequestContext, validate } from "./core.ts";
+import { buildCatalog, type Binding, type Catalog, projectCatalog, type ToolSpec, toolsList } from "./catalog.ts";
 import { ToolFailure } from "./codes.ts";
+import { type Answer_, type Core, handle, handleBatch, type IdempotencyStore, type Request, type RequestContext, validate } from "./core.ts";
 import type { JsonObject } from "./json.ts";
+import { openApi } from "./openapi.ts";
 
 export interface ToolOptions extends ToolSpec {
   /** Where idempotency keys are kept (core 7.4); required when an operation takes `idempotencyKey`. */
@@ -24,7 +24,7 @@ export interface Tool {
   handle(binding: Binding, request: Request, context?: RequestContext & { readonly stdio?: boolean }): Promise<Answer_>;
   /** A CLI batch (binding-cli 7.5). */
   handleBatch(operation: string, items: ReadonlyArray<unknown>, context?: RequestContext): Promise<JsonObject>;
-  /** The OpenAPI 3.1 document of the HTTP catalog (binding-http 5.2). */
+  /** The OpenAPI 3.2.1 document of the HTTP catalog (binding-http 5.2). */
   openApi(): JsonObject;
   /** The MCP `tools/list` entries: the three effect tools `read`, `write` and `destructive` (binding-mcp). */
   toolsList(): ReadonlyArray<JsonObject>;
@@ -43,7 +43,7 @@ export const defineTool = (options: ToolOptions): Tool => {
     const definition = operation.definition;
     if (definition === undefined) continue;
     for (const [index, example] of definition.spec.examples.entries()) {
-      const checked = validate(operation, example);
+      const checked = validate(catalog, operation, example);
       if (checked instanceof ToolFailure)
         throw new Error(`${id}: example ${index} is not a valid input: ${checked.details.message} (Annex S2 rule 11)`);
     }
@@ -63,7 +63,7 @@ export const defineTool = (options: ToolOptions): Tool => {
     const inspect = definition.spec.reconciliation?.inspect;
     if (inspect !== undefined)
       for (const example of definition.spec.examples) {
-        const decoded = validate(operation, example);
+        const decoded = validate(catalog, operation, example);
         if (decoded instanceof ToolFailure) continue;
         const step = inspect(decoded.values);
         if (catalog.operations.get(step.operation)?.document["effect"] !== "read")
@@ -87,7 +87,7 @@ export const defineTool = (options: ToolOptions): Tool => {
     catalog: catalogOf,
     handle: (binding, request, context = {}) => handle(core, catalogOf(binding, context.stdio ?? false), request, context),
     handleBatch: (operation, items, context = {}) => handleBatch(core, catalog, operation, items, context),
-    openApi: () => openApi(catalogOf("http"), conditionOf),
+    openApi: () => openApi(catalogOf("http")),
     toolsList: () => toolsList(),
   };
 };

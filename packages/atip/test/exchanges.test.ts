@@ -2,14 +2,35 @@
  * Every recorded exchange of examples/{cli,http,mcp} replayed against `acme` through the package's adapters, once with
  * zod schemas (test/acme.ts) and once with Effect Schema (test/acme-effect.ts): the same exit and stdout, the same
  * status, headers and body, the same JSON-RPC response and progress notifications. Each session file starts from a
- * fresh tool; `SETUPS` changes acme's world between two requests where the recording's world changed. Documents compare
- * as JSON, member order aside. The Effect acme publishes some output schemas otherwise than the recording; its answers
- * are compared without the output schemas, which test/catalog.test.ts compares with their differences named.
+ * fresh tool; `SETUPS` changes acme's world between two requests where the recording's world changed. A session with
+ * `catalog` talks to acme with those documents replaced (examples/README.md): the tool is built with the replaced
+ * operations and collections, and answers each replaced document as recorded. Documents compare as JSON, member order
+ * aside. The Effect acme publishes some output schemas otherwise than the recording; its answers are compared without
+ * the output schemas, which test/catalog.test.ts compares with their differences named.
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { fetchHandler, mcpHandler, renderCliStep, renderHttpStep, renderMcpStep, runCli, type StepLike } from "../src/index.ts";
-import { type JsonObject, sortedJson } from "../src/json.ts";
+import { Schema } from "effect";
+import { z } from "zod";
+import {
+  type AnyOperation,
+  type CollectionSpec,
+  defineCollection,
+  defineOperation,
+  fetchHandler,
+  mcpHandler,
+  type QueryRegistry,
+  renderCliStep,
+  renderHttpStep,
+  renderMcpStep,
+  runCli,
+  type StepLike,
+  type Tool,
+} from "../src/index.ts";
+import { reserved as effectReserved } from "../src/effect.ts";
+import { isJsonObject, type JsonObject, sortedJson } from "../src/json.ts";
+import { inputNames } from "../src/schemas.ts";
+import { reserved as zodReserved } from "../src/zod.ts";
 
 /** A `--input=<json>` word with its members in key order; any other word as it is. */
 function inputWordAsJson(word: string): string {
@@ -26,8 +47,9 @@ function inputWordAsJson(word: string): string {
     return word;
   }
 }
-import { acme, type AcmeWorld, newWorld } from "./acme.ts";
-import { acmeEffect } from "./acme-effect.ts";
+import { type AcmeWorld, newWorld, operations as zodOperations } from "./acme.ts";
+import { ACME_COLLECTIONS, acmeTool } from "./acme-common.ts";
+import { operations as effectOperations } from "./acme-effect.ts";
 import { acmeSchemas } from "./acme-schemas.ts";
 
 const EXAMPLES = new URL("../../../examples/", import.meta.url);
@@ -39,12 +61,19 @@ interface Exchange {
   /** The request is the rendering of `meta.next[next]` (or the hint) of the answer of exchange `exchange`. */
   readonly from?: { readonly exchange: number; readonly next?: number; readonly hint?: boolean };
 }
+/** The documents a session replaces in acme's catalog (examples/README.md). */
+interface Substitution {
+  readonly operations?: ReadonlyArray<JsonObject>;
+  readonly collections?: ReadonlyArray<JsonObject>;
+  readonly schemas?: ReadonlyArray<JsonObject>;
+}
 interface Session {
   readonly binding: "cli" | "http" | "mcp";
   readonly base?: string;
   readonly transport?: string;
   /** The `Authorization` values the deployment accepts and the operations open to a request without a caller. */
   readonly authentication?: { readonly credentials: ReadonlyArray<string>; readonly open: ReadonlyArray<string> };
+  readonly catalog?: Substitution;
   readonly exchanges: ReadonlyArray<Exchange>;
 }
 
@@ -53,8 +82,133 @@ const SETUPS: Readonly<Record<string, (world: AcmeWorld) => void>> = {
   // the second batch: member 7 untagged again, member 8 gone
   "cli/batch.json#1": (world) => {
     world.tagged.clear();
-    world.tagged.set(7, []);
+    world.tagged.set("7", []);
   },
+  // the worker ends d-7f3a between the two looks at its task
+  "mcp/tasks.json#2": (world) => {
+    world.deployEnded = true;
+  },
+  // the deploy store does not answer for d-7f3a, then answers again; the caller may not see d-1
+  "mcp/tasks-lookup.json#0": (world) => {
+    world.deployStore = "down";
+    world.deniedDeploys.add("d-1");
+  },
+  "mcp/tasks-lookup.json#2": (world) => {
+    world.deployStore = "up";
+  },
+};
+
+/** How each library's acme adds a reserved argument to an operation's input. */
+const LIBRARIES = {
+  zod: {
+    operations: zodOperations,
+    extend: (input: unknown, names: ReadonlyArray<string>) =>
+      (input as z.ZodObject).extend(Object.fromEntries(names.map((name) => [name, zodReserved[name as keyof typeof zodReserved]]))),
+  },
+  "Effect Schema": {
+    operations: effectOperations,
+    extend: (input: unknown, names: ReadonlyArray<string>) =>
+      Schema.Struct({
+        ...(input as Schema.Struct<Schema.Struct.Fields>).fields,
+        ...Object.fromEntries(names.map((name) => [name, effectReserved[name as keyof typeof effectReserved]])),
+      }),
+  },
+} as const;
+
+const refName = (ref: string): string => ref.replace("#/schemas/", "");
+
+/**
+ * acme with a session's documents in place of its own (examples/README.md): an operation document gives the
+ * operation's `async`, `idempotency`, `errors` (acme's codes) and the reserved arguments it adds; a `schemas` document
+ * gives its output schemas as JSON Schema; a collection document gives the collection. What no document can say, how
+ * a replaced operation behaves, is acme's world (`SETUPS`).
+ */
+const substituted = (library: keyof typeof LIBRARIES, world: AcmeWorld, catalog: Substitution | undefined): Tool => {
+  const { operations, extend } = LIBRARIES[library];
+  const own = operations(world) as unknown as ReadonlyArray<AnyOperation>;
+  if (catalog === undefined) return acmeTool(own);
+  const codes = new Map(
+    own.flatMap((operation) => [...(operation.spec.errors ?? []), ...(operation.spec.reconciliation === undefined ? [] : [operation.spec.reconciliation.error])]).map((error) => [error.code, error]),
+  );
+  const replaced = own.map((operation) => {
+    const id = operation.spec.operation;
+    const document = catalog.operations?.find((candidate) => candidate["operation"] === id);
+    const schemas = catalog.schemas?.find((candidate) => candidate["operation"] === id)?.["schemas"] as Record<string, JsonObject> | undefined;
+    if (document === undefined && schemas === undefined) return operation;
+    let spec: Record<string, unknown> = { ...operation.spec };
+    if (document !== undefined) {
+      const names = ((document["arguments"] as ReadonlyArray<JsonObject | string> | undefined) ?? []).map((argument) =>
+        typeof argument === "string" ? argument : (argument["name"] as string),
+      );
+      const added = names.filter((name) => !inputNames(operation.spec.input).includes(name));
+      const { async: _async, ...rest } = spec;
+      spec = {
+        ...rest,
+        ...(document["async"] === undefined ? {} : { async: document["async"] }),
+        idempotency: document["idempotency"],
+        errors: ((document["errors"] as ReadonlyArray<string> | undefined) ?? []).map((code) => {
+          const error = codes.get(code);
+          if (error === undefined) throw new Error(`acme defines no error ${code}`);
+          return error;
+        }),
+        input: added.length === 0 ? operation.spec.input : extend(operation.spec.input, added),
+      };
+    }
+    if (schemas !== undefined) {
+      const outputs = (spec["outputs"] as ReadonlyArray<{ readonly name: string }>).map((output) =>
+        schemas[output.name] === undefined ? output : { ...output, schema: schemas[output.name] },
+      );
+      const named = Object.fromEntries(
+        Object.entries(schemas).filter(([name]) => name !== "Input" && name !== "Include" && !name.startsWith("Where") && !outputs.some((output) => output.name === name)),
+      );
+      spec = { ...spec, outputs, schemas: named };
+    }
+    return defineOperation(spec as never, operation.handler as never) as AnyOperation;
+  });
+  const collections = ACME_COLLECTIONS.map((collection) => {
+    if ("builtin" in collection) return collection;
+    const document = catalog.collections?.find((candidate) => candidate["collection"] === collection.spec.collection);
+    if (document === undefined) return collection;
+    const spec: CollectionSpec = {
+      collection: document["collection"] as string,
+      summary: document["summary"] as string,
+      ...(document["parent"] === undefined ? {} : { parent: document["parent"] as string }),
+      ...(document["singleton"] === true ? { singleton: true as const } : {}),
+      ...(document["item"] === undefined ? {} : { item: refName(document["item"] as string) }),
+      ...(document["query"] === undefined ? {} : { query: document["query"] as unknown as QueryRegistry }),
+    };
+    return defineCollection(spec);
+  });
+  return acmeTool(replaced, undefined, collections);
+};
+
+/** Whether `tool` answers every document a session replaced as the session has it (the replaced catalog is judged too). */
+const answersSubstitution = async (tool: Tool, catalog: Substitution, where: string) => {
+  const selectors: ReadonlyArray<readonly [ReadonlyArray<JsonObject> | undefined, (document: JsonObject) => JsonObject]> = [
+    [catalog.operations, (document) => ({ operation: document["operation"] as string })],
+    [catalog.collections, (document) => ({ collection: document["collection"] as string })],
+    [catalog.schemas, (document) => ({ operation: document["operation"] as string, schemas: true })],
+  ];
+  for (const [documents, selector] of selectors)
+    for (const document of documents ?? []) {
+      const answer = await tool.handle("cli", { operation: "schema", arguments: selector(document) });
+      same(answer.kind === "envelope" ? answer.envelope["data"] : undefined, document, `${where} replaced ${sortedJson(selector(document))}`);
+    }
+};
+
+/**
+ * A JSON-RPC message as the binding fixes it: an `error` by its `code`, and by its `data` when the recording has one.
+ * The spec fixes no `message` text of a JSON-RPC error, so a recorded message is an example of one and is not compared;
+ * the `error.message` of an atip envelope inside a result is compared like the rest of the envelope.
+ */
+const rpcFixed = (actual: unknown, recorded: unknown): readonly [unknown, unknown] => {
+  if (!isJsonObject(actual) || !isJsonObject(recorded) || !isJsonObject(actual["error"]) || !isJsonObject(recorded["error"])) return [actual, recorded];
+  const fixed = (message: JsonObject, data: boolean) => {
+    const error = message["error"] as JsonObject;
+    return { ...message, error: { code: error["code"] as number, ...(data ? { data: error["data"] ?? null } : {}) } };
+  };
+  const data = recorded["error"]["data"] !== undefined;
+  return [fixed(actual, data), fixed(recorded, data)];
 };
 
 const sessions = (binding: string): ReadonlyArray<string> =>
@@ -105,8 +259,9 @@ const withoutOutputSchemas = (document: unknown): unknown => {
       ...components,
       schemas: Object.fromEntries(
         Object.entries(components.schemas).filter(([key]) => {
-          const [id = "", name = ""] = key.split(".");
-          return acmeSchemas[id]?.[name] === undefined;
+          // `<operation id>.<schema name>`: the operation id may hold a dot, the schema name does not
+          const dot = key.lastIndexOf(".");
+          return acmeSchemas[key.slice(0, dot)]?.[key.slice(dot + 1)] === undefined;
         }),
       ),
     };
@@ -135,9 +290,9 @@ const parsedMcp = (message: unknown): unknown =>
     (key === "text" || key === "message") && typeof value === "string" && /^[{[]/.test(value) ? (JSON.parse(value) as unknown) : value,
   );
 
-for (const [library, make, view] of [
-  ["zod", acme, (document: unknown) => document],
-  ["Effect Schema", acmeEffect, withoutOutputSchemas],
+for (const [library, view] of [
+  ["zod", (document: unknown) => document],
+  ["Effect Schema", withoutOutputSchemas],
 ] as const)
 for (const binding of ["cli", "http", "mcp"] as const)
   describe(`${library}: examples/${binding}`, () => {
@@ -145,10 +300,13 @@ for (const binding of ["cli", "http", "mcp"] as const)
       test(name, async () => {
         const session = read(binding, name);
         const world = newWorld();
-        const tool = make(world);
+        const tool = substituted(library, world, session.catalog);
+        if (session.catalog !== undefined) await answersSubstitution(tool, session.catalog, `${binding}/${name}`);
         const fetch = fetchHandler(tool, {
           base: session.base ?? "",
           challenge: 'Bearer realm="acme"',
+          // the recordings' deployment tags every discovery answer with the surface version
+          cache: { maxAge: 60, etag: () => 'W/"v1"' },
           open: session.authentication?.open ?? [],
           authenticate: (request) => {
             const credential = request.headers.get("authorization");
@@ -159,7 +317,8 @@ for (const binding of ["cli", "http", "mcp"] as const)
               : { refused: { message: "the credential has expired", reason: "EXPIRED", hint: { text: "obtain a new token" } } };
           },
         });
-        const mcp = mcpHandler(tool, { stdio: session.transport === "stdio" });
+        // the recordings' deployment keeps a task for a day and asks for a poll every two seconds
+        const mcp = mcpHandler(tool, { stdio: session.transport === "stdio", tasks: { ttlMs: 86_400_000, pollIntervalMs: 2000 } });
         for (const [index, exchange] of session.exchanges.entries()) {
           SETUPS[`${binding}/${name}#${index}`]?.(world);
           const where = `${binding}/${name} exchange ${index}`;
@@ -177,9 +336,9 @@ for (const binding of ["cli", "http", "mcp"] as const)
             const step = (exchange.from.hint ? envelope.error?.hint : envelope.meta.next?.[exchange.from.next ?? 0]) as StepLike;
             const rendered =
               binding === "cli"
-                ? renderCliStep(step)
+                ? renderCliStep(tool.catalog("cli"), step)
                 : binding === "http"
-                  ? renderHttpStep(step, session.base ?? "")
+                  ? (({ method, path, body }) => ({ method, path, body: body ?? {} }))(renderHttpStep(tool.catalog("http"), step, session.base ?? ""))
                   : renderMcpStep(tool.catalog("mcp", session.transport === "stdio"), step);
             const actual =
               binding === "cli"
@@ -201,10 +360,14 @@ for (const binding of ["cli", "http", "mcp"] as const)
           } else if (binding === "http") {
             const method = request["method"] as string;
             const body = request["body"];
-            const payload = method === "GET" || method === "HEAD" || body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
+            const sent = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
+            // a GET or HEAD cannot carry a body in a constructed Request: its declared length stands for the body it sent
+            const bodiless = method === "GET" || method === "HEAD";
+            const payload = bodiless ? undefined : sent;
             const written = (request["headers"] ?? {}) as Record<string, string>;
             // an example that states no length sends its body chunked; a constructed Request states nothing itself
             const headers = {
+              ...(bodiless && sent !== undefined ? { "content-length": String(new TextEncoder().encode(sent).length) } : {}),
               ...(payload === undefined || "content-length" in written ? {} : { "transfer-encoding": "chunked" }),
               ...written,
             };
@@ -217,7 +380,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
             const text = await answer.text();
             if (answer.headers.get("content-type") === "text/event-stream") same(events(text), events(response["body"] as string), where);
             else {
-              if (method === "HEAD") expect(text, where).toBe("");
+              if (method === "HEAD" || response["body"] === undefined) expect(text, where).toBe("");
               else {
                 expect(text, where).toBe(JSON.stringify(JSON.parse(text)));
                 same(withoutExtensions(JSON.parse(text)), withoutExtensions(response["body"]), where, view);
@@ -226,7 +389,8 @@ for (const binding of ["cli", "http", "mcp"] as const)
           } else {
             const notifications: Array<JsonObject> = [];
             const answer = await mcp.handle(request, (notification) => notifications.push(notification));
-            same(parsedMcp(answer), parsedMcp(response), where, view);
+            const [actual, recorded] = rpcFixed(parsedMcp(answer), parsedMcp(response));
+            same(actual, recorded, where, view);
             same(notifications.map(parsedMcp), (exchange.notifications ?? []).map(parsedMcp), `${where} notifications`);
           }
         }

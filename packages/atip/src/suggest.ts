@@ -23,20 +23,26 @@ export const distance = (a: string, b: string): number => {
 };
 
 /**
- * Candidates within distance 2 (or sharing a prefix of 3+ characters), nearest first; a destructive command only
- * within 1, so a typo is not steered to an act.
+ * The nearest candidates (core 6.1 `suggestions`): of those within distance 2 (or sharing a prefix of 3+ characters),
+ * the ones at the smallest distance, in candidate order; a destructive command only within 1, so a typo is not
+ * steered to an act. The distance is computed only where it can be within the bound: a candidate the received word
+ * begins is as far as the characters it adds, and one whose length differs by more than 2 is never near, so a long
+ * received word costs nothing.
  */
 export const suggest = (
   received: string,
   candidates: ReadonlyArray<string>,
   destructive: ReadonlySet<string> = new Set(),
-): ReadonlyArray<string> =>
-  candidates
-    .map((candidate) => ({ candidate, d: distance(received, candidate) }))
-    .filter(
-      ({ candidate, d }) =>
-        (destructive.has(candidate) ? d <= 1 : d <= 2) ||
-        (received.length >= 3 && candidate.startsWith(received)),
-    )
-    .toSorted((a, b) => a.d - b.d)
-    .map(({ candidate }) => candidate);
+): ReadonlyArray<string> => {
+  const close: Array<{ readonly candidate: string; readonly d: number }> = [];
+  for (const candidate of candidates) {
+    const bound = destructive.has(candidate) ? 1 : 2;
+    if (received.length >= 3 && candidate.startsWith(received)) close.push({ candidate, d: candidate.length - received.length });
+    else if (Math.abs(candidate.length - received.length) <= bound) {
+      const d = distance(received, candidate);
+      if (d <= bound) close.push({ candidate, d });
+    }
+  }
+  const nearest = Math.min(...close.map(({ d }) => d));
+  return close.filter(({ d }) => d === nearest).map(({ candidate }) => candidate);
+};

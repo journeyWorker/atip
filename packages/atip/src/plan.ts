@@ -3,6 +3,8 @@
  * 8785 (JCS) canonical JSON. Computed here, synchronously and without I/O, so the package runs anywhere a tool does.
  */
 
+import { writeSorted } from "./json.ts";
+
 /** `sha256:` and 64 lower-case hex digits: the form core 7.5.2 recommends and {@link planDigest} computes. */
 export const PLAN_DIGEST_PATTERN = "^sha256:[0-9a-f]{64}$";
 
@@ -13,15 +15,7 @@ const canonicalNumber = (value: number): string => {
   return Object.is(value, -0) ? "0" : String(value);
 };
 
-/** UTF-16 code unit order of property names (RFC 8785 §3.2.3). */
-const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/**
- * A JSON value as its RFC 8785 canonical text: object members sorted by their names' UTF-16 code units, no
- * whitespace, strings and numbers serialised as ECMAScript's `JSON.stringify` does. A member whose value is
- * `undefined` is absent, as in JSON; anything that is no JSON value (a function, a bigint, NaN) is refused.
- */
-export const canonicalJson = (value: unknown): string => {
+const canonicalScalar = (value: unknown): string => {
   if (value === null) return "null";
   switch (typeof value) {
     case "boolean":
@@ -30,19 +24,17 @@ export const canonicalJson = (value: unknown): string => {
       return canonicalNumber(value);
     case "string":
       return JSON.stringify(value);
-    case "object": {
-      if (Array.isArray(value))
-        return `[${value.map((item) => (item === undefined ? "null" : canonicalJson(item))).join(",")}]`;
-      const members = Object.entries(value)
-        .filter(([, member]) => member !== undefined)
-        .sort(([a], [b]) => byCodeUnits(a, b))
-        .map(([name, member]) => `${JSON.stringify(name)}:${canonicalJson(member)}`);
-      return `{${members.join(",")}}`;
-    }
     default:
       throw new TypeError(`a plan holds only JSON values, not a ${typeof value}`);
   }
 };
+
+/**
+ * A JSON value as its RFC 8785 canonical text: object members sorted by their names' UTF-16 code units, no
+ * whitespace, strings and numbers serialised as ECMAScript's `JSON.stringify` does. A member whose value is
+ * `undefined` is absent, as in JSON; anything that is no JSON value (a function, a bigint, NaN) is refused.
+ */
+export const canonicalJson = (value: unknown): string => writeSorted(value, canonicalScalar);
 
 /** SHA-256's round constants: the first 32 bits of the fractional parts of the cube roots of the first 64 primes. */
 const K = Uint32Array.from([

@@ -184,22 +184,22 @@ export const selectable = (
 };
 
 /**
- * The schemas a projected `data` validates against (F5): `required` dropped from every object cut node at and below
- * the records of each output that declares `fields`.
+ * The schemas a projected `data` validates against (F5, Annex Q5 rule 5): `required` dropped from every object cut node
+ * at and below the records of each output that declares `fields`, the items of each declared relation and their
+ * selectable paths (`relations`: each relation's member name and the target's selectable paths) included.
  */
 export const relaxSchemas = (
   schemas: JsonObject,
   outputs: ReadonlyArray<{ readonly schemaRef: string; readonly fields?: FieldsDeclaration }>,
+  relations: ReadonlyArray<{ readonly name: string; readonly paths: ReadonlyArray<string> }> = [],
 ): JsonObject => {
   const copy = structuredClone(schemas) as Record<string, Json>;
-  for (const output of outputs) {
-    if (output.fields === undefined) continue;
-    const relax = (node: JsonObject | undefined): JsonObject | undefined => {
-      if (node !== undefined && node["type"] !== "array") delete (node as Record<string, Json>)["required"];
-      return node;
-    };
-    const record = relax(recordSchema(copy, output.schemaRef.replace("#/schemas/", ""), output.fields.records));
-    for (const path of [...output.fields.paths, ...(output.fields.keep ?? []), ...(output.fields.default ?? [])]) {
+  const relax = (node: JsonObject | undefined): JsonObject | undefined => {
+    if (node !== undefined && node["type"] !== "array") delete (node as Record<string, Json>)["required"];
+    return node;
+  };
+  const walkPaths = (record: JsonObject | undefined, paths: ReadonlyArray<string>): void => {
+    for (const path of paths) {
       const steps = parseFieldPath(path);
       if (typeof steps === "string") continue;
       let at = record;
@@ -215,56 +215,186 @@ export const relaxSchemas = (
         if (step.list && at !== undefined) at = relax(cutNode(copy, at["items"]));
       }
     }
+  };
+  for (const output of outputs) {
+    if (output.fields === undefined) continue;
+    const record = relax(recordSchema(copy, output.schemaRef.replace("#/schemas/", ""), output.fields.records));
+    walkPaths(record, [...output.fields.paths, ...(output.fields.keep ?? []), ...(output.fields.default ?? [])]);
+    for (const relation of relations) {
+      let item = cutNode(copy, propertiesOf(record)[relation.name]);
+      if (item?.["type"] === "array") item = cutNode(copy, item["items"]);
+      walkPaths(relax(item), relation.paths);
+    }
   }
   return copy;
 };
 
 // ---------------------------------------------------------------------------------------------------- projection
 
-interface Trie {
-  /** A kept path ends here: the member is kept whole. */
-  covered: boolean;
-  readonly children: Map<string, Trie>;
+/** The path of member `key` under `parent`, in its one spelling (F1). */
+const keyPath = (parent: string, key: string): string =>
+  `${parent}${IDENTIFIER.test(key) ? (parent === "" ? key : `.${key}`) : `["${key.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"]`}`;
+
+/** Whether a kept path covers `path`: the path equals or extends it (F4 rule 2). */
+const covers = (kept: ReadonlyArray<string>, path: string): boolean =>
+  kept.some((k) => path === k || path.startsWith(`${k}.`) || path.startsWith(`${k}[`));
+/** Whether `path` is a proper ancestor of a kept path. */
+const ancestorOf = (kept: ReadonlyArray<string>, path: string): boolean =>
+  kept.some((k) => k !== path && (k.startsWith(`${path}.`) || k.startsWith(`${path}[`)));
+
+/** What a selection keeps of one included relation (Annex Q5 rule 3): its kept paths, or the related items whole. */
+export interface RelationSelection {
+  readonly name: string;
+  /** `owners[]` for a relation with `many`, else `owner`. */
+  readonly member: string;
+  /** The kept paths under `member`; absent when the relation has no effective selection. */
+  readonly kept?: ReadonlyArray<string>;
 }
 
-const trieOf = (paths: ReadonlyArray<string>): Trie => {
-  const root: Trie = { covered: false, children: new Map() };
-  for (const path of paths) {
-    const steps = parseFieldPath(path);
-    if (typeof steps === "string") continue;
-    let node = root;
-    for (const step of steps) {
-      let child = node.children.get(step.name);
-      if (child === undefined) {
-        child = { covered: false, children: new Map() };
-        node.children.set(step.name, child);
+/** The projection a request asks for (F4 rule 1, Annex Q5 rule 3): two independent scopes. */
+export interface Selection {
+  /** Whether the top level is projected: the request gives `fields`, or the output declares `fields.default`. */
+  readonly top: boolean;
+  readonly topKept: ReadonlyArray<string>;
+  /** The relations the request includes. */
+  readonly included: ReadonlyArray<RelationSelection>;
+  /** The declared relations the request does not include: absent from every record (Annex Q5 rule 1). */
+  readonly excluded: ReadonlyArray<string>;
+  /** `meta.fields`, when a projection runs (F4 rule 5). */
+  readonly meta?: ReadonlyArray<string>;
+}
+
+/**
+ * `paths` in the order of F4 rule 5: the `keep` paths first, in `keep` order; each other path at the position in
+ * `paths` of the declared entry it equals or extends (the longest; a map key takes its map's place); paths under one
+ * entry in their given order; each path once.
+ */
+export const declarationOrder = (
+  paths: ReadonlyArray<string>,
+  declaration: { readonly keep: ReadonlyArray<string>; readonly paths: ReadonlyArray<string> } | undefined,
+): ReadonlyArray<string> => {
+  const entryOf = (path: string): number => {
+    if (declaration === undefined) return 0;
+    const kept = declaration.keep.indexOf(path);
+    if (kept >= 0) return kept;
+    let best = -1;
+    declaration.paths.forEach((entry, index) => {
+      if ((path === entry || path.startsWith(`${entry}.`) || path.startsWith(`${entry}[`)) && (best < 0 || entry.length > (declaration.paths[best] ?? "").length))
+        best = index;
+    });
+    return declaration.keep.length + (best >= 0 ? best : declaration.paths.length);
+  };
+  return [...new Set(paths)]
+    .map((path, index) => ({ path, index }))
+    .toSorted((a, b) => entryOf(a.path) - entryOf(b.path) || a.index - b.index)
+    .map((entry) => entry.path);
+};
+
+/** One declared relation of the collection, as a selection plan reads it. */
+export interface IncludedRelation {
+  readonly name: string;
+  readonly many: boolean;
+  /** Whether the request names the relation in `include`. */
+  readonly included: boolean;
+  /** The effective selection: `include.<relation>.fields`, else the relation's declared `fields`. */
+  readonly selection?: ReadonlyArray<string>;
+  /** The target collection's `keep` and `paths`. */
+  readonly target?: { readonly keep: ReadonlyArray<string>; readonly paths: ReadonlyArray<string> };
+}
+
+/** The selection plan of a request (F4 rule 1, Annex Q5 rule 3), over the declared relations in registry order. */
+export const selectionPlan = (
+  fields: FieldsDeclaration | undefined,
+  requested: ReadonlyArray<string> | undefined,
+  relations: ReadonlyArray<IncludedRelation>,
+): Selection => {
+  const selected = requested ?? fields?.default;
+  const top = selected !== undefined;
+  const included: Array<RelationSelection> = [];
+  for (const relation of relations) {
+    if (!relation.included) continue;
+    const member = relation.many ? `${relation.name}[]` : relation.name;
+    const kept =
+      relation.selection === undefined
+        ? undefined
+        : declarationOrder([...relation.selection, ...(relation.target?.keep ?? [])], relation.target).map(
+            (path) => `${member}${path.startsWith("[") ? "" : "."}${path}`,
+          );
+    included.push({ name: relation.name, member, ...(kept === undefined ? {} : { kept }) });
+  }
+  const keep = fields?.keep ?? [];
+  const topKept = top
+    ? [
+        ...new Set([
+          ...declarationOrder([...keep, ...(selected ?? [])], fields === undefined ? undefined : { keep, paths: fields.paths }),
+          ...included.flatMap((relation) => relation.kept ?? [relation.name]),
+        ]),
+      ]
+    : [];
+  const projected = included.filter((relation) => relation.kept !== undefined);
+  const meta = top ? topKept : projected.length > 0 ? projected.flatMap((relation) => relation.kept ?? []) : undefined;
+  return {
+    top,
+    topKept,
+    included,
+    excluded: relations.filter((relation) => !relation.included).map((relation) => relation.name),
+    ...(meta === undefined ? {} : { meta }),
+  };
+};
+
+const under = (name: string, path: string): boolean => path === name || path.startsWith(`${name}[`) || path.startsWith(`${name}.`);
+
+/** Whether the member at `path` is present, and whether it is kept whole, in its scope (F4 rule 2). */
+const scopeOf = (plan: Selection, path: string): { readonly present: boolean; readonly whole: boolean } => {
+  if (plan.excluded.some((name) => under(name, path))) return { present: false, whole: false };
+  for (const relation of plan.included) {
+    if (!under(relation.name, path)) continue;
+    const kept = relation.kept;
+    if (kept === undefined) return { present: true, whole: true };
+    if (path === relation.name || path === relation.member) return { present: true, whole: false };
+    return { present: covers(kept, path) || ancestorOf(kept, path), whole: covers(kept, path) };
+  }
+  if (!plan.top) return { present: true, whole: true };
+  return { present: covers(plan.topKept, path) || ancestorOf(plan.topKept, path), whole: covers(plan.topKept, path) };
+};
+
+/**
+ * A record projected by the plan (F4 rules 2-4): arrays keep every element, `null` stays. It walks with a stack of
+ * its own: a record may carry a request's value back, nested as deep as the request's bytes allowed.
+ */
+const projectAt = (record: Json, recordPath: string, plan: Selection): Json => {
+  let projected: Json = null;
+  const pending: Array<{ readonly value: Json; readonly path: string; readonly put: (value: Json) => void }> = [
+    { value: record, path: recordPath, put: (value) => (projected = value) },
+  ];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { value, path, put } = next;
+    if (Array.isArray(value)) {
+      const out: Array<Json> = [...value];
+      put(out);
+      out.forEach((element, index) => pending.push({ value: element, path: `${path}[]`, put: (element_) => (out[index] = element_) }));
+    } else if (isJsonObject(value)) {
+      const out: Record<string, Json> = {};
+      put(out);
+      for (const [key, member] of Object.entries(value)) {
+        const at = keyPath(path, key);
+        const scope = scopeOf(plan, at);
+        if (!scope.present) continue;
+        // the member takes its place now, so the projection keeps the record's member order
+        out[key] = member;
+        if (!scope.whole) pending.push({ value: member, path: at, put: (member_) => (out[key] = member_) });
       }
-      node = child;
-    }
-    node.covered = true;
+    } else put(value);
   }
-  return root;
+  return projected;
 };
 
-/** A member projected by the kept paths below it (F4 rules 2-4): arrays keep every element, `null` stays. */
-const projectValue = (value: Json, node: Trie): Json => {
-  if (node.covered) return value;
-  if (Array.isArray(value)) return value.map((element: Json) => projectValue(element, node));
-  if (!isJsonObject(value)) return value;
-  const out: Record<string, Json> = {};
-  for (const [key, member] of Object.entries(value)) {
-    const child = node.children.get(key);
-    if (child !== undefined) out[key] = projectValue(member, child);
-  }
-  return out;
-};
-
-/** `data` with every record at `records` projected to `kept` (F4); members above the records stay as they are. */
-export const project = (data: Json, records: string, kept: ReadonlyArray<string>): Json => {
-  const trie = trieOf(kept);
+/** `data` with every record at `records` projected by the plan (F4); members above the records stay as they are. */
+export const project = (data: Json, records: string, plan: Selection): Json => {
   const visit = (value: Json, tokens: ReadonlyArray<string>): Json => {
     const [head, ...rest] = tokens;
-    if (head === undefined) return projectValue(value, trie);
+    if (head === undefined)
+      return Array.isArray(value) ? value.map((record: Json) => projectAt(record, "", plan)) : projectAt(value, "", plan);
     if (!isJsonObject(value) || !Object.hasOwn(value, head)) return value;
     return { ...value, [head]: visit(value[head] as Json, rest) };
   };

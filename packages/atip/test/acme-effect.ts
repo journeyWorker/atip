@@ -1,16 +1,25 @@
 /**
  * The reference tool `acme` of examples/README.md with every input and output in Effect Schema (D51): the same world,
- * errors, handlers and tool options as the zod acme of `acme.ts` (`acme-common.ts`), so every recorded exchange of
- * examples is what this one answers too. The output schemas say what `acme-schemas.ts` says as far as Effect Schema
- * can: where it cannot (a `not`, a structural `enum`, a JSON Schema written another way), the schema below says the
- * nearest thing and the test of the published schemas lists the difference.
+ * collections, errors, handlers and tool options as the zod acme of `acme.ts` (`acme-common.ts`), so every recorded
+ * exchange of examples is what this one answers too. The output schemas say what `acme-schemas.ts` says as far as
+ * Effect Schema can: where it cannot (a `not`, a structural `enum`, a JSON Schema written another way), the schema
+ * below says the nearest thing and the test of the published schemas lists the difference.
  */
 import { Effect, Schema } from "effect";
 import { defineOperation, type IdempotencyStore, report, stream, type Tool } from "../src/index.ts";
 import { jsonArgument, pathArgument, reserved, sharedArgument } from "../src/effect.ts";
-import { type AcmeWorld, acmeOperations, acmeTool, DAY, FIELDS, KEBAB_NAME, newWorld, ONE_LINE, reservedTags } from "./acme-common.ts";
+import { type AcmeWorld, acmeOperations, acmeTool, DAY, FIELDS, KEBAB_NAME, newWorld, ONE_LINE, reservedTags, SORT_HELP } from "./acme-common.ts";
 
 const team = sharedArgument("team", Schema.String.annotate({ description: "The team", cli: { short: "t" } }));
+/** `limit`: at least 1, at most `maximum` when given, 50 when omitted. */
+const limit = (maximum?: number) =>
+  (maximum === undefined
+    ? Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+    : Schema.Int.check(Schema.isBetween({ minimum: 1, maximum }))
+  )
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed(50)))
+    .annotate({ description: "Return at most this many items", cli: { valueName: "N" } });
+const sort = Schema.optionalKey(Schema.Array(Schema.String)).annotate({ description: SORT_HELP, cli: { commaList: true } });
 
 /** A count: an integer of at least 0. */
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -23,19 +32,22 @@ const Profile = Schema.Struct({
   timezone: Schema.Literals(["UTC", "Asia/Seoul", "Europe/Berlin"]),
 }).annotate({ identifier: "Profile" });
 
-const Owner = Schema.Struct({ name: Schema.String, email: Schema.String }).annotate({ identifier: "Owner" });
+const User = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String }).annotate({
+  identifier: "User",
+  description: "One user, an owner of members.",
+});
 
-const memberFields = {
-  id: Schema.Int,
+/** A member: every kind of member a projection meets (Annex F), its relation `owners` among them. */
+const Member = Schema.Struct({
+  id: Schema.String,
   name: Schema.String,
   profile: Schema.NullOr(Profile),
   tags: Schema.Array(Schema.String),
-  owners: Schema.Array(Owner),
-};
-
-/** member_list's row: every kind of member a projection meets (Annex F). */
-const ListedMember = Schema.Struct({
-  ...memberFields,
+  joinedAt: Schema.optionalKey(Schema.String.annotate({ format: "date", description: "The day the member joined." })),
+  active: Schema.optionalKey(Schema.Boolean),
+  owners: Schema.optionalKey(
+    Schema.Array(User).annotate({ description: "The relation `owners`: present when the request's include names it." }),
+  ),
   badge: Schema.optionalKey(
     Schema.Union([
       Schema.Struct({ kind: Schema.Literal("gold") }),
@@ -68,78 +80,91 @@ const ListedMember = Schema.Struct({
       description: "A map written with an empty properties member, as some schema generators emit it.",
     }),
   ),
-}).annotate({ identifier: "MemberRow", description: "One member." });
+}).annotate({ identifier: "Member", description: "One member." });
 
-const ShownMember = Schema.Struct(memberFields).annotate({ identifier: "MemberRow", description: "One member." });
+const Comment = Schema.Struct({ id: Schema.String, body: Schema.String }).annotate({ identifier: "Comment" });
 
-const ExportRow = Schema.Struct({ id: Schema.Int, name: Schema.String, email: Schema.String }).annotate({ identifier: "ExportRow" });
+const ExportRow = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String }).annotate({ identifier: "ExportRow" });
 const ExportPage = Schema.Struct({ items: Schema.Array(ExportRow), total: Count }).annotate({ identifier: "ExportPage" });
 const ExportReport = Schema.Struct({ items: ExportPage }).annotate({ identifier: "ExportReport" });
 
-const RosterRow = Schema.Struct({ id: Schema.Int, name: Schema.String, email: Schema.String }).annotate({ identifier: "RosterRow" });
+const RosterRow = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String }).annotate({ identifier: "RosterRow" });
+
+const Effects = Schema.Array(Schema.Struct({ action: Schema.Literals(["delete", "append"]), target: Schema.String, detail: Schema.String }));
+const PlanDigest = Schema.optionalKey(Schema.String.annotate({ description: "Present on a preview: the digest to commit with" }));
 
 const Outputs = {
   BuildResult: Schema.Struct({ artifacts: Count }),
   BuildEvent: Schema.Struct({ step: Schema.String, status: Schema.Literals(["started", "done"]) }),
-  DeployHistoryReport: Schema.Struct({
-    deployments: Schema.Array(
-      Schema.Struct({ id: Schema.String, environment: Schema.String, state: Schema.Literals(["succeeded", "failed", "running"]) }),
-    ),
-  }),
+  Comment,
+  CommentList: Schema.Struct({ items: Schema.Array(Comment) }),
   DeployAccepted: Schema.Struct({
-    deployment: Schema.String.annotate({ description: "The identifier to follow with deploy_status" }),
+    id: Schema.String.annotate({ description: "The identifier to follow with deploys.get" }),
     environment: Schema.String,
     state: Schema.Literal("accepted").annotate({ description: "Accepted, not done" }),
   }),
   DeployStatus: Schema.Struct({
-    deployment: Schema.String,
+    id: Schema.String,
     environment: Schema.String,
     state: Schema.Literals(["accepted", "running", "done", "failed", "cancelled"]),
+  }),
+  DeployHistoryReport: Schema.Struct({
+    deployments: Schema.Array(
+      Schema.Struct({ id: Schema.String, environment: Schema.String, state: Schema.Literals(["succeeded", "failed", "running"]) }),
+    ),
   }),
   FilterTestReport: Schema.Struct({ matched: Count }),
   LintReport: Schema.Struct({
     files: Schema.Array(Schema.Struct({ path: Schema.String, problems: Count })),
     clean: Schema.Boolean,
   }),
+  DeleteReport: Schema.Struct({
+    id: Schema.String,
+    committed: Schema.Boolean,
+    planDigest: PlanDigest,
+    effects: Effects,
+    deleted: Schema.optionalKey(Schema.Boolean.annotate({ description: "Present after a commit" })),
+  }),
   ExportResult: Schema.NullOr(ExportReport).annotate({ description: "null when the team has not been exported yet." }),
-  MemberFindReport: Schema.Struct({ members: Schema.Array(Schema.Struct({ id: Schema.Int, name: Schema.String })) }),
-  MemberListReport: Schema.Struct({ team: Schema.String, members: Schema.Array(ListedMember) }),
+  MemberFindReport: Schema.Struct({ members: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })) }),
+  MemberList: Schema.Struct({ items: Schema.Array(Member) }),
   PurgeReport: Schema.Struct({
     team: Schema.String,
     before: Schema.String,
     committed: Schema.Boolean,
-    planDigest: Schema.optionalKey(Schema.String.annotate({ description: "Present on a preview: the digest to commit with" })),
-    effects: Schema.Array(
-      Schema.Struct({ action: Schema.Literals(["delete", "append"]), target: Schema.String, detail: Schema.String }),
-    ),
+    planDigest: PlanDigest,
+    effects: Effects,
     deleted: Schema.optionalKey(Count.annotate({ description: "Present after a commit" })),
   }),
   RosterReport: Schema.Struct({ "member/list": Schema.Array(RosterRow) }),
   MemberSelectReport: Schema.Struct({
     members: Schema.Array(
       Schema.Struct({
-        id: Schema.Int,
+        id: Schema.String,
         name: Schema.String,
         tags: Schema.Array(Schema.String),
         role: Schema.Literals(["owner", "maintainer", "member"]),
       }),
     ),
   }),
-  MemberShowReport: Schema.Struct({ member: ShownMember }),
-  MemberTagReport: Schema.Struct({ number: Schema.Int, tags: Schema.Array(Schema.String), unchanged: Schema.Boolean }),
+  MemberTagReport: Schema.Struct({ id: Schema.String, tags: Schema.Array(Schema.String), unchanged: Schema.Boolean }),
   BatchMemberTagReport: Schema.Record(Schema.String, Schema.Json).annotate({
     description: "Deliberately permissive: the batch report schema applies whatever this says.",
   }),
   PageLabels: Schema.Struct({
-    page: Schema.String,
+    id: Schema.String,
     labels: Schema.Array(Schema.String),
     changed: Schema.Boolean.annotate({ description: "false when every label was there already and nothing was written" }),
   }),
+  RecentPages: Schema.Struct({ pages: Schema.Array(Schema.String) }),
+  Quota: Schema.Struct({ limit: Count, used: Count }),
+  UserList: Schema.Struct({ items: Schema.Array(User) }),
 };
 
 // ---------------------------------------------------------------------------------------------------- operations
 
-const operations = (world: AcmeWorld) => {
+/** acme's operations with Effect Schema inputs and outputs, before `acmeTool` places them in the tool. */
+export const operations = (world: AcmeWorld) => {
   const O = acmeOperations(world);
   return [
     defineOperation(
@@ -157,20 +182,27 @@ const operations = (world: AcmeWorld) => {
     ),
     defineOperation(
       {
-        ...O.deploy_history.spec,
+        ...O["comments.create"].spec,
         input: Schema.Struct({
-          group: Schema.String.annotate({
-            description: "The deployment group: a named set of environments, unrelated to member groups",
-            cli: { valueName: "DEPLOY_GROUP" },
-          }),
+          parent: reserved.parent,
+          body: Schema.String.annotate({ description: "The comment text, one paragraph" }),
+          idempotencyKey: reserved.idempotencyKey,
         }),
-        outputs: [report("DeployHistoryReport", Outputs.DeployHistoryReport)],
+        outputs: [report("Comment", Outputs.Comment)],
       },
-      O.deploy_history.handler,
+      O["comments.create"].handler,
     ),
     defineOperation(
       {
-        ...O.deploy_start.spec,
+        ...O["comments.list"].spec,
+        input: Schema.Struct({ parent: reserved.parent, limit: limit(), cursor: reserved.cursor, all: reserved.all }),
+        outputs: [report("CommentList", Outputs.CommentList)],
+      },
+      O["comments.list"].handler,
+    ),
+    defineOperation(
+      {
+        ...O["deploys.create"].spec,
         input: Schema.Struct({
           environment: Schema.String.check(Schema.isPattern(KEBAB_NAME)).annotate({
             description: "The environment to deploy to (staging, production)",
@@ -180,13 +212,13 @@ const operations = (world: AcmeWorld) => {
         }),
         outputs: [report("DeployAccepted", Outputs.DeployAccepted)],
       },
-      O.deploy_start.handler,
+      O["deploys.create"].handler,
     ),
     defineOperation(
       {
-        ...O.deploy_status.spec,
+        ...O["deploys.get"].spec,
         input: Schema.Struct({
-          deployment: Schema.String.annotate({ description: "The deployment, as deploy_start reported it", cli: { position: 0 } }),
+          id: reserved.id,
           wait: reserved.wait,
           timeout: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("10m"))).annotate({
             description: "How long wait holds the request (90s, 10m, 1h30m)",
@@ -195,11 +227,24 @@ const operations = (world: AcmeWorld) => {
         }),
         outputs: [report("DeployStatus", Outputs.DeployStatus)],
       },
-      O.deploy_status.handler,
+      O["deploys.get"].handler,
     ),
     defineOperation(
       {
-        ...O.filter_test.spec,
+        ...O["deploys.history"].spec,
+        input: Schema.Struct({
+          group: Schema.String.annotate({
+            description: "The deployment group: a named set of environments, unrelated to member groups",
+            cli: { valueName: "DEPLOY_GROUP" },
+          }),
+        }),
+        outputs: [report("DeployHistoryReport", Outputs.DeployHistoryReport)],
+      },
+      O["deploys.history"].handler,
+    ),
+    defineOperation(
+      {
+        ...O["filters.test"].spec,
         input: Schema.Struct({
           filter: jsonArgument({ type: ["object", "boolean"] }).annotate({
             description: "The filter: an object of field conditions, or true/false",
@@ -217,7 +262,7 @@ const operations = (world: AcmeWorld) => {
         }),
         outputs: [report("FilterTestReport", Outputs.FilterTestReport)],
       },
-      O.filter_test.handler,
+      O["filters.test"].handler,
     ),
     defineOperation(
       {
@@ -233,15 +278,36 @@ const operations = (world: AcmeWorld) => {
     ),
     defineOperation(
       {
-        ...O.member_export.spec,
-        input: Schema.Struct({ team }),
-        outputs: [report("ExportResult", Outputs.ExportResult, { fields: FIELDS.member_export })],
+        ...O["members.create"].spec,
+        input: Schema.Struct({
+          team,
+          name: Schema.String.check(Schema.isMaxLength(100)).annotate({ description: "The member's display name" }),
+          idempotencyKey: reserved.idempotencyKey,
+          dryRun: reserved.dryRun,
+        }),
+        outputs: [report("Member", Member)],
       },
-      O.member_export.handler,
+      O["members.create"].handler,
     ),
     defineOperation(
       {
-        ...O.member_find.spec,
+        ...O["members.delete"].spec,
+        input: Schema.Struct({ id: reserved.id, commit: reserved.commit, planDigest: reserved.planDigest, idempotencyKey: reserved.idempotencyKey }),
+        outputs: [report("DeleteReport", Outputs.DeleteReport)],
+      },
+      O["members.delete"].handler,
+    ),
+    defineOperation(
+      {
+        ...O["members.export"].spec,
+        input: Schema.Struct({ team }),
+        outputs: [report("ExportResult", Outputs.ExportResult, { fields: FIELDS["members.export"] })],
+      },
+      O["members.export"].handler,
+    ),
+    defineOperation(
+      {
+        ...O["members.find"].spec,
         input: Schema.Struct({
           team,
           name: Schema.String.check(Schema.isMaxLength(100), Schema.isPattern(ONE_LINE)).annotate({
@@ -250,26 +316,35 @@ const operations = (world: AcmeWorld) => {
         }),
         outputs: [report("MemberFindReport", Outputs.MemberFindReport)],
       },
-      O.member_find.handler,
+      O["members.find"].handler,
     ),
     defineOperation(
       {
-        ...O.member_list.spec,
+        ...O["members.get"].spec,
+        input: Schema.Struct({ id: reserved.id, include: reserved.include }),
+        outputs: [report("Member", Member, { fields: FIELDS["members.get"] })],
+      },
+      O["members.get"].handler,
+    ),
+    defineOperation(
+      {
+        ...O["members.list"].spec,
         input: Schema.Struct({
           team,
-          limit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
-            .pipe(Schema.withDecodingDefaultKey(Effect.succeed(50)))
-            .annotate({ description: "Return at most this many members", cli: { valueName: "N" } }),
+          limit: limit(100),
           cursor: reserved.cursor,
           all: reserved.all,
+          where: reserved.where,
+          sort,
+          include: reserved.include,
         }),
-        outputs: [report("MemberListReport", Outputs.MemberListReport, { fields: FIELDS.member_list })],
+        outputs: [report("MemberList", Outputs.MemberList, { fields: FIELDS["members.list"] })],
       },
-      O.member_list.handler,
+      O["members.list"].handler,
     ),
     defineOperation(
       {
-        ...O.member_purge.spec,
+        ...O["members.purge"].spec,
         input: Schema.Struct({
           team,
           before: Schema.String.check(Schema.isPattern(DAY)).annotate({
@@ -281,19 +356,19 @@ const operations = (world: AcmeWorld) => {
         }),
         outputs: [report("PurgeReport", Outputs.PurgeReport)],
       },
-      O.member_purge.handler,
+      O["members.purge"].handler,
     ),
     defineOperation(
       {
-        ...O.member_roster.spec,
+        ...O["members.roster"].spec,
         input: Schema.Struct({ team }),
-        outputs: [report("RosterReport", Outputs.RosterReport, { fields: FIELDS.member_roster })],
+        outputs: [report("RosterReport", Outputs.RosterReport, { fields: FIELDS["members.roster"] })],
       },
-      O.member_roster.handler,
+      O["members.roster"].handler,
     ),
     defineOperation(
       {
-        ...O.member_select.spec,
+        ...O["members.select"].spec,
         input: Schema.Struct({
           team,
           tag: Schema.Array(Schema.String.check(Schema.isPattern(KEBAB_NAME))).annotate({
@@ -311,21 +386,13 @@ const operations = (world: AcmeWorld) => {
         }),
         outputs: [report("MemberSelectReport", Outputs.MemberSelectReport)],
       },
-      O.member_select.handler,
+      O["members.select"].handler,
     ),
     defineOperation(
       {
-        ...O.member_show.spec,
-        input: Schema.Struct({ number: Schema.Int.annotate({ description: "The member's number", cli: { position: 0 } }) }),
-        outputs: [report("MemberShowReport", Outputs.MemberShowReport)],
-      },
-      O.member_show.handler,
-    ),
-    defineOperation(
-      {
-        ...O.member_tag.spec,
+        ...O["members.tag"].spec,
         input: Schema.Struct({
-          number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description: "The member's number", cli: { position: 0 } }),
+          id: reserved.id,
           tag: Schema.String.check(Schema.isPattern(KEBAB_NAME)).annotate({ description: "The tag to add" }),
           by: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(254))).annotate({
             format: "email",
@@ -337,13 +404,25 @@ const operations = (world: AcmeWorld) => {
         outputs: [report("MemberTagReport", Outputs.MemberTagReport)],
         batch: { name: "BatchMemberTagReport", schema: Outputs.BatchMemberTagReport, when: "the CLI input is an array", maxItems: 100 },
       },
-      O.member_tag.handler,
+      O["members.tag"].handler,
     ),
     defineOperation(
       {
-        ...O.page_label.spec,
+        ...O["members.update"].spec,
         input: Schema.Struct({
-          page: Schema.String.annotate({ description: "The page, by its slug (getting-started)", cli: { position: 0 } }),
+          id: reserved.id,
+          name: Schema.String.check(Schema.isMaxLength(100)).annotate({ description: "The member's new display name" }),
+          idempotencyKey: reserved.idempotencyKey,
+        }),
+        outputs: [report("Member", Member)],
+      },
+      O["members.update"].handler,
+    ),
+    defineOperation(
+      {
+        ...O["pages.label"].spec,
+        input: Schema.Struct({
+          id: reserved.id,
           label: Schema.Array(Schema.String).annotate({
             description: "A label, lowercase group:value (topic:setup, status:draft); repeat it for several labels",
           }),
@@ -352,7 +431,20 @@ const operations = (world: AcmeWorld) => {
         }),
         outputs: [report("PageLabels", Outputs.PageLabels)],
       },
-      O.page_label.handler,
+      O["pages.label"].handler,
+    ),
+    defineOperation(
+      { ...O["pages.recent"].spec, input: Schema.Struct({}), outputs: [report("RecentPages", Outputs.RecentPages)] },
+      O["pages.recent"].handler,
+    ),
+    defineOperation({ ...O["quota.get"].spec, input: Schema.Struct({}), outputs: [report("Quota", Outputs.Quota)] }, O["quota.get"].handler),
+    defineOperation(
+      {
+        ...O["users.list"].spec,
+        input: Schema.Struct({ limit: limit(50), cursor: reserved.cursor, all: reserved.all, where: reserved.where, sort: reserved.sort }),
+        outputs: [report("UserList", Outputs.UserList, { fields: FIELDS["users.list"] })],
+      },
+      O["users.list"].handler,
     ),
   ];
 };

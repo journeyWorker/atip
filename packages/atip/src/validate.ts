@@ -14,7 +14,7 @@ export const schemaAnswerProblems = (document: unknown): ReadonlyArray<string> =
 /** Why a line is not an atip/2 stream line (empty: it is one). */
 export const streamLineProblems = (line: unknown): ReadonlyArray<string> => wireProblems(Wire.streamLine, line);
 
-/** Why a `skills_show` answer's `data` is not an atip/2 guide (empty: it is one). */
+/** Why a `skills.get` answer's `data` is not an atip/2 guide (empty: it is one). */
 export const guideProblems = (data: unknown): ReadonlyArray<string> => wireProblems(Wire.guide, data);
 
 /** Why a CLI batch answer's `data` is not an atip/2 batch report (empty: it is one). */

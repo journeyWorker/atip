@@ -4,7 +4,7 @@
  * domains (Annex V), publishes the output schemas, checks that everything published stays within Annex S2 rule 18 and
  * the domain profile of Annex V, and decodes an input document for the handler.
  */
-import { propertySchema } from "./catalog.ts";
+import { propertySchema } from "./input.ts";
 import { domainProblem, orderedDomain } from "./domain.ts";
 import { effectAdapter } from "./effect.ts";
 import { walkRefs } from "./fields.ts";
@@ -63,7 +63,11 @@ export const assertPublishable = (schema: Json, where: string): void => {
   });
 };
 
-/** An output schema as published: its JSON Schema and the schemas it names, refs rewritten to `#/schemas/<Name>`. */
+/**
+ * An output schema as published: its JSON Schema and the schemas it names, refs rewritten to `#/schemas/<Name>`. A
+ * root that is only a reference to a schema it names (an Effect schema with an `identifier`) is that schema, which
+ * stays named only when another schema refers to it.
+ */
 export const outputJson = (schema: OutputSchema, where: string): { readonly root: JsonObject; readonly named: Record<string, JsonObject> } => {
   const adapter = adapterOf(schema);
   const form: JsonSchemaForm = adapter === undefined ? { root: schema as JsonObject, defs: {} } : adapter.jsonSchema(schema, "output");
@@ -76,7 +80,13 @@ export const outputJson = (schema: OutputSchema, where: string): { readonly root
     assertPublishable(copy, where);
     return copy;
   };
-  return { root: rewrite(form.root), named: Object.fromEntries(Object.entries(form.defs).map(([name, def]) => [name, rewrite(def)])) };
+  const ref = form.root["$ref"];
+  const target = typeof ref === "string" && Object.keys(form.root).length === 1 && ref.startsWith("#/$defs/") ? ref.slice("#/$defs/".length) : undefined;
+  const defs = Object.entries(form.defs);
+  const referred = (name: string) => defs.some(([, def]) => JSON.stringify(def).includes(JSON.stringify(`#/$defs/${name}`)));
+  const root = target === undefined ? form.root : (form.defs[target] ?? form.root);
+  const named = defs.filter(([name]) => name !== target || referred(name));
+  return { root: rewrite(root), named: Object.fromEntries(named.map(([name, def]) => [name, rewrite(def)])) };
 };
 
 // ---------------------------------------------------------------------------------------------------- arguments

@@ -10,7 +10,7 @@ import type { FailureDetails } from "./codes.ts";
 import { type Envelope, failureEnvelope, failureOf, schemaVersionOf, unresolved } from "./core.ts";
 import { splitFieldList } from "./fields.ts";
 import { compact, isJsonObject, type Json, type JsonObject, sameJson } from "./json.ts";
-import { CONTROL_ARGUMENTS, type CliFacts } from "./operation.ts";
+import { CONTROL_ARGUMENTS, type CliFacts, splitId } from "./operation.ts";
 import type { Tool } from "./tool.ts";
 
 /** What the CLI reads and writes; `processIo()` is the process's own. */
@@ -82,7 +82,10 @@ const put = (document: Record<string, Json>, argument: Argument, word: string): 
     document[name] = [...((document[name] as ReadonlyArray<Json> | undefined) ?? []), ...paths];
     return;
   }
-  const pieces = argument.cli?.commaList === true ? word.split(",") : [word];
+  // `sort` lists field paths, so it splits as `--fields` does: at commas outside bracketed keys (Annex Q4, F1)
+  const pieces = argument.cli?.commaList !== true ? [word] : name === "sort" ? splitFieldList(word) : word.split(",");
+  if (pieces === undefined)
+    throw new Refusal("INPUT_INVALID", { message: `--${name}: a bracketed key is not closed`, reason: "INVALID_VALUE", field: `/${name}`, received: word });
   const before = (document[name] as ReadonlyArray<Json> | undefined)?.length ?? 0;
   const empty = pieces.findIndex((piece) => piece === "");
   if (argument.cli?.commaList === true && empty >= 0)
@@ -163,7 +166,7 @@ const parseOptions = (id: string, args: ReadonlyArray<Argument>, argv: ReadonlyA
     operands.push(word);
   }
   const positional = args.filter((argument) => argument.cli?.position !== undefined).toSorted((a, b) => (a.cli?.position ?? 0) - (b.cli?.position ?? 0));
-  if (id === "schema" && operands.length > 1) operands.splice(0, operands.length, operands.join("_"));
+  if (id === "schema" && operands.length > 1) operands.splice(0, operands.length, operands.join("."));
   for (const argument of positional) {
     if (operands.length === 0) break;
     if (argument.cli?.variadic === true) for (const word of operands.splice(0)) put(document, argument, word);
@@ -208,17 +211,17 @@ const controlInDocument = (document: Json, prefix: string): void => {
     });
 };
 
-/** The help text of the root, a group or an operation (binding-cli 5.1); its first line points agents to `schema`. */
+/** The help text of the root, a collection or an operation (binding-cli 5.1); its first line points agents to `schema`. */
 const helpText = (tool: Tool, id: string, operation: CatalogOperation | undefined): string => {
   const catalog = tool.catalog("cli");
   const pointer = `Agents: run \`${tool.name} schema --json\` for every operation, argument and error${
-    catalog.level === "L2" ? `, and \`${tool.name} skills show\` for the guide` : ""
+    catalog.level === "L2" ? `; \`${tool.name} skills list\` and \`${tool.name} skills get <ID>\` for the guides` : ""
   }.`;
   const lines = [pointer, ""];
   if (operation !== undefined) {
     const args = operation.arguments as ReadonlyArray<Argument>;
     const operands = args.filter((argument) => argument.cli?.position !== undefined).map((argument) => `<${argument.cli?.valueName ?? argument.name.toUpperCase()}>`);
-    lines.push(`Usage: ${tool.name} ${id.split("_").join(" ")} ${[...operands, "[OPTIONS]"].join(" ")}`, "", operation.document["summary"] as string, "");
+    lines.push(`Usage: ${tool.name} ${id.split(".").join(" ")} ${[...operands, "[OPTIONS]"].join(" ")}`, "", operation.document["summary"] as string, "");
     for (const argument of args) {
       const flag =
         argument.cli?.position !== undefined
@@ -229,13 +232,17 @@ const helpText = (tool: Tool, id: string, operation: CatalogOperation | undefine
       lines.push(`  ${flag}`, `      ${"help" in argument ? argument.help : ""}`);
     }
     lines.push("  --input <JSON|FILE|->", "      The input document as JSON", "  --json", "      Print the envelope");
+  } else if (id === "") {
+    lines.push(`Usage: ${tool.name} <COMMAND> [OPTIONS]`, `       ${tool.name} <COLLECTION> <COMMAND> [OPTIONS]`, "");
+    for (const entry of catalog.tree["operations"] as ReadonlyArray<JsonObject>)
+      if (!(entry["operation"] as string).includes(".")) lines.push(`  ${entry["operation"] as string}  ${entry["summary"] as string}`);
+    for (const entry of (catalog.tree["collections"] as ReadonlyArray<JsonObject> | undefined) ?? [])
+      lines.push(`  ${entry["collection"] as string}  ${entry["summary"] as string}`);
   } else {
-    const entries = (catalog.tree["operations"] as ReadonlyArray<JsonObject>).filter((entry) => {
-      const child = entry["operation"] as string;
-      return id === "" ? !child.includes("_") : child.startsWith(`${id}_`) && child.split("_").length === id.split("_").length + 1;
-    });
-    lines.push(`Usage: ${tool.name} ${id === "" ? "" : `${id.split("_").join(" ")} `}<COMMAND> [OPTIONS]`, "");
-    for (const entry of entries) lines.push(`  ${(entry["operation"] as string).split("_").at(-1) as string}  ${entry["summary"] as string}`);
+    const collection = catalog.collections.get(id) as JsonObject;
+    lines.push(`Usage: ${tool.name} ${id} <COMMAND> [OPTIONS]`, "", collection["summary"] as string, "");
+    for (const entry of collection["operations"] as ReadonlyArray<JsonObject>)
+      lines.push(`  ${splitId(entry["operation"] as string).verb}  ${entry["summary"] as string}`);
   }
   return `${lines.join("\n")}\n`;
 };
@@ -257,7 +264,7 @@ const writeEnvelope = (tool: Tool, io: CliIo, json: boolean, envelope: Envelope,
   if (data !== undefined && exit !== 2) {
     const id = operation?.document["operation"];
     const text = operation?.definition?.spec.text;
-    if (id === "skills_show" && isJsonObject(data)) io.stdout(String(data["text"]));
+    if (id === "skills.get" && isJsonObject(data)) io.stdout(String(data["text"]));
     else if (text !== undefined) io.stdout(text(data as never));
     else io.stdout(`${JSON.stringify(data, null, 2)}\n`);
   }
@@ -291,25 +298,18 @@ export const runCli = async (tool: Tool, argv: ReadonlyArray<string>, io: CliIo 
         failureOf(refusal.code, refusal.details),
       ),
     );
-  // the command words: the longest run of words that names an operation or a group (2.1)
+  // the command words (2.1.1): a root operation, or a collection and its verb
   let start = 0;
   while (argv[start] === "--json") start++;
-  const words: Array<string> = [];
-  let index = start;
-  const known = [...catalog.operations.keys(), ...catalog.groups.keys()];
-  while (index < argv.length) {
-    const word = argv[index] as string;
-    if (word.startsWith("-")) break;
-    const id = [...words, word].join("_");
-    if (!known.some((candidate) => candidate === id || candidate.startsWith(`${id}_`))) {
-      if (catalog.operations.has(words.join("_"))) break;
-      return writeEnvelope(tool, io, json, unresolved(core, catalog, id));
-    }
-    words.push(word);
-    index++;
-    if (catalog.operations.has(id)) break;
-  }
-  const id = words.join("_");
+  const word = (at: number): string | undefined => {
+    const candidate = argv[at];
+    return candidate === undefined || candidate.startsWith("-") ? undefined : candidate;
+  };
+  const first = word(start);
+  const second = first !== undefined && catalog.collections.has(first) ? word(start + 1) : undefined;
+  const id = first === undefined ? "" : second === undefined ? first : `${first}.${second}`;
+  const index = start + (first === undefined ? 0 : 1) + (second === undefined ? 0 : 1);
+  if (id !== "" && !catalog.operations.has(id) && !catalog.collections.has(id)) return writeEnvelope(tool, io, json, unresolved(core, catalog, id));
   const operation = catalog.operations.get(id);
   const rest = argv.slice(index);
   const wantsHelp = rest.some((word, at) => (word === "--help" || word === "-h") && (dashes < 0 || index + at < dashes));
@@ -326,9 +326,11 @@ export const runCli = async (tool: Tool, argv: ReadonlyArray<string>, io: CliIo 
           message: wantsHelp ? "--help prints text for a person" : "--version prints text for a person",
           field: "",
           hint: wantsHelp
-            ? id === ""
-              ? { operation: "schema" }
-              : { text: "use schema for machine-readable self-description", operation: "schema", arguments: { operation: id } }
+            ? {
+                text: "use schema for machine-readable self-description",
+                operation: "schema",
+                ...(id === "" ? {} : { arguments: { collection: id } }),
+              }
             : { text: `run ${tool.name} --version, or read meta.toolVersion` },
         }),
       );

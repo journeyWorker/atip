@@ -33,7 +33,7 @@
   },
   "files": ["dist", "src"],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.2.0"
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

@@ -1,10 +1,12 @@
 # @journeykit/atip
 
 The [atip/2](https://github.com/journeyWorker/atip) contract (contract version `2.0`) for TypeScript tools built on
-Effect 4. You declare each operation once with `defineOperation`, its input and outputs in zod 4 or in Effect Schema.
-`defineTool` derives the catalog, the input and output JSON Schemas, the error and warning registries and the OpenAPI
-3.1 document from those declarations, and serves them through one transport-free core over the CLI (`runCli`), HTTP
-(`fetchHandler`) and MCP (`mcpHandler`, three tools named by effect: `read`, `write`, `destructive`) bindings.
+Effect 4. You declare each operation once with `defineOperation`, named `[collection "."] verb` (`members.list`,
+`build`), its input and outputs in zod 4 or in Effect Schema, and group operations into collections with
+`defineCollection`. `defineTool` derives the catalog, the input and output JSON Schemas, the error and warning
+registries and the OpenAPI 3.1 document from those declarations, and serves them through one transport-free core over
+the CLI (`runCli`, `acme members list`), HTTP (`fetchHandler`, `GET /v1/members`) and MCP (`mcpHandler`, three tools
+named by effect: `read`, `write`, `destructive`) bindings.
 
 **Status: 0.3.0 (unreleased).** 0.3.0 cuts over from `atip/1` to `atip/2`; no `atip/1` API remains in the package. Tools
 on `atip/1` stay on `@journeykit/atip` 0.2.
@@ -21,57 +23,58 @@ bun add @journeykit/atip effect zod  # with zod
 (^4.6.7) is a dependency of the package, which writes its own wire shapes in zod; add it to your tool when you declare
 operations in zod. Both libraries take the same path through the package: Standard Schema to decode an input and JSON
 Schema (draft 2020-12) to publish the catalog, so a zod tool and an Effect tool that say the same thing publish the same
-catalog. The package ships ESM JavaScript with `.d.ts` files and runs on Node 22 or later and on Bun.
+catalog. The package ships ESM JavaScript with `.d.ts` files and runs on Node 22.2.0 or later and on Bun. The HTTP
+surface needs a runtime whose HTTP server reports the `QUERY` method (RFC 10008); Node reports it from 22.2.0 on.
 
 ## A tool in one file
 
-Define an operation with `defineOperation`, assemble the tool with `defineTool`, and hand the tool to `runCli`,
-`fetchHandler` or `mcpHandler`.
+Define the collections with `defineCollection` and the operations with `defineOperation`, assemble the tool with
+`defineTool`, and hand the tool to `runCli`, `fetchHandler` or `mcpHandler`.
 
 ```ts
 import { Effect } from "effect";
 import { z } from "zod";
-import { defineError, defineOperation, defineTool, fetchHandler, mcpHandler, report, runCli } from "@journeykit/atip";
+import { defineCollection, defineError, defineOperation, defineTool, fetchHandler, mcpHandler, report, runCli } from "@journeykit/atip";
+import { reserved } from "@journeykit/atip/zod";
 
 // <SUBJECT>_<CONDITION>: NOT_FOUND fixes refused: true, retryable: false (core 6.2)
 const MemberNotFound = defineError({
   code: "MEMBER_NOT_FOUND",
-  meaning: "No member has this number",
-  fix: "List the members with member_list",
+  meaning: "No member has this id",
+  fix: "List the members with members.list",
 });
 
-const memberShow = defineOperation(
+const members = defineCollection({ collection: "members", summary: "Members of the roster: get" });
+
+const membersGet = defineOperation(
   {
-    operation: "member_show",
+    operation: "members.get",
     summary: "Show one member",
     effect: "read",
-    input: z.object({
-      number: z.int().meta({ description: "The member's number", cli: { position: 0 } }),
-    }),
-    outputs: [report("Member", z.object({ number: z.int(), name: z.string() }))],
+    input: z.object({ id: reserved.id }),
+    outputs: [report("Member", z.object({ id: z.string(), name: z.string() }))],
     errors: [MemberNotFound],
-    examples: [{ number: 7 }],
+    examples: [{ id: "7" }],
   },
   (args) =>
-    args.number === 7
-      ? Effect.succeed({ number: 7, name: "Ada" })
-      : MemberNotFound.fail({ message: `no member ${args.number}`, field: "/number" }),
+    args.id === "7" ? Effect.succeed({ id: "7", name: "Ada" }) : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
 );
 
 export const acme = defineTool({
   name: "acme",
   version: "1.0.0",
   level: "L1",
-  groups: { member: "Members of the roster" },
-  operations: [memberShow],
+  surface: "v1",
+  collections: [members],
+  operations: [membersGet],
 });
 
 // Serve it on one binding per entry point.
 
-// cli.ts: `acme member show 7 --json` (exit status 0, 1 or 2)
+// cli.ts: `acme members get 7 --json` (exit status 0, 1 or 2)
 process.exitCode = await runCli(acme, process.argv.slice(2));
 
-// http.ts: POST /member/show with {"number": 7}, GET /openapi.json, GET /.well-known/api-catalog
+// http.ts: GET /v1/members/7, GET /v1/schema, GET /v1/openapi.json, GET /.well-known/api-catalog
 export const fetch = fetchHandler(acme);
 
 // mcp.ts, over stdio: newline-delimited JSON-RPC on stdin and stdout
@@ -84,27 +87,48 @@ is its encoded form, what goes on the wire.
 ```ts
 import { Effect, Schema } from "effect";
 import { defineOperation, report } from "@journeykit/atip";
+import { reserved } from "@journeykit/atip/effect";
 
-const memberShow = defineOperation(
+const membersGet = defineOperation(
   {
-    operation: "member_show",
+    operation: "members.get",
     summary: "Show one member",
     effect: "read",
-    input: Schema.Struct({
-      number: Schema.Int.annotate({ description: "The member's number", cli: { position: 0 } }),
-    }),
-    outputs: [report("Member", Schema.Struct({ number: Schema.Int, name: Schema.String }))],
+    input: Schema.Struct({ id: reserved.id }),
+    outputs: [report("Member", Schema.Struct({ id: Schema.String, name: Schema.String }))],
     errors: [MemberNotFound],
-    examples: [{ number: 7 }],
+    examples: [{ id: "7" }],
   },
   (args) =>
-    args.number === 7
-      ? Effect.succeed({ number: 7, name: "Ada" })
-      : MemberNotFound.fail({ message: `no member ${args.number}`, field: "/number" }),
+    args.id === "7" ? Effect.succeed({ id: "7", name: "Ada" }) : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
 );
 ```
 
 `packages/atip/smoke.mjs` runs both versions of this tool across all three bindings on Node and on Bun.
+
+## Collections, operation ids and the surface
+
+An operation id is a verb (`build`, `lint`) or a collection and a verb joined by `.` (`members.list`), each a
+kebab-case word, at most 64 characters (`core 4.1.1`). The standard verbs `list`, `get`, `create`, `update` and
+`delete` keep their meaning (`list` and `create` act on the collection, `get`, `update` and `delete` on one item, by
+the reserved argument `id`); any other verb of a collection is a custom action and declares `on: "collection"` or
+`on: "item"` when the verb alone does not say which. The CLI joins the words (`acme members list`), HTTP derives a route
+from them (`GET /v1/members`, `POST /v1/members/purge`, `POST /v1/members/{id}/tag`), and MCP takes the id as
+`operation`.
+
+`defineCollection({ collection, summary, parent?, singleton?, item?, query? })` declares a collection (`core 12.4`): a
+plural noun, its summary, the parent of a nested collection (whose operations take `parent`, as in
+`/v1/pages/{parent}/comments`), `singleton: true` for one resource (`quota.get` is `GET /v1/quota`), the name of its
+item schema, and its query registry (Annex Q): the fields `where` and `sort` may name with their operators, the
+relations `include` may name, and the `limits` of a query. An operation of a collection with a registry takes
+`reserved.where`, `reserved.sort` and `reserved.include`; the core checks them against the registry before the
+handler runs.
+
+`defineTool({ surface, collections, operations })` keeps the declared order everywhere: `tree.collections` and
+`tree.operations` list them as given, and a child collection is refused before its parent. The package's own entries
+are placed with `builtin.schema`, `builtin.skillsList` and `builtin.skillsGet` among the operations and `builtin.skills`
+among the collections; any you leave out is appended last. `surface` (`v1`) is the tool's surface version, the first
+path segment on HTTP.
 
 ## Declaring arguments
 
@@ -215,11 +239,12 @@ const input = Schema.Struct({
   `"name"` by string in `operation.arguments` and shares one definition in `tree.arguments` (`core 12.3`). An operation
   that uses it otherwise (optional where the others require it) is refused; declare its own argument instead.
 - **Reserved arguments.** `reserved` provides the fixed-shape reserved arguments (`core 4.3.1`), listed by name in the
-  operation document: `reserved.commit`, `reserved.planDigest`, `reserved.limit`, `reserved.cursor`, `reserved.all`,
-  `reserved.dryRun`, `reserved.idempotencyKey`, `reserved.wait` and `reserved.timeout`. An operation that gives a
-  reserved argument its own default or help text (such as `limit` with a default of 50 or `timeout` with `"10m"`)
-  declares a normal field under that name with the reserved value type instead. The `fields` argument is never declared
-  in `input`; it is added automatically when an output declares `fields` (`core 12.5.1`).
+  operation document: `reserved.id`, `reserved.parent`, `reserved.where`, `reserved.sort`, `reserved.include`,
+  `reserved.commit`, `reserved.planDigest`, `reserved.limit`, `reserved.cursor`, `reserved.all`, `reserved.dryRun`,
+  `reserved.idempotencyKey`, `reserved.wait` and `reserved.timeout`. An operation that gives a reserved argument its
+  own default or help text (such as `limit` with a default of 50 or `timeout` with `"10m"`) declares a normal field
+  under that name with the reserved value type instead. The `fields` argument is never declared in `input`; it is
+  added automatically when an output declares `fields` (`core 12.5.1`).
 - **Constraints and validators.** Pass stateless relations in `constraints` (`atLeastOne`, `exactlyOne`, `atMostOne`,
   `requires(name, require, values?)`, `forbids(name, forbid, values?)`) and custom stateless checks in `validators`
   (`{ arguments, error, description, rejects, check }`, `core 12.5.3`).
@@ -243,7 +268,7 @@ const listOutput = report(
   "MemberListReport",
   z.object({
     team: z.string(),
-    members: z.array(z.object({ id: z.int(), name: z.string(), email: z.string() })),
+    members: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })),
   }),
   {
     schemaVersion: "1.0",
@@ -289,10 +314,10 @@ import { CoreErrors, defineError, defineWarning } from "@journeykit/atip";
 
 export const MemberNotFound = defineError({
   code: "MEMBER_NOT_FOUND",
-  meaning: "No member has this number",
+  meaning: "No member has this id",
   fix: "List the members of the team",
   reasons: {
-    NEVER_EXISTED: { meaning: "No member ever had this number", fix: "member_list shows the numbers" },
+    NEVER_EXISTED: { meaning: "No member ever had this id", fix: "members.list shows the ids" },
     ARCHIVED: { meaning: "The member was archived", fix: "Ask the directory to restore it" },
   },
 });
@@ -307,8 +332,10 @@ export const MemberArchived = defineWarning({
 - **Failing in a handler.** Call `MemberNotFound.fail({ message, reason?, field?, hint?, expected?, received?,
   suggestions?, details?, data?, next?, warnings?, work?, retryAfter? })` to return a typed `Effect` failure. If the
   error declares `reasons`, TypeScript restricts `reason` to its keys. On a refusal (`refused: true`), `data` and
-  `meta.work` are never emitted (`core 5.4`, `9.3`); on an `UNAVAILABLE` refusal over HTTP, `retryAfter` sets the
-  `Retry-After` response header (`binding-http 4.1`).
+  `meta.work` are never emitted (`core 5.4`, `9.3`). On a retryable code, `retryAfter` is `error.retryAfter`, the
+  seconds after which a repeat may succeed, and over HTTP also the `Retry-After` header (`binding-http 4.1`). A
+  `FAILED` code that reports a negative verdict of an operation that ran to completion declares `verdict: true`
+  (`core 6.5.1`).
 - **Core codes (`CoreErrors`).** Every handler's error channel also accepts `CoreErrors.<CODE>.fail(...)` (such as
   `CoreErrors.CURSOR_INVALID` or `CoreErrors.UNVERIFIABLE`, also exported as `Unverifiable` and `SkillNotFound`). To
   customise a core code's registry `meaning` or `fix`, pass your own `defineError({ code: "CURSOR_INVALID", ... })` in
@@ -331,8 +358,8 @@ return Effect.succeed(
     { team: args.team, members: [ada, grace] },
     {
       page: { returned: 2, nextCursor: "bWVtYmVyOjI", total: 3 },
-      warnings: [MemberArchived.warn("member 3 was archived", "/number")],
-      next: [{ operation: "member_show", arguments: { number: 1 }, reason: "the first member in full" }],
+      warnings: [MemberArchived.warn("member 3 was archived", "/items/2")],
+      next: [{ operation: "members.get", arguments: { id: "1" }, reason: "the first member in full" }],
     },
   ),
 );
@@ -340,8 +367,26 @@ return Effect.succeed(
 
 When `page.nextCursor` is set, the core automatically appends a step `{ operation, arguments: { ...request, cursor:
 nextCursor }, reason: "the next page" }` to `meta.next` (`core 8.1`). `AnswerExtras` also accepts `work`, `truncated`,
-`context`, `coverage`, `output` (required when an operation declares more than one non-batch report output) and
-`unchanged` (marks a CLI batch item as `status: "unchanged"`).
+`coverage`, `output` (required when an operation declares more than one non-batch report output) and `unchanged` (marks
+a CLI batch item as `status: "unchanged"`).
+
+`meta.context` (`core 5.7`) comes only from the operation's `context` resolver: the values of the context arguments it
+uses (a workspace, an account), given or resolved from the environment. It runs after validation and before an
+idempotency key is reserved; its result is `meta.context` on every answer from then on, `context.context` in the
+handler, and part of a key's scope, so one key in two contexts is two keys. A failure it answers refuses the request
+before the handler runs. A cursor is bound to the context too (`core 8.1.2`): a handler that issues cursors binds
+`context.context` into them and refuses one from another context with `CURSOR_INVALID`.
+
+```ts
+defineOperation(
+  {
+    operation: "deploys.create",
+    // ...
+    context: (args, request) => Effect.succeed({ account: args.account ?? accountOf(request.caller) }),
+  },
+  (args, context) => deploy(context.context?.["account"], args),
+);
+```
 
 ## Preview and commit for destructive operations
 
@@ -351,7 +396,7 @@ in its `input` and pass a two-part `{ plan, commit }` handler (`DestructiveHandl
 ```ts
 const memberPurge = defineOperation(
   {
-    operation: "member_purge",
+    operation: "members.purge",
     summary: "Delete member records of a team older than a date, after a preview",
     effect: "destructive",
     idempotency: "replay-safe",
@@ -408,17 +453,26 @@ operation in the same tool that takes `wait` (`reserved.wait`) and `timeout` (`r
 argument named `timeout`):
 
 ```ts
-// In deploy_start (declares async: { monitor: "deploy_status", reason: "wait for the deployment to end" }):
+// In deploys.create (declares async: { monitor: "deploys.get", reason: "wait for the deployment to end" }):
 return Effect.succeed(
-  answer({ deployment: "d-7f3a", environment: args.environment, state: "accepted" }, { work: { id: "d-7f3a" } }),
+  answer(
+    { id: "d-7f3a", environment: args.environment, state: "accepted" },
+    { work: { id: "d-7f3a", createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" } },
+  ),
 );
 ```
 
-The core sets `meta.work` to `{ id: "d-7f3a", state: "working" }`, prepends the monitor step (`{ operation:
-"deploy_status", arguments: { deployment: "d-7f3a", wait: true }, reason }`) to `meta.next`, and over HTTP returns status
-`202 Accepted`. When the monitor operation answers with `work: { id, state: "working" }` and `wait` was not `true`, the
-core also prepends the `wait: true` step to `meta.next`; when the monitor fails with a `TIMEOUT` code and includes
-`work`, the core appends a `"wait again"` step (`core 9.2`).
+The core sets `meta.work` to `{ id: "d-7f3a", state: "working", createdAt, updatedAt }`, prepends the monitor step
+(`{ operation: "deploys.get", arguments: { id: "d-7f3a", wait: true }, reason }`) to `meta.next`, and over HTTP
+returns status `202 Accepted` with `Location` naming the monitor's route. When the monitor operation answers with
+`work: { id, state: "working", … }` and `wait` was not `true`, the core also prepends the `wait: true` step to
+`meta.next`; when the monitor fails with a `TIMEOUT` code and includes `work`, the core appends a `"wait again"` step
+(`core 9.2`).
+
+While it waits, a monitor reports how the wait goes with `context.progress(message)`, such as the work's state each
+time it changes. MCP sends each report as a `notifications/progress` when the caller gave a `progressToken`
+(`binding-mcp 7.1`); the CLI and HTTP drop it. It is a report, not a control channel: it returns nothing and never
+throws to the handler.
 
 ## Streams
 
@@ -459,7 +513,8 @@ const tool = defineTool({
 });
 ```
 
-Keys are scoped to `[tool, operation, caller, idempotencyKey]` (`core 7.4`, `14.4`). Repeating a request with the same
+Keys are scoped to `[tool, operation, caller, context, idempotencyKey]` (`core 7.4`, `14.4`), the context being what
+the operation's `context` resolver returned (see Answers, paging and next steps). Repeating a request with the same
 key and normalized arguments replays the settled envelope; reusing the key with different arguments is refused with
 `IDEMPOTENCY_KEY_CONFLICT`. When the first request ends, its key leaves the in-flight state one of three ways, and the
 requests waiting on it learn which (none waits forever):
@@ -471,24 +526,27 @@ requests waiting on it learn which (none waits forever):
   entered it, so the work may have started (`core 7.4` step 5). A handler that knows nothing happened says so with a
   refusal.
 
-An unknown outcome keeps the key reserved when the operation declares `reconciliation`. One repeat at a time claims
-the key back to in-flight and calls `reconcile` (optional), which asks the system that holds the effect; repeats that
-arrive meanwhile wait for it as for any key in flight. `{ outcome: "done", data }` settles the key with that answer,
-and `{ outcome: "not-started" }` runs the work under the claim. `{ outcome: "unknown" }`, or no `reconcile`, puts the
-key back to unknown and refuses the repeat with the operation's `REQUIRED` code (`refused: true`, `retryable: false`),
-naming the inspection step in `hint` and `meta.next`:
+An unknown key stays reserved and bound to its payload, whatever the operation: a repeat with other arguments is
+refused with `IDEMPOTENCY_KEY_CONFLICT` and starts nothing. One repeat with the same arguments at a time claims the key
+back to in-flight; repeats that arrive meanwhile wait for it as for any key in flight. A `replay-safe` operation
+without `reconciliation` runs again under the claim, since running it again makes no further effect (`core 7.3`).
+An operation with `reconciliation` calls `reconcile` (optional), which asks the system that holds the effect:
+`{ outcome: "done", data }` settles the key with that answer, and `{ outcome: "not-started" }` runs the work under
+the claim. `{ outcome: "unknown" }`, or no `reconcile`, puts the key back to unknown and refuses the repeat with the
+operation's `REQUIRED` code (`refused: true`, `retryable: false`), naming the inspection step in `hint` and
+`meta.next`:
 
 ```ts
 const ReconciliationRequired = defineError({
   code: "RECONCILIATION_REQUIRED",
   meaning: "The first request with this idempotencyKey may have started the deployment, and nothing says whether it did",
-  fix: "Look for the deployment in deploy_history (meta.next); deploy with a new key only if it is not there",
+  fix: "Look for the deployment in deploys.history (meta.next); deploy with a new key only if it is not there",
 });
 
-// in defineOperation({ ... }) of deploy_start
+// in defineOperation({ ... }) of deploys.create
 reconciliation: {
   error: ReconciliationRequired,
-  inspect: () => ({ operation: "deploy_history", arguments: { group: "production" }, reason: "see whether the deployment was recorded" }),
+  inspect: () => ({ operation: "deploys.history", arguments: { group: "production" }, reason: "see whether the deployment was recorded" }),
   // optional: ask the deploy queue (your own client) what became of the key's deployment
   reconcile: (args) =>
     queue.lookup(args.idempotencyKey).pipe(
@@ -497,9 +555,8 @@ reconciliation: {
 },
 ```
 
-`defineOperation` requires `reconciliation` of an operation that takes `idempotencyKey` and is not `replay-safe`. A
-`replay-safe` operation may leave it out. Running such an operation again makes no further effect (`core 7.3`), so its
-key is released after an unknown outcome and a repeat runs it again. `defineTool` checks that `inspect` names a `read`
+`defineOperation` requires `reconciliation` of an operation that takes `idempotencyKey` and is not `replay-safe`; a
+`replay-safe` operation may leave it out. `defineTool` checks that `inspect` names a `read`
 operation of the tool. The package cannot tell whether a request under another key is the same work: the handler
 checks the system that holds the effect before it starts work under a new key (`core 7.4` step 5).
 
@@ -514,14 +571,14 @@ A key is 1 to 255 printable ASCII characters (no space, no control character; `^
 ## Adapters and derived surfaces
 
 `defineTool` builds the full CLI catalog first and projects it per binding (`tool.catalog(binding, stdio?)`,
-`core 12.2.2`). Every binding serves the built-in `schema` operation (`core 12.1`) and, at `level: "L2"`, `skills_show`
-from `defineTool({ guides })` (`core 12.8`).
+`core 12.2.2`). Every binding serves the built-in `schema` operation (`core 12.1`) and, at `level: "L2"`, `skills.list`
+and `skills.get` from `defineTool({ guides })` (`core 12.8`), each guide `{ id, description, text, full? }`.
 
 | Binding | Adapter & options | What the binding projects and derives |
 |---|---|---|
 | **CLI** | `runCli(tool, argv, io = processIo()): Promise<number>` | Keeps `cli` argument metadata, `artifact` outputs, `batch` outputs, and `path` arguments. Parses `<tool> <words...>`, flags, operands, `cli.env`, and `--input <JSON\|FILE\|->`. Prints one compact JSON envelope line (or NDJSON stream) with `--json`, or human text mode without `--json`. Returns exit status `0` (`ok: true`), `1` (`refused: false`), or `2` (`refused: true`). |
-| **HTTP** | `fetchHandler(tool, { base?, authenticate?, open?, challenge? }): (Request) => Promise<Response>` | Drops `cli` metadata, `batch` outputs, `artifact` outputs, and any operation taking a `path` argument. Serves `POST {base}/<words>` with a JSON body, maps error conditions to HTTP status codes (Table T3; `202` for accepted async work), streams via `text/event-stream`, and serves `GET {base}/openapi.json` (`tool.openApi()`) and `GET /.well-known/api-catalog` (RFC 9727). A request is answered for the first step of Table T10 it fails: the method, the media type, the query string, the credential, the route, the caller, the size, the body. `authenticate` returns `{ caller }`, `{ refused: FailureDetails }` for a credential that is not valid (reason `INVALID` or `EXPIRED`), or `{ missing: FailureDetails }` for a request without one (reason `MISSING`); `open` lists the operations that answer a request without a caller (typically `schema` and `skills_show`), every other one answers it, and an unknown route, `401` with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: <challenge>`. |
-| **MCP** | `mcpHandler(tool, { stdio?, caller? }): McpHandler` | Drops `cli` metadata, `batch` outputs, and `artifact` outputs; keeps `path` operations only when `stdio: true`. Speaks MCP `2026-07-28` alone: no handshake, every request carries the protocol version and the client's capabilities in `_meta` (without them, an `initialize` among them, `-32602`; another version `-32022`), and it answers `server/discover`, `tools/list` and `tools/call`, each result with `resultType: "complete"`. `tools/list` (`tool.toolsList()`) is always the three tools `read`, `write` and `destructive`, each taking `{operation, arguments}` and serving the operations of its effect; discovery is `read` with `{"operation": "schema"}`. An operation called through another effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. Returns the envelope in both `structuredContent` and `content[0].text`. `mcp.handle(message, notify?)` answers one JSON-RPC message; `mcp.serveStdio(input, write)` serves newline-delimited stdio. |
+| **HTTP** | `fetchHandler(tool, { base?, authenticate?, open?, challenge?, cache? }): (Request) => Promise<Response>` | Drops `cli` metadata, `batch` outputs, `artifact` outputs, and any operation taking a `path` argument. Serves every operation at its route under `{base}/{surface}` (`GET /v1/members`, `GET /v1/members/{id}`, `POST /v1/members`, `PATCH`, `DELETE`, `QUERY` for a read with a body, `POST` for a custom action), the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, and the rest as a JSON body; answers failures as `application/problem+json` (RFC 9457) with the status of Table T3 (`201` with `Location` for a create, `202` with `Location` for accepted work, `Retry-After` on a code with `retryAfter`), `Allow` on `OPTIONS` and `405`, `Link: rel="next"` on a paged `GET`, streams via `text/event-stream`, and serves `GET {base}/{surface}/schema`, `GET {base}/{surface}/openapi.json` (`tool.openApi()`) and `GET /.well-known/api-catalog` (RFC 9727), with `Cache-Control` and an `ETag` from `cache: { maxAge = 60, private?, etag? }`. A request is answered for the first step of Table T10 it fails: the credential, the route, the caller, the method, the media type, the query string, the `Idempotency-Key`, the size, the body. `authenticate` returns `{ caller }`, `{ refused: FailureDetails }` for a credential that is not valid (reason `INVALID` or `EXPIRED`), or `{ missing: FailureDetails }` for a request without one (reason `MISSING`); `open` lists the operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), every other one answers it, and an unknown route, `401` with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: <challenge>`. |
+| **MCP** | `mcpHandler(tool, { stdio?, caller?, tasks? }): McpHandler` | Drops `cli` metadata, `batch` outputs, and `artifact` outputs; keeps `path` operations only when `stdio: true`. Speaks MCP `2026-07-28` alone: no handshake, every request carries the protocol version and the client's capabilities in `_meta` (without them, an `initialize` among them, `-32602`; another version `-32022`), and it answers `server/discover` (with the server's info in `_meta`), `tools/list` and `tools/call`, each result with `resultType: "complete"`. `tools/list` (`tool.toolsList()`) is always the three tools `read`, `write` and `destructive`, each taking `{operation, arguments}` and serving the operations of its effect; discovery is `read` with `{"operation": "schema"}`. An operation called through another effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. Returns the envelope in both `structuredContent` and `content[0].text`. At L2 it serves the guides through the Skills extension (`skills/list`, `skills/get`) and as resources (`resources/list`, `resources/templates/list`, `resources/read`): each guide is `skill://<id>`, its `SKILL.md` the guide's text under a `name`/`description` frontmatter, its full material `references/full.md` (`binding-mcp 5.3`). With an `async` operation it offers the Tasks extension (`binding-mcp 7.2`): a client that declares it gets a `CreateTaskResult` for accepted work, and `tasks/get`, `tasks/update` and `tasks/cancel` answer from the monitor, the first one, in declared order, whose answer carries `meta.work` with the `taskId` (so work ids are unique across monitors); `tasks: { ttlMs?, pollIntervalMs? }` are the deployment's task settings. `mcp.handle(message, notify?)` answers one JSON-RPC message; `mcp.serveStdio(input, write)` serves newline-delimited stdio. |
 
 With `authenticate`, a 401 carries `WWW-Authenticate`: `challenge` (a string, default `Bearer realm="<tool name>"`) for a
 request that presents no credential, and for an invalid or expired one (RFC 6750 section 3) the same plus
@@ -531,15 +588,21 @@ operation.
 
 You can also call the transport-free core directly with `tool.handle(binding, { operation, arguments }, context?)` and
 `tool.handleBatch(operation, items, context?)`, and render a step of `meta.next` into a request of a binding with
-`renderCliStep(step)`, `renderHttpStep(step, base)` and `renderMcpStep(catalog, step)`.
+`renderCliStep(catalog, step)`, `renderHttpStep(catalog, step, base)` (`{ method, path, headers, body? }`) and
+`renderMcpStep(catalog, step)`. `renderHttpStep` throws for an `id` or `parent` that cannot travel in a path: one
+outside `^[A-Za-z0-9._~-]+$`, `.` or `..`, or the verb of a collection action, which the path would name instead
+(`binding-http 3.3` step 1).
+
+A Fetch `Request` holds the path its runtime reduced: Bun, Deno and Workers remove dot-segments before the handler sees
+them, so `/v1/members/..` is answered as `/v1/` (`binding-http 2.1.3`). The handler reduces nothing of its own.
 
 ## Wire shapes and `@journeykit/atip/validate`
 
 `Wire` holds the zod schemas for every normative wire contract in `schema/`: `envelope`, `success`, `failure`, `meta`,
 `work`, `page`, `truncated`, `warning`, `error`, `detail`, `hint`, `step`, `registryEntry`, `reasonEntry`,
-`warningEntry`, `schemaAnswer`, `catalogData`, `tree`, `treeEntry`, `group`, `operation`, `argument`, `cli`, `domain`,
-`constraint`, `validator`, `output`, `input`, `schemas`, `errors`, `batchReport`, `batchItem`, `streamLine`, `start`,
-`event`, `end`, `guide` and `cliInput`. `wireProblems(schema, value)` returns an empty array when `value` conforms, or
+`warningEntry`, `schemaAnswer`, `catalogData`, `tree`, `treeEntry`, `collection`, `collectionSummary`, `operation`,
+`argument`, `output`, `schemas`, `errors`, `batchReport`, `batchItem`, `streamLine`, `start`, `event`, `end`, `guide`
+and `cliInput`. `wireProblems(schema, value)` returns an empty array when `value` conforms, or
 `"<RFC 6901 pointer> <message>"` strings when it does not.
 
 For test suites, `@journeykit/atip/validate` exports pre-bound validators:
