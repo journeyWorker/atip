@@ -362,6 +362,89 @@ fn body(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     Ok(held)
 }
 
+/// The `meta` of `answer`'s envelope without its `x-` members, which are the deployment's to vary.
+fn without_extensions(answer: &Answer) -> Option<Value> {
+    let mut envelope = answer.envelope()?.clone();
+    if let Some(meta) = envelope.get_mut("meta").and_then(Value::as_object_mut) {
+        meta.retain(|name, _| !name.starts_with("x-"));
+    }
+    Some(envelope)
+}
+
+/// What differs between the `401` of a closed operation `id` and the `401` of an unknown route, both without a
+/// credential: status, `Content-Type`, `WWW-Authenticate` and envelope, apart from the `x-` members of `meta` (Table T10).
+fn alike_problems(closed: &Answer, unknown: &Answer, id: &str) -> Vec<String> {
+    let (Some(closed_response), Some(unknown_response)) = (
+        closed
+            .http()
+            .and_then(|exchange| exchange.response.as_ref()),
+        unknown
+            .http()
+            .and_then(|exchange| exchange.response.as_ref()),
+    ) else {
+        return Vec::new();
+    };
+    if closed_response.status != 401 || unknown_response.status != 401 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for header in ["content-type", "www-authenticate"] {
+        if closed_response.header(header) != unknown_response.header(header) {
+            out.push(format!(
+                "the 401 of {id} without a credential has {header} {:?}, the 401 of an unknown route {:?}: they answer alike",
+                closed_response.header(header),
+                unknown_response.header(header)
+            ));
+        }
+    }
+    if without_extensions(closed) != without_extensions(unknown) {
+        out.push(format!(
+            "the 401 of {id} without a credential differs from the 401 of an unknown route in its envelope (apart from x- members of meta): they answer alike, naming no operation"
+        ));
+    }
+    out
+}
+
+/// What is wrong with the `WWW-Authenticate` `challenge` of a `401` (RFC 6750 section 3): none at all; a Bearer challenge
+/// with no auth-param, with an `error` for a request that presented no credential (`MISSING`), or without
+/// `error="invalid_token"` for one that presented an invalid or expired credential. Another scheme is not judged.
+fn challenge_problems(answer: &Answer, challenge: Option<&str>) -> Vec<String> {
+    let Some(challenge) = challenge else {
+        return vec![format!(
+            "{} answered 401 without WWW-Authenticate",
+            answer.rendering()
+        )];
+    };
+    let (scheme, params) = challenge
+        .trim()
+        .split_once(char::is_whitespace)
+        .unwrap_or((challenge.trim(), ""));
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return Vec::new();
+    }
+    let error = params.split(',').find_map(|param| {
+        let (name, value) = param.split_once('=')?;
+        name.trim()
+            .eq_ignore_ascii_case("error")
+            .then(|| value.trim().trim_matches('"'))
+    });
+    let rendering = answer.rendering();
+    if params.trim().is_empty() {
+        return vec![format!(
+            "{rendering} answered the bare challenge {challenge:?}: a Bearer challenge carries at least a realm (RFC 6750 section 3)"
+        )];
+    }
+    match (answer.reason(), error) {
+        (Some("MISSING"), Some(error)) => vec![format!(
+            "{rendering} answered {challenge:?} with error={error:?} for a request with no credential: no error attribute then (RFC 6750 section 3.1)"
+        )],
+        (Some("INVALID" | "EXPIRED"), error) if error != Some("invalid_token") => vec![format!(
+            "{rendering} answered {challenge:?} for an invalid credential: error=\"invalid_token\" (RFC 6750 section 3.1)"
+        )],
+        _ => Vec::new(),
+    }
+}
+
 /// `L0.http-authentication`: with the fixture's credential made invalid, the probe is `401` with
 /// `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED`; without a credential an operation the fixture does not
 /// list as open is `401`, reason `MISSING`, an open one is not refused for want of one, and an unknown route is `401`
@@ -438,6 +521,22 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
         refusal_problems(&answer, 404, "OPERATION_NOT_FOUND", &[])
     };
     expect(ctx, ID, &answer, problems);
+    // A closed operation answers a request without a credential as an unknown route does, so that the answer tells
+    // nothing of which routes exist (Table T10 steps 5 and 6).
+    let closed_id = if probe_open {
+        ctx.operation_ids()
+            .into_iter()
+            .find(|id| !open.contains(id))
+    } else {
+        Some(probe.operation.clone())
+    };
+    if let Some(id) = closed_id.filter(|_| closed) {
+        let mut raw = Raw::post(&id, &b"{}"[..]);
+        raw.credential = Credential::Absent;
+        let refused = send(ctx, &raw)?;
+        let problems = alike_problems(&refused, &answer, &id);
+        expect(ctx, ID, &refused, problems);
+    }
     // The discovery routes: an invalid credential is refused there too, and a request without one answers where `schema`
     // does (HTTP binding 5.2.2).
     let discovery = |credential: Credential| Raw {
@@ -856,17 +955,11 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     }
     if answer.code() == Some("AUTHENTICATION_REQUIRED")
         && response.status == 401
-        && response.header("www-authenticate").is_none()
         && ctx.runs("L0.http-authentication")
     {
-        ctx.fail_at(
-            "L0.http-authentication",
-            answer,
-            format!(
-                "{} answered 401 without WWW-Authenticate",
-                answer.rendering()
-            ),
-        );
+        for problem in challenge_problems(answer, response.header("www-authenticate")) {
+            ctx.fail_at("L0.http-authentication", answer, problem);
+        }
     }
     if !exchange.rendered {
         return;

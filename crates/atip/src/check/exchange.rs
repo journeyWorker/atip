@@ -265,6 +265,52 @@ fn headers(value: &Value) -> HashMap<String, String> {
         .collect()
 }
 
+/// The `WWW-Authenticate` challenge of a 401 (HTTP binding 4.3.4): a Bearer one follows RFC 6750 section 3; another
+/// scheme is the deployment's.
+fn challenge_problems(challenge: Option<&str>, reason: Option<&str>) -> Vec<String> {
+    let Some(challenge) = challenge else {
+        return vec!["401 carries WWW-Authenticate".to_string()];
+    };
+    let challenge_trim = challenge.trim_start();
+    let Some(scheme) = challenge_trim
+        .get(..6)
+        .filter(|s| s.eq_ignore_ascii_case("bearer"))
+    else {
+        return Vec::new();
+    };
+    let rest = &challenge_trim[scheme.len()..];
+    if rest.chars().next().is_some_and(|c| !c.is_whitespace()) {
+        return Vec::new();
+    }
+    let params = rest.trim();
+    if params.is_empty() {
+        return vec![format!(
+            "the Bearer challenge {challenge:?} is bare: it carries at least a realm (RFC 6750 3, HTTP binding 4.3.4)"
+        )];
+    }
+    let has_param = |name: &str, value: Option<&str>| {
+        params.split([',', ' ', '\t', '\n']).any(|part| {
+            part.split_once('=').is_some_and(|(key, found)| {
+                key.trim().eq_ignore_ascii_case(name)
+                    && value.is_none_or(|want| found.trim() == want)
+            })
+        })
+    };
+    if reason == Some("MISSING") && has_param("error", None) {
+        return vec![format!(
+            "the challenge {challenge:?} carries an error attribute although the request presented no credential (RFC 6750 3.1, HTTP binding 4.3.4)"
+        )];
+    }
+    if matches!(reason, Some("INVALID" | "EXPIRED"))
+        && !has_param("error", Some("\"invalid_token\""))
+    {
+        return vec![format!(
+            "the challenge {challenge:?} for an invalid or expired credential carries error=\"invalid_token\" (RFC 6750 3.1, HTTP binding 4.3.4)"
+        )];
+    }
+    Vec::new()
+}
+
 /// One request and response of the HTTP binding (HTTP binding 2 to 6): discovery, the order of Table T10 with the
 /// session's `authentication` (`{credentials, open}`: the `Authorization` values the deployment accepts and the operations
 /// that answer without a caller; without it the deployment takes no credential), then the outcome of Table T3.
@@ -314,9 +360,10 @@ fn http_exchange(
                         if reasons[0] == "MISSING" { 6 } else { 4 }
                     ));
                 }
-                if header("www-authenticate").is_none() {
-                    out.push("401 carries WWW-Authenticate".to_string());
-                }
+                out.extend(challenge_problems(
+                    header("www-authenticate"),
+                    error["reason"].as_str(),
+                ));
                 if response["body"].is_object() {
                     out.extend(envelope_problems(catalog, &response["body"], None));
                 }
@@ -434,11 +481,7 @@ fn http_exchange(
                 "{code}: the route resolved to {id}, so every answer carries meta.operation {id} (core 5.6)"
             ));
         }
-        let group_named = code == "OPERATION_REQUIRED"
-            && meta["operation"]
-                .as_str()
-                .is_some_and(|group| catalog.groups.contains_key(group));
-        if !resolved && !meta["operation"].is_null() && !group_named {
+        if !resolved && !meta["operation"].is_null() && code != "OPERATION_REQUIRED" {
             problems.push(format!(
                 "{code} is answered before the route resolves: no meta.operation (core 5.6)"
             ));
@@ -503,7 +546,7 @@ fn http_exchange(
         (want_code, want_reasons) = ("OPERATION_NOT_FOUND", &[]);
         Some(404)
     } else if declared && !caller && !open(&id) {
-        (want_code, want_reasons, resolved) = ("AUTHENTICATION_REQUIRED", &["MISSING"], true);
+        (want_code, want_reasons) = ("AUTHENTICATION_REQUIRED", &["MISSING"]);
         Some(401)
     } else if u64::try_from(length).unwrap_or(u64::MAX) > max {
         (want_code, want_reasons, resolved) = ("INPUT_TOO_LARGE", &["TOO_MANY_BYTES"], true);
@@ -570,8 +613,17 @@ fn http_exchange(
         if expected == 405 && header_of(&response_headers, "allow") != Some(allow) {
             out.push(format!("405 carries Allow: {allow}"));
         }
-        if expected == 401 && header("www-authenticate").is_none() {
-            out.push("401 carries WWW-Authenticate".to_string());
+        if expected == 401 {
+            out.extend(challenge_problems(header("www-authenticate"), reason));
+            if reason == Some("MISSING") {
+                for member in ["hint", "field", "expected"] {
+                    if has(error, member) {
+                        out.push(format!(
+                            "a 401 MISSING tells a caller without a credential nothing: no error.{member} (HTTP binding 4.3.3)"
+                        ));
+                    }
+                }
+            }
         }
         if header("content-type") != Some("application/json") {
             out.push("the response has Content-Type application/json".to_string());
@@ -1127,6 +1179,7 @@ pub fn exchange_problems(reference: &Reference, file: &Value) -> Vec<String> {
     let base = file["base"].as_str().unwrap_or_default();
     let mut out = Vec::new();
     let mut asked: HashMap<String, Value> = HashMap::new();
+    let mut missing_401: Option<Value> = None;
     for (n, exchange) in exchanges.iter().enumerate() {
         let place = format!("exchange {n}");
         if let (Some(scenario), Binding::Cli, true) = (
@@ -1149,6 +1202,30 @@ pub fn exchange_problems(reference: &Reference, file: &Value) -> Vec<String> {
                 }
             }
             asked.insert(scenario.to_string(), key);
+        }
+        if binding == Binding::Http
+            && exchange["response"]["status"] == 401
+            && exchange["response"]["body"]["error"]["code"] == "AUTHENTICATION_REQUIRED"
+            && exchange["response"]["body"]["error"]["reason"] == "MISSING"
+        {
+            // the answers of steps 5 and 6 are one answer: a caller without a credential cannot tell which routes exist
+            // (HTTP binding 4.3.3)
+            let mut body = exchange["response"]["body"].clone();
+            if let Some(meta) = body.get_mut("meta").and_then(Value::as_object_mut) {
+                meta.retain(|name, _| !name.starts_with("x-"));
+            }
+            let answer = json!([
+                exchange["response"]["status"],
+                exchange["response"]["headers"],
+                body
+            ]);
+            match &missing_401 {
+                Some(first) if !same(first, &answer) => out.push(format!(
+                    "{place}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (HTTP binding 4.3.3)"
+                )),
+                Some(_) => {}
+                None => missing_401 = Some(answer),
+            }
         }
         let problems = match binding {
             Binding::Cli => cli_exchange(exchange, &catalog),

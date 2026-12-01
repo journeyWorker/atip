@@ -483,6 +483,7 @@
             }
           },
           "meta": {
+            "operation": "member",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -745,13 +746,9 @@
             "reason": "MISSING",
             "message": "the request has no credential",
             "retryable": false,
-            "refused": true,
-            "hint": {
-              "text": "send an Authorization header with a bearer token"
-            }
+            "refused": true
           },
           "meta": {
-            "operation": "member_list",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",

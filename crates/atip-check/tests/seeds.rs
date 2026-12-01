@@ -78,7 +78,7 @@ const SEEDS: [(&str, &str); 63] = [
 ];
 
 /// Each seed of the fake tool's HTTP binding and the one check it fails.
-const HTTP_SEEDS: [(&str, &str); 16] = [
+const HTTP_SEEDS: [(&str, &str); 19] = [
     ("httpRefusalOk", "L0.outcome"),
     ("httpStaleStatus400", "L0.http-status"),
     ("httpTextContentType", "L0.http-content-type"),
@@ -87,6 +87,9 @@ const HTTP_SEEDS: [(&str, &str); 16] = [
     ("httpQueryIgnored", "L0.http-query"),
     ("httpNoChallenge", "L0.http-authentication"),
     ("httpDiscoveryOpen", "L0.http-authentication"),
+    ("httpEnumerableRoutes", "L0.http-authentication"),
+    ("httpBareChallenge", "L0.http-authentication"),
+    ("httpMissingChallengeError", "L0.http-authentication"),
     ("httpBodyBeforeLength", "L0.http-too-large"),
     ("httpNotObjectInvalid", "L0.http-body"),
     ("httpOrderSwapped", "L0.http-order"),

@@ -64,7 +64,7 @@ and per-domain wrappers are prohibited.
 3. `operation` is not in the MCP catalog, or names a group: a tool result with `isError: true` and an ordinary failure
    envelope, `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED`, `error.refused: true`, `error.expected` listing the
    ids valid at that position (`spec/core.md` 4.1.2). `meta.operation` is omitted on `OPERATION_NOT_FOUND`; on `OPERATION_REQUIRED` it
-   is omitted or is the group id (`spec/core.md` 5.6).
+   is the id of the group named (`spec/core.md` 5.6).
 4. The operation's `effect` is not the tool's name: the refusal of 2.1.3.
 5. The operation runs: `arguments` that is present and not an object is refused with `NOT_OBJECT` (2.2.1); otherwise it is validated against the operation's `Input` schema and the rules of
    `spec/core.md` 4.4, with the pointers of the input document.

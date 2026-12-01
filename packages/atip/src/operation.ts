@@ -87,6 +87,9 @@ export const jsonArgument = (domain: JsonObject = {}): z.ZodType<Json> =>
     { kind: "json", domain },
   );
 
+/** 1 to 255 printable ASCII characters, no space, no control character (core 4.3.1). */
+const IDEMPOTENCY_KEY_PATTERN = "^[!-~]{1,255}$";
+
 const reservedArgument = <S extends z.ZodType>(name: string, schema: S): S => tagged(schema, { kind: "reserved", name });
 
 /**
@@ -101,16 +104,16 @@ export const reserved = {
   cursor: reservedArgument("cursor", z.string().optional()),
   all: reservedArgument("all", z.boolean().optional()),
   dryRun: reservedArgument("dryRun", z.boolean().optional()),
-  idempotencyKey: reservedArgument("idempotencyKey", z.string().min(1).optional()),
+  idempotencyKey: reservedArgument("idempotencyKey", z.string().regex(new RegExp(IDEMPOTENCY_KEY_PATTERN, "u")).optional()),
   wait: reservedArgument("wait", z.boolean().optional()),
   timeout: reservedArgument("timeout", z.string().optional()),
 } as const;
 
 /**
  * The reserved arguments and their fixed shapes (core 4.3.1); `control` marks the six control arguments (4.3.2). A
- * reserved argument named by string derives its `Input` property from this row: only `limit` carries a domain. An empty
- * `idempotencyKey` is `INPUT_INVALID`; an empty `planDigest` or `cursor` reaches the core, which answers `PLAN_STALE`
- * or `CURSOR_INVALID` (core 4.3.1).
+ * reserved argument named by string derives its `Input` property from this row: `limit` and `idempotencyKey` carry a
+ * domain. An out-of-domain `idempotencyKey` is `INPUT_INVALID`; an empty `planDigest` or `cursor` reaches the core, which
+ * answers `PLAN_STALE` or `CURSOR_INVALID` (core 4.3.1).
  */
 export const RESERVED: Readonly<
   Record<string, { readonly valueType: ValueType; readonly repeatable?: true; readonly domain?: JsonObject; readonly control: boolean }>
@@ -122,7 +125,7 @@ export const RESERVED: Readonly<
   all: { valueType: "boolean", control: true },
   fields: { valueType: "string", repeatable: true, control: true },
   dryRun: { valueType: "boolean", control: false },
-  idempotencyKey: { valueType: "string", control: false },
+  idempotencyKey: { valueType: "string", domain: { pattern: IDEMPOTENCY_KEY_PATTERN }, control: false },
   wait: { valueType: "boolean", control: false },
   timeout: { valueType: "string", control: false },
 };

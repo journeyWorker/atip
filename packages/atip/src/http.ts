@@ -5,7 +5,7 @@
  * `openapi.json` with the RFC 9727 api-catalog that links it.
  */
 import { conditionOf, type FailureDetails } from "./codes.ts";
-import { type CatalogOperation, httpStatus } from "./catalog.ts";
+import { httpStatus } from "./catalog.ts";
 import { type Envelope, failureEnvelope, failureOf, schemaVersionOf, unresolved } from "./core.ts";
 import { compact, isJsonObject, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
@@ -31,7 +31,12 @@ export interface FetchHandlerOptions {
    * one where `schema` does (binding-http 5.2.2).
    */
   readonly open?: ReadonlyArray<string>;
-  /** The `WWW-Authenticate` challenge of a 401 (`Bearer realm="acme"`). */
+  /**
+   * The `WWW-Authenticate` challenge of a 401 for a request that presents no credential (reason `MISSING`); with
+   * `authenticate`, `Bearer realm="<tool name>"` when omitted. A Bearer challenge follows RFC 6750 section 3: for a
+   * credential that is invalid or expired (reason `INVALID` or `EXPIRED`) the handler adds `error="invalid_token"`; give
+   * at least a `realm`. Another scheme is sent as it stands.
+   */
   readonly challenge?: string;
 }
 
@@ -52,16 +57,17 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
   const core = tool.core;
   const framing = (status: number, message: string, reason: string, headers: Record<string, string> = {}) =>
     json(status, failureEnvelope(core, undefined, "1.0", failureOf("INPUT_INVALID", { message, reason, field: "" })), headers);
-  const unauthenticated = (details: FailureDetails, operation?: CatalogOperation) =>
-    json(
-      401,
-      failureEnvelope(core, operation?.document["operation"] as string | undefined, operation === undefined ? "1.0" : schemaVersionOf(operation), failureOf("AUTHENTICATION_REQUIRED", details)),
-      options.challenge === undefined ? {} : { "www-authenticate": options.challenge },
-    );
+  const challenge = options.challenge ?? `Bearer realm="${catalog.tool.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  const bearer = /^Bearer\s/iu.test(challenge);
+  /** A 401 (T10 steps 4 to 6): the same answer wherever it is given, naming no operation. */
+  const unauthenticated = (details: FailureDetails, invalid = false) =>
+    json(401, failureEnvelope(core, undefined, "1.0", failureOf("AUTHENTICATION_REQUIRED", details)), {
+      "www-authenticate": invalid && bearer ? `${challenge}, error="invalid_token"` : challenge,
+    });
   /** The credential of `request` (T10 step 4): its refusal, or who sent it and whether it presented none. */
   const authenticate = async (request: Request) => {
     const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
-    if (authentication !== undefined && "refused" in authentication) return { refused: unauthenticated(authentication.refused) };
+    if (authentication !== undefined && "refused" in authentication) return { refused: unauthenticated(authentication.refused, true) };
     const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
     const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
     return { missing, caller };
@@ -121,7 +127,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       const envelope = unresolved(core, catalog, id, words.join("/"));
       return json(statusOf(envelope, false), envelope);
     }
-    if (missing !== undefined && !open(id)) return unauthenticated(missing, operation);
+    if (missing !== undefined && !open(id)) return unauthenticated(missing);
     const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
     // the answer closes the connection: the rest of the body is not read
     const tooLarge = (message: string) =>

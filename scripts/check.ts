@@ -271,7 +271,7 @@ const RESERVED: Record<string, Reserved> = {
   all: { valueType: "boolean", control: true },
   fields: { valueType: "string", repeatable: true, control: true },
   dryRun: { valueType: "boolean", control: false },
-  idempotencyKey: { valueType: "string", control: false, code: "IDEMPOTENCY_KEY_CONFLICT" },
+  idempotencyKey: { valueType: "string", domain: { pattern: "^[!-~]{1,255}$" }, control: false, code: "IDEMPOTENCY_KEY_CONFLICT" },
   wait: { valueType: "boolean", control: false },
   timeout: { valueType: "string", control: false },
 }
@@ -677,6 +677,11 @@ function expectedAt(cat: Catalog, named: string): string[] {
   }
   return childrenOf(cat, "")
 }
+/** The group (`""` the root) whose children `expected` lists; undefined when it lists no group's children. */
+function groupOf(cat: Catalog, expected: J | undefined): string | undefined {
+  if (expected === undefined) return undefined
+  return ["", ...cat.groups.keys()].find((g) => same(childrenOf(cat, g), expected))
+}
 /** The `expected` of `OPERATION_REQUIRED` for the group (or `""`, the root) the request named. */
 const requiredExpected = (cat: Catalog, group: string): string[] => childrenOf(cat, group)
 
@@ -979,7 +984,7 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[]): vo
   const r = RESERVED[name]
   if (r) {
     if (type !== r.valueType || argRepeatable(a) !== (r.repeatable === true)) out.push(`${where}: reserved argument ${name} has its fixed shape (${r.valueType}${r.repeatable ? ", repeatable" : ""}), not ${type}`)
-    if (r.domain && (!isObject(a.domain) || a.domain.minimum !== r.domain.minimum)) out.push(`${where}: reserved argument ${name} keeps the domain ${JSON.stringify(r.domain)}`)
+    if (r.domain && (!isObject(a.domain) || Object.entries(r.domain).some(([k, v]) => !same(a.domain?.[k], v)))) out.push(`${where}: reserved argument ${name} keeps the domain ${JSON.stringify(r.domain)}`)
   }
   if (type === "boolean" && (a.default !== undefined || a.required === true || argRepeatable(a))) out.push(`${where}: a boolean argument is never required or repeatable and has no default`)
   if (a.required === true && a.default !== undefined) out.push(`${where}: a required argument has no default`)
@@ -1479,6 +1484,15 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   if (opId === undefined && !(error && unresolved.includes(String(error.code)))) out.push("meta.operation is absent although an operation resolved")
   if (opId !== undefined && opId !== "schema" && error && error.code === "OPERATION_NOT_FOUND") out.push(`OPERATION_NOT_FOUND names no operation, yet meta.operation is ${opId}`)
   if (op && error && error.code === "OPERATION_REQUIRED") out.push(`OPERATION_REQUIRED names a group or nothing, yet meta.operation is the operation ${opId}`)
+  if (error && error.code === "AUTHENTICATION_REQUIRED" && opId !== undefined) out.push(`AUTHENTICATION_REQUIRED tells a caller without a credential nothing about the route, yet meta.operation is ${opId} (core 5.6)`)
+  if (error && error.code === "OPERATION_REQUIRED") {
+    // the route resolved to the group the request named: its id, and none at the bare root (core 5.6)
+    const named = request ? request.attempted : groupOf(cat, error.expected)
+    if (named !== undefined) {
+      const want = cat.groups.has(named) ? named : undefined
+      if (opId !== want) out.push(want === undefined ? `OPERATION_REQUIRED at the root names no group, yet meta.operation is ${String(opId)} (core 5.6)` : `OPERATION_REQUIRED names the group ${want}, so meta.operation is ${want}, not ${String(opId)} (core 5.6)`)
+    }
+  }
   // once the request resolved to an operation, every answer carries it (core 5.6)
   if (request?.operation !== undefined && cat.ops.has(request.operation) && opId !== request.operation)
     out.push(`meta.operation is ${opId ?? "absent"}, but the request resolved to ${request.operation} (core 5.6)`)
@@ -1920,6 +1934,7 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
   const cat = projectCatalog(ref.cat, file.binding, stdio)
   const base = file.base ?? ""
   const argumentsOf = new Map<string, string>()
+  let missing401: string | undefined
   file.exchanges.forEach((ex, n) => {
     const where = `exchange ${n}`
     if (ex.scenario && file.binding === "cli" && Array.isArray(ex.request.argv)) {
@@ -1940,8 +1955,29 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
       if (!sameRequest(rendered, actual)) out.push(`${where}: the request is not the rendering of the step it follows (T9): expected ${JSON.stringify(rendered)}`)
     }
     if (ex.scenario) out.push(...scenarioProblems(file, ex, ref, where))
+    if (file.binding === "http" && isObject(ex.response.body) && isObject(ex.response.body.error) && ex.response.status === 401 && ex.response.body.error.code === "AUTHENTICATION_REQUIRED" && ex.response.body.error.reason === "MISSING") {
+      // the answers of steps 5 and 6 are one answer: a caller without a credential cannot tell which routes exist (HTTP binding 4.3.3)
+      const body = clone(ex.response.body) as JO
+      for (const k of Object.keys(body.meta as JO)) if (/^x-/.test(k)) delete (body.meta as JO)[k]
+      const key = canonical([ex.response.status, ex.response.headers ?? {}, body])
+      if (missing401 !== undefined && missing401 !== key) out.push(`${where}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (HTTP binding 4.3.3)`)
+      missing401 ??= key
+    }
   })
   return out
+}
+
+/** The `WWW-Authenticate` challenge of a 401 (HTTP binding 4.3.4): a Bearer one follows RFC 6750 section 3; another scheme is the deployment's. */
+function challengeProblems(value: string | undefined, reason: J | undefined): string[] {
+  if (value === undefined) return ["401 carries WWW-Authenticate"]
+  const m = /^\s*bearer\b\s*(.*)$/is.exec(value)
+  if (!m) return []
+  const params = m[1].trim()
+  if (params === "") return [`the Bearer challenge ${JSON.stringify(value)} is bare: it carries at least a realm (RFC 6750 3, HTTP binding 4.3.4)`]
+  const hasError = /(^|[\s,])error\s*=/i.test(params)
+  if (reason === "MISSING" && hasError) return [`the challenge ${JSON.stringify(value)} carries an error attribute although the request presented no credential (RFC 6750 3.1, HTTP binding 4.3.4)`]
+  if ((reason === "INVALID" || reason === "EXPIRED") && !/(^|[\s,])error\s*=\s*"invalid_token"/i.test(params)) return [`the challenge ${JSON.stringify(value)} for an invalid or expired credential carries error="invalid_token" (RFC 6750 3.1, HTTP binding 4.3.4)`]
+  return []
 }
 
 /** Two requests are the same; the members inside a CLI `--input=<json>` word carry no meaning, so that word is compared as parsed JSON. */
@@ -2093,7 +2129,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
         const error = isObject(res.body) && isObject(res.body.error) ? res.body.error : {}
         if (res.status !== 401 || error.code !== "AUTHENTICATION_REQUIRED" || !reasons.includes(String(error.reason)))
           out.push(`a discovery route answers this request 401 AUTHENTICATION_REQUIRED, reason ${reasons.join(" or ")} (T10 step ${reasons[0] === "MISSING" ? 6 : 4}, HTTP binding 5.2.2)`)
-        if (sh["www-authenticate"] === undefined) out.push("401 carries WWW-Authenticate")
+        out.push(...challengeProblems(sh["www-authenticate"], error.reason))
         if (isObject(res.body)) out.push(...envelopeProblems(res.body, { cat }))
         return out
       }
@@ -2152,7 +2188,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     const meta = env.meta as JO
     const problems: string[] = []
     if (resolved && meta.operation !== id) problems.push(`${code}: the route resolved to ${id}, so every answer carries meta.operation ${id} (core 5.6)`)
-    if (!resolved && meta.operation !== undefined && !(code === "OPERATION_REQUIRED" && cat.groups.has(String(meta.operation)))) problems.push(`${code} is answered before the route resolves: no meta.operation (core 5.6)`)
+    if (!resolved && meta.operation !== undefined && code !== "OPERATION_REQUIRED") problems.push(`${code} is answered before the route resolves: no meta.operation (core 5.6)`)
     const version = resolved && op ? (opIsSchema(op) ? "2.0" : String((asList(op.outputs).find((o) => isObject(o) && o.batch !== true) as JO | undefined)?.schemaVersion ?? "1.0")) : "1.0"
     if (meta.schemaVersion !== version) problems.push(`${code}: meta.schemaVersion is ${String(meta.schemaVersion)}, the version of the output the request would have produced is ${version} (core 5.8)`)
     return problems
@@ -2178,7 +2214,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   else if (!op && !caller && requiresCaller) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
   else if (!op && !outside && (id === "" || cat.groups.has(id))) [expected, wantCode, wantReasons] = [400, "OPERATION_REQUIRED", []]
   else if (!op) [expected, wantCode, wantReasons] = [404, "OPERATION_NOT_FOUND", []]
-  else if (auth !== undefined && !caller && !open(id)) [expected, wantCode, wantReasons, resolved] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"], true]
+  else if (auth !== undefined && !caller && !open(id)) [expected, wantCode, wantReasons] = [401, "AUTHENTICATION_REQUIRED", ["MISSING"]]
   else if (length > maxBytes) [expected, wantCode, wantReasons, resolved] = [413, "INPUT_TOO_LARGE", ["TOO_MANY_BYTES"], true]
   else if (typeof req.body === "string" && req.body.length > 0) [expected, wantReasons, resolved] = [400, ["NOT_JSON"], true]
   else if (Object.hasOwn(req, "body") && typeof req.body !== "string" && !isObject(req.body)) [expected, wantReasons, resolved] = [400, ["NOT_OBJECT"], true]
@@ -2193,7 +2229,8 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     if (res.status !== expected) out.push(`status ${String(res.status)}, expected ${expected} (T1, T10)`)
     const allow = discovery ? "GET, HEAD" : "POST"
     if (expected === 405 && sh.allow !== allow) out.push(`405 carries Allow: ${allow}`)
-    if (expected === 401 && !sh["www-authenticate"]) out.push("401 carries WWW-Authenticate")
+    if (expected === 401) out.push(...challengeProblems(sh["www-authenticate"], err.reason))
+    if (expected === 401 && err.reason === "MISSING") for (const m of ["hint", "field", "expected"]) if (Object.hasOwn(err, m)) out.push(`a 401 MISSING tells a caller without a credential nothing: no error.${m} (HTTP binding 4.3.3)`)
     if (sh["content-type"] !== "application/json") out.push("the response has Content-Type application/json")
     return out
   }

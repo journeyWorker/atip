@@ -400,6 +400,38 @@ pub fn envelope_problems(
             ));
         }
     }
+    if code.as_deref() == Some("AUTHENTICATION_REQUIRED") {
+        if let Some(id) = operation_id {
+            out.push(format!(
+                "AUTHENTICATION_REQUIRED tells a caller without a credential nothing about the route, yet meta.operation is {id} (core 5.6)"
+            ));
+        }
+    }
+    if code.as_deref() == Some("OPERATION_REQUIRED") {
+        // the route resolved to the group the request named: its id, and none at the bare root (core 5.6)
+        let named = match request {
+            Some(request) => request.attempted.clone(),
+            None => group_of(catalog, error.and_then(|error| error.get("expected"))),
+        };
+        if let Some(named) = named {
+            let want = catalog
+                .groups
+                .contains_key(&named)
+                .then_some(named.as_str());
+            if operation_id != want {
+                out.push(match want {
+                    None => format!(
+                        "OPERATION_REQUIRED at the root names no group, yet meta.operation is {} (core 5.6)",
+                        operation_id.unwrap_or("absent")
+                    ),
+                    Some(group) => format!(
+                        "OPERATION_REQUIRED names the group {group}, so meta.operation is {group}, not {} (core 5.6)",
+                        operation_id.unwrap_or("absent")
+                    ),
+                });
+            }
+        }
+    }
     // once the request resolved to an operation, every answer carries it (core 5.6)
     if let Some(wanted) = request
         .and_then(|request| request.operation.as_deref())
@@ -1016,4 +1048,20 @@ fn batch_problems(
         out.push("a skipped item follows a failed one".to_string());
     }
     out
+}
+
+/// The group (`""` the root) whose children `expected` lists; `None` when it lists no group's children.
+fn group_of(catalog: &Catalog, expected: Option<&Value>) -> Option<String> {
+    let expected = expected?.as_array()?;
+    std::iter::once("")
+        .chain(catalog.groups.keys().map(String::as_str))
+        .find(|group| {
+            let children = catalog.children_of(group);
+            children.len() == expected.len()
+                && children
+                    .iter()
+                    .zip(expected)
+                    .all(|(child, item)| item.as_str() == Some(*child))
+        })
+        .map(str::to_string)
 }

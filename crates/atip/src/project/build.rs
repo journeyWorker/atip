@@ -80,10 +80,7 @@ fn is_bare(argument: &Argument, name: &str) -> bool {
         && argument.possible_values.is_empty()
         && argument.cli.is_none()
         && argument.extensions.is_empty()
-        && argument.domain
-            == reserved
-                .minimum
-                .map(|minimum| json!({ "minimum": minimum }))
+        && argument.domain == reserved.domain()
 }
 
 fn leaf(

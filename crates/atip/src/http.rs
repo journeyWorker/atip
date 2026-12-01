@@ -227,6 +227,13 @@ pub fn discovery(access: Access<'_>) -> Result<(), Refusal> {
     ))
 }
 
+/// The `401` `MISSING` of a request without a caller for a route that is not open (Table T10 steps 5 and 6): one answer
+/// for an unknown route, a group and a closed operation, so that it tells nothing of which of them the route is. It names
+/// no operation and carries no `hint` or `field`.
+fn no_credential() -> Refusal {
+    Refusal::unauthenticated("MISSING", "the request has no credential")
+}
+
 /// The answer to a request for a route that names no operation or group, `what` (Table T10 step 5): `401`
 /// `AUTHENTICATION_REQUIRED` (`MISSING`) when the request has no caller and some operation is not open, so that a caller
 /// without a credential cannot enumerate the routes; else `404` `OPERATION_NOT_FOUND`, whose `expected` lists the ids
@@ -235,7 +242,7 @@ pub fn discovery(access: Access<'_>) -> Result<(), Refusal> {
 pub fn unknown(catalog: &Catalog, what: &str, access: Access<'_>) -> Refusal {
     let open_to_all = catalog.operation_ids().iter().all(|id| (access.open)(id));
     if !access.caller && !open_to_all {
-        return Refusal::unauthenticated("MISSING", "the request has no credential");
+        return no_credential();
     }
     Refusal {
         status: 404,
@@ -251,8 +258,8 @@ pub fn unknown(catalog: &Catalog, what: &str, access: Access<'_>) -> Refusal {
 /// (Table T10 steps 5 to 7, core 4.1.2): the base itself is `OPERATION_REQUIRED` with the root entries, a group
 /// `OPERATION_REQUIRED` with its children (400, `meta.operation` the group), anything else outside the catalog
 /// [`unknown`], all of them `AUTHENTICATION_REQUIRED` (`MISSING`, 401) instead when the request has no caller and some
-/// operation is not open; an operation that is not open refuses a request without a caller the same way (its
-/// `meta.operation` is the operation); a body declared longer than the operation's `input.maxBytes` is `INPUT_TOO_LARGE`
+/// operation is not open; an operation that is not open refuses a request without a caller the same way, step 5's answer
+/// ([`no_credential`]), which names no operation; a body declared longer than the operation's `input.maxBytes` is `INPUT_TOO_LARGE`
 /// (413, the connection closed) before it is read.
 ///
 /// # Errors
@@ -265,10 +272,7 @@ pub fn resolve<'c>(
 ) -> Result<&'c Value, Refusal> {
     let Some(operation) = catalog.operation(id) else {
         if !access.caller && catalog.operation_ids().iter().any(|id| !(access.open)(id)) {
-            return Err(Refusal::unauthenticated(
-                "MISSING",
-                "the request has no credential",
-            ));
+            return Err(no_credential());
         }
         let (operation, error) = if id.is_empty() {
             (
@@ -297,11 +301,7 @@ pub fn resolve<'c>(
         });
     };
     if !access.caller && !(access.open)(id) {
-        return Err(Refusal::unauthenticated(
-            "MISSING",
-            format!("{id} takes a caller and the request has no credential"),
-        )
-        .of(id));
+        return Err(no_credential());
     }
     let max = max_bytes(operation);
     if length > max {
@@ -610,12 +610,12 @@ mod tests {
         };
         let closed = resolve(&catalog, "member_list", 100, nobody).expect_err("closed");
         assert_eq!(
-            missing(closed),
-            (401, Some("MISSING"), Some("member_list".to_string())),
-            "once the operation resolved its answer names it"
+            missing(closed.clone()),
+            (401, Some("MISSING"), None),
+            "a closed operation names no operation"
         );
         let unknown = resolve(&catalog, "nosuch_xyz", 0, nobody).expect_err("unknown");
-        assert_eq!(missing(unknown), (401, Some("MISSING"), None));
+        assert_eq!(closed, unknown, "steps 5 and 6 answer alike");
         let group = resolve(&catalog, "member", 0, nobody).expect_err("a group");
         assert_eq!(missing(group), (401, Some("MISSING"), None));
         let caller = Access {
