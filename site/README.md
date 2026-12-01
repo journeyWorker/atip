@@ -5,11 +5,11 @@ A static site, served as a Cloudflare Worker with static assets on the custom do
 - `/2/<name>.schema.json`: the published JSON Schemas, at the path their `$id` names.
 - `/spec/<file>.md`: the specification.
 
-`scripts/site.sh site/dist` builds it from `schema/` and `spec/`. To deploy it, from `site/`:
+`scripts/site.sh <directory>` builds it from `schema/` and `spec/` into a new or empty directory; it refuses any other, and deletes nothing itself. To deploy it, from `site/`:
 
 ```sh
 bun install --frozen-lockfile
-../scripts/site.sh dist
+rm -rf dist && ../scripts/site.sh dist
 ./node_modules/.bin/cf deploy --profile personal
 ```
 

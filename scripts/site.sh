@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Builds the static site of https://atip.chorok.dev into the directory given as $1: the published JSON Schemas under
-# /2/ (the path their $id names), the specification under /spec/, and an index. Deployed with `cf pages deploy`.
+# /2/ (the path their $id names), the specification under /spec/, and an index. Deployed with `cf deploy` (site/README.md).
+# The output directory must be new or empty: the script deletes nothing, so a wrong argument cannot remove a source tree.
 set -euo pipefail
 out="${1:?usage: scripts/site.sh <output directory>}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-rm -rf "$out"
+if [ -e "$out" ] && { [ ! -d "$out" ] || [ -n "$(ls -A "$out")" ]; }; then
+  echo "scripts/site.sh: $out exists and is not an empty directory; give a new or empty one" >&2
+  exit 2
+fi
 mkdir -p "$out/2" "$out/spec"
 cp "$root"/schema/*.schema.json "$out/2/"
 cp "$root"/spec/*.md "$out/spec/"
