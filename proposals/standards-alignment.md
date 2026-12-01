@@ -1323,8 +1323,7 @@ new ones arrive (D46).
 house rules' section 5 stand and were not repeated. That omp, pi and Codex handle a task result: they are not in the
 matrix; D54 records that the owner expects them to. The exact `itemSchema` of a stream in OpenAPI 3.2. oRPC version
 1 was read at four pages only. How forca's three-word commands and lute's flat ones fold into collections was not
-worked out; it is their owners'. That MongoDB's `$ne` matches a document without the field (5.6, Q2) is recalled,
-not read.
+worked out; it is their owners'.
 
 ## 11. Decisions
 
@@ -1396,5 +1395,6 @@ Fetched on 2026-12-01.
 | S18 | The Agent Skills specification (the `SKILL.md` format) | https://agentskills.io/specification |
 | S19 | RFC 3986, Uniform Resource Identifier (URI): Generic Syntax | https://www.rfc-editor.org/rfc/rfc3986.txt |
 
-Recalled and not read here: RFC 5789 (`PATCH`), Smithy's error fault, MongoDB's query operators, and the standards
-the house study read for JSON filters (OData, AIP-160, JSON:API).
+Recalled and not read here: RFC 5789 (`PATCH`), Smithy's error fault, and the standards the house study read for JSON
+filters (OData, AIP-160, JSON:API). MongoDB's `$ne` and `$nin` matching a document without the field was verified in
+review against the MongoDB manual's reference pages for the two operators.
