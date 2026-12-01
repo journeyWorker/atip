@@ -13,7 +13,7 @@ const Declared = defineError({ code: "MEMBER_NOT_FOUND", meaning: "No member", f
 const Undeclared = defineError({ code: "TEAM_NOT_FOUND", meaning: "No team", fix: "Check the team" });
 
 const spec = {
-  operation: "member_show",
+  operation: "members.get",
   summary: "Show a member",
   effect: "read",
   input: z.object({ number: z.int().describe("The number") }),
@@ -35,7 +35,7 @@ test("handlers are typed by the declaration", () => {
 });
 
 const effectSpec = {
-  operation: "member_show",
+  operation: "members.get",
   summary: "Show a member",
   effect: "read",
   input: Schema.Struct({

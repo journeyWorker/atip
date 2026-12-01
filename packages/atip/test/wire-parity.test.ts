@@ -29,7 +29,7 @@ const repo = fileURLToPath(new URL("../../../", import.meta.url))
 const readJson = (path: string): J => JSON.parse(readFileSync(path, "utf8")) as J
 
 const SCHEMA_DIR = join(repo, "schema")
-const REF = /^(?:https:\/\/atip\.dev\/2\/([a-z0-9-]+)\.schema\.json)?(?:#\/\$defs\/([A-Za-z0-9]+))?$/
+const REF = /^(?:https:\/\/atip\.chorok\.dev\/2\/([a-z0-9-]+)\.schema\.json)?(?:#\/\$defs\/([A-Za-z0-9]+))?$/
 
 /** Calls `visit` on every schema position of a schema, not on a property that merely has a keyword's name. */
 function walkSchemas(node: J | undefined, visit: (schema: JO, path: string) => void, path = "#"): void {
@@ -223,10 +223,14 @@ function exchangeDocs(binding: string, file: JO): Doc[] {
       })
     } else if (binding === "http") {
       const body = res.body
+      // a failure body is the envelope with the RFC 9457 members beside it, as scripts/check.ts reads it
+      const envelope = isObject(body) && isObject(body.error) && typeof body.type === "string" ? omit(body, ["type", "title", "status", "detail", "instance"]) : body
+      const answersSchema = /\/schema(\/|$)/.test(String(req.path).split("?")[0] ?? "")
       if (typeof body === "string") sseLines(body).forEach((line, i) => docs.push({ where: `${at}/response/body/data/${i}`, shape: "streamLine", value: line }))
-      else if (isObject(body) && Object.hasOwn(body, "ok")) docs.push(...envelopeDocs(`${at}/response/body`, body, String(req.path).split("?")[0]?.endsWith("/schema") === true))
+      else if (isObject(envelope) && Object.hasOwn(envelope, "ok")) docs.push(...envelopeDocs(`${at}/response/body`, envelope, answersSchema))
     } else {
-      const answersSchema = isObject(req.params) && req.params.name === "schema"
+      const call = isObject(req.params) && isObject(req.params.arguments) ? req.params.arguments : {}
+      const answersSchema = call.operation === "schema"
       if (isObject(res.result) && res.result.structuredContent !== undefined) docs.push(...envelopeDocs(`${at}/response/result/structuredContent`, res.result.structuredContent, answersSchema))
       // the -32602 of an unknown tool carries the failure envelope; a protocol error's data is MCP's own
       if (isObject(res.error) && isObject(res.error.data) && Object.hasOwn(res.error.data, "ok"))

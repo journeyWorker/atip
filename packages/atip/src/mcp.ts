@@ -7,10 +7,10 @@
  * one `notifications/progress`. The JSON-RPC 2.0 framing is the few methods this needs in MCP `2026-07-28`, the one
  * revision the binding speaks: every request carries its protocol version and the client's capabilities in `_meta`
  * (a request without them, an `initialize` among them, is `-32602`; another version is `-32022`), and the server answers
- * `server/discover`, `tools/list` and `tools/call`, each result with `resultType: "complete"` and the server's info in
- * `_meta`. `serveStdio` runs it over newline-delimited stdin and stdout.
+ * `server/discover` (with the server's info in `_meta`), `tools/list` and `tools/call`, each result with
+ * `resultType: "complete"`. `serveStdio` runs it over newline-delimited stdin and stdout.
  */
-import { MCP_TOOLS, type McpTool } from "./catalog.ts";
+import { type CatalogOperation, MCP_TOOLS, type McpTool } from "./catalog.ts";
 import type { FailureDetails } from "./codes.ts";
 import { failureEnvelope, failureOf, tooLarge, unresolved } from "./core.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
@@ -25,6 +25,8 @@ const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
 /** How long a client may keep the fixed `tools/list`: one day (binding-mcp 5.2.1). */
 const TOOLS_LIST_TTL_MS = 86_400_000;
+/** How long a client may keep the `server/discover` result: a minute, as long as HTTP discovery by default. */
+const DISCOVER_TTL_MS = 60_000;
 
 export interface McpHandlerOptions {
   /** The server shares the caller's file system (stdio): operations with a `path` argument are served (core 12.2.2). */
@@ -58,17 +60,23 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   const catalog = tool.catalog("mcp", stdio);
   const level = catalog.level;
   const instructions = `${tool.name}: call the tool \`read\` with {"operation":"schema"} to learn every operation, argument and error${
-    level === "L2" ? `; the guide is \`read\` with {"operation":"skills_show"}` : ""
+    level === "L2" ? `; the guides are \`read\` with {"operation":"skills.list"} and {"operation":"skills.get"}` : ""
   }. Every answer is one envelope in structuredContent.`;
+  /** What the server offers (binding-mcp 5.1.4): the three tools, which never change. */
+  const capabilities: JsonObject = { tools: {} };
   const discover = { operation: "schema", arguments: {} };
   const refusal = (operation: string | undefined, schemaVersion: string, code: string, details: FailureDetails) =>
     failureEnvelope(tool.core, operation, schemaVersion, failureOf(code, details));
-  const serverInfo = { "io.modelcontextprotocol/serverInfo": { name: tool.name, version: tool.version } };
-  /** A result (binding-mcp 3.1): `resultType: "complete"` and the server's info in `_meta`. */
-  const answer = (id: Json, result: JsonObject): JsonRpcMessage => ({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result, _meta: serverInfo } });
+  /** A result (binding-mcp 3.1): `resultType: "complete"`. */
+  const answer = (id: Json, result: JsonObject): JsonRpcMessage => ({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result } });
   const result = (id: Json, envelope: JsonObject): JsonRpcMessage =>
     answer(id, { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true });
-  /** A `tools/call`, resolved in the order of binding-mcp 2.1.2: the tool, the operation, its group, its effect. */
+  /** The version of the output a request of `operation` answers with (core 5.8): its first output's. */
+  const versionOf = (operation: CatalogOperation): string => {
+    const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
+    return typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0";
+  };
+  /** A `tools/call`, resolved in the order of binding-mcp 2.1.2: the tool, the operation, its effect, the size, the document. */
   const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
     const name = params["name"];
     if (typeof name !== "string" || !(MCP_TOOLS as ReadonlyArray<string>).includes(name))
@@ -82,9 +90,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           hint: { text: "call read with the operation schema to discover the operations", ...discover },
         }),
       );
-    const input = params["arguments"] ?? {};
-    if (!isJsonObject(input))
-      return result(id, refusal(undefined, "1.0", "INPUT_INVALID", { message: "the tool arguments are an object", reason: "INVALID_VALUE", field: "" }));
+    const input = isJsonObject(params["arguments"]) ? params["arguments"] : {};
     const operationId = input["operation"];
     if (typeof operationId !== "string")
       return result(
@@ -94,73 +100,61 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           "1.0",
           "INPUT_INVALID",
           operationId === undefined
-            ? { message: "the tool arguments need an operation", reason: "MISSING_ARGUMENT", field: "/operation", hint: { text: "name the operation, for example schema", ...discover } }
+            ? { message: "operation is required", reason: "MISSING_ARGUMENT", field: "/operation" }
             : { message: "operation must be a string", reason: "INVALID_VALUE", field: "/operation", received: operationId },
         ),
       );
-    const extra = Object.keys(input).find((key) => key !== "operation" && key !== "arguments");
-    if (extra !== undefined)
-      return result(
-        id,
-        refusal(undefined, "1.0", "INPUT_INVALID", {
-          message: `the tool arguments have no member ${extra}`,
-          reason: "UNKNOWN_ARGUMENT",
-          field: `/${extra.replaceAll("~", "~0").replaceAll("/", "~1")}`,
-          expected: ["operation", "arguments"],
-        }),
-      );
     const operation = catalog.operations.get(operationId);
     if (operation === undefined) return result(id, unresolved(tool.core, catalog, operationId));
+    const given = input["arguments"];
+    // the wrong tool is refused before the arguments are read: the hint repeats them as given (2.1.3)
     const effect = operation.document["effect"] as McpTool;
-    if (effect !== name) {
-      // the refusal names the version of the operation's output, as an answer of the operation would (core 5.8)
-      const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
+    if (effect !== name)
       return result(
         id,
-        refusal(operationId, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0", "INPUT_INVALID", {
-          message: `${operationId} is a ${effect} operation: call it through the ${effect} tool`,
+        refusal(operationId, versionOf(operation), "INPUT_INVALID", {
+          message: `${operationId} has effect ${effect}: call it through the ${effect} tool`,
           reason: "WRONG_TOOL",
           field: "/operation",
-          hint: {
-            text: `call ${operationId} through the ${effect} tool`,
-            operation: operationId,
-            arguments: isJsonObject(input["arguments"]) ? input["arguments"] : {},
-          },
+          hint: { text: `call it through the ${effect} tool`, operation: operationId, arguments: isJsonObject(given) ? given : {} },
         }),
       );
-    }
-    // the size, once the operation resolved and before the input document is read (binding-mcp 2.1.2 step 5)
-    const given = input["arguments"];
+    // the size, once the operation resolved and before the input document is read (2.1.2 step 5)
     const large = tooLarge(tool.core, operation, new TextEncoder().encode(compact(given ?? {})).length);
-    if (large !== undefined) return result(id, large);
-    // only an omitted `arguments` is the empty input document (binding-mcp 2.2.1); any other value that is not an object is
-    // refused, its pointer into the tool's arguments (T10)
-    if (given !== undefined && !isJsonObject(given)) {
-      const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
+    if (large !== undefined)
       return result(
         id,
-        refusal(operationId, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0", "INPUT_INVALID", {
-          message: "the tool's arguments member is the input document, a JSON object",
+        refusal(operationId, versionOf(operation), "INPUT_TOO_LARGE", { message: "the arguments are over input.maxBytes", reason: "TOO_MANY_BYTES", field: "" }),
+      );
+    // only an omitted `arguments` is the empty input document (2.2.1); any other value that is not an object is refused
+    if (given !== undefined && !isJsonObject(given))
+      return result(
+        id,
+        refusal(operationId, versionOf(operation), "INPUT_INVALID", {
+          message: "arguments is not an object",
           reason: "NOT_OBJECT",
           field: "/arguments",
           ...(given === null ? {} : { received: given }),
         }),
       );
-    }
     const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
     const token = meta["progressToken"];
-    const answer = await tool.handle(
+    // one `notifications/progress` per stream event or wait report, only for a caller that gave a token (6.2, 7.1)
+    let count = 0;
+    const progress = (message: string) => {
+      if (typeof token === "string" || typeof token === "number")
+        notify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++count, message } });
+    };
+    const answered = await tool.handle(
       "mcp",
       { operation: operationId, arguments: given ?? {} },
-      { stdio, ...(options.caller === undefined ? {} : { caller: options.caller }) },
+      { stdio, progress, ...(options.caller === undefined ? {} : { caller: options.caller }) },
     );
-    if (answer.kind === "envelope") return result(id, answer.envelope);
-    let count = 0;
+    if (answered.kind === "envelope") return result(id, answered.envelope);
     let last: JsonObject = {};
-    for await (const line of answer.lines) {
+    for await (const line of answered.lines) {
       last = line;
-      if (line["type"] === "event" && (typeof token === "string" || typeof token === "number"))
-        notify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++count, message: compact(line["data"]) } });
+      if (line["type"] === "event") progress(compact(line["data"]));
     }
     return result(id, last["result"] as JsonObject);
   };
@@ -187,13 +181,20 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       return rpcError(id, UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", { supported: [MCP_REVISION], requested });
     switch (parsed["method"]) {
       case "server/discover":
-        return answer(id, { supportedVersions: [MCP_REVISION], capabilities: { tools: {} }, instructions, ttlMs: 0, cacheScope: "public" });
+        return answer(id, {
+          supportedVersions: [MCP_REVISION],
+          capabilities,
+          instructions,
+          ttlMs: DISCOVER_TTL_MS,
+          cacheScope: "public",
+          _meta: { "io.modelcontextprotocol/serverInfo": { name: tool.name, version: tool.version } },
+        });
       case "tools/list":
         return answer(id, { tools: tool.toolsList() as unknown as Json, ttlMs: TOOLS_LIST_TTL_MS, cacheScope: "public" });
       case "tools/call":
         return call(id, params, notify);
       default:
-        return rpcError(id, -32601, `Method not found: ${parsed["method"]}`);
+        return rpcError(id, -32601, "Method not found");
     }
   };
   return {

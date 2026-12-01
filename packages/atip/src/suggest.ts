@@ -23,20 +23,22 @@ export const distance = (a: string, b: string): number => {
 };
 
 /**
- * Candidates within distance 2 (or sharing a prefix of 3+ characters), nearest first; a destructive command only
- * within 1, so a typo is not steered to an act.
+ * The nearest candidates (core 6.1 `suggestions`): of those within distance 2 (or sharing a prefix of 3+ characters),
+ * the ones at the smallest distance, in candidate order; a destructive command only within 1, so a typo is not
+ * steered to an act.
  */
 export const suggest = (
   received: string,
   candidates: ReadonlyArray<string>,
   destructive: ReadonlySet<string> = new Set(),
-): ReadonlyArray<string> =>
-  candidates
+): ReadonlyArray<string> => {
+  const close = candidates
     .map((candidate) => ({ candidate, d: distance(received, candidate) }))
     .filter(
       ({ candidate, d }) =>
         (destructive.has(candidate) ? d <= 1 : d <= 2) ||
         (received.length >= 3 && candidate.startsWith(received)),
-    )
-    .toSorted((a, b) => a.d - b.d)
-    .map(({ candidate }) => candidate);
+    );
+  const nearest = Math.min(...close.map(({ d }) => d));
+  return close.filter(({ d }) => d === nearest).map(({ candidate }) => candidate);
+};

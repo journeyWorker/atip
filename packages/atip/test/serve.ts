@@ -6,8 +6,8 @@
  * how the deploy worker ends a deployment waited on, the fixture's `worker` for `L2.work`.
  *
  * - `serve.ts http`: `fetchHandler` behind `Bun.serve` on a free port of the loopback interface under the base `/api`;
- *   it prints its base URL once it listens. `Authorization: Bearer example-token` is the credential, and `schema` and
- *   `skills_show` answer without one.
+ *   it prints its base URL once it listens. `Authorization: Bearer example-token` is the credential, and `schema`,
+ *   `skills.list` and `skills.get` answer without one.
  * - `serve.ts mcp`: `mcpHandler` over stdio (newline-delimited JSON-RPC on stdin and stdout).
  *
  *   atip check --bin packages/atip/test/serve.ts --binding http --fixture packages/atip/test/acme.fixture.json --deep
@@ -32,7 +32,7 @@ if (binding === "http") {
   const credential = "Bearer example-token";
   const handler = fetchHandler(acme(world()), {
     base: "/api",
-    open: ["schema", "skills_show"],
+    open: ["schema", "skills.list", "skills.get"],
     challenge: 'Bearer realm="acme"',
     authenticate: (request) => {
       const presented = request.headers.get("authorization");

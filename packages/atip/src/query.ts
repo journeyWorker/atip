@@ -1,0 +1,355 @@
+/**
+ * The query profile (core 8.3, Annex Q): the checks of a request's `where`, `sort` and `include` against the
+ * collection's `query` registry, and the layered `Where*` and `Include` schemas of an operation's `schemas` answer
+ * (Annex Q6). The limits of Q3 are checked first, so that an overly deep or long `where` answers `INPUT_TOO_LARGE`
+ * (`TOO_COMPLEX`) and never `INPUT_INVALID` (core 4.4 step 2).
+ */
+import { type FailureDetails, ToolFailure } from "./codes.ts";
+import { LOGICAL_OPERATORS, type QueryField, type QueryRegistry, type Relation } from "./collection.ts";
+import { valueSchema } from "./input.ts";
+import { isJsonObject, type Json, type JsonObject, pointerToken, sameJson } from "./json.ts";
+import { checkValue } from "./schema-check.ts";
+
+/** What a relation's target collection offers a request: its registry and its selectable paths (Annex Q5 rule 2). */
+export interface RelationTarget {
+  readonly query?: QueryRegistry;
+  /** The `fields` the target's list (else get) output declares. */
+  readonly fields?: { readonly keep: ReadonlyArray<string>; readonly paths: ReadonlyArray<string> };
+}
+
+/** The registry of an operation's collection and how its relations resolve. */
+export interface QueryScope {
+  readonly collection: string;
+  readonly query: QueryRegistry;
+  readonly target: (relation: Relation) => RelationTarget;
+}
+
+const refuse = (code: string, details: FailureDetails): ToolFailure => new ToolFailure({ code, details });
+const invalid = (reason: string, message: string, field: string, extra: Partial<FailureDetails> = {}): ToolFailure =>
+  refuse("INPUT_INVALID", { reason, message, field, ...extra });
+
+// ---------------------------------------------------------------------------------------------------- schemas
+
+const scalarSchema = (field: QueryField): JsonObject => valueSchema(field);
+
+/** One operator's operand (Annex Q1 rule 3, Q6 rule 1). */
+const operandSchema = (operator: string, field: QueryField, scalar: JsonObject, limits: QueryRegistry["limits"]): JsonObject => {
+  if (operator === "$in" || operator === "$nin")
+    return { type: "array", items: scalar, minItems: 1, maxItems: limits.listItems, uniqueItems: true };
+  if (operator === "$exists") return { type: "boolean" };
+  if (operator === "$contains") return field.repeatable === true ? scalar : { type: "string", minLength: 1 };
+  if (operator === "$startsWith") return { type: "string", minLength: 1 };
+  return scalar;
+};
+
+/** `WhereField<k>`: the bare scalar (when `$eq` is allowed) or a closed object of the field's operators. */
+const fieldCondition = (field: QueryField, limits: QueryRegistry["limits"]): JsonObject => {
+  const scalar = scalarSchema(field);
+  const object: JsonObject = {
+    type: "object",
+    minProperties: 1,
+    additionalProperties: false,
+    properties: Object.fromEntries(field.operators.map((operator) => [operator, operandSchema(operator, field, scalar, limits)])),
+  };
+  return field.operators.includes("$eq") ? { anyOf: [scalar, object] } : object;
+};
+
+/** The field conditions and the levels `0..depth` of one registry, under `field(k)` and `level(d)` (Annex Q6 rule 1). */
+const whereLayers = (query: QueryRegistry, field: (k: number) => string, level: (d: number) => string): Record<string, JsonObject> => {
+  const { limits } = query;
+  const out: Record<string, JsonObject> = {};
+  const base: Record<string, Json> = {};
+  query.fields.forEach((entry, k) => {
+    out[field(k)] = fieldCondition(entry, limits);
+    base[entry.name] = { $ref: `#/schemas/${field(k)}` };
+  });
+  // every level below the root refuses an empty object (Q2 rule 5); the root level takes `{}` (Q2 rule 4)
+  const closed = (d: number): JsonObject =>
+    d < limits.depth ? { type: "object", minProperties: 1, additionalProperties: false } : { type: "object", additionalProperties: false };
+  out[level(0)] = { ...closed(0), properties: { ...base } };
+  for (let d = 1; d <= limits.depth; d++) {
+    const below = { $ref: `#/schemas/${level(d - 1)}` };
+    const list = { type: "array", minItems: 1, maxItems: limits.listItems, items: below };
+    out[level(d)] = { ...closed(d), properties: { ...base, $and: list, $or: list, $not: below } };
+  }
+  return out;
+};
+
+/** The `Where*` and `Include` schemas an operation that takes `where` or `include` publishes (Annex Q6). */
+export const querySchemas = (scope: QueryScope, want: { readonly where: boolean; readonly include: boolean }): Record<string, JsonObject> => {
+  const out: Record<string, JsonObject> = {};
+  if (want.where) {
+    Object.assign(out, whereLayers(scope.query, (k) => `WhereField${k}`, (d) => `Where${d}`));
+    out["Where"] = { $ref: `#/schemas/Where${scope.query.limits.depth}` };
+  }
+  if (want.include) {
+    const properties: Record<string, Json> = {};
+    (scope.query.relations ?? []).forEach((relation, m) => {
+      const options: Record<string, Json> = { fields: { type: "array", items: { type: "string" } } };
+      if (relation.many === true) {
+        options["limit"] = { type: "integer", minimum: 1, ...(relation.maxLimit === undefined ? {} : { maximum: relation.maxLimit }) };
+        const target = scope.target(relation).query;
+        if (target !== undefined) {
+          Object.assign(out, whereLayers(target, (k) => `WhereRelation${m}Field${k}`, (d) => `WhereRelation${m}Level${d}`));
+          options["where"] = { $ref: `#/schemas/WhereRelation${m}Level${target.limits.depth}` };
+        }
+      }
+      properties[relation.name] = { type: "object", additionalProperties: false, properties: options };
+    });
+    out["Include"] = { type: "object", additionalProperties: false, properties };
+  }
+  return out;
+};
+
+// ---------------------------------------------------------------------------------------------------- limits
+
+/** The conditions of a `where` (Q3), and the first depth or list-length violation. */
+const countWhere = (
+  where: Json,
+  limits: QueryRegistry["limits"],
+  at: string,
+): { readonly conditions: number; readonly failure?: ToolFailure } => {
+  let conditions = 0;
+  let deepest = 0;
+  let failure: ToolFailure | undefined;
+  const tooMany = (pointer: string, length: number) => {
+    failure ??= refuse("INPUT_TOO_LARGE", {
+      reason: "TOO_COMPLEX",
+      message: `${pointer.slice(1).replaceAll("/", ".")} has ${length} items; the limit is ${limits.listItems}`,
+      field: pointer,
+      expected: [String(limits.listItems)],
+    });
+  };
+  const walk = (node: Json, depth: number, pointer: string): void => {
+    if (!isJsonObject(node)) return;
+    deepest = Math.max(deepest, depth);
+    for (const [key, value] of Object.entries(node)) {
+      const here = `${pointer}/${pointerToken(key)}`;
+      if (key === "$and" || key === "$or") {
+        if (!Array.isArray(value)) continue;
+        if (value.length > limits.listItems) tooMany(here, value.length);
+        value.forEach((element, index) => walk(element, depth + 1, `${here}/${index}`));
+      } else if (key === "$not") walk(value, depth + 1, here);
+      else if (isJsonObject(value))
+        for (const [operator, operand] of Object.entries(value)) {
+          conditions++;
+          if ((operator === "$in" || operator === "$nin") && Array.isArray(operand) && operand.length > limits.listItems)
+            tooMany(`${here}/${pointerToken(operator)}`, operand.length);
+        }
+      else conditions++;
+    }
+  };
+  walk(where, 0, at);
+  if (deepest > limits.depth)
+    return {
+      conditions,
+      failure: refuse("INPUT_TOO_LARGE", {
+        reason: "TOO_COMPLEX",
+        message: `the where is ${deepest} logical operators deep; the limit is ${limits.depth}`,
+        field: at,
+        expected: [String(limits.depth)],
+      }),
+    };
+  return failure === undefined ? { conditions } : { conditions, failure };
+};
+
+/** The first violation of `query.limits` by a request's `where` and `include.<relation>.where` (Annex Q3). */
+export const limitFailure = (scope: QueryScope, document: JsonObject): ToolFailure | undefined => {
+  let conditions = 0;
+  let pointer = "/where";
+  if (document["where"] !== undefined) {
+    const counted = countWhere(document["where"], scope.query.limits, "/where");
+    if (counted.failure !== undefined) return counted.failure;
+    conditions += counted.conditions;
+  }
+  const include = document["include"];
+  if (isJsonObject(include))
+    for (const [name, options] of Object.entries(include)) {
+      const relation = (scope.query.relations ?? []).find((candidate) => candidate.name === name);
+      const target = relation === undefined ? undefined : scope.target(relation).query;
+      if (!isJsonObject(options) || options["where"] === undefined || target === undefined) continue;
+      const at = `/include/${pointerToken(name)}/where`;
+      const counted = countWhere(options["where"], target.limits, at);
+      if (counted.failure !== undefined) return counted.failure;
+      conditions += counted.conditions;
+      if (conditions > scope.query.limits.conditions) pointer = at;
+    }
+  if (conditions > scope.query.limits.conditions)
+    return refuse("INPUT_TOO_LARGE", {
+      reason: "TOO_COMPLEX",
+      message: `the query has ${conditions} conditions; the limit is ${scope.query.limits.conditions}`,
+      field: pointer,
+      expected: [String(scope.query.limits.conditions)],
+    });
+  return undefined;
+};
+
+/** A `limit` over `query.limits.maxLimit` (Annex Q3), refused before the `Input` schema reports it. */
+export const maxLimitFailure = (scope: QueryScope, document: JsonObject): ToolFailure | undefined => {
+  const limit = document["limit"];
+  const max = scope.query.limits.maxLimit;
+  if (typeof limit !== "number" || limit <= max) return undefined;
+  return invalid("INVALID_VALUE", `limit is over the page size of ${max}`, "/limit", { expected: [String(max)], received: limit });
+};
+
+// ---------------------------------------------------------------------------------------------------- the profile
+
+const nullAt = (value: Json, pointer: string): string | undefined => {
+  if (value === null) return pointer;
+  if (Array.isArray(value)) {
+    for (const [index, element] of value.entries()) {
+      const found = nullAt(element, `${pointer}/${index}`);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  if (isJsonObject(value))
+    for (const [key, element] of Object.entries(value)) {
+      const found = nullAt(element, `${pointer}/${pointerToken(key)}`);
+      if (found !== undefined) return found;
+    }
+  return undefined;
+};
+
+const scalarFits = (field: QueryField, value: Json): boolean =>
+  value !== null && typeof value !== "object" && checkValue(value, scalarSchema(field)) === undefined;
+
+/** One field's condition (Annex Q1, Q2 rules 5 and 7). */
+const conditionFailure = (field: QueryField, value: Json, pointer: string): ToolFailure | undefined => {
+  const operators = field.operators;
+  if (Array.isArray(value))
+    return invalid("INVALID_VALUE", `${field.name} takes one value or a condition; use $in or $contains for several`, pointer, { received: value });
+  if (!isJsonObject(value)) {
+    if (!operators.includes("$eq"))
+      return invalid("OPERATOR_NOT_ALLOWED", `${field.name} takes no bare value`, pointer, { expected: [...operators] });
+    return scalarFits(field, value) ? undefined : invalid("INVALID_VALUE", `${JSON.stringify(value)} is no value of ${field.name}`, pointer, { received: value });
+  }
+  const keys = Object.keys(value);
+  if (keys.length === 0) return invalid("INVALID_VALUE", `the condition on ${field.name} is empty`, pointer);
+  for (const operator of keys) {
+    const here = `${pointer}/${pointerToken(operator)}`;
+    const operand = value[operator] as Json;
+    if (!operators.includes(operator))
+      return invalid("OPERATOR_NOT_ALLOWED", `${operator} is not an operator of ${field.name}`, here, { expected: [...operators] });
+    const bad = (message: string) => invalid("INVALID_VALUE", message, here, operand === null ? {} : { received: operand });
+    if (operator === "$exists") {
+      if (typeof operand !== "boolean") return bad(`${operator} takes true or false`);
+    } else if (operator === "$in" || operator === "$nin") {
+      if (!Array.isArray(operand) || operand.length === 0) return bad(`${operator} takes a non-empty list of values of ${field.name}`);
+      const distinct = operand.every((element, index) => operand.findIndex((other) => sameJson(other, element)) === index);
+      if (!distinct || !operand.every((element) => scalarFits(field, element)))
+        return bad(`${operator} takes distinct values of ${field.name}`);
+    } else if (operator === "$contains") {
+      const fits = field.repeatable === true ? scalarFits(field, operand) : typeof operand === "string" && operand.length > 0;
+      if (!fits) return bad(`${operator} takes ${field.repeatable === true ? "one value" : "a non-empty string"} on ${field.name}`);
+    } else if (operator === "$startsWith") {
+      if (typeof operand !== "string" || operand.length === 0) return bad(`${operator} takes a non-empty string`);
+    } else if (!scalarFits(field, operand)) return bad(`${JSON.stringify(operand)} is no value of ${field.name}`);
+  }
+  return undefined;
+};
+
+/** A `where` object against a registry (Annex Q1, Q2). */
+const whereFailure = (collection: string, query: QueryRegistry, where: Json, pointer: string, root = true): ToolFailure | undefined => {
+  if (!isJsonObject(where)) return invalid("INVALID_VALUE", "where is an object of conditions", pointer, { received: where });
+  if (!root && Object.keys(where).length === 0) return invalid("INVALID_VALUE", "a nested where is not empty", pointer);
+  for (const [key, value] of Object.entries(where)) {
+    const here = `${pointer}/${pointerToken(key)}`;
+    if (key.startsWith("$")) {
+      if (!LOGICAL_OPERATORS.includes(key))
+        return invalid("OPERATOR_NOT_ALLOWED", `${key} is none of $and, $or, $not`, here, { expected: [...LOGICAL_OPERATORS] });
+      if (key === "$not") {
+        const failure = whereFailure(collection, query, value, here, false);
+        if (failure !== undefined) return failure;
+        continue;
+      }
+      if (!Array.isArray(value) || value.length === 0) return invalid("INVALID_VALUE", `${key} takes a non-empty list of where objects`, here);
+      for (const [index, element] of value.entries()) {
+        const failure = whereFailure(collection, query, element, `${here}/${index}`, false);
+        if (failure !== undefined) return failure;
+      }
+      continue;
+    }
+    const field = query.fields.find((candidate) => candidate.name === key);
+    if (field === undefined)
+      return invalid("UNKNOWN_FIELD", `${key} is no queryable field of ${collection}`, here, {
+        expected: query.fields.map((candidate) => candidate.name),
+      });
+    const failure = conditionFailure(field, value, here);
+    if (failure !== undefined) return failure;
+  }
+  return undefined;
+};
+
+/** The selectable paths of `include.<relation>.fields` (Annex Q5 rule 2). */
+export const relationSelectable = (relation: Relation, target: RelationTarget): ReadonlyArray<string> =>
+  relation.fields ?? [...(target.fields?.paths ?? []), ...(target.fields?.keep ?? [])];
+
+/** The first violation of the query profile by a request's `where`, `sort` and `include` (Annex Q1 to Q5). */
+export const queryFailure = (scope: QueryScope, document: JsonObject): ToolFailure | undefined => {
+  const { query, collection } = scope;
+  const where = document["where"];
+  if (where !== undefined) {
+    const at = nullAt(where, "/where");
+    if (at !== undefined) return invalid("INVALID_VALUE", "where holds no null; test for absence with $exists: false", at);
+    const failure = whereFailure(collection, query, where, "/where");
+    if (failure !== undefined) return failure;
+  }
+  const sort = document["sort"];
+  if (Array.isArray(sort)) {
+    const sortable = ["id", ...query.fields.filter((field) => field.sortable === true).map((field) => field.name)];
+    const seen = new Set<string>();
+    for (const [index, entry] of sort.entries()) {
+      if (typeof entry !== "string") continue;
+      const path = entry.startsWith("-") ? entry.slice(1) : entry;
+      if (!sortable.includes(path))
+        return invalid("SORT_NOT_ALLOWED", `${path} is not sortable`, `/sort/${index}`, { expected: sortable });
+      if (seen.has(path)) return invalid("INVALID_VALUE", `${path} is in sort twice`, `/sort/${index}`, { received: entry });
+      seen.add(path);
+    }
+  }
+  const include = document["include"];
+  if (include !== undefined && !isJsonObject(include))
+    return invalid("INVALID_VALUE", "include is an object of relations", "/include", { received: include });
+  if (isJsonObject(include))
+    for (const [name, options] of Object.entries(include)) {
+      const at = `/include/${pointerToken(name)}`;
+      const relation = (query.relations ?? []).find((candidate) => candidate.name === name);
+      if (relation === undefined)
+        return invalid("RELATION_NOT_ALLOWED", `${name} is no relation of ${collection}`, at, {
+          expected: (query.relations ?? []).map((candidate) => candidate.name),
+        });
+      if (!isJsonObject(options)) return invalid("INVALID_VALUE", `the options of ${name} are an object`, at, { received: options });
+      const many = relation.many === true;
+      const target = scope.target(relation);
+      const options_ = many ? (target.query === undefined ? ["fields", "limit"] : ["fields", "where", "limit"]) : ["fields"];
+      for (const key of Object.keys(options)) {
+        if (["fields", "where", "limit"].includes(key) && options_.includes(key)) continue;
+        return invalid("INVALID_VALUE", `${name} takes ${options_.join(", ")}`, `${at}/${pointerToken(key)}`, { expected: options_ });
+      }
+      if (options["where"] !== undefined && target.query !== undefined) {
+        const whereAt = `${at}/where`;
+        const nul = nullAt(options["where"], whereAt);
+        if (nul !== undefined) return invalid("INVALID_VALUE", "where holds no null; test for absence with $exists: false", nul);
+        const failure = whereFailure(relation.collection, target.query, options["where"], whereAt);
+        if (failure !== undefined) return failure;
+      }
+      const limit = options["limit"];
+      if (typeof limit === "number" && relation.maxLimit !== undefined && limit > relation.maxLimit)
+        return invalid("INVALID_VALUE", `the limit of ${name} is over ${relation.maxLimit}`, `${at}/limit`, {
+          expected: [String(relation.maxLimit)],
+          received: limit,
+        });
+      const fields = options["fields"];
+      if (Array.isArray(fields)) {
+        const selectable = relationSelectable(relation, target);
+        for (const [index, path] of fields.entries())
+          if (typeof path !== "string" || !selectable.includes(path))
+            return invalid("INVALID_VALUE", `${String(path)} is no field of ${name}`, `${at}/fields/${index}`, {
+              expected: [...selectable],
+              received: path,
+            });
+      }
+    }
+  return undefined;
+};

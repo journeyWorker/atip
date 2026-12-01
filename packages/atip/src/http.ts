@@ -1,17 +1,24 @@
 /**
- * The HTTP binding (binding-http): a fetch handler `(Request) => Promise<Response>`. Every operation is `POST
- * {base}/<words>` with the input document as the JSON body; the envelope is the body of every answer, its status from
- * Table T3 (202 for accepted work), framing failures from T10, a stream as Server-Sent Events, and the derived
- * `openapi.json` with the RFC 9727 api-catalog that links it.
+ * The HTTP binding (binding-http): a fetch handler `(Request) => Promise<Response>`. Each operation has the route and
+ * methods its declaration folds to (2.1, 2.2); its input document is reassembled from the path, the query string's
+ * control arguments, the `Idempotency-Key` header and the JSON body (2.3). A request is judged in the order of Table T10;
+ * a success is the envelope, a failure an RFC 9457 problem around it with the status of Table T3, a stream Server-Sent
+ * Events; `openapi.json`, `/schema/errors/{CODE}` and the RFC 9727 api-catalog are the discovery routes (5).
  */
-import { conditionOf, type FailureDetails } from "./codes.ts";
-import { httpStatus } from "./catalog.ts";
+import type { CatalogOperation } from "./catalog.ts";
+import type { FailureDetails } from "./codes.ts";
 import { type Envelope, failureEnvelope, failureOf, schemaVersionOf, unresolved } from "./core.ts";
-import { compact, isJsonObject, type JsonObject } from "./json.ts";
+import { splitFieldList } from "./fields.ts";
+import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
+import { splitId } from "./operation.ts";
+import { failureStatus, openApi } from "./openapi.ts";
+import { canonicalJson, sha256Hex } from "./plan.ts";
+import { CONTROL_ORDER, onItem, operationMethods, renderPath, resolveRoute, type Route, unresolvedPrefix } from "./routes.ts";
+import { renderHttpStep } from "./steps.ts";
 import type { Tool } from "./tool.ts";
 
 /**
- * Who sent a request (Table T10 step 4): a caller id; the details of `AUTHENTICATION_REQUIRED` for a credential presented
+ * Who sent a request (Table T10 step 1): a caller id; the details of `AUTHENTICATION_REQUIRED` for a credential presented
  * and not valid (reason `INVALID` or `EXPIRED`); or, for a request that presents none, the details (reason `MISSING`)
  * it is answered with where a caller is required.
  */
@@ -20,161 +27,50 @@ export type Authentication =
   | { readonly refused: FailureDetails }
   | { readonly missing: FailureDetails };
 
+/** The caching of the discovery answers (binding-http 3.5): `schema`, `skills.list`, `skills.get` and the discovery routes. */
+export interface DiscoveryCache {
+  /** `max-age` in seconds; default 60. */
+  readonly maxAge?: number;
+  /** `private` when the catalog is filtered by the caller's authorisation; default `public`. */
+  readonly private?: boolean;
+  /** The `ETag` of an answer's `data`; default a weak tag of its SHA-256. */
+  readonly etag?: (data: Json) => string;
+}
+
 export interface FetchHandlerOptions {
   /** The URL path prefix the tool is served under (`/api`; `""` at the root). */
   readonly base?: string;
   /** Reads a request's credential (core 14.3); without it the deployment takes no credential and serves every request. */
   readonly authenticate?: (request: Request) => Authentication | Promise<Authentication>;
   /**
-   * The operations that answer a request without a caller (typically `schema` and `skills_show`), with `authenticate`:
-   * the deployment's choice, not the catalog's. Every other operation requires a caller, and the discovery routes take
-   * one where `schema` does (binding-http 5.2.2).
+   * The operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), with
+   * `authenticate`: the deployment's choice, not the catalog's. Every other operation requires a caller, and the
+   * discovery routes take one where `schema` does (binding-http 5.2.2).
    */
   readonly open?: ReadonlyArray<string>;
   /**
    * The `WWW-Authenticate` challenge of a 401 for a request that presents no credential (reason `MISSING`); with
    * `authenticate`, `Bearer realm="<tool name>"` when omitted. A Bearer challenge follows RFC 6750 section 3: for a
-   * credential that is invalid or expired (reason `INVALID` or `EXPIRED`) the handler adds `error="invalid_token"`; give
-   * at least a `realm`. Another scheme is sent as it stands.
+   * credential that is invalid or expired the handler adds `error="invalid_token"`.
    */
   readonly challenge?: string;
+  readonly cache?: DiscoveryCache;
 }
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
-  new Response(compact(body), { status, headers: { "content-type": "application/json", ...headers } });
+const DISCOVERY_OPERATIONS: ReadonlyArray<string> = ["schema", "skills.list", "skills.get"];
+const DISCOVERY_METHODS = "GET, HEAD, OPTIONS";
 
-/** The HTTP status of an envelope (Table T3). */
-const statusOf = (envelope: Envelope, accepted: boolean): number => {
-  if (envelope["ok"] === true) return accepted ? 202 : 200;
-  const code = (envelope["error"] as JsonObject)["code"] as string;
-  return httpStatus(code, conditionOf(code));
+/** "A, B and C". */
+const listed = (words: ReadonlyArray<string>): string =>
+  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) as string}`;
+
+/** An RFC 9651 Structured Field String, unquoted; `undefined` when the value is not one. */
+const sfString = (value: string): string | undefined => {
+  const match = /^"((?:[\x20\x21\x23-\x5B\x5D-\x7E]|\\["\\])*)"$/u.exec(value.trim());
+  return match === null ? undefined : (match[1] as string).replace(/\\(["\\])/gu, "$1");
 };
 
-/** The fetch handler of a tool's HTTP binding. */
-export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((request: Request) => Promise<Response>) => {
-  const base = options.base ?? "";
-  const catalog = tool.catalog("http");
-  const core = tool.core;
-  const framing = (status: number, message: string, reason: string, headers: Record<string, string> = {}) =>
-    json(status, failureEnvelope(core, undefined, "1.0", failureOf("INPUT_INVALID", { message, reason, field: "" })), headers);
-  const challenge = options.challenge ?? `Bearer realm="${catalog.tool.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
-  const bearer = /^Bearer\s/iu.test(challenge);
-  /** A 401 (T10 steps 4 to 6): the same answer wherever it is given, naming no operation. */
-  const unauthenticated = (details: FailureDetails, invalid = false) =>
-    json(401, failureEnvelope(core, undefined, "1.0", failureOf("AUTHENTICATION_REQUIRED", details)), {
-      "www-authenticate": invalid && bearer ? `${challenge}, error="invalid_token"` : challenge,
-    });
-  /** The credential of `request` (T10 step 4): its refusal, or who sent it and whether it presented none. */
-  const authenticate = async (request: Request) => {
-    const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
-    if (authentication !== undefined && "refused" in authentication) return { refused: unauthenticated(authentication.refused, true) };
-    const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
-    const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
-    return { missing, caller };
-  };
-  /** An operation answers a request without a caller when the deployment takes no credential or lists it open. */
-  const isOpen = (missing: FailureDetails | undefined, operation: string) => missing === undefined || (options.open ?? []).includes(operation);
-  /**
-   * A discovery answer (binding-http 5.2.2): the method, then the credential (T10 step 4) and, where `schema` takes a caller,
-   * the caller (step 6); HEAD gets the status and headers of the GET, no body (RFC 9110).
-   */
-  const discovery = async (request: Request, label: string, answer: () => Response): Promise<Response> => {
-    if (request.method !== "GET" && request.method !== "HEAD") return framing(405, `${label} takes GET and HEAD`, "SYNTAX", { allow: "GET, HEAD" });
-    const credential = await authenticate(request);
-    const response =
-      "refused" in credential
-        ? credential.refused
-        : credential.missing !== undefined && !isOpen(credential.missing, "schema")
-          ? unauthenticated(credential.missing)
-          : answer();
-    return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
-  };
-  return async (request) => {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    // a discovery route answers whatever the query string, the media type or the body
-    if (path === "/.well-known/api-catalog")
-      return discovery(
-        request,
-        "the api-catalog",
-        () =>
-          new Response(
-            compact({ linkset: [{ anchor: `${url.origin}${base}`, "service-desc": [{ href: `${url.origin}${base}/openapi.json`, type: "application/json" }] }] }),
-            { status: 200, headers: { "content-type": "application/linkset+json" } },
-          ),
-      );
-    if (path === `${base}/openapi.json`) return discovery(request, "openapi.json", () => json(200, tool.openApi()));
-    if (request.method !== "POST") return framing(405, "an operation route takes POST", "SYNTAX", { allow: "POST" });
-    // T10 in its order: the media type, the query string, the credential, the route, the caller, the size; the body last
-    const media = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
-    // a body is a Content-Length over 0 or any Transfer-Encoding, judged before a byte is read
-    const hasBody = Number(request.headers.get("content-length") ?? "0") > 0 || request.headers.has("transfer-encoding");
-    if (media !== "application/json" && hasBody) return framing(415, "the body is application/json", "SYNTAX");
-    if (url.search !== "") return framing(400, "no argument travels in a URL", "SYNTAX");
-    const credential = await authenticate(request);
-    if ("refused" in credential) return credential.refused;
-    const { missing, caller } = credential;
-    const open = (operation: string) => isOpen(missing, operation);
-    // a path outside the base names nothing, and tells a request without a caller no more than an unknown route does:
-    // no id of the catalog starts with `~`
-    const outside = path !== base && !path.startsWith(`${base}/`);
-    const words = (outside ? path : path.slice(base.length)).split("/").filter((word) => word !== "");
-    const id = `${outside ? "~" : ""}${words.join("_")}`;
-    const operation = catalog.operations.get(id);
-    if (operation === undefined) {
-      // a request without a caller learns no route where any operation requires one
-      if (missing !== undefined && [...catalog.operations.keys()].some((other) => !open(other))) return unauthenticated(missing);
-      const envelope = unresolved(core, catalog, id, words.join("/"));
-      return json(statusOf(envelope, false), envelope);
-    }
-    if (missing !== undefined && !open(id)) return unauthenticated(missing);
-    const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
-    // the answer closes the connection: the rest of the body is not read
-    const tooLarge = (message: string) =>
-      json(
-        413,
-        failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INPUT_TOO_LARGE", { message, reason: "TOO_MANY_BYTES", field: "" })),
-        { connection: "close" },
-      );
-    const declared = Number(request.headers.get("content-length") ?? "0");
-    if (declared > max) return tooLarge(`the body is ${declared} bytes, over input.maxBytes ${max}`);
-    const body = media === "application/json" ? await readBody(request, max) : new Uint8Array();
-    if (body === undefined) return tooLarge(`the body is over input.maxBytes ${max}`);
-    const notDocument = (message: string, reason: string) =>
-      json(400, failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INPUT_INVALID", { message, reason, field: "" })));
-    let document: unknown = {};
-    if (body.length > 0) {
-      try {
-        document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
-      } catch {
-        return notDocument("the body is not JSON", "NOT_JSON");
-      }
-      if (!isJsonObject(document)) return notDocument("the body is not an object", "NOT_OBJECT");
-    }
-    const answer = await tool.handle("http", { operation: id, arguments: document }, { bytes: body.length, ...(caller === undefined ? {} : { caller }) });
-    if (answer.kind === "envelope") {
-      const accepted = operation.document["async"] !== undefined;
-      const status = statusOf(answer.envelope, accepted);
-      return json(status, answer.envelope, status === 503 && answer.retryAfter !== undefined ? { "retry-after": String(answer.retryAfter) } : {});
-    }
-    const encoder = new TextEncoder();
-    const lines = answer.lines;
-    return new Response(
-      new ReadableStream<Uint8Array>({
-        async start(controller) {
-          for await (const line of lines) controller.enqueue(encoder.encode(`event: ${String(line["type"])}\ndata: ${compact(line)}\n\n`));
-          controller.close();
-        },
-      }),
-      { status: 200, headers: { "content-type": "text/event-stream" } },
-    );
-  };
-};
-
-/**
- * A request body read up to `max` bytes (core 14.5: `input.maxBytes` before parsing); `undefined` as soon as it holds
- * more, without reading the rest.
- */
+/** A request body read up to `max` bytes (4.4); `undefined` as soon as it holds more, without reading the rest. */
 const readBody = async (request: Request, max: number): Promise<Uint8Array | undefined> => {
   if (request.body === null) return new Uint8Array();
   const reader = request.body.getReader();
@@ -198,3 +94,315 @@ const readBody = async (request: Request, max: number): Promise<Uint8Array | und
   }
   return body;
 };
+
+/** The fetch handler of a tool's HTTP binding. */
+export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((request: Request) => Promise<Response>) => {
+  const base = options.base ?? "";
+  const catalog = tool.catalog("http");
+  const core = tool.core;
+  const surfacePath = `${base}/${catalog.surface}`;
+  const serviceDesc = `<${surfacePath}/openapi.json>; rel="service-desc"`;
+  const maxAge = options.cache?.maxAge ?? 60;
+  const cacheControl = `${options.cache?.private === true ? "private" : "public"}, max-age=${maxAge}`;
+  const etagOf = options.cache?.etag ?? ((data: Json) => `W/"${sha256Hex(new TextEncoder().encode(canonicalJson(data))).slice(0, 32)}"`);
+  const challenge = options.challenge ?? `Bearer realm="${catalog.tool.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  const bearer = /^Bearer\s/iu.test(challenge);
+  const openList = options.open ?? [];
+  let document: JsonObject | undefined;
+  const openApiDocument = (): JsonObject => (document ??= openApi(catalog));
+
+  /** The response of an envelope: JSON on success, an RFC 9457 problem around it on failure (3.1). */
+  const respond = (status: number, envelope: Envelope, headers: Record<string, string> = {}): Response => {
+    if (envelope["ok"] === true)
+      return new Response(compact(envelope), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+    const error = envelope["error"] as JsonObject;
+    const code = error["code"] as string;
+    const problem = {
+      type: `${surfacePath}/schema/errors/${code}`,
+      title: core.registry.get(code)?.meaning ?? code,
+      status,
+      detail: error["message"] as string,
+      ...envelope,
+    };
+    return new Response(compact(problem), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...headers } });
+  };
+  /** A failure the binding raises: its status from Table T3, or the framing status given. */
+  const fail = (failure: ReturnType<typeof failureOf>, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status?: number) => {
+    const envelope = failureEnvelope(
+      core,
+      operation?.document["operation"] as string | undefined,
+      operation === undefined ? "1.0" : schemaVersionOf(operation),
+      failure,
+    );
+    return respond(status ?? failureStatus(catalog, envelope["error"] as JsonObject), envelope, headers);
+  };
+  const syntax = (message: string, field: string, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status = 400) =>
+    fail(failureOf("INPUT_INVALID", { message, reason: "SYNTAX", field }), operation, headers, status);
+
+  /** The one `401` of a request without a credential (4.3.3): the same wherever it is given. */
+  const missingCaller = (details: FailureDetails) => fail(failureOf("AUTHENTICATION_REQUIRED", details), undefined, { "www-authenticate": challenge });
+  const isOpen = (missing: FailureDetails | undefined, operation: string) => missing === undefined || openList.includes(operation);
+
+  /** A cacheable discovery answer (3.5): `Cache-Control`, `ETag`, and `304` on a matching `If-None-Match`. */
+  const cached = (request: Request, body: string, data: Json, contentType: string, headers: Record<string, string>): Response => {
+    const etag = etagOf(data);
+    const caching = { "cache-control": cacheControl, etag };
+    const weak = (tag: string) => tag.trim().replace(/^W\//u, "");
+    const match = request.headers.get("if-none-match");
+    if (match !== null && (match.trim() === "*" || match.split(",").some((tag) => weak(tag) === weak(etag))))
+      return new Response(null, { status: 304, headers: { ...headers, ...caching } });
+    return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { "content-type": contentType, ...headers, ...caching } });
+  };
+
+  /** The answer of an operation's envelope: its status, `Location`, `Link`, `Retry-After` and caching. */
+  const answerEnvelope = (
+    request: Request,
+    route: Route,
+    operation: CatalogOperation,
+    args: JsonObject,
+    envelope: Envelope,
+    url: URL,
+  ): Response => {
+    const id = operation.document["operation"] as string;
+    const headers: Record<string, string> = route.methods.includes("QUERY") ? { "accept-query": "application/json" } : {};
+    if (envelope["ok"] !== true) {
+      const error = envelope["error"] as JsonObject;
+      const status = failureStatus(catalog, error);
+      if ((status === 429 || status === 503 || status === 504) && typeof error["retryAfter"] === "number") headers["retry-after"] = String(error["retryAfter"]);
+      const response = respond(status, envelope, headers);
+      return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
+    }
+    const meta = envelope["meta"] as JsonObject;
+    const verb = splitId(id).verb;
+    const page = isJsonObject(meta["page"]) ? meta["page"] : undefined;
+    if ((request.method === "GET" || request.method === "HEAD") && verb === "list" && typeof page?.["nextCursor"] === "string") {
+      const pairs = url.search === "" ? [] : url.search.slice(1).split("&").filter((pair) => !pair.startsWith("cursor=") && pair !== "cursor");
+      pairs.push(`cursor=${encodeURIComponent(page["nextCursor"])}`);
+      headers["link"] = `<${url.pathname}?${pairs.join("&")}>; rel="next"`;
+    }
+    if (DISCOVERY_OPERATIONS.includes(id)) return cached(request, compact(envelope), envelope["data"] as Json, "application/json", headers);
+    let status = 200;
+    if (operation.document["async"] !== undefined) {
+      status = 202;
+      const next = (meta["next"] as ReadonlyArray<JsonObject> | undefined)?.[0];
+      if (next !== undefined) {
+        const { wait: _wait, timeout: _timeout, ...rest } = (next["arguments"] as JsonObject | undefined) ?? {};
+        const monitor = renderHttpStep(catalog, { operation: next["operation"] as string, arguments: rest }, base);
+        if (monitor.method === "GET") headers["location"] = monitor.path;
+      }
+    } else if (verb === "create" && args["dryRun"] !== true) {
+      status = 201;
+      const data = envelope["data"];
+      if (isJsonObject(data) && typeof data["id"] === "string")
+        headers["location"] = `${base}${renderPath(catalog, operation, args)}/${encodeURIComponent(data["id"])}`;
+    }
+    const response = respond(status, envelope, headers);
+    return request.method === "HEAD" ? new Response(null, { status, headers: response.headers }) : response;
+  };
+
+  /** A started stream as Server-Sent Events (6.1). */
+  const sse = (lines: AsyncIterable<JsonObject>): Response => {
+    const encoder = new TextEncoder();
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for await (const line of lines) controller.enqueue(encoder.encode(`event: ${String(line["type"])}\ndata: ${compact(line)}\n\n`));
+          controller.close();
+        },
+      }),
+      { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
+    );
+  };
+
+  /** The 404 of a path that matches no route (2.1.3), with the deepest collection it resolved. */
+  const notFound = (path: string): Response => {
+    const { collection, clean } = unresolvedPrefix(catalog, base, path);
+    if (collection === undefined) {
+      const rest = path.startsWith(`${surfacePath}/`) ? path.slice(surfacePath.length + 1).split("/") : [];
+      const only = clean && rest.length === 1 ? decodeSegmentOrUndefined(rest[0]) : undefined;
+      const envelope = unresolved(core, catalog, only ?? "~");
+      const error = envelope["error"] as JsonObject;
+      return respond(404, only === undefined ? { ...envelope, error: { ...error, message: "no operation or collection matches this path" } } : envelope);
+    }
+    const document = catalog.collections.get(collection) as JsonObject;
+    return fail(
+      failureOf("OPERATION_NOT_FOUND", {
+        message: clean ? `${collection} has no route at this path` : `no route in ${collection} matches this path`,
+        expected: (document["operations"] as ReadonlyArray<JsonObject>).map((entry) => entry["operation"] as string),
+        hint: { text: "the schema operation describes the collection", operation: "schema", arguments: { collection } },
+      }),
+      undefined,
+    );
+  };
+
+  return async (request) => {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const method = request.method.toUpperCase();
+    // 1. the credential: one presented and not valid is refused on every route
+    const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
+    if (authentication !== undefined && "refused" in authentication)
+      return fail(failureOf("AUTHENTICATION_REQUIRED", authentication.refused), undefined, {
+        "www-authenticate": bearer ? `${challenge}, error="invalid_token"` : challenge,
+      });
+    const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
+    const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
+    const closed = missing !== undefined && [...catalog.operations.keys()].some((id) => !isOpen(missing, id));
+    // 2. the route
+    const resolved = resolveRoute(catalog, base, path);
+    if (resolved.kind === "not-found" || resolved.kind === "required") {
+      if (closed) return missingCaller(missing as FailureDetails);
+      return resolved.kind === "required" ? respond(400, unresolved(core, catalog, "")) : notFound(path);
+    }
+    if (resolved.kind !== "route") {
+      // a discovery route (5.2.2): the caller where `schema` takes one, then GET, HEAD and OPTIONS
+      if (missing !== undefined && !isOpen(missing, "schema")) return missingCaller(missing);
+      const queryable = resolved.kind === "error-entry" ? { "accept-query": "application/json" } : {};
+      if (method === "OPTIONS")
+        return new Response(null, { status: 204, headers: { allow: DISCOVERY_METHODS, link: serviceDesc, "cache-control": "no-store", ...queryable } });
+      if (method !== "GET" && method !== "HEAD") {
+        const label = resolved.kind === "openapi" ? "openapi.json" : resolved.kind === "api-catalog" ? "api-catalog" : "this route";
+        return syntax(`${label} takes GET, HEAD and OPTIONS`, "", undefined, { allow: DISCOVERY_METHODS, ...queryable }, 405);
+      }
+      if (resolved.kind === "openapi") {
+        const openapi = openApiDocument();
+        return cached(request, compact(openapi), openapi, "application/json", {});
+      }
+      if (resolved.kind === "api-catalog") {
+        const linkset = { linkset: [{ anchor: surfacePath, "service-desc": [{ href: `${surfacePath}/openapi.json`, type: "application/vnd.oai.openapi+json" }] }] };
+        return cached(request, compact(linkset), linkset, "application/linkset+json", {});
+      }
+      const schema = catalog.operations.get("schema") as CatalogOperation;
+      const route = { operations: [schema], segments: [], methods: ["GET", "HEAD", "QUERY", "OPTIONS"] };
+      const args = { error: resolved.code };
+      const answer = await tool.handle("http", { operation: "schema", arguments: args }, caller === undefined ? {} : { caller });
+      return answerEnvelope(request, route, schema, args, (answer as { readonly envelope: Envelope }).envelope, url);
+    }
+    const route = resolved.route;
+    // 3. the caller of the route
+    if (missing !== undefined && route.operations.every((operation) => !isOpen(missing, operation.document["operation"] as string)))
+      return missingCaller(missing);
+    // 4. the method
+    const queryable: Record<string, string> = route.methods.includes("QUERY") ? { "accept-query": "application/json" } : {};
+    if (method === "OPTIONS")
+      return new Response(null, { status: 204, headers: { allow: route.methods.join(", "), link: serviceDesc, "cache-control": "no-store", ...queryable } });
+    const selected = method === "HEAD" ? "GET" : method;
+    const operation = route.operations.find((candidate) => operationMethods(candidate).includes(selected));
+    if (operation === undefined)
+      return syntax(`this route takes ${listed(route.methods.filter((name) => name !== "OPTIONS"))}`, "", undefined, { allow: route.methods.join(", "), ...queryable }, 405);
+    const id = operation.document["operation"] as string;
+    // 5. the caller of the operation
+    if (missing !== undefined && !isOpen(missing, id)) return missingCaller(missing);
+    // 6. body presence and media type
+    // a body announced by its length or its transfer coding, or a stream whose length nobody declared
+    const length = request.headers.get("content-length");
+    const hasBody = (length !== null ? Number(length) > 0 : request.body !== null) || request.headers.has("transfer-encoding");
+    const contentType = request.headers.get("content-type");
+    const media = contentType?.split(";")[0]?.trim().toLowerCase();
+    if (selected === "GET" || method === "DELETE") {
+      if (hasBody) return syntax(`a ${method} carries no body`, "", operation, queryable);
+    } else if (method === "QUERY" || hasBody) {
+      if (contentType === null) return syntax("the body is application/json", "", operation, queryable);
+      if (media !== "application/json")
+        return syntax("the body is application/json", "", operation, method === "QUERY" || queryable["accept-query"] !== undefined ? queryable : { accept: "application/json" }, 415);
+    }
+    // 7. the query string: only the operation's control arguments, once each, in their text form
+    const names = operation.arguments.map((argument) => argument.name);
+    const document: Record<string, Json> = {};
+    if (url.search.length > 1)
+      for (const pair of url.search.slice(1).split("&")) {
+        const at = pair.indexOf("=");
+        const rawName = at < 0 ? pair : pair.slice(0, at);
+        const name = decodeSegmentOrUndefined(rawName) ?? rawName;
+        const control = CONTROL_ORDER.includes(name);
+        if (!control || !names.includes(name)) return syntax("this argument does not travel in a URL", control ? `/${name}` : "", operation, queryable);
+        if (Object.hasOwn(document, name)) return syntax(`${name} is given more than once`, `/${name}`, operation, queryable);
+        const text = at < 0 ? undefined : pair.slice(at + 1);
+        const value = text === undefined ? undefined : decodeQueryValue(text);
+        const parsed = value === undefined ? undefined : controlValue(name, value);
+        if (parsed === undefined)
+          return syntax(
+            name === "limit" ? "limit is not a non-negative integer" : name === "all" || name === "commit" ? `${name} is true or false` : `${name} is not percent-encoded`,
+            `/${name}`,
+            operation,
+            queryable,
+          );
+        document[name] = parsed;
+      }
+    // 8. the Idempotency-Key header
+    const key = request.headers.get("idempotency-key");
+    if (key !== null) {
+      const value = sfString(key);
+      if (value === undefined) return syntax("the key is a quoted string", "/idempotencyKey", operation, queryable);
+      document["idempotencyKey"] = value;
+    }
+    // 9. the body size, before a byte past input.maxBytes is read
+    const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
+    const tooLarge = () =>
+      fail(failureOf("INPUT_TOO_LARGE", { message: "the body is over input.maxBytes", reason: "TOO_MANY_BYTES", field: "" }), operation, {
+        connection: "close",
+        ...queryable,
+      });
+    let bytes = 0;
+    let body: unknown = {};
+    if (method === "QUERY" || method === "POST" || method === "PATCH") {
+      if (Number(request.headers.get("content-length") ?? "0") > max) return tooLarge();
+      const raw = hasBody ? await readBody(request, max) : new Uint8Array();
+      if (raw === undefined) return tooLarge();
+      bytes = raw.length;
+      // 10. the body is a JSON object
+      if (raw.length > 0) {
+        try {
+          body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+        } catch {
+          return fail(failureOf("INPUT_INVALID", { message: "the body is not JSON", reason: "NOT_JSON", field: "" }), operation, queryable);
+        }
+        if (!isJsonObject(body)) return fail(failureOf("INPUT_INVALID", { message: "the body is not an object", reason: "NOT_OBJECT", field: "" }), operation, queryable);
+      }
+    }
+    // 11. reassembly: an argument of another carrier is refused in the body (2.3.2)
+    const item = onItem(catalog, operation);
+    for (const name of Object.keys(body as JsonObject)) {
+      const carrier =
+        name === "idempotencyKey"
+          ? "the Idempotency-Key header"
+          : CONTROL_ORDER.includes(name)
+            ? "the URL query string"
+            : name === "parent" || (name === "id" && item)
+              ? "the URL path"
+              : undefined;
+      if (carrier !== undefined)
+        return fail(failureOf("INPUT_INVALID", { message: `${name} travels in ${carrier}`, reason: "UNKNOWN_ARGUMENT", field: `/${name}` }), operation, queryable);
+    }
+    const args: JsonObject = { ...resolved.params, ...document, ...(body as JsonObject) };
+    const answer = await tool.handle("http", { operation: id, arguments: args }, { bytes, ...(caller === undefined ? {} : { caller }) });
+    if (answer.kind === "stream") return sse(answer.lines);
+    return answerEnvelope(request, route, operation, args, answer.envelope, url);
+  };
+};
+
+/** A percent-decoded path or query piece; `undefined` when it is not UTF-8 percent-encoding. */
+const decodeSegmentOrUndefined = (segment: string | undefined): string | undefined => {
+  if (segment === undefined) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+};
+
+/** A query value percent-decoded once (RFC 3986: `+` is a plus sign); `undefined` when the encoding is invalid. */
+const decodeQueryValue = (text: string): string | undefined => decodeSegmentOrUndefined(text);
+
+/** A control argument's value from its URL text form (binding-http 2.3.1); `undefined` for a syntax error. */
+const controlValue = (name: string, text: string): Json | undefined => {
+  if (name === "limit") {
+    if (!/^(0|[1-9][0-9]*)$/u.test(text)) return undefined;
+    const value = Number(text);
+    return Number.isSafeInteger(value) ? value : undefined;
+  }
+  if (name === "all" || name === "commit") return text === "true" ? true : text === "false" ? false : undefined;
+  if (name === "fields") return text === "" ? [""] : ([...(splitFieldList(text) ?? [text])] as Array<Json>);
+  return text;
+};
+

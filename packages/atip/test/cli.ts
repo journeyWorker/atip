@@ -26,7 +26,7 @@ if (worker !== undefined && !OUTCOMES.includes(worker)) {
 
 const WORLD = "acme-world.json";
 interface Saved {
-  readonly tagged: ReadonlyArray<readonly [number, ReadonlyArray<string>]>;
+  readonly tagged: ReadonlyArray<readonly [string, ReadonlyArray<string>]>;
   readonly purges: number;
   readonly canaryRecorded: number;
 }

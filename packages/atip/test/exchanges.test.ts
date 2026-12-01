@@ -53,7 +53,7 @@ const SETUPS: Readonly<Record<string, (world: AcmeWorld) => void>> = {
   // the second batch: member 7 untagged again, member 8 gone
   "cli/batch.json#1": (world) => {
     world.tagged.clear();
-    world.tagged.set(7, []);
+    world.tagged.set("7", []);
   },
 };
 
@@ -105,8 +105,9 @@ const withoutOutputSchemas = (document: unknown): unknown => {
       ...components,
       schemas: Object.fromEntries(
         Object.entries(components.schemas).filter(([key]) => {
-          const [id = "", name = ""] = key.split(".");
-          return acmeSchemas[id]?.[name] === undefined;
+          // `<operation id>.<schema name>`: the operation id may hold a dot, the schema name does not
+          const dot = key.lastIndexOf(".");
+          return acmeSchemas[key.slice(0, dot)]?.[key.slice(dot + 1)] === undefined;
         }),
       ),
     };
@@ -149,6 +150,8 @@ for (const binding of ["cli", "http", "mcp"] as const)
         const fetch = fetchHandler(tool, {
           base: session.base ?? "",
           challenge: 'Bearer realm="acme"',
+          // the recordings' deployment tags every discovery answer with the surface version
+          cache: { maxAge: 60, etag: () => 'W/"v1"' },
           open: session.authentication?.open ?? [],
           authenticate: (request) => {
             const credential = request.headers.get("authorization");
@@ -177,9 +180,9 @@ for (const binding of ["cli", "http", "mcp"] as const)
             const step = (exchange.from.hint ? envelope.error?.hint : envelope.meta.next?.[exchange.from.next ?? 0]) as StepLike;
             const rendered =
               binding === "cli"
-                ? renderCliStep(step)
+                ? renderCliStep(tool.catalog("cli"), step)
                 : binding === "http"
-                  ? renderHttpStep(step, session.base ?? "")
+                  ? (({ method, path, body }) => ({ method, path, body: body ?? {} }))(renderHttpStep(tool.catalog("http"), step, session.base ?? ""))
                   : renderMcpStep(tool.catalog("mcp", session.transport === "stdio"), step);
             const actual =
               binding === "cli"
@@ -201,10 +204,14 @@ for (const binding of ["cli", "http", "mcp"] as const)
           } else if (binding === "http") {
             const method = request["method"] as string;
             const body = request["body"];
-            const payload = method === "GET" || method === "HEAD" || body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
+            const sent = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
+            // a GET or HEAD cannot carry a body in a constructed Request: its declared length stands for the body it sent
+            const bodiless = method === "GET" || method === "HEAD";
+            const payload = bodiless ? undefined : sent;
             const written = (request["headers"] ?? {}) as Record<string, string>;
             // an example that states no length sends its body chunked; a constructed Request states nothing itself
             const headers = {
+              ...(bodiless && sent !== undefined ? { "content-length": String(new TextEncoder().encode(sent).length) } : {}),
               ...(payload === undefined || "content-length" in written ? {} : { "transfer-encoding": "chunked" }),
               ...written,
             };
@@ -217,7 +224,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
             const text = await answer.text();
             if (answer.headers.get("content-type") === "text/event-stream") same(events(text), events(response["body"] as string), where);
             else {
-              if (method === "HEAD") expect(text, where).toBe("");
+              if (method === "HEAD" || response["body"] === undefined) expect(text, where).toBe("");
               else {
                 expect(text, where).toBe(JSON.stringify(JSON.parse(text)));
                 same(withoutExtensions(JSON.parse(text)), withoutExtensions(response["body"]), where, view);

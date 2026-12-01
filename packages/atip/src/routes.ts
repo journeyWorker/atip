@@ -1,0 +1,177 @@
+/**
+ * HTTP routes (binding-http 2.1, 2.2): the path of every operation under the surface segment, its methods, and the
+ * resolution of a request path to the operations of one route. The OpenAPI document, the adapter and the step renderer
+ * all read routes from here.
+ */
+import { type Catalog, type CatalogOperation, isItemOperation } from "./catalog.ts";
+import type { CollectionSpec } from "./collection.ts";
+import type { JsonObject } from "./json.ts";
+import { STANDARD_VERBS, splitId } from "./operation.ts";
+
+/** A path segment: a literal, or the `id` or `parent` argument. */
+export type RouteSegment = { readonly literal: string } | { readonly param: "id" | "parent" };
+
+/** The control arguments that travel in the query string, in their order (binding-http Table T2). */
+export const CONTROL_ORDER: ReadonlyArray<string> = ["commit", "planDigest", "limit", "cursor", "all", "fields"];
+/** The arguments that never travel in a body: controls, path parameters and the idempotency key. */
+export const BODYLESS: ReadonlyArray<string> = [...CONTROL_ORDER, "id", "parent", "idempotencyKey"];
+/** The order of `Allow` (binding-http 2.2.2). */
+export const METHOD_ORDER: ReadonlyArray<string> = ["GET", "HEAD", "QUERY", "POST", "PATCH", "DELETE", "OPTIONS"];
+
+const collectionOf = (catalog: Catalog, name: string | undefined): CollectionSpec | undefined => {
+  const document = name === undefined ? undefined : catalog.collections.get(name);
+  return document as unknown as CollectionSpec | undefined;
+};
+
+/** Whether an operation of the catalog acts on one item. */
+export const onItem = (catalog: Catalog, operation: CatalogOperation): boolean => {
+  const id = operation.document["operation"] as string;
+  return isItemOperation(id, operation.document["on"] as string | undefined, collectionOf(catalog, splitId(id).collection));
+};
+
+/** The segments after the base of an operation's path (binding-http 2.1.2): surface, parent, collection, id, verb. */
+export const routeSegments = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<RouteSegment> => {
+  const { collection, verb } = splitId(operation.document["operation"] as string);
+  const segments: Array<RouteSegment> = [{ literal: catalog.surface }];
+  if (collection === undefined) return [...segments, { literal: verb }];
+  const parent = collectionOf(catalog, collection)?.parent;
+  if (parent !== undefined) segments.push({ literal: parent }, { param: "parent" });
+  segments.push({ literal: collection });
+  if (onItem(catalog, operation)) segments.push({ param: "id" });
+  if (!STANDARD_VERBS.includes(verb)) segments.push({ literal: verb });
+  return segments;
+};
+
+/** The route's template, `/v1/members/{id}`. */
+export const routeTemplate = (segments: ReadonlyArray<RouteSegment>): string =>
+  `/${segments.map((segment) => ("literal" in segment ? segment.literal : `{${segment.param}}`)).join("/")}`;
+
+/** The arguments of an operation that travel in the JSON body (binding-http Table T2). */
+export const bodyArguments = (operation: CatalogOperation): ReadonlyArray<string> =>
+  operation.arguments.map((argument) => argument.name).filter((name) => !BODYLESS.includes(name));
+
+/** The methods of an operation, in the order of `Allow` (binding-http 2.2.1). */
+export const operationMethods = (operation: CatalogOperation): ReadonlyArray<string> => {
+  const verb = splitId(operation.document["operation"] as string).verb;
+  if (operation.document["effect"] === "read") {
+    const body = operation.arguments.filter((argument) => !BODYLESS.includes(argument.name));
+    return [...(body.some((argument) => argument.required === true) ? [] : ["GET", "HEAD"]), ...(body.length > 0 ? ["QUERY"] : [])];
+  }
+  return [verb === "update" ? "PATCH" : verb === "delete" ? "DELETE" : "POST"];
+};
+
+/** One route: its operations (a read and an action may share none; reads of one path may not either), its parameters. */
+export interface Route {
+  readonly operations: ReadonlyArray<CatalogOperation>;
+  readonly segments: ReadonlyArray<RouteSegment>;
+  /** Every method of the route, `OPTIONS` last, in the order of `Allow`. */
+  readonly methods: ReadonlyArray<string>;
+}
+
+/** The routes of a catalog, in tree order of their first operation. */
+export const routes = (catalog: Catalog): ReadonlyArray<Route> => {
+  const byTemplate = new Map<string, { operations: Array<CatalogOperation>; segments: ReadonlyArray<RouteSegment> }>();
+  for (const operation of catalog.operations.values()) {
+    const segments = routeSegments(catalog, operation);
+    const template = routeTemplate(segments);
+    const found = byTemplate.get(template);
+    if (found === undefined) byTemplate.set(template, { operations: [operation], segments });
+    else found.operations.push(operation);
+  }
+  return [...byTemplate.values()].map(({ operations, segments }) => {
+    const methods = new Set(operations.flatMap(operationMethods));
+    return { operations, segments, methods: METHOD_ORDER.filter((method) => method === "OPTIONS" || methods.has(method)) };
+  });
+};
+
+/** A path segment percent-decoded; `undefined` when absent, empty, or not UTF-8 percent-encoding: it matches nothing. */
+export const decodeSegment = (segment: string | undefined): string | undefined => {
+  if (segment === undefined || segment === "") return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+};
+
+export type Resolved =
+  | { readonly kind: "route"; readonly route: Route; readonly params: JsonObject }
+  | { readonly kind: "required" }
+  | { readonly kind: "not-found" }
+  | { readonly kind: "openapi" }
+  | { readonly kind: "api-catalog" }
+  | { readonly kind: "error-entry"; readonly code: string };
+
+/** Resolves a request path to one route (binding-http 2.1.3): a literal segment wins over an `id` or `parent`. */
+export const resolveRoute = (catalog: Catalog, base: string, path: string): Resolved => {
+  if (path === "/.well-known/api-catalog") return { kind: "api-catalog" };
+  if (!(path === base || path.startsWith(`${base}/`))) return { kind: "not-found" };
+  const rest = path.slice(base.length);
+  const surface = catalog.surface;
+  if (rest === "" || rest === "/" || rest === `/${surface}` || rest === `/${surface}/`) return { kind: "required" };
+  const parts = rest.split("/").slice(1);
+  if (parts[0] !== surface) return { kind: "not-found" };
+  const segments: Array<string> = [];
+  for (const part of parts.slice(1)) {
+    const segment = decodeSegment(part);
+    if (segment === undefined) return { kind: "not-found" };
+    segments.push(segment);
+  }
+  if (segments.length === 1 && segments[0] === "openapi.json") return { kind: "openapi" };
+  if (segments.length === 3 && segments[0] === "schema" && segments[1] === "errors") return { kind: "error-entry", code: segments[2] as string };
+  let best: { route: Route; params: Record<string, string>; literals: number } | undefined;
+  for (const route of routes(catalog)) {
+    const pattern = route.segments.slice(1);
+    if (pattern.length !== segments.length) continue;
+    const params: Record<string, string> = {};
+    let literals = 0;
+    const matches = pattern.every((segment, index) => {
+      const given = segments[index] as string;
+      if ("literal" in segment) {
+        literals += 1;
+        return segment.literal === given;
+      }
+      params[segment.param] = given;
+      return true;
+    });
+    if (matches && (best === undefined || literals > best.literals)) best = { route, params, literals };
+  }
+  return best === undefined ? { kind: "not-found" } : { kind: "route", route: best.route, params: best.params };
+};
+
+/** Where a path that matches no route stopped resolving (binding-http 2.1.3). */
+export interface Unresolved {
+  /** The deepest collection it resolved: a collection, then after an item `id` a child collection of it. */
+  readonly collection?: string;
+  /**
+   * Whether every segment could stand in a route of that collection: none empty or undecodable, and no item `id` that
+   * is the verb of an action on the collection. A clean path names a route the collection does not have.
+   */
+  readonly clean: boolean;
+}
+
+/** The deepest collection a path that matches no route resolved before the segment that matched nothing (2.1.3). */
+export const unresolvedPrefix = (catalog: Catalog, base: string, path: string): Unresolved => {
+  const parts = path.startsWith(`${base}/`) ? path.slice(base.length).split("/").slice(1) : [];
+  if (parts[0] !== catalog.surface) return { clean: false };
+  const segments = parts.slice(1);
+  const decodable = segments.every((segment) => decodeSegment(segment) !== undefined);
+  let deepest: string | undefined;
+  for (let index = 0; ; index += 2) {
+    const name = decodeSegment(segments[index]);
+    const collection = collectionOf(catalog, name);
+    if (name === undefined || collection === undefined || collection.parent !== deepest) break;
+    deepest = name;
+    if (index + 1 >= segments.length) break;
+    const id = decodeSegment(segments[index + 1]);
+    if (id === undefined || catalog.operations.get(`${name}.${id}`)?.document["on"] === "collection")
+      return { collection: name, clean: false };
+  }
+  return { ...(deepest === undefined ? {} : { collection: deepest }), clean: decodable };
+};
+
+/** The path of a step's request (binding-http 3.3 step 2), after the base. */
+export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: JsonObject): string =>
+  routeSegments(catalog, operation)
+    .map((segment) => `/${encodeURIComponent("literal" in segment ? segment.literal : String(args[segment.param]))}`)
+    .join("");

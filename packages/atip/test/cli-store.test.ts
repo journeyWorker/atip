@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const CLI = new URL("./cli.ts", import.meta.url).pathname;
-const argv = ["deploy", "start", "canary", "--idempotency-key", "release-43", "--json"];
+const argv = ["deploys", "create", "canary", "--idempotency-key", "release-43", "--json"];
 
 const call = async (cwd: string) => {
   const child = Bun.spawn([CLI, ...argv], { cwd, stdout: "pipe", stderr: "pipe", env: { PATH: process.env["PATH"] ?? "", HOME: cwd } });
