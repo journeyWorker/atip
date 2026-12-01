@@ -173,7 +173,8 @@ five rules (`spec/annex-design.md` S2 rule 1):
 - **R4.** Every collection's name is unique across the tool, regardless of whether it has a `parent`.
 - **R5.** The names `schema` and `skills` are reserved: `schema` is the root self-description operation (12.1) and
   `skills` is the collection of agent guides (`skills.list` and `skills.get`, 12.8). A tool MUST NOT define any other
-  operation or collection named `schema` or `skills`.
+  operation or collection named `schema` or `skills`, MUST NOT define any operation in the collection `skills` other
+  than `skills.list` and `skills.get`, and MUST NOT define a child collection of `skills`.
 
 4.1.4. **Argument names and values of `id` and `parent`.**
 

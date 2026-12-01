@@ -74,8 +74,9 @@ shared tree arguments and reserved arguments it names by string, and the reserve
      `parent` is that collection.
    - **R4:** Every collection name in `tree.collections` is unique in the tool.
    - **R5:** `schema` is the sole root self-description operation (no collection is named `schema` and no other
-     operation starts with `schema.`), and `skills` is the reserved guide collection offering only `skills.list` and
-     `skills.get` at L2 (`spec/core.md` 12.8).
+     operation starts with `schema.`), and `skills` is the reserved guide collection: a tool defines no other operation
+     or collection named `skills`, defines no operation in `skills` other than `skills.list` and `skills.get` at L2, and
+     defines no child collection with `parent: "skills"` (`spec/core.md` 4.1.3, 12.8).
 2. **Schema references.** Every `schemaRef`, `eventRef` and `#/schemas/<Name>` reference in `Input` names a member of
    `schemas` in the `schemas` answer (`spec/core.md` 12.6), by membership (`false` is a valid schema). The `schemas`
    answer holds exactly the schemas reachable from the operation's `outputs` and `Input` via `#/schemas/<Name>`, plus

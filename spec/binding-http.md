@@ -82,10 +82,11 @@ the segments from left to right against the HTTP catalog using the collision rul
 - Any other path that matches no operation route in the HTTP catalog (including a path that names a known collection
   which has no collection-scoped route—such as `/{surface}/c` when `c` offers only item-scoped operations—or a path with
   an empty segment such as `/{surface}/members/` or a trailing slash on an operation route) is a missing resource (RFC
-  9110) and is refused with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`, `expected` listing that collection's
-  operation ids when the path names a known collection prefix or the root operations and collections otherwise
-  (`spec/core.md` 4.1.2, subject to the authentication ordering of Table T10 in 4.3, so unauthenticated requests to a
-  closed deployment receive `401` instead).
+  9110) and is refused with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`. Its `expected` lists the operation ids of
+  the deepest collection the path resolved before the segment that matched nothing (`/{surface}/members/7/nope` lists
+  the `members.*` operation ids; `/{surface}/pages/3/comments/9/nope` lists `comments.*`), or the root list of
+  `spec/core.md` 4.1.2 when no collection resolved (`/{surface}/nope`) (subject to the authentication ordering of Table
+  T10 in 4.3, so unauthenticated requests to a closed deployment receive `401` instead).
 
 ### 2.2. `GET` or `QUERY` for `read` operations
 

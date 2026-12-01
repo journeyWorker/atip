@@ -55,11 +55,16 @@ For each record:
    each projected the same way; a `null` ancestor stays `null`.
 4. A present member appears whenever the unprojected record has it; a member that is not present is absent.
 5. **`meta.fields`.** Whenever at least one projection ran (top-level or relation), `meta.fields` lists the paths that
-   were kept by whichever projections ran, in declaration order (never the request's order): the top-level kept paths in
-   the order the output's `fields` declaration lists them (`keep` and `paths`), followed by, for each included relation
-   in `query.relations` order, that relation's kept paths in the order the target collection declares them (or the
-   relation's path alone when the included relation has no effective selection and the top level is projected), each
-   path once:
+   were kept by whichever projections ran. Within the top-level scope, the kept paths are ordered as follows:
+   - first the `keep` paths, in the order `keep` lists them;
+   - then each selected path, placed by the position in `paths` of the declared entry it equals or extends (a map key
+     such as `attributes.region` or `attributes["http.status-code"]` takes the place of its declared map `attributes`,
+     F1, F3);
+   - several selected paths under one declared entry keep the order of the request (or of `default`);
+   - each path once (a path that is both in `keep` and selected appears at its `keep` position).
+   The same rule orders an included relation's kept paths, using the target collection's `keep` and `paths`, with the
+   included relations following the top-level kept paths in `query.relations` order (or the relation's path alone when
+   an included relation has no effective selection and the top level is projected):
    - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths and each
      included relation's kept paths (or the relation's path alone for an included relation without a selection) in that
      order.

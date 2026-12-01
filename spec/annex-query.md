@@ -151,11 +151,11 @@ collection's item) narrows the selectable paths on that relation and serves as t
    each relation, the target collection's selectable paths under `<relation>[]` (or `<relation>`), making the relation
    member and the target item schema cut nodes of the output (`spec/annex-fields.md` F5).
 6. **`meta.fields` and how a caller reads it (`spec/annex-fields.md` F4 rule 5).** `meta.fields` lists the paths that
-   were kept by whichever projections ran, in declaration order (`spec/annex-fields.md` F4 rule 5):
-   - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths in the order the
-     output's `fields` declaration lists them, followed by each included relation's kept paths (in `query.relations`
-     order, and within each relation in the target collection's declaration order; or the relation's path alone for an
-     included relation without a selection), each path once.
+   were kept by whichever projections ran, ordered within each scope as `spec/annex-fields.md` F4 rule 5 defines:
+   - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths (ordered by F4
+     rule 5 against the output's `keep` and `paths`), followed by each included relation's kept paths (in
+     `query.relations` order, and within each relation ordered by F4 rule 5 against the target collection's `keep` and
+     `paths`; or the relation's path alone for an included relation without a selection), each path once.
    - When a relation has an effective selection and there is no top-level selection, `meta.fields` lists only the
      projected relation's kept paths under the relation's path (`owners[].id`, `owners[].name`), and nothing for the
      top level.
@@ -212,8 +212,9 @@ collection's item) narrows the selectable paths on that relation and serves as t
    `query.relations`. For relation `m`, the property schema is a closed object (`type: "object"`,
    `additionalProperties: false`) with no `required` (so `include: {"owners": {}}` is valid and includes the relation
    with its defaults) and these properties:
-   - `fields`: the same schema the reserved argument `fields` has in `Input` (`spec/core.md` 4.2.2, 4.3.1), with the
-     selectable paths of that relation where `Input` uses the output's.
+   - `fields`: the schema the reserved argument `fields` has in `Input` (`{type: "array", items: {type: "string"}}`,
+     `spec/core.md` 4.2.2, 4.3.1). The selectable paths of the relation are enforced by the tool (Q5 rule 2) and are
+     not published in the schema.
    - `where`: `{"$ref": "#/schemas/WhereRelation<m>Level<target.limits.depth>"}`, present only when relation `m` has
      `many: true` and its target collection declares `query`. When present, the target collection's field conditions and
      levels are published in `schemas` under the reserved names `WhereRelation<m>Field<k>` (for target field index `k`)
