@@ -967,36 +967,49 @@ with `required: ["id", "name", "email"]`, and `/items/0/owners/0` fails it for t
 refuses this answer. So does a caller that validates `data` against the projected schema.
 
 **Q6. The `Where` schema, in layers.** Unrolling `$and`, `$or` and `$not` in place copies the whole schema three
-times per level, so its size grows as 3 to the power of `limits.depth`. The `schemas` answer instead carries `Where`
-with `$defs`: each field's condition once, and one small object per level that refers to the level below.
+times per level, so its size grows as 3 to the power of `limits.depth`. The `schemas` answer instead carries each
+field's condition once and one small object per level, each as a schema of its own in the `schemas` map. They refer
+to one another by `#/schemas/<Name>`, the one form of reference `spec/core.md` 12.6 defines for that map. A
+schema-local `#/$defs/…` reference is not used: both checkers resolve `#/schemas/<Name>` and contract references
+only, so the levels need no change to them.
 
 ```json
-{"Where": {
-  "$ref": "#/$defs/L2",
-  "$defs": {
-    "role": {"anyOf": [
-      {"enum": ["lead", "core", "guest"]},
-      {"type": "object", "minProperties": 1, "additionalProperties": false,
-       "properties": {"$eq": {"enum": ["lead", "core", "guest"]}, "$ne": {"enum": ["lead", "core", "guest"]},
-                      "$in": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}},
-                      "$nin": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}}}}]},
-    "L0": {"type": "object", "additionalProperties": false,
-           "properties": {"role": {"$ref": "#/$defs/role"}}},
-    "L1": {"type": "object", "additionalProperties": false,
-           "properties": {"role": {"$ref": "#/$defs/role"},
-                          "$and": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/L0"}},
-                          "$or":  {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/L0"}},
-                          "$not": {"$ref": "#/$defs/L0", "minProperties": 1}}},
-    "L2": {"…": "as L1, referring to L1"}
-  }
+{"kind": "schemas", "operation": "members.list", "schemas": {
+  "Where":     {"$ref": "#/schemas/Where2"},
+  "WhereRole": {"anyOf": [
+    {"enum": ["lead", "core", "guest"]},
+    {"type": "object", "minProperties": 1, "additionalProperties": false,
+     "properties": {"$eq": {"enum": ["lead", "core", "guest"]}, "$ne": {"enum": ["lead", "core", "guest"]},
+                    "$in": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}},
+                    "$nin": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}}}}]},
+  "Where0":    {"type": "object", "additionalProperties": false,
+                "properties": {"role": {"$ref": "#/schemas/WhereRole"}}},
+  "Where1":    {"type": "object", "additionalProperties": false,
+                "properties": {"role": {"$ref": "#/schemas/WhereRole"},
+                               "$and": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where0"}},
+                               "$or":  {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where0"}},
+                               "$not": {"$ref": "#/schemas/Where0"}}},
+  "Where2":    {"…": "as Where1, referring to Where1"},
+  "Input":     {"type": "object", "additionalProperties": false,
+                "properties": {"where": {"$ref": "#/schemas/Where"}, "…": "the other arguments"}}
 }}
 ```
 
-The root is the level `L<limits.depth>`. The size is the fields' conditions once, plus one reference per field per
-level. The schema uses `$ref`, `properties` and `additionalProperties` only, which every validator reads alike. It
-states the shape; the count of `conditions` (Q3) and the rules of Q2 that a schema cannot state are the tool's to
-check. An operation that takes `include` carries `Include` the same way, with each `many` relation's `where` as a
-reference to its target's levels.
+The names are reserved in an operation's `schemas` map: `Where`, `Where<level>` from `0` to `limits.depth`, and
+`Where<Field>` with the field's path in PascalCase. `Where` refers to the level `Where<limits.depth>`, and `Input`
+refers to `Where`. The size is the fields' conditions once, plus one reference per field per level. The schemas use
+`$ref`, `properties` and `additionalProperties` only, which every validator reads alike. They state the shape; the
+count of `conditions` (Q3), the rules of Q2 that a schema cannot state, and that a `$not` holds at least one
+condition are the tool's to check. An operation that takes `include` carries `Include` the same way, with each
+`many` relation's `where` as a reference to the levels of its target collection, named `Where<Relation><level>`.
+
+Core change this needs: `spec/core.md` 12.6 item 1 lists the schemas reachable from the outputs only. It gains the
+schemas `Input` reaches by `#/schemas/<Name>`, and 4.2.2 says the derived `Input` may refer to `Where` and
+`Include` in that form. Whether both checkers already compile an `Input` that carries such a reference is not
+verified here; the spec PR verifies it by compiling.
+
+The plan of examples for this rule is one `schemas` answer of `members.list` that both checkers compile as it
+stands, with a `where` of two levels accepted and one of three levels refused.
 
 ## 6. The MCP binding
 
