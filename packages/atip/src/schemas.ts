@@ -136,7 +136,7 @@ const deriveArgument = (
       defaultValue = value[name];
     } else optional = true;
   }
-  if (hasDefault && !("value" in again && sameJson((again.value as Record<string, unknown>)[name], defaultValue)))
+  if (hasDefault && isJson(defaultValue) && !("value" in again && sameJson((again.value as Record<string, unknown>)[name], defaultValue)))
     throw new Error(
       `${where}: its default differs from one decoding to the next; a catalog states one default, so make the argument optional and say what the handler uses in defaultNote`,
     );
