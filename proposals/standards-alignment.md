@@ -831,13 +831,13 @@ what kino and the house rules call the registry, and what nabom-log's port spec 
 |---|---|
 | `defaultSort` | The order when `sort` is not given |
 | `fields[]` | One entry per queryable field. It is declared with an argument's own members (`name`, a field path; `valueType`, `possibleValues`, `domain`, `repeatable`, `help`), and with `operators` (a subset of the eleven) and `sortable` |
-| `relations[]` | What `include` may name. `name` is the member of the item that holds the related items; `collection` is the collection they belong to; `many` says whether the member is an array; `maxLimit` is the largest `include.<relation>.limit` (only with `many: true`); `fields`, when present, narrows the paths selectable through this relation |
+| `relations[]` | What `include` may name. `name` is the member of the item that holds the related items; `collection` is the collection they belong to; `many` says whether the member is an array; `maxLimit` is the largest `include.<relation>.limit` (only with `many: true`); `fields`, when present, narrows the paths selectable through this relation and is the selection when the request gives none |
 | `limits` | Required, all four members: the nesting depth of logical operators, the number of conditions, the length of a list, and the largest `limit`. How each is counted: 5.6, Q3 |
 
 | Relation to | Rule |
 |---|---|
 | `limit`, `cursor`, `all` | Unchanged. A cursor is bound to `where`, `sort` and `include`, as to every argument that is not a control argument (`spec/core.md` 8.1.2) |
-| `fields` and Annex F | A queryable field's `name` is an Annex F path into the item. Queryable and selectable are two declarations: a field may be one and not the other. A map's keys (F3) are queryable when the map is declared so. A relation that `include` names is kept whatever `fields` selects (5.6, Q5) |
+| `fields` and Annex F | A queryable field's `name` is an Annex F path into the item. Queryable and selectable are two declarations: a field may be one and not the other. A map's keys (F3) are queryable when the map is declared so. A relation that `include` names is present whatever `fields` selects, and its items are projected by the relation's own selection, in the data and in the projected schema alike (5.6, Q5) |
 | Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so `Input` carries `where` as `{"type": "object"}`, and the `schemas` answer carries a schema `Where` generated from `query` in layers, one per level of `limits.depth` (5.6, Q6): clients read a recursive `$ref` unevenly (L, kino §4.1) |
 | The error registry | One vocabulary: `INPUT_INVALID` with a pointer into the input document (`"/where/$or/1/tags"`) and the reserved reasons `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` and the existing `INVALID_VALUE`, each with `expected`. A query over its `limits` is `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`. A bad cursor is `CURSOR_INVALID`. kino's nine query codes and nabom-log's `QUERY_INVALID` map to these |
 
@@ -924,15 +924,47 @@ of the target collection's item when `many: true`, and that item or `null` other
 
 | Rule | Detail |
 |---|---|
-| A named relation is kept | F4 rule 1 gains a third source of kept paths: every relation `include` names. `fields: ["name"]` with `include: {"owners": {}}` answers `name`, the `keep` paths and `owners`, and `meta.fields` lists `owners`. A relation that `include` does not name is absent, also when `fields` selects it |
-| Its own projection | `include.<relation>.fields` holds Annex F paths into the target collection's item, limited to the relation's `fields` when it declares that member. Absent, the related item carries every path the relation allows. An unknown path is refused as F4 rule 6 says, `field` `"/include/<relation>/fields/<index>"` |
-| F5 holds | The relation's member is a cut node of the item schema (an array whose `items` is a `$ref`, or a nullable `$ref`), and the target's item schema is projectable already. So the projected `data` validates against the projected schema with relations as without |
+| A named relation is present | A relation that `include` names is in the answer whatever `fields` selects. One that `include` does not name is absent, also when `fields` selects it |
+| The relation's selection | `include.<relation>.fields`: Annex F paths into the target collection's item, limited to the relation's `fields` when it declares that member. When the request gives none, the selection is the relation's declared `fields`; when the relation declares none either, there is no selection. An unknown path is refused as F4 rule 6 says, `field` `"/include/<relation>/fields/<index>"` |
+| Kept paths | F4 rule 1 gains a third source. With a selection, the kept paths gain each selected path and each `keep` path of the target collection, written under the relation's path: `owners[].name`, `owners[].id` (`owner.name` for a relation that is not `many`). The relation itself is then an ancestor of kept paths and not a kept path: by F4 rule 3 it keeps only the members present. Without a selection the kept path is the relation (`owners`), and each related item is kept whole |
+| The projected schema | The selection applies to the schema as it does to the data. At each occurrence of the relation's item `$ref` in the output schema, the projected schema is the target's item schema projected by the selection under the same F4 and F5 rules: in every object cut node at or below the related item, `required` is reduced to the members present. It is done per occurrence, so the same item schema reached elsewhere is not changed. Without a selection the full item schema applies there |
+| Cut nodes | The output's declared paths gain, for each relation, the target collection's selectable paths under the relation's path. That makes the relation's member (an array whose `items` is a `$ref`, or a nullable `$ref`) and the target's item schema cut nodes of this output, which F5 requires to be projectable; the target's item schema is so already, as the record of its own collection |
+| `meta.fields` | Lists the relation's kept paths under the relation's path (`owners[].id`, `owners[].name`), or the relation's path alone (`owners`) when there is no selection |
 | `where` | Only for `many: true`, and only when the target collection declares `query`. It is a `where` over the target's queryable fields, with the target's operators and limits |
 | `limit` | Only for `many: true`: at most the relation's `maxLimit`. There is no cursor inside a relation; a caller that needs more lists the target collection |
 | `where` or `limit` on a relation that is not `many` | Refused: `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/include/<relation>/limit"`, `expected` `fields` |
 | A relation that is not declared | Refused, reason `RELATION_NOT_ALLOWED`, `expected` the declared names |
 | Rights | The conditions the tool adds for the caller's rights apply to related items as to listed ones |
 | Depth | One level: a related item carries no `include` of its own |
+
+One request, answered twice. The `users` item schema has `required: ["id", "name", "email"]` and the `keep` path
+`id`; `members` keeps `id` too.
+
+```json
+{"operation": "members.list",
+ "arguments": {"fields": ["name"], "include": {"owners": {"fields": ["name"]}}}}
+```
+
+Valid. `email` is required by the `users` item schema and was not selected. The answer validates because the schema
+at `owners[]` is projected by the relation's selection.
+
+```json
+{"ok": true,
+ "data": {"items": [{"id": "41", "name": "Ada", "owners": [{"id": "u_7", "name": "Kim"}]}]},
+ "meta": {"fields": ["id", "name", "owners[].id", "owners[].name"], "page": {"returned": 1}}}
+```
+
+The projected schema of the item at `owners`, with `required` reduced from three members to the two present:
+
+```json
+{"owners": {"type": "array", "items": {"type": "object", "required": ["id", "name"],
+            "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}}}}}
+```
+
+Invalid. The same `data`, answered with `meta.fields: ["id", "name", "owners"]`: the relation is taken as a kept
+path. A kept path keeps its node whole (F4 rule 2), so the schema at `owners[]` stays the unprojected `users` item
+with `required: ["id", "name", "email"]`, and `/items/0/owners/0` fails it for the missing `email`. The checker
+refuses this answer. So does a caller that validates `data` against the projected schema.
 
 **Q6. The `Where` schema, in layers.** Unrolling `$and`, `$or` and `$not` in place copies the whole schema three
 times per level, so its size grows as 3 to the power of `limits.depth`. The `schemas` answer instead carries `Where`
@@ -1215,7 +1247,7 @@ completed task is a tool result, and conforms to it.
 | `error.retryAfter`: a non-negative integer of seconds; allowed only where `retryable` is `true` | 6.1.1, `schema/error.schema.json` | Added |
 | Registry entry `verdict: true`: the operation ran to its end and this code is its negative answer. Allowed only on a `FAILED` code. `UNVERIFIABLE` is a verdict by definition | 6.5, `schema/registry-entry.schema.json` | Added |
 | Reserved arguments `where`, `sort`, `include`; the collection's `query`; the schemas `Where` and `Include` in a `schemas` answer; the rules of 5.6 | 4.3.1, 12.4, 12.6; new `spec/annex-query.md` | Added |
-| An included relation is a kept path: F4 rule 1 reads "the selected paths, the declaration's `keep` paths and every relation `include` names" | `spec/annex-fields.md` F4, F5 | Changed |
+| A relation that `include` names: F4 rule 1 adds its selected paths and the target collection's `keep` paths under the relation's path, or the relation's path when it has no selection; F5 projects the target's item schema at each occurrence of the relation's item `$ref` by that selection; the output's declared paths gain the target's selectable paths under the relation's path | `spec/annex-fields.md` F4, F5; `spec/core.md` 12.5.4 | Changed |
 | `meta.work` gains `createdAt` and `updatedAt`, RFC 3339 timestamps, on the accepted envelope and on every monitor answer | 9.1, 9.2 | Added. A task needs both (6.2), and a binding only sends what the envelope holds (P2) |
 | Reserved reasons: `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` under `INPUT_INVALID`; `TOO_COMPLEX` under `INPUT_TOO_LARGE` | 6.4.3 | Added |
 | `format: "cel"` | `spec/annex-domains.md` V1 | Added |
@@ -1327,7 +1359,7 @@ A1 is recorded in D54. A2 to A10 are the rulings of the atip owner agent on the 
 | A4 | `id` and `parent` match `^[A-Za-z0-9._~-]+$`, and neither is `.` or `..`: two conditions, both checked on every surface | 4.1 | The three surfaces accept the same ids, and no id needs encoding in a path; a tool whose natural ids contain `/` exposes another id |
 | A5 | The collision rules of the catalog; a verb wins over an id; `schema` and `skills` are reserved | 4.2 | No route is ambiguous and none is chosen by hand; a tool must keep its ids apart from the verbs of its collection actions, also when it adds one |
 | A6 | The framing cases, the text form of a control argument in a URL, and a body of no bytes as `{}` | 4.3 | One answer per malformed request on every tool; a `QUERY` without `Content-Type` is refused even when empty, because RFC 10008 requires it |
-| A7 | `include`: a named relation is always kept beside `fields`; a relation declares its target `collection`; `limit` and `where` only on a `many` relation | 5.4, 5.6 Q5 | Annex F5 holds for an answer with relations; a relation to a collection without `query` takes no `where` |
+| A7 | `include`: a named relation is always present beside `fields`, and its own selection projects both its items and the schema at the relation; a relation declares its target `collection`; `limit` and `where` only on a `many` relation | 5.4, 5.6 Q5 | Annex F5 holds for an answer with relations, a dropped required field included; the projected schema is computed per occurrence of the related item, and a relation to a collection without `query` takes no `where` |
 | A8 | The query profile's details: operators by value type, `null` and empty values, how the limits count, the rules of `sort`, a layered `Where` schema | 5.6 | A tool and a caller compute the same refusal; `$ne` over an absent field follows MongoDB, which a tool on SQL must write out |
 | A9 | MCP tasks in detail, with `meta.work.createdAt` and `meta.work.updatedAt` in the core | 6.2, 7 | A task is built from the envelope alone; every tool with accepted work records two timestamps |
 | A10 | The Skills surface in detail: a static manifest, the guides in `resources/list`, a frontmatter of `name` and `description` | 6.4 | A host can bind an approval to a guide's digest; a guide's name is bound to 64 characters and gains a required description |
