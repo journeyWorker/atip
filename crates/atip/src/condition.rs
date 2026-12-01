@@ -1,14 +1,14 @@
 //! Codes and conditions (core 6.2, 6.4): the condition of a code fixes `refused` and the default `retryable`.
 //!
-//! [`Condition`] is the fifteen conditions with their `refused` and default retryability; [`CORE_CODES`] the twelve
+//! [`Condition`] is the sixteen conditions with their `refused` and default retryability; [`CORE_CODES`] the twelve
 //! codes every tool shares; [`condition_of`] reads a code's condition (a core code's, else the `<SUBJECT>_<CONDITION>`
-//! suffix); [`registration_problem`] is the rule over one registry row (core 6.2.3, Annex S2 rule 13); and
+//! suffix); [`registration_problem`] is the rule over one registry row (core 6.2.3, 6.5.1, Annex S2 rule 13); and
 //! [`CodeInfo::of`] builds a tool's own row from its code and condition, so that `refused` and `retryable` are the
 //! condition's and never a call site's. Whether a subject is a noun and not a verb is the author's judgement.
 
 use crate::error::{CodeInfo, ReasonInfo};
 
-/// One of the fifteen conditions of core 6.2.2.
+/// One of the sixteen conditions of core 6.2.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Condition {
     Invalid,
@@ -21,6 +21,7 @@ pub enum Condition {
     Denied,
     Unsupported,
     TooLarge,
+    Limited,
     Corrupt,
     Unavailable,
     Failed,
@@ -30,7 +31,7 @@ pub enum Condition {
 
 impl Condition {
     /// Every condition, in the order of core 6.2.2.
-    pub const ALL: [Condition; 15] = [
+    pub const ALL: [Condition; 16] = [
         Condition::Invalid,
         Condition::Required,
         Condition::NotFound,
@@ -41,6 +42,7 @@ impl Condition {
         Condition::Denied,
         Condition::Unsupported,
         Condition::TooLarge,
+        Condition::Limited,
         Condition::Corrupt,
         Condition::Unavailable,
         Condition::Failed,
@@ -61,6 +63,7 @@ impl Condition {
             Condition::Denied => "DENIED",
             Condition::Unsupported => "UNSUPPORTED",
             Condition::TooLarge => "TOO_LARGE",
+            Condition::Limited => "LIMITED",
             Condition::Corrupt => "CORRUPT",
             Condition::Unavailable => "UNAVAILABLE",
             Condition::Failed => "FAILED",
@@ -78,9 +81,12 @@ impl Condition {
         )
     }
 
-    /// The default retryability: `UNAVAILABLE` and `TIMEOUT` are retryable, every other condition is not.
+    /// The default retryability: `LIMITED`, `UNAVAILABLE` and `TIMEOUT` are retryable, every other condition is not.
     pub const fn retryable(self) -> bool {
-        matches!(self, Condition::Unavailable | Condition::Timeout)
+        matches!(
+            self,
+            Condition::Limited | Condition::Unavailable | Condition::Timeout
+        )
     }
 
     /// Whether a code of this condition MAY be registered with either retryability (core 6.2.3): `FAILED`, `INCOMPLETE`
@@ -98,7 +104,7 @@ impl Condition {
 
     /// The subject and the condition of `code`, or `None` when the name does not follow the grammar of core 6.2.1: a
     /// non-empty subject (`UPPER *( UPPER / DIGIT ) *( "_" 1*( UPPER / DIGIT ) )`), an underscore and one of the
-    /// fifteen conditions. A core code's name is read like any other here; [`condition_of`] gives a core code's own.
+    /// sixteen conditions. A core code's name is read like any other here; [`condition_of`] gives a core code's own.
     pub fn of_code(code: &str) -> Option<(&str, Condition)> {
         Condition::ALL.into_iter().find_map(|condition| {
             let subject = code.strip_suffix(condition.suffix())?.strip_suffix('_')?;
@@ -308,6 +314,7 @@ impl CodeInfo {
             code,
             refused: condition.refused(),
             retryable: condition.retryable(),
+            verdict: false,
             meaning,
             fix,
             reasons,
@@ -337,6 +344,22 @@ impl CodeInfo {
         row
     }
 
+    /// The same row of a `FAILED` code registered with `verdict: true` (core 6.5.1): the operation ran to completion and
+    /// the code reports a negative domain verdict (a check that found problems, a monitor wait whose work failed), which
+    /// HTTP answers with `422` rather than `500`.
+    ///
+    /// # Panics
+    /// When the code is not a `FAILED` code (a compile error in a `const` context).
+    #[must_use]
+    pub const fn verdict(mut self) -> CodeInfo {
+        assert!(
+            names_condition(self.code, Condition::Failed),
+            "verdict is allowed only on a FAILED code (core 6.5.1)"
+        );
+        self.verdict = true;
+        self
+    }
+
     /// The row of the core code `code` (core 6.4.1), with the tool's own `meaning`, `fix` and reasons (the reserved
     /// reasons of core 6.4.3 where the tool emits them). `refused` and `retryable` are the core table's.
     ///
@@ -355,6 +378,7 @@ impl CodeInfo {
             code: CORE_CODES[at].code,
             refused: CORE_CODES[at].refused,
             retryable: CORE_CODES[at].retryable,
+            verdict: false,
             meaning,
             fix,
             reasons,
@@ -367,7 +391,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_fifteen_conditions_fix_refused_and_the_default_retryability() {
+    fn the_sixteen_conditions_fix_refused_and_the_default_retryability() {
         let ran: Vec<&str> = Condition::ALL
             .into_iter()
             .filter(|condition| !condition.refused())
@@ -379,7 +403,7 @@ mod tests {
             .filter(|condition| condition.retryable())
             .map(Condition::suffix)
             .collect();
-        assert_eq!(retryable, ["UNAVAILABLE", "TIMEOUT"]);
+        assert_eq!(retryable, ["LIMITED", "UNAVAILABLE", "TIMEOUT"]);
         for condition in Condition::ALL {
             assert_eq!(Condition::parse(condition.suffix()), Some(condition));
         }

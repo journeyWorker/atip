@@ -27,11 +27,14 @@ pub enum WorkState {
 }
 
 /// `meta.work` (core 9): the work an `async` operation accepted, on its accepted answer and on every non-refusal answer
-/// of its monitor.
+/// of its monitor, with when it was accepted and when its state last changed (RFC 3339).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Work {
     pub id: String,
     pub state: WorkState,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 /// `meta.page` (core 8.1).
@@ -149,12 +152,9 @@ impl Meta {
         self
     }
 
-    /// The accepted work this answer reports.
-    pub fn work(mut self, id: impl Into<String>, state: WorkState) -> Meta {
-        self.work = Some(Work {
-            id: id.into(),
-            state,
-        });
+    /// The accepted work this answer reports (core 9.1, 9.2).
+    pub fn work(mut self, work: Work) -> Meta {
+        self.work = Some(work);
         self
     }
 
@@ -300,12 +300,12 @@ impl<T> Envelope<T> {
         self.outcome().is_error()
     }
 
-    /// The HTTP status of this answer (HTTP binding 4.1): `202` for a success of an operation with `async` (`accepted`),
-    /// `200` for another success, a failure's status by its code.
-    pub fn http_status(&self, accepted: bool) -> u16 {
+    /// The HTTP status of this answer (HTTP binding 4.1): `success` for a success (what the operation and the request
+    /// decide, [`crate::http::success_status`]), a failure's status by its code ([`crate::outcome::failure_status`]).
+    pub fn http_status(&self, success: u16) -> u16 {
         match self {
-            Envelope::Success { .. } => crate::outcome::http_success(accepted),
-            Envelope::Failure { error, .. } => crate::outcome::http_status(error.code()),
+            Envelope::Success { .. } => success,
+            Envelope::Failure { error, .. } => crate::outcome::failure_status(error),
         }
     }
 }
@@ -425,30 +425,37 @@ mod tests {
     use super::*;
 
     fn meta() -> Meta {
-        Meta::new("acme", "1.0.0", "1.0").operation("deploy_start")
+        Meta::new("acme", "1.0.0", "1.0").operation("deploys.create")
     }
 
     #[test]
     fn a_success_and_a_failure_serialize_as_the_envelope_schema_says() {
+        let work = Work {
+            id: "d-7f3a".into(),
+            state: WorkState::Working,
+            created_at: "2026-12-01T10:00:00Z".into(),
+            updated_at: "2026-12-01T10:00:00Z".into(),
+        };
         let accepted = Envelope::success(
             json!({"deployment": "d-7f3a"}),
-            meta().work("d-7f3a", WorkState::Working).next(
-                Step::new("deploy_status", Map::new())
-                    .with("deployment", "d-7f3a")
+            meta().work(work).next(
+                Step::new("deploys.get", Map::new())
+                    .with("id", "d-7f3a")
                     .with("wait", true),
             ),
         );
         assert_eq!(
             serde_json::to_value(&accepted).expect("JSON"),
-            json!({"ok": true, "data": {"deployment": "d-7f3a"}, "meta": {"operation": "deploy_start",
+            json!({"ok": true, "data": {"deployment": "d-7f3a"}, "meta": {"operation": "deploys.create",
                 "contract": "atip/2", "contractVersion": "2.0", "schemaVersion": "1.0", "tool": "acme",
-                "toolVersion": "1.0.0", "work": {"id": "d-7f3a", "state": "working"},
-                "next": [{"operation": "deploy_status", "arguments": {"deployment": "d-7f3a", "wait": true}}]}})
+                "toolVersion": "1.0.0", "work": {"id": "d-7f3a", "state": "working",
+                    "createdAt": "2026-12-01T10:00:00Z", "updatedAt": "2026-12-01T10:00:00Z"},
+                "next": [{"operation": "deploys.get", "arguments": {"id": "d-7f3a", "wait": true}}]}})
         );
         assert_eq!(
             (
                 accepted.exit(),
-                accepted.http_status(true),
+                accepted.http_status(202),
                 accepted.is_error()
             ),
             (0, 202, false)
@@ -458,11 +465,7 @@ mod tests {
             meta(),
         );
         assert_eq!(
-            (
-                refused.exit(),
-                refused.http_status(false),
-                refused.is_error()
-            ),
+            (refused.exit(), refused.http_status(200), refused.is_error()),
             (2, 409, true)
         );
         let text = line(&refused);

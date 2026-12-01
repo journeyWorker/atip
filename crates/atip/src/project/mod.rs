@@ -1,8 +1,8 @@
 //! The catalog of a clap 4 tree: the CLI binding's `schema` documents (core 12, CLI binding 2.3 and 9.2) projected from the
 //! tree and the tool's table, and a [`Catalog`] built from them.
 //!
-//! clap parses argv, so clap stays the one description of syntax: the operation tree and ids from the subcommand words
-//! (`member show` is `member_show`), each argument with its `valueType`, `required`, `repeatable`, typed `default`, `help`
+//! clap parses argv, so clap stays the one description of syntax: the collections and operation ids from the subcommand
+//! words (`members get` is `members.get`), each argument with its `valueType`, `required`, `repeatable`, typed `default`, `help`
 //! and `cli` member, and the constraints clap states through its public getters. Everything clap cannot say lives in one
 //! [`Table`] per tool, keyed by operation id: effect, idempotency, errors, outputs and their schemas, examples, validators,
 //! domains, and the relations clap keeps private (`requires`). [`Table::project`] reads both and produces the typed
@@ -12,9 +12,9 @@
 //! **Nothing is guessed.** A clap shape the catalog cannot express (an alias, a hidden argument, a parser of the tool's own
 //! that no table entry types, a flag that sets `false`, an option that takes two words) is a [`Problem`] the tool sees when
 //! it builds its catalog, and its test catches; so is a table that does not fit the tree (a row for no command, a command
-//! with no row, an output with no schema, an example that breaks a constraint). The crate supplies the `schema` and
-//! `skills show` commands ([`schema_command`], [`skills_command`]) and their documents (core 12.1, 12.8), so a tool writes
-//! neither.
+//! with no row, an output with no schema, an example that breaks a constraint). The crate supplies the `schema` command
+//! and the `skills` collection ([`schema_command`], [`skills_command`]) and their documents (core 12.1, 12.8), so a tool
+//! writes neither.
 //!
 //! Shared data is held once: an argument several operations share is defined in `tree.arguments` and named by them
 //! (core 12.3), and a schema several operations share is in the table once ([`Table::schema`]); an operation's `schemas`
@@ -33,14 +33,16 @@ use serde_json::{Map, Value};
 
 use crate::catalog::Catalog;
 use crate::doc::{
-    Constraint, Effect, Fields, GroupDoc, Idempotency, Level, OperationDoc, Output, SchemasDoc,
+    Constraint, Effect, Fields, Idempotency, Level, On, OperationDoc, Output, Query, SchemasDoc,
     TreeDoc, Validator, ValueType,
 };
 use crate::error::{CodeInfo, WarningInfo};
 
-pub use builtin::{help_line, point_help_at_schema, schema_command, skills_command};
+pub use builtin::{
+    help_line, point_help_at_schema, schema_command, skills_command, SKILL_NOT_FOUND,
+};
 pub use lift::add_schema;
-pub use walk::{resolve, subcommands, Resolved, Unknown};
+pub use walk::subcommands;
 
 /// Why a tree and its table cannot be projected: a defect of the tool's tree, table or declarations, found when its
 /// catalog is built. `operation` is the id of the operation at fault, empty for the tree as a whole.
@@ -156,7 +158,8 @@ pub struct Op {
     pub effect: Effect,
     pub idempotency: Option<Idempotency>,
     pub effect_note: Option<String>,
-    /// `async.monitor`.
+    /// The scope of a custom action on a collection (core 4.1.5); `None` for a standard verb and a root operation.
+    pub on: Option<On>,
     pub monitor: Option<String>,
     /// The codes the operation can emit; the implied ones ([`crate::catalog::implied_codes`]) may be left out.
     pub errors: Vec<String>,
@@ -187,6 +190,7 @@ impl Op {
             effect,
             idempotency,
             effect_note: None,
+            on: None,
             monitor: None,
             errors: Vec::new(),
             outputs: Vec::new(),
@@ -220,6 +224,13 @@ impl Op {
     #[must_use]
     pub fn note(mut self, note: impl Into<String>) -> Op {
         self.effect_note = Some(note.into());
+        self
+    }
+
+    /// `on`: the scope of a custom action on a collection, the collection or one item of it (core 4.1.5).
+    #[must_use]
+    pub fn on(mut self, on: On) -> Op {
+        self.on = Some(on);
         self
     }
 
@@ -348,57 +359,122 @@ impl Op {
     }
 }
 
+/// What the table says of one collection (core 4.1.2, 12.3): what clap does not know. Its summary is the `about` of its
+/// command.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Collection {
+    pub parent: Option<String>,
+    pub singleton: bool,
+    /// The name of the item's schema in the table.
+    pub item: Option<String>,
+    pub query: Option<Query>,
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl Collection {
+    /// A collection with nothing more to say than its summary.
+    pub fn new() -> Collection {
+        Collection::default()
+    }
+
+    /// `parent`: the collection whose items this one's items belong to.
+    #[must_use]
+    pub fn parent(mut self, collection: impl Into<String>) -> Collection {
+        self.parent = Some(collection.into());
+        self
+    }
+
+    /// `singleton: true`: the one instance of its kind.
+    #[must_use]
+    pub fn singleton(mut self) -> Collection {
+        self.singleton = true;
+        self
+    }
+
+    /// `item`: the schema of the table named `name` describes the collection's item.
+    #[must_use]
+    pub fn item(mut self, name: impl Into<String>) -> Collection {
+        self.item = Some(name.into());
+        self
+    }
+
+    /// The `query` registry (Annex Q).
+    #[must_use]
+    pub fn query(mut self, query: Query) -> Collection {
+        self.query = Some(query);
+        self
+    }
+
+    /// An extension member `x-<tool>` of the collection document.
+    #[must_use]
+    pub fn extension(mut self, name: impl Into<String>, value: Value) -> Collection {
+        self.extensions.insert(name.into(), value);
+        self
+    }
+}
+
 /// The tool's table: everything the catalog says that clap does not, keyed by operation id (approaches/rust.md 1).
 #[derive(Debug, Clone)]
 pub struct Table {
     tool: String,
     tool_version: String,
     level: Level,
-    path_shape: Vec<String>,
+    surface: String,
     share: Vec<String>,
     arguments: BTreeMap<String, ArgRow>,
     schemas: Map<String, Value>,
     errors: Vec<CodeInfo>,
     warnings: Vec<WarningInfo>,
     extensions: BTreeMap<String, Value>,
-    group_extensions: BTreeMap<String, BTreeMap<String, Value>>,
+    /// In declared order: a parent before its children.
+    collections: Vec<(String, Collection)>,
     schema_example: Option<String>,
-    guide: Option<(String, String)>,
+    guides: Vec<String>,
     operations: BTreeMap<String, Op>,
     /// What the builders were given wrongly (a name twice); the projection reports the first.
     defects: Vec<String>,
 }
 
 impl Table {
-    /// The table of `tool` at `tool_version`, claiming `level`.
+    /// The table of `tool` at `tool_version`, claiming `level`, on the surface `v1`.
     pub fn new(tool: impl Into<String>, tool_version: impl Into<String>, level: Level) -> Table {
         Table {
             tool: tool.into(),
             tool_version: tool_version.into(),
             level,
-            path_shape: Vec::new(),
+            surface: "v1".to_string(),
             share: Vec::new(),
             arguments: BTreeMap::new(),
             schemas: Map::new(),
             errors: Vec::new(),
             warnings: Vec::new(),
             extensions: BTreeMap::new(),
-            group_extensions: BTreeMap::new(),
+            collections: Vec::new(),
             schema_example: None,
-            guide: None,
+            guides: Vec::new(),
             operations: BTreeMap::new(),
             defects: Vec::new(),
         }
     }
 
-    /// `tree.pathShape` (core 4.1.1): one label per word of an id of full length.
+    /// `tree.surface` (core 12.3): `v1`, `v2`, …
     #[must_use]
-    pub fn path_shape<I, S>(mut self, labels: I) -> Table
-    where
-        I: IntoIterator<Item = S>,
-        S: Into<String>,
-    {
-        self.path_shape = labels.into_iter().map(Into::into).collect();
+    pub fn surface(mut self, surface: impl Into<String>) -> Table {
+        self.surface = surface.into();
+        self
+    }
+
+    /// The collection `name`, in declared order: a parent before its children (core 12.3). Every collection of the tree
+    /// has one; at L2 the crate's `skills` may be named with [`Collection::new`] to place it, and is last otherwise.
+    #[must_use]
+    pub fn collection(mut self, name: impl Into<String>, collection: Collection) -> Table {
+        let name = name.into();
+        if self.collections.iter().any(|(held, _)| *held == name) {
+            self.defects.push(format!(
+                "the table declares the collection `{name}` twice (core 4.1.3 R4)"
+            ));
+        }
+        self.collections.push((name, collection));
         self
     }
 
@@ -462,33 +538,22 @@ impl Table {
         self
     }
 
-    /// An extension member `x-<tool>` of the `group` document of `group`.
-    #[must_use]
-    pub fn group_extension(
-        mut self,
-        group: impl Into<String>,
-        name: impl Into<String>,
-        value: Value,
-    ) -> Table {
-        self.group_extensions
-            .entry(group.into())
-            .or_default()
-            .insert(name.into(), value);
-        self
-    }
-
-    /// The operation the examples of `schema` name (`{"operation": <id>}`): any operation of the tool.
+    /// The operation the examples of `schema` name (`{"operation": <id>}`, and `{"collection": <its collection>}`): any
+    /// operation of the tool.
     #[must_use]
     pub fn schema_example(mut self, operation: impl Into<String>) -> Table {
         self.schema_example = Some(operation.into());
         self
     }
 
-    /// What the guide operation `skills_show` needs of the tool (core 12.8, required at L2): the code it refuses an unknown
-    /// guide name with, and the name of one guide, for its example.
+    /// The ids of the tool's guides (core 12.8, required at L2): the examples of `skills.get` name the first two.
     #[must_use]
-    pub fn guides(mut self, not_found: impl Into<String>, example: impl Into<String>) -> Table {
-        self.guide = Some((not_found.into(), example.into()));
+    pub fn guides<I, S>(mut self, ids: I) -> Table
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.guides.extend(ids.into_iter().map(Into::into));
         self
     }
 
@@ -508,11 +573,9 @@ impl Table {
 /// The catalog of a tool, as typed documents and as the [`Catalog`] built from them.
 #[derive(Debug, Clone)]
 pub struct Projection {
-    /// The `tree` document.
+    /// The `tree` document, with the collection documents in declared order (a parent before its children).
     pub tree: TreeDoc,
-    /// The `group` documents, each group before the groups and operations below it.
-    pub groups: Vec<GroupDoc>,
-    /// The `operation` documents in tree order.
+    /// The `operation` documents, sorted by id.
     pub operations: Vec<OperationDoc>,
     /// The `schemas` documents, one per operation in the same order.
     pub schemas: Vec<SchemasDoc>,

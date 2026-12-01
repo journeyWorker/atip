@@ -2,7 +2,7 @@
 //! of its operation, `atip::input::read` over what clap parsed, and the steps the answer renders back to argv (Table T9)
 //! read again by the same command.
 
-use atip::catalog::derive_input;
+use atip::catalog::{derive_input, Catalog};
 use atip::doc::{Argument, Cli, Constraint, InputDoc, ValueType};
 use atip::input::{self, Process, Received, Request, Spec};
 use atip::{cursor, help, plan};
@@ -15,7 +15,7 @@ fn argument(name: &str, value_type: ValueType) -> Argument {
     argument
 }
 
-/// The full argument set of `acme member list`: the `team` context argument, a repeatable `tag` comma list, and the
+/// The full argument set of `acme members list`: the `team` context argument, a repeatable `tag` comma list, and the
 /// reserved `limit`, `cursor`, `commit`, `planDigest` and `fields`.
 fn arguments() -> Vec<Argument> {
     let mut team = argument("team", ValueType::String);
@@ -40,7 +40,7 @@ fn arguments() -> Vec<Argument> {
 
 fn command() -> Command {
     Command::new("acme").subcommand(
-        Command::new("member").subcommand(
+        Command::new("members").subcommand(
             Command::new("list")
                 .arg(Arg::new("team").long("team").short('t'))
                 .arg(Arg::new("tag").long("tag").action(ArgAction::Append))
@@ -59,6 +59,7 @@ fn command() -> Command {
 struct Fixture {
     arguments: Vec<Argument>,
     constraints: Vec<Constraint>,
+    catalog: Catalog,
 }
 
 impl Fixture {
@@ -66,12 +67,13 @@ impl Fixture {
         Fixture {
             arguments: arguments(),
             constraints,
+            catalog: Catalog::default(),
         }
     }
 
     fn spec(&self) -> Spec<'_> {
         Spec {
-            operation: "member_list",
+            operation: "members.list",
             arguments: &self.arguments,
             constraints: &self.constraints,
             input: InputDoc {
@@ -80,6 +82,7 @@ impl Fixture {
                 max_items: None,
             },
             errors: &[],
+            catalog: &self.catalog,
         }
     }
 }
@@ -100,11 +103,14 @@ fn read(spec: &Spec<'_>, argv: &[String]) -> Result<Request, atip::Error> {
 }
 
 fn id_of(words: &[String]) -> String {
-    atip::id::from_words(words)
+    atip::id::join(
+        words.first().map(String::as_str),
+        words.get(1).map_or("", String::as_str),
+    )
 }
 
 fn words(argv: &[&str]) -> Vec<String> {
-    ["member", "list"]
+    ["members", "list"]
         .iter()
         .chain(argv)
         .map(|word| (*word).to_string())
@@ -153,7 +159,7 @@ fn the_flag_form_and_the_input_form_give_the_same_document_and_the_input_schema_
         .iter()
         .map(|argument| serde_json::to_value(argument).expect("JSON"))
         .collect();
-    let validator = atip::schema::compile(&derive_input(&values)).expect("Input compiles");
+    let validator = atip::schema::compile(&derive_input(&values, None)).expect("Input compiles");
     let value = Value::Object(flags.arguments);
     assert_eq!(
         atip::schema::problems_of(&validator, &value),
@@ -198,14 +204,27 @@ fn the_next_page_step_rendered_to_argv_is_read_back_as_the_same_request() {
         &words(&["-t", "core", "--tag", "a,b", "--limit", "2"]),
     )
     .expect("first page");
-    let issued = cursor::issue("member_list", &first.arguments, None, "member:2").expect("cursor");
-    let step = cursor::next_page("member_list", &first.carried(), &issued);
+    let issued = cursor::issue(
+        "members.list",
+        &first.arguments,
+        &Map::new(),
+        None,
+        "member:2",
+    )
+    .expect("cursor");
+    let step = cursor::next_page("members.list", &first.carried(), &issued);
     let mut argv = step.to_argv();
     assert_eq!(argv.pop().as_deref(), Some("--json"));
     let second = read(&spec, &argv).expect("the step runs as it stands");
     assert_eq!(second.arguments["cursor"], json!(issued));
     assert_eq!(
-        cursor::resume(&issued, "member_list", &second.arguments, None),
+        cursor::resume(
+            &issued,
+            "members.list",
+            &second.arguments,
+            &Map::new(),
+            None
+        ),
         Ok("member:2".to_string()),
         "the cursor binds the same arguments the step carried"
     );
@@ -215,8 +234,8 @@ fn the_next_page_step_rendered_to_argv_is_read_back_as_the_same_request() {
         &words(&["-t", "ops", "--tag", "a,b", "--cursor", &issued]),
     )
     .expect("reads");
-    let error =
-        cursor::resume(&issued, "member_list", &other.arguments, None).expect_err("other team");
+    let error = cursor::resume(&issued, "members.list", &other.arguments, &Map::new(), None)
+        .expect_err("other team");
     assert_eq!(
         (error.code(), error.reason_name(), error.field_pointer()),
         ("CURSOR_INVALID", Some("ARGUMENTS_CHANGED"), Some("/cursor"))
@@ -232,7 +251,7 @@ fn the_commit_step_rendered_to_argv_commits_exactly_the_previewed_plan() {
     let digest =
         plan::digest_of(&json!({"effects": [], "inputs": {"arguments": preview.carried()}}))
             .expect("digest");
-    let step = plan::commit_step("member_list", &preview.carried(), &digest);
+    let step = plan::commit_step("members.list", &preview.carried(), &digest);
     let mut argv = step.to_argv();
     argv.pop();
     let commit = read(&spec, &argv).expect("the commit step runs as it stands");

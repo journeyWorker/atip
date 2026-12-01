@@ -10,11 +10,13 @@
 //!
 //! [`Declared::select`] reads the argument against a declaration: an item that is not a selectable path is refused with
 //! `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>` and `expected` the selectable paths (Annex F4 rule
-//! 6). The projection ([`project`], [`Projection`]) keeps the kept paths and what covers or leads to them (Annex F4 rules
-//! 2–4). [`declaration_problems`] holds a declaration and the schemas it points at to the contract: every cut node is
-//! projectable (Annex F5), every path names a member of the record schema and goes through arrays only with `[]`, and a
-//! member is written in brackets exactly when its name is not an identifier. A tool's tests run it for each output
-//! that declares `fields`.
+//! 6). A [`Plan`] holds the two scopes of projection (Annex F4 rule 1, Annex Q5 rule 3): the top level, projected when
+//! the request gives `fields` or the output declares `fields.default`, and each relation `include` names with an
+//! effective selection; it orders `meta.fields` by Annex F4 rule 5 ([`declaration_order`]) and projects each record
+//! ([`project`]: the kept paths and what covers or leads to them, rules 2–4). [`declaration_problems`] holds a
+//! declaration and the schemas it points at to the contract: every cut node is projectable (Annex F5), every path names a
+//! member of the record schema and goes through arrays only with `[]`, and a member is written in brackets exactly when
+//! its name is not an identifier. A tool's tests run it for each output that declares `fields`.
 //!
 //! A schema is looked up by `#/schemas/<Name>` in the `schemas` of the operation's `schemas` answer (core 12.6). The
 //! walk through `$ref` and a null-admitting union is [`catalog::cut_node`], and the derived surfaces' relaxation of a
@@ -25,7 +27,7 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
-use crate::catalog::{self, name_of_ref, path_segments, PathSegment};
+use crate::catalog::{self, name_of_ref, path_segments, Catalog, PathSegment};
 use crate::doc::Fields;
 use crate::error::{pointer, pointer_tokens, Error};
 use crate::help::nearest;
@@ -221,21 +223,171 @@ fn project_at(value: &Value, prefix: &mut Vec<String>, kept: &[Vec<&str>]) -> Va
     }
 }
 
-/// A projection ready to apply to an output's `data`: where the records are, and the paths kept.
+/// One relation `include` names, as its scope of projection runs (Annex Q5 rule 3, Annex F4 rule 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Projection {
-    /// RFC 6901 pointer of the record or the array of records in `data` (`""` when `data` is the record).
-    pub records: String,
-    pub kept: Vec<FieldPath>,
+pub struct Included {
+    /// The member of the item that holds the related item(s).
+    pub name: String,
+    /// The member is an array of related items.
+    pub many: bool,
+    /// The kept paths below one related item, ordered by Annex F4 rule 5 against the target collection's `keep` and
+    /// `paths`; `None` when the relation has no effective selection and each related item is kept whole.
+    pub kept: Option<Vec<FieldPath>>,
 }
 
-impl Projection {
-    /// `meta.fields`: the kept paths, each in its one spelling.
-    pub fn meta_fields(&self) -> Vec<String> {
-        self.kept.iter().map(ToString::to_string).collect()
+impl Included {
+    /// The relation's path in the record: `owners` (the member itself).
+    fn member(&self) -> PathSegment {
+        PathSegment {
+            key: self.name.clone(),
+            array: false,
+            bracket: !is_identifier(&self.name),
+        }
     }
 
-    /// Projects every record of `data`. A pointer that leads nowhere changes nothing.
+    /// The kept paths under the relation's path: `owners[].id` for a relation with `many`, `owner.id` without.
+    fn prefixed(&self) -> Option<Vec<FieldPath>> {
+        let kept = self.kept.as_ref()?;
+        let mut member = self.member();
+        member.array = self.many;
+        Some(
+            kept.iter()
+                .map(|path| {
+                    let mut segments = vec![member.clone()];
+                    segments.extend(path.0.iter().cloned());
+                    FieldPath(segments)
+                })
+                .collect(),
+        )
+    }
+}
+
+/// The projection a request asks of one output (Annex F4 rule 1, Annex Q5 rules 1 and 3): the top-level scope when the
+/// request gives `fields` or the output declares `fields.default`, one scope per relation `include` names that has an
+/// effective selection, and the relations `include` does not name, whose members are absent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    /// RFC 6901 pointer of the record or the array of records in `data` (`""` when `data` is the record).
+    pub records: String,
+    /// The top-level kept paths, the included relations' kept paths among them; `None` when the top level is not
+    /// projected.
+    pub top: Option<Vec<FieldPath>>,
+    /// The relations `include` names, in `query.relations` order.
+    pub included: Vec<Included>,
+    /// The relations of the collection `include` does not name.
+    pub excluded: Vec<String>,
+}
+
+impl Plan {
+    /// Plans the projection of an output whose records sit at `records` (the declaration's `records` when there is
+    /// one): `declared` its `fields` declaration, `selection` what [`Declared::select`] made of the request, `include`
+    /// the request's `include`, `catalog` and `operation` where the relations and their targets' `keep` and `paths` are
+    /// read. The request is valid: `include` names declared relations with selectable paths.
+    pub fn new(
+        catalog: &Catalog,
+        operation: &str,
+        records: &str,
+        declared: Option<&Declared>,
+        selection: Option<&Selection>,
+        include: Option<&Value>,
+    ) -> Plan {
+        let include = include.and_then(Value::as_object);
+        let relations = catalog
+            .query_of(operation)
+            .map_or_else(Default::default, |query| {
+                catalog::list(&query["relations"]).to_vec()
+            });
+        let parse = |texts: &[Value]| -> Vec<FieldPath> {
+            texts
+                .iter()
+                .filter_map(Value::as_str)
+                .filter_map(|text| FieldPath::parse(text).ok())
+                .collect()
+        };
+        let (mut included, mut excluded) = (Vec::new(), Vec::new());
+        for relation in &relations {
+            let name = catalog::name_of(relation).to_string();
+            let Some(options) = include.and_then(|include| include.get(&name)) else {
+                excluded.push(name);
+                continue;
+            };
+            let effective = options
+                .get("fields")
+                .and_then(Value::as_array)
+                .or_else(|| relation["fields"].as_array())
+                .map(|texts| parse(texts));
+            let (keep, paths) = relation["collection"]
+                .as_str()
+                .and_then(|collection| catalog.target_fields(collection))
+                .map_or_else(Default::default, |(paths, keep)| {
+                    let parse = |texts: Vec<String>| -> Vec<FieldPath> {
+                        texts
+                            .iter()
+                            .filter_map(|text| FieldPath::parse(text).ok())
+                            .collect()
+                    };
+                    (parse(keep), parse(paths))
+                });
+            let kept = effective.map(|selected| {
+                let mut all = keep.clone();
+                all.extend(selected);
+                declaration_order(all, &keep, &paths)
+            });
+            included.push(Included {
+                name,
+                many: relation["many"] == true,
+                kept,
+            });
+        }
+        let top = declared.zip(selection).map(|(declared, selection)| {
+            let mut all = declared.keep.clone();
+            all.extend(selection.selected.iter().cloned());
+            let mut kept = declaration_order(all, &declared.keep, &declared.paths);
+            kept.retain(|path| {
+                !excluded
+                    .iter()
+                    .any(|name| path.0.first().is_some_and(|first| first.key == *name))
+            });
+            for relation in &included {
+                let paths = relation
+                    .prefixed()
+                    .unwrap_or_else(|| vec![FieldPath(vec![relation.member()])]);
+                for path in paths {
+                    if !kept.contains(&path) {
+                        kept.push(path);
+                    }
+                }
+            }
+            kept
+        });
+        Plan {
+            records: declared
+                .map_or_else(|| records.to_string(), |declared| declared.records.clone()),
+            top,
+            included,
+            excluded,
+        }
+    }
+
+    /// `meta.fields` (Annex F4 rule 5): the top-level kept paths when the top level is projected, else the kept paths
+    /// of the projected relations in `query.relations` order; `None` when no projection runs.
+    pub fn meta_fields(&self) -> Option<Vec<String>> {
+        if let Some(top) = &self.top {
+            return Some(top.iter().map(ToString::to_string).collect());
+        }
+        let relations: Vec<String> = self
+            .included
+            .iter()
+            .filter_map(Included::prefixed)
+            .flatten()
+            .map(|path| path.to_string())
+            .collect();
+        (!relations.is_empty()).then_some(relations)
+    }
+
+    /// Projects every record of `data`: a relation `include` does not name is removed; then the top-level kept paths
+    /// when the top level is projected, else each included relation's items by its kept paths. A pointer that leads
+    /// nowhere changes nothing.
     pub fn apply(&self, data: &mut Value) {
         let Some(target) = pointer_mut(data, &self.records) else {
             return;
@@ -243,12 +395,64 @@ impl Projection {
         match target {
             Value::Array(records) => {
                 for record in records {
-                    *record = project(record, &self.kept);
+                    self.apply_record(record);
                 }
             }
-            record => *record = project(record, &self.kept),
+            record => self.apply_record(record),
         }
     }
+
+    fn apply_record(&self, record: &mut Value) {
+        let Some(members) = record.as_object_mut() else {
+            return;
+        };
+        for name in &self.excluded {
+            members.remove(name);
+        }
+        if let Some(top) = &self.top {
+            *record = project(record, top);
+            return;
+        }
+        for relation in &self.included {
+            if let (Some(kept), Some(related)) = (&relation.kept, members.get_mut(&relation.name)) {
+                *related = project(related, kept);
+            }
+        }
+    }
+}
+
+/// `paths` in the order of Annex F4 rule 5, each once: the `keep` paths first, in `keep` order; each other path at the
+/// position in `declared` of the longest declared entry it equals or extends (a map key takes the place of its map);
+/// paths under one entry in their given order; a path no entry matches last.
+pub fn declaration_order(
+    paths: Vec<FieldPath>,
+    keep: &[FieldPath],
+    declared: &[FieldPath],
+) -> Vec<FieldPath> {
+    let entry = |path: &FieldPath| -> usize {
+        if let Some(at) = keep.iter().position(|kept| kept == path) {
+            return at;
+        }
+        let best = declared
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.covers(path))
+            .max_by_key(|(at, entry)| (entry.0.len(), std::cmp::Reverse(*at)))
+            .map_or(declared.len(), |(at, _)| at);
+        keep.len() + best
+    };
+    let mut unique: Vec<FieldPath> = Vec::with_capacity(paths.len());
+    for path in paths {
+        if !unique.contains(&path) {
+            unique.push(path);
+        }
+    }
+    let mut ranked: Vec<(usize, FieldPath)> = unique
+        .into_iter()
+        .map(|path| (entry(&path), path))
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.into_iter().map(|(_, path)| path).collect()
 }
 
 /// The value at the RFC 6901 `pointer`, going through object members only (Annex F2).
@@ -276,8 +480,9 @@ pub struct Declared {
 /// What the `fields` argument (or the declared default) selected.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selection {
-    /// The paths of the answer: the always-kept ones, then the selected, each once.
-    pub kept: Vec<FieldPath>,
+    /// The selected paths, in the order of the request (or of `default`), each once; the always-kept ones are the
+    /// declaration's.
+    pub selected: Vec<FieldPath>,
 }
 
 impl Declared {
@@ -348,7 +553,9 @@ impl Declared {
     /// a declared map), or one of the always-kept paths.
     pub fn select(&self, requested: Option<&[String]>) -> Result<Option<Selection>, Error> {
         let Some(requested) = requested else {
-            return Ok((!self.default.is_empty()).then(|| self.selection_of(&self.default)));
+            return Ok((!self.default.is_empty()).then(|| Selection {
+                selected: self.default.clone(),
+            }));
         };
         let mut selected: Vec<FieldPath> = Vec::new();
         for (index, item) in requested.iter().enumerate() {
@@ -384,43 +591,12 @@ impl Declared {
                 selected.push(path);
             }
         }
-        Ok(Some(self.selection_of(&selected)))
+        Ok(Some(Selection { selected }))
     }
 
-    fn selection_of(&self, selected: &[FieldPath]) -> Selection {
-        let mut kept = self.keep.clone();
-        for path in selected {
-            if !kept.contains(path) {
-                kept.push(path.clone());
-            }
-        }
-        Selection { kept }
-    }
-
-    /// The projection of `selection` for an output's `data`.
-    pub fn projection(&self, selection: &Selection) -> Projection {
-        Projection {
-            records: self.records.clone(),
-            kept: selection.kept.clone(),
-        }
-    }
-
-    /// Selects with `requested` and projects `data`: the `meta.fields` of the answer, or `None` when nothing was
-    /// selected and `data` is left whole.
-    ///
-    /// # Errors
-    /// As [`Declared::select`]; `data` is not changed then.
-    pub fn apply(
-        &self,
-        requested: Option<&[String]>,
-        data: &mut Value,
-    ) -> Result<Option<Vec<String>>, Error> {
-        let Some(selection) = self.select(requested)? else {
-            return Ok(None);
-        };
-        let projection = self.projection(&selection);
-        projection.apply(data);
-        Ok(Some(projection.meta_fields()))
+    /// Where the records are in `data`: the declaration's `records`.
+    pub fn records(&self) -> &str {
+        &self.records
     }
 }
 
@@ -894,6 +1070,26 @@ mod tests {
         FieldPath::parse(text).unwrap_or_else(|error| panic!("{error}"))
     }
 
+    /// Selects `requested` and projects `data` as a tool does for an output without relations: the `meta.fields` it
+    /// reports.
+    fn apply(
+        declared: &Declared,
+        requested: Option<&[String]>,
+        data: &mut Value,
+    ) -> Result<Option<Vec<String>>, Error> {
+        let selection = declared.select(requested)?;
+        let plan = Plan::new(
+            &Catalog::default(),
+            "members.list",
+            "",
+            Some(declared),
+            selection.as_ref(),
+            None,
+        );
+        plan.apply(data);
+        Ok(plan.meta_fields())
+    }
+
     /// The schemas of a member listing: records under `/members`, a nested object, an array of objects, a map.
     fn schemas() -> Map<String, Value> {
         json!({
@@ -991,9 +1187,7 @@ mod tests {
             {"id": 1, "profile": {"name": "Ada", "bio": "x"}, "owners": [{"email": "a@x", "name": "A"}], "attributes": {"k": "v"}, "notes": null},
             {"id": 2, "profile": null, "owners": []}]});
         let requested = ["profile.name".to_string(), "owners[].email".to_string()];
-        let meta = declared
-            .apply(Some(&requested), &mut data)
-            .expect("selects");
+        let meta = apply(&declared, Some(&requested), &mut data).expect("selects");
         assert_eq!(
             data,
             json!({"team": "core", "members": [
@@ -1011,7 +1205,7 @@ mod tests {
         );
         let mut whole = json!({"team": "core", "members": [{"id": 1, "owners": []}]});
         assert_eq!(
-            declared.apply(None, &mut whole),
+            apply(&declared, None, &mut whole),
             Ok(None),
             "no default: the whole record, no meta.fields"
         );
@@ -1025,7 +1219,7 @@ mod tests {
             Declared::of_output(&fields, &schemas(), "#/schemas/MemberList").expect("declared");
         let mut data =
             json!({"members": [{"id": 1, "profile": {"name": "Ada", "bio": "x"}, "owners": []}]});
-        let meta = declared.apply(None, &mut data).expect("default");
+        let meta = apply(&declared, None, &mut data).expect("default");
         assert_eq!(
             meta,
             Some(vec!["id".to_string(), "profile.name".to_string()])
@@ -1082,9 +1276,7 @@ mod tests {
         let mut data =
             json!({"members": [{"id": 1, "attributes": {"region": "eu", "tier": "x"}}, {"id": 2}]});
         let requested = ["attributes.region".to_string()];
-        let meta = declared
-            .apply(Some(&requested), &mut data)
-            .expect("a key of the map");
+        let meta = apply(&declared, Some(&requested), &mut data).expect("a key of the map");
         assert_eq!(
             meta,
             Some(vec!["id".to_string(), "attributes.region".to_string()])
