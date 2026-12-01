@@ -4,25 +4,27 @@
  * every ATIP tool, and discovery is `read` with `{"operation": "schema"}`. A call answers the envelope in
  * `structuredContent` and as compact JSON text, `isError` from `ok`; an operation called through another effect's tool
  * is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. When the caller gives a `progressToken`, each stream event is
- * one `notifications/progress`. The JSON-RPC 2.0 framing is the few methods this needs, in both MCP eras: a request whose
- * `_meta` carries `io.modelcontextprotocol/protocolVersion` `2026-07-28` is served without a handshake (`server/discover`,
- * `tools/list`, `tools/call`, each result with `resultType`), and `initialize` agrees on `2025-11-25` for a client of that
- * era (`ping`, `tools/list`, `tools/call`); `serveStdio` runs it over newline-delimited stdin and stdout.
+ * one `notifications/progress`. The JSON-RPC 2.0 framing is the few methods this needs in MCP `2026-07-28`, the one
+ * revision the binding speaks: every request carries its protocol version and the client's capabilities in `_meta`
+ * (a request without them, an `initialize` among them, is `-32602`; another version is `-32022`), and the server answers
+ * `server/discover`, `tools/list` and `tools/call`, each result with `resultType: "complete"` and the server's info in
+ * `_meta`. `serveStdio` runs it over newline-delimited stdin and stdout.
  */
 import { MCP_TOOLS, type McpTool } from "./catalog.ts";
 import type { FailureDetails } from "./codes.ts";
-import { failureEnvelope, failureOf, unresolved } from "./core.ts";
+import { failureEnvelope, failureOf, tooLarge, unresolved } from "./core.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
 
-/** The stateless revision: the version travels in every request's `_meta`, and there is no handshake. */
-const MODERN = "2026-07-28";
-/** The revision of the `initialize` handshake, the only one `initialize` agrees on. */
-const LEGACY = "2025-11-25";
-/** The `_meta` key of a request's protocol version in the stateless revision. */
+/** The MCP revision the binding speaks (binding-mcp 1.2). */
+const MCP_REVISION = "2026-07-28";
+/** The `_meta` keys MCP requires on every request (binding-mcp 2.3.1). */
 const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
-/** The JSON-RPC error of a version the server does not speak (MCP 2026-07-28: UnsupportedProtocolVersionError). */
+const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
+/** The JSON-RPC error of a version the server does not speak (MCP: UnsupportedProtocolVersionError). */
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
+/** How long a client may keep the fixed `tools/list`: one day (binding-mcp 5.2.1). */
+const TOOLS_LIST_TTL_MS = 86_400_000;
 
 export interface McpHandlerOptions {
   /** The server shares the caller's file system (stdio): operations with a `path` argument are served (core 12.2.2). */
@@ -61,14 +63,11 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   const discover = { operation: "schema", arguments: {} };
   const refusal = (operation: string | undefined, schemaVersion: string, code: string, details: FailureDetails) =>
     failureEnvelope(tool.core, operation, schemaVersion, failureOf(code, details));
-  const result = (id: Json, envelope: JsonObject): JsonRpcMessage => ({
-    jsonrpc: "2.0",
-    id,
-    result: { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true },
-  });
-  /** A response in the stateless revision: every result carries `resultType` (binding-mcp 3.1: no atip meaning). */
-  const modern = (response: JsonRpcMessage): JsonRpcMessage =>
-    isJsonObject(response["result"]) ? { ...response, result: { ...response["result"], resultType: "complete" } } : response;
+  const serverInfo = { "io.modelcontextprotocol/serverInfo": { name: tool.name, version: tool.version } };
+  /** A result (binding-mcp 3.1): `resultType: "complete"` and the server's info in `_meta`. */
+  const answer = (id: Json, result: JsonObject): JsonRpcMessage => ({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result, _meta: serverInfo } });
+  const result = (id: Json, envelope: JsonObject): JsonRpcMessage =>
+    answer(id, { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true });
   /** A `tools/call`, resolved in the order of binding-mcp 2.1.2: the tool, the operation, its group, its effect. */
   const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
     const name = params["name"];
@@ -130,9 +129,12 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
         }),
       );
     }
+    // the size, once the operation resolved and before the input document is read (binding-mcp 2.1.2 step 5)
+    const given = input["arguments"];
+    const large = tooLarge(tool.core, operation, new TextEncoder().encode(compact(given ?? {})).length);
+    if (large !== undefined) return result(id, large);
     // only an omitted `arguments` is the empty input document (binding-mcp 2.2.1); any other value that is not an object is
     // refused, its pointer into the tool's arguments (T10)
-    const given = input["arguments"];
     if (given !== undefined && !isJsonObject(given)) {
       const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
       return result(
@@ -174,52 +176,20 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     if (!isJsonObject(parsed) || parsed["jsonrpc"] !== "2.0" || typeof parsed["method"] !== "string")
       return rpcError(isJsonObject(parsed) ? (parsed["id"] ?? null) : null, -32600, "Invalid Request");
     const id = parsed["id"];
-    if (id === undefined) return undefined; // a notification (notifications/initialized, cancellations) has no answer
+    if (id === undefined) return undefined; // a notification has no answer
     const params = isJsonObject(parsed["params"]) ? parsed["params"] : {};
-    const requested = isJsonObject(params["_meta"]) ? params["_meta"][VERSION_KEY] : undefined;
-    if (requested !== undefined && requested !== MODERN)
-      return rpcError(id, UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", { supported: [MODERN, LEGACY], requested });
-    if (requested === MODERN) {
-      // the stateless revision: no handshake, the version in every request (MCP 2026-07-28)
-      switch (parsed["method"]) {
-        case "server/discover":
-          return modern({
-            jsonrpc: "2.0",
-            id,
-            result: {
-              supportedVersions: [MODERN, LEGACY],
-              capabilities: { tools: {} },
-              _meta: { "io.modelcontextprotocol/serverInfo": { name: tool.name, version: tool.version } },
-              instructions,
-              ttlMs: 0,
-              cacheScope: "private",
-            },
-          });
-        case "tools/list":
-          return modern({ jsonrpc: "2.0", id, result: { tools: tool.toolsList() as unknown as Json, ttlMs: 0, cacheScope: "private" } });
-        case "tools/call":
-          return modern(await call(id, params, notify));
-        default:
-          return rpcError(id, -32601, `Method not found: ${parsed["method"]}`);
-      }
-    }
+    // the protocol fields of every request (binding-mcp 2.3): nothing is kept from one request for the next
+    const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
+    const requested = meta[VERSION_KEY];
+    if (typeof requested !== "string" || !isJsonObject(meta[CAPABILITIES_KEY]))
+      return rpcError(id, -32602, `Invalid params: every request carries ${VERSION_KEY} and ${CAPABILITIES_KEY} in _meta`, { supported: [MCP_REVISION] });
+    if (requested !== MCP_REVISION)
+      return rpcError(id, UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", { supported: [MCP_REVISION], requested });
     switch (parsed["method"]) {
-      case "initialize":
-        // the handshake of 2025-11-25, whatever the client asks: the stateless revision has none
-        return {
-          jsonrpc: "2.0",
-          id,
-          result: {
-            protocolVersion: LEGACY,
-            capabilities: { tools: {} },
-            serverInfo: { name: tool.name, version: tool.version },
-            instructions,
-          },
-        };
-      case "ping":
-        return { jsonrpc: "2.0", id, result: {} };
+      case "server/discover":
+        return answer(id, { supportedVersions: [MCP_REVISION], capabilities: { tools: {} }, instructions, ttlMs: 0, cacheScope: "public" });
       case "tools/list":
-        return { jsonrpc: "2.0", id, result: { tools: tool.toolsList() as unknown as Json } };
+        return answer(id, { tools: tool.toolsList() as unknown as Json, ttlMs: TOOLS_LIST_TTL_MS, cacheScope: "public" });
       case "tools/call":
         return call(id, params, notify);
       default:

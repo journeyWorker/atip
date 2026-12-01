@@ -662,10 +662,12 @@ fn http_exchange(
     out
 }
 
-/// One `tools/call`, `initialize` or `tools/list` of the MCP binding (MCP binding 2 to 6): the fixed `tools/list`, the
-/// `instructions` line, the resolution order of a call (an unknown tool name is a JSON-RPC error; a missing or unknown
-/// operation and a wrong tool are refusals in the result), `structuredContent` mirrored by one compact text block,
-/// `isError`, and progress notifications.
+/// One request of the MCP binding (MCP binding 2 to 6): the protocol fields of MCP `2026-07-28` before anything else
+/// (`-32602` without them, an `initialize` among them; `-32022` for another revision), `resultType` on every result,
+/// `server/discover` and its `instructions` line, the fixed `tools/list` with its caching hints, the resolution order
+/// of a call (an unknown tool name is a JSON-RPC error; a missing or unknown operation, a wrong tool and a size over
+/// `input.maxBytes` are refusals in the result), `structuredContent` mirrored by one compact text block, `isError`,
+/// and progress notifications.
 fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
     let mut out = Vec::new();
     let (request, response) = (&exchange["request"], &exchange["response"]);
@@ -676,33 +678,81 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
     {
         out.push("a JSON-RPC request and its response share the id".to_string());
     }
-    if request["method"] == "initialize" {
-        let instructions = text(&response["result"]["instructions"]);
+    let has_result = response.get("result").is_some();
+    if let Some(wanted) = crate::mcp::protocol_error(&request["params"]) {
+        let error = &response["error"];
+        let version = text(&request["params"]["_meta"][crate::mcp::VERSION_KEY]).into_owned();
+        if wanted["code"] == crate::mcp::INVALID_PARAMS {
+            if error["code"] != crate::mcp::INVALID_PARAMS || has_result {
+                out.push("a request without the protocol fields of MCP 2026-07-28 in _meta (an initialize among them) is the JSON-RPC error -32602, never a result (binding-mcp 2.3.1)".to_string());
+            }
+        } else if error["code"] != crate::mcp::UNSUPPORTED_PROTOCOL_VERSION || has_result {
+            out.push(format!("a request of revision {version} is the JSON-RPC error -32022, never a result (binding-mcp 2.3.2)"));
+        } else if !same(&error["data"], &wanted["data"]) {
+            out.push(format!(
+                "the -32022 error carries data {{supported: [\"{}\"], requested: \"{version}\"}}",
+                crate::mcp::REVISION
+            ));
+        }
+        return out;
+    }
+    if has_result && response["result"]["resultType"] != "complete" {
+        out.push(r#"every result has resultType "complete" (binding-mcp 3.1, 2.2.4)"#.to_string());
+    }
+    let result = &response["result"];
+    if request["method"] == "server/discover" {
+        if !result.is_object() {
+            out.push("server/discover answers a result (binding-mcp 5.1.4)".to_string());
+            return out;
+        }
+        if result["supportedVersions"] != json!([crate::mcp::REVISION]) {
+            out.push(format!(
+                "server/discover names the one supported version {}",
+                crate::mcp::REVISION
+            ));
+        }
+        if !result["capabilities"]["tools"].is_object() {
+            out.push("server/discover declares the tools capability".to_string());
+        }
+        if result["cacheScope"] != "public" || result["ttlMs"].as_u64().is_none() {
+            out.push(
+                "server/discover has cacheScope public and an integer ttlMs of at least 0"
+                    .to_string(),
+            );
+        }
         out.extend(crate::mcp::instructions_problem(
-            &instructions,
+            &text(&result["instructions"]),
             catalog.level() == "L2",
         ));
         return out;
     }
     if request["method"] == "tools/list" {
-        if !same(
-            &response["result"]["tools"],
-            &Value::Array(crate::mcp::tools_list()),
-        ) {
+        if !result.is_object() {
+            out.push(
+                "tools/list answers a result: the server takes no initialize first (binding-mcp 2.3)"
+                    .to_string(),
+            );
+            return out;
+        }
+        if !same(&result["tools"], &Value::Array(crate::mcp::tools_list())) {
             out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)".to_string());
         }
-        // the members the MCP revision defines (`ttlMs`, `cacheScope`, `resultType`, `_meta`) carry no atip meaning
-        // (MCP binding 3.1); the three tools are one page (5.2.1)
-        if response["result"].get("nextCursor").is_some() {
+        if result.get("nextCursor").is_some() {
             out.push("tools/list has no nextCursor".to_string());
+        }
+        if result["ttlMs"] != crate::mcp::TOOLS_LIST_TTL_MS || result["cacheScope"] != "public" {
+            out.push("tools/list has the fixed caching hints ttlMs 86400000 and cacheScope public (binding-mcp 5.2.1)".to_string());
         }
         return out;
     }
     if request["method"] != "tools/call" {
-        return vec![format!(
-            "method {} is none of initialize, tools/list, tools/call",
-            text(&request["method"])
-        )];
+        if response["error"]["code"] != -32601 {
+            out.push(format!(
+                "method {} is none of server/discover, tools/list, tools/call: the JSON-RPC error -32601 (binding-mcp 2.3.3)",
+                text(&request["method"])
+            ));
+        }
+        return out;
     }
     let params = &request["params"];
     let tool = text(&params["name"]).into_owned();
@@ -842,6 +892,29 @@ fn mcp_exchange(exchange: &Value, catalog: &Catalog) -> Vec<String> {
     }
     if error.is_some_and(|error| error["reason"] == "WRONG_TOOL") {
         out.push("WRONG_TOOL for an operation called through the tool of its effect".to_string());
+    }
+    // the size, once the operation resolved and before the input document is read (MCP binding 2.1.2 step 5)
+    let bytes = tool_arguments
+        .get("arguments")
+        .map_or(2, |given| given.to_string().len());
+    let max = document["input"]["maxBytes"].as_u64().unwrap_or(u64::MAX);
+    if u64::try_from(bytes).unwrap_or(u64::MAX) > max {
+        let too_large = error.is_some_and(|error| {
+            error["code"] == "INPUT_TOO_LARGE"
+                && error["reason"] == "TOO_MANY_BYTES"
+                && error["field"] == ""
+        });
+        if !too_large {
+            out.push(format!(
+                "arguments of {bytes} bytes, over input.maxBytes {max}, is INPUT_TOO_LARGE, reason TOO_MANY_BYTES, field \"\""
+            ));
+        }
+        let resolved = Request {
+            operation: Some(operation.to_string()),
+            ..Request::default()
+        };
+        out.extend(envelope_problems(catalog, envelope, Some(&resolved)));
+        return out;
     }
     if let Some(given) = tool_arguments
         .get("arguments")

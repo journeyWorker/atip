@@ -1,16 +1,16 @@
 //! The MCP driver (MCP binding 2 to 7; approaches/checker.md 3.5): the tool runs as an MCP server over stdio, started by
 //! the fixture's `serve.mcp` entry once per sequence in its copy of the fixture state and stopped with its process group
-//! when the sequence is over. The driver is a client of both MCP eras: it probes with `server/discover` and speaks
-//! `2026-07-28` (every request carries its protocol version in `_meta`) to a server that answers it, and falls back to
-//! the `initialize` handshake of `2025-11-25` otherwise (MCP `2026-07-28`, stdio: backward compatibility). The era found
-//! first holds for the run.
+//! when the sequence is over. The driver speaks MCP `2026-07-28` alone (MCP binding 1.2): there is no handshake, every
+//! request carries the protocol version, the client's capabilities and its info in `_meta`, and a server is ready once
+//! it answers `server/discover`.
 //!
 //! A request becomes a `tools/call` of the umbrella tool of its operation's effect with `{operation, arguments}` (Table
 //! T9); the answer is the envelope in `structuredContent` (or in the `data` of a JSON-RPC error), with the JSON-RPC
 //! response, the notifications and any request the server sent while the call was open. A server-to-client request is
 //! answered with a JSON-RPC error at once, so that a server waiting for it cannot hold the call. The checks of the MCP
 //! binding alone send what the rendering never makes (another tool, a missing operation, `arguments` that is no object,
-//! a `progressToken`, `tools/list`) through [`McpDriver::send_raw`] and [`McpDriver::rpc`].
+//! a `progressToken`, `tools/list`, `server/discover`, a request of another revision or without the protocol fields)
+//! through [`McpDriver::send_raw`] and [`McpDriver::rpc`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -18,7 +18,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -29,41 +29,6 @@ use crate::exec::{Call, RunError, Runner, Setting};
 use crate::fixture::{Fixture, McpServe};
 use crate::platform;
 use crate::snapshot::changed;
-
-/// The revision of the stateless era the driver speaks.
-pub const MODERN: &str = "2026-07-28";
-/// The revision of the `initialize` era the driver speaks.
-pub const LEGACY: &str = "2025-11-25";
-/// The JSON-RPC error of a modern server that does not speak the version a request asked for.
-const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
-/// How long the `server/discover` probe waits for an answer before the server counts as one of the `initialize` era.
-const PROBE_LIMIT: Duration = Duration::from_secs(3);
-
-/// The era of the MCP protocol a server is spoken to in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Era {
-    /// `2026-07-28`: no handshake, the version in every request's `_meta`.
-    Modern,
-    /// `2025-11-25`: the `initialize` handshake, then the requests.
-    Legacy,
-}
-
-/// What the server said of itself when the driver met it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Handshake {
-    pub era: Era,
-    /// The revisions the server speaks: `supportedVersions` of `server/discover`, else the one `initialize` agreed on.
-    pub versions: Vec<String>,
-    /// The server's `instructions`, when it gave them.
-    pub instructions: Option<String>,
-}
-
-impl Handshake {
-    /// Whether the server speaks both eras: a modern one whose `server/discover` lists `2025-11-25` too.
-    pub fn speaks_both(&self) -> bool {
-        self.era == Era::Modern && self.versions.iter().any(|version| version == LEGACY)
-    }
-}
 
 /// One JSON-RPC request and what came back while it was open.
 #[derive(Debug, Clone)]
@@ -84,8 +49,6 @@ pub struct Exchange {
     pub timed_out: bool,
     /// Whether the request is the rendering of a request by Table T9 (`false` for the raw calls of the MCP checks).
     pub rendered: bool,
-    /// The era the request was sent in.
-    pub era: Era,
     pub elapsed: Duration,
 }
 
@@ -175,6 +138,8 @@ pub struct Raw {
     pub params: Map<String, Value>,
     /// The operation the call stands for, for its findings.
     pub operation: Option<String>,
+    /// The params are sent as they are, without the protocol fields the driver adds to every other request.
+    pub bare: bool,
 }
 
 impl Raw {
@@ -188,6 +153,7 @@ impl Raw {
             method: "tools/call".to_string(),
             params,
             operation,
+            bare: false,
         }
     }
 
@@ -197,7 +163,24 @@ impl Raw {
             method: method.to_string(),
             params: Map::new(),
             operation: None,
+            bare: false,
         }
+    }
+
+    /// The same request with `params` sent as they are: no protocol fields unless they hold them (an `initialize`).
+    #[must_use]
+    pub fn bare(mut self, params: Value) -> Raw {
+        self.params = params.as_object().cloned().unwrap_or_default();
+        self.bare = true;
+        self
+    }
+
+    /// The same request in the protocol version `version`, the other protocol fields as the driver sends them.
+    #[must_use]
+    pub fn in_version(mut self, version: &str) -> Raw {
+        let meta = self.params.entry("_meta").or_insert_with(|| json!({}));
+        meta[atip::mcp::VERSION_KEY] = json!(version);
+        self
     }
 
     /// The same call with `params._meta.progressToken` set to `token`.
@@ -230,7 +213,6 @@ struct Server {
     errors: Arc<Mutex<Vec<u8>>>,
     readers: Vec<JoinHandle<()>>,
     ids: AtomicU64,
-    handshake: Handshake,
 }
 
 impl Drop for Server {
@@ -329,17 +311,14 @@ fn tail(bytes: &Mutex<Vec<u8>>) -> String {
     lines.into_iter().rev().collect::<Vec<_>>().join(" | ")
 }
 
-/// The `_meta` every modern request carries (MCP `2026-07-28`, versioning).
-fn modern_meta() -> Map<String, Value> {
+/// The protocol fields every request carries in `_meta` (MCP binding 2.3.1).
+fn protocol_fields() -> Map<String, Value> {
     let mut meta = Map::new();
     meta.insert(
-        "io.modelcontextprotocol/protocolVersion".to_string(),
-        json!(MODERN),
+        atip::mcp::VERSION_KEY.to_string(),
+        json!(atip::mcp::REVISION),
     );
-    meta.insert(
-        "io.modelcontextprotocol/clientCapabilities".to_string(),
-        json!({}),
-    );
+    meta.insert(atip::mcp::CAPABILITIES_KEY.to_string(), json!({}));
     meta.insert(
         "io.modelcontextprotocol/clientInfo".to_string(),
         json!({"name": "atip-check", "version": env!("CARGO_PKG_VERSION")}),
@@ -348,7 +327,8 @@ fn modern_meta() -> Map<String, Value> {
 }
 
 impl Server {
-    /// Sends `method` with `params` and waits up to `limit` for its response, keeping what the server sent meanwhile.
+    /// Sends `method` with `params`, the protocol fields added to `_meta` where it does not hold them, and waits up to
+    /// `limit` for its response, keeping what the server sent meanwhile.
     fn exchange(
         &self,
         method: &str,
@@ -356,18 +336,16 @@ impl Server {
         limit: Duration,
         rendered: bool,
     ) -> Exchange {
-        if self.handshake.era == Era::Modern {
-            let meta = params.entry("_meta").or_insert_with(|| json!({}));
-            if let Some(meta) = meta.as_object_mut() {
-                for (name, value) in modern_meta() {
-                    meta.entry(name).or_insert(value);
-                }
+        let meta = params.entry("_meta").or_insert_with(|| json!({}));
+        if let Some(meta) = meta.as_object_mut() {
+            for (name, value) in protocol_fields() {
+                meta.entry(name).or_insert(value);
             }
         }
         self.raw_exchange(method, params, limit, rendered)
     }
 
-    /// [`Server::exchange`] as it is, without the modern `_meta`.
+    /// [`Server::exchange`] with `params` as they are.
     fn raw_exchange(
         &self,
         method: &str,
@@ -393,7 +371,6 @@ impl Server {
             error: None,
             timed_out: false,
             rendered,
-            era: self.handshake.era,
             elapsed: Duration::ZERO,
         };
         if let Err(error) = write_line(&self.stdin, &exchange.request) {
@@ -411,7 +388,10 @@ impl Server {
                 break mark + at + 1;
             }
             if inbox.closed {
-                exchange.error = Some("the server's stdout ended before the response".to_string());
+                exchange.error = Some(format!(
+                    "the server's stdout ended before the response: {}",
+                    tail(&self.errors)
+                ));
                 break inbox.lines.len();
             }
             let left = limit.saturating_sub(started.elapsed());
@@ -442,31 +422,25 @@ impl Server {
         exchange.elapsed = started.elapsed();
         exchange
     }
-
-    /// Sends the notification `method`.
-    fn notify(&self, method: &str) -> Result<(), String> {
-        write_line(&self.stdin, &json!({"jsonrpc": "2.0", "method": method}))
-    }
 }
 
-/// What every request of a run shares: the runner, the `serve` entry, the probe, the era and the catalog.
+/// What every request of a run shares: the runner, the `serve` entry, the probe and the catalog's effects.
 struct Context<'a> {
     runner: &'a Runner,
     serve: &'a McpServe,
     probe: Option<&'a Request>,
-    era: &'a OnceLock<Era>,
     effects: &'a BTreeMap<String, String>,
 }
 
 impl Context<'_> {
-    /// Starts the server in the sequence at `root` and meets it in `era`, else in the era found first in the run, else
-    /// in the one its answer to `server/discover` shows.
+    /// Starts the server in the sequence at `root`. There is no handshake; the server is ready once it answers
+    /// `server/discover`, which MCP requires of every server, with a result or an error (what it answers is
+    /// `L1.mcp-discover`'s), so that what it writes while it starts is not taken for an effect of the first request.
     fn start(
         &self,
         root: &Path,
         env: &[(String, String)],
         empty: bool,
-        era: Option<Era>,
     ) -> Result<Server, RunError> {
         let mut call = Call::new(self.serve.argv.iter().cloned());
         call.env = self
@@ -491,116 +465,22 @@ impl Context<'_> {
         if let Some(stderr) = child.stderr.take() {
             readers.push(collect(stderr, Arc::clone(&errors)));
         }
-        let mut server = Server {
+        let server = Server {
             child,
             stdin,
             inbox,
             errors,
             readers,
             ids: AtomicU64::new(0),
-            handshake: Handshake {
-                era: Era::Legacy,
-                versions: Vec::new(),
-                instructions: None,
-            },
         };
-        let wanted = era.or_else(|| self.era.get().copied());
-        server.handshake = self.meet(&server, wanted)?;
-        if era.is_none() {
-            let _first = self.era.set(server.handshake.era);
+        let ready = server.exchange("server/discover", Map::new(), self.runner.timeout(), false);
+        if ready.response.is_none() {
+            return Err(RunError::Spawn(format!(
+                "the MCP server did not answer server/discover: {}",
+                ready.error.unwrap_or_default()
+            )));
         }
         Ok(server)
-    }
-
-    /// The handshake with `server`: `server/discover` unless the era is known to be `Legacy`, then `initialize` for a
-    /// server of that era.
-    fn meet(&self, server: &Server, era: Option<Era>) -> Result<Handshake, RunError> {
-        let limit = self.runner.timeout();
-        let ended = |what: &str| {
-            RunError::Spawn(format!("the MCP server {what}: {}", tail(&server.errors)))
-        };
-        if era != Some(Era::Legacy) {
-            let mut params = Map::new();
-            params.insert("_meta".to_string(), Value::Object(modern_meta()));
-            let probe = server.raw_exchange(
-                "server/discover",
-                params,
-                if era == Some(Era::Modern) {
-                    limit
-                } else {
-                    limit.min(PROBE_LIMIT)
-                },
-                false,
-            );
-            if let Some(result) = probe.result() {
-                let versions: Vec<String> = result["supportedVersions"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|version| version.as_str().map(str::to_string))
-                    .collect();
-                if !versions.iter().any(|version| version == MODERN) {
-                    return Err(ended(&format!(
-                        "speaks {versions:?} and the checker speaks {MODERN} and {LEGACY}"
-                    )));
-                }
-                return Ok(Handshake {
-                    era: Era::Modern,
-                    versions,
-                    instructions: result["instructions"].as_str().map(str::to_string),
-                });
-            }
-            if probe
-                .rpc_error()
-                .is_some_and(|error| error["code"] == UNSUPPORTED_PROTOCOL_VERSION)
-            {
-                return Err(ended(&format!(
-                    "does not speak {MODERN}: it answered server/discover with UnsupportedProtocolVersion"
-                )));
-            }
-            if probe.response.is_none()
-                && probe.error.as_deref().is_some_and(|e| e.contains("ended"))
-            {
-                return Err(ended("ended before it answered server/discover"));
-            }
-            if era == Some(Era::Modern) {
-                return Err(ended(&format!(
-                    "answered server/discover without a result in {MODERN}"
-                )));
-            }
-        }
-        let mut params = Map::new();
-        params.insert("protocolVersion".to_string(), json!(LEGACY));
-        params.insert("capabilities".to_string(), json!({}));
-        params.insert(
-            "clientInfo".to_string(),
-            json!({"name": "atip-check", "version": env!("CARGO_PKG_VERSION")}),
-        );
-        let initialized = server.raw_exchange("initialize", params, limit, false);
-        let Some(result) = initialized.result() else {
-            return Err(ended(&format!(
-                "answered neither server/discover ({MODERN}) nor initialize ({LEGACY}): {}",
-                initialized
-                    .error
-                    .clone()
-                    .unwrap_or_else(|| initialized.rendering())
-            )));
-        };
-        let version = result["protocolVersion"].as_str().unwrap_or_default();
-        if version != LEGACY {
-            return Err(ended(&format!(
-                "agreed on protocolVersion {version:?} in initialize; the checker speaks {LEGACY} there"
-            )));
-        }
-        let instructions = result["instructions"].as_str().map(str::to_string);
-        server
-            .notify("notifications/initialized")
-            .map_err(|error| ended(&error))?;
-        Ok(Handshake {
-            era: Era::Legacy,
-            versions: vec![LEGACY.to_string()],
-            instructions,
-        })
     }
 
     /// The `tools/call` of `request` by Table T9: the tool of its operation's effect (`read` for an id the catalog does
@@ -692,7 +572,7 @@ impl Context<'_> {
     fn send_fresh(&self, number: usize, request: &Request) -> Result<(Answer, Server), RunError> {
         let empty = matches!(request.state, State::Empty | State::WithoutSetup);
         let root = self.runner.make(number, empty)?;
-        let server = self.start(&root, &request.env, request.state == State::Empty, None)?;
+        let server = self.start(&root, &request.env, request.state == State::Empty)?;
         let answer = self.send_in(&server, number, request, true)?;
         Ok((answer, server))
     }
@@ -744,8 +624,6 @@ pub struct McpDriver {
     runner: Runner,
     serve: McpServe,
     probe: Option<Request>,
-    /// The era every server of the run is met in, once the first one showed it.
-    era: OnceLock<Era>,
     /// The effect of each operation of the catalog: the tool a request goes through.
     effects: BTreeMap<String, String>,
     catalog: Option<atip::Catalog>,
@@ -792,7 +670,6 @@ impl McpDriver {
             probe: None,
         };
         let mut runner = Runner::new(bin, &setting)?.with_jobs(jobs);
-        let era = OnceLock::new();
         let effects = BTreeMap::new();
         if !fixture.setup.is_empty() {
             let template = runner.template_root().to_path_buf();
@@ -800,10 +677,9 @@ impl McpDriver {
                 runner: &runner,
                 serve: &serve,
                 probe: None,
-                era: &era,
                 effects: &effects,
             };
-            let server = context.start(&template, &[], false, None)?;
+            let server = context.start(&template, &[], false)?;
             // Before discovery the effects are unknown: each setup request goes through the tool its answer names.
             for invocation in &fixture.setup {
                 let request = Request::step(&invocation.step());
@@ -843,7 +719,6 @@ impl McpDriver {
                 .probe
                 .as_ref()
                 .map(|probe| Request::step(&probe.step())),
-            era,
             effects,
             catalog: None,
             servers: BTreeMap::new(),
@@ -857,7 +732,6 @@ impl McpDriver {
             runner: &self.runner,
             serve: &self.serve,
             probe: self.probe.as_ref(),
-            era: &self.era,
             effects: &self.effects,
         }
     }
@@ -872,87 +746,66 @@ impl McpDriver {
     fn shared_server(&mut self) -> Result<usize, RunError> {
         let (number, root, _) = self.runner.shared_sequence()?;
         if !self.servers.contains_key(&number) {
-            let server = self.context().start(&root, &[], false, None)?;
+            let server = self.context().start(&root, &[], false)?;
             self.servers.insert(number, server);
         }
         self.shared = Some(number);
         Ok(number)
     }
 
-    /// A server in a fresh copy of the state, met in `era` (the run's when `None`): its sequence number.
-    fn fresh_server(&mut self, era: Option<Era>) -> Result<usize, RunError> {
+    /// A server in a fresh copy of the state: its sequence number.
+    fn fresh_server(&mut self) -> Result<usize, RunError> {
         self.settle();
         let (number, root) = self.runner.open(false)?;
-        let server = self.context().start(&root, &[], false, era)?;
+        let server = self.context().start(&root, &[], false)?;
         self.servers.insert(number, server);
         Ok(number)
     }
 
-    /// How the server of the shared sequence was met: the run's era, the revisions it speaks, its `instructions`.
-    ///
-    /// # Errors
-    /// As [`Driver::send`].
-    pub fn handshake(&mut self) -> Result<Handshake, RunError> {
-        let number = self.shared_server()?;
-        Ok(self.servers[&number].handshake.clone())
-    }
-
-    /// How a server met in `era` in a fresh copy introduces itself.
-    ///
-    /// # Errors
-    /// As [`Driver::send`], and when the server does not speak `era`.
-    pub fn handshake_in(&mut self, era: Era) -> Result<Handshake, RunError> {
-        let number = self.fresh_server(Some(era))?;
-        Ok(self.servers[&number].handshake.clone())
-    }
-
-    /// Sends the request `raw` of another method than `tools/call` (`tools/list`) in `state` and returns the exchange.
-    ///
-    /// # Errors
-    /// As [`Driver::send`].
-    pub fn rpc(&mut self, raw: &Raw, state: State, era: Option<Era>) -> Result<Exchange, RunError> {
-        let number = if state == State::Shared && era.is_none() {
-            self.shared_server()?
+    /// The server `raw` goes to in `state`: the shared one, or one in a fresh copy.
+    fn server_for(&mut self, state: State) -> Result<usize, RunError> {
+        if state == State::Shared {
+            self.shared_server()
         } else {
-            self.fresh_server(era)?
-        };
-        Ok(self.servers[&number].exchange(
-            &raw.method,
-            raw.params.clone(),
-            self.runner.timeout(),
-            false,
-        ))
+            self.fresh_server()
+        }
     }
 
-    /// Sends the `tools/call` `raw` in `state` (a fresh copy, or the shared one), met in `era` (the run's when `None`):
-    /// the call the rendering never makes, as it is. A refusal in a fresh copy is measured.
+    /// Sends `raw` to `server`: with the protocol fields the driver adds, or as it is when `raw` is bare.
+    fn exchange_raw(&self, number: usize, raw: &Raw) -> Exchange {
+        let server = &self.servers[&number];
+        let limit = self.runner.timeout();
+        if raw.bare {
+            server.raw_exchange(&raw.method, raw.params.clone(), limit, false)
+        } else {
+            server.exchange(&raw.method, raw.params.clone(), limit, false)
+        }
+    }
+
+    /// Sends the request `raw` of another method than `tools/call` (`tools/list`, `server/discover`, `initialize`) in
+    /// `state` and returns the exchange.
     ///
     /// # Errors
     /// As [`Driver::send`].
-    pub fn send_raw(
-        &mut self,
-        raw: &Raw,
-        state: State,
-        era: Option<Era>,
-    ) -> Result<Rc<Answer>, RunError> {
-        let number = if state == State::Shared && era.is_none() {
-            self.shared_server()?
-        } else {
-            self.fresh_server(era)?
-        };
+    pub fn rpc(&mut self, raw: &Raw, state: State) -> Result<Exchange, RunError> {
+        let number = self.server_for(state)?;
+        Ok(self.exchange_raw(number, raw))
+    }
+
+    /// Sends the `tools/call` `raw` in `state` (a fresh copy, or the shared one): the call the rendering never makes, as
+    /// it is. A refusal in a fresh copy is measured.
+    ///
+    /// # Errors
+    /// As [`Driver::send`].
+    pub fn send_raw(&mut self, raw: &Raw, state: State) -> Result<Rc<Answer>, RunError> {
+        let number = self.server_for(state)?;
         let measured = state != State::Shared;
         let before = if measured {
             Some(self.runner.snapshot(number)?)
         } else {
             None
         };
-        let server = &self.servers[&number];
-        let exchange = server.exchange(
-            &raw.method,
-            raw.params.clone(),
-            self.runner.timeout(),
-            false,
-        );
+        let exchange = self.exchange_raw(number, raw);
         let tool_arguments = raw.params.get("arguments");
         let arguments = tool_arguments
             .and_then(|arguments| arguments.get("arguments"))
@@ -966,17 +819,6 @@ impl McpDriver {
                 answer.changes = changed(&before, &self.runner.snapshot(number)?);
             }
         }
-        Ok(Rc::new(answer))
-    }
-
-    /// Sends `request`, rendered by Table T9, in a fresh copy to a server met in `era`.
-    ///
-    /// # Errors
-    /// As [`Driver::send`], and when the server does not speak `era`.
-    pub fn send_in_era(&mut self, request: &Request, era: Era) -> Result<Rc<Answer>, RunError> {
-        let number = self.fresh_server(Some(era))?;
-        let context = self.context();
-        let answer = context.send_in(&self.servers[&number], number, request, true)?;
         Ok(Rc::new(answer))
     }
 }
@@ -997,7 +839,7 @@ impl Driver for McpDriver {
         let empty = matches!(request.state, State::Empty | State::WithoutSetup);
         let (number, root) = self.runner.open(empty)?;
         let context = self.context();
-        let server = context.start(&root, &request.env, request.state == State::Empty, None)?;
+        let server = context.start(&root, &request.env, request.state == State::Empty)?;
         let answer = context.send_in(&server, number, request, true)?;
         self.servers.insert(number, server);
         Ok(Rc::new(answer))
@@ -1005,10 +847,6 @@ impl Driver for McpDriver {
 
     fn send_many(&mut self, requests: &[Request]) -> Result<Vec<Rc<Answer>>, RunError> {
         self.settle();
-        // The first server shows the era before the others start alongside it.
-        if self.era.get().is_none() {
-            let _shared = self.shared_server()?;
-        }
         let first = self.runner.reserve_many(requests.len());
         let context = self.context();
         let run_one = |at: usize| -> Result<Answer, RunError> {
@@ -1067,7 +905,7 @@ impl Driver for McpDriver {
         let env = requests
             .first()
             .map_or_default(|request| request.env.clone());
-        let server = context.start(&root, &env, false, None)?;
+        let server = context.start(&root, &env, false)?;
         let answers: Vec<Result<Answer, RunError>> = thread::scope(|scope| {
             let handles: Vec<_> = requests
                 .iter()
@@ -1153,7 +991,7 @@ impl Driver for McpDriver {
 mod tests {
     use serde_json::json;
 
-    use super::{context_of, documents, Era, Exchange};
+    use super::{context_of, documents, Exchange};
 
     fn exchange(response: serde_json::Value) -> Exchange {
         Exchange {
@@ -1165,7 +1003,6 @@ mod tests {
             error: None,
             timed_out: false,
             rendered: true,
-            era: Era::Legacy,
             elapsed: std::time::Duration::ZERO,
         }
     }

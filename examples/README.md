@@ -98,12 +98,15 @@ T10, `401` carries a `WWW-Authenticate` that follows RFC 6750 when it is Bearer 
 `openapi.json` records `GET` and `HEAD` on `{base}/openapi.json` and the api-catalog, with a query string or a body that
 they ignore, and a `401` to an expired credential presented there.
 
-**MCP.** `request` and `response` are JSON-RPC objects. The server has three umbrella tools by effect, `read`, `write` and
+**MCP.** `request` and `response` are JSON-RPC objects of MCP `2026-07-28`: every request carries its protocol version,
+the client's capabilities and its info in `params._meta`, and every result has `resultType: "complete"` and the server's
+info in `_meta`; there is no `initialize`. The server has three umbrella tools by effect, `read`, `write` and
 `destructive`; a `tools/call` request holds `params.name` (the effect of the operation), `params.arguments` as
 `{operation, arguments}` and optionally `params._meta.progressToken`. A result holds `content` (one text block), `structuredContent` and `isError`;
 the text block must hold the same JSON, compact. An operation of another effect is `INPUT_INVALID`, reason `WRONG_TOOL`; an unknown operation or a group is an ordinary
 failure result; an unknown MCP tool name is a JSON-RPC error `-32602` whose `data` is the failure envelope. `notifications` lists the `notifications/progress` messages sent before the response, in order. `tools-list.json`
-records the `initialize` result (its `instructions`) and the fixed `tools/list`. A step is rendered to the tool of the
+records `server/discover` (its `instructions`), the fixed `tools/list` with its caching hints, a request of another
+revision refused with `-32022`, and an `initialize` refused with `-32602`. A step is rendered to the tool of the
 target's effect.
 
 ## What the checker derives
@@ -132,6 +135,7 @@ Each file breaks one rule and the name says which. The rules a script can check,
 | the catalog: Annex S2, the registries, members at their default | `core/invalid/schema-*` |
 | the contract schemas: the 1.x shapes (`meta.command`, `{command, argv}` steps, a string hint, `exit`) | `core/invalid/report-*` |
 | each binding's table: exit, status, `isError`, framing, OpenAPI equal to the derivation, `tools/list` equal to the fixed list, progress | `cli|http|mcp/invalid/*` (MCP: the fixed `tools/list`, the effect-to-tool rule, `WRONG_TOOL`, `-32602`) |
+| MCP `2026-07-28` alone: no `initialize`, `resultType` on every result, `-32022` for another revision | `mcp/invalid/initialize-*`, `result-type-missing`, `other-version-answered` |
 | the order of HTTP Table T10: a request with two faults is answered for the earlier step; an open operation answers without a credential | `http/invalid/precedence-*` |
 | the `401` answers of steps 5 and 6 are one answer; the `WWW-Authenticate` of a `401` follows RFC 6750 | `http/invalid/enumeration-differs`, `status-401-missing-*`, `challenge-*` |
 | the group's `OPERATION_REQUIRED` names the group in `meta.operation`; `idempotencyKey` is bounded | `core/invalid/report-failure-acme-operation-required-without-group`, `input-acme.deploy_start.key-*` |

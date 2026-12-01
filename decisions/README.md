@@ -3,7 +3,7 @@
 A decision record keeps one decision the owner took about ATIP, in the words it was taken, with the date, the version
 of the spec it went into and the spec sections it touched. The spec and its annexes carry none of this: they say what a
 tool and a caller must do, and a record here says why. Ids never change. A reason to change a decision goes through
-spec 15.1: a change that breaks a conforming tool or caller is `atip/2`. The text of D1 to D44 is kept as taken, so a
+`spec/core.md` 13: a change that breaks a conforming tool or caller is `atip/2`. The text of D1 to D44 is kept as taken, so a
 section number inside one is that of the release that took it; `approaches/migration.md` (From 1.2 to 1.3) maps the
 1.2 sections to the current ones. Non-normative documents cite a record as `decisions/D<n>` (D48).
 
@@ -60,3 +60,4 @@ section number inside one is that of the release that took it; `approaches/migra
 | D49 | 2026-12-01 | 2.0 (draft) | [The design of atip/2: one core, three bindings](D49-atip-2-design.md) |
 | D50 | 2026-12-01 | 2.0 (draft) | [The MCP binding serves umbrella tools, one per effect](D50-mcp-umbrella-tools.md) |
 | D51 | 2026-12-01 | TS 0.3.0 | [Operations take zod or Effect Schema; atip needs no JSON Schema validator](D51-schema-libraries.md) |
+| D52 | 2026-12-01 | 2.0 (draft) | [The MCP binding follows the latest MCP revision only](D52-mcp-latest-revision.md) |

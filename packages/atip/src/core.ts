@@ -765,8 +765,8 @@ const channel = () => {
   };
 };
 
-/** The failure of an input over `input.maxBytes` (core 14.5). */
-const tooLarge = (core: Core, operation: CatalogOperation, bytes: number): Envelope | undefined => {
+/** The failure of an input of `bytes` bytes over the operation's `input.maxBytes` (core 14.5); `undefined` within it. */
+export const tooLarge = (core: Core, operation: CatalogOperation, bytes: number): Envelope | undefined => {
   const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
   if (bytes <= max) return undefined;
   return failureEnvelope(

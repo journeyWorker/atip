@@ -1,7 +1,8 @@
 //! The checks of the MCP binding alone (MCP binding 2 to 6): what the three umbrella tools, the tool result, the
-//! JSON-RPC framing, the server's instructions, progress notifications and the two MCP eras add to the core. The calls
-//! the rendering of Table T9 never makes (another tool, a missing operation, an operation through the tool of another
-//! effect, `arguments` that is no object, a `progressToken`, `tools/list`) go through [`McpDriver`]'s raw calls; the tool
+//! JSON-RPC framing, `server/discover` and its instructions, progress notifications and MCP `2026-07-28` alone add to
+//! the core. The calls the rendering of Table T9 never makes (another tool, a missing operation, an operation through
+//! the tool of another effect, `arguments` that is no object or too long, a `progressToken`, `tools/list`, a request of
+//! another revision or without the protocol fields) go through [`McpDriver`]'s raw calls; the tool
 //! result, the requests the server sent and the notifications of every answer of the run are judged by [`judge`].
 //!
 //! [`McpDriver`]: crate::driver::McpDriver
@@ -10,10 +11,10 @@ use std::rc::Rc;
 
 use serde_json::{json, Map, Value};
 
-use super::compare::{beyond, differences, show};
+use super::compare::{differences, show};
 use super::{Ctx, Res};
-use crate::driver::mcp::{Era, Exchange, Raw};
-use crate::driver::{Answer, Request, State};
+use crate::driver::mcp::{Exchange, Raw};
+use crate::driver::{Answer, State};
 use crate::report::{CheckResult, Detail};
 
 /// The progress token the checker gives a call that asks for progress notifications.
@@ -31,7 +32,7 @@ fn state(ctx: &Ctx<'_>) -> State {
 /// Sends `raw` and records its answer with the run's.
 fn send(ctx: &mut Ctx<'_>, raw: &Raw) -> Res<Rc<Answer>> {
     let state = state(ctx);
-    let answer = ctx.mcp().send_raw(raw, state, None)?;
+    let answer = ctx.mcp().send_raw(raw, state)?;
     ctx.seen(&answer);
     Ok(answer)
 }
@@ -57,14 +58,14 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L0.mcp-unknown-tool") {
         unknown_tool(ctx)?;
     }
-    if ctx.runs("L1.mcp-instructions") {
-        instructions(ctx)?;
+    if ctx.runs("L0.mcp-revision") {
+        revision(ctx)?;
+    }
+    if ctx.runs("L1.mcp-discover") {
+        discover(ctx)?;
     }
     if ctx.runs("L1.mcp-resolution") {
         resolution(ctx)?;
-    }
-    if ctx.runs("L1.mcp-revisions") {
-        revisions(ctx)?;
     }
     Ok(())
 }
@@ -121,8 +122,8 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
 }
 
 /// What breaks the tool result of MCP binding 3.1 in `exchange`: a call of an umbrella tool answers a JSON-RPC result
-/// (not an error) whose `structuredContent` is the envelope and whose `content` is one text block holding the same JSON;
-/// no `nextCursor`; nothing but JSON-RPC messages on stdout. The JSON-RPC error of an unknown tool is
+/// (not an error) of `resultType` `"complete"` whose `structuredContent` is the envelope and whose `content` is one text
+/// block holding the same JSON; no `nextCursor`; nothing but JSON-RPC messages on stdout. The JSON-RPC error of an unknown tool is
 /// `L0.mcp-unknown-tool`'s; an unhandled crash's `-32603` leaves no envelope, which `L0.envelope` reports.
 fn result_problems(exchange: &Exchange) -> Vec<String> {
     let mut out: Vec<String> = exchange
@@ -150,6 +151,14 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     let Some(result) = exchange.result() else {
         return out;
     };
+    if result["resultType"] != "complete" {
+        out.push(format!(
+            "the result has resultType {}, not \"complete\" (MCP binding 3.1, 2.2.4)",
+            result
+                .get("resultType")
+                .map_or_else(|| "absent".to_string(), Value::to_string)
+        ));
+    }
     let envelope = &result["structuredContent"];
     if !envelope.is_object() {
         out.push("structuredContent is not the envelope object".to_string());
@@ -181,11 +190,12 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
 
 /// `L0.mcp-tools-list`: `tools/list` is the fixed list of MCP binding 5.2: `read`, `write`, `destructive` in that order,
 /// each with its description, the shared `inputSchema` and `outputSchema` and the annotations of Table T3b, nothing
-/// else (no `title`, no `execution`, no `openWorldHint`), and no `nextCursor`.
+/// else (no `title`, no `execution`, no `openWorldHint`); the result of `resultType` `"complete"`, with no
+/// `nextCursor`, and the fixed caching hints `ttlMs` 86400000 and `cacheScope` `"public"`.
 fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.mcp-tools-list";
     let state = state(ctx);
-    let exchange = ctx.mcp().rpc(&Raw::method("tools/list"), state, None)?;
+    let exchange = ctx.mcp().rpc(&Raw::method("tools/list"), state)?;
     let detail =
         |message: String| Detail::new("mcp-tools-list", message).with_mcp(exchange.rendering());
     let Some(result) = exchange.result() else {
@@ -237,6 +247,18 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
     }
     if result.get("nextCursor").is_some() {
         problems.push("tools/list carries nextCursor: the three tools are one page".to_string());
+    }
+    if result["resultType"] != "complete" {
+        problems.push(format!(
+            "tools/list has resultType {}, not \"complete\"",
+            result["resultType"]
+        ));
+    }
+    if result["ttlMs"] != atip::mcp::TOOLS_LIST_TTL_MS || result["cacheScope"] != "public" {
+        problems.push(format!(
+            "tools/list has ttlMs {} and cacheScope {}, not the fixed 86400000 and \"public\" (MCP binding 5.2.1)",
+            result["ttlMs"], result["cacheScope"]
+        ));
     }
     for problem in problems {
         ctx.fail(ID, detail(problem));
@@ -297,23 +319,120 @@ fn unknown_tool_problems(answer: &Answer) -> Vec<String> {
     out
 }
 
-/// `L1.mcp-instructions`: the first line of the server's `instructions` points at `read` with `{"operation":"schema"}`,
-/// and at L2 names `skills_show` (MCP binding 5.1.3).
-fn instructions(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L1.mcp-instructions";
-    let handshake = ctx.mcp().handshake()?;
-    let came = match handshake.era {
-        Era::Modern => "server/discover",
-        Era::Legacy => "initialize",
-    };
-    let problem = match &handshake.instructions {
-        None => Some(format!("the {came} result has no instructions")),
-        Some(text) => atip::mcp::instructions_problem(text, ctx.level >= 2),
-    };
-    if let Some(problem) = problem {
+/// `L0.mcp-revision`: the server speaks MCP `2026-07-28` alone (MCP binding 2.3): a request of another revision is the
+/// JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested}`, and a request without the protocol
+/// fields, an `initialize` handshake or one that names no client capabilities, is the JSON-RPC error `-32602`; none of
+/// them answers a result.
+fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L0.mcp-revision";
+    let state = state(ctx);
+    let other = "2025-11-25";
+    let mut problems = Vec::new();
+    let older = ctx
+        .mcp()
+        .rpc(&Raw::method("tools/list").in_version(other), state)?;
+    match (older.rpc_error(), older.result()) {
+        (Some(error), None) if error["code"] == atip::mcp::UNSUPPORTED_PROTOCOL_VERSION => {
+            let want = json!({"supported": [atip::mcp::REVISION], "requested": other});
+            if error["data"] != want {
+                problems.push((
+                    older.rendering(),
+                    format!("the -32022 error carries data {}, not {want}", error["data"]),
+                ));
+            }
+        }
+        _ => problems.push((
+            older.rendering(),
+            format!(
+                "a request of revision {other} is not refused with the JSON-RPC error -32022 (MCP binding 2.3.2)"
+            ),
+        )),
+    }
+    let bare = [
+        (
+            "initialize",
+            json!({"protocolVersion": other, "capabilities": {}, "clientInfo": {"name": "atip-check", "version": env!("CARGO_PKG_VERSION")}}),
+        ),
+        (
+            "tools/list",
+            json!({"_meta": {atip::mcp::VERSION_KEY: atip::mcp::REVISION}}),
+        ),
+    ];
+    for (method, params) in bare {
+        let exchange = ctx.mcp().rpc(&Raw::method(method).bare(params), state)?;
+        let refused = exchange.result().is_none()
+            && exchange
+                .rpc_error()
+                .is_some_and(|error| error["code"] == atip::mcp::INVALID_PARAMS);
+        if !refused {
+            problems.push((
+                exchange.rendering(),
+                format!(
+                    "{method} without the protocol fields of MCP 2026-07-28 is not the JSON-RPC error -32602 (MCP binding 2.3.1)"
+                ),
+            ));
+        }
+    }
+    for (rendering, problem) in problems {
+        ctx.fail(ID, Detail::new("mcp-revision", problem).with_mcp(rendering));
+    }
+    ctx.judged(ID);
+    Ok(())
+}
+
+/// `L1.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
+/// `supportedVersions`, the `tools` capability and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`), and
+/// the first line of its `instructions` points at `read` with `{"operation":"schema"}`, at L2 naming `skills_show` too
+/// (MCP binding 5.1.3, 5.1.4).
+fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L1.mcp-discover";
+    let state = state(ctx);
+    let exchange = ctx.mcp().rpc(&Raw::method("server/discover"), state)?;
+    let mut problems = Vec::new();
+    match exchange.result() {
+        None => problems.push(format!(
+            "server/discover answered no result: {}",
+            exchange
+                .error
+                .clone()
+                .unwrap_or_else(|| exchange.rendering())
+        )),
+        Some(result) => {
+            if result["resultType"] != "complete" {
+                problems.push(format!(
+                    "resultType is {}, not \"complete\"",
+                    result["resultType"]
+                ));
+            }
+            if result["supportedVersions"] != json!([atip::mcp::REVISION]) {
+                problems.push(format!(
+                    "supportedVersions is {}, not [\"{}\"]",
+                    result["supportedVersions"],
+                    atip::mcp::REVISION
+                ));
+            }
+            if !result["capabilities"]["tools"].is_object() {
+                problems.push("capabilities declares no tools".to_string());
+            }
+            if result["cacheScope"] != "public" || result["ttlMs"].as_u64().is_none() {
+                problems.push(format!(
+                    "the caching hints are ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\"",
+                    result["ttlMs"], result["cacheScope"]
+                ));
+            }
+            match result["instructions"].as_str() {
+                None => problems.push("the result has no instructions".to_string()),
+                Some(text) => {
+                    problems.extend(atip::mcp::instructions_problem(text, ctx.level >= 2));
+                }
+            }
+        }
+    }
+    for problem in problems {
         ctx.fail(
             ID,
-            Detail::new("mcp-instructions", format!("{came}: {problem}")),
+            Detail::new("mcp-discover", format!("server/discover: {problem}"))
+                .with_mcp(exchange.rendering()),
         );
     }
     ctx.judged(ID);
@@ -363,7 +482,8 @@ fn refusal_problems(
 /// `MISSING_ARGUMENT` and one that is no string `INVALID_VALUE`, at `/operation`; every operation called through either
 /// tool of another effect is refused with `WRONG_TOOL` at `/operation`, `meta.operation` the operation and the hint the
 /// same step (2.1.3); `arguments` that is present and no object is `NOT_OBJECT` at `/arguments` with `received` unless it
-/// is `null`, and an omitted one is `{}` (2.2.1). Two faults at once are answered for the earlier step. The unknown
+/// is `null`, and an omitted one is `{}` (2.2.1); `arguments` longer than `input.maxBytes` is `INPUT_TOO_LARGE` at
+/// `""`, also when it is no object (step 5). Two faults at once are answered for the earlier step. The unknown
 /// operation and the group are `L0.unknown-operation`'s and `L1.groups`'.
 fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.mcp-resolution";
@@ -472,6 +592,20 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
             unknown.outcome_words()
         )]);
     }
+    // the size before the input document is read: a long string is too large before it is no object
+    let max = ctx
+        .op("schema")
+        .and_then(|op| op["input"]["maxBytes"].as_u64())
+        .unwrap_or(4096);
+    let long = "x".repeat(usize::try_from(max).unwrap_or(4096) + 1);
+    for given in [json!(long), json!({ "atipCheck": long })] {
+        let answer = send(
+            ctx,
+            &Raw::call("read", json!({"operation": "schema", "arguments": given})),
+        )?;
+        let problems = refusal_problems(&answer, "INPUT_TOO_LARGE", &["TOO_MANY_BYTES"], Some(""));
+        fail(ctx, &answer, problems);
+    }
     let pairs = [
         (
             Raw::call("read", json!({"operation": "nosuch_xyz", "arguments": []})),
@@ -548,124 +682,6 @@ fn wrong_tool_problems(
         ));
     }
     out
-}
-
-/// The places two answers of `first` differ, sending `request` once more by `again` when they do not match `other`: what
-/// varies between two runs of one request.
-fn varying(
-    first: &Answer,
-    other: &Answer,
-    again: impl FnOnce() -> Res<Rc<Answer>>,
-) -> Res<Vec<String>> {
-    let (Some(a), Some(b)) = (first.envelope(), other.envelope()) else {
-        return Ok(Vec::new());
-    };
-    if differences(a, b).is_empty() {
-        return Ok(Vec::new());
-    }
-    let repeat = again()?;
-    Ok(repeat
-        .envelope()
-        .map_or_default(|again| differences(a, again)))
-}
-
-/// `L1.mcp-revisions`: a server that speaks both eras (its `server/discover` lists `2025-11-25` beside `2026-07-28`)
-/// answers the same with and without the `initialize` handshake: the same `tools/list`, the same instructions, and the
-/// same envelope to `schema` and to each read the fixture lists, apart from what varies between two runs (MCP binding
-/// 1.2, 8.2). A server of one era is `unsupported`.
-fn revisions(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L1.mcp-revisions";
-    let modern = ctx.mcp().handshake()?;
-    if !modern.speaks_both() {
-        ctx.set(ID, CheckResult::Unsupported);
-        ctx.note(
-            ID,
-            format!(
-                "the server speaks {}: one era, nothing to compare",
-                modern.versions.join(", ")
-            ),
-        );
-        return Ok(());
-    }
-    let legacy = ctx.mcp().handshake_in(Era::Legacy)?;
-    if legacy.instructions != modern.instructions {
-        ctx.fail(
-            ID,
-            Detail::new(
-                "mcp-revisions",
-                format!(
-                    "the instructions differ: {:?} after initialize, {:?} from server/discover",
-                    legacy.instructions, modern.instructions
-                ),
-            ),
-        );
-    }
-    let lists = [None, Some(Era::Legacy)].map(|era| {
-        ctx.mcp()
-            .rpc(&Raw::method("tools/list"), State::Fresh, era)
-            .map(|exchange| exchange.result().map(|result| result["tools"].clone()))
-    });
-    let [Ok(Some(now)), Ok(Some(then))] = &lists else {
-        ctx.fail(
-            ID,
-            Detail::new(
-                "mcp-revisions",
-                "tools/list answered no result in one of the eras",
-            ),
-        );
-        return Ok(());
-    };
-    if let Some(at) = differences(now, then).first() {
-        ctx.fail(
-            ID,
-            Detail::new(
-                "mcp-revisions",
-                format!(
-                    "tools/list differs between the eras at {}",
-                    show(now, then, at)
-                ),
-            ),
-        );
-    }
-    let mut requests = vec![Request::new("schema", Map::new())];
-    requests.extend(
-        ctx.covered()
-            .into_iter()
-            .filter(|(id, _)| ctx.effect(id) == "read" && id != "schema")
-            .map(|(id, base)| Request::new(id, base)),
-    );
-    for request in requests {
-        let first = ctx.send(&request)?;
-        let old = ctx.mcp().send_in_era(&request, Era::Legacy)?;
-        ctx.seen(&old);
-        let mask = varying(&first, &old, || ctx.send(&request))?;
-        let (Some(a), Some(b)) = (first.envelope(), old.envelope()) else {
-            ctx.fail_at(
-                ID,
-                &old,
-                format!(
-                    "{} answered {} with initialize and {} without",
-                    request.operation,
-                    old.outcome_words(),
-                    first.outcome_words()
-                ),
-            );
-            continue;
-        };
-        if let Some(at) = beyond(a, b, &mask).first() {
-            ctx.fail_at(
-                ID,
-                &old,
-                format!(
-                    "{} answers otherwise with initialize than without, at {}",
-                    request.operation,
-                    show(a, b, at)
-                ),
-            );
-        }
-    }
-    ctx.judged(ID);
-    Ok(())
 }
 
 /// `L2.mcp-progress`: a call of a stream operation with a `progressToken` is preceded by one `notifications/progress`
@@ -748,9 +764,12 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::result_problems;
-    use crate::driver::mcp::{Era, Exchange};
+    use crate::driver::mcp::Exchange;
 
-    fn exchange(result: Value) -> Exchange {
+    fn exchange(mut result: Value) -> Exchange {
+        if result.get("resultType").is_none() {
+            result["resultType"] = json!("complete");
+        }
         Exchange {
             request: json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "read", "arguments": {"operation": "status"}}}),
             response: Some(json!({"jsonrpc": "2.0", "id": 1, "result": result})),
@@ -760,7 +779,6 @@ mod tests {
             error: None,
             timed_out: false,
             rendered: true,
-            era: Era::Legacy,
             elapsed: Duration::ZERO,
         }
     }
@@ -778,5 +796,9 @@ mod tests {
         assert_eq!(result_problems(&other).len(), 1);
         let two = exchange(json!({"structuredContent": envelope, "content": []}));
         assert_eq!(result_problems(&two), ["content is not one text block"]);
+        let input_required = exchange(
+            json!({"resultType": "input_required", "structuredContent": envelope, "content": [{"type": "text", "text": "{\"ok\":true,\"data\":{\"n\":1}}"}]}),
+        );
+        assert_eq!(result_problems(&input_required).len(), 1);
     }
 }

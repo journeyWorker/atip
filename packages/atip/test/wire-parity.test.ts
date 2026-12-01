@@ -228,7 +228,9 @@ function exchangeDocs(binding: string, file: JO): Doc[] {
     } else {
       const answersSchema = isObject(req.params) && req.params.name === "schema"
       if (isObject(res.result) && res.result.structuredContent !== undefined) docs.push(...envelopeDocs(`${at}/response/result/structuredContent`, res.result.structuredContent, answersSchema))
-      if (isObject(res.error) && res.error.data !== undefined) docs.push(...envelopeDocs(`${at}/response/error/data`, res.error.data, false))
+      // the -32602 of an unknown tool carries the failure envelope; a protocol error's data is MCP's own
+      if (isObject(res.error) && isObject(res.error.data) && Object.hasOwn(res.error.data, "ok"))
+        docs.push(...envelopeDocs(`${at}/response/error/data`, res.error.data, false))
     }
   })
   return docs

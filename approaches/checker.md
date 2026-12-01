@@ -120,7 +120,7 @@ request travels.
 - The checks of one binding alone reach the driver of that binding directly (on the CLI: the terminal runs, the flag
   form, the text mode; on HTTP: another method, another media type, a query string, a body that is not JSON or too
   long, a missing or invalid credential; on MCP: another tool, a missing operation, `arguments` that is no object, a
-  `progressToken`, `tools/list`, the other era).
+  `progressToken`, `tools/list`, `server/discover`, a request of another revision or without the protocol fields).
 - No core check reads argv, stdout or an exit status. What differs by binding goes through the answer: whether the
   request asked for JSON, the bytes the documents came in (`L1.deterministic`, `L0.compact`), whether it ended before a
   document was due, and the binding's own outcome signal.
@@ -225,12 +225,10 @@ says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp
   stopped with its whole process group (stdin closed first). `setup` runs through a server started in the template;
   before discovery the effects are unknown, so a setup request tries `read`, `write` and `destructive` until one is not
   `WRONG_TOOL`.
-- **Two eras.** The checker is a client of both MCP eras (MCP `2026-07-28`, stdio backward compatibility): it probes
-  with `server/discover` and its version in `_meta`; a server that answers with `2026-07-28` among its
-  `supportedVersions` is spoken to statelessly, every request carrying `io.modelcontextprotocol/protocolVersion`,
-  `clientCapabilities` and `clientInfo` in `_meta`. Any other answer within 3 s, or none, makes it a server of the
-  `initialize` era: `initialize` with `2025-11-25` (the server must agree on it), then `notifications/initialized`. The
-  era the first server shows holds for the run. The handshake gives the server's `instructions`.
+- **MCP `2026-07-28` alone.** There is no handshake: every request carries `io.modelcontextprotocol/protocolVersion`
+  `2026-07-28`, `io.modelcontextprotocol/clientCapabilities` and `io.modelcontextprotocol/clientInfo` in `_meta` (MCP
+  binding 2.3). A server is ready once it answers `server/discover`, with a result or an error, within the fixture's
+  time limit; what it writes while it starts is so not taken for an effect of the first request.
 - **Requests.** A request renders by Table T9: `tools/call` with `name` the effect of its operation (from the catalog;
   `read` before discovery and for an id the catalog does not hold) and `arguments` `{operation, arguments}`; a request
   that names no operation leaves `operation` out. Messages are one line each.
@@ -393,10 +391,11 @@ only".
 | L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | http 2.2.4, 4.3 steps 4-6, 4.3.3, 4.3.4, 5.2.2; core 4.4 |
 | L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 7 |
 | L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.2.2, 4.3 step 8 |
-| L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each with the fixed description, `inputSchema`, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`), and no `nextCursor` | mcp 5.2.1, 5.2.2 |
-| L0.mcp-result | M | I | MCP only | every call of an umbrella tool answers a result (`-32603` aside) whose `structuredContent` is the envelope and whose `content` is one text block holding the same JSON; no `nextCursor`; stdout holds JSON-RPC messages only | mcp 3.1, 3.2, 4.1 |
+| L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each with the fixed description, `inputSchema`, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`); the result has `resultType` `"complete"`, no `nextCursor`, and the fixed caching hints `ttlMs` 86400000 and `cacheScope` `"public"` | mcp 5.2.1, 5.2.2 |
+| L0.mcp-result | M | I | MCP only | every call of an umbrella tool answers a result (`-32603` aside) of `resultType` `"complete"` whose `structuredContent` is the envelope and whose `content` is one text block holding the same JSON; no `nextCursor`; stdout holds JSON-RPC messages only | mcp 3.1, 3.2, 4.1, 2.2.4 |
 | L0.mcp-unknown-tool | M | I | MCP only | a call of a tool that is none of the three (an operation id among them) is the JSON-RPC error `-32602` whose `data` is a refusal `OPERATION_NOT_FOUND` with `expected` the three names | mcp 2.1.2 step 1, 4.1 |
 | L0.mcp-no-prompt | M | I | MCP only | the server sends no request (`elicitation/create`, `sampling/createMessage`, any other) during a call | mcp 2.2.4 |
+| L0.mcp-revision | M | I | MCP only | `tools/list` of revision `2025-11-25` is the JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested: "2025-11-25"}`; an `initialize`, and a `tools/list` without `clientCapabilities`, are `-32602`; none answers a result | mcp 1.2, 2.3 |
 | L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of Table T10: the method before the media type, the media type before the query string, the query string before the credential, an invalid credential before the route, a missing caller before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
 
 ### L1
@@ -432,9 +431,8 @@ only".
 | L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.1, 7.2 |
 | L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | cli 2.2, 2.3.2 |
 | L1.http-request | M | I | HTTP only | `schema` with an empty body and no `Content-Type`, and with `application/json; charset=utf-8`, answers its tree | http 2.2.2, 3.3 |
-| L1.mcp-instructions | M | I | MCP only | the first line of the `instructions` of `server/discover` or `initialize` names `read` with `{"operation":"schema"}`, and at L2 `skills_show` | mcp 5.1.3 |
-| L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4 |
-| L1.mcp-revisions | M | D | MCP only | a server whose `server/discover` lists `2025-11-25` too gives the same instructions and `tools/list` and the same envelope to `schema` and each fixture read with `initialize` as without it, apart from what varies between two runs; a server of one era is `unsupported` | mcp 1.2, 8.2 |
+| L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills_show` | mcp 5.1.3, 5.1.4 |
+| L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4 |
 | L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made | core 3.5, 12.2.2 |
 | L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 3.5 |
 | L1.http-openapi | M | D | HTTP only | `GET {base}/openapi.json` is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make | http 5.2 |
@@ -487,12 +485,13 @@ checker's test suite has a **fake tool** (`crates/atip-check/fake-tool/`), an `a
 whose catalog has every feature the checks need: paging, field selection, a destructive operation, accepted work, a
 stream, a batch, a server that does not end, a guide. `fake serve` serves the same operations over HTTP with the crate's
 `atip::http`, the credential `Bearer fake-token` and `schema` and `skills_show` open; with `FAKE_MCP` set it serves them
-as an MCP server over stdio with `atip::mcp`, speaking both eras. With no seeds it passes every check of L2 on the three
+as an MCP server over stdio with `atip::mcp`, speaking MCP `2026-07-28` alone. With no seeds it passes every check of L2 on the three
 bindings and the parity checks of its CLI with each server binding. A seed is a name in the file `<binary>.seeds` next
 to the binary; the test `seeds` copies the fake once per seed and asserts that the deep L2 run fails exactly the seed's
-check and every other MUST check passes or is `unsupported`. There is one seed per check: 63 on the CLI, 16 on HTTP (the
-HTTP checks, and `L0.outcome` read from the status), 9 on MCP (the MCP checks, and `L0.outcome` read from `isError`)
-and 2 on the parity of the CLI with MCP; 8 seeds of the core checks run on HTTP too, and 7 on MCP. Examples:
+check and every other MUST check passes or is `unsupported`. Every check has at least one seed: the core and CLI checks
+on the CLI, the HTTP checks (and `L0.outcome` read from the status) on HTTP, the MCP checks (and `L0.outcome` read from
+`isError`) on MCP, and the parity checks on the CLI with MCP; a sample of the core seeds runs on HTTP and on MCP too.
+`crates/atip-check/tests/seeds.rs` lists them. Examples:
 
 | Seed | Check that must fail |
 |---|---|
@@ -510,6 +509,7 @@ and 2 on the parity of the CLI with MCP; 8 seeds of the core checks run on HTTP 
 | `httpOrderSwapped`: the query string is judged before the media type | L0.http-order |
 | `mcpWrongToolRuns`: an operation called through the tool of another effect runs | L1.mcp-resolution |
 | `mcpProgressWithoutToken`: stream events are sent as progress without a token | L2.mcp-progress |
+| `mcpAnyVersion`: a request of another MCP revision is answered as one of `2026-07-28` | L0.mcp-revision |
 | `parityAnswerDiffers`: the MCP binding answers `item_show` with another size | L1.parity-answers |
 
 ## 8. What the tool's own tests must cover
