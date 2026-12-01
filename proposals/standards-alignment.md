@@ -1236,9 +1236,9 @@ completed task is a tool result, and conforms to it.
 
 Not settled. It is put to the owner when the spec is written (11.3).
 
-**The measurement.** forca's owner measured forca's per-domain umbrella tools on real transcripts: 8 days, 38
-sessions, 781 round trips (`forca-storage/projects/forca/owner/survey/2026-12-01-mcp-umbrella/roundtrips/RESULT.md`).
-Wrong calls were 37 of 730. Five were a wrong operation name and 19 a wrong or missing argument name. Operation names
+**The measurement.** forca's owner measured forca's per-domain umbrella tools on real transcripts: 8 days, 37
+sessions, 775 round trips (`forca-storage/projects/forca/owner/survey/2026-12-01-mcp-umbrella/roundtrips/RESULT.md`).
+Wrong calls seen were 36 of 725, a lower bound. Five were a wrong operation name and 18 a wrong or missing argument name. Operation names
 were rarely wrong because the host checks the tool's `enum`. The owner's criterion for the grouping, given the same
 day, is the number of round trips and wrong calls, not tokens.
 
