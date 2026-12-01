@@ -678,7 +678,10 @@ reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the 
    a new key MUST NOT start the same work meanwhile. An operation that declares `idempotencyKey` and whose
    `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (12.5.2). The one exception is an
    operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (7.3), it MAY run the
-   work again on such a repeat instead of reconciling, and then needs no such code.
+   work again on such a repeat instead of reconciling, and then needs no such code. The exception allows only the
+   second run: the key stays reserved and bound to its payload throughout, so a repeat with a different payload is still
+   refused under step 4 without starting any work, and concurrent repeats with the same payload start the second run
+   only once (step 2).
 6. **Retention.** Keys are retained at least until their work finishes; callers MUST NOT reuse a key for new work after
    its documented retention window.
 
