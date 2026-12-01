@@ -1,0 +1,134 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "An unknown outcome keeps the key: the repeat is refused with RECONCILIATION_REQUIRED and names where to look",
+  "exchanges": [
+    {
+      "scenario": "report-failure-acme-deploy_start-unknown",
+      "request": {
+        "argv": [
+          "deploy",
+          "start",
+          "canary",
+          "--idempotency-key",
+          "release-43",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 1,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "INTERNAL",
+              "message": "an unexpected defect: Error: the deploy queue closed the connection",
+              "retryable": false,
+              "refused": false
+            },
+            "meta": {
+              "operation": "deploy_start",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_start-reconciliation-required",
+      "request": {
+        "argv": [
+          "deploy",
+          "start",
+          "canary",
+          "--idempotency-key",
+          "release-43",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "RECONCILIATION_REQUIRED",
+              "message": "the outcome of the first request with the key release-43 is unknown, so the key stays reserved; nothing was started again",
+              "retryable": false,
+              "refused": true,
+              "field": "/idempotencyKey",
+              "hint": {
+                "text": "see whether the deployment was recorded",
+                "operation": "deploy_history",
+                "arguments": {
+                  "group": "production"
+                }
+              }
+            },
+            "meta": {
+              "operation": "deploy_start",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "next": [
+                {
+                  "operation": "deploy_history",
+                  "arguments": {
+                    "group": "production"
+                  },
+                  "reason": "see whether the deployment was recorded"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "report-acme-deploy_history",
+      "from": {
+        "exchange": 1,
+        "next": 0
+      },
+      "request": {
+        "argv": [
+          "deploy",
+          "history",
+          "--input={\"group\":\"production\"}",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "deployments": [
+                {
+                  "id": "d-7f3a",
+                  "environment": "production",
+                  "state": "succeeded"
+                }
+              ]
+            },
+            "meta": {
+              "operation": "deploy_history",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

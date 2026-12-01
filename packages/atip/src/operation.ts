@@ -5,7 +5,7 @@
  * for reserved, shared, `path` and `json` arguments are in `zod.ts` and `effect.ts`.
  */
 import type { Effect } from "effect";
-import type { AnyDefinedError, CoreFailure, FailureOf, Step, Warning, WorkState } from "./codes.ts";
+import { type AnyDefinedError, type CoreFailure, conditionOf, type FailureOf, type Step, type Warning, type WorkState } from "./codes.ts";
 import type { FieldsDeclaration } from "./fields.ts";
 import type { Json, JsonObject, JsonSchema } from "./json.ts";
 import {
@@ -288,6 +288,38 @@ export interface DestructiveHandler<Args, D, F> {
   ) => Effect.Effect<Unset<D, "committed" | "planDigest"> | Answer<Unset<D, "committed" | "planDigest">>, F>;
 }
 
+/**
+ * What a reconciler finds out about a request whose outcome is unknown (core 7.4 step 5), from the system that holds
+ * the effect: the work was `done` (its data, as the handler would have answered it), it did `not-started`, or it is
+ * still `unknown`.
+ */
+export type Reconciled<D> =
+  | { readonly outcome: "done"; readonly data: D | Answer<D> }
+  | { readonly outcome: "not-started" }
+  | { readonly outcome: "unknown" };
+
+/**
+ * How an operation that takes `idempotencyKey` answers a repeat of a key whose first request ended with an unknown
+ * outcome (core 7.4 step 5): the handler broke after it was entered, so the work may have started.
+ *
+ * - `reconcile` asks the system that holds the effect. `done` settles the key with that answer; `not-started` frees the
+ *   key and the repeat runs the work; `unknown`, a defect, or no `reconcile` refuses with `error`. A failure that ran
+ *   (`refused: false`) settles the key with it; a refusal answers the repeat and keeps the key unknown.
+ * - `error` is the tool's registered code whose condition is `REQUIRED` (such as `RECONCILIATION_REQUIRED`): the refusal
+ *   of a repeat while the outcome stays unknown. The key stays reserved.
+ * - `inspect` is the durable inspection step that refusal names (`hint` and `meta.next`): a `read` operation of the
+ *   tool where a caller or a person sees whether the work happened.
+ *
+ * The package keeps the key reserved, so no repeat of it starts the work again. Whether a request under another key is
+ * "the same work" (core 7.4 step 5) is a fact of the system that holds the effect, not of the key store: the handler
+ * checks that system (a deployment already recorded for the environment) before it starts work under a new key.
+ */
+export interface Reconciliation<Args, D, F> {
+  readonly error: AnyDefinedError;
+  readonly inspect: (args: Args) => Step;
+  readonly reconcile?: (args: Args, context: OperationContext) => Effect.Effect<Reconciled<D>, F>;
+}
+
 // ---------------------------------------------------------------------------------------------------- operations
 
 export interface OperationSpec<
@@ -319,6 +351,12 @@ export interface OperationSpec<
   readonly extensions?: Readonly<Record<`x-${string}`, Json>>;
   /** CLI text mode (binding-cli 3.1): `data` for a person; default indented JSON. An artifact returns its bytes. */
   readonly text?: (data: OutputData<O>) => string | Uint8Array;
+  /**
+   * A repeat of a key whose first request ended with an unknown outcome (core 7.4 step 5). Required of an operation
+   * that takes `idempotencyKey` unless it is `replay-safe` (or `read`): such an operation needs no reconciler, because
+   * running it again is safe, and a repeat after an unknown outcome runs it again.
+   */
+  readonly reconciliation?: Reconciliation<ArgumentsOf<I>, OutputData<O>, FailureOf<E> | CoreFailure>;
 }
 
 /** A defined operation. */
@@ -387,5 +425,16 @@ export function defineOperation<
     throw new Error(`${spec.operation}: this package replays no stream; a stream operation takes no idempotencyKey`);
   if (spec.batch !== undefined && spec.effect === "destructive")
     throw new Error(`${spec.operation}: a destructive operation takes no batch (binding-cli 7.5.1)`);
+  const keyed = names.includes("idempotencyKey");
+  if (spec.reconciliation !== undefined) {
+    if (!keyed) throw new Error(`${spec.operation}: reconciliation is for an operation that takes idempotencyKey (core 7.4)`);
+    if (conditionOf(spec.reconciliation.error.code) !== "REQUIRED")
+      throw new Error(
+        `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code whose condition is REQUIRED, such as RECONCILIATION_REQUIRED (core 7.4 step 5)`,
+      );
+  } else if (keyed && spec.effect !== "read" && spec.idempotency !== "replay-safe")
+    throw new Error(
+      `${spec.operation}: an operation that takes idempotencyKey and is not replay-safe declares reconciliation, with a REQUIRED code for a repeat whose first outcome is unknown (core 7.4 step 5)`,
+    );
   return { spec, handler };
 }

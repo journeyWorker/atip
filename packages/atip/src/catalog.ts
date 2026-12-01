@@ -272,6 +272,7 @@ const catalogOperation = (
   for (const code of [
     ...(spec.errors ?? []).map((error: AnyDefinedError) => error.code),
     ...validators.map((validator) => validator.error.code),
+    ...(spec.reconciliation === undefined ? [] : [spec.reconciliation.error.code]),
     ...(spec.constraints ?? []).flatMap((constraint) => (constraint.code === undefined ? [] : [constraint.code])),
   ])
     if (!implied.includes(code) && !errors.includes(code)) errors.push(code);
@@ -375,7 +376,11 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
   for (const code of featureCodes) registry.set(code, core[code as keyof typeof core].entry);
   if (spec.level === "L2") registry.set(SkillNotFound.code, SkillNotFound.entry);
   for (const operation of spec.operations)
-    for (const error of [...(operation.spec.errors ?? []), ...(operation.spec.validators ?? []).map((validator: { error: AnyDefinedError }) => validator.error)] as ReadonlyArray<AnyDefinedError>)
+    for (const error of [
+      ...(operation.spec.errors ?? []),
+      ...(operation.spec.validators ?? []).map((validator: { error: AnyDefinedError }) => validator.error),
+      ...(operation.spec.reconciliation === undefined ? [] : [operation.spec.reconciliation.error]),
+    ] as ReadonlyArray<AnyDefinedError>)
       if (!registry.has(error.code) || Object.hasOwn(core, error.code)) registry.set(error.code, error.entry);
   for (const error of spec.errors ?? []) registry.set(error.code, error.entry);
   const warnings = (spec.warnings ?? []).map((warning) => warning.entry).toSorted((a, b) => byId(a.code, b.code));

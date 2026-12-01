@@ -287,18 +287,32 @@ returns a `BATCH_INCOMPLETE` failure envelope carrying `{ items }` in `data` and
 ### 3.6 Idempotency store
 
 `executeOnce` (`src/core.ts`, `core 7.4`) runs when the request carries a string `idempotencyKey` and the tool has an
-`IdempotencyStore`. It scopes the key to `JSON.stringify([operationId, context.caller ?? null, key])` (`core 14.4`) and
-computes a canonical fingerprint (`sortedJson`) of the validated arguments with `idempotencyKey` removed:
+`IdempotencyStore`. It scopes the key to `JSON.stringify([tool, operationId, context.caller ?? null, key])` (`core
+14.4`) and computes a canonical fingerprint (`sortedJson`) of the validated arguments with `idempotencyKey` removed. A
+store keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settled" | "unknown", answer? }`
+(`IdempotencyRow`); a released key has no row.
 
-- `store.reserve(scope, fingerprint)` atomically reserves the key or returns `{ kind: "held", fingerprint, answer }` if
-  already in flight or settled.
-- When held with the same fingerprint, `executeOnce` awaits and returns the first request's `answer` promise (so
-  concurrent duplicates also share one execution). When held with a different fingerprint, it refuses with
-  `IDEMPOTENCY_KEY_CONFLICT`.
-- After the first execution finishes, if the resulting envelope is a refusal (`error.refused: true`), or the execution
-  threw and became an `INTERNAL` envelope, `store.release(scope, envelope)` frees the key and settles its waiters with
-  that envelope; otherwise `store.settle` resolves the stored promise with the envelope. The scope is
-  `[tool, operation, caller, key]`.
+- `store.reserve(scope, fingerprint)` atomically reserves the key (a new `in-flight` row) or returns
+  `{ kind: "held", fingerprint, outcome }`, where `outcome` resolves once the row leaves `in-flight`. A different
+  fingerprint is refused with `IDEMPOTENCY_KEY_CONFLICT`. With the same one, `executeOnce` waits for `outcome`: a
+  settled key replays its answer, a released one is reserved anew and runs, an unknown one is reconciled.
+- After the first execution, a refusal (`error.refused: true`) releases the key: nothing happened (`core 7.2`). An
+  answer (a success, or a failure that ran) settles it. A defect after the package entered the code that makes the
+  effect (the handler, or a destructive operation's `commit`) is an unknown outcome: `run` wraps that code in
+  `Effect.suspend`, so a throw while it builds its effect is a defect too. The answer is `INTERNAL`, and the key is
+  marked unknown when the operation declares `reconciliation`. Without it (a `replay-safe` operation) the key is
+  released, since running the operation again makes no further effect. A defect in a destructive operation's `plan` is
+  known to have changed nothing.
+- The signal for "the work cannot have started" is the handler's own answer, not a marker it must remember to call: a
+  handler that knows nothing happened refuses, and anything it did not answer is unknown once it was entered. A
+  `started()` marker would make every handler that forgets it release a key whose work did start.
+- A repeat of an unknown key runs `reconcile` (`core 7.4` step 5). `done` settles the key with that answer,
+  `not-started` releases it and the repeat runs, and a failure that ran settles it. A refusal answers the repeat
+  alone. `unknown`, a defect or no reconciler answers the operation's `REQUIRED` code, with the inspection step as
+  `hint` and `meta.next[0]`; the key stays reserved.
+- The package cannot enforce that "a new key MUST NOT start the same work meanwhile": two keys are two requests, and
+  only the system that holds the effect knows that they mean the same work (the same deployment). The handler checks
+  that system before it starts work under a new key; the package keeps the unknown key reserved.
 
 ## 4. What is checked at declaration time
 
@@ -320,8 +334,9 @@ reach production:
   rejects the reserved prefixes `schema` and `skills` (`core 4.1.3`), enforces that `idempotency` is declared if and
   only if `effect` is `"write"` or `"destructive"` (`core 7.3`), requires `{ plan, commit }` plus `commit` and
   `planDigest` inputs on `destructive` operations (`core 7.5.1`), requires at least one output and at least one example
-  (`core 12.5`), allows at most one stream output, rejects `idempotencyKey` on stream operations, and rejects `batch` on
-  `destructive` operations (`binding-cli 7.5.1`).
+  (`core 12.5`), allows at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on
+  `destructive` operations (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is
+  `REQUIRED`, of an operation that takes `idempotencyKey` and is neither `read` nor `replay-safe` (`core 7.4` step 5).
 - **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`core 5.6`),
   requires at least one guide at `level: "L2"` (`core 12.8`), rejects duplicate operation ids or an id that is both a
   group and an operation (`core 4.1.2`), rejects a `sharedArgument` one operation declares otherwise, checks that no
@@ -329,12 +344,14 @@ reach production:
   group prefix, rejects an explicit `fields` argument when an output already implies it (`core 12.5.1`), validates every
   operation's `examples` through `validate` (Annex S2 rule 11), verifies that every `async.monitor` is a `read`
   operation of the tool taking `wait` and `timeout` (`core 9.1`), requires an `idempotency` store on `defineTool` when
-  any operation takes `idempotencyKey` (`core 7.4`), and checks that every error code listed on an operation is in the
-  error registry.
+  any operation takes `idempotencyKey` (`core 7.4`), checks that every error code listed on an operation is in the
+  error registry, and checks on each example that `reconciliation.inspect` names a `read` operation of the tool.
 
 ## 5. How tests hold the package to the specification
 
-Six test suites in `packages/atip/test/` pin the implementation to `spec`, `schema` and `examples`:
+Seven test suites in `packages/atip/test/` pin the implementation to `spec`, `schema` and `examples`, and `just
+check-acme` runs the checker (`crates/atip-check`) against acme on the three bindings at L2: `test/cli.ts` (the CLI,
+its world and idempotency keys as files in the working directory) and `test/serve.ts` (HTTP and MCP).
 
 1. **Exchange replay (`test/exchanges.test.ts`).** Rebuilds the reference tool `acme` twice with `defineOperation` and
    `defineTool`, with zod inputs (`test/acme.ts`) and with Effect Schema inputs and outputs (`test/acme-effect.ts`), on
@@ -361,6 +378,10 @@ Six test suites in `packages/atip/test/` pin the implementation to `spec`, `sche
    and Effect Schema: a check without a JSON Schema, a pattern without the `u` flag, `Schema.optional`, `Schema.Number`,
    a pattern outside I-Regexp, a list restriction, a shared argument declared twice, and published schemas outside Annex
    S2 rule 18.
+7. **Idempotency keys (`test/idempotency.test.ts`).** A refusal frees a key and a waiter runs; a replay-safe
+   operation's throw frees it too; a handler that broke after its effect leaves the key unknown, so a repeat is the
+   `REQUIRED` refusal and the effect ran once; requests waiting on that key are answered; a reconciler that finds the
+   work done settles the key and one that finds it never started frees it; and the declaration rules of section 4.
 
 ## 6. Known limits
 

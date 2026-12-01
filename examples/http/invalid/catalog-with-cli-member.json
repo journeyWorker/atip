@@ -974,6 +974,13 @@
                 "fix": "Preview again for a new digest"
               },
               {
+                "code": "RECONCILIATION_REQUIRED",
+                "refused": true,
+                "retryable": false,
+                "meaning": "The first request with this idempotencyKey may have started the deployment, and acme cannot tell whether it did",
+                "fix": "Look for the deployment in deploy_history (meta.next); deploy with a new key only if it is not there"
+              },
+              {
                 "code": "SKILL_NOT_FOUND",
                 "refused": true,
                 "retryable": false,
@@ -1294,6 +1301,7 @@
               "OPERATION_REQUIRED",
               "PAGE_NOT_FOUND",
               "PLAN_STALE",
+              "RECONCILIATION_REQUIRED",
               "SKILL_NOT_FOUND",
               "STORE_UNAVAILABLE",
               "TAG_INVALID",

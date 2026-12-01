@@ -209,8 +209,8 @@ fn every_request_that_follows_a_step_is_its_rendering_on_the_binding() {
         }
     }
     assert_eq!(
-        rendered, 8,
-        "the examples render four steps on each of the CLI and HTTP"
+        rendered, 10,
+        "the examples render five steps on each of the CLI and HTTP"
     );
 }
 

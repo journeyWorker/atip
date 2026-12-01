@@ -58,6 +58,17 @@ export const defineTool = (options: ToolOptions): Tool => {
       throw new Error(`${id} takes idempotencyKey: give defineTool an idempotency store (core 7.4)`);
     for (const code of (operation.document["errors"] as ReadonlyArray<string> | undefined) ?? [])
       if (!registry.has(code)) throw new Error(`${id}: ${code} is in no registry`);
+    // the inspection step of an unknown outcome names a read operation of the tool (core 7.4 step 5), checked on the
+    // operation's examples
+    const inspect = definition.spec.reconciliation?.inspect;
+    if (inspect !== undefined)
+      for (const example of definition.spec.examples) {
+        const decoded = validate(operation, example);
+        if (decoded instanceof ToolFailure) continue;
+        const step = inspect(decoded.values);
+        if (catalog.operations.get(step.operation)?.document["effect"] !== "read")
+          throw new Error(`${id}: reconciliation.inspect names ${step.operation}, which is no read operation of the tool (core 7.4 step 5)`);
+      }
   }
   const catalogs = new Map<string, Catalog>();
   const catalogOf = (binding: Binding, stdio = false): Catalog => {

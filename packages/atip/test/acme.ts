@@ -5,7 +5,7 @@
  * from the package.
  */
 import { z } from "zod";
-import { defineOperation, report, stream, type Tool } from "../src/index.ts";
+import { defineOperation, type IdempotencyStore, report, stream, type Tool } from "../src/index.ts";
 import { jsonArgument, pathArgument, reserved, sharedArgument } from "../src/zod.ts";
 import { type AcmeWorld, acmeOperations, acmeTool, DAY, FIELDS, KEBAB_NAME, newWorld, ONE_LINE, reservedTags } from "./acme-common.ts";
 import { acmeSchemas as S } from "./acme-schemas.ts";
@@ -226,4 +226,4 @@ const operations = (world: AcmeWorld) => {
 };
 
 /** `acme` with zod inputs, a fresh world and idempotency store, as each recorded session of examples starts. */
-export const acme = (world: AcmeWorld = newWorld()): Tool => acmeTool(operations(world));
+export const acme = (world: AcmeWorld = newWorld(), idempotency?: IdempotencyStore): Tool => acmeTool(operations(world), idempotency);

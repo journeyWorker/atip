@@ -6,7 +6,7 @@
  * nearest thing and the test of the published schemas lists the difference.
  */
 import { Effect, Schema } from "effect";
-import { defineOperation, report, stream, type Tool } from "../src/index.ts";
+import { defineOperation, type IdempotencyStore, report, stream, type Tool } from "../src/index.ts";
 import { jsonArgument, pathArgument, reserved, sharedArgument } from "../src/effect.ts";
 import { type AcmeWorld, acmeOperations, acmeTool, DAY, FIELDS, KEBAB_NAME, newWorld, ONE_LINE, reservedTags } from "./acme-common.ts";
 
@@ -358,4 +358,4 @@ const operations = (world: AcmeWorld) => {
 };
 
 /** `acme` with Effect Schema inputs and outputs, a fresh world and idempotency store. */
-export const acmeEffect = (world: AcmeWorld = newWorld()): Tool => acmeTool(operations(world));
+export const acmeEffect = (world: AcmeWorld = newWorld(), idempotency?: IdempotencyStore): Tool => acmeTool(operations(world), idempotency);

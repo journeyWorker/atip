@@ -20,6 +20,7 @@ import {
   defineWarning,
   type FieldsDeclaration,
   type InputSchema,
+  type IdempotencyStore,
   memoryIdempotencyStore,
   type OperationContext,
   type OperationSpec,
@@ -29,15 +30,27 @@ import {
 } from "../src/index.ts";
 import type { Effect_ } from "../src/operation.ts";
 
+/** How the deploy worker ends the deployment a request waits on (`ACME_WORKER` of test/serve.ts, for `atip check`). */
+export type WorkerOutcome = "done" | "failed" | "timeout";
+
 /** The state the handlers read; `newWorld()` is the state every recorded session starts from. */
 export interface AcmeWorld {
   /** Members `member_tag` knows, with their tags. */
   readonly tagged: Map<number, ReadonlyArray<string>>;
   /** How many purges were committed: the plan after one has three more records. */
   purges: number;
+  /** How many deployments `deploy_start` recorded for the environment `canary`, whose queue drops the connection. */
+  canaryRecorded: number;
+  /** How the worker ends a waited-on deployment; without one, d-7f3a is done unless `timeout` is 30s. */
+  readonly worker?: WorkerOutcome;
 }
 
-export const newWorld = (): AcmeWorld => ({ tagged: new Map([[7, []], [8, ["lead"]]]), purges: 0 });
+export const newWorld = (worker?: WorkerOutcome): AcmeWorld => ({
+  tagged: new Map([[7, []], [8, ["lead"]]]),
+  purges: 0,
+  canaryRecorded: 0,
+  ...(worker === undefined ? {} : { worker }),
+});
 
 // ---------------------------------------------------------------------------------------------------- errors
 
@@ -122,6 +135,12 @@ const TagInvalid = defineError({
   reasons: { RESERVED: { meaning: "The tag is reserved for the directory (admin, owner)", fix: "Choose another tag" } },
 });
 const TeamNotFound = defineError({ code: "TEAM_NOT_FOUND", meaning: "No team has this name", fix: "Check the team name" });
+/** The refusal of a repeat of an idempotency key whose first outcome is unknown (core 7.4 step 5). */
+const ReconciliationRequired = defineError({
+  code: "RECONCILIATION_REQUIRED",
+  meaning: "The first request with this idempotencyKey may have started the deployment, and acme cannot tell whether it did",
+  fix: "Look for the deployment in deploy_history (meta.next); deploy with a new key only if it is not there",
+});
 
 const MemberArchived = defineWarning({
   code: "MEMBER_ARCHIVED",
@@ -146,7 +165,17 @@ export const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u;
 const ada = { id: 1, name: "Ada", profile: { name: "Ada", email: "ada@example.org", timezone: "UTC" }, tags: ["lead", "oncall"], owners: [{ name: "Grace", email: "lead@example.org" }] };
 const grace = { id: 2, name: "Grace", profile: { name: "Grace", email: "grace@example.org", timezone: "UTC" }, tags: [], owners: [] };
 const alan = { id: 3, name: "Alan", profile: { name: "Alan", email: "alan@example.org", timezone: "UTC" }, tags: [], owners: [] };
-const PAGE_2 = "bWVtYmVyOjI";
+/** The members of the team `core`, in order: a page is a slice of them. */
+const CORE_MEMBERS = [ada, grace, alan];
+/** The most members one page holds, whatever `limit` asks. */
+const PAGE_SIZE = 2;
+/** The cursor of the page that starts at `offset`: `member:<offset>` in unpadded base64url (`bWVtYmVyOjI` is page 2). */
+const cursorAt = (offset: number): string => Buffer.from(`member:${offset}`).toString("base64url");
+const offsetOf = (cursor: string): number | undefined => {
+  const match = /^member:([1-9][0-9]*)$/.exec(Buffer.from(cursor, "base64url").toString());
+  const offset = match === null ? undefined : Number(match[1]);
+  return offset !== undefined && offset < CORE_MEMBERS.length && cursorAt(offset) === cursor ? offset : undefined;
+};
 const DIGESTS = [
   "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d",
   "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -267,19 +296,28 @@ export const acmeOperations = (world: AcmeWorld) => ({
         "records one deployment, then queues it on the deploy worker; a repeat with the same idempotencyKey and arguments returns the deployment it started",
       async: { monitor: "deploy_status", reason: "wait for the deployment to end" },
       errors: [DeploymentDenied, DeploymentIncomplete, EnvironmentNotFound],
+      // acme's deploy queue keeps nothing a reconciler could ask, so a repeat after an unknown outcome is refused
+      reconciliation: {
+        error: ReconciliationRequired,
+        inspect: () => ({ operation: "deploy_history", arguments: { group: "production" }, reason: "see whether the deployment was recorded" }),
+      },
       maxBytes: 4096,
       examples: [{ environment: "staging" }, { environment: "staging", idempotencyKey: "release-42" }],
     }),
-    handler: run<{ readonly environment: string; readonly idempotencyKey?: string | undefined }>((args) =>
-      args.idempotencyKey === undefined
+    handler: run<{ readonly environment: string; readonly idempotencyKey?: string | undefined }>((args) => {
+      if (args.environment === "canary") {
+        // the deployment is recorded, then the queue drops the connection: whether it was queued is unknown
+        world.canaryRecorded += 1;
+        throw new Error("the deploy queue closed the connection");
+      }
+      return args.idempotencyKey === undefined
         ? DeploymentIncomplete.fail({
             message: "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
             reason: "DEPLOYMENT_DENIED",
             next: [{ operation: "deploy_status", arguments: { deployment: "d-7f3a" }, reason: "see the recorded deployment the stop left" }],
           })
-        : Effect.succeed(
-            answer({ deployment: "d-7f3a", environment: args.environment, state: "accepted" }, { work: { id: "d-7f3a" } }),
-          )),
+        : Effect.succeed(answer({ deployment: "d-7f3a", environment: args.environment, state: "accepted" }, { work: { id: "d-7f3a" } }));
+    }),
   },
   deploy_status: {
     spec: declared({
@@ -318,7 +356,13 @@ export const acmeOperations = (world: AcmeWorld) => ({
         return DeploymentNotFound.fail({ message: `no deployment has the identifier ${deployment}`, field: "/deployment" });
       const running = { deployment, environment: "staging", state: "running" };
       if (wait !== true) return Effect.succeed(answer(running, { work: { id: deployment, state: "working" } }));
-      if (timeout === "30s")
+      if (world.worker === "failed")
+        return DeploymentFailed.fail({
+          message: "the deployment failed: the health check timed out",
+          data: { deployment, environment: "staging", state: "failed" },
+          work: { id: deployment, state: "failed" },
+        });
+      if (world.worker === "timeout" || timeout === "30s")
         return DeploymentTimeout.fail({
           message: `the deployment had not ended after ${timeout}`,
           data: running,
@@ -396,26 +440,32 @@ export const acmeOperations = (world: AcmeWorld) => ({
       maxBytes: 4096,
       examples: [{ team: "core" }, { team: "core", limit: 2, fields: ["profile.name", "owners[].email"] }, { team: "core", all: true }],
     }),
-    handler: run<{ readonly team: string; readonly cursor?: string | undefined }>((args) => {
-      if (args.cursor !== undefined && args.team !== "core")
-        return CoreErrors.CURSOR_INVALID.fail({
-          message: "the cursor was printed for another team",
-          reason: "ARGUMENTS_CHANGED",
-          field: "/cursor",
-          hint: { text: "start again from the first page", operation: "member_list", arguments: { team: args.team } },
-          next: [{ operation: "member_list", arguments: { team: args.team }, reason: "the first page" }],
-        });
-      if (args.cursor === PAGE_2) return Effect.succeed(answer({ team: args.team, members: [alan] }, { page: { returned: 1, total: 3 } }));
-      return Effect.succeed(
-        answer(
-          { team: args.team, members: [ada, grace] },
-          {
-            page: { returned: 2, nextCursor: PAGE_2, total: 3 },
-            next: [{ operation: "member_show", arguments: { number: 1 }, reason: "the first member in full" }],
-          },
-        ),
-      );
-    }),
+    handler: run<{ readonly team: string; readonly limit: number; readonly cursor?: string | undefined; readonly all?: boolean | undefined }>(
+      (args) => {
+        const offset = args.cursor === undefined ? 0 : offsetOf(args.cursor);
+        if (offset === undefined || (args.cursor !== undefined && args.team !== "core"))
+          return CoreErrors.CURSOR_INVALID.fail({
+            message: offset === undefined ? "the cursor was not printed by member_list" : "the cursor was printed for another team",
+            reason: offset === undefined ? "FOREIGN" : "ARGUMENTS_CHANGED",
+            field: "/cursor",
+            hint: { text: "start again from the first page", operation: "member_list", arguments: { team: args.team } },
+            next: [{ operation: "member_list", arguments: { team: args.team }, reason: "the first page" }],
+          });
+        const total = CORE_MEMBERS.length;
+        if (args.all === true) return Effect.succeed(answer({ team: args.team, members: CORE_MEMBERS }, { page: { returned: total, total } }));
+        const members = CORE_MEMBERS.slice(offset, offset + Math.min(args.limit, PAGE_SIZE));
+        const end = offset + members.length;
+        return Effect.succeed(
+          answer(
+            { team: args.team, members },
+            {
+              page: { returned: members.length, ...(end < total ? { nextCursor: cursorAt(end) } : {}), total },
+              ...(offset === 0 ? { next: [{ operation: "member_show", arguments: { number: 1 }, reason: "the first member in full" }] } : {}),
+            },
+          ),
+        );
+      },
+    ),
   },
   member_purge: {
     spec: declared({
@@ -552,8 +602,8 @@ export const acmeOperations = (world: AcmeWorld) => ({
   },
 });
 
-/** acme from its operations, with a fresh idempotency store, as each recorded session of examples starts. */
-export const acmeTool = (operations: ReadonlyArray<AnyOperation>): Tool =>
+/** acme from its operations, with a fresh idempotency store (as each recorded session of examples starts) or `idempotency`. */
+export const acmeTool = (operations: ReadonlyArray<AnyOperation>, idempotency: IdempotencyStore = memoryIdempotencyStore()): Tool =>
   defineTool({
     name: "acme",
     version: "1.0.0",
@@ -572,5 +622,5 @@ export const acmeTool = (operations: ReadonlyArray<AnyOperation>): Tool =>
       { name: "deploy", text: "# Deploying with acme\n\nStart with deploy_start, then follow the step it answers.\n" },
     ],
     schemaExample: "member_list",
-    idempotency: memoryIdempotencyStore(),
+    idempotency,
   });
