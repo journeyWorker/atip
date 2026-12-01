@@ -314,7 +314,8 @@ impl Driver for CliDriver {
 mod tests {
     use serde_json::{json, Map, Value};
 
-    use super::{documents, render};
+    use super::{documents, render, CliDriver};
+    use crate::exec::{Call, Exit, Runner, Setting};
 
     #[test]
     fn a_request_renders_by_table_t9_and_a_bare_one_renders_no_words() {
@@ -340,5 +341,28 @@ mod tests {
         assert_eq!(documents(b"{\"a\":1}\n{\"b\":2}\n").len(), 2);
         assert_eq!(documents(b"{\"a\":1}\nnot json\n{\"b\":2}").len(), 1);
         assert!(documents(b"usage: tool").is_empty());
+    }
+
+    /// The losing order of `L0.no-prompt`'s terminal run, forced: a tool that prompts and, once the checker's end of file
+    /// comes at the deadline, exits without printing more. Its exit is the only event after the end of file, so the
+    /// run keeps the tool's own exit status every time; before the fix that answer did not count as ended early, and
+    /// `L0.json-mode` judged the prompt as a JSON-mode answer.
+    #[test]
+    fn a_terminal_run_the_checker_ended_with_end_of_file_ended_early_however_the_tool_then_exits() {
+        let setting = Setting {
+            timeout: std::time::Duration::from_secs(10),
+            ..Setting::default()
+        };
+        let mut runner = Runner::new("/bin/sh".as_ref(), &setting).expect("runner");
+        let prompting = Call::new(["-c", "printf 'id? '; read line; exit 2"]).on_terminal();
+        let outcome = runner
+            .run_on_terminal(&prompting, std::time::Duration::from_millis(200))
+            .expect("run");
+        assert_eq!(outcome.exit, Exit::Code(2), "the tool exited on its own");
+        assert!(
+            outcome.at_deadline.is_some(),
+            "the checker ended the wait for input"
+        );
+        assert!(CliDriver::answer(None, outcome, None).ended_early());
     }
 }
