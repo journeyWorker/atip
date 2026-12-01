@@ -1,7 +1,7 @@
 input-acme.build.verbose-high.json	input.invalid-value
-input-acme.comments.create.parent-number.json	parent.pattern
+input-acme.comments.create.parent-number.json	input.invalid-value
 input-acme.comments.list.parent-dot.json	parent.dot-segment
-input-acme.comments.list.parent-missing.json	parent.pattern
+input-acme.comments.list.parent-missing.json	input.missing-argument
 input-acme.comments.list.parent-pattern.json	parent.pattern
 input-acme.deploys.create.key-control.json	input.invalid-value
 input-acme.deploys.create.key-empty.json	input.invalid-value
@@ -17,7 +17,7 @@ input-acme.lint.file-scalar.json	input.invalid-value
 input-acme.members.get.id-dot-dot.json	id.dot-segment
 input-acme.members.get.id-dot.json	id.dot-segment
 input-acme.members.get.id-empty.json	id.pattern
-input-acme.members.get.id-in-wrong-type.json	id.pattern
+input-acme.members.get.id-in-wrong-type.json	input.invalid-value
 input-acme.members.get.id-pattern.json	id.pattern
 input-acme.members.get.id-verb.json	id.verb-collision
 input-acme.members.get.not-object.json	input.not-object
@@ -47,7 +47,7 @@ input-acme.members.purge.digest-without-commit.json	input.commit-digest
 input-acme.members.select.empty-tag.json	input.invalid-value
 input-acme.members.select.role-enum.json	input.invalid-value
 input-acme.members.show.unknown-operation.json	input.operation-unknown
-input-acme.members.tag.id-number.json	id.pattern
+input-acme.members.tag.id-number.json	input.invalid-value
 input-acme.members.tag.missing-required.json	input.missing-argument
 input-acme.members.tag.null-value.json	input.invalid-value
 input-acme.members.tag.tag-pattern.json	input.invalid-value

@@ -39,7 +39,7 @@ input-acme.members.tag.control-key-commit.json	shape.cli-input
 input-acme.members.tag.control-key-fields.json	shape.cli-input
 input-acme.members.tag.control-key-plan-digest.json	shape.cli-input
 input-acme.members.tag.empty-batch.json	shape.cli-input
-input-acme.members.tag.id-numeric.json	id.pattern
+input-acme.members.tag.id-numeric.json	input.invalid-value
 input-acme.members.tag.key-not-camel-case.json	shape.cli-input
 input-acme.members.tag.null-value.json	shape.cli-input
 input-acme.members.tag.operands-key.json	input.unknown-argument

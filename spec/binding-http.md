@@ -497,8 +497,8 @@ never hand-written:
    - **Success response**: status `"202"` when the operation declares `async` (7.1), `"201"` when the operation is
      `c.create` without `async` (3.2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
      and that can answer without doing its work, because it declares `dryRun` or its `effect` is `"destructive"` (a
-     preview), lists `"200"` as well, after it: a preview or a dry run accepts no work and creates nothing, so it answers
-     `200` (Table T3). Each success response carries the fixed `description` of Table T12:
+     preview), lists `"200"` as well: a preview or a dry run accepts no work and creates nothing, so it answers `200`
+     (Table T3). The members of `responses` have no order. Each success response carries the fixed `description` of Table T12:
      - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
        "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
        `<dataSchema>` is `{"$ref": "#/components/schemas/<operation>.<Name>"}` for a single report output or

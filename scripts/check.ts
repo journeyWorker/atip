@@ -1797,8 +1797,8 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
     // `Input` as required arguments first, then unknown keys, then values (core 4.4 step 2 (e)); within a class the deepest issue first
     const rank = (i: Issue) => (i.code === "unrecognized_keys" ? 1 : /received undefined/.test(i.message) ? 0 : 2)
     const issue = issuesOf(parsed.error).toSorted((a, b) => rank(a) - rank(b))[0]
-    const first = issue.at.split("/")[1]
-    const id = first === "id" || first === "parent" ? (first === "id" ? IDR.idPattern : IDR.parentPattern) : issue.code === "unrecognized_keys" ? INP.unknown : /received undefined/.test(issue.message) ? INP.missing : INP.value
+    // (b) judged the strings: an `id` or `parent` that is no string is a value of the wrong type, like any argument's (core 4.1.4)
+    const id = issue.code === "unrecognized_keys" ? INP.unknown : /received undefined/.test(issue.message) ? INP.missing : INP.value
     return [bad(id, `${issue.at || "/"} ${issue.message} (Input)`)]
   }
   const constraints = missing.length ? [] : constraintProblems(op, args, doc)

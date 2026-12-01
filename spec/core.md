@@ -190,7 +190,9 @@ five rules (`spec/annex-design.md` S2 rule 1):
      enforces this rule directly on every binding (and a client rendering an HTTP path refuses `"."` and `".."` before
      sending).
    A value of `id` or `parent` that violates the pattern, the dot-segment rule, or rule R2 (4.1.3) is refused on every
-   binding with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"`.
+   binding with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. These rules judge string
+   values: a value of another type is refused in the same way as a value of the wrong type of any argument, as a failure
+   of the `Input` schema (4.4 step 2 (e)).
 
 4.1.5. **The five standard verbs and actions.** A verb on a collection is either one of the five **standard verbs** or a
 custom **action**. The five standard verbs have fixed meanings, effects, target scopes and data shapes across every
