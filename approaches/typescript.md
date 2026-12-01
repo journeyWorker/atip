@@ -1,10 +1,10 @@
 # TypeScript, Effect 4 and zod: one core across CLI, HTTP and MCP
 
 Not normative. How `@journeykit/atip` 0.3.0 (`packages/atip`) implements `atip/2` (contract version `2.0`) for
-TypeScript tools built on Effect 4 and zod 4. Normative rules live in `spec/2/core.md` (`core`),
-`spec/2/binding-cli.md` (`binding-cli`), `spec/2/binding-http.md` (`binding-http`), `spec/2/binding-mcp.md`
-(`binding-mcp`), and the annexes `spec/2/annex-fields.md` (Annex F), `spec/2/annex-domains.md` (Annex V) and
-`spec/2/annex-design.md` (Annex S). Tools that implement `atip/1` stay on `@journeykit/atip` 0.2.
+TypeScript tools built on Effect 4 and zod 4. Normative rules live in `spec/core.md` (`core`),
+`spec/binding-cli.md` (`binding-cli`), `spec/binding-http.md` (`binding-http`), `spec/binding-mcp.md`
+(`binding-mcp`), and the annexes `spec/annex-fields.md` (Annex F), `spec/annex-domains.md` (Annex V) and
+`spec/annex-design.md` (Annex S). Tools that implement `atip/1` stay on `@journeykit/atip` 0.2.
 
 ## 1. Why a zod object is the single source of an operation's input
 
@@ -278,19 +278,19 @@ reach production:
 
 ## 5. How tests hold the package to the specification
 
-Five test suites in `packages/atip/test/` pin the implementation to `spec/2`, `schema/2` and `examples/2`:
+Five test suites in `packages/atip/test/` pin the implementation to `spec`, `schema` and `examples`:
 
 1. **Exchange replay (`test/exchanges.test.ts`).** Rebuilds the reference tool `acme` (`test/acme.ts`) with
-   `defineOperation` and `defineTool` and replays every recorded session in `examples/2/cli/`, `examples/2/http/` and
-   `examples/2/mcp/` through `runCli`, `fetchHandler` and `mcpHandler`, comparing every envelope, exit code, HTTP status
+   `defineOperation` and `defineTool` and replays every recorded session in `examples/cli/`, `examples/http/` and
+   `examples/mcp/` through `runCli`, `fetchHandler` and `mcpHandler`, comparing every envelope, exit code, HTTP status
    and header, SSE stream event, and MCP JSON-RPC response or progress notification against the normative examples.
 2. **Catalog equality (`test/catalog.test.ts`).** Queries `acme`'s `schema` operation for every `schema-<kind>-acme*.json`
-   file in `examples/2/core/` (`tree`, `group`, `operation`, `schemas`, `errors`, `error`, `warnings`, `warning`) and
+   file in `examples/core/` (`tree`, `group`, `operation`, `schemas`, `errors`, `error`, `warnings`, `warning`) and
    asserts exact structural JSON equality.
-3. **Wire parity (`test/wire-parity.test.ts`).** Bundles `schema/2/*.schema.json`, compiles them through
-   `z.fromJSONSchema`, runs `scripts/check-2.ts`, and verifies that the hand-written zod shapes in `src/wire.ts` (`Wire`)
+3. **Wire parity (`test/wire-parity.test.ts`).** Bundles `schema/*.schema.json`, compiles them through
+   `z.fromJSONSchema`, runs `scripts/check.ts`, and verifies that the hand-written zod shapes in `src/wire.ts` (`Wire`)
    and `@journeykit/atip/validate` reach the exact same pass/fail verdict on every valid and invalid document across
-   `examples/2/{core,cli,http,mcp}` ([D47](../decisions/D47-zod.md)).
+   `examples/{core,cli,http,mcp}` ([D47](../decisions/D47-zod.md)).
 4. **Adapter edge cases (`test/adapters.test.ts`).** Covers CLI `--input` framing, control arguments inside `--input`,
    argv/`--input` conflicts, comma lists, constraints, NDJSON batches on stdin, `--input -` on a TTY, `--help` and
    `--version` in text and `--json` modes, HTTP body size limits, MCP framing errors and stdio transport, and package-computed

@@ -1,5 +1,5 @@
-// The atip/2 wire shapes in zod, written by hand one-to-one with schema/2/*.schema.json (the normative shapes; D47).
-// `test/wire-parity.test.ts` holds them to the same verdict as the JSON Schemas on every example of examples/2.
+// The atip/2 wire shapes in zod, written by hand one-to-one with schema/*.schema.json (the normative shapes; D47).
+// `test/wire-parity.test.ts` holds them to the same verdict as the JSON Schemas on every example of examples.
 //
 // How the draft's keywords are read:
 //  - A closed object (`additionalProperties: false`) is `z.strictObject`. One that also has the patternProperty
@@ -407,7 +407,7 @@ const cliDocument = z.record(
 /** cli-input.schema.json: what every `--input` value parses to, one input document or a non-empty array of them. */
 const cliInput = z.union([cliDocument, list(cliDocument, 1)])
 
-/** The atip/2 wire shapes, one per contract in schema/2: envelope.schema.json, error.schema.json, step.schema.json, registry-entry.schema.json, warning-entry.schema.json, catalog.schema.json, batch-report.schema.json, stream-line.schema.json, guide.schema.json, cli-input.schema.json. */
+/** The atip/2 wire shapes, one per contract in schema: envelope.schema.json, error.schema.json, step.schema.json, registry-entry.schema.json, warning-entry.schema.json, catalog.schema.json, batch-report.schema.json, stream-line.schema.json, guide.schema.json, cli-input.schema.json. */
 export const Wire = {
   envelope,
   success,
@@ -507,7 +507,7 @@ export type Guide = z.output<typeof Wire.guide>
 /** cli-input.schema.json: one input document or a batch of them. */
 export type CliInput = z.output<typeof Wire.cliInput>
 
-/** The problems of `value` against a wire shape (any shape of schema/2): empty when it passes, else one line per zod issue, `<RFC 6901 pointer, "/" for the document> <message>`. */
+/** The problems of `value` against a wire shape (any shape of schema): empty when it passes, else one line per zod issue, `<RFC 6901 pointer, "/" for the document> <message>`. */
 export const wireProblems = (schema: z.ZodType, value: unknown): ReadonlyArray<string> => {
   const result = schema.safeParse(value)
   if (result.success) return []

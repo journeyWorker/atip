@@ -1,5 +1,5 @@
 /**
- * `@journeykit/atip`: the atip/2 contract (spec/2, contract version 2.0) for a TypeScript tool on Effect 4 and zod 4.
+ * `@journeykit/atip`: the atip/2 contract (spec, contract version 2.0) for a TypeScript tool on Effect 4 and zod 4.
  * `defineOperation` declares an operation with a zod object as its input; `defineTool` derives the catalog, the
  * registries, `Input`, the OpenAPI document and `tools/list` from the operations and serves them through one
  * transport-free core, which `runCli`, `fetchHandler` and `mcpHandler` put on the CLI, HTTP and MCP bindings. The

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://atip.dev/2/registry-entry.schema.json",
   "title": "atip/2 error registry entry",
-  "description": "One row of a tool's error registry (core: errors). `refused` is fixed here, never at the call site: true means the operation did not start and nothing changed, false means it ran and the answer is negative or incomplete. It follows from the code's condition, which scripts/check-2.ts checks. Closed for tools of the current minor; callers read it open.",
+  "description": "One row of a tool's error registry (core: errors). `refused` is fixed here, never at the call site: true means the operation did not start and nothing changed, false means it ran and the answer is negative or incomplete. It follows from the code's condition, which scripts/check.ts checks. Closed for tools of the current minor; callers read it open.",
   "type": "object",
   "required": ["code", "refused", "retryable", "meaning", "fix"],
   "properties": {

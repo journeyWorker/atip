@@ -3,7 +3,7 @@
 //!
 //! A tool adds [`schema_command`] (and, at L2, [`skills_command`]) to its root command and writes no document for them: the
 //! projection reads their arguments from the clap command and takes their constraints, outputs, schemas and examples from
-//! here, exactly as the `acme` reference shows them (`examples/2/core/schema-*-acme.schema.json`,
+//! here, exactly as the `acme` reference shows them (`examples/core/schema-*-acme.schema.json`,
 //! `schema-*-acme.skills_show.json`).
 
 use clap::{Arg, ArgAction, ArgGroup, Command};

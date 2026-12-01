@@ -16,7 +16,7 @@
 //! - [`implicit`] and [`merge`], the restriction a Rust integer type carries (`u32` refuses negatives and 2^32) and
 //!   the combination of that with the tool's table.
 //!
-//! The I-Regexp scanner is a port of `iregexpProblem` in the contract's `scripts/check-2.ts`: the two must give the
+//! The I-Regexp scanner is a port of `iregexpProblem` in the contract's `scripts/check.ts`: the two must give the
 //! same answer, and the contract's `scripts/regex-cases.json` is the record both are held to.
 
 use std::collections::HashMap;
@@ -315,7 +315,7 @@ pub(crate) fn compiled(pattern: &str) -> Result<regex::Regex, regex::Error> {
 }
 
 /// The I-Regexp (RFC 9485) syntax of the body of a domain pattern with the restrictions of Annex V2. A port of
-/// `iregexpProblem` of the contract's `scripts/check-2.ts`.
+/// `iregexpProblem` of the contract's `scripts/check.ts`.
 fn iregexp_problem(body: &str) -> Option<String> {
     let mut scan = Scan {
         cps: body.chars().collect(),

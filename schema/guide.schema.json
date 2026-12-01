@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/1/guide.schema.json",
-  "title": "atip/1 `skills show --json` data",
-  "description": "The JSON representation of a guide printed by `<tool> skills show [NAME] --json` (spec 14.1).",
+  "$id": "https://atip.dev/2/guide.schema.json",
+  "title": "atip/2 `skills_show` data",
+  "description": "The `data` of the guide operation `skills_show` (core: the guide), on every binding.",
   "type": "object",
   "required": ["name", "text", "guides"],
   "properties": {
@@ -15,7 +15,7 @@
       "minItems": 1,
       "uniqueItems": true
     },
-    "full": { "description": "Whether --full material is included.", "type": "boolean" }
+    "full": { "description": "Whether the `full` material is included.", "type": "boolean" }
   },
   "patternProperties": { "^x-[a-z][a-z0-9-]*$": true },
   "additionalProperties": false

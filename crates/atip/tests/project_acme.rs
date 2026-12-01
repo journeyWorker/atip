@@ -1,5 +1,5 @@
-//! The reference tool `acme` (`examples/2/README.md`) as a tool would write it for the crate: a clap tree, plus one table
-//! of what clap does not say, keyed by operation id. The projection of the two must be the catalog of `examples/2/core`:
+//! The reference tool `acme` (`examples/README.md`) as a tool would write it for the crate: a clap tree, plus one table
+//! of what clap does not say, keyed by operation id. The projection of the two must be the catalog of `examples/core`:
 //! the tree, every group, every operation and every `schemas` answer, and a `Catalog` built from it must serve and derive
 //! what one loaded from the example files does.
 //!
@@ -739,13 +739,13 @@ fn acme_table() -> Table {
 // ------------------------------------------------------------------------ tests
 
 fn core_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/2/core")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/core")
 }
 
 /// Every `schema` answer of acme the catalog holds, by file name: not an `invalid/` one, not the search answer.
 fn answers() -> BTreeMap<String, Value> {
     std::fs::read_dir(core_dir())
-        .expect("examples/2/core")
+        .expect("examples/core")
         .map(|entry| entry.expect("an entry").path())
         .filter_map(|path| {
             let name = path.file_name()?.to_str()?.to_string();

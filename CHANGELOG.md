@@ -1,5 +1,22 @@
 # Changelog
 
+## Removal of `atip/1` from main (unreleased)
+
+`atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (the merge of #25, spec 1.6.2) and in the
+published crate `atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.2; a tool on `atip/1`
+stays on those.
+
+- **Removed.** `spec/atip-1.md` and the `atip/1` annexes `spec/annex-fields.md`, `annex-domains.md` and `annex-schema.md`;
+  the `atip/1` JSON Schemas in `schema/`; every `atip/1` example under `examples/` and its `invalid/` directory;
+  `scripts/check.ts` and `scripts/wire-1.ts`, the checker and the wire shapes of `atip/1`; and the `atip/1`-only guides
+  `approaches/implementation.md` and `approaches/migration.md`.
+- **Moved up one level.** `spec/2/*` to `spec/` (`core.md`, `binding-cli.md`, `binding-http.md`, `binding-mcp.md`,
+  `annex-fields.md`, `annex-domains.md`, `annex-design.md`), `schema/2/*` to `schema/`, `examples/2/*` to `examples/`
+  and `scripts/check-2.ts` to `scripts/check.ts`. The `$id`s (`https://atip.dev/2/`) and the contract id `atip/2` do
+  not change. The crate's embedded copy of the schemas stays in `crates/atip/schema/`, now kept equal to `schema/`.
+- **Kept.** `examples/plan-digest/`, the plan digest test vectors that `scripts/plan-digest.ts` and the crate's test
+  `plan_digest_vectors` run; `proposals/atip-2.md` and `decisions/` as history, with their wording unchanged.
+
 ## Checker atip-check 0.5.0 (unreleased)
 
 `atip check` checks `atip/2` tools, and nothing of `atip/1`: a tool still on `atip/1` stays on `atip-check` 0.4. The

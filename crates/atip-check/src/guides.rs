@@ -18,7 +18,7 @@ pub fn names() -> Vec<&'static str> {
     GUIDES.iter().map(|(name, _)| *name).collect()
 }
 
-/// The `data` of `skills_show` for `name` (`schema/2/guide.schema.json`), the default guide for `None`, with its Markdown.
+/// The `data` of `skills_show` for `name` (`schema/guide.schema.json`), the default guide for `None`, with its Markdown.
 ///
 /// # Errors
 /// `GUIDE_NOT_FOUND`, `field` `/name`, `expected` the guides, for a name that is no guide.

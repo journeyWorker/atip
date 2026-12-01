@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://atip.dev/2/error.schema.json",
   "title": "atip/2 error object",
-  "description": "The `error` member of a failure envelope (core: errors). Optional members are omitted when absent, never null. `refused` says whether the operation ran: true means it did not start and nothing changed; false means it ran and the answer is negative or incomplete. Which of the two a code has follows from its condition, checked by scripts/check-2.ts. Closed for tools of the current minor; callers read it open.",
+  "description": "The `error` member of a failure envelope (core: errors). Optional members are omitted when absent, never null. `refused` says whether the operation ran: true means it did not start and nothing changed; false means it ran and the answer is negative or incomplete. Which of the two a code has follows from its condition, checked by scripts/check.ts. Closed for tools of the current minor; callers read it open.",
   "type": "object",
   "required": ["code", "message", "retryable", "refused"],
   "properties": {

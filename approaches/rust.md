@@ -1,7 +1,7 @@
 # Rust: clap stays the source, the catalog is generated
 
 Not normative. How a Rust tool built on clap 4, such as canon and lute, speaks `atip/2` with the crate `atip` 0.4 without
-a second description of its command tree. Section numbers ("core 8.1", "CLI binding 7.3") refer to `spec/2/`. A tool
+a second description of its command tree. Section numbers ("core 8.1", "CLI binding 7.3") refer to `spec/`. A tool
 still on `atip/1` stays on `atip = "0.3"`; nothing in 0.4 speaks `atip/1`.
 
 ## 1. The principle
@@ -45,8 +45,8 @@ atip
 ├── fields     field paths, projection, meta.fields, the declaration checks (Annex F)
 ├── domain     the domain profile and patterns (Annex V); admits without a validator
 ├── mcp        the tools read, write, destructive; tools/list, instructions, resolve, WRONG_TOOL
-├── schema     schema/2 embedded; with `validate`: problems, def_problems, compile
-└── check      with `validate`: the rules of scripts/check-2.ts over catalogs, envelopes, streams, exchanges
+├── schema     schema embedded; with `validate`: problems, def_problems, compile
+└── check      with `validate`: the rules of scripts/check.ts over catalogs, envelopes, streams, exchanges
 ```
 
 ### 2.1 Errors and codes

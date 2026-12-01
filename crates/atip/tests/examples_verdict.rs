@@ -1,5 +1,5 @@
-//! The crate gives every document of `examples/2/` the verdict `scripts/check-2.ts` gives it: a file outside an `invalid/`
-//! directory has no problem, a file inside one has at least one. The walk is the one `main()` of check-2.ts does (file
+//! The crate gives every document of `examples/` the verdict `scripts/check.ts` gives it: a file outside an `invalid/`
+//! directory has no problem, a file inside one has at least one. The walk is the one `main()` of check.ts does (file
 //! classification by name in `core/`, the exchange files of each binding, the `--input` framing files of `cli/`).
 //! `cargo test --features validate --test examples_verdict -- --nocapture` prints the first problem of every rejected file.
 
@@ -17,7 +17,7 @@ use atip::{derive_input, Binding, Catalog};
 use serde_json::{json, Value};
 
 fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/2")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
 /// The `.json` and `.ndjson` files of a directory, by name; none when it does not exist.
@@ -259,7 +259,7 @@ fn every_example_gets_the_verdict_its_directory_says() {
         count: 0,
     };
 
-    // schema/2: the files load, their `$id`s are where the contract puts them
+    // schema: the files load, their `$id`s are where the contract puts them
     for shape in Shape::ALL {
         let schema: Value = serde_json::from_str(shape.text()).expect("a contract schema is JSON");
         let mut found = Vec::new();
@@ -272,7 +272,7 @@ fn every_example_gets_the_verdict_its_directory_says() {
         // compiling the shape is what `problems` does first
         let _ = problems(shape, &json!(null));
         verdicts.report(
-            &format!("schema/2/{}.schema.json", shape.stem()),
+            &format!("schema/{}.schema.json", shape.stem()),
             true,
             &found,
         );

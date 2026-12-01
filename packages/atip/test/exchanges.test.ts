@@ -1,5 +1,5 @@
 /**
- * Every recorded exchange of examples/2/{cli,http,mcp} replayed against `acme` (test/acme.ts) through the package's
+ * Every recorded exchange of examples/{cli,http,mcp} replayed against `acme` (test/acme.ts) through the package's
  * adapters: the same exit and stdout, the same status, headers and body, the same JSON-RPC response and progress
  * notifications. Each session file starts from a fresh tool; `SETUPS` changes acme's world between two requests where
  * the recording's world changed. Documents compare as JSON, member order aside.
@@ -26,7 +26,7 @@ function inputWordAsJson(word: string): string {
 }
 import { acme, type AcmeWorld, newWorld } from "./acme.ts";
 
-const EXAMPLES = new URL("../../../examples/2/", import.meta.url);
+const EXAMPLES = new URL("../../../examples/", import.meta.url);
 
 interface Exchange {
   readonly request: JsonObject;
@@ -98,7 +98,7 @@ const parsedMcp = (message: unknown): unknown =>
   );
 
 for (const binding of ["cli", "http", "mcp"] as const)
-  describe(`examples/2/${binding}`, () => {
+  describe(`examples/${binding}`, () => {
     for (const name of sessions(binding))
       test(name, async () => {
         const session = read(binding, name);

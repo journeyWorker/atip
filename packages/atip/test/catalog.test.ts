@@ -1,5 +1,5 @@
 /**
- * The catalog `defineTool` derives for acme equals the reference catalog of examples/2/core: every `schema` answer
+ * The catalog `defineTool` derives for acme equals the reference catalog of examples/core: every `schema` answer
  * (`schema-<kind>-acme[.<selector>].json`) is what acme's `schema` operation answers on the CLI for that selector.
  */
 import { expect, test } from "bun:test";
@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { sortedJson } from "../src/json.ts";
 import { acme } from "./acme.ts";
 
-const CORE = new URL("../../../examples/2/core/", import.meta.url);
+const CORE = new URL("../../../examples/core/", import.meta.url);
 const SELECTOR: Readonly<Record<string, (selector: string) => Record<string, unknown>>> = {
   tree: () => ({}),
   group: (selector) => ({ operation: selector }),

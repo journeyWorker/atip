@@ -1,9 +1,9 @@
 //! The derived surfaces and the renderings of `atip::catalog`, `atip::step` and `atip::outcome` against what the
-//! repository's examples record for the reference tool `acme` (`examples/2/README.md`): the derived `Input` of every
+//! repository's examples record for the reference tool `acme` (`examples/README.md`): the derived `Input` of every
 //! operation, the HTTP catalog and its `schema` answers, `GET {base}/openapi.json`, every CLI and HTTP request that
 //! follows a step of an earlier answer (Table T9), and every exit and HTTP status (Table T3).
 //!
-//! `examples/2/mcp/` still records one MCP tool per operation; the MCP binding moves to the three tools of
+//! `examples/mcp/` still records one MCP tool per operation; the MCP binding moves to the three tools of
 //! `atip::mcp`, and its examples follow in their own change, so this test leaves them out until then.
 //!
 //! The examples are read from the repository around the crate, so the test runs in a checkout.
@@ -17,7 +17,7 @@ use atip::outcome::{http_status, http_success, Outcome};
 use atip::{Binding, Step};
 
 fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/2")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
 fn read(path: &Path) -> Value {

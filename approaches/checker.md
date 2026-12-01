@@ -2,7 +2,7 @@
 
 Not normative, in its implementation or in its results. Conformance is defined by the spec alone: the checker drives a
 built tool and reports evidence for or against a claim, never the definition of one. Section numbers name the
-documents of `spec/2/`: "core 7.5" is `spec/2/core.md`, "cli 4.2" is `spec/2/cli.md`, "Annex S2" is the annex of the
+documents of `spec/`: "core 7.5" is `spec/core.md`, "cli 4.2" is `spec/binding-cli.md`, "Annex S2" is the annex of the
 core. Tables T1 to T10 are the binding tables of the core. This page describes `atip-check` 0.5, the first checker of
 `atip/2`; a tool on `atip/1` stays on `atip-check` 0.4, whose page is this file at the tag `atip-check-v0.4.1`.
 
@@ -58,8 +58,8 @@ before the checks run; a retryable refusal) and `SCRATCH_FAILED` (it fails once 
 `atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep` with the release
 binary first on `PATH`; that fixture's `ok` request of `check` checks `atip` itself at L0.
 
-The JSON Schemas of `schema/2/` and the rules a schema cannot state are the crate `atip`'s, with its feature
-`validate`: `atip::schema` validates, and `atip::check` (the Rust port of `scripts/check-2.ts`) holds the rules of
+The JSON Schemas of `schema/` and the rules a schema cannot state are the crate `atip`'s, with its feature
+`validate`: `atip::schema` validates, and `atip::check` (the Rust port of `scripts/check.ts`) holds the rules of
 catalogs, envelopes, streams and input documents. The checker applies them to what the tool answers and routes each
 finding to the check that owns it (§2); it has no second copy of a rule.
 

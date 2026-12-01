@@ -1,4 +1,4 @@
-//! The validators the rules compile, cached as `scripts/check-2.ts` caches them: a bare value schema (an argument's
+//! The validators the rules compile, cached as `scripts/check.ts` caches them: a bare value schema (an argument's
 //! element, a derived `Input`) and a named schema of an operation's `schemas` answer (Annex S2 rule 2), whose
 //! `#/schemas/X` references resolve in the answer and whose `https://atip.dev/2/…` references in the contract.
 
@@ -103,7 +103,7 @@ fn rewritten(schema: &Value, schemas: &Map<String, Value>) -> Result<Value, Stri
     let mut copy = schema.clone();
     let mut failure = None;
     walk_schemas_mut(&mut copy, &mut |node| {
-        // The profile of the checker (scripts/check-2.ts reads schemas with zod): no conditional schemas. Draft 2020-12
+        // The profile of the checker (scripts/check.ts reads schemas with zod): no conditional schemas. Draft 2020-12
         // allows them, so this is stricter than core 12.6.
         if ["if", "then", "else"]
             .iter()

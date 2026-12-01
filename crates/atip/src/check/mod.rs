@@ -1,5 +1,5 @@
 //! The rules of `atip/2` that JSON Schema cannot state, over documents as `serde_json::Value` (feature `validate`): what a
-//! checker of a real tool needs, and what `scripts/check-2.ts` applies to `examples/2/`.
+//! checker of a real tool needs, and what `scripts/check.ts` applies to `examples/`.
 //!
 //! The documents are read as JSON, not through a typed model: a typed model would lose an invalid member (a `kind` at its
 //! default) that a checker must refuse. Every function returns one line per problem, empty when the document is right,
@@ -75,11 +75,11 @@ mod tests {
     use super::{catalog_problems, parse_argv};
     use crate::Catalog;
 
-    /// The reference catalog of `acme`, from the valid `schema-*` answers of `examples/2/core`.
+    /// The reference catalog of `acme`, from the valid `schema-*` answers of `examples/core`.
     fn acme() -> Catalog {
-        let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/2/core");
+        let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/core");
         let mut names: Vec<_> = fs::read_dir(&core)
-            .expect("examples/2/core exists")
+            .expect("examples/core exists")
             .filter_map(Result::ok)
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .filter(|name| {

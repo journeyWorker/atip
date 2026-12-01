@@ -1,7 +1,7 @@
-//! The contract's own JSON Schemas (`schema/2/`), embedded at build time with `include_str!` (core 1.4: the schemas are
+//! The contract's own JSON Schemas (`schema/`), embedded at build time with `include_str!` (core 1.4: the schemas are
 //! normative for wire shapes).
 //!
-//! The files the spec publishes are the repository's `schema/2/`; the crate embeds its copy in `crates/atip/schema/`, so
+//! The files the spec publishes are the repository's `schema/`; the crate embeds its copy in `crates/atip/schema/`, so
 //! that the published crate carries them. The test `schema_copy` fails when the two differ in any byte or file. With the
 //! feature `validate`, [`problems`] and [`def_problems`] check a document against them, and [`compile`] builds a
 //! validator for a schema of the tool's own (an output schema, a derived `Input`) whose `$ref`s may name the contract's
@@ -25,7 +25,7 @@ pub const CONTRACT_VERSION: &str = "2.0";
 /// The base of every `$id` of the contract's schemas.
 pub const ID_BASE: &str = "https://atip.dev/2/";
 
-/// One schema file of `schema/2/`.
+/// One schema file of `schema/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Shape {
     /// `batch-report.schema.json`: the `data` every CLI batch output shares.
@@ -51,7 +51,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    /// Every schema of `schema/2/`, in file-name order.
+    /// Every schema of `schema/`, in file-name order.
     pub const ALL: [Shape; 10] = [
         Shape::BatchReport,
         Shape::Catalog,
@@ -81,7 +81,7 @@ impl Shape {
         }
     }
 
-    /// The schema's text, as `schema/2/` publishes it.
+    /// The schema's text, as `schema/` publishes it.
     pub const fn text(self) -> &'static str {
         match self {
             Shape::BatchReport => include_str!("../schema/batch-report.schema.json"),

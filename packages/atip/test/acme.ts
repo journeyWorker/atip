@@ -1,6 +1,6 @@
 /**
- * The reference tool `acme` of examples/2/README.md, rebuilt with `defineOperation` and `defineTool`. Its handlers read
- * a small world (`AcmeWorld`) that a test can change between two requests, as the recorded sessions of examples/2 do;
+ * The reference tool `acme` of examples/README.md, rebuilt with `defineOperation` and `defineTool`. Its handlers read
+ * a small world (`AcmeWorld`) that a test can change between two requests, as the recorded sessions of examples do;
  * everything a binding or the core adds (meta, steps, hints, projection, codes, statuses) comes from the package.
  */
 import { Effect } from "effect";
@@ -642,7 +642,7 @@ const operations = (world: AcmeWorld) => [
   ),
 ];
 
-/** `acme` with a fresh world and idempotency store, as each recorded session of examples/2 starts. */
+/** `acme` with a fresh world and idempotency store, as each recorded session of examples starts. */
 export const acme = (world: AcmeWorld = newWorld()): Tool =>
   defineTool({
     name: "acme",

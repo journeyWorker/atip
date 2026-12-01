@@ -1,34 +1,32 @@
-# Annex V: argument domains and numbers (`atip/1`, 1.5.0)
+# Annex V: argument domains and numbers (`atip/2`, 2.0.0-draft)
 
-Normative where `spec/atip-1.md` 9.7.4 and 9.7.5 refer to it. A `domain` (spec 9.7.1) states every restriction of an
-argument's own value, beyond its valueType, that the command enforces without reading state. It is a subset of JSON
-Schema draft 2020-12 that clap-based and Effect-based tools can turn into parser checks and back and that a caller
-can check locally. Why each restriction exists, and the cross-engine evidence: `approaches/implementation.md` §5,
-`scripts/regex-cases.json`.
+Normative where `spec/core.md` 4.2 and 12.5 refer to it. A `domain` (`spec/core.md` 12.5) states every restriction
+of an argument's own value, beyond its `valueType`, that the operation enforces without reading state. It is a subset
+of JSON Schema draft 2020-12 that tools and callers can check locally across engines. Why each restriction exists, and
+the cross-engine evidence: `scripts/regex-cases.json`.
 
 ## V1. Keywords
 
-| valueType | Keywords |
+| `valueType` | Keywords |
 |---|---|
-| `integer`, `number`, `count` | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` (positive) |
+| `integer`, `number` | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` (positive) |
 | `string`, `path` | `minLength`, `maxLength`, `pattern` |
 | `json` | the keywords of both rows above, and `type`, `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`; inside `properties`, `items` and `additionalProperties` the same profile applies again; `enum` and `const` take scalar values only |
-| `switch`, `enum` | none |
+| `boolean`, `enum` | none |
 
 Besides these, a domain MAY carry the annotations `title`, `description`, `$comment` and `format`. No other keyword is
 allowed (no `$ref`, `anyOf`, `oneOf`, `allOf`, `not`, `if`). The check is structural: a `properties` member *named*
-`$ref` is allowed. `format` asserts nothing; a command that refuses values not in a format declares a validator. A
-stateless check outside this profile is a validator (spec 9.8.2), never a precondition.
+`$ref` is allowed. `format` asserts nothing; an operation that refuses values not in a format declares a validator. A
+stateless check outside this profile is a validator (`spec/core.md` 12.5.3), never a precondition.
 
 ## V2. Patterns
 
 A `pattern` is `^`, a body, then `$`. The body is an I-Regexp (RFC 9485) with no `|` outside parentheses (write
 `^(core|lead)$`), no `.`, no `^` or `$` outside a character class, no `\-` outside a class, and no `&&` or `~~`
-inside a class. In a document that declares 1.5 or later the body MAY also use `\p{White_Space}` and
-`\P{White_Space}`, outside and inside a class: a code point that has, or does not have, the Unicode binary property
-`White_Space`. A value satisfies the pattern when the body matches the whole value. The pattern MUST compile with the
-Rust `regex` crate's default limits (compiled size 10 MiB, nesting depth 250); a length limit is written as
-`maxLength`.
+inside a class. The body MAY also use `\p{White_Space}` and `\P{White_Space}`, outside and inside a class: a code
+point that has, or does not have, the Unicode binary property `White_Space`. A value satisfies the pattern when the
+body matches the whole value. The pattern MUST compile with the Rust `regex` crate's default limits (compiled size
+10 MiB, nesting depth 250); a length limit is written as `maxLength`.
 
 `White_Space` is the one addition to I-Regexp, whose `\p{…}` names only general categories. White space is not a set
 of general categories (it takes code points from Zs, Zl, Zp and Cc), and the shorthand that means it in one engine
@@ -36,9 +34,8 @@ means something else in another: Rust's `\s` is `White_Space`, while ECMAScript'
 Rust `regex` and ECMAScript with the `u` flag both read the name `White_Space`, so a caller hands the pattern to its
 engine unchanged. Only this spelling is in the profile, not an alias (`WSpace`, `space`) or a loosely matched name.
 `\s`, `\S` and the other multi-character escapes stay outside it: a JSON Schema validator would read them with its own
-engine's meaning, without any sign that the meaning differs. A document that declares 1.0 to 1.4 keeps the profile
-without `White_Space`; a caller of 1.4 that checks the profile may refuse the escape or skip that check (spec 15.4,
-15.9), and a caller of 1.5 or later skips the check of a pattern outside its own profile while the tool still enforces it.
+engine's meaning, without any sign that the meaning differs. A caller skips the check of a pattern outside its own
+profile while the tool still enforces it (`spec/core.md` 13.4).
 
 The common intent "one non-empty line with no leading or trailing white space" is, in JSON,
 `"pattern": "^\\P{White_Space}([\\P{White_Space}\\p{Zs}\\t]*\\P{White_Space})?$"`. The first and the last character
@@ -53,11 +50,13 @@ accept the same values, up to the Unicode version of each engine's `\p{…}` tab
 
 ## V3. Numbers
 
-`integer` and `count` values, integer defaults and the numeric keywords of an integer or count domain lie within
-±(2^53-1), where a JSON parser, JavaScript and a Rust `i64` agree. A value outside it, on argv or in a document, is
-invalid (`USAGE` or the command's code for that argument on argv, `INPUT_INVALID` in a document) and is never rounded
-into range; an identifier that can exceed it is a `string` with a `pattern`.
+`integer` values, integer defaults and the numeric keywords of an integer domain lie within ±(2^53-1), where a JSON
+parser, JavaScript and a Rust `i64` agree. A value outside it is invalid (`INPUT_INVALID` or the operation's
+registered finer code for that argument, `spec/core.md` 6.4.2) and is never rounded into range; an identifier that
+can exceed it is a `string` with a `pattern`. In an input document, `integer` and `number` values are JSON numbers,
+never numeric strings (`spec/core.md` 4.2.1).
 
-`number` values, defaults and domain bounds are finite binary64 values; a numeric string denotes the nearest binary64
-value, and a number too large for binary64 is invalid. Numbers inside a `json` value are not normalised: they follow
-I-JSON (RFC 7493 §2.2), and a tool MAY refuse an integer beyond ±(2^53-1) or a number beyond binary64 inside one.
+`number` values, defaults and domain bounds are finite binary64 values; a number too large for binary64 is invalid
+(on argv in the CLI binding, a numeric word denotes the nearest binary64 value, `spec/binding-cli.md` 2.2). Numbers
+inside a `json` value are not normalised: they follow I-JSON (RFC 7493 §2.2), and a tool MAY refuse an integer beyond
+±(2^53-1) or a number beyond binary64 inside one.
