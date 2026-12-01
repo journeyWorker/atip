@@ -1410,6 +1410,15 @@ fn job_path(job: &str) -> PathBuf {
     Path::new("jobs").join(format!("{job}.json"))
 }
 
+/// The lower-case hexadecimal SHA-256 of an idempotency key: the name of its files, never a path of the key's making.
+fn key_digest(key: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(key.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 fn job_start(request: &atip::input::Request) -> Reply {
     let args = &request.arguments;
     let name = args
@@ -1426,10 +1435,12 @@ fn job_start(request: &atip::input::Request) -> Reply {
     payload.remove("idempotencyKey");
     let job = match key {
         Some(key) => {
-            let job = format!("k-{key}");
-            let path = Path::new("keys").join(format!("{key}.json"));
+            // a key is any printable ASCII (core 4.3.1), `/` and `..` included: its files are named by its digest
+            let digest = key_digest(key);
+            let job = format!("k-{digest}");
+            let path = Path::new("keys").join(format!("{digest}.json"));
             let _made = std::fs::create_dir_all("keys");
-            let temp = Path::new("keys").join(format!(".{key}.{}", std::process::id()));
+            let temp = Path::new("keys").join(format!(".{digest}.{}", std::process::id()));
             let _written = std::fs::write(&temp, Value::Object(payload.clone()).to_string());
             let linked = std::fs::hard_link(&temp, &path);
             let _removed = std::fs::remove_file(&temp);

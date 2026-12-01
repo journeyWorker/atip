@@ -55,8 +55,8 @@ shared tree arguments and reserved arguments it names by string, and the reserve
 7. Outputs are told apart pairwise by `when` (or `batch` on the CLI, `spec/binding-cli.md` 9.2); at most one has
    neither.
 8. A listed reserved argument (`spec/core.md` 4.3.1) has its fixed shape (`commit`, `all`, `dryRun`, `wait` are
-   `boolean`; `planDigest`, `cursor`, `idempotencyKey`, `timeout` are `string`; `limit` is `integer` with `minimum: 1`;
-   `fields` is repeatable `string`). No operation defines an argument named `json`, `input`, `help` or `version`.
+   `boolean`; `planDigest`, `cursor`, `timeout` are `string`; `idempotencyKey` is `string` with the pattern `^[!-~]{1,255}$`; `limit` is
+   `integer` with `minimum: 1`; `fields` is repeatable `string`). No operation defines an argument named `json`, `input`, `help` or `version`.
 9. Argument names are unique within an operation's full argument set.
 10. An output's `fields` is consistent: its cut nodes are projectable (`spec/annex-fields.md` F5); `records` is `""`
     or leads through declared object members; `default` ⊆ `paths`; `keep` and `paths` are disjoint; every path names a

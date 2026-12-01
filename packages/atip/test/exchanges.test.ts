@@ -82,6 +82,12 @@ const captureIo = () => {
 
 const same = (actual: unknown, expected: unknown, where: string) => expect(sortedJson(actual), where).toBe(sortedJson(expected));
 
+/** An envelope without the `x-` members of its `meta`: the deployment's own (a request id), which no tool is asked to reproduce. */
+const withoutExtensions = (envelope: unknown): unknown => {
+  if (typeof envelope !== "object" || envelope === null || !("meta" in envelope) || typeof envelope.meta !== "object" || envelope.meta === null) return envelope;
+  return { ...envelope, meta: Object.fromEntries(Object.entries(envelope.meta).filter(([name]) => !name.startsWith("x-"))) };
+};
+
 /** The events of a server-sent stream: each `event:` name and its `data:` line parsed; any other line kept as it is. */
 const events = (text: string): ReadonlyArray<unknown> =>
   text
@@ -111,7 +117,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
           authenticate: (request) => {
             const credential = request.headers.get("authorization");
             if (credential === null)
-              return { missing: { message: "the request has no credential", reason: "MISSING", hint: { text: "send an Authorization header with a bearer token" } } };
+              return { missing: { message: "the request has no credential", reason: "MISSING" } };
             return (session.authentication?.credentials ?? []).includes(credential)
               ? { caller: "example" }
               : { refused: { message: "the credential has expired", reason: "EXPIRED", hint: { text: "obtain a new token" } } };
@@ -178,7 +184,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
               if (method === "HEAD") expect(text, where).toBe("");
               else {
                 expect(text, where).toBe(JSON.stringify(JSON.parse(text)));
-                same(JSON.parse(text), response["body"], where);
+                same(withoutExtensions(JSON.parse(text)), withoutExtensions(response["body"]), where);
               }
             }
           } else {

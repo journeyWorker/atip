@@ -432,6 +432,7 @@
               }
             },
             "meta": {
+              "operation": "member",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

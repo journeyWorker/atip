@@ -198,12 +198,14 @@ declares them by name in `arguments` (or implies `fields` when an output declare
 | `all` | `boolean` | Return all items without a page bound (8.1) | Yes |
 | `fields` | repeatable `string` (`fieldPath`, `spec/annex-fields.md` F1) | Project `data` to the listed field paths (8.2) | Yes |
 | `dryRun` | `boolean` | Run every check and precondition and change nothing (7.6) | No |
-| `idempotencyKey` | `string` | Caller-chosen retry identity (7.4) | No |
+| `idempotencyKey` | `string`, `domain.pattern` `^[!-~]{1,255}$` | Caller-chosen retry identity (7.4): 1 to 255 printable ASCII characters, no space and no control character | No |
 | `wait` | `boolean` | Wait for accepted work on a monitor operation (9.2) | No |
 | `timeout` | `string` (duration, `spec/annex-design.md` S1 item 6) | Maximum time a monitor with `wait: true` waits (9.2) | No |
 
-An empty `planDigest` or `cursor` is refused by the codes that already govern them (`PLAN_STALE`, `CURSOR_INVALID`); an empty
-`idempotencyKey` is refused with `INPUT_INVALID`.
+An empty `planDigest` or `cursor` is refused by the codes that already govern them (`PLAN_STALE`, `CURSOR_INVALID`). The
+`idempotencyKey` is bounded by its domain, which the derived `Input` (4.2.2) carries like `limit`'s `minimum`: a key that is
+empty, longer than 255 characters, or holds a space, a control character or a non-ASCII character is refused with
+`INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/idempotencyKey"`.
 
 4.3.2. The six **control arguments** (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`) select a view of the
 output or authorise a destructive commit. Control arguments are never bound by a paging cursor (8.1.2), never appear in
@@ -277,7 +279,7 @@ as its output schema declares.
 | `contract`, `contractVersion` | Always | `"atip/2"` and the declared minor (`"2.0"`, 13.5) |
 | `schemaVersion` | Always | Version `<major>.<minor>` of the output schema `data` follows (5.8); on a `schema` answer, the declared minor |
 | `tool`, `toolVersion` | Always | The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string |
-| `operation` | On every answer, success or failure, once the operation resolved: on a failure after the route is known (a missing caller, `INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. Omitted on a failure before that: a framing failure of the binding, an invalid or expired credential, `OPERATION_NOT_FOUND`, and a request without a credential refused before the route resolved. `OPERATION_REQUIRED` carries the group id when a group resolved and omits it otherwise | The operation id (`finding_close`), or the group id resolved before `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` argument |
+| `operation` | On every answer, success or failure, once the operation resolved: on a failure after the route is known (`INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. On `OPERATION_REQUIRED` always the id of the group the request named, because the route resolved to that group; omitted only when it named none (the bare root). Omitted on a failure before the route resolved: a framing failure of the binding, `OPERATION_NOT_FOUND`, and every `AUTHENTICATION_REQUIRED`, which tells a caller without a credential nothing about the route | The operation id (`finding_close`), or the group id of an `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` argument |
 | `output` | With `data`, when the operation declares more than one output | Which output schema in `schemas` `data` follows |
 | `work` | On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`) | `{id, state}` of the asynchronous work (9.1) |
 | `context` | OPTIONAL | Resolved context arguments the operation used (5.7) |

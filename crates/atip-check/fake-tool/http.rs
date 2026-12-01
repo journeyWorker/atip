@@ -152,6 +152,21 @@ fn write(stream: &mut TcpStream, answer: Answer, head_request: bool) {
     while matches!(stream.read(&mut sink), Ok(read) if read > 0) {}
 }
 
+/// The `WWW-Authenticate` challenge of a `401` (RFC 6750 section 3): a realm; no `error` for a request without a
+/// credential, `invalid_token` for an invalid or expired one.
+fn challenge(reason: Option<&str>) -> String {
+    if seeded("httpBareChallenge") {
+        return "Bearer".to_string();
+    }
+    let invalid = matches!(reason, Some("INVALID" | "EXPIRED"))
+        || (reason == Some("MISSING") && seeded("httpMissingChallengeError"));
+    if invalid {
+        format!("Bearer realm=\"{TOOL}\", error=\"invalid_token\"")
+    } else {
+        format!("Bearer realm=\"{TOOL}\"")
+    }
+}
+
 /// The answer of a refusal before the operation ran.
 fn refused(refusal: Refusal) -> Answer {
     let mut headers = Vec::new();
@@ -159,7 +174,7 @@ fn refused(refusal: Refusal) -> Answer {
         headers.push(("allow", allow.to_string()));
     }
     if refusal.status == 401 && !seeded("httpNoChallenge") {
-        headers.push(("www-authenticate", format!("Bearer realm=\"{TOOL}\"")));
+        headers.push(("www-authenticate", challenge(refusal.error.reason_name())));
     }
     let Reply::One(envelope) = failure(refusal.operation.as_deref(), refusal.error) else {
         unreachable!("a failure is one envelope")
@@ -194,7 +209,10 @@ fn envelope_answer(envelope: &Envelope, accepted: bool) -> Answer {
         headers.push(("content-type", "text/plain".to_string()));
     }
     if status == 401 && !seeded("httpNoChallenge") {
-        headers.push(("www-authenticate", format!("Bearer realm=\"{TOOL}\"")));
+        headers.push((
+            "www-authenticate",
+            challenge(value["error"]["reason"].as_str()),
+        ));
     }
     Answer::Json(status, value, headers)
 }
@@ -346,6 +364,16 @@ fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
     }
     let document = match atip::http::resolve(catalog, &id, length, access) {
         Ok(document) => document,
+        Err(refusal)
+            if seeded("httpEnumerableRoutes")
+                && refusal.status == 401
+                && catalog.operation(&id).is_some() =>
+        {
+            return refused(Refusal::unauthenticated(
+                "MISSING",
+                format!("{id} takes a caller and the request has no credential"),
+            ));
+        }
         Err(refusal) => return refused(refusal),
     };
     let body = read_body(reader, length, chunked, atip::http::read_limit(document));

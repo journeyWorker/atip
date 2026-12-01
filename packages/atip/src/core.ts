@@ -213,7 +213,7 @@ export const unresolved = (core: Core, catalog: Catalog, id: string, written: st
   if (id === "" || group !== undefined)
     return failureEnvelope(
       core,
-      undefined,
+      id === "" ? undefined : id,
       "1.0",
       failureOf("OPERATION_REQUIRED", {
         message: id === "" ? "no operation was named" : `${written} is a group, not an operation`,

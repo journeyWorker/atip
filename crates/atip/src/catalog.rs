@@ -34,6 +34,8 @@ pub struct ReservedArgument {
     pub repeatable: bool,
     /// The `domain.minimum` the shape fixes (`limit`).
     pub minimum: Option<i64>,
+    /// The `domain.pattern` the shape fixes (`idempotencyKey`).
+    pub pattern: Option<&'static str>,
     /// One of the six control arguments (core 4.3.2).
     pub control: bool,
     /// The core code the feature implies (core 12.5.2).
@@ -51,10 +53,14 @@ const fn reserved(
         value_type,
         repeatable: false,
         minimum: None,
+        pattern: None,
         control,
         code,
     }
 }
+
+/// The domain of `idempotencyKey` (core 4.3.1): 1 to 255 printable ASCII characters, no space, no control character.
+pub const IDEMPOTENCY_KEY_PATTERN: &str = "^[!-~]{1,255}$";
 
 /// The reserved arguments of core 4.3.1, in the spec's order.
 pub const RESERVED_ARGUMENTS: [ReservedArgument; 10] = [
@@ -71,12 +77,15 @@ pub const RESERVED_ARGUMENTS: [ReservedArgument; 10] = [
         ..reserved("fields", ValueType::String, true, None)
     },
     reserved("dryRun", ValueType::Boolean, false, None),
-    reserved(
-        "idempotencyKey",
-        ValueType::String,
-        false,
-        Some("IDEMPOTENCY_KEY_CONFLICT"),
-    ),
+    ReservedArgument {
+        pattern: Some(IDEMPOTENCY_KEY_PATTERN),
+        ..reserved(
+            "idempotencyKey",
+            ValueType::String,
+            false,
+            Some("IDEMPOTENCY_KEY_CONFLICT"),
+        )
+    },
     reserved("wait", ValueType::Boolean, false, None),
     reserved("timeout", ValueType::String, false, None),
 ];
@@ -89,6 +98,18 @@ pub fn reserved_argument(name: &str) -> Option<&'static ReservedArgument> {
 }
 
 impl ReservedArgument {
+    /// The `domain` the shape fixes, `None` when it fixes none.
+    pub fn domain(&self) -> Option<Value> {
+        let mut domain = Map::new();
+        if let Some(minimum) = self.minimum {
+            domain.insert("minimum".into(), json!(minimum));
+        }
+        if let Some(pattern) = self.pattern {
+            domain.insert("pattern".into(), json!(pattern));
+        }
+        (!domain.is_empty()).then_some(Value::Object(domain))
+    }
+
     /// The argument object an operation that names it takes: `{name, valueType, repeatable?, domain?}`.
     pub fn to_value(&self) -> Value {
         let mut argument = Map::new();
@@ -97,8 +118,8 @@ impl ReservedArgument {
         if self.repeatable {
             argument.insert("repeatable".into(), json!(true));
         }
-        if let Some(minimum) = self.minimum {
-            argument.insert("domain".into(), json!({ "minimum": minimum }));
+        if let Some(domain) = self.domain() {
+            argument.insert("domain".into(), domain);
         }
         Value::Object(argument)
     }

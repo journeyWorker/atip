@@ -110,15 +110,17 @@ fn argument_problems(catalog: &Catalog, argument: &Value, place: &str, out: &mut
                 }
             ));
         }
-        if let Some(minimum) = reserved.minimum {
-            let kept = argument["domain"]
-                .as_object()
-                .and_then(|domain| domain.get("minimum"))
-                .is_some_and(|found| same(found, &Value::from(minimum)));
-            if !kept {
-                out.push(format!(
-                    "{place}: reserved argument {name} keeps the domain {{\"minimum\":{minimum}}}"
-                ));
+        if let Some(Value::Object(fixed)) = reserved.domain() {
+            let domain = argument["domain"].as_object();
+            for (keyword, want) in &fixed {
+                let kept = domain
+                    .and_then(|domain| domain.get(keyword))
+                    .is_some_and(|found| same(found, want));
+                if !kept {
+                    out.push(format!(
+                        "{place}: reserved argument {name} keeps the domain {{\"{keyword}\":{want}}}"
+                    ));
+                }
             }
         }
     }

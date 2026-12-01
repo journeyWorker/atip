@@ -135,7 +135,7 @@ A caller renders a core step `{operation, arguments}` into an HTTP request by:
 | Accepted async start (`ok: true`, `async` operation, 7.1) | — | `202 Accepted` | `Content-Type: application/json` |
 | `INVALID` (`INPUT_INVALID`, `CURSOR_INVALID`, etc.) | `true` | `400 Bad Request` | `Content-Type: application/json` |
 | `REQUIRED` (except `AUTHENTICATION_REQUIRED`) | `true` | `400 Bad Request` | `Content-Type: application/json` |
-| `AUTHENTICATION_REQUIRED` | `true` | `401 Unauthorized` | `Content-Type: application/json`, `WWW-Authenticate` (RFC 9110) |
+| `AUTHENTICATION_REQUIRED` | `true` | `401 Unauthorized` | `Content-Type: application/json`, `WWW-Authenticate` (RFC 9110; 4.3.4) |
 | `DENIED` | `true` | `403 Forbidden` | `Content-Type: application/json` |
 | `NOT_FOUND` (`OPERATION_NOT_FOUND`, etc.) | `true` | `404 Not Found` | `Content-Type: application/json` |
 | `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED` (`INPUT_CONFLICT`, `PLAN_STALE`, `IDEMPOTENCY_KEY_CONFLICT`, etc.) | `true` | `409 Conflict` | `Content-Type: application/json` |
@@ -171,18 +171,32 @@ step 9 is its steps 2 and 3.
 | 3. Query string | On a `POST` route, the URL has a non-empty query string; this holds for every path, so `POST /nope?a=1` is `400` | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | — |
 | 4. Credential | A credential is presented and is invalid or expired, on any route, the discovery routes (5.2.2) included. A request that presents none goes on with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate` |
 | 5. Route | The route names no operation: a group or `{base}` itself, or neither an operation nor a group, or a path outside `{base}` (2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller as above | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND`, with `expected`; `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401` |
-| 6. Caller | The operation requires a caller and the request has none. Which operations answer without a caller is the deployment's choice (2.2.4) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` |
+| 6. Caller | The operation requires a caller and the request has none. Which operations answer without a caller is the deployment's choice (2.2.4). The answer is the one of step 5 for an unknown route (4.3.3) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` |
 | 7. Size | The body exceeds the operation's `input.maxBytes`: judged on `Content-Length` before the body is read when the request declares it, else by reading at most `input.maxBytes + 1` bytes and refusing when that many arrive (4.4) | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""` | `Connection: close` (4.4) |
 | 8. Body | The body is not UTF-8 JSON; the body is JSON and not an object (an array, a string, a number or `null`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON`; `INPUT_INVALID`, reason `NOT_OBJECT`; `field` `""` | — |
 | 9. Input | An unknown argument, a wrong value type, a missing required argument, a domain, constraint or validator violation (`spec/core.md` 4.4 steps 2 and 3) | Status of the code (`400` for `INPUT_INVALID`) | `INPUT_INVALID` (or the declared code) with its reason (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`) | `error.field` set to the JSON Pointer |
 
 4.3.1. `meta.operation` follows the route (`spec/core.md` 5.6): the answers of steps 1 to 5 have none, except
-`OPERATION_REQUIRED` for a group, which carries the group id; every answer from step 6 on carries the operation id, a
-`401` for a missing caller, a `413` and a body that is not JSON or not an object included. `meta.schemaVersion` of such a
-failure is the version of the output the request would have produced (`spec/core.md` 5.8), `"1.0"` for the answers of
-steps 1 to 5.
+`OPERATION_REQUIRED` for a group, which carries the group id (it is reached only when the caller is authenticated or the
+deployment is open, because step 5 answers `401` otherwise); every answer from step 7 on carries the operation id, a `413`
+and a body that is not JSON or not an object included. No `AUTHENTICATION_REQUIRED` carries one. `meta.schemaVersion` of a
+failure that carries an operation is the version of the output the request would have produced (`spec/core.md` 5.8), and
+`"1.0"` of every other.
 
 4.3.2. An unhandled crash before an envelope can be constructed answers `500 Internal Server Error` with any body.
+
+4.3.3. **The two `401 MISSING` answers are one answer.** A request without a credential that names an unknown route or a
+group (step 5) and a request without a credential that names a known operation the deployment keeps closed (step 6) are
+answered with the same status, the same headers (`Content-Type` and the same `WWW-Authenticate` challenge) and the same
+envelope: `AUTHENTICATION_REQUIRED`, reason `MISSING`, the same `message`, no `hint`, no `field`, no `expected`, and no
+`meta.operation`. Only the members of `meta` that match `^x-` (`spec/core.md` 12.7.2), such as a request identifier, may
+differ. Any difference would let a caller without a credential tell which routes exist.
+
+4.3.4. **The `WWW-Authenticate` challenge.** The authentication scheme is the deployment's. When it is `Bearer`, the
+challenge of every `401` follows RFC 6750 section 3: it is never a bare `Bearer` and carries at least `realm` or another
+auth-param (`Bearer realm="acme"`); it carries no `error` attribute when the request presented no bearer credential
+(reason `MISSING`); and it carries `error="invalid_token"` when the credential is invalid or expired (reason `INVALID` or
+`EXPIRED`): `Bearer realm="acme", error="invalid_token"`. A challenge of another scheme is the deployment's own.
 
 ### 4.4. Bodies without a declared length
 
@@ -339,8 +353,8 @@ core checks (`spec/core.md` 3.6) through the HTTP driver (rendering steps by 3.3
 - each step of Table T10: `405 Method Not Allowed` with `Allow: POST` on non-`POST` requests (`Allow: GET, HEAD` on the
   discovery routes, which answer `GET` and `HEAD` whatever the query or body), `415 Unsupported Media Type` when a request
   that has a body (2.2.2) has the wrong media type, `400 Bad Request` (`INPUT_INVALID`, reason `SYNTAX`) when a query
-  string is present on a `POST` route, `401 Unauthorized` with `WWW-Authenticate` for an invalid credential and for a missing one where the
-  deployment requires a caller, `413 Content Too Large` when the body exceeds `input.maxBytes` (on `Content-Length`,
+  string is present on a `POST` route, `401 Unauthorized` with an RFC 6750 `WWW-Authenticate` (4.3.4) for an invalid credential and for a missing one where the
+  deployment requires a caller, the same answer for an unknown route and a closed operation without a credential (4.3.3), `413 Content Too Large` when the body exceeds `input.maxBytes` (on `Content-Length`,
   before the body is sent), and `400 Bad Request` when JSON is malformed (`NOT_JSON`, `NOT_OBJECT`); and their order,
   with two faults in one request (4.3);
 - `202 Accepted` on `async` start and `200`/`500`/`504`/`404` on the monitor operation (7);

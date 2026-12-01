@@ -163,9 +163,7 @@ pub fn reserved(name: &str) -> Option<Argument> {
     let mut argument = Argument::new(reserved.name, help);
     argument.value_type = reserved.value_type;
     argument.repeatable = reserved.repeatable;
-    argument.domain = reserved
-        .minimum
-        .map(|minimum| serde_json::json!({ "minimum": minimum }));
+    argument.domain = reserved.domain();
     Some(argument)
 }
 
@@ -772,15 +770,8 @@ pub fn validate(
         } else {
             element(argument, value).map_err(|problem| vec![(None, problem)])
         };
-        // An empty `idempotencyKey` is refused here; an empty `planDigest` or `cursor` by the codes that govern them,
-        // `PLAN_STALE` and `CURSOR_INVALID` (core 4.3.1).
-        if name == "idempotencyKey" && *value == Value::String(String::new()) {
-            errors.push(
-                invalid_value(name, None, "an idempotency key is not empty".to_string())
-                    .received(value.clone()),
-            );
-            continue;
-        }
+        // An empty `planDigest` or `cursor` is left to the codes that govern them, `PLAN_STALE` and `CURSOR_INVALID`
+        // (core 4.3.1); an `idempotencyKey` outside its domain is refused by the domain.
         match checked {
             Ok(checked) => {
                 normal.insert(name.to_string(), checked);
@@ -1564,7 +1555,8 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_idempotency_key_is_refused_and_an_empty_plan_digest_is_left_to_plan_stale() {
+    fn an_idempotency_key_outside_its_domain_is_refused_and_an_empty_plan_digest_is_left_to_plan_stale(
+    ) {
         let set: Vec<Argument> = ["idempotencyKey", "planDigest", "commit"]
             .into_iter()
             .filter_map(reserved)
@@ -1576,15 +1568,24 @@ mod tests {
             input: input(1024, false),
             errors: &[],
         };
-        let error = validate(&spec, &map(json!({"idempotencyKey": ""}))).expect_err("refused");
-        assert_eq!(
-            shape(&error),
-            (
-                "INPUT_INVALID",
-                Some("INVALID_VALUE"),
-                Some("/idempotencyKey")
-            )
-        );
+        let long = "k".repeat(256);
+        for key in ["", "a b", "a\u{7}b", "é", long.as_str()] {
+            let error =
+                validate(&spec, &map(json!({ "idempotencyKey": key }))).expect_err("refused");
+            assert_eq!(
+                shape(&error),
+                (
+                    "INPUT_INVALID",
+                    Some("INVALID_VALUE"),
+                    Some("/idempotencyKey")
+                ),
+                "{key:?}"
+            );
+        }
+        let longest = "k".repeat(255);
+        for key in ["release-42", "~", "!", longest.as_str()] {
+            validate(&spec, &map(json!({ "idempotencyKey": key }))).expect("admitted");
+        }
         // core 4.3.1: the gate refuses an empty digest with PLAN_STALE, so the input document admits it
         let admitted =
             validate(&spec, &map(json!({"commit": true, "planDigest": ""}))).expect("admitted");

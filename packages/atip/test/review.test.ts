@@ -16,6 +16,7 @@ import {
   report,
   reserved,
 } from "../src/index.ts";
+import { isJsonObject } from "../src/json.ts";
 import { acme } from "./acme.ts";
 
 const error = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
@@ -104,9 +105,71 @@ describe("empty control strings (core 4.3.1)", () => {
     });
   });
 
-  test("an empty idempotencyKey is INPUT_INVALID", async () => {
-    const answer = await acme().handle("http", { operation: "deploy_start", arguments: { environment: "staging", idempotencyKey: "" } });
-    expect(error(answer)).toMatchObject({ code: "INPUT_INVALID", field: "/idempotencyKey" });
+  test("an idempotencyKey of 1 to 255 printable ASCII characters is the whole domain (core 4.3.1)", async () => {
+    for (const idempotencyKey of ["", "two words", "tab\t", "é", "k".repeat(256)]) {
+      const answer = await acme().handle("http", { operation: "deploy_start", arguments: { environment: "staging", idempotencyKey } });
+      expect(error(answer)).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/idempotencyKey" });
+    }
+    const schemas = acme().catalog("http").operations.get("deploy_start")?.schemas;
+    expect(JSON.stringify(schemas)).toContain('"idempotencyKey":{"type":"string","pattern":"^[!-~]{1,255}$"}');
+  });
+});
+
+const metaOfBody = (body: unknown) => {
+  const meta = isJsonObject(body) ? body["meta"] : undefined;
+  return isJsonObject(meta) ? meta : {};
+};
+
+describe("the 401 of an HTTP deployment", () => {
+  const authenticate = (request: Request) => {
+    const presented = request.headers.get("authorization");
+    if (presented === null) return { missing: { message: "the request has no credential", reason: "MISSING" } };
+    return presented === "Bearer t" ? { caller: "c" } : { refused: { message: "not issued", reason: "INVALID" } };
+  };
+  const post = (fetch: (request: Request) => Promise<Response>, path: string, headers: Record<string, string> = {}) =>
+    fetch(new Request(`https://acme.example/api/${path}`, { method: "POST", headers }));
+
+  test("an unknown route and a closed operation without a caller are answered alike", async () => {
+    const closed = fetchHandler(acme(), { base: "/api", authenticate });
+    const unknown = await post(closed, "nowhere");
+    const known = await post(closed, "member/show");
+    expect(known.status).toBe(401);
+    expect(known.status).toBe(unknown.status);
+    expect(Object.fromEntries(known.headers)).toEqual(Object.fromEntries(unknown.headers));
+    const body = await known.json();
+    expect(body).toEqual(await unknown.json());
+    expect(metaOfBody(body)["operation"]).toBeUndefined();
+  });
+
+  test("the default challenge is Bearer with the tool's realm, and an invalid credential adds error=invalid_token (RFC 6750)", async () => {
+    const handler = fetchHandler(acme(), { base: "/api", authenticate });
+    const realm = `Bearer realm="${acme().catalog("http").tool}"`;
+    expect((await post(handler, "member/show")).headers.get("www-authenticate")).toBe(realm);
+    expect((await post(handler, "member/show", { authorization: "Bearer x" })).headers.get("www-authenticate")).toBe(`${realm}, error="invalid_token"`);
+  });
+
+  test("an explicit challenge of another scheme is sent as it stands", async () => {
+    const handler = fetchHandler(acme(), { base: "/api", authenticate, challenge: 'Basic realm="acme"' });
+    expect((await post(handler, "member/show", { authorization: "Bearer x" })).headers.get("www-authenticate")).toBe('Basic realm="acme"');
+  });
+});
+
+describe("OPERATION_REQUIRED names the group it resolved to", () => {
+  const metaOf = (answer: { kind: string; envelope?: JsonObject }) => {
+    const meta = answer.kind === "envelope" ? answer.envelope?.["meta"] : undefined;
+    return isJsonObject(meta) ? meta : {};
+  };
+
+  test("meta.operation is the group id; the bare root has none", async () => {
+    const tool = acme();
+    const group = await tool.handle("http", { operation: "member", arguments: {} });
+    const root = await tool.handle("http", { operation: "", arguments: {} });
+    expect(error(group)).toMatchObject({ code: "OPERATION_REQUIRED" });
+    expect(metaOf(group)["operation"]).toBe("member");
+    expect(error(root)).toMatchObject({ code: "OPERATION_REQUIRED" });
+    expect(metaOf(root)["operation"]).toBeUndefined();
+    const over = await fetchHandler(tool, { base: "/api" })(new Request("https://acme.example/api/member", { method: "POST" }));
+    expect(metaOfBody(await over.json())["operation"]).toBe("member");
   });
 });
 

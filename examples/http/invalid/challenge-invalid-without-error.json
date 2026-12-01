@@ -1,0 +1,55 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "The challenge for an invalid or expired credential carries error=\"invalid_token\"",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills_show"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/member/lst",
+        "headers": {
+          "authorization": "Bearer expired-token",
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer realm=\"acme\""
+        },
+        "body": {
+          "ok": false,
+          "error": {
+            "code": "AUTHENTICATION_REQUIRED",
+            "reason": "EXPIRED",
+            "message": "the credential has expired",
+            "retryable": false,
+            "refused": true,
+            "hint": {
+              "text": "obtain a new token"
+            }
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

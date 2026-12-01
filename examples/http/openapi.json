@@ -306,7 +306,8 @@
                             "description": "The environment to deploy to (staging, production)"
                           },
                           "idempotencyKey": {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^[!-~]{1,255}$"
                           }
                         },
                         "required": [
@@ -3163,7 +3164,7 @@
         "status": 401,
         "headers": {
           "content-type": "application/json",
-          "www-authenticate": "Bearer realm=\"acme\""
+          "www-authenticate": "Bearer realm=\"acme\", error=\"invalid_token\""
         },
         "body": {
           "ok": false,

@@ -93,8 +93,8 @@ without `body` sent none; a request has a body when it carries a length above 0 
 chunked body is `""` with that header). The session's `authentication` is `{credentials, open}`: the `Authorization` values the
 deployment accepts, and the operations that answer a request without a caller. A request is answered for the first step
 of Table T10 it fails, in the table's order, so a request with two faults shows their precedence
-(`precedence.json`); without `authentication` the deployment takes no credential. The status must follow Table T3 and
-T10, `401` carries `WWW-Authenticate` and `405` carries `Allow: POST` (`Allow: GET, HEAD` on the two discovery routes).
+(`precedence.json`); every `401` `MISSING` answer of a session is one answer, whether the route is unknown or the operation closed (`enumeration.json`, binding-http 4.3.3); without `authentication` the deployment takes no credential. The status must follow Table T3 and
+T10, `401` carries a `WWW-Authenticate` that follows RFC 6750 when it is Bearer and `405` carries `Allow: POST` (`Allow: GET, HEAD` on the two discovery routes).
 `openapi.json` records `GET` and `HEAD` on `{base}/openapi.json` and the api-catalog, with a query string or a body that
 they ignore, and a `401` to an expired credential presented there.
 
@@ -133,6 +133,8 @@ Each file breaks one rule and the name says which. The rules a script can check,
 | the contract schemas: the 1.x shapes (`meta.command`, `{command, argv}` steps, a string hint, `exit`) | `core/invalid/report-*` |
 | each binding's table: exit, status, `isError`, framing, OpenAPI equal to the derivation, `tools/list` equal to the fixed list, progress | `cli|http|mcp/invalid/*` (MCP: the fixed `tools/list`, the effect-to-tool rule, `WRONG_TOOL`, `-32602`) |
 | the order of HTTP Table T10: a request with two faults is answered for the earlier step; an open operation answers without a credential | `http/invalid/precedence-*` |
+| the `401` answers of steps 5 and 6 are one answer; the `WWW-Authenticate` of a `401` follows RFC 6750 | `http/invalid/enumeration-differs`, `status-401-missing-*`, `challenge-*` |
+| the group's `OPERATION_REQUIRED` names the group in `meta.operation`; `idempotencyKey` is bounded | `core/invalid/report-failure-acme-operation-required-without-group`, `input-acme.deploy_start.key-*` |
 | a credential presented on a discovery route is read as on any other route (HTTP binding 5.2.2) | `http/invalid/openapi-invalid-credential-200` |
 | the same answer on three transports, and the rendering of a step | `…/invalid/scenario-envelope-differs`, `next-step-not-rendered` |
 

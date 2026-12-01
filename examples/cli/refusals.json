@@ -433,6 +433,44 @@
               }
             },
             "meta": {
+              "operation": "member",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploy_start-key-invalid",
+      "request": {
+        "argv": [
+          "deploy",
+          "start",
+          "production",
+          "--idempotency-key=deploy 7",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "idempotencyKey must match ^[!-~]{1,255}$",
+              "retryable": false,
+              "refused": true,
+              "field": "/idempotencyKey",
+              "received": "deploy 7"
+            },
+            "meta": {
+              "operation": "deploy_start",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

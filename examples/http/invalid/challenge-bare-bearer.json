@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "A missing caller is refused after the route resolved: meta.operation is present",
+  "title": "A Bearer challenge is never bare",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -20,15 +20,13 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": {
-          "team": "core"
-        }
+        "body": {}
       },
       "response": {
         "status": 401,
         "headers": {
           "content-type": "application/json",
-          "www-authenticate": "Bearer realm=\"acme\""
+          "www-authenticate": "Bearer"
         },
         "body": {
           "ok": false,
@@ -37,17 +35,15 @@
             "reason": "MISSING",
             "message": "the request has no credential",
             "retryable": false,
-            "refused": true,
-            "hint": {
-              "text": "send an Authorization header with a bearer token"
-            }
+            "refused": true
           },
           "meta": {
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
             "tool": "acme",
-            "toolVersion": "1.0.0"
+            "toolVersion": "1.0.0",
+            "x-request-id": "r-1"
           }
         }
       }

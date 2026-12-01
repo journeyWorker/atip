@@ -527,8 +527,8 @@ pub fn project(
     } else if value_type == ValueType::Integer {
         parts.extend(implicit_bounds(arg));
     }
-    if let Some(minimum) = reserved.and_then(|reserved| reserved.minimum) {
-        parts.push(json!({ "minimum": minimum }));
+    if let Some(fixed) = reserved.and_then(crate::catalog::ReservedArgument::domain) {
+        parts.push(fixed);
     }
     if let Some(row) = rows.domain() {
         if !row.is_object() {
