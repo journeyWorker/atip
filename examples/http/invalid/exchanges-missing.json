@@ -1,1 +1,5 @@
-{"binding":"http","tool":"acme","title":"no exchanges"}
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "no exchanges"
+}

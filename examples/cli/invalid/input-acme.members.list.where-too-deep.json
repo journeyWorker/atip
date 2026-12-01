@@ -1,1 +1,16 @@
-{"team":"core","where":{"$or":[{"$not":{"$and":[{"name":"Ada"}]}}]}}
+{
+  "team": "core",
+  "where": {
+    "$or": [
+      {
+        "$not": {
+          "$and": [
+            {
+              "name": "Ada"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

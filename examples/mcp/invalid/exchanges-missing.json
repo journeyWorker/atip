@@ -1,1 +1,5 @@
-{"binding":"mcp","tool":"acme","title":"no exchanges"}
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "no exchanges"
+}

@@ -1,1 +1,53 @@
-{"binding":"cli","tool":"acme","title":"A batch: every item written, a stop during execution, and a preflight failure","exchanges":[{"request":{"argv":["members","tag","--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"lead\"}]","--json"]},"response":{"exit":0,"stdout":[{"ok":true,"data":{"items":[{"index":0,"status":"written","data":{"id":"7","tags":["core"],"unchanged":false}},{"index":1,"status":"skipped"}]},"meta":{"operation":"members.tag","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","output":"BatchMemberTagReport"}}]}}]}
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "A batch: every item written, a stop during execution, and a preflight failure",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "members",
+          "tag",
+          "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"lead\"}]",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "items": [
+                {
+                  "index": 0,
+                  "status": "written",
+                  "data": {
+                    "id": "7",
+                    "tags": [
+                      "core"
+                    ],
+                    "unchanged": false
+                  }
+                },
+                {
+                  "index": 1,
+                  "status": "skipped"
+                }
+              ]
+            },
+            "meta": {
+              "operation": "members.tag",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "output": "BatchMemberTagReport"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,1 +1,209 @@
-{"binding":"cli","tool":"acme","title":"A streamed operation: verbose, a failure, quiet, and a refusal before the stream","exchanges":[{"scenario":"stream-acme-build","request":{"argv":["build","-v","-v","--json"]},"response":{"exit":0,"stdout":[{"type":"start","contract":"atip/2","contractVersion":"2.0","tool":"acme","toolVersion":"1.0.0","operation":"build","schemaVersion":"1.0"},{"type":"event","data":{"step":"compile","status":"started"}},{"type":"event","data":{"step":"compile","status":"done"}},{"type":"event","data":{"step":"link","status":"done"}},{"type":"end","result":{"ok":true,"data":{"artifacts":2},"meta":{"operation":"build","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}]}},{"scenario":"stream-acme-build-failed","request":{"argv":["build","--json"]},"response":{"exit":1,"stdout":[{"type":"start","contract":"atip/2","contractVersion":"2.0","tool":"acme","toolVersion":"1.0.0","operation":"build","schemaVersion":"1.0"},{"type":"event","data":{"step":"compile","status":"done"}},{"type":"end","result":{"ok":false,"error":{"code":"BUILD_FAILED","message":"step link failed: undefined symbol","retryable":false,"refused":false},"data":{"artifacts":0},"meta":{"operation":"build","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}]}},{"scenario":"stream-acme-build-quiet","request":{"argv":["build","--quiet","--json"]},"response":{"exit":0,"stdout":[{"type":"start","contract":"atip/2","contractVersion":"2.0","tool":"acme","toolVersion":"1.0.0","operation":"build","schemaVersion":"1.0"},{"type":"end","result":{"ok":true,"data":{"artifacts":2},"meta":{"operation":"build","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}]}},{"scenario":"report-failure-acme-build-refused","request":{"argv":["build","--bogus","--json"]},"response":{"exit":2,"stdout":[{"ok":false,"error":{"code":"INPUT_INVALID","reason":"UNKNOWN_ARGUMENT","message":"unknown argument bogus","field":"/bogus","expected":["quiet","verbose"],"hint":{"text":"the schema operation lists the arguments","operation":"schema","arguments":{"operation":"build"}},"retryable":false,"refused":true},"meta":{"operation":"build","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}]}}]}
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "A streamed operation: verbose, a failure, quiet, and a refusal before the stream",
+  "exchanges": [
+    {
+      "scenario": "stream-acme-build",
+      "request": {
+        "argv": [
+          "build",
+          "-v",
+          "-v",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "type": "start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "operation": "build",
+            "schemaVersion": "1.0"
+          },
+          {
+            "type": "event",
+            "data": {
+              "step": "compile",
+              "status": "started"
+            }
+          },
+          {
+            "type": "event",
+            "data": {
+              "step": "compile",
+              "status": "done"
+            }
+          },
+          {
+            "type": "event",
+            "data": {
+              "step": "link",
+              "status": "done"
+            }
+          },
+          {
+            "type": "end",
+            "result": {
+              "ok": true,
+              "data": {
+                "artifacts": 2
+              },
+              "meta": {
+                "operation": "build",
+                "contract": "atip/2",
+                "contractVersion": "2.0",
+                "schemaVersion": "1.0",
+                "tool": "acme",
+                "toolVersion": "1.0.0"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "stream-acme-build-failed",
+      "request": {
+        "argv": [
+          "build",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 1,
+        "stdout": [
+          {
+            "type": "start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "operation": "build",
+            "schemaVersion": "1.0"
+          },
+          {
+            "type": "event",
+            "data": {
+              "step": "compile",
+              "status": "done"
+            }
+          },
+          {
+            "type": "end",
+            "result": {
+              "ok": false,
+              "error": {
+                "code": "BUILD_FAILED",
+                "message": "step link failed: undefined symbol",
+                "retryable": false,
+                "refused": false
+              },
+              "data": {
+                "artifacts": 0
+              },
+              "meta": {
+                "operation": "build",
+                "contract": "atip/2",
+                "contractVersion": "2.0",
+                "schemaVersion": "1.0",
+                "tool": "acme",
+                "toolVersion": "1.0.0"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "stream-acme-build-quiet",
+      "request": {
+        "argv": [
+          "build",
+          "--quiet",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "type": "start",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "operation": "build",
+            "schemaVersion": "1.0"
+          },
+          {
+            "type": "end",
+            "result": {
+              "ok": true,
+              "data": {
+                "artifacts": 2
+              },
+              "meta": {
+                "operation": "build",
+                "contract": "atip/2",
+                "contractVersion": "2.0",
+                "schemaVersion": "1.0",
+                "tool": "acme",
+                "toolVersion": "1.0.0"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "report-failure-acme-build-refused",
+      "request": {
+        "argv": [
+          "build",
+          "--bogus",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "UNKNOWN_ARGUMENT",
+              "message": "unknown argument bogus",
+              "field": "/bogus",
+              "expected": [
+                "quiet",
+                "verbose"
+              ],
+              "hint": {
+                "text": "the schema operation lists the arguments",
+                "operation": "schema",
+                "arguments": {
+                  "operation": "build"
+                }
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "build",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

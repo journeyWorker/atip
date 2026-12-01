@@ -1,1 +1,146 @@
-{"binding":"cli","tool":"acme","title":"An idempotency key: a replay and a conflict","exchanges":[{"scenario":"report-acme-deploys.create-accepted","request":{"argv":["deploys","create","staging","--idempotency-key","release-42","--json"]},"response":{"exit":0,"stdout":[{"ok":true,"data":{"id":"d-7f3a","environment":"staging","state":"accepted"},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-7f3a","state":"working","createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T09:00:00Z"},"next":[{"operation":"deploys.get","arguments":{"id":"d-7f3a","wait":true},"reason":"wait for the deployment to end"}]}}]}},{"scenario":"report-acme-deploys.create-accepted","request":{"argv":["deploys","create","staging","--idempotency-key","release-42","--json"]},"response":{"exit":0,"stdout":[{"ok":true,"data":{"id":"d-7f3a","environment":"staging","state":"accepted"},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-7f3a","state":"working","createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T09:00:00Z"},"next":[{"operation":"deploys.get","arguments":{"id":"d-7f3a","wait":true},"reason":"wait for the deployment to end"}]}}]}},{"scenario":"report-failure-acme-deploys.create-key-conflict","request":{"argv":["deploys","create","production","--idempotency-key","release-42","--json"]},"response":{"exit":2,"stdout":[{"ok":false,"error":{"code":"IDEMPOTENCY_KEY_CONFLICT","message":"the key release-42 was used with other arguments","field":"/idempotencyKey","hint":{"text":"use a new key"},"retryable":false,"refused":true},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}]}}]}
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "An idempotency key: a replay and a conflict",
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploys.create-accepted",
+      "request": {
+        "argv": [
+          "deploys",
+          "create",
+          "staging",
+          "--idempotency-key",
+          "release-42",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "id": "d-7f3a",
+              "environment": "staging",
+              "state": "accepted"
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "work": {
+                "id": "d-7f3a",
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
+              },
+              "next": [
+                {
+                  "operation": "deploys.get",
+                  "arguments": {
+                    "id": "d-7f3a",
+                    "wait": true
+                  },
+                  "reason": "wait for the deployment to end"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "report-acme-deploys.create-accepted",
+      "request": {
+        "argv": [
+          "deploys",
+          "create",
+          "staging",
+          "--idempotency-key",
+          "release-42",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "id": "d-7f3a",
+              "environment": "staging",
+              "state": "accepted"
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "work": {
+                "id": "d-7f3a",
+                "state": "working",
+                "createdAt": "2026-12-01T09:00:00Z",
+                "updatedAt": "2026-12-01T09:00:00Z"
+              },
+              "next": [
+                {
+                  "operation": "deploys.get",
+                  "arguments": {
+                    "id": "d-7f3a",
+                    "wait": true
+                  },
+                  "reason": "wait for the deployment to end"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-key-conflict",
+      "request": {
+        "argv": [
+          "deploys",
+          "create",
+          "production",
+          "--idempotency-key",
+          "release-42",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "IDEMPOTENCY_KEY_CONFLICT",
+              "message": "the key release-42 was used with other arguments",
+              "field": "/idempotencyKey",
+              "hint": {
+                "text": "use a new key"
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

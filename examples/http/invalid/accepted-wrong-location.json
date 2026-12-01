@@ -1,1 +1,450 @@
-{"binding":"http","tool":"acme","title":"A deployment as work: 202 with Location, polling, waiting, and every end","base":"/api","authentication":{"credentials":["Bearer example-token"],"open":["schema","skills.list","skills.get"]},"exchanges":[{"request":{"method":"POST","path":"/api/v1/deploys","headers":{"authorization":"Bearer example-token","idempotency-key":"\"release-42\"","content-type":"application/json"},"body":{"environment":"staging"}},"response":{"status":202,"headers":{"content-type":"application/json","cache-control":"no-store","location":"/api/v1/deploys/d-0000"},"body":{"ok":true,"data":{"id":"d-7f3a","environment":"staging","state":"accepted"},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-7f3a","state":"working","createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T09:00:00Z"},"next":[{"operation":"deploys.get","arguments":{"id":"d-7f3a","wait":true},"reason":"wait for the deployment to end"}]}}}},{"scenario":"report-acme-deploys.get-working","request":{"method":"GET","path":"/api/v1/deploys/d-7f3a","headers":{"authorization":"Bearer example-token"}},"response":{"status":200,"headers":{"content-type":"application/json","cache-control":"no-store","accept-query":"application/json"},"body":{"ok":true,"data":{"id":"d-7f3a","environment":"staging","state":"running"},"meta":{"operation":"deploys.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-7f3a","state":"working","createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T09:00:12Z"},"next":[{"operation":"deploys.get","arguments":{"id":"d-7f3a","wait":true},"reason":"wait for the deployment to end"}]}}}},{"scenario":"report-acme-deploys.get-done","from":{"exchange":0,"next":0},"request":{"method":"QUERY","path":"/api/v1/deploys/d-7f3a","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"wait":true}},"response":{"status":200,"headers":{"content-type":"application/json","cache-control":"no-store","accept-query":"application/json"},"body":{"ok":true,"data":{"id":"d-7f3a","environment":"staging","state":"done"},"meta":{"operation":"deploys.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-7f3a","state":"done","createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T09:03:41Z"}}}}},{"scenario":"report-failure-acme-deploys.get-failed","request":{"method":"QUERY","path":"/api/v1/deploys/d-9a10","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"wait":true}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/DEPLOYMENT_FAILED","title":"The deployment ran and failed; data.state is failed","status":422,"detail":"the deployment failed: the health check timed out","ok":false,"error":{"code":"DEPLOYMENT_FAILED","message":"the deployment failed: the health check timed out","refused":false,"retryable":false},"data":{"id":"d-9a10","environment":"production","state":"failed"},"meta":{"operation":"deploys.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-9a10","state":"failed","createdAt":"2026-12-01T07:00:00Z","updatedAt":"2026-12-01T07:05:00Z"},"next":[{"operation":"deploys.history","arguments":{"group":"production"},"reason":"the earlier deployments"}]}}}},{"scenario":"report-failure-acme-deploys.get-cancelled","request":{"method":"QUERY","path":"/api/v1/deploys/d-5b22","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"wait":true}},"response":{"status":500,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/DEPLOYMENT_INCOMPLETE","title":"The deployment made changes and stopped before it ended: deploys.create before it queued the deployment, or a cancellation of the running one","status":500,"detail":"the deployment was cancelled while it ran","ok":false,"error":{"code":"DEPLOYMENT_INCOMPLETE","reason":"CANCELLED","message":"the deployment was cancelled while it ran","refused":false,"retryable":false},"data":{"id":"d-5b22","environment":"staging","state":"cancelled"},"meta":{"operation":"deploys.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-5b22","state":"cancelled","createdAt":"2026-12-01T08:00:00Z","updatedAt":"2026-12-01T08:02:10Z"}}}}},{"scenario":"report-failure-acme-deploys.get-timeout","request":{"method":"QUERY","path":"/api/v1/deploys/d-7f3a","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"wait":true,"timeout":"30s"}},"response":{"status":504,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/DEPLOYMENT_TIMEOUT","title":"The deployment had not ended when timeout passed","status":504,"detail":"the deployment had not ended after 30s","ok":false,"error":{"code":"DEPLOYMENT_TIMEOUT","message":"the deployment had not ended after 30s","retryable":true,"refused":false},"data":{"id":"d-7f3a","environment":"staging","state":"running"},"meta":{"operation":"deploys.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","work":{"id":"d-7f3a","state":"working","createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T09:00:30Z"},"next":[{"operation":"deploys.get","arguments":{"id":"d-7f3a","wait":true,"timeout":"30s"},"reason":"wait again"}]}}}},{"scenario":"report-failure-acme-deploys.get-not-found","request":{"method":"QUERY","path":"/api/v1/deploys/d-0000","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"wait":true}},"response":{"status":404,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/DEPLOYMENT_NOT_FOUND","title":"No deployment has this identifier","status":404,"detail":"no deployment has the identifier d-0000","ok":false,"error":{"code":"DEPLOYMENT_NOT_FOUND","message":"no deployment has the identifier d-0000","field":"/id","retryable":false,"refused":true},"meta":{"operation":"deploys.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-deploys.create-incomplete","request":{"method":"POST","path":"/api/v1/deploys","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"environment":"staging"}},"response":{"status":500,"headers":{"content-type":"application/problem+json","cache-control":"no-store"},"body":{"type":"/api/v1/schema/errors/DEPLOYMENT_INCOMPLETE","title":"The deployment made changes and stopped before it ended: deploys.create before it queued the deployment, or a cancellation of the running one","status":500,"detail":"recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between","ok":false,"error":{"code":"DEPLOYMENT_INCOMPLETE","reason":"DEPLOYMENT_DENIED","message":"recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between","refused":false,"retryable":false},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","next":[{"operation":"deploys.get","arguments":{"id":"d-7f3a"},"reason":"see the recorded deployment the stop left"}]}}}}]}
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "A deployment as work: 202 with Location, polling, waiting, and every end",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/deploys",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "idempotency-key": "\"release-42\"",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "staging"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "location": "/api/v1/deploys/d-0000"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "d-7f3a",
+            "environment": "staging",
+            "state": "accepted"
+          },
+          "meta": {
+            "operation": "deploys.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working",
+              "createdAt": "2026-12-01T09:00:00Z",
+              "updatedAt": "2026-12-01T09:00:00Z"
+            },
+            "next": [
+              {
+                "operation": "deploys.get",
+                "arguments": {
+                  "id": "d-7f3a",
+                  "wait": true
+                },
+                "reason": "wait for the deployment to end"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-deploys.get-working",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/deploys/d-7f3a",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "d-7f3a",
+            "environment": "staging",
+            "state": "running"
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working",
+              "createdAt": "2026-12-01T09:00:00Z",
+              "updatedAt": "2026-12-01T09:00:12Z"
+            },
+            "next": [
+              {
+                "operation": "deploys.get",
+                "arguments": {
+                  "id": "d-7f3a",
+                  "wait": true
+                },
+                "reason": "wait for the deployment to end"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-acme-deploys.get-done",
+      "from": {
+        "exchange": 0,
+        "next": 0
+      },
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/deploys/d-7f3a",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "d-7f3a",
+            "environment": "staging",
+            "state": "done"
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "done",
+              "createdAt": "2026-12-01T09:00:00Z",
+              "updatedAt": "2026-12-01T09:03:41Z"
+            }
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-failed",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/deploys/d-9a10",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_FAILED",
+          "title": "The deployment ran and failed; data.state is failed",
+          "status": 422,
+          "detail": "the deployment failed: the health check timed out",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_FAILED",
+            "message": "the deployment failed: the health check timed out",
+            "refused": false,
+            "retryable": false
+          },
+          "data": {
+            "id": "d-9a10",
+            "environment": "production",
+            "state": "failed"
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-9a10",
+              "state": "failed",
+              "createdAt": "2026-12-01T07:00:00Z",
+              "updatedAt": "2026-12-01T07:05:00Z"
+            },
+            "next": [
+              {
+                "operation": "deploys.history",
+                "arguments": {
+                  "group": "production"
+                },
+                "reason": "the earlier deployments"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-cancelled",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/deploys/d-5b22",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_INCOMPLETE",
+          "title": "The deployment made changes and stopped before it ended: deploys.create before it queued the deployment, or a cancellation of the running one",
+          "status": 500,
+          "detail": "the deployment was cancelled while it ran",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_INCOMPLETE",
+            "reason": "CANCELLED",
+            "message": "the deployment was cancelled while it ran",
+            "refused": false,
+            "retryable": false
+          },
+          "data": {
+            "id": "d-5b22",
+            "environment": "staging",
+            "state": "cancelled"
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-5b22",
+              "state": "cancelled",
+              "createdAt": "2026-12-01T08:00:00Z",
+              "updatedAt": "2026-12-01T08:02:10Z"
+            }
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-timeout",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/deploys/d-7f3a",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "wait": true,
+          "timeout": "30s"
+        }
+      },
+      "response": {
+        "status": 504,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_TIMEOUT",
+          "title": "The deployment had not ended when timeout passed",
+          "status": 504,
+          "detail": "the deployment had not ended after 30s",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_TIMEOUT",
+            "message": "the deployment had not ended after 30s",
+            "retryable": true,
+            "refused": false
+          },
+          "data": {
+            "id": "d-7f3a",
+            "environment": "staging",
+            "state": "running"
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-7f3a",
+              "state": "working",
+              "createdAt": "2026-12-01T09:00:00Z",
+              "updatedAt": "2026-12-01T09:00:30Z"
+            },
+            "next": [
+              {
+                "operation": "deploys.get",
+                "arguments": {
+                  "id": "d-7f3a",
+                  "wait": true,
+                  "timeout": "30s"
+                },
+                "reason": "wait again"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-not-found",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/deploys/d-0000",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_NOT_FOUND",
+          "title": "No deployment has this identifier",
+          "status": 404,
+          "detail": "no deployment has the identifier d-0000",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_NOT_FOUND",
+            "message": "no deployment has the identifier d-0000",
+            "field": "/id",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-incomplete",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/deploys",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "staging"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_INCOMPLETE",
+          "title": "The deployment made changes and stopped before it ended: deploys.create before it queued the deployment, or a cancellation of the running one",
+          "status": 500,
+          "detail": "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_INCOMPLETE",
+            "reason": "DEPLOYMENT_DENIED",
+            "message": "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
+            "refused": false,
+            "retryable": false
+          },
+          "meta": {
+            "operation": "deploys.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "next": [
+              {
+                "operation": "deploys.get",
+                "arguments": {
+                  "id": "d-7f3a"
+                },
+                "reason": "see the recorded deployment the stop left"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

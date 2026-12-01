@@ -1,1 +1,1029 @@
-{"binding":"http","tool":"acme","title":"Refusals and failures with their statuses: 404, 410, 422, 429, 503, 504 and the problem details body","base":"/api","authentication":{"credentials":["Bearer example-token"],"open":["schema","skills.list","skills.get"]},"exchanges":[{"scenario":"report-failure-acme-members.get-not-found","request":{"method":"GET","path":"/api/v1/members/41","headers":{"authorization":"Bearer example-token"}},"response":{"status":404,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/MEMBER_NOT_FOUND","title":"No member has this id","status":404,"detail":"no member has id 41","ok":false,"error":{"code":"MEMBER_NOT_FOUND","reason":"NEVER_EXISTED","message":"no member has id 41","field":"/id","hint":{"text":"list the members of the team","operation":"members.list","arguments":{},"missing":["team"]},"retryable":false,"refused":true},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.get-invalid-value","request":{"method":"GET","path":"/api/v1/members/a%20b","headers":{"authorization":"Bearer example-token"}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"id must match ^[A-Za-z0-9._~-]+$","ok":false,"error":{"code":"INPUT_INVALID","reason":"INVALID_VALUE","message":"id must match ^[A-Za-z0-9._~-]+$","field":"/id","received":"a b","retryable":false,"refused":true},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-unknown-argument","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"core","bogus":true}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"unknown argument bogus","ok":false,"error":{"code":"INPUT_INVALID","reason":"UNKNOWN_ARGUMENT","message":"unknown argument bogus","field":"/bogus","expected":["team","limit","cursor","all","where","sort","include","fields"],"hint":{"text":"the schema operation lists the arguments","operation":"schema","arguments":{"operation":"members.list"}},"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-missing-argument","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"team is required","ok":false,"error":{"code":"INPUT_INVALID","reason":"MISSING_ARGUMENT","message":"team is required","field":"/team","hint":{"text":"give the team"},"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-details","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"bogus":true}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"the request has 2 problems","ok":false,"error":{"code":"INPUT_INVALID","reason":"MISSING_ARGUMENT","message":"the request has 2 problems","field":"/team","details":[{"code":"INPUT_INVALID","reason":"MISSING_ARGUMENT","message":"team is required","field":"/team"},{"code":"INPUT_INVALID","reason":"UNKNOWN_ARGUMENT","message":"unknown argument bogus","field":"/bogus","expected":["team","limit","cursor","all","where","sort","include","fields"]}],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-cursor","request":{"method":"QUERY","path":"/api/v1/members?cursor=bWVtYmVyOjI","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"ops"}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/CURSOR_INVALID","title":"The cursor was not printed by this operation with these arguments","status":422,"detail":"the cursor was printed for another team","ok":false,"error":{"code":"CURSOR_INVALID","reason":"ARGUMENTS_CHANGED","message":"the cursor was printed for another team","field":"/cursor","hint":{"text":"start again from the first page","operation":"members.list","arguments":{"team":"ops"}},"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","next":[{"operation":"members.list","arguments":{"team":"ops"},"reason":"the first page"}]}}}},{"scenario":"report-failure-acme-members.list-where-unknown-field","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"core","where":{"nickname":"Ada"}}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"nickname is no queryable field of members","ok":false,"error":{"code":"INPUT_INVALID","reason":"UNKNOWN_FIELD","message":"nickname is no queryable field of members","field":"/where/nickname","expected":["name","joinedAt","profile.timezone","tags","active"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-where-operator","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"core","where":{"name":{"$lt":"B"}}}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"$lt is not an operator of name","ok":false,"error":{"code":"INPUT_INVALID","reason":"OPERATOR_NOT_ALLOWED","message":"$lt is not an operator of name","field":"/where/name/$lt","expected":["$eq","$ne","$in","$contains","$startsWith"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-where-too-deep","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"core","where":{"$or":[{"$not":{"$and":[{"name":"Ada"}]}}]}}},"response":{"status":413,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_TOO_LARGE","title":"The request is over input.maxBytes or input.maxItems, or the query is over query.limits","status":413,"detail":"the where is 3 logical operators deep; the limit is 2","ok":false,"error":{"code":"INPUT_TOO_LARGE","reason":"TOO_COMPLEX","message":"the where is 3 logical operators deep; the limit is 2","field":"/where","expected":["2"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-sort","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"core","sort":["tags"]}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"tags is not sortable","ok":false,"error":{"code":"INPUT_INVALID","reason":"SORT_NOT_ALLOWED","message":"tags is not sortable","field":"/sort/0","expected":["id","name","joinedAt"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-relation","request":{"method":"QUERY","path":"/api/v1/members","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"core","include":{"friends":{}}}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"friends is no relation of members","ok":false,"error":{"code":"INPUT_INVALID","reason":"RELATION_NOT_ALLOWED","message":"friends is no relation of members","field":"/include/friends","expected":["owners"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.list-limit","request":{"method":"QUERY","path":"/api/v1/members?limit=500","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"team":"core"}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/INPUT_INVALID","title":"The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule","status":422,"detail":"limit is over the page size of 100","ok":false,"error":{"code":"INPUT_INVALID","reason":"INVALID_VALUE","message":"limit is over the page size of 100","field":"/limit","expected":["100"],"received":500,"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-members.tag-reserved","request":{"method":"POST","path":"/api/v1/members/7/tag","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"tag":"admin"}},"response":{"status":422,"headers":{"content-type":"application/problem+json","cache-control":"no-store"},"body":{"type":"/api/v1/schema/errors/TAG_INVALID","title":"The tag is not allowed","status":422,"detail":"admin is reserved for the directory","ok":false,"error":{"code":"TAG_INVALID","reason":"RESERVED","message":"admin is reserved for the directory","field":"/tag","retryable":false,"refused":true},"meta":{"operation":"members.tag","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-pages.label-unavailable","request":{"method":"POST","path":"/api/v1/pages/getting-started/label","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"label":["status:draft"]}},"response":{"status":503,"headers":{"content-type":"application/problem+json","cache-control":"no-store","retry-after":"5"},"body":{"type":"/api/v1/schema/errors/STORE_UNAVAILABLE","title":"The page store could not be reached when the operation was to start","status":503,"detail":"the page store did not answer","ok":false,"error":{"code":"STORE_UNAVAILABLE","message":"the page store did not answer","retryable":true,"retryAfter":5,"hint":{"text":"try again in a few seconds"},"refused":true},"meta":{"operation":"pages.label","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-comments.create-not-found","request":{"method":"POST","path":"/api/v1/pages/nope/comments","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"body":"hi"}},"response":{"status":404,"headers":{"content-type":"application/problem+json","cache-control":"no-store"},"body":{"type":"/api/v1/schema/errors/PAGE_NOT_FOUND","title":"No page has this slug","status":404,"detail":"no page has the slug nope","ok":false,"error":{"code":"PAGE_NOT_FOUND","message":"no page has the slug nope","field":"/parent","retryable":false,"refused":true},"meta":{"operation":"comments.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-skills.get-not-found","request":{"method":"GET","path":"/api/v1/skills/nope","headers":{"authorization":"Bearer example-token"}},"response":{"status":404,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/SKILL_NOT_FOUND","title":"No guide has this id","status":404,"detail":"no guide has the id nope","ok":false,"error":{"code":"SKILL_NOT_FOUND","message":"no guide has the id nope","field":"/id","expected":["acme","deploy"],"retryable":false,"refused":true},"meta":{"operation":"skills.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-deploys.get-expired","request":{"method":"GET","path":"/api/v1/deploys/d-0001","headers":{"authorization":"Bearer example-token"}},"response":{"status":410,"headers":{"content-type":"application/problem+json","cache-control":"no-store","accept-query":"application/json"},"body":{"type":"/api/v1/schema/errors/DEPLOYMENT_EXPIRED","title":"The deployment record was removed after its retention window","status":410,"detail":"the record of deployment d-0001 was removed after its retention window","ok":false,"error":{"code":"DEPLOYMENT_EXPIRED","message":"the record of deployment d-0001 was removed after its retention window","field":"/id","hint":{"text":"start a new deployment if it is still wanted"},"retryable":false,"refused":true},"meta":{"operation":"deploys.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-deploys.create-rate-limited","request":{"method":"POST","path":"/api/v1/deploys","headers":{"authorization":"Bearer example-token","content-type":"application/json"},"body":{"environment":"production"}},"response":{"status":429,"headers":{"content-type":"application/problem+json","cache-control":"no-store","retry-after":"30"},"body":{"type":"/api/v1/schema/errors/RATE_LIMITED","title":"The deploy queue takes no more deployments from this caller for now","status":429,"detail":"the deploy queue takes no more deployments from this caller for 30 seconds","ok":false,"error":{"code":"RATE_LIMITED","message":"the deploy queue takes no more deployments from this caller for 30 seconds","retryable":true,"retryAfter":30,"hint":{"text":"repeat the request after 30 seconds"},"refused":true},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-deploys.create-unknown","request":{"method":"POST","path":"/api/v1/deploys","headers":{"authorization":"Bearer example-token","idempotency-key":"\"release-43\"","content-type":"application/json"},"body":{"environment":"canary"}},"response":{"status":500,"headers":{"content-type":"application/problem+json","cache-control":"no-store"},"body":{"type":"/api/v1/schema/errors/INTERNAL","title":"A bug in acme","status":500,"detail":"an unexpected defect: Error: the deploy queue closed the connection","ok":false,"error":{"code":"INTERNAL","message":"an unexpected defect: Error: the deploy queue closed the connection","refused":false,"retryable":false},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}},{"scenario":"report-failure-acme-authentication","request":{"method":"QUERY","path":"/api/v1/members","headers":{"content-type":"application/json"},"body":{"team":"core"}},"response":{"status":401,"headers":{"content-type":"application/problem+json","www-authenticate":"Bearer realm=\"acme\"","cache-control":"no-store"},"body":{"type":"/api/v1/schema/errors/AUTHENTICATION_REQUIRED","title":"The request has no valid credential","status":401,"detail":"the request has no credential","ok":false,"error":{"code":"AUTHENTICATION_REQUIRED","reason":"MISSING","message":"the request has no credential","retryable":false,"refused":true},"meta":{"contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}}]}
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Refusals and failures with their statuses: 404, 410, 422, 429, 503, 504 and the problem details body",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "scenario": "report-failure-acme-members.get-not-found",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/members/41",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/MEMBER_NOT_FOUND",
+          "title": "No member has this id",
+          "status": 404,
+          "detail": "no member has id 41",
+          "ok": false,
+          "error": {
+            "code": "MEMBER_NOT_FOUND",
+            "reason": "NEVER_EXISTED",
+            "message": "no member has id 41",
+            "field": "/id",
+            "hint": {
+              "text": "list the members of the team",
+              "operation": "members.list",
+              "arguments": {},
+              "missing": [
+                "team"
+              ]
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.get-invalid-value",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/members/a%20b",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "id must match ^[A-Za-z0-9._~-]+$",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "INVALID_VALUE",
+            "message": "id must match ^[A-Za-z0-9._~-]+$",
+            "field": "/id",
+            "received": "a b",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-unknown-argument",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "bogus": true
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "unknown argument bogus",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "UNKNOWN_ARGUMENT",
+            "message": "unknown argument bogus",
+            "field": "/bogus",
+            "expected": [
+              "team",
+              "limit",
+              "cursor",
+              "all",
+              "where",
+              "sort",
+              "include",
+              "fields"
+            ],
+            "hint": {
+              "text": "the schema operation lists the arguments",
+              "operation": "schema",
+              "arguments": {
+                "operation": "members.list"
+              }
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-missing-argument",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "team is required",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "MISSING_ARGUMENT",
+            "message": "team is required",
+            "field": "/team",
+            "hint": {
+              "text": "give the team"
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-details",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "bogus": true
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "the request has 2 problems",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "MISSING_ARGUMENT",
+            "message": "the request has 2 problems",
+            "field": "/team",
+            "details": [
+              {
+                "code": "INPUT_INVALID",
+                "reason": "MISSING_ARGUMENT",
+                "message": "team is required",
+                "field": "/team"
+              },
+              {
+                "code": "INPUT_INVALID",
+                "reason": "UNKNOWN_ARGUMENT",
+                "message": "unknown argument bogus",
+                "field": "/bogus",
+                "expected": [
+                  "team",
+                  "limit",
+                  "cursor",
+                  "all",
+                  "where",
+                  "sort",
+                  "include",
+                  "fields"
+                ]
+              }
+            ],
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-cursor",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members?cursor=bWVtYmVyOjI",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "ops"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/CURSOR_INVALID",
+          "title": "The cursor was not printed by this operation with these arguments",
+          "status": 422,
+          "detail": "the cursor was printed for another team",
+          "ok": false,
+          "error": {
+            "code": "CURSOR_INVALID",
+            "reason": "ARGUMENTS_CHANGED",
+            "message": "the cursor was printed for another team",
+            "field": "/cursor",
+            "hint": {
+              "text": "start again from the first page",
+              "operation": "members.list",
+              "arguments": {
+                "team": "ops"
+              }
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "next": [
+              {
+                "operation": "members.list",
+                "arguments": {
+                  "team": "ops"
+                },
+                "reason": "the first page"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-where-unknown-field",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "where": {
+            "nickname": "Ada"
+          }
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "nickname is no queryable field of members",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "UNKNOWN_FIELD",
+            "message": "nickname is no queryable field of members",
+            "field": "/where/nickname",
+            "expected": [
+              "name",
+              "joinedAt",
+              "profile.timezone",
+              "tags",
+              "active"
+            ],
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-where-operator",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "where": {
+            "name": {
+              "$lt": "B"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "$lt is not an operator of name",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "OPERATOR_NOT_ALLOWED",
+            "message": "$lt is not an operator of name",
+            "field": "/where/name/$lt",
+            "expected": [
+              "$eq",
+              "$ne",
+              "$in",
+              "$contains",
+              "$startsWith"
+            ],
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-where-too-deep",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "where": {
+            "$or": [
+              {
+                "$not": {
+                  "$and": [
+                    {
+                      "name": "Ada"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 413,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_TOO_LARGE",
+          "title": "The request is over input.maxBytes or input.maxItems, or the query is over query.limits",
+          "status": 413,
+          "detail": "the where is 3 logical operators deep; the limit is 2",
+          "ok": false,
+          "error": {
+            "code": "INPUT_TOO_LARGE",
+            "reason": "TOO_COMPLEX",
+            "message": "the where is 3 logical operators deep; the limit is 2",
+            "field": "/where",
+            "expected": [
+              "2"
+            ],
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-sort",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "sort": [
+            "tags"
+          ]
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "tags is not sortable",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "SORT_NOT_ALLOWED",
+            "message": "tags is not sortable",
+            "field": "/sort/0",
+            "expected": [
+              "id",
+              "name",
+              "joinedAt"
+            ],
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-relation",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "include": {
+            "friends": {}
+          }
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "friends is no relation of members",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "RELATION_NOT_ALLOWED",
+            "message": "friends is no relation of members",
+            "field": "/include/friends",
+            "expected": [
+              "owners"
+            ],
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-limit",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members?limit=500",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "limit is over the page size of 100",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "INVALID_VALUE",
+            "message": "limit is over the page size of 100",
+            "field": "/limit",
+            "expected": [
+              "100"
+            ],
+            "received": 500,
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.tag-reserved",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/members/7/tag",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "tag": "admin"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/TAG_INVALID",
+          "title": "The tag is not allowed",
+          "status": 422,
+          "detail": "admin is reserved for the directory",
+          "ok": false,
+          "error": {
+            "code": "TAG_INVALID",
+            "reason": "RESERVED",
+            "message": "admin is reserved for the directory",
+            "field": "/tag",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.tag",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-pages.label-unavailable",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pages/getting-started/label",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "label": [
+            "status:draft"
+          ]
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "retry-after": "5"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/STORE_UNAVAILABLE",
+          "title": "The page store could not be reached when the operation was to start",
+          "status": 503,
+          "detail": "the page store did not answer",
+          "ok": false,
+          "error": {
+            "code": "STORE_UNAVAILABLE",
+            "message": "the page store did not answer",
+            "retryable": true,
+            "retryAfter": 5,
+            "hint": {
+              "text": "try again in a few seconds"
+            },
+            "refused": true
+          },
+          "meta": {
+            "operation": "pages.label",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-comments.create-not-found",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pages/nope/comments",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "body": "hi"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/PAGE_NOT_FOUND",
+          "title": "No page has this slug",
+          "status": 404,
+          "detail": "no page has the slug nope",
+          "ok": false,
+          "error": {
+            "code": "PAGE_NOT_FOUND",
+            "message": "no page has the slug nope",
+            "field": "/parent",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "comments.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-skills.get-not-found",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/skills/nope",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/SKILL_NOT_FOUND",
+          "title": "No guide has this id",
+          "status": 404,
+          "detail": "no guide has the id nope",
+          "ok": false,
+          "error": {
+            "code": "SKILL_NOT_FOUND",
+            "message": "no guide has the id nope",
+            "field": "/id",
+            "expected": [
+              "acme",
+              "deploy"
+            ],
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "skills.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-expired",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/deploys/d-0001",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 410,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_EXPIRED",
+          "title": "The deployment record was removed after its retention window",
+          "status": 410,
+          "detail": "the record of deployment d-0001 was removed after its retention window",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_EXPIRED",
+            "message": "the record of deployment d-0001 was removed after its retention window",
+            "field": "/id",
+            "hint": {
+              "text": "start a new deployment if it is still wanted"
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-rate-limited",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/deploys",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "production"
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "retry-after": "30"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/RATE_LIMITED",
+          "title": "The deploy queue takes no more deployments from this caller for now",
+          "status": 429,
+          "detail": "the deploy queue takes no more deployments from this caller for 30 seconds",
+          "ok": false,
+          "error": {
+            "code": "RATE_LIMITED",
+            "message": "the deploy queue takes no more deployments from this caller for 30 seconds",
+            "retryable": true,
+            "retryAfter": 30,
+            "hint": {
+              "text": "repeat the request after 30 seconds"
+            },
+            "refused": true
+          },
+          "meta": {
+            "operation": "deploys.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-unknown",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/deploys",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "idempotency-key": "\"release-43\"",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "canary"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INTERNAL",
+          "title": "A bug in acme",
+          "status": 500,
+          "detail": "an unexpected defect: Error: the deploy queue closed the connection",
+          "ok": false,
+          "error": {
+            "code": "INTERNAL",
+            "message": "an unexpected defect: Error: the deploy queue closed the connection",
+            "refused": false,
+            "retryable": false
+          },
+          "meta": {
+            "operation": "deploys.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-authentication",
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/problem+json",
+          "www-authenticate": "Bearer realm=\"acme\"",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/AUTHENTICATION_REQUIRED",
+          "title": "The request has no valid credential",
+          "status": 401,
+          "detail": "the request has no credential",
+          "ok": false,
+          "error": {
+            "code": "AUTHENTICATION_REQUIRED",
+            "reason": "MISSING",
+            "message": "the request has no credential",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

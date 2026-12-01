@@ -1,1 +1,1834 @@
-{"binding":"mcp","tool":"acme","title":"Refusals through the tools: unknown operations, wrong tool, bad arguments, and queries over their limits","transport":"stdio","exchanges":[{"scenario":"report-failure-acme-members.get-not-found","request":{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.get","arguments":{"id":"41"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"MEMBER_NOT_FOUND\",\"reason\":\"NEVER_EXISTED\",\"message\":\"no member has id 41\",\"field\":\"/id\",\"hint\":{\"text\":\"list the members of the team\",\"operation\":\"members.list\",\"arguments\":{},\"missing\":[\"team\"]},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"MEMBER_NOT_FOUND","reason":"NEVER_EXISTED","message":"no member has id 41","field":"/id","hint":{"text":"list the members of the team","operation":"members.list","arguments":{},"missing":["team"]},"retryable":false,"refused":true},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.get-id-verb","request":{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.get","arguments":{"id":"purge"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":2,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"purge is the verb of an action on members and is no id\",\"field\":\"/id\",\"received\":\"purge\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"INVALID_VALUE","message":"purge is the verb of an action on members and is no id","field":"/id","received":"purge","retryable":false,"refused":true},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.get-dot-segment","request":{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.get","arguments":{"id":".."}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":3,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id is a dot-segment and names no item\",\"field\":\"/id\",\"received\":\"..\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"INVALID_VALUE","message":"id is a dot-segment and names no item","field":"/id","received":"..","retryable":false,"refused":true},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.get-invalid-value","request":{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.get","arguments":{"id":"a b"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":4,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id must match ^[A-Za-z0-9._~-]+$\",\"field\":\"/id\",\"received\":\"a b\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"INVALID_VALUE","message":"id must match ^[A-Za-z0-9._~-]+$","field":"/id","received":"a b","retryable":false,"refused":true},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-unknown-argument","request":{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"core","bogus":true}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":5,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"field\":\"/bogus\",\"expected\":[\"team\",\"limit\",\"cursor\",\"all\",\"where\",\"sort\",\"include\",\"fields\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"members.list\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"UNKNOWN_ARGUMENT","message":"unknown argument bogus","field":"/bogus","expected":["team","limit","cursor","all","where","sort","include","fields"],"hint":{"text":"the schema operation lists the arguments","operation":"schema","arguments":{"operation":"members.list"}},"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-missing-argument","request":{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":6,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"team is required\",\"field\":\"/team\",\"hint\":{\"text\":\"give the team\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"MISSING_ARGUMENT","message":"team is required","field":"/team","hint":{"text":"give the team"},"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-details","request":{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"bogus":true}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":7,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"the request has 2 problems\",\"field\":\"/team\",\"details\":[{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"team is required\",\"field\":\"/team\"},{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"field\":\"/bogus\",\"expected\":[\"team\",\"limit\",\"cursor\",\"all\",\"where\",\"sort\",\"include\",\"fields\"]}],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"MISSING_ARGUMENT","message":"the request has 2 problems","field":"/team","details":[{"code":"INPUT_INVALID","reason":"MISSING_ARGUMENT","message":"team is required","field":"/team"},{"code":"INPUT_INVALID","reason":"UNKNOWN_ARGUMENT","message":"unknown argument bogus","field":"/bogus","expected":["team","limit","cursor","all","where","sort","include","fields"]}],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-cursor","request":{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"ops","cursor":"bWVtYmVyOjI"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":8,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"CURSOR_INVALID\",\"reason\":\"ARGUMENTS_CHANGED\",\"message\":\"the cursor was printed for another team\",\"field\":\"/cursor\",\"hint\":{\"text\":\"start again from the first page\",\"operation\":\"members.list\",\"arguments\":{\"team\":\"ops\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"members.list\",\"arguments\":{\"team\":\"ops\"},\"reason\":\"the first page\"}]}}"}],"structuredContent":{"ok":false,"error":{"code":"CURSOR_INVALID","reason":"ARGUMENTS_CHANGED","message":"the cursor was printed for another team","field":"/cursor","hint":{"text":"start again from the first page","operation":"members.list","arguments":{"team":"ops"}},"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0","next":[{"operation":"members.list","arguments":{"team":"ops"},"reason":"the first page"}]}},"isError":true}}},{"scenario":"report-failure-acme-members.list-where-unknown-field","request":{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"core","where":{"nickname":"Ada"}}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":9,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_FIELD\",\"message\":\"nickname is no queryable field of members\",\"field\":\"/where/nickname\",\"expected\":[\"name\",\"joinedAt\",\"profile.timezone\",\"tags\",\"active\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"UNKNOWN_FIELD","message":"nickname is no queryable field of members","field":"/where/nickname","expected":["name","joinedAt","profile.timezone","tags","active"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-where-operator","request":{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"core","where":{"name":{"$lt":"B"}}}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":10,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"OPERATOR_NOT_ALLOWED\",\"message\":\"$lt is not an operator of name\",\"field\":\"/where/name/$lt\",\"expected\":[\"$eq\",\"$ne\",\"$in\",\"$contains\",\"$startsWith\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"OPERATOR_NOT_ALLOWED","message":"$lt is not an operator of name","field":"/where/name/$lt","expected":["$eq","$ne","$in","$contains","$startsWith"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-where-too-deep","request":{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"core","where":{"$or":[{"$not":{"$and":[{"name":"Ada"}]}}]}}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":11,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_TOO_LARGE\",\"reason\":\"TOO_COMPLEX\",\"message\":\"the where is 3 logical operators deep; the limit is 2\",\"field\":\"/where\",\"expected\":[\"2\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_TOO_LARGE","reason":"TOO_COMPLEX","message":"the where is 3 logical operators deep; the limit is 2","field":"/where","expected":["2"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-sort","request":{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"core","sort":["tags"]}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":12,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"SORT_NOT_ALLOWED\",\"message\":\"tags is not sortable\",\"field\":\"/sort/0\",\"expected\":[\"id\",\"name\",\"joinedAt\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"SORT_NOT_ALLOWED","message":"tags is not sortable","field":"/sort/0","expected":["id","name","joinedAt"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-relation","request":{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"core","include":{"friends":{}}}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":13,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"RELATION_NOT_ALLOWED\",\"message\":\"friends is no relation of members\",\"field\":\"/include/friends\",\"expected\":[\"owners\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"RELATION_NOT_ALLOWED","message":"friends is no relation of members","field":"/include/friends","expected":["owners"],"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.list-limit","request":{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.list","arguments":{"team":"core","limit":500}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":14,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"limit is over the page size of 100\",\"field\":\"/limit\",\"expected\":[\"100\"],\"received\":500,\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"INVALID_VALUE","message":"limit is over the page size of 100","field":"/limit","expected":["100"],"received":500,"retryable":false,"refused":true},"meta":{"operation":"members.list","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-members.tag-reserved","request":{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"write","arguments":{"operation":"members.tag","arguments":{"id":"7","tag":"admin"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":15,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"TAG_INVALID\",\"reason\":\"RESERVED\",\"message\":\"admin is reserved for the directory\",\"field\":\"/tag\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.tag\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"TAG_INVALID","reason":"RESERVED","message":"admin is reserved for the directory","field":"/tag","retryable":false,"refused":true},"meta":{"operation":"members.tag","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-pages.label-unavailable","request":{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"write","arguments":{"operation":"pages.label","arguments":{"id":"getting-started","label":["status:draft"]}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":16,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"STORE_UNAVAILABLE\",\"message\":\"the page store did not answer\",\"retryable\":true,\"retryAfter\":5,\"hint\":{\"text\":\"try again in a few seconds\"},\"refused\":true},\"meta\":{\"operation\":\"pages.label\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"STORE_UNAVAILABLE","message":"the page store did not answer","retryable":true,"retryAfter":5,"hint":{"text":"try again in a few seconds"},"refused":true},"meta":{"operation":"pages.label","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-comments.create-not-found","request":{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"write","arguments":{"operation":"comments.create","arguments":{"parent":"nope","body":"hi"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":17,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"PAGE_NOT_FOUND\",\"message\":\"no page has the slug nope\",\"field\":\"/parent\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"comments.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"PAGE_NOT_FOUND","message":"no page has the slug nope","field":"/parent","retryable":false,"refused":true},"meta":{"operation":"comments.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-skills.get-not-found","request":{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"read","arguments":{"operation":"skills.get","arguments":{"id":"nope"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":18,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"SKILL_NOT_FOUND\",\"message\":\"no guide has the id nope\",\"field\":\"/id\",\"expected\":[\"acme\",\"deploy\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"skills.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"SKILL_NOT_FOUND","message":"no guide has the id nope","field":"/id","expected":["acme","deploy"],"retryable":false,"refused":true},"meta":{"operation":"skills.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"scenario":"report-failure-acme-deploys.create-key-invalid","request":{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"write","arguments":{"operation":"deploys.create","arguments":{"environment":"production","idempotencyKey":"deploy 7"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":19,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"idempotencyKey must match ^[!-~]{1,255}$\",\"field\":\"/idempotencyKey\",\"received\":\"deploy 7\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"INPUT_INVALID","reason":"INVALID_VALUE","message":"idempotencyKey must match ^[!-~]{1,255}$","field":"/idempotencyKey","received":"deploy 7","retryable":false,"refused":true},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.lst"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":20,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation members.lst\",\"expected\":[\"members.create\",\"members.delete\",\"members.export\",\"members.find\",\"members.get\",\"members.list\",\"members.purge\",\"members.roster\",\"members.select\",\"members.tag\",\"members.update\"],\"suggestions\":[\"members.list\"],\"hint\":{\"text\":\"the schema operation lists the operations of the collection\",\"operation\":\"schema\",\"arguments\":{\"collection\":\"members\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"OPERATION_NOT_FOUND","message":"no operation members.lst","expected":["members.create","members.delete","members.export","members.find","members.get","members.list","members.purge","members.roster","members.select","members.tag","members.update"],"suggestions":["members.list"],"hint":{"text":"the schema operation lists the operations of the collection","operation":"schema","arguments":{"collection":"members"}},"retryable":false,"refused":true},"meta":{"contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"read","arguments":{"operation":"nope"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":21,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation or collection nope\",\"expected\":[\"build\",\"lint\",\"schema\",\"deploys\",\"filters\",\"members\",\"pages\",\"skills\",\"comments\",\"quota\",\"users\"],\"hint\":{\"text\":\"the schema operation lists the operations\",\"operation\":\"schema\",\"arguments\":{}},\"retryable\":false,\"refused\":true},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"OPERATION_NOT_FOUND","message":"no operation or collection nope","expected":["build","lint","schema","deploys","filters","members","pages","skills","comments","quota","users"],"hint":{"text":"the schema operation lists the operations","operation":"schema","arguments":{}},"retryable":false,"refused":true},"meta":{"contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":22,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"OPERATION_REQUIRED\",\"message\":\"members is a collection, not an operation\",\"expected\":[\"members.create\",\"members.delete\",\"members.export\",\"members.find\",\"members.get\",\"members.list\",\"members.purge\",\"members.roster\",\"members.select\",\"members.tag\",\"members.update\"],\"hint\":{\"text\":\"pick one of the operations of the collection\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"code":"OPERATION_REQUIRED","message":"members is a collection, not an operation","expected":["members.create","members.delete","members.export","members.find","members.get","members.list","members.purge","members.roster","members.select","members.tag","members.update"],"hint":{"text":"pick one of the operations of the collection"},"retryable":false,"refused":true},"meta":{"operation":"members","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"read","arguments":{"operation":"deploys.create","arguments":{"environment":"staging"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":23,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"deploys.create has effect write: call it through the write tool\",\"field\":\"/operation\",\"hint\":{\"text\":\"call it through the write tool\",\"operation\":\"deploys.create\",\"arguments\":{\"environment\":\"staging\"}}},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"retryable":false,"refused":true,"code":"INPUT_INVALID","reason":"WRONG_TOOL","message":"deploys.create has effect write: call it through the write tool","field":"/operation","hint":{"text":"call it through the write tool","operation":"deploys.create","arguments":{"environment":"staging"}}},"meta":{"operation":"deploys.create","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"write","arguments":{"operation":"members.purge","arguments":{"team":"core","before":"2020-01-01"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":24,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"members.purge has effect destructive: call it through the destructive tool\",\"field\":\"/operation\",\"hint\":{\"text\":\"call it through the destructive tool\",\"operation\":\"members.purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\"}}},\"meta\":{\"operation\":\"members.purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"retryable":false,"refused":true,"code":"INPUT_INVALID","reason":"WRONG_TOOL","message":"members.purge has effect destructive: call it through the destructive tool","field":"/operation","hint":{"text":"call it through the destructive tool","operation":"members.purge","arguments":{"team":"core","before":"2020-01-01"}}},"meta":{"operation":"members.purge","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.get","arguments":"7"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":25,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"arguments is not an object\",\"field\":\"/arguments\",\"received\":\"7\"},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"retryable":false,"refused":true,"code":"INPUT_INVALID","reason":"NOT_OBJECT","message":"arguments is not an object","field":"/arguments","received":"7"},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"read","arguments":{"operation":"members.get","arguments":{"id":"7","x":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":26,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_TOO_LARGE\",\"reason\":\"TOO_MANY_BYTES\",\"message\":\"the arguments are over input.maxBytes\",\"field\":\"\"},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"retryable":false,"refused":true,"code":"INPUT_TOO_LARGE","reason":"TOO_MANY_BYTES","message":"the arguments are over input.maxBytes","field":""},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"read","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":27,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"operation is required\",\"field\":\"/operation\"},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"}],"structuredContent":{"ok":false,"error":{"retryable":false,"refused":true,"code":"INPUT_INVALID","reason":"MISSING_ARGUMENT","message":"operation is required","field":"/operation"},"meta":{"contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}},"isError":true}}},{"request":{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"member_list","arguments":{"operation":"members.list"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":28,"error":{"code":-32602,"message":"Unknown tool: member_list","data":{"ok":false,"error":{"retryable":false,"refused":true,"code":"OPERATION_NOT_FOUND","message":"no MCP tool member_list: the tools are read, write and destructive","expected":["read","write","destructive"],"hint":{"text":"call read with the operation schema to discover the operations","operation":"schema","arguments":{}}},"meta":{"contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}}}},{"request":{"jsonrpc":"2.0","id":29,"method":"resources/subscribe","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0.0"}}}},"response":{"jsonrpc":"2.0","id":29,"result":{"resultType":"complete"}}}]}
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Refusals through the tools: unknown operations, wrong tool, bad arguments, and queries over their limits",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-failure-acme-members.get-not-found",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": "41"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"MEMBER_NOT_FOUND\",\"reason\":\"NEVER_EXISTED\",\"message\":\"no member has id 41\",\"field\":\"/id\",\"hint\":{\"text\":\"list the members of the team\",\"operation\":\"members.list\",\"arguments\":{},\"missing\":[\"team\"]},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "MEMBER_NOT_FOUND",
+              "reason": "NEVER_EXISTED",
+              "message": "no member has id 41",
+              "field": "/id",
+              "hint": {
+                "text": "list the members of the team",
+                "operation": "members.list",
+                "arguments": {},
+                "missing": [
+                  "team"
+                ]
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.get-id-verb",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": "purge"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"purge is the verb of an action on members and is no id\",\"field\":\"/id\",\"received\":\"purge\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "purge is the verb of an action on members and is no id",
+              "field": "/id",
+              "received": "purge",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.get-dot-segment",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": ".."
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id is a dot-segment and names no item\",\"field\":\"/id\",\"received\":\"..\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "id is a dot-segment and names no item",
+              "field": "/id",
+              "received": "..",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.get-invalid-value",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": "a b"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id must match ^[A-Za-z0-9._~-]+$\",\"field\":\"/id\",\"received\":\"a b\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "id must match ^[A-Za-z0-9._~-]+$",
+              "field": "/id",
+              "received": "a b",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-unknown-argument",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "bogus": true
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"field\":\"/bogus\",\"expected\":[\"team\",\"limit\",\"cursor\",\"all\",\"where\",\"sort\",\"include\",\"fields\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"members.list\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "UNKNOWN_ARGUMENT",
+              "message": "unknown argument bogus",
+              "field": "/bogus",
+              "expected": [
+                "team",
+                "limit",
+                "cursor",
+                "all",
+                "where",
+                "sort",
+                "include",
+                "fields"
+              ],
+              "hint": {
+                "text": "the schema operation lists the arguments",
+                "operation": "schema",
+                "arguments": {
+                  "operation": "members.list"
+                }
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-missing-argument",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {}
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"team is required\",\"field\":\"/team\",\"hint\":{\"text\":\"give the team\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "MISSING_ARGUMENT",
+              "message": "team is required",
+              "field": "/team",
+              "hint": {
+                "text": "give the team"
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-details",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "bogus": true
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"the request has 2 problems\",\"field\":\"/team\",\"details\":[{\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"team is required\",\"field\":\"/team\"},{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"field\":\"/bogus\",\"expected\":[\"team\",\"limit\",\"cursor\",\"all\",\"where\",\"sort\",\"include\",\"fields\"]}],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "MISSING_ARGUMENT",
+              "message": "the request has 2 problems",
+              "field": "/team",
+              "details": [
+                {
+                  "code": "INPUT_INVALID",
+                  "reason": "MISSING_ARGUMENT",
+                  "message": "team is required",
+                  "field": "/team"
+                },
+                {
+                  "code": "INPUT_INVALID",
+                  "reason": "UNKNOWN_ARGUMENT",
+                  "message": "unknown argument bogus",
+                  "field": "/bogus",
+                  "expected": [
+                    "team",
+                    "limit",
+                    "cursor",
+                    "all",
+                    "where",
+                    "sort",
+                    "include",
+                    "fields"
+                  ]
+                }
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-cursor",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "ops",
+              "cursor": "bWVtYmVyOjI"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"CURSOR_INVALID\",\"reason\":\"ARGUMENTS_CHANGED\",\"message\":\"the cursor was printed for another team\",\"field\":\"/cursor\",\"hint\":{\"text\":\"start again from the first page\",\"operation\":\"members.list\",\"arguments\":{\"team\":\"ops\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"next\":[{\"operation\":\"members.list\",\"arguments\":{\"team\":\"ops\"},\"reason\":\"the first page\"}]}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "CURSOR_INVALID",
+              "reason": "ARGUMENTS_CHANGED",
+              "message": "the cursor was printed for another team",
+              "field": "/cursor",
+              "hint": {
+                "text": "start again from the first page",
+                "operation": "members.list",
+                "arguments": {
+                  "team": "ops"
+                }
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "next": [
+                {
+                  "operation": "members.list",
+                  "arguments": {
+                    "team": "ops"
+                  },
+                  "reason": "the first page"
+                }
+              ]
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-where-unknown-field",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "where": {
+                "nickname": "Ada"
+              }
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 9,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_FIELD\",\"message\":\"nickname is no queryable field of members\",\"field\":\"/where/nickname\",\"expected\":[\"name\",\"joinedAt\",\"profile.timezone\",\"tags\",\"active\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "UNKNOWN_FIELD",
+              "message": "nickname is no queryable field of members",
+              "field": "/where/nickname",
+              "expected": [
+                "name",
+                "joinedAt",
+                "profile.timezone",
+                "tags",
+                "active"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-where-operator",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "where": {
+                "name": {
+                  "$lt": "B"
+                }
+              }
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 10,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"OPERATOR_NOT_ALLOWED\",\"message\":\"$lt is not an operator of name\",\"field\":\"/where/name/$lt\",\"expected\":[\"$eq\",\"$ne\",\"$in\",\"$contains\",\"$startsWith\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "OPERATOR_NOT_ALLOWED",
+              "message": "$lt is not an operator of name",
+              "field": "/where/name/$lt",
+              "expected": [
+                "$eq",
+                "$ne",
+                "$in",
+                "$contains",
+                "$startsWith"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-where-too-deep",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "where": {
+                "$or": [
+                  {
+                    "$not": {
+                      "$and": [
+                        {
+                          "name": "Ada"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 11,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_TOO_LARGE\",\"reason\":\"TOO_COMPLEX\",\"message\":\"the where is 3 logical operators deep; the limit is 2\",\"field\":\"/where\",\"expected\":[\"2\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_TOO_LARGE",
+              "reason": "TOO_COMPLEX",
+              "message": "the where is 3 logical operators deep; the limit is 2",
+              "field": "/where",
+              "expected": [
+                "2"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-sort",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "sort": [
+                "tags"
+              ]
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"SORT_NOT_ALLOWED\",\"message\":\"tags is not sortable\",\"field\":\"/sort/0\",\"expected\":[\"id\",\"name\",\"joinedAt\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "SORT_NOT_ALLOWED",
+              "message": "tags is not sortable",
+              "field": "/sort/0",
+              "expected": [
+                "id",
+                "name",
+                "joinedAt"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-relation",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "include": {
+                "friends": {}
+              }
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"RELATION_NOT_ALLOWED\",\"message\":\"friends is no relation of members\",\"field\":\"/include/friends\",\"expected\":[\"owners\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "RELATION_NOT_ALLOWED",
+              "message": "friends is no relation of members",
+              "field": "/include/friends",
+              "expected": [
+                "owners"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.list-limit",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "limit": 500
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 14,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"limit is over the page size of 100\",\"field\":\"/limit\",\"expected\":[\"100\"],\"received\":500,\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "limit is over the page size of 100",
+              "field": "/limit",
+              "expected": [
+                "100"
+              ],
+              "received": 500,
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-members.tag-reserved",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "members.tag",
+            "arguments": {
+              "id": "7",
+              "tag": "admin"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 15,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"TAG_INVALID\",\"reason\":\"RESERVED\",\"message\":\"admin is reserved for the directory\",\"field\":\"/tag\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.tag\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "TAG_INVALID",
+              "reason": "RESERVED",
+              "message": "admin is reserved for the directory",
+              "field": "/tag",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.tag",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-pages.label-unavailable",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "pages.label",
+            "arguments": {
+              "id": "getting-started",
+              "label": [
+                "status:draft"
+              ]
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"STORE_UNAVAILABLE\",\"message\":\"the page store did not answer\",\"retryable\":true,\"retryAfter\":5,\"hint\":{\"text\":\"try again in a few seconds\"},\"refused\":true},\"meta\":{\"operation\":\"pages.label\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "STORE_UNAVAILABLE",
+              "message": "the page store did not answer",
+              "retryable": true,
+              "retryAfter": 5,
+              "hint": {
+                "text": "try again in a few seconds"
+              },
+              "refused": true
+            },
+            "meta": {
+              "operation": "pages.label",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-comments.create-not-found",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 17,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "comments.create",
+            "arguments": {
+              "parent": "nope",
+              "body": "hi"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 17,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"PAGE_NOT_FOUND\",\"message\":\"no page has the slug nope\",\"field\":\"/parent\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"comments.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "PAGE_NOT_FOUND",
+              "message": "no page has the slug nope",
+              "field": "/parent",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "comments.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-skills.get-not-found",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "skills.get",
+            "arguments": {
+              "id": "nope"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"SKILL_NOT_FOUND\",\"message\":\"no guide has the id nope\",\"field\":\"/id\",\"expected\":[\"acme\",\"deploy\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"skills.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "SKILL_NOT_FOUND",
+              "message": "no guide has the id nope",
+              "field": "/id",
+              "expected": [
+                "acme",
+                "deploy"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "skills.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.create-key-invalid",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 19,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "production",
+              "idempotencyKey": "deploy 7"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 19,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"idempotencyKey must match ^[!-~]{1,255}$\",\"field\":\"/idempotencyKey\",\"received\":\"deploy 7\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "idempotencyKey must match ^[!-~]{1,255}$",
+              "field": "/idempotencyKey",
+              "received": "deploy 7",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.lst"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 20,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation members.lst\",\"expected\":[\"members.create\",\"members.delete\",\"members.export\",\"members.find\",\"members.get\",\"members.list\",\"members.purge\",\"members.roster\",\"members.select\",\"members.tag\",\"members.update\"],\"suggestions\":[\"members.list\"],\"hint\":{\"text\":\"the schema operation lists the operations of the collection\",\"operation\":\"schema\",\"arguments\":{\"collection\":\"members\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no operation members.lst",
+              "expected": [
+                "members.create",
+                "members.delete",
+                "members.export",
+                "members.find",
+                "members.get",
+                "members.list",
+                "members.purge",
+                "members.roster",
+                "members.select",
+                "members.tag",
+                "members.update"
+              ],
+              "suggestions": [
+                "members.list"
+              ],
+              "hint": {
+                "text": "the schema operation lists the operations of the collection",
+                "operation": "schema",
+                "arguments": {
+                  "collection": "members"
+                }
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 21,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "nope"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 21,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation or collection nope\",\"expected\":[\"build\",\"lint\",\"schema\",\"deploys\",\"filters\",\"members\",\"pages\",\"skills\",\"comments\",\"quota\",\"users\"],\"hint\":{\"text\":\"the schema operation lists the operations\",\"operation\":\"schema\",\"arguments\":{}},\"retryable\":false,\"refused\":true},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no operation or collection nope",
+              "expected": [
+                "build",
+                "lint",
+                "schema",
+                "deploys",
+                "filters",
+                "members",
+                "pages",
+                "skills",
+                "comments",
+                "quota",
+                "users"
+              ],
+              "hint": {
+                "text": "the schema operation lists the operations",
+                "operation": "schema",
+                "arguments": {}
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 22,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 22,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_REQUIRED\",\"message\":\"members is a collection, not an operation\",\"expected\":[\"members.create\",\"members.delete\",\"members.export\",\"members.find\",\"members.get\",\"members.list\",\"members.purge\",\"members.roster\",\"members.select\",\"members.tag\",\"members.update\"],\"hint\":{\"text\":\"pick one of the operations of the collection\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_REQUIRED",
+              "message": "members is a collection, not an operation",
+              "expected": [
+                "members.create",
+                "members.delete",
+                "members.export",
+                "members.find",
+                "members.get",
+                "members.list",
+                "members.purge",
+                "members.roster",
+                "members.select",
+                "members.tag",
+                "members.update"
+              ],
+              "hint": {
+                "text": "pick one of the operations of the collection"
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 23,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "staging"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 23,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"deploys.create has effect write: call it through the write tool\",\"field\":\"/operation\",\"hint\":{\"text\":\"call it through the write tool\",\"operation\":\"deploys.create\",\"arguments\":{\"environment\":\"staging\"}}},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "deploys.create has effect write: call it through the write tool",
+              "field": "/operation",
+              "hint": {
+                "text": "call it through the write tool",
+                "operation": "deploys.create",
+                "arguments": {
+                  "environment": "staging"
+                }
+              }
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 24,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "members.purge",
+            "arguments": {
+              "team": "core",
+              "before": "2020-01-01"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 24,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"WRONG_TOOL\",\"message\":\"members.purge has effect destructive: call it through the destructive tool\",\"field\":\"/operation\",\"hint\":{\"text\":\"call it through the destructive tool\",\"operation\":\"members.purge\",\"arguments\":{\"team\":\"core\",\"before\":\"2020-01-01\"}}},\"meta\":{\"operation\":\"members.purge\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "WRONG_TOOL",
+              "message": "members.purge has effect destructive: call it through the destructive tool",
+              "field": "/operation",
+              "hint": {
+                "text": "call it through the destructive tool",
+                "operation": "members.purge",
+                "arguments": {
+                  "team": "core",
+                  "before": "2020-01-01"
+                }
+              }
+            },
+            "meta": {
+              "operation": "members.purge",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 25,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": "7"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 25,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"NOT_OBJECT\",\"message\":\"arguments is not an object\",\"field\":\"/arguments\",\"received\":\"7\"},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "NOT_OBJECT",
+              "message": "arguments is not an object",
+              "field": "/arguments",
+              "received": "7"
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 26,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": "7",
+              "x": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 26,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_TOO_LARGE\",\"reason\":\"TOO_MANY_BYTES\",\"message\":\"the arguments are over input.maxBytes\",\"field\":\"\"},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_TOO_LARGE",
+              "reason": "TOO_MANY_BYTES",
+              "message": "the arguments are over input.maxBytes",
+              "field": ""
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 27,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {},
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 27,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"retryable\":false,\"refused\":true,\"code\":\"INPUT_INVALID\",\"reason\":\"MISSING_ARGUMENT\",\"message\":\"operation is required\",\"field\":\"/operation\"},\"meta\":{\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "INPUT_INVALID",
+              "reason": "MISSING_ARGUMENT",
+              "message": "operation is required",
+              "field": "/operation"
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 28,
+        "method": "tools/call",
+        "params": {
+          "name": "member_list",
+          "arguments": {
+            "operation": "members.list"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 28,
+        "error": {
+          "code": -32602,
+          "message": "Unknown tool: member_list",
+          "data": {
+            "ok": false,
+            "error": {
+              "retryable": false,
+              "refused": true,
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no MCP tool member_list: the tools are read, write and destructive",
+              "expected": [
+                "read",
+                "write",
+                "destructive"
+              ],
+              "hint": {
+                "text": "call read with the operation schema to discover the operations",
+                "operation": "schema",
+                "arguments": {}
+              }
+            },
+            "meta": {
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 29,
+        "method": "resources/subscribe",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 29,
+        "result": {
+          "resultType": "complete"
+        }
+      }
+    }
+  ]
+}
