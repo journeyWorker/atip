@@ -964,10 +964,12 @@ A `tree` document (`data.kind: "tree"`) carries:
 - `arguments` (OPTIONAL): non-empty array of argument objects (12.5.1) shared across operations, defined once here and
   referenced by name in operation documents.
 - `collections` (OPTIONAL; required when any operation belongs to a collection): non-empty array of collection summaries
-  `{collection, summary, parent?, singleton?, item?, query?}` in deterministic order (each parent collection before its
-  child collections).
+  `{collection, summary, parent?, singleton?, item?, query?}` in the order the tool declares them, the same in every
+  answer, each parent collection before its child collections. The tool places the reserved collection `skills` in that
+  order like any other.
 - `query` (OPTIONAL): the search query string, present only on a `search` answer (12.7.1).
-- `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in a deterministic order.
+- `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in the order the tool declares
+  them, the same in every answer.
   `effect` (`"read"`, `"write"`, `"destructive"`) is required on every entry. `on` (`"collection"` or `"item"`) is
   required on every custom action of a collection (4.1.5) and omitted on the five standard verbs and on root operations.
 
