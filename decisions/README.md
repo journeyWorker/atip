@@ -63,3 +63,4 @@ section number inside one is that of the release that took it; `approaches/migra
 | D52 | 2026-12-01 | 2.0 (draft) | [The MCP binding follows the latest MCP revision only](D52-mcp-latest-revision.md) |
 | D53 | 2026-12-01 | 2.0 (draft) | [Follow the global standards first; add only what atip needs](D53-standards-first.md) |
 | D54 | 2026-12-01 | 2.0 (draft) | [One declaration folded into three surfaces; existing tools follow](D54-one-declaration-three-surfaces.md) |
+| D55 | 2026-12-01 | 2.0 (draft) | [ATIP's URL is atip.chorok.dev](D55-atip-chorok-dev.md) |
