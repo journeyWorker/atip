@@ -79,10 +79,12 @@ the segments from left to right against the HTTP catalog using the collision rul
 - A request to bare `{base}` or `{base}/{surface}` (or `{base}/{surface}/`) names no operation and is refused with HTTP
   `400 Bad Request` and `OPERATION_REQUIRED`, `expected` listing the root operations and collections (`spec/core.md`
   4.1.2). Because on HTTP the method is the verb, no other path returns `OPERATION_REQUIRED`.
-- Any other path that matches no operation route in the HTTP catalog (including a path that names a known collection
-  which has no collection-scoped route—such as `/{surface}/c` when `c` offers only item-scoped operations—or a path with
-  an empty segment such as `/{surface}/members/` or a trailing slash on an operation route) is a missing resource (RFC
-  9110) and is refused with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`. Its `expected` lists the operation ids of
+- Any other path that matches no operation route in the HTTP catalog is a missing resource (RFC 9110) and is refused
+  with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`. That includes a path that names a known collection which has no
+  collection-scoped route (such as `/{surface}/c` when `c` offers only item-scoped operations), a path with an empty
+  segment (`/{surface}/members/`, `/{surface}/pages//comments`, or a trailing slash on an operation route), and a path
+  with a segment that is not valid percent-encoding of UTF-8 (`/{surface}/members/%ZZ`): an empty or undecodable segment
+  matches nothing, an item `id` or `parent` included. Its `expected` lists the operation ids of
   the deepest collection the path resolved before the segment that matched nothing (`/{surface}/members/7/nope` lists
   the `members.*` operation ids; `/{surface}/pages/3/comments/9/nope` lists `comments.*`), or the root list of
   `spec/core.md` 4.1.2 when no collection resolved (`/{surface}/nope`) (subject to the authentication ordering of Table
