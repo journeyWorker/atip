@@ -1,20 +1,76 @@
 # ATIP: Agent Transport-Independent Protocol
 
-ATIP is a protocol between a tool and its agent caller. One transport-free core (`atip/2`) fixes the operations a tool
-offers and how each is called, the input document, the JSON envelope, errors and their registry, the `schema`
-self-description, paging and field selection, preview and commit for destructive operations, long-running work, streams
-and the guide a tool ships for agents. Three bindings map it onto a transport: the command line (`spec/binding-cli.md`),
-HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`). The core says what an answer is, a binding says how it
-travels.
+ATIP is a transport-independent protocol for tools an agent calls: one declaration per operation, folded into three
+surfaces. The transport-free core (`atip/2`) fixes the collections and operations a tool offers (`[collection "."] verb`,
+with the five standard verbs `list`, `get`, `create`, `update` and `delete` and custom actions), the JSON input document,
+the JSON response envelope, errors and their registry, the `schema` self-description, paging, field selection and the
+query profile (`where`, `sort`, `include`), preview and commit for destructive operations, idempotency keys, accepted
+work and monitors, streams, and the guides a tool ships (`skills.list`, `skills.get`). Three bindings fold each
+declaration onto a transport: the command line (`spec/binding-cli.md`), HTTP (`spec/binding-http.md`, resource routes
+with `GET`, `QUERY`, `POST`, `PATCH` and `DELETE` under `/{surface}`, RFC 9457 `application/problem+json` failures, and
+derived OpenAPI 3.2.1) and MCP (`spec/binding-mcp.md`, MCP `2026-07-28` with three umbrella tools by effect, plus the
+Tasks and Skills extensions). The core says what an answer is; a binding says how it travels.
 
 `atip/1` lives at the tag `v1.6.2` and in the published crate `atip` 0.3, checker `atip-check` 0.4 and TypeScript package
 `@journeykit/atip` 0.2.
 
 ## Status
 
-Spec 2.0.0-draft (contract id `atip/2`). Rust crate `atip` 0.4.0, checker `atip-check` 0.5.0 (command `atip`; its CLI,
-HTTP and MCP drivers) and TypeScript package `@journeykit/atip` 0.3.0, all unreleased. [CHANGELOG.md](CHANGELOG.md) lists
-every version; [decisions/](decisions/README.md) holds the owner's decisions and their reasons.
+Spec 2.0.0-draft (contract id `atip/2`, minor `2.0`). Rust crate `atip` 0.4.0, checker `atip-check` 0.5.0 (command
+`atip`; its CLI, HTTP and MCP drivers) and TypeScript package `@journeykit/atip` 0.3.0, all unreleased.
+[CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
+their reasons, and [proposals/](proposals/) holds the design proposals (`proposals/standards-alignment.md` is the
+rationale for the `atip/2` standards-first redesign).
+
+## One operation across three surfaces
+
+In the reference tool `acme` ([examples/README.md](examples/README.md)), the operation `members.get` (`effect: "read"`,
+input `{"id": "7"}`) is declared once ([`examples/core/schema-operation-acme.members.get.json`](examples/core/schema-operation-acme.members.get.json))
+and answers the same envelope ([`examples/core/report-acme-members.get.json`](examples/core/report-acme-members.get.json))
+on every binding:
+
+**CLI** ([`examples/cli/reads.json`](examples/cli/reads.json), exchange 0; exit `0`):
+
+```sh
+acme members get 7 --json
+```
+
+**HTTP** ([`examples/http/reads.json`](examples/http/reads.json), exchange 0; `200 OK`, `Content-Type: application/json`):
+
+```http
+GET /api/v1/members/7 HTTP/1.1
+Authorization: Bearer example-token
+```
+
+**MCP** ([`examples/mcp/reads.json`](examples/mcp/reads.json), exchange 0; `tools/call` on the `read` umbrella tool):
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "read",
+    "arguments": {
+      "operation": "members.get",
+      "arguments": { "id": "7" }
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": { "name": "example", "version": "1.0.0" }
+    }
+  }
+}
+```
+
+**Envelope** ([`examples/core/report-acme-members.get.json`](examples/core/report-acme-members.get.json), printed on
+stdout on the CLI, sent as the HTTP response body, and returned in `result.structuredContent` and `result.content[0].text`
+on MCP):
+
+```json
+{"ok":true,"data":{"id":"7","name":"Ada Lovelace","profile":{"name":"Ada Lovelace","email":"ada@example.org","timezone":"Europe/Berlin"},"tags":["core"]},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}
+```
 
 ## Quick start
 
@@ -31,9 +87,11 @@ cargo install atip-check           # the same binary from source: atip check ...
 ```
 
 An HTTP server is checked the same way with `--binding http`: the fixture's `serve.http` entry says how `--bin` starts
-as a server, and the checker starts one per copy of the fixture state, sends `POST {base}/<words>` with a JSON body, and
-stops it with its process group. An MCP server is checked with `--binding mcp`: the `serve.mcp` entry starts it over
-stdio, and every request is a `tools/call` of the umbrella tool of its operation's effect. Two bindings at once
+as a server, and the checker starts one per copy of the fixture state, sends each request to the route and method its
+declaration folds into under `{base}/{surface}` (`GET`, `QUERY`, `POST`, `PATCH` or `DELETE`), and stops the server with
+its process group. An MCP server is checked with `--binding mcp`: the `serve.mcp` entry starts it over stdio, and the
+driver speaks MCP `2026-07-28` alone (every request is a `tools/call` of the umbrella tool of its operation's effect,
+and accepted work and guides are also checked through the Tasks and Skills extensions). Two bindings at once
 (`--binding cli,mcp`) run the parity checks: the same operation documents and the same answers on both.
 
 ```sh
@@ -53,25 +111,30 @@ Link the shared crate from crates.io:
 atip = "0.4"
 ```
 
-The crate `atip` 0.4 speaks `atip/2` on the CLI, HTTP and MCP bindings: it projects a clap tree onto the catalog
-documents and derives `Input`, OpenAPI 3.1 and MCP `tools/list` from them, and provides the error object with
-`refused`, the outcome tables (exit, HTTP status, `isError`), steps and their renderings, the envelope, the CLI
-`--input` handling, cursors, plan digests and field projection; its feature `validate` checks documents against
-`schema/` and the rules of the core. See
+The crate `atip` 0.4 speaks `atip/2` on the CLI, HTTP and MCP bindings: it projects a clap tree and a table of
+collections and operations onto the catalog documents, derives `Input`, the layered query schemas, HTTP routes and
+OpenAPI 3.2.1, and provides MCP `tools/list`, the Tasks and Skills extensions, the error object with `refused` and
+`retryAfter`, the condition and outcome tables (exit, HTTP status, `isError`), steps `{operation, arguments}` and their
+three renderings, the envelope, the CLI `--input` handling, the query profile (`where`, `sort`, `include`), idempotency
+keys, cursors, plan digests and field projection; its feature `validate` checks documents against `schema/` and the
+rules of the core and bindings. See [crates/atip/README.md](crates/atip/README.md) and
 [approaches/rust.md](approaches/rust.md).
 
 ### Write a tool in TypeScript
 
-For tools on Effect 4 and zod 4:
+For tools on Effect 4, with schemas in zod 4 or Effect Schema:
 
 ```sh
-bun add @journeykit/atip effect zod
+bun add @journeykit/atip effect      # with Effect Schema
+bun add @journeykit/atip effect zod  # with zod
 ```
 
-`@journeykit/atip` 0.3 speaks `atip/2` (`spec/`). `defineOperation` declares an operation with a zod object as its
-input; `defineTool` derives the catalog, the registries, each `Input` schema and the OpenAPI document from the
-operations and answers every request through one transport-free core, which `runCli`, `fetchHandler` and `mcpHandler`
-serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `read`, `write`, `destructive`). The `atip/2` wire shapes are in zod, and
+`@journeykit/atip` 0.3 speaks `atip/2` (`spec/`). `defineCollection` declares a collection (with an optional query
+registry) and `defineOperation` declares an operation (`[collection "."] verb`) with a zod object or Effect Schema
+struct as its input; `defineTool` derives the catalog, the registries, each `Input` schema and the OpenAPI 3.2.1
+document from the declarations and answers every request through one transport-free core, which `runCli`, `fetchHandler`
+and `mcpHandler` serve on the CLI, HTTP and MCP bindings (MCP `2026-07-28` as three tools named by effect: `read`,
+`write`, `destructive`, plus the Tasks and Skills extensions). The `atip/2` wire shapes are in zod, and
 `@journeykit/atip/validate` checks documents against them in a tool's tests. See
 [packages/atip/README.md](packages/atip/README.md) and [approaches/typescript.md](approaches/typescript.md).
 
@@ -79,26 +142,28 @@ serve on the CLI, HTTP and MCP bindings (MCP as three tools named by effect: `re
 
 | Path | What |
 |---|---|
-| [spec/core.md](spec/core.md) | The normative core: operations, the input document, the envelope, errors, the `schema` self-description, effects, paging, streams, conformance levels L0, L1, L2. |
-| [spec/binding-cli.md](spec/binding-cli.md), [binding-http.md](spec/binding-http.md), [binding-mcp.md](spec/binding-mcp.md) | Normative bindings: how the core travels on the command line, on HTTP and on MCP. |
-| [spec/annex-fields.md](spec/annex-fields.md), [annex-domains.md](spec/annex-domains.md), [annex-design.md](spec/annex-design.md) | Normative annexes: field selection and projection (F), argument domains and the pattern dialect (V), operation design and self-description rules (S). |
-| [schema/](schema/) | JSON Schemas, draft 2020-12, normative for wire shapes. The `$id`s under `https://atip.dev/2/` are identifiers, not locations. |
+| [spec/core.md](spec/core.md) | The normative core: collections and operations (`[collection "."] verb`), the input document, the envelope, errors and conditions, the `schema` self-description, effects, idempotency, preview and commit, paging, field selection, the query profile, accepted work, streams, guides (`skills.list`, `skills.get`), conformance levels L0, L1, L2. |
+| [spec/binding-cli.md](spec/binding-cli.md), [binding-http.md](spec/binding-http.md), [binding-mcp.md](spec/binding-mcp.md) | Normative bindings: how the core folds onto the command line, onto HTTP (`GET`, `QUERY`, `POST`, `PATCH`, `DELETE`, RFC 9457 `application/problem+json`, OpenAPI 3.2.1) and onto MCP (`2026-07-28`, umbrella tools, Tasks and Skills extensions). |
+| [spec/annex-fields.md](spec/annex-fields.md), [annex-domains.md](spec/annex-domains.md), [annex-design.md](spec/annex-design.md), [annex-query.md](spec/annex-query.md) | Normative annexes: field selection and projection (F), argument domains and the pattern dialect (V), operation design and self-description rules (S), the query profile (`where`, `sort`, `include`) and CEL conditions (Q). |
+| [schema/](schema/) | JSON Schemas, draft 2020-12, normative for wire shapes. The `$id`s under `https://atip.chorok.dev/2/` are identifiers, not locations (and are also served at `https://atip.chorok.dev/2/`; see [site/README.md](site/README.md)). |
 | [examples/](examples/README.md) | Documents and recorded exchanges that must pass, in `examples/{core,cli,http,mcp}/`, and ones that must be rejected, in their `invalid/` directories; plan digest test vectors in `examples/plan-digest/`. |
-| [approaches/](approaches/) | Not normative: Rust, TypeScript and the checker. |
+| [approaches/](approaches/) | Not normative: [Rust](approaches/rust.md), [TypeScript](approaches/typescript.md) and [the checker](approaches/checker.md). |
 | [decisions/](decisions/README.md) | The owner's decisions and their reasons, kept out of the spec. |
-| [CHANGELOG.md](CHANGELOG.md) | What each version of the contract and of the crates is. |
+| [proposals/](proposals/) | Design proposals and rationale (`proposals/standards-alignment.md`, `proposals/atip-2.md`), kept as history. |
+| [CHANGELOG.md](CHANGELOG.md) | What each version of the contract and of the crates and packages is. |
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `spec/`, `schema/`, `examples/`, `approaches/`, `decisions/` | The documents above. |
+| `spec/`, `schema/`, `examples/`, `approaches/`, `decisions/`, `proposals/` | The documents above. |
 | `crates/atip/` | The Rust crate `atip` (`atip/2`). It embeds `crates/atip/schema/`, a copy of `schema/` that its test `schema_copy` keeps byte-identical. |
 | `crates/atip-check/` | The checker `atip check` (`atip/2`; it builds on the workspace crate `atip` with its feature `validate`), with its drivers (CLI, HTTP and MCP) and the parity checks, and its test subject, a fake tool whose violations are seeds planted one per check and which serves its HTTP binding with `fake serve` and its MCP binding over stdio with `FAKE_MCP` set (`fake-tool/`). |
 | `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; its test and `scripts/check_no_jsonschema.sh` prove with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
 | `packages/atip/` | The TypeScript package `@journeykit/atip` (`atip/2`), with its own lockfile. |
 | `npm/` | The checker's npm packages: `atip-check` (`@journeykit/atip-check`, the launcher of the command `atip`) and `atip-check-<platform>` (the binaries, staged by the release workflow). |
-| `scripts/` | `validate.sh` and `check.ts` (validation of the examples), `plan-digest.ts`, `regex-cases.json` and `regex-parity/` (the cross-engine regex record), `check_visibility.sh`, `check_no_jsonschema.sh`. |
+| `site/` | The static site served at `https://atip.chorok.dev` (`/2/<name>.schema.json` and `/spec/<file>.md`), built by `scripts/site.sh` ([site/README.md](site/README.md)). |
+| `scripts/` | `validate.sh` and `check.ts` (validation of the examples), `plan-digest.ts`, `regex-cases.json` and `regex-parity/` (the cross-engine regex record), `check_visibility.sh`, `check_no_jsonschema.sh`, `site.sh`. |
 | `docs/` | `atip.cli.json` (the checker's generated spec), `atip-vocabulary.tsv` (its value names), `rust-coding-rules.md` (the Rust rules of this workspace). |
 | `Cargo.toml`, `rust-toolchain.toml`, `clippy.toml`, `deny.toml`, `justfile`, `.github/workflows/` | The Cargo workspace (one `Cargo.lock`), the pinned toolchain, lint and dependency policy, contributor recipes, CI and release workflows. |
 
@@ -138,8 +203,8 @@ just lint       # cargo clippy --workspace --all-targets -D warnings, and script
 just fmt        # cargo fmt (just fmt-check fails instead of rewriting)
 just validate   # scripts/validate.sh: examples, schemas, plan digest vectors, regex parity
 just check      # the checker, `atip check` at L2, on its own fake tool: the default mode, `--deep`, over HTTP and MCP, and parity
-just check-http-acme  # the HTTP driver against the TypeScript fetchHandler serving acme (needs bun)
-just check-mcp-acme   # the MCP driver against the TypeScript mcpHandler serving acme over stdio (needs bun)
+just check-acme # the CLI, HTTP and MCP drivers against the TypeScript adapters serving acme (`check-cli-acme`, `check-http-acme`, `check-mcp-acme`; needs bun)
+just self-check # `atip check` at L2 --deep against the release `atip` binary itself
 just package    # cargo package of the published crates `atip` and `atip-check` (`just package --list` lists their files)
 just ci         # everything .github/workflows/ci.yml runs but `package`
 ```
