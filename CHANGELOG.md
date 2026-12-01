@@ -1,68 +1,150 @@
 # Changelog
 
-## MCP binding: MCP `2026-07-28` alone (unreleased)
+What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
+versions are at the top.
 
-The MCP binding follows the latest MCP revision, `2026-07-28`, and no other (decisions/D52). Nothing speaks
-`2025-11-25` any more.
+## `atip/2`: one declaration folded into three surfaces (unreleased)
 
-- **Spec (`spec/binding-mcp.md`).** 1.2 names the one revision. New 2.3: every request carries
-  `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities` in `_meta` (without them,
-  an `initialize` among them, `-32602` naming the supported revision; another version `-32022` with
-  `{supported, requested}`), and the server answers `server/discover`, `tools/list` and `tools/call` (any other method
-  `-32601`). 3.1: `resultType: "complete"` on every result, `serverInfo` in `_meta` allowed; 2.2.4: no `input_required`
-  result. 5.1.3 and the new 5.1.4: the instructions come from `server/discover`, whose result is `public` with a
-  deployment's `ttlMs`; 5.2.1: `tools/list` carries the fixed caching hints `ttlMs: 86400000` and `cacheScope:
-  "public"`. 2.1.2 gains the size step (`INPUT_TOO_LARGE` over `input.maxBytes`, before `NOT_OBJECT`, as on HTTP). The
-  "with and without `initialize`" rule of 8.2 is gone. The Tasks extension and input-required results stay unused.
-- **Examples.** Every exchange of `examples/mcp/` is re-recorded in the `2026-07-28` form; `tools-list.json` starts
-  with `server/discover` and adds a request of another revision (`-32022`) and an `initialize` (`-32602`). New invalid
-  cases: `initialize-required`, `initialize-answered`, `other-version-answered`, `result-type-missing`.
-- **Checkers.** `scripts/check.ts` and `atip::check` judge the protocol fields first, `resultType`, `server/discover`,
-  the caching hints of `tools/list` and the size step. `atip::mcp` gains `REVISION`, `protocol_error`,
-  `tools_list_result` and the size step in `resolve`.
-- **`mcpHandler`** speaks `2026-07-28` alone; its `initialize` and `ping` are gone.
-- **`atip check --binding mcp`.** The driver speaks `2026-07-28` alone, with no probe or fallback; a server is ready
-  once it answers `server/discover`. `L1.mcp-revisions` is gone; `L0.mcp-revision` (seed `mcpAnyVersion`) checks that a
-  request of another revision is `-32022` and an `initialize` `-32602`; `L1.mcp-instructions` is now `L1.mcp-discover`,
-  which judges the whole `server/discover` result. The fake MCP server speaks `2026-07-28` alone.
+`atip/2` (spec `2.0.0-draft`, contract id `atip/2`, minor `2.0`) declares each operation once as `[collection "."] verb`
+with one JSON input document and folds that declaration mechanically onto the command line (`spec/binding-cli.md`),
+HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D53-standards-first.md),
+[D54](decisions/D54-one-declaration-three-surfaces.md); rationale in
+[`proposals/standards-alignment.md`](proposals/standards-alignment.md)). The published JSON Schemas (`schema/`) use the
+`$id` base `https://atip.chorok.dev/2/` ([D55](decisions/D55-atip-chorok-dev.md)).
+
+- **Operation ids and collections (`spec/core.md` 4.1, 12.3, 12.4).** An operation id is `{collection}.{verb}`
+  (`members.list`, `members.get`, `plan-items.create`) or a bare root `verb` (`schema`, `lint`, `build`), each word
+  kebab-case and the whole id at most 64 characters. A collection is a plural kebab-case noun declared in
+  `tree.collections` and in its own `collection` document (`schema` with `{"collection": "<name>"}`), optionally with
+  one `parent` collection (one level of nesting) or `singleton: true` (a singular noun whose operations take no `id`).
+  The names `schema` (the root self-description operation) and `skills` (the guide collection, with `skills.list` and
+  `skills.get`) are reserved; collision rules R1 to R5 keep every path and command word unambiguous across bindings. A
+  request that names a collection without a verb (or no operation) is refused with `OPERATION_REQUIRED` (`meta.operation`
+  set to the collection name, omitted at the bare root) and `expected` listing that collection's operation ids in tree
+  order; an unknown operation or collection is `OPERATION_NOT_FOUND` with `expected` listing the operation ids of the
+  known collection prefix, or the root operation ids and collection names.
+- **The five standard verbs and actions (`spec/core.md` 4.1.5, 8.1.1).** On a collection, the five standard verbs have
+  fixed meanings, effects, scopes and output shapes: `list` (`read`, on the collection; returns `data: {"items": [...]}`
+  with `meta.page`), `get` (`read`, on an item by `id` or on a singleton; returns the item), `create` (`write`, on the
+  collection; returns the created item with `id`), `update` (`write` or `destructive`, on an item by `id` or on a
+  singleton; returns the updated item or preview/commit report), and `delete` (`write` or `destructive`, never
+  `appends`, on an item by `id`, taking no arguments other than `id`, `parent`, `commit`, `planDigest` and
+  `idempotencyKey`; returns the deletion report). Any other verb on a collection is a custom action and declares
+  `on: "collection"` or `on: "item"` in the tree and in its operation document.
+- **Reserved arguments (`id`, `parent`, `where`, `sort`, `include`) and the query profile (`spec/core.md` 4.1.4, 4.3,
+  8.3, `spec/annex-query.md`).** Argument names are lower camelCase and never end in `Id`. `id` and `parent` match
+  `^[A-Za-z0-9._~-]+$`, are neither `"."` nor `".."`, and never equal the verb of an `on: "collection"` action on their
+  collection (R2); violations are refused on every binding with `INPUT_INVALID`, reason `INVALID_VALUE`, at `"/id"` or
+  `"/parent"`. A collection may declare a `query` registry (`defaultSort`, queryable `fields` with their allowed
+  operators and `sortable` flag, `relations` with `collection`, `many`, `fields` and `filterable`, and `limits`:
+  `depth`, `conditions`, `listItems`, `maxLimit`). On a `read` operation of that collection, `where` takes a
+  Mongo-style filter object (`$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$contains`, `$startsWith`,
+  `$exists`, `$and`, `$or`, `$not`, or a CEL string on a field with `domain.format: "cel"`), `sort` takes repeatable
+  field paths (`-field` for descending), and `include` embeds declared relations (with per-relation `fields`, `where`,
+  `sort` and `limit`). The `schemas` answer derives the layered `Where` and `Include` JSON Schemas and caps
+  `limit.maximum` at `query.limits.maxLimit`. Step 2 of `core 4.4` checks input documents in a fixed order: (a)
+  `query.limits` (`INPUT_TOO_LARGE`, reason `TOO_COMPLEX`), (b) `id` and `parent`, (c) the query profile
+  (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), (d)
+  `maxLimit`, and (e) the `Input` schema (`MISSING_ARGUMENT`, `UNKNOWN_ARGUMENT`, `INVALID_VALUE`).
+- **Sixteen conditions, `LIMITED`, `error.retryAfter` and `verdict` (`spec/core.md` 6.1, 6.2, 6.5).** The condition
+  vocabulary adds `LIMITED` (`refused: true`, `retryable: true`; recommended code `RATE_LIMITED`) for a request rate,
+  quota or concurrency allowance that refills with time, distinct from `UNAVAILABLE` (a dependency that is down,
+  overloaded or in maintenance). When `error.retryable` is `true`, `error` may carry `retryAfter` (non-negative integer
+  seconds), mirrored in the HTTP `Retry-After` header. A `FAILED` code in the error registry may declare `verdict: true`
+  when it reports a negative domain verdict of an operation that ran to completion (`LINT_FAILED`); `UNVERIFIABLE` is a
+  verdict by definition. On `UNKNOWN_ARGUMENT` and `MISSING_ARGUMENT`, `error.expected` lists every declared argument
+  name of the operation.
+- **Idempotency, `meta.context` and unknown outcomes (`spec/core.md` 5.7, 7.3, 7.4).** Every `write` and `destructive`
+  operation declares `idempotency` (`replay-safe`, `content-keyed`, `appends`, `once`; `delete` is never `appends`). An
+  `idempotencyKey` (`^[!-~]{1,255}$`) is scoped to `[tool, operation, meta.context, caller, idempotencyKey]` and bound
+  to the normalised argument payload without `idempotencyKey`; a repeat with the same payload replays the first answer,
+  and a repeat with a different payload is refused with `IDEMPOTENCY_KEY_CONFLICT` at `"/idempotencyKey"`. When the
+  first request's outcome is unknown, the tool reconciles with the system that holds the effect: an operation that
+  takes `idempotencyKey` and is not `replay-safe` registers a `REQUIRED` code of its own (such as
+  `RECONCILIATION_REQUIRED`) and refuses an unreconciled repeat with an inspection step in `hint` or `meta.next`,
+  keeping the key reserved; a `replay-safe` operation may run the work again under the reserved key.
+- **HTTP binding: resource routes, `QUERY`, RFC 9457 problem details and OpenAPI 3.2.1 (`spec/binding-http.md`).**
+  Every operation folds into a route under `{base}/{surface}` (`tree.surface`, such as `"v1"`): `GET`, `HEAD` and
+  `QUERY` (RFC 10008) on `/{surface}/c` for `c.list` and on `/{surface}/c/{id}` for `c.get`; `POST /{surface}/c` for
+  `c.create`; `PATCH /{surface}/c/{id}` for `c.update`; `DELETE /{surface}/c/{id}` for `c.delete`; `/{surface}/c/{verb}`
+  or `/{surface}/c/{id}/{verb}` for custom actions (`GET`/`HEAD`/`QUERY` for `read`, `POST` for `write` and
+  `destructive`); `/{surface}/p/{parent}/c...` for a child collection; and `/{surface}/s` for a singleton. A `read`
+  request without body arguments uses `GET` (or `QUERY` with `{}` or an empty body); a `read` request with `where`,
+  `sort`, `include` or other body arguments uses `QUERY` with a JSON body, and every response on a route that takes
+  `QUERY` carries `Accept-Query: application/json`. `OPTIONS` answers `204 No Content` with `Allow`, `Accept-Query` and
+  `Link: <{base}/{surface}/openapi.json>; rel="service-desc"`. On HTTP, `id` and `parent` travel in the path, the six
+  control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`) in the URL query string,
+  `idempotencyKey` in the `Idempotency-Key` header as an RFC 9651 Structured Field String, and all other arguments in
+  the JSON body. Success responses carry the envelope as `application/json` with `200 OK` (including destructive
+  previews and dry runs), `201 Created` with `Location` on a non-dry-run `create`, or `202 Accepted` with `Location` on
+  an `async` start whose monitor renders to a `GET`, and `Link: rel="next"` on a paged `GET`. Failure responses carry
+  `Content-Type: application/problem+json` (RFC 9457 `type` `{base}/{surface}/schema/errors/<CODE>`, `title`, `status`,
+  `detail` with the failure envelope's `ok`, `error`, `data?` and `meta` as extension members) and map deterministically
+  to HTTP statuses (Table T3: `400` for framing `INPUT_INVALID`, `OPERATION_REQUIRED` and `REQUIRED`, `401` with
+  `WWW-Authenticate` for `AUTHENTICATION_REQUIRED`, `403` for `DENIED`, `404` for `NOT_FOUND`, `405` with `Allow`,
+  `409` for `EXISTS`, `CONFLICT`, `STALE` and non-`/id` `EXPIRED`, `410` for `EXPIRED` on `/id`, `413` with
+  `Connection: close` for `TOO_LARGE`, `415` with `Accept-Query` or `Accept`, `422` for argument/query `INVALID`,
+  `verdict: true` `FAILED` codes and `UNVERIFIABLE`, `429` with `Retry-After` for `LIMITED`, `500` for `CORRUPT`,
+  non-verdict `FAILED`, `INCOMPLETE` and `INTERNAL`, `501` for `UNSUPPORTED`, `503` with `Retry-After` for
+  `UNAVAILABLE`, `504` for `TIMEOUT`). Discovery answers (`schema`, `skills.list`, `skills.get`,
+  `/{surface}/openapi.json`, `/{surface}/schema/errors/{CODE}`, `/.well-known/api-catalog`) carry `Cache-Control` with
+  `max-age` and an `ETag` (answering `304 Not Modified` on `If-None-Match`); every other answer carries
+  `Cache-Control: no-store`. `GET {base}/{surface}/openapi.json` serves the mechanically derived OpenAPI 3.2.1 document.
+- **MCP binding: MCP `2026-07-28` alone, three umbrella tools, Tasks and Skills (`spec/binding-mcp.md`).** The binding
+  speaks MCP `2026-07-28` and no other revision ([D52](decisions/D52-mcp-latest-revision.md)): there is no `initialize`
+  handshake, every request carries `io.modelcontextprotocol/protocolVersion` and
+  `io.modelcontextprotocol/clientCapabilities` in `params._meta` (`-32602` without them or on `initialize`; `-32022`
+  with `{supported: ["2026-07-28"], requested}` for another version), and `server/discover` describes the server
+  (`resultType: "complete"`, `cacheScope: "public"`, `ttlMs`, `serverInfo` in `_meta`, and `instructions` naming `read`
+  with `{"operation":"schema"}` and, at L2, `{"operation":"skills.list"}` and `{"operation":"skills.get"}`).
+  `tools/list` is always the three umbrella tools `read`, `write` and `destructive`
+  ([D50](decisions/D50-mcp-umbrella-tools.md)), with `ttlMs: 86400000`, `cacheScope: "public"`, `x-mcp-header:
+  "Operation"` on `inputSchema.properties.operation`, and effect annotations; an operation called through another
+  effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`, at `"/operation"`. At L2, when an operation
+  declares `async` (`meta.work` carries `{id, state, createdAt, updatedAt}`), the server declares the MCP Tasks
+  extension (`io.modelcontextprotocol/tasks`): a client declaring that capability receives a `CreateTaskResult`
+  (`resultType: "task"`, `taskId: meta.work.id`, `status: "working"`) and polls with `tasks/get` (or cancels with
+  `tasks/cancel`; `subscriptions/listen` acknowledges and closes gracefully), while a client without it uses the monitor
+  operation through `read`. At L2, the guides of `skills.list` and `skills.get` are also served through the MCP Skills
+  extension (`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`) and `resources` (`resources/list`,
+  `resources/templates/list`, `resources/read` serving `skill://<id>/SKILL.md` and optional `references/full.md`).
 
 ## Removal of `atip/1` from main (unreleased)
 
-`atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (the merge of #25, spec 1.6.2) and in the
-published crate `atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.2; a tool on `atip/1`
-stays on those.
+`atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (spec 1.6.2) and in the published crate
+`atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.1; a tool on `atip/1` stays on those.
 
-- **Removed.** `spec/atip-1.md` and the `atip/1` annexes `spec/annex-fields.md`, `annex-domains.md` and `annex-schema.md`;
-  the `atip/1` JSON Schemas in `schema/`; every `atip/1` example under `examples/` and its `invalid/` directory;
-  `scripts/check.ts` and `scripts/wire-1.ts`, the checker and the wire shapes of `atip/1`; and the `atip/1`-only guides
-  `approaches/implementation.md` and `approaches/migration.md`.
+- **Removed.** `spec/atip-1.md` and the `atip/1` annexes `spec/annex-fields.md`, `annex-domains.md` and
+  `annex-schema.md`; the `atip/1` JSON Schemas in `schema/`; every `atip/1` example under `examples/` and its
+  `invalid/` directory; `scripts/check.ts` and `scripts/wire-1.ts`, the checker and the wire shapes of `atip/1`; and the
+  `atip/1`-only guides `approaches/implementation.md` and `approaches/migration.md`.
 - **Moved up one level.** `spec/2/*` to `spec/` (`core.md`, `binding-cli.md`, `binding-http.md`, `binding-mcp.md`,
-  `annex-fields.md`, `annex-domains.md`, `annex-design.md`), `schema/2/*` to `schema/`, `examples/2/*` to `examples/`
-  and `scripts/check-2.ts` to `scripts/check.ts`. The `$id`s (`https://atip.dev/2/`) and the contract id `atip/2` do
-  not change. The crate's embedded copy of the schemas stays in `crates/atip/schema/`, now kept equal to `schema/`.
+  `annex-fields.md`, `annex-domains.md`, `annex-design.md`, plus `annex-query.md`), `schema/2/*` to `schema/` (under
+  `https://atip.chorok.dev/2/`), `examples/2/*` to `examples/` and `scripts/check-2.ts` to `scripts/check.ts`. The
+  crate's embedded copy of the schemas stays in `crates/atip/schema/`, kept byte-identical to `schema/`.
 - **Kept.** `examples/plan-digest/`, the plan digest test vectors that `scripts/plan-digest.ts` and the crate's test
-  `plan_digest_vectors` run; `proposals/atip-2.md` and `decisions/` as history, with their wording unchanged.
+  `plan_digest_vectors` run; `proposals/` and `decisions/` as history.
 
 ## Checker atip-check 0.5.0 (unreleased)
 
 `atip check` checks `atip/2` tools, and nothing of `atip/1`: a tool still on `atip/1` stays on `atip-check` 0.4. The
-checker builds on the workspace crate `atip` 0.4 with its feature `validate` (the published `atip` 0.3 and its
-`deny.toml` exception are gone) and reuses `atip::check` for the rules of catalogs, envelopes, streams and input
-documents. `approaches/checker.md` is rewritten for `atip/2`.
+checker builds on the workspace crate `atip` 0.4 with its feature `validate` and reuses `atip::check` for the rules of
+catalogs, envelopes, streams and input documents. `approaches/checker.md` describes it.
 
 - **Drivers.** The checks send requests `{operation, arguments}` to a driver and read answers: the JSON documents, the
   measured changes and the transport facts. The CLI driver renders a request by Table T9 as argv. The HTTP driver
-  (`--binding http`) starts the tool as a server once per sequence in that sequence's copy of the fixture state, sends
-  `POST {base}/<words>` with the arguments as the JSON body and the fixture's credential headers, reads the status, the
-  headers and the body (an event stream event by event), and stops the server with its process group. The MCP driver
-  (`--binding mcp`) starts the tool as an MCP server over stdio once per sequence and speaks MCP `2026-07-28` alone (no
-  handshake; the protocol version, the client's capabilities and its info in the `_meta` of every request; the server
-  ready once it answers `server/discover`), sends a `tools/call` of the umbrella tool of the operation's effect with `{operation, arguments}`, reads the result,
-  the notifications and any request the server sent (answered at once with an error), and stops the server with its
-  process group. The core checks of the groups "All" run unchanged on the three: none of them reads argv, stdout or an
-  exit status. MCP has no bare request (`L0.bare` does not run there) and no stream frame (`L2.stream` judges the `end`
-  envelope).
-- **Command line.** `--contract` is gone (`atip/2` has one minor, 2.0); `--binding` names the driver (`cli`, the
+  (`--binding http`) starts the tool as a server once per sequence in that sequence's copy of the fixture state, renders
+  each request from the catalog onto its route and method under `{base}/{surface}` (`GET`, `QUERY`, `POST`, `PATCH` or
+  `DELETE`, with `id` and `parent` in the path, control arguments in the query string, `idempotencyKey` in
+  `Idempotency-Key`, the remaining arguments as the JSON body, and the fixture's credential headers), reads the status,
+  the headers and the body (stripping the RFC 9457 top-level problem members on `4xx`/`5xx`, or reading an event stream
+  event by event), and stops the server with its process group. The MCP driver (`--binding mcp`) starts the tool as an
+  MCP server over stdio once per sequence and speaks MCP `2026-07-28` alone (no handshake; protocol version, client
+  capabilities and client info in `_meta`; ready once it answers `server/discover`), sends a `tools/call` of the
+  umbrella tool of the operation's effect with `{operation, arguments}` (and exercises the Tasks and Skills extension
+  methods at L2), reads the result, the notifications and any request the server sent (answered at once with `-32601`),
+  and stops the server with its process group.
+- **Command line.** `--contract` is gone (`atip/2` has one minor, `2.0`); `--binding` names the driver (`cli`, the
   default, `http` or `mcp`), or two different ones, comma-separated, for the parity checks of the pair. `--level`,
   `--deep`, `--jobs` and `--json` are unchanged. The report names its `binding` (`cli+mcp` for parity), the summary
   line reads `ATIP 2.0 HTTP L2 …` on HTTP and `ATIP 2.0 CLI+MCP L2 parity …` for parity, an HTTP finding names
@@ -72,180 +154,154 @@ documents. `approaches/checker.md` is rewritten for `atip/2`.
   `batchFailsAt`, `async`). `contractVersion`, `commands`, `globalOptions` and argv arrays are gone. A fixture of 0.4
   is refused with `FIXTURE_INVALID`, reason `WRONG_SHAPE`. `serve.http` tells the HTTP driver how to start the
   server: `argv`, `env`, `url` (with `{port}` for a free port the checker picks; without it the first `http://` URL the
-  server prints on stdout), `ready` (the path whose `GET` answers once it listens, `/openapi.json`), `credentials` (the
-  headers of a valid credential) and `open` (the operations that answer without a caller). `serve.mcp` tells the MCP
-  driver: `argv` and `env`.
-- **Checks.** 86 checks, one per pass condition, cover every group of `proposals/atip-2.md` §6.2: the envelope, outcome and registry at L0; the catalog, the input checks, steps, paging and fields at L1; the
-  destructive exchange, dry run, idempotency and keys, accepted work, streams, batches and the guide at L2; the CLI's
-  argv grammar, JSON mode, stdout and stderr, terminal and environment runs, the help line and the `--input` framing;
-  and HTTP's statuses of Table T3, `Content-Type`, each step of Table T10 (405 with `Allow`, 415, the query string, 401
-  with `WWW-Authenticate` for an invalid credential and a missing one, 413 on `Content-Length` before the body,
-  `NOT_JSON` and `NOT_OBJECT`) and its order with two faults in one request, an empty body and a `charset` parameter,
-  `openapi.json` equal to `atip::catalog::Catalog::openapi`, 202 for accepted work, and the framing of an event stream;
-  `L0.http-authentication` also reads the credential on `GET openapi.json` (HTTP binding 5.2.2). MCP's fixed
-  `tools/list`, the tool result (`structuredContent` and its text block), `isError` (`L0.outcome`), `-32602` with the
-  envelope for an unknown tool, no server request during a call, `-32022` for a request of another revision and
-  `-32602` for an `initialize` (`L0.mcp-revision`), `server/discover` and its `instructions` line (`L1.mcp-discover`),
-  `resultType` and the fixed caching hints of `tools/list`, the resolution order with `WRONG_TOOL`, the size and
-  `NOT_OBJECT` at `/arguments`, and progress notifications only with a token, counting the events. Parity (core 3.5): the operation documents two
-  catalogs share, equal once the removals of core 12.2.2 are made, and the same envelope for each request the fixture
-  lists to succeed, apart from what varies between two runs. A report lists the checks of its binding. `L1.groups` accepts a group's `OPERATION_REQUIRED` with `meta.operation`
-  the group or absent (core 5.6). `L2.guide-commands` validates a guide's step lines (`{"operation", "arguments"}`)
-  against `Input` on every binding and parses its CLI lines on the CLI (core 12.8.2: a tool that does not serve the CLI
-  writes its examples as steps). The check ids are new; `approaches/checker.md` §6 lists them.
-- **atip itself.** `atip` is an ATIP 2.0 CLI L2 tool: its operations are `check`, `schema` and `skills_show`, every
-  one takes `--input`, and its refusals are the core codes (`INPUT_INVALID` with a reason, `OPERATION_NOT_FOUND`,
-  `OPERATION_REQUIRED`) instead of `USAGE`, `UNKNOWN_COMMAND` and `COMMAND_REQUIRED`. CI checks the claim with
+  server prints on stdout), `surface` (the surface version segment under the base, default `v1`), `ready` (the path
+  whose `GET` answers once it listens, default `/{surface}/openapi.json`), `credentials` (the headers of a valid
+  credential) and `open` (the operations that answer without a caller). `serve.mcp` tells the MCP driver: `argv` and
+  `env`.
+- **Checks.** 88 checks, one per pass condition (`approaches/checker.md` §6): the envelope, outcome and registry at L0;
+  the catalog, collections (`L1.collections`, except on HTTP where the method is the verb), the input checks, steps,
+  paging and fields at L1; the destructive exchange, dry run, idempotency and keys, accepted work, streams, batches and
+  the guides (`L2.skills` on `skills.list` and `skills.get`, `L2.guide-commands`) at L2; the CLI's argv grammar, JSON
+  mode, stdout and stderr, terminal and environment runs, the help line (`schema --json`, `skills list`,
+  `skills get <ID>`) and `--input` framing; HTTP's statuses of Table T3 (`201` with `Location` on `create`, `422`,
+  `429`, `410`), `application/json` and RFC 9457 `application/problem+json` with `Cache-Control` and `ETag`
+  (`L0.http-content-type`), each step of Table T10 (`405` with `Allow`, `204` on `OPTIONS` with `Allow`, `Accept-Query`
+  and `Link: rel="service-desc"`, `415` with `Accept-Query`/`Accept`, `400` on `GET` with a body or an unknown query
+  parameter, `401` with `WWW-Authenticate` for an invalid or missing credential, `413` with `Connection: close` on
+  `Content-Length` before the body and on a chunked body, `NOT_JSON` and `NOT_OBJECT`) and its order with two faults in
+  one request (`L0.http-order`), `QUERY /{surface}/schema` with an empty or `charset` body (`L1.http-request`),
+  `GET` and `HEAD` of `/{surface}/openapi.json` equal to `atip::catalog::Catalog::openapi` (`L1.http-openapi`), `202`
+  with `Location` for accepted work (`L2.http-accepted`), and the framing of an event stream (`L2.http-sse`); MCP's
+  fixed `tools/list` (`L0.mcp-tools-list`), the tool result (`L0.mcp-result`), `-32602` for an unknown tool
+  (`L0.mcp-unknown-tool`), no server request during a call (`L0.mcp-no-prompt`), `-32022` for another revision and
+  `-32602` for `initialize` (`L0.mcp-revision`), `server/discover` and its `instructions` line (`L1.mcp-discover`), the
+  resolution order with `WRONG_TOOL` (`L1.mcp-resolution`), progress notifications (`L2.mcp-progress`), the Tasks
+  extension (`L2.mcp-tasks`), and the Skills extension (`L2.mcp-skills`); and parity across two bindings
+  (`L1.parity-catalog`, `L1.parity-answers`).
+- **`atip` itself.** `atip` is an ATIP 2.0 CLI L2 tool: its operations are `check`, `schema`, `skills.list` (`atip
+  skills list`) and `skills.get` (`atip skills get <ID>`), with the collection `skills`, every operation takes
+  `--input`, and its refusals are the core codes (`INPUT_INVALID` with a reason, `OPERATION_NOT_FOUND`,
+  `OPERATION_REQUIRED`, `SKILL_NOT_FOUND`). CI checks the claim with
   `atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep`.
-- **Tests.** The fake tool is an `atip/2` tool with one seed per check; `fake serve` serves its HTTP binding with the
-  crate's `atip::http`, and with `FAKE_MCP` set its MCP binding over stdio with `atip::mcp`, MCP `2026-07-28` alone. The test
-  `seeds` runs a deep L2 check per seed, on the CLI, on HTTP and on MCP for each binding's seeds and a sample of the core
-  ones, and on the CLI with MCP for the parity seeds, and asserts it fails exactly its owner. `just check-http`,
-  `just check-mcp` and `just check-parity` run the conforming fake, and `packages/atip/test/serve.ts http|mcp` with
-  `acme.fixture.json` puts the TypeScript `fetchHandler` and `mcpHandler` under the same drivers
-  (`just check-http-acme`, `just check-mcp-acme`).
 
 ## Crate atip 0.4.0 (unreleased)
 
-The crate speaks `atip/2` (`spec/2/`, contract `atip/2`, minor `2.0`) on the CLI, HTTP and MCP bindings, and nothing of
+The crate speaks `atip/2` (`spec/`, contract `atip/2`, minor `2.0`) on the CLI, HTTP and MCP bindings, and nothing of
 `atip/1`: a tool still on `atip/1` stays on `atip = "0.3"`, and `atip-check` 0.5 builds on this version. Everything a
 tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 
 | 0.3 (`atip/1`) | 0.4 (`atip/2`) |
 |---|---|
-| `CliError`, `ErrorBody`, `field` an argv name or a pointer, `hint` a string | `Error` (`Error::new(&row, msg)`, `Error::core(code, msg)`) with `refused`, `field` a JSON Pointer (`.argument(name)`), `hint` a `Hint` (`{text?, operation?, arguments?, missing?}`); it serializes as the error object |
-| `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, … }` (`CodeInfo::of`, `of_retryable`, `core`), `condition::{CORE_CODES, condition_of, is_refusal, registration_problem}`; `outcome::Outcome` gives the exit, `http_status` the HTTP status, `is_error` MCP's `isError` |
-| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (Table T9) |
-| `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::Table` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema` and `skills show` |
-| `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array; `--fields` is split outside bracketed keys |
-| `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` over the input document |
+| `CliError`, `ErrorBody`, `field` an argv name or a pointer, `hint` a string | `Error` (`Error::new(&row, msg)`, `Error::core(code, msg)`) with `refused`, `retryAfter`, `field` a JSON Pointer (`.argument(name)`), `hint` a `Hint` (`{text?, operation?, arguments?, missing?}`); it serializes as the error object |
+| `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, verdict, … }` (`CodeInfo::of`, `of_retryable`, `of_verdict`, `core`), `condition::{Condition, CORE_CODES, condition_of, is_refusal, registration_problem}` (sixteen conditions, `Limited` included); `outcome::{Outcome, failure_status, code_statuses}` gives the exit, the HTTP status of Table T3 and MCP's `isError` |
+| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (Table T9) |
+| `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::{Table, Collection, Op, ArgRow}` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema`, `skills list` (`skills.list`) and `skills get` (`skills.get`) |
+| `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array and projects both top-level records and included relations (Annex F, Annex Q5); `--fields` and `--sort` split outside bracketed keys |
+| `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` bound to the operation, its arguments, `meta.context` and the caller |
 | `plan::{commit_next, preview_next, STOPPED_MIDWAY}` | `plan::{commit_step, preview_step, gate, stopped_part_way}`; a stop part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` |
 | `help::refuse_help` with a `schema …` hint string | `help::{refuse_help, refuse_version, resolve, require_operation}`, the hint a step on `schema` |
-| — | `input::read`: `--input` framing, the argv document, the merge (`INPUT_CONFLICT`), env and default fill, `Input` and constraint validation without a JSON Schema validator |
-| `schema::envelope_problems` and the other `*_problems` | `schema::{problems, def_problems, compile}` over `schema/2/` (feature `validate`) and `check`, the rules of `scripts/check-2.ts` |
+| — | `input::{read, document}` and `query`: `--input` framing, the argv document, the merge (`INPUT_CONFLICT`), env and default fill, and validation in the five classes of core 4.4 step 2 (`query.limits`, `id`/`parent`, the query profile, `maxLimit`, `Input`) and constraints without a JSON Schema validator |
+| — | `idempotency::{Store, MemoryStore}`: key scope (`[tool, operation, context, caller, key]`), payload fingerprint, atomic reservation and replay |
+| — | `http` and `mcp`: server-free HTTP route folding, Table T10 request framing, input reassembly, RFC 9457 problem details and discovery; MCP `2026-07-28` umbrella tools, `server/discover`, and the Tasks and Skills extensions |
+| `schema::envelope_problems` and the other `*_problems` | `schema::{problems, def_problems, compile}` over `schema/` (feature `validate`) and `check`, the rules of `scripts/check.ts` |
 
-- **Operations and words.** `id` converts an operation id to its CLI words, HTTP route and back, and an argument name to
-  its CLI flag (`forAgent` ↔ `--for-agent`); `id::clap_argument_name` is the one naming rule the projection and the argv
-  reading share.
-- **The catalog.** `project::Table` holds what clap does not say (effect, idempotency, errors, outputs and their schemas,
-  examples, validators and `rejects`, domains); `Table::project` reads the clap tree for the rest (ids, `valueType` from
-  the value parser, `required`, `repeatable`, typed defaults, the `cli` member, the constraints clap states) and refuses a
-  shape it cannot express. `catalog::Catalog` holds the `schema` answers and derives the full argument set and `Input`
-  (`derive_input`), each binding's catalog (`Catalog::project`: no `cli`, no batch, no `path` operation without a shared
-  file system), every `schema` answer (`schema_answer`) and the OpenAPI 3.1 document of HTTP (`openapi`), exactly as
-  `scripts/check-2.ts` derives them.
-- **MCP.** `mcp` holds the three tools `read`, `write` and `destructive` of [D50](decisions/D50-mcp-umbrella-tools.md):
-  the fixed `tools/list`, the `instructions` line, `resolve` (a call checked in the order of MCP binding 2.1.2) and the
-  `WRONG_TOOL` refusal, whose hint renders through the right tool.
-- **Validation.** With the feature `validate`, `schema` validates against the embedded copy of `schema/2/` (the test
+- **Operations, collections and words.** `id` splits and joins `[collection.]verb` operation ids, recognises the five
+  standard verbs (`list`, `get`, `create`, `update`, `delete`), and converts argument names to CLI flags
+  (`forAgent` ↔ `--for-agent`); `id::clap_argument_name` is the one naming rule the projection and the argv reading
+  share.
+- **The catalog.** `project::Table` holds what clap does not say (collections with `parent`, `singleton`, `item` and
+  `query`, and per operation its effect, `on` scope, idempotency, monitor, errors, outputs and their schemas, examples,
+  validators and `rejects`, domains); `Table::project` reads the clap tree for the rest (`[collection.]verb` ids,
+  `valueType` from the value parser, `required`, `repeatable`, typed defaults, the `cli` member, the constraints clap
+  states) and refuses a shape it cannot express. `catalog::Catalog` holds the `schema` answers and derives the full
+  argument set, `Input` and the layered `Where` and `Include` query schemas (`derive_input`), each binding's catalog
+  (`Catalog::project`: no `cli`, no batch, no `path` operation without a shared file system), every `schema` answer
+  (`schema_answer`), the folded HTTP routes and methods, and the OpenAPI 3.2.1 document of HTTP (`openapi`).
+- **HTTP and MCP.** `http` resolves routes under `{base}/{surface}`, frames requests in the order of Table T10
+  (`frame`), assembles path, query, `Idempotency-Key` and body arguments into one input document (`Call::assemble`),
+  and frames responses (`respond`, `discovery`, `sse_event`) with Table T3 statuses, `Cache-Control`, `ETag`,
+  `Location`, `Retry-After` and RFC 9457 `application/problem+json` failure bodies. `mcp` speaks MCP `2026-07-28` alone
+  (`REVISION`, `protocol_error`, `discover_result`, `tools_list_result`, `resolve`, `wrong_tool`) and provides the
+  Skills extension (`Skills`) and the Tasks extension (`find_task`, `task_result`, `subscription_acknowledged`,
+  `subscription_closed`).
+- **Validation.** With the feature `validate`, `schema` validates against the embedded copy of `schema/` (the test
   `schema_copy` keeps it byte-identical) and `check` applies the rules a schema cannot state to catalogs, envelopes,
-  streams, input documents and recorded exchanges of the three bindings. The test `examples_verdict` gives every
-  document under `examples/2/` the verdict `scripts/check-2.ts` gives it; `derive_acme` holds the derivations and the
-  renderings to what the examples record for `acme`, and `project_acme` builds `acme` as a clap tree and a table and
-  gets the catalog of `examples/2/core`.
-- **A constraint's `error.field`.** `check` (and `scripts/check-2.ts`) accepts on a constraint refusal a `field` that
-  names an argument the caller can add to satisfy a constraint the request breaks (core 12.5.3), and judges a `schema`
-  request that breaks the `schema` operation's own rules (`schemas` without `operation`) as an input refusal before any
-  lookup. `examples/2/cli/schema.json` records that refusal (`field` `/operation`), with two invalid variants.
-- **HTTP.** `http` processes a request in the order of Table T10 without a server: `frame` (the method, with the two
-  discovery routes taking `GET`, the media type of a non-empty body, the query string; a path outside the base is
-  `Route::Outside`, answered after the credential by `unknown` like an unknown route), `resolve` (the route, a caller
-  an operation requires (`Access`), and `input.maxBytes` on the declared length before the body is read), `body`
-  (`NOT_JSON`, `NOT_OBJECT`) and `sse_event`; `input::document` validates an HTTP or MCP body against `Input` and the
-  constraints. `discovery` answers a discovery route once its credential was read: a request without a caller is
-  `401` `MISSING` where `schema` takes one (HTTP binding 5.2.2). The fake tool of `atip-check` serves its HTTP binding
-  with them.
-- **MCP.** `mcp::instructions_problem` is the rule of the instructions' first line (MCP binding 5.1.3), shared by
-  `check` and the checker. `catalog::project_operation` is public: an operation document as a catalog served by HTTP or
-  MCP holds it, which the parity checks compare.
-- **Hints.** `check` (and `scripts/check-2.ts`) judges only the operation of a `WRONG_TOOL` hint: it repeats arguments
-  the tool never read (core 11.2, MCP binding 2.1.3). On a discovery route it expects `401` for an invalid credential,
-  and for none where `schema` is not open.
-- **The order of Table T10.** `check` (and `scripts/check-2.ts`) answers a recorded HTTP request for the first step of
-  Table T10 it fails, with the session's `authentication` (`{credentials, open}`): an invalid credential before the
-  route, an unknown route, a path outside the base or a group without a caller `401` where a caller is required, an
-  open operation never refused
-  for want of one, `413` judged on the body's length. `examples/2/http/precedence.json` records each adjacent pair, and
-  `http/invalid/precedence-*` the same requests answered in the wrong order; every HTTP session declares its
-  `authentication`. The registry of `acme` registers `INPUT_TOO_LARGE`'s reasons `TOO_MANY_BYTES` and
-  `TOO_MANY_ITEMS`.
-- **Half a commit.** `check` (and `scripts/check-2.ts`) accepts on a refusal of half a commit a `field` naming the half
-  the request lacks also when the operation declares no `requires` constraints, as the implicit pairing of `commit`
-  and `planDigest` (core 7.5.3) refuses it.
-- **Unchanged.** JCS and the `sha256:` plan digest (`examples/plan-digest/`), Annex F paths and projection, Annex V
-  domains and patterns, the library's floor `rust-version = "1.99"`.
+  streams, input documents and recorded exchanges of the three bindings.
 
 ## TypeScript 0.3.0 (unreleased)
 
-`@journeykit/atip` speaks `atip/2` (contract version 2.0, `spec/2/`) and no longer `atip/1`; a tool that stays on
-`atip/1` stays on 0.2. One declaration now serves three bindings: the package derives the catalog, the registries, each
-operation's `Input` schema and the OpenAPI 3.1 document from it, answers every request through one transport-free core,
-and puts that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`: three tools named by effect,
-`read`, `write` and `destructive`, each taking `{operation, arguments}`; discovery is `read` with
-`{"operation": "schema"}`). `renderCliStep`, `renderHttpStep` and `renderMcpStep` render a step into a request of each
-binding. It still depends only on zod and effect; the MCP framing is the package's own. `mcpHandler` speaks MCP
-`2026-07-28` alone (decisions/D52): no handshake, every request carries its protocol version and the client's
-capabilities in `_meta` (without them, an `initialize` among them, `-32602`; another version `-32022`), and it answers
-`server/discover` (the version, the capabilities, the instructions), `tools/list` (with `ttlMs` one day and
-`cacheScope` `public`) and `tools/call`, each result with `resultType: "complete"` and the server's info in `_meta`.
-A call's `arguments` over `input.maxBytes` is `INPUT_TOO_LARGE` before it is read, also when it is no object.
+`@journeykit/atip` speaks `atip/2` (contract version `2.0`, `spec/`) and no longer `atip/1`; a tool that stays on
+`atip/1` stays on 0.2. You declare collections with `defineCollection` and operations (`[collection "."] verb`) with
+`defineOperation`: the package derives the catalog, the registries, each operation's `Input` and layered query schemas,
+and the OpenAPI 3.2.1 document from those declarations, answers every request through one transport-free core, and
+serves that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`: MCP `2026-07-28` alone, with three
+umbrella tools named by effect, `read`, `write` and `destructive`, plus the Tasks and Skills extensions).
+`renderCliStep`, `renderHttpStep` and `renderMcpStep` render a step into a request of each binding.
 
-- **`defineOperation` replaces `defineCommand`.** An operation has an id (`member_show`), not a command path. Every
-  argument is a member of the input object, named; position, short letter, environment variable, comma list and
-  count are command-line facts in the metadata key `cli` (`.meta({ cli: {...} })`). `operand`, `switchOption`, `count`,
-  `json` and `Path` are gone: use a member with `cli.position`, `z.boolean()`, `cli.count`, `jsonArgument(domain)` and
-  `pathArgument()`. Shared arguments are `sharedArgument(name, schema)`, reserved ones `reserved.commit`,
-  `reserved.cursor`, …; these helpers come from `@journeykit/atip/zod`, no longer from `@journeykit/atip`.
-- **Operations in zod or Effect Schema** ([D51](decisions/D51-schema-libraries.md)). An operation's input is a
-  `z.object` or a `Schema.Struct`, its outputs zod schemas, Effect schemas or JSON Schemas. `@journeykit/atip/effect`
-  gives the argument helpers for Effect Schema under the same names, and types the annotations `cli` and `defaultNote`.
-  Both libraries take one path: Standard Schema decodes the input, JSON Schema (draft 2020-12) is published. A handler's
-  data is what the published output schema describes (zod's output type, Effect's `Encoded`), sent as it is.
-- **`defineTool` refuses what a catalog cannot state.** An argument check its JSON Schema leaves out (a zod `.refine()`
-  or a check after a `.transform()` or `.pipe()`; in Effect Schema, a filter without a JSON Schema, a pattern without
-  the `u` flag, or a filter on the decoded side of a transformation), a restriction of a repeatable argument's list, an
-  argument that is no value type (`Schema.optional`, `Schema.Number`), a default a caller could not send (no JSON value,
-  or outside the argument's value type and domain) or that differs from one decoding to the next, a domain outside
-  Annex V, a published schema outside Annex S2 rule 18 (`if`, `unevaluatedProperties`, …), and a shared argument one
-  operation declares otherwise. Each message names the operation, the argument or schema, and the rule.
-- **Examples are input documents**, not command lines.
-- **Errors.** `defineError` takes no `exit`: `refused` and `retryable` follow from the code's condition, and a core code
-  (`INPUT_INVALID`, `INTERNAL`, …) is registered with the package's wording unless the tool defines it. `USAGE` and the
-  other `atip/1` code names are gone. A handler may also fail with `CoreErrors.<CODE>`. Error `carriers` are gone.
-  `hint` is an object (`{ text }` or a step), `field` a JSON Pointer.
-- **Answers.** A handler returns `data`, or `answer(data, { next, warnings, page, work, … })`; `next` holds steps
-  `{operation, arguments}`. The package adds the next-page step, the commit step of a preview, the wait step of
-  accepted work and of a monitor, and projects `data` for `fields`.
-- **Destructive operations** take `{ plan, commit }`; the package compares the digest and answers `PLAN_STALE`.
-- **Accepted work** is `async: { monitor, reason }`; **streams** emit through `context.emit`; a CLI **batch** is
-  `batch: { name, schema, maxItems }`; **idempotency keys** need `defineTool({ idempotency: memoryIdempotencyStore() })`
-  or a store of your own.
-- **An unknown outcome keeps the idempotency key** (core 7.4 step 5). A handler that breaks after it was entered
-  (a throw or a defect) may have started its work: the request answers `INTERNAL`, and the key stays reserved as
-  unknown. One repeat at a time claims the key and calls the operation's `reconciliation.reconcile`, which settles the
-  key (`done`), runs the work under the claim (`not-started`), or leaves it unknown; then the repeat is refused with
-  the operation's `REQUIRED` code, with the inspection step in `hint` and `meta.next`, and each waiting repeat then
-  claims the key in turn. `defineOperation` requires `reconciliation` of an operation that takes `idempotencyKey` and
-  is not `replay-safe`; a `replay-safe` one without it frees the key, and a repeat runs it again. A refusal, and a
-  defect in a destructive operation's `plan`, free the key, and a request waiting on it runs itself. An
-  `IdempotencyStore` keeps one `IdempotencyRow` per key (`in-flight`, `settled` or `unknown`), claims an unknown row
-  for one caller (`claim`), finishes a row with `settle`, `release` or `markUnknown`, and hands each waiter the key's
-  `HeldOutcome`.
-- **`defineTool`** takes `operations`, `groups` (summaries by group id), `errors`, `warnings` and `guides`; `commands`
-  and `profile` are gone. The runner `runCommandLine` is `runCli(tool, argv)`.
-- **HTTP.** `fetchHandler` answers a request for the first step of Table T10 it fails: the method, the media type, the
-  query string, the credential, the route, the caller, the size, the body (`spec/2/binding-http.md` 4.3 and core 4.4
-  now state that order). `authenticate` returns `{ caller }`, `{ refused }` for a credential that is not valid, or
-  `{ missing }` for a request without one, which goes on with no caller; `open` lists the operations that answer it
-  (typically `schema` and `skills_show`), and every other operation, an unknown route and a path outside the base answer
-  it `401`, reason `MISSING`. The discovery routes read the credential too: an invalid one is `401`, and a request
-  without one is `401` `MISSING` unless `schema` is open (`spec/2/binding-http.md` 5.2.2). `CoreErrors.INPUT_TOO_LARGE`
-  registers its reasons `TOO_MANY_BYTES` and `TOO_MANY_ITEMS`.
+- **`defineCollection` and `defineOperation` replace `defineCommand`.** `defineCollection({ collection, summary,
+  parent?, singleton?, item?, query? })` declares a collection and its optional query registry (Annex Q: `defaultSort`,
+  `fields`, `relations`, `limits`). `defineOperation` declares an operation with id `[collection "."] verb`
+  (`members.get`, `members.tag`, `lint`), enforcing the five standard verbs (`list`, `get`, `create`, `update`,
+  `delete`) and requiring `on: "collection"` or `on: "item"` on custom collection actions. Every argument is a named
+  member of the input object; position, short letter, environment variable, comma list and count are CLI metadata in
+  `cli` (`.meta({ cli: {...} })` or `.annotate({ cli: {...} })`). `operand`, `switchOption`, `count`, `json` and `Path`
+  are gone: use a member with `cli.position`, a boolean schema, `cli.count`, `jsonArgument(domain)` and
+  `pathArgument()`. Shared arguments are `sharedArgument(name, schema)`, and the fixed-shape reserved arguments are
+  `reserved.id`, `reserved.parent`, `reserved.where`, `reserved.sort`, `reserved.include`, `reserved.commit`,
+  `reserved.planDigest`, `reserved.limit`, `reserved.cursor`, `reserved.all`, `reserved.dryRun`,
+  `reserved.idempotencyKey`, `reserved.wait` and `reserved.timeout`, exported from `@journeykit/atip/zod` and
+  `@journeykit/atip/effect`.
+- **Operations in zod 4 or Effect Schema** ([D51](decisions/D51-schema-libraries.md)). An operation's `input` is a
+  `z.object` or a `Schema.Struct`, and its outputs are zod schemas, Effect schemas or plain JSON Schemas. Both
+  libraries take one path: Standard Schema decodes the input, and JSON Schema (draft 2020-12) publishes the catalog. A
+  handler's data is what the published output schema describes (zod's output type, Effect's `Encoded`), sent as it is.
+- **`defineTool` refuses what a catalog cannot state.** It checks collision and shape rules R1 to R5, parent-before-child
+  collection order, `surface` (`v1`), standard-verb shapes, `reserved.id` on item operations and `reserved.parent` on
+  child-collection operations, `where`/`sort`/`include` only on `read` operations of a collection with a query
+  registry, argument names (lower camelCase, never ending in `Id`, never `json`/`input`/`help`/`version`), an argument
+  check its JSON Schema leaves out, a restriction on a repeatable argument's list, a default a caller could not send or
+  that varies between decodings, a domain outside Annex V, a published schema outside Annex S2 rule 18, and every
+  operation's `examples` against the five validation classes of `core 4.4` step 2 and step 3. `defineTool` takes
+  `surface`, `collections` (with `builtin.skills`), `operations` (with `builtin.schema`, `builtin.skillsList`,
+  `builtin.skillsGet`), `errors`, `warnings`, `guides` and `idempotency`; `commands`, `groups` and `profile` are gone,
+  and `runCommandLine` is `runCli(tool, argv)`.
+- **Errors, `LIMITED`, `retryAfter` and `verdict`.** `defineError` takes a core code or a `<SUBJECT>_<CONDITION>` code
+  across the sixteen conditions (`LIMITED` included); `refused` and default `retryable` follow from the condition, and
+  `verdict: true` is accepted on `FAILED` codes that report a negative check verdict. A handler fails with
+  `DefinedError.fail({ message, reason?, field?, hint?, expected?, received?, suggestions?, details?, data?, next?,
+  warnings?, work?, retryAfter? })` or `CoreErrors.<CODE>.fail(...)` (including `CoreErrors.UNVERIFIABLE` and
+  `SkillNotFound`). `hint` is an object (`{ text?, operation?, arguments?, missing? }`), `field` a JSON Pointer.
+- **Answers, `meta.context`, destructive previews, accepted work, streams and batches.** A handler returns `data` or
+  `answer(data, { next, warnings, page, work, coverage, truncated, output, unchanged })`. An operation's `context`
+  resolver runs before `idempotencyKey` reservation and populates `meta.context` and `context.context`. Destructive
+  operations take `{ plan, commit }` and verify `planDigest` (`PLAN_STALE` on mismatch). Start operations with `async:
+  { monitor, reason? }` return `work: { id, createdAt, updatedAt }` (`meta.work` with `state: "working"`), and monitors
+  can report wait progress via `context.progress(message)`. Stream operations emit events through `context.emit(event)`.
+  CLI batches run with `batch: { name, schema, when?, maxItems }`.
+- **Idempotency keys and unknown outcomes (`core 7.4`).** `defineTool({ idempotency: memoryIdempotencyStore() })` (or a
+  custom `IdempotencyStore` with `reserve`, `claim`, `settle`, `release`, `markUnknown`) scopes keys to
+  `[tool, operation, caller, meta.context, idempotencyKey]` and binds them to the normalised argument payload. A
+  refusal (or a defect in a destructive `plan`) releases the key; a defect after entering the handler or `commit` answers
+  `INTERNAL` and marks the key `unknown`. One repeat with the same payload claims the unknown key and runs
+  `reconciliation.reconcile` (or re-runs a `replay-safe` operation without `reconciliation`); if the outcome remains
+  unknown, it refuses with the operation's `REQUIRED` code and inspection step while keeping the key reserved.
+- **HTTP (`fetchHandler`).** Folds `{collection}.{verb}` declarations into routes and methods under `{base}/{surface}`
+  (`GET`, `HEAD`, `QUERY`, `POST`, `PATCH`, `DELETE`, `OPTIONS`), reassembles the input document from path (`id`,
+  `parent`), URL query string (the six control arguments), `Idempotency-Key` Structured Field String header and JSON
+  body, enforces the processing order of Table T10, returns `200`, `201` with `Location`, or `202` with `Location` on
+  success and RFC 9457 `application/problem+json` with Table T3 statuses and `Retry-After` on failure, sets
+  `Cache-Control` and `ETag` (answering `304` on `If-None-Match` for discovery), and serves
+  `GET {base}/{surface}/openapi.json` (OpenAPI 3.2.1), `GET {base}/{surface}/schema/errors/{CODE}` and
+  `GET /.well-known/api-catalog`.
+- **MCP (`mcpHandler`).** Speaks MCP `2026-07-28` alone (`server/discover`, fixed `tools/list` of `read`, `write`,
+  `destructive`, `tools/call` with `resultType: "complete"`), emits `notifications/progress` on stream events and
+  monitor waits when given a `progressToken`, and at L2 serves the Skills extension (`skills/list`, `skills/get`,
+  `resources/*`) and the Tasks extension (`CreateTaskResult`, `tasks/get`, `tasks/update`, `tasks/cancel`,
+  `subscriptions/listen`).
 - **Wire shapes.** `Wire` holds the `atip/2` shapes in zod and `@journeykit/atip/validate` checks documents against
-  them; a test holds them to the same verdict as `schema/2/` on every example. The `atip/1` shapes moved to
-  `scripts/wire-1.ts`, which only the repository's `atip/1` checker uses.
+  them; `test/wire-parity.test.ts` holds them to the same verdict as `schema/` on every example.
 
-Before (0.2):
+Before (0.2, `atip/1`):
 
 ```ts
 const memberShow = defineCommand(
@@ -263,22 +319,24 @@ const memberShow = defineCommand(
 );
 ```
 
-After (0.3):
+After (0.3, `atip/2`):
 
 ```ts
-const memberShow = defineOperation(
+const members = defineCollection({ collection: "members", summary: "Members of the roster: get" });
+
+const membersGet = defineOperation(
   {
-    operation: "member_show",
+    operation: "members.get",
     summary: "Show one member",
     effect: "read",
-    input: z.object({ number: z.int().meta({ description: "The member's number", cli: { position: 0 } }) }),
+    input: z.object({ id: reserved.id }),
     outputs: [report("Member", Member)],
     errors: [MemberNotFound],
-    examples: [{ number: 7 }],
+    examples: [{ id: "7" }],
   },
-  (args) => (args.number === 7 ? Effect.succeed(ada) : MemberNotFound.fail({ message: "no member", field: "/number" })),
+  (args) => (args.id === "7" ? Effect.succeed(ada) : MemberNotFound.fail({ message: "no member has id 7", field: "/id" })),
 );
-const acme = defineTool({ name: "acme", version: "1.0.0", level: "L1", groups: { member: "Members" }, operations: [memberShow] });
+const acme = defineTool({ name: "acme", version: "1.0.0", level: "L1", surface: "v1", collections: [members], operations: [membersGet] });
 process.exitCode = await runCli(acme, process.argv.slice(2));
 ```
 
