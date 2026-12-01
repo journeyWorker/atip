@@ -576,6 +576,8 @@ const MCP_TOOLS: JO[] = [
   },
 ]
 const MCP_TOOL_NAMES = MCP_TOOLS.map((t) => String(t.name))
+/** The one MCP revision the binding speaks (binding-mcp 1.2). */
+const MCP_REVISION = "2026-07-28"
 const STATUS_TEXT: Record<number, string> = {
   200: "Success",
   202: "Accepted: the work was started and is not done",
@@ -2258,23 +2260,45 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
   const res = ex.response
   const notes = ex.notifications ?? []
   if (req.jsonrpc !== "2.0" || res.jsonrpc !== "2.0" || req.id !== res.id) out.push("a JSON-RPC request and its response share the id")
-  if (req.method === "initialize") {
-    const instr = isObject(res.result) ? String((res.result as JO).instructions ?? "") : ""
-    const first = instr.split("\n")[0]
+  const params = isObject(req.params) ? req.params : {}
+  // the protocol fields of every request, before anything the binding defines (binding-mcp 2.3): MCP 2026-07-28 alone
+  const protocol = isObject(params._meta) ? params._meta : {}
+  const version = protocol["io.modelcontextprotocol/protocolVersion"]
+  const rpcError = isObject(res.error) ? res.error : undefined
+  if (typeof version !== "string" || !isObject(protocol["io.modelcontextprotocol/clientCapabilities"])) {
+    if (rpcError?.code !== -32602 || res.result !== undefined)
+      out.push("a request without the protocol fields of MCP 2026-07-28 in _meta (an initialize among them) is the JSON-RPC error -32602, never a result (binding-mcp 2.3.1)")
+    return out
+  }
+  if (version !== MCP_REVISION) {
+    if (rpcError?.code !== -32022 || res.result !== undefined) out.push(`a request of revision ${version} is the JSON-RPC error -32022, never a result (binding-mcp 2.3.2)`)
+    else if (!isObject(rpcError.data) || !same(rpcError.data.supported, [MCP_REVISION]) || rpcError.data.requested !== version)
+      out.push(`the -32022 error carries data {supported: ["${MCP_REVISION}"], requested: "${version}"}`)
+    return out
+  }
+  if (isObject(res.result) && res.result.resultType !== "complete") out.push('every result has resultType "complete" (binding-mcp 3.1, 2.2.4)')
+  if (req.method === "server/discover") {
+    if (!isObject(res.result)) return [...out, "server/discover answers a result (binding-mcp 5.1.4)"]
+    const found = res.result
+    if (!same(found.supportedVersions, [MCP_REVISION])) out.push(`server/discover names the one supported version ${MCP_REVISION}`)
+    if (!isObject(found.capabilities) || !isObject(found.capabilities.tools)) out.push("server/discover declares the tools capability")
+    if (found.cacheScope !== "public" || !Number.isInteger(found.ttlMs) || (found.ttlMs as number) < 0) out.push("server/discover has cacheScope public and an integer ttlMs of at least 0")
+    const first = String(found.instructions ?? "").split("\n")[0] ?? ""
     if (!first.includes("`read`") || !first.includes('{"operation":"schema"}') || (cat.level === "L2" && !first.includes("skills_show")))
       out.push('the first line of the server instructions points at read {"operation":"schema"} (and names skills_show at L2)')
     return out
   }
   if (req.method === "tools/list") {
-    const tools = isObject(res.result) ? (res.result as JO).tools : undefined
-    if (!same(tools, MCP_TOOLS)) out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)")
-    // the members the MCP revision defines (`ttlMs`, `cacheScope`, `resultType`, `_meta`) carry no atip meaning (binding-mcp
-    // 3.1); the three tools are one page (5.2.1)
-    if (isObject(res.result) && Object.hasOwn(res.result, "nextCursor")) out.push("tools/list has no nextCursor")
+    if (!isObject(res.result)) return [...out, "tools/list answers a result: the server takes no initialize first (binding-mcp 2.3)"]
+    if (!same(res.result.tools, MCP_TOOLS)) out.push("tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)")
+    if (Object.hasOwn(res.result, "nextCursor")) out.push("tools/list has no nextCursor")
+    if (res.result.ttlMs !== 86_400_000 || res.result.cacheScope !== "public") out.push("tools/list has the fixed caching hints ttlMs 86400000 and cacheScope public (binding-mcp 5.2.1)")
     return out
   }
-  if (req.method !== "tools/call") return [`method ${String(req.method)} is none of initialize, tools/list, tools/call`]
-  const params = isObject(req.params) ? req.params : {}
+  if (req.method !== "tools/call") {
+    if (rpcError?.code !== -32601) out.push(`method ${String(req.method)} is none of server/discover, tools/list, tools/call: the JSON-RPC error -32601 (binding-mcp 2.3.3)`)
+    return out
+  }
   const tool = String(params.name)
   const token = isObject(params._meta) ? params._meta.progressToken : undefined
   if (!MCP_TOOL_NAMES.includes(tool)) {
@@ -2322,6 +2346,14 @@ function mcpExchange(ex: Exchange, cat: Catalog): string[] {
     return out
   }
   if (err && err.reason === "WRONG_TOOL") out.push("WRONG_TOOL for an operation called through the tool of its effect")
+  // the size, once the operation resolved and before the input document is read (binding-mcp 2.1.2 step 5)
+  const bytes = new TextEncoder().encode(JSON.stringify(toolArguments.arguments ?? {})).length
+  const maxBytes = isObject(op.input) && typeof op.input.maxBytes === "number" ? op.input.maxBytes : Infinity
+  if (bytes > maxBytes) {
+    if (!err || err.code !== "INPUT_TOO_LARGE" || err.reason !== "TOO_MANY_BYTES" || err.field !== "") out.push(`arguments of ${bytes} bytes, over input.maxBytes ${maxBytes}, is INPUT_TOO_LARGE, reason TOO_MANY_BYTES, field ""`)
+    out.push(...envelopeProblems(sc, { cat, request: { operation: String(operation), arguments: {} } }))
+    return out
+  }
   if (notObject) {
     // `arguments` present and not an object (MCP binding 2.2.1): the whole call is refused, `received` the value unless it is null
     const given = toolArguments.arguments

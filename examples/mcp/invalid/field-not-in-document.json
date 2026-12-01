@@ -17,6 +17,14 @@
             "arguments": {
               "number": 41
             }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -24,6 +32,7 @@
         "jsonrpc": "2.0",
         "id": 1,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -57,7 +66,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -74,6 +89,14 @@
               "team": "core",
               "bogus": true
             }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -81,6 +104,7 @@
         "jsonrpc": "2.0",
         "id": 2,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -120,7 +144,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -135,6 +165,14 @@
           "arguments": {
             "operation": "member_list",
             "arguments": {}
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -142,6 +180,7 @@
         "jsonrpc": "2.0",
         "id": 3,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -170,7 +209,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -187,6 +232,14 @@
             "arguments": {
               "number": "seven"
             }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -194,6 +247,7 @@
         "jsonrpc": "2.0",
         "id": 4,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -220,7 +274,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -237,6 +297,14 @@
             "arguments": {
               "bogus": true
             }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -244,6 +312,7 @@
         "jsonrpc": "2.0",
         "id": 5,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -290,7 +359,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -308,6 +383,14 @@
               "team": "ops",
               "cursor": "bWVtYmVyOjI"
             }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -315,6 +398,7 @@
         "jsonrpc": "2.0",
         "id": 6,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -356,7 +440,13 @@
               ]
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -374,6 +464,14 @@
               "number": 7,
               "tag": "admin"
             }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -381,6 +479,7 @@
         "jsonrpc": "2.0",
         "id": 7,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -406,7 +505,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -426,6 +531,14 @@
                 "status:draft"
               ]
             }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -433,6 +546,7 @@
         "jsonrpc": "2.0",
         "id": 8,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -459,7 +573,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -473,6 +593,14 @@
           "arguments": {
             "operation": "member_lst",
             "arguments": {}
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -480,6 +608,7 @@
         "jsonrpc": "2.0",
         "id": 9,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -520,7 +649,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     },
@@ -535,6 +670,14 @@
           "arguments": {
             "operation": "member",
             "arguments": {}
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -542,6 +685,7 @@
         "jsonrpc": "2.0",
         "id": 10,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -578,7 +722,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     }

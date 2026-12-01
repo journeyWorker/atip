@@ -1,5 +1,31 @@
 # Changelog
 
+## MCP binding: MCP `2026-07-28` alone (unreleased)
+
+The MCP binding follows the latest MCP revision, `2026-07-28`, and no other (decisions/D52). Nothing speaks
+`2025-11-25` any more.
+
+- **Spec (`spec/binding-mcp.md`).** 1.2 names the one revision. New 2.3: every request carries
+  `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities` in `_meta` (without them,
+  an `initialize` among them, `-32602` naming the supported revision; another version `-32022` with
+  `{supported, requested}`), and the server answers `server/discover`, `tools/list` and `tools/call` (any other method
+  `-32601`). 3.1: `resultType: "complete"` on every result, `serverInfo` in `_meta` allowed; 2.2.4: no `input_required`
+  result. 5.1.3 and the new 5.1.4: the instructions come from `server/discover`, whose result is `public` with a
+  deployment's `ttlMs`; 5.2.1: `tools/list` carries the fixed caching hints `ttlMs: 86400000` and `cacheScope:
+  "public"`. 2.1.2 gains the size step (`INPUT_TOO_LARGE` over `input.maxBytes`, before `NOT_OBJECT`, as on HTTP). The
+  "with and without `initialize`" rule of 8.2 is gone. The Tasks extension and input-required results stay unused.
+- **Examples.** Every exchange of `examples/mcp/` is re-recorded in the `2026-07-28` form; `tools-list.json` starts
+  with `server/discover` and adds a request of another revision (`-32022`) and an `initialize` (`-32602`). New invalid
+  cases: `initialize-required`, `initialize-answered`, `other-version-answered`, `result-type-missing`.
+- **Checkers.** `scripts/check.ts` and `atip::check` judge the protocol fields first, `resultType`, `server/discover`,
+  the caching hints of `tools/list` and the size step. `atip::mcp` gains `REVISION`, `protocol_error`,
+  `tools_list_result` and the size step in `resolve`.
+- **`mcpHandler`** speaks `2026-07-28` alone; its `initialize` and `ping` are gone.
+- **`atip check --binding mcp`.** The driver speaks `2026-07-28` alone, with no probe or fallback; a server is ready
+  once it answers `server/discover`. `L1.mcp-revisions` is gone; `L0.mcp-revision` (seed `mcpAnyVersion`) checks that a
+  request of another revision is `-32022` and an `initialize` `-32602`; `L1.mcp-instructions` is now `L1.mcp-discover`,
+  which judges the whole `server/discover` result. The fake MCP server speaks `2026-07-28` alone.
+
 ## Removal of `atip/1` from main (unreleased)
 
 `atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (the merge of #25, spec 1.6.2) and in the
@@ -29,9 +55,9 @@ documents. `approaches/checker.md` is rewritten for `atip/2`.
   (`--binding http`) starts the tool as a server once per sequence in that sequence's copy of the fixture state, sends
   `POST {base}/<words>` with the arguments as the JSON body and the fixture's credential headers, reads the status, the
   headers and the body (an event stream event by event), and stops the server with its process group. The MCP driver
-  (`--binding mcp`) starts the tool as an MCP server over stdio once per sequence, meets it in the stateless era of MCP
-  `2026-07-28` when its `server/discover` speaks it and with the `initialize` handshake of `2025-11-25` otherwise,
-  sends a `tools/call` of the umbrella tool of the operation's effect with `{operation, arguments}`, reads the result,
+  (`--binding mcp`) starts the tool as an MCP server over stdio once per sequence and speaks MCP `2026-07-28` alone (no
+  handshake; the protocol version, the client's capabilities and its info in the `_meta` of every request; the server
+  ready once it answers `server/discover`), sends a `tools/call` of the umbrella tool of the operation's effect with `{operation, arguments}`, reads the result,
   the notifications and any request the server sent (answered at once with an error), and stops the server with its
   process group. The core checks of the groups "All" run unchanged on the three: none of them reads argv, stdout or an
   exit status. MCP has no bare request (`L0.bare` does not run there) and no stream frame (`L2.stream` judges the `end`
@@ -58,9 +84,10 @@ documents. `approaches/checker.md` is rewritten for `atip/2`.
   `openapi.json` equal to `atip::catalog::Catalog::openapi`, 202 for accepted work, and the framing of an event stream;
   `L0.http-authentication` also reads the credential on `GET openapi.json` (HTTP binding 5.2.2). MCP's fixed
   `tools/list`, the tool result (`structuredContent` and its text block), `isError` (`L0.outcome`), `-32602` with the
-  envelope for an unknown tool, no server request during a call, the `instructions` line, the resolution order with
-  `WRONG_TOOL` and `NOT_OBJECT` at `/arguments`, the same answers in both eras where the server speaks both, and
-  progress notifications only with a token, counting the events. Parity (core 3.5): the operation documents two
+  envelope for an unknown tool, no server request during a call, `-32022` for a request of another revision and
+  `-32602` for an `initialize` (`L0.mcp-revision`), `server/discover` and its `instructions` line (`L1.mcp-discover`),
+  `resultType` and the fixed caching hints of `tools/list`, the resolution order with `WRONG_TOOL`, the size and
+  `NOT_OBJECT` at `/arguments`, and progress notifications only with a token, counting the events. Parity (core 3.5): the operation documents two
   catalogs share, equal once the removals of core 12.2.2 are made, and the same envelope for each request the fixture
   lists to succeed, apart from what varies between two runs. A report lists the checks of its binding. `L1.groups` accepts a group's `OPERATION_REQUIRED` with `meta.operation`
   the group or absent (core 5.6). `L2.guide-commands` validates a guide's step lines (`{"operation", "arguments"}`)
@@ -71,7 +98,7 @@ documents. `approaches/checker.md` is rewritten for `atip/2`.
   `OPERATION_REQUIRED`) instead of `USAGE`, `UNKNOWN_COMMAND` and `COMMAND_REQUIRED`. CI checks the claim with
   `atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep`.
 - **Tests.** The fake tool is an `atip/2` tool with one seed per check; `fake serve` serves its HTTP binding with the
-  crate's `atip::http`, and with `FAKE_MCP` set its MCP binding over stdio with `atip::mcp`, in both MCP eras. The test
+  crate's `atip::http`, and with `FAKE_MCP` set its MCP binding over stdio with `atip::mcp`, MCP `2026-07-28` alone. The test
   `seeds` runs a deep L2 check per seed, on the CLI, on HTTP and on MCP for each binding's seeds and a sample of the core
   ones, and on the CLI with MCP for the parity seeds, and asserts it fails exactly its owner. `just check-http`,
   `just check-mcp` and `just check-parity` run the conforming fake, and `packages/atip/test/serve.ts http|mcp` with
@@ -156,10 +183,12 @@ operation's `Input` schema and the OpenAPI 3.1 document from it, answers every r
 and puts that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`: three tools named by effect,
 `read`, `write` and `destructive`, each taking `{operation, arguments}`; discovery is `read` with
 `{"operation": "schema"}`). `renderCliStep`, `renderHttpStep` and `renderMcpStep` render a step into a request of each
-binding. It still depends only on zod and effect; the MCP framing is the package's own. `mcpHandler` speaks both MCP
-eras: a request whose `_meta` carries `io.modelcontextprotocol/protocolVersion` `2026-07-28` is served without a
-handshake (`server/discover` answers the versions, the capabilities and the instructions; every result carries
-`resultType`; another version is `-32022`), and `initialize` agrees on `2025-11-25` only.
+binding. It still depends only on zod and effect; the MCP framing is the package's own. `mcpHandler` speaks MCP
+`2026-07-28` alone (decisions/D52): no handshake, every request carries its protocol version and the client's
+capabilities in `_meta` (without them, an `initialize` among them, `-32602`; another version `-32022`), and it answers
+`server/discover` (the version, the capabilities, the instructions), `tools/list` (with `ttlMs` one day and
+`cacheScope` `public`) and `tools/call`, each result with `resultType: "complete"` and the server's info in `_meta`.
+A call's `arguments` over `input.maxBytes` is `INPUT_TOO_LARGE` before it is read, also when it is no object.
 
 - **`defineOperation` replaces `defineCommand`.** An operation has an id (`member_show`), not a command path. Every
   argument is a member of the input object, named; position, short letter, environment variable, comma list and

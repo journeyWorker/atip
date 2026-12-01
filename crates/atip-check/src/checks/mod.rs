@@ -336,16 +336,22 @@ pub const CHECKS: [Def; 86] = [
     )
     .on(MCP),
     def("L0.mcp-no-prompt", 0, M, true, &["mcp 2.2.4"]).on(MCP),
-    def("L1.mcp-instructions", 1, M, true, &["mcp 5.1.3"]).on(MCP),
+    def("L0.mcp-revision", 0, M, true, &["mcp 1.2", "mcp 2.3"]).on(MCP),
+    def("L1.mcp-discover", 1, M, true, &["mcp 5.1.3", "mcp 5.1.4"]).on(MCP),
     def(
         "L1.mcp-resolution",
         1,
         M,
         false,
-        &["mcp 2.1.2", "mcp 2.1.3", "mcp 2.2.1", "core 4.4"],
+        &[
+            "mcp 2.1.2",
+            "mcp 2.1.3",
+            "mcp 2.2.1",
+            "core 4.4",
+            "core 14.5",
+        ],
     )
     .on(MCP),
-    def("L1.mcp-revisions", 1, M, false, &["mcp 1.2", "mcp 8.2"]).on(MCP),
     def("L2.mcp-progress", 2, M, false, &["mcp 6.2"]).on(MCP),
     def(
         "L1.parity-catalog",

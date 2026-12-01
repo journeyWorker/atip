@@ -120,38 +120,57 @@ describe("HTTP", () => {
 
 describe("MCP", () => {
   const mcp = mcpHandler(acme(), { stdio: true });
+  /** The protocol fields MCP 2026-07-28 requires on every request (binding-mcp 2.3.1). */
+  const META = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": { name: "test", version: "1.0.0" },
+  };
+  const request = (id: number, method: string, params: Record<string, unknown> = {}) =>
+    mcp.handle({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { ...META, ...((params["_meta"] as object) ?? {}) } } });
+  const call = (id: number, toolArguments: unknown, name = "read") => request(id, "tools/call", { name, arguments: toolArguments });
 
-  test("both MCP eras: initialize agrees on 2025-11-25 only, and 2026-07-28 is served from _meta without a handshake", async () => {
-    const initialized = await mcp.handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2026-07-28", capabilities: {} } });
-    expect(initialized).toMatchObject({ result: { protocolVersion: "2025-11-25" } });
-    const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
-    const discovered = await mcp.handle({ jsonrpc: "2.0", id: 2, method: "server/discover", params: { _meta: meta } });
-    expect(discovered).toMatchObject({ result: { supportedVersions: ["2026-07-28", "2025-11-25"], resultType: "complete" } });
-    const instructions = (discovered?.["result"] as { instructions: string }).instructions;
-    expect(instructions).toBe((initialized?.["result"] as { instructions: string }).instructions);
-    const call = (id: number, extra: object) =>
-      mcp.handle({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "read", arguments: { operation: "member_show", arguments: { number: 7 } }, ...extra } });
-    const now = await call(3, { _meta: meta });
-    const then = await call(4, {});
-    expect(now?.["result"]).toEqual({ ...(then?.["result"] as object), resultType: "complete" });
-    const listed = await mcp.handle({ jsonrpc: "2.0", id: 5, method: "tools/list", params: { _meta: meta } });
-    expect(listed).toMatchObject({ result: { resultType: "complete", cacheScope: "private" } });
-    expect(await mcp.handle({ jsonrpc: "2.0", id: 6, method: "tools/list", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } } })).toMatchObject({
-      error: { code: -32022, data: { supported: ["2026-07-28", "2025-11-25"], requested: "1900-01-01" } },
+  test("MCP 2026-07-28 alone: server/discover, the protocol fields on every request, -32602 without them, -32022 for another version", async () => {
+    const discovered = await request(1, "server/discover");
+    expect(discovered).toMatchObject({
+      result: {
+        resultType: "complete",
+        supportedVersions: ["2026-07-28"],
+        capabilities: { tools: {} },
+        cacheScope: "public",
+        ttlMs: 0,
+        _meta: { "io.modelcontextprotocol/serverInfo": { name: "acme", version: "1.0.0" } },
+      },
     });
-    expect(await mcp.handle({ jsonrpc: "2.0", id: 7, method: "ping", params: { _meta: meta } })).toMatchObject({ error: { code: -32601 } });
+    expect((discovered?.["result"] as { instructions: string }).instructions.split("\n")[0]).toContain('{"operation":"schema"}');
+    expect(await request(2, "tools/list")).toMatchObject({ result: { resultType: "complete", ttlMs: 86_400_000, cacheScope: "public" } });
+    expect(await call(3, { operation: "member_show", arguments: { number: 7 } })).toMatchObject({ result: { resultType: "complete", isError: false } });
+    const initialize = await mcp.handle({ jsonrpc: "2.0", id: 4, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } });
+    expect(initialize).toMatchObject({ error: { code: -32602, data: { supported: ["2026-07-28"] } } });
+    expect(initialize?.["result"]).toBeUndefined();
+    const noCapabilities = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+    expect(await mcp.handle({ jsonrpc: "2.0", id: 5, method: "tools/list", params: { _meta: noCapabilities } })).toMatchObject({ error: { code: -32602 } });
+    expect(await request(6, "tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2025-11-25" } })).toMatchObject({
+      error: { code: -32022, data: { supported: ["2026-07-28"], requested: "2025-11-25" } },
+    });
+    expect(await request(7, "ping")).toMatchObject({ error: { code: -32601 } });
   });
 
   test("framing errors are JSON-RPC errors", async () => {
     expect(await mcp.handle("{not json")).toMatchObject({ error: { code: -32700 } });
-    expect(await mcp.handle({ jsonrpc: "2.0", id: 1, method: "resources/list" })).toMatchObject({ error: { code: -32601 } });
-    expect(await mcp.handle({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeUndefined();
+    expect(await request(1, "resources/list")).toMatchObject({ error: { code: -32601 } });
+    expect(await mcp.handle({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } })).toBeUndefined();
   });
 
   test("stdio carries one message per line, notifications first", async () => {
     const lines: Array<string> = [];
     const input = async function* () {
-      yield '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write","arguments":{"operation":"build","arguments":{"verbose":1}},"_meta":{"progressToken":7}}}\n';
+      yield `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "write", arguments: { operation: "build", arguments: { verbose: 1 } }, _meta: { ...META, progressToken: 7 } },
+      })}\n`;
     };
     await mcp.serveStdio(input(), (line) => lines.push(line));
     expect(lines.map((line) => JSON.parse(line).method ?? "response")).toEqual([
@@ -163,7 +182,7 @@ describe("MCP", () => {
   });
 
   test("tools/list is the three effect tools", async () => {
-    const listed = (await mcp.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" })) as { result: { tools: ReadonlyArray<{ name: string; annotations: unknown }> } };
+    const listed = (await request(1, "tools/list")) as { result: { tools: ReadonlyArray<{ name: string; annotations: unknown }> } };
     expect(listed.result.tools.map((tool) => [tool.name, tool.annotations])).toEqual([
       ["read", { readOnlyHint: true }],
       ["write", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
@@ -172,12 +191,9 @@ describe("MCP", () => {
   });
 
   test("an operation through another effect's tool is WRONG_TOOL", async () => {
-    const answer = (await mcp.handle({
-      jsonrpc: "2.0",
-      id: 2,
-      method: "tools/call",
-      params: { name: "read", arguments: { operation: "member_purge", arguments: { team: "core", before: "2020-01-01" } } },
-    })) as { result: { isError: boolean; structuredContent: { error: unknown } } };
+    const answer = (await call(2, { operation: "member_purge", arguments: { team: "core", before: "2020-01-01" } })) as {
+      result: { isError: boolean; structuredContent: { error: unknown } };
+    };
     expect(answer.result.isError).toBe(true);
     expect(answer.result.structuredContent.error).toMatchObject({
       code: "INPUT_INVALID",
@@ -190,34 +206,30 @@ describe("MCP", () => {
 
   test("arguments that are not an object are refused, and only an omitted one is {}", async () => {
     for (const [given, received] of [[[], []], ["bad", "bad"], [null, undefined]] as const) {
-      const answer = (await mcp.handle({
-        jsonrpc: "2.0",
-        id: 4,
-        method: "tools/call",
-        params: { name: "read", arguments: { operation: "schema", arguments: given } },
-      })) as { result: { isError: boolean; structuredContent: { error: Record<string, unknown>; meta: { operation?: string } } } };
+      const answer = (await call(4, { operation: "schema", arguments: given })) as {
+        result: { isError: boolean; structuredContent: { error: Record<string, unknown>; meta: { operation?: string } } };
+      };
       expect(answer.result.isError).toBe(true);
       expect(answer.result.structuredContent.error).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/arguments" });
       expect(answer.result.structuredContent.error["received"]).toEqual(received);
       expect(answer.result.structuredContent.meta.operation).toBe("schema");
     }
-    const wrong = (await mcp.handle({
-      jsonrpc: "2.0",
-      id: 5,
-      method: "tools/call",
-      params: { name: "read", arguments: { operation: "member_purge", arguments: [] } },
-    })) as { result: { structuredContent: { error: { reason: string } } } };
+    const wrong = (await call(5, { operation: "member_purge", arguments: [] })) as { result: { structuredContent: { error: { reason: string } } } };
     expect(wrong.result.structuredContent.error.reason).toBe("WRONG_TOOL");
-    const omitted = (await mcp.handle({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "read", arguments: { operation: "schema" } } })) as {
-      result: { isError: boolean };
-    };
+    const omitted = (await call(6, { operation: "schema" })) as { result: { isError: boolean } };
     expect(omitted.result.isError).toBe(false);
   });
 
+  test("the size is judged before the input document is read", async () => {
+    for (const given of ["x".repeat(5000), { name: "x".repeat(5000) }]) {
+      const answer = (await call(7, { operation: "schema", arguments: given })) as { result: { structuredContent: { error: Record<string, unknown>; meta: { operation?: string } } } };
+      expect(answer.result.structuredContent.error).toMatchObject({ code: "INPUT_TOO_LARGE", reason: "TOO_MANY_BYTES", field: "" });
+      expect(answer.result.structuredContent.meta.operation).toBe("schema");
+    }
+  });
+
   test("discovery is read with the schema operation", async () => {
-    const answer = (await mcp.handle({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "read", arguments: { operation: "schema" } } })) as {
-      result: { structuredContent: { data: { kind: string; binding: string } } };
-    };
+    const answer = (await call(3, { operation: "schema" })) as { result: { structuredContent: { data: { kind: string; binding: string } } } };
     expect(answer.result.structuredContent.data).toMatchObject({ kind: "tree", binding: "mcp" });
   });
 });

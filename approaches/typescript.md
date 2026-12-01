@@ -185,9 +185,10 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   `tool.handle("http", ...)`. Envelopes map to HTTP 200 (or 202 when the operation declares `async`), or to the HTTP
   status of the error code's condition (Table T3 in `httpStatus`, with `Retry-After` on 503 when `retryAfter` is set).
   Streams return `200 OK` with `Content-Type: text/event-stream`.
-- **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 for `initialize` (revisions `2026-07-28` and
-  `2025-11-25`, with server `instructions` naming `read` with `{"operation": "schema"}` and, at L2,
-  `{"operation": "skills_show"}`), `ping`, `tools/list` and `tools/call`. There are three MCP tools, named by effect:
+- **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 in MCP `2026-07-28` alone: every request carries the
+  protocol version and the client's capabilities in `_meta` (`-32602` without them, `-32022` for another version), and
+  it answers `server/discover` (with `instructions` naming `read` with `{"operation": "schema"}` and, at L2,
+  `{"operation": "skills_show"}`), `tools/list` and `tools/call`, each result with `resultType: "complete"`. There are three MCP tools, named by effect:
   `read`, `write` and `destructive`, each taking `{operation, arguments}`. A call is resolved in the order of
   `binding-mcp 2.1.2`: an unknown tool name is JSON-RPC error `-32602` with an `OPERATION_NOT_FOUND` envelope as `data`
   (`expected` the three tool names); a missing or non-string `operation` is `INPUT_INVALID` (`MISSING_ARGUMENT` or

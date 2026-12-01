@@ -6,6 +6,9 @@
 //! of the server's `instructions` points at `read` with `{"operation":"schema"}` ([`instructions_line`]). A call is
 //! resolved in the order of MCP binding 2.1.2 ([`resolve`]): an unknown tool name is a JSON-RPC error, a missing or
 //! unknown operation and an operation of another effect ([`wrong_tool`]) are refusals in the tool result.
+//!
+//! The binding speaks MCP `2026-07-28` alone ([`REVISION`]): every request carries the protocol fields in `_meta`, and
+//! one without them or of another revision gets the JSON-RPC error of [`protocol_error`] before anything else.
 
 use serde_json::{json, Map, Value};
 
@@ -166,16 +169,64 @@ pub enum Refusal {
     },
 }
 
-/// The JSON-RPC error code of an unknown tool name (MCP binding 2.1.2): `-32602`, `Invalid params`.
+/// The JSON-RPC error code of an unknown tool name (MCP binding 2.1.2) and of a request without the protocol fields
+/// (2.3.1): `-32602`, `Invalid params`.
 pub const INVALID_PARAMS: i64 = -32602;
+
+/// The MCP revision the binding speaks, and the only one (MCP binding 1.2).
+pub const REVISION: &str = "2026-07-28";
+/// The `_meta` key of a request's protocol version (MCP binding 2.3.1).
+pub const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+/// The `_meta` key of the client's capabilities, which MCP requires on every request (MCP binding 2.3.1).
+pub const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
+/// The JSON-RPC error code of a request of another revision (MCP binding 2.3.2): `UnsupportedProtocolVersion`.
+pub const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
+/// How long a client may keep the fixed `tools/list`, in milliseconds: one day (MCP binding 5.2.1).
+pub const TOOLS_LIST_TTL_MS: u64 = 86_400_000;
+
+/// The JSON-RPC `error` a request with `params` gets before anything the binding defines (MCP binding 2.3): `-32602`
+/// when `_meta` lacks the protocol version or the client's capabilities (an `initialize` among them), its `data`
+/// naming the supported revision; `-32022` with `{supported, requested}` for another revision. `None` for a request of
+/// [`REVISION`].
+pub fn protocol_error(params: &Value) -> Option<Value> {
+    let meta = &params["_meta"];
+    let Some(version) = meta[VERSION_KEY]
+        .as_str()
+        .filter(|_| meta[CAPABILITIES_KEY].is_object())
+    else {
+        return Some(json!({
+            "code": INVALID_PARAMS,
+            "message": format!("Invalid params: every request carries {VERSION_KEY} and {CAPABILITIES_KEY} in _meta"),
+            "data": {"supported": [REVISION]},
+        }));
+    };
+    (version != REVISION).then(|| {
+        json!({
+            "code": UNSUPPORTED_PROTOCOL_VERSION,
+            "message": "Unsupported protocol version",
+            "data": {"supported": [REVISION], "requested": version},
+        })
+    })
+}
+
+/// The result of `tools/list` (MCP binding 5.2.1): the fixed tools, one page, with the fixed caching hints.
+pub fn tools_list_result() -> Value {
+    json!({
+        "resultType": "complete",
+        "tools": tools_list(),
+        "ttlMs": TOOLS_LIST_TTL_MS,
+        "cacheScope": "public",
+    })
+}
 
 /// A `tools/call` of `tool` with the tool arguments `{operation, arguments}`, resolved against `catalog` in the order of
 /// MCP binding 2.1.2: the tool name, `operation` (present and a string), the operation in the catalog (a group is
 /// `OPERATION_REQUIRED` with its children, anything else `OPERATION_NOT_FOUND` with the ids valid at that position,
-/// [`Catalog::expected_at`]), the tool of its effect ([`wrong_tool`]), then `arguments`: omitted is the empty input
-/// document `{}` (MCP binding 2.2.1), an object is the input document, and any other value is refused with
-/// `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `/arguments` (Table T10). On success, the operation id and its input
-/// document, which the operation then validates against its `Input`.
+/// [`Catalog::expected_at`]), the tool of its effect ([`wrong_tool`]), the size of `arguments` serialised as compact
+/// JSON against the operation's `input.maxBytes` (`INPUT_TOO_LARGE`, `TOO_MANY_BYTES`, `field` `""`), then `arguments`:
+/// omitted is the empty input document `{}` (MCP binding 2.2.1), an object is the input document, and any other value
+/// is refused with `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `/arguments` (Table T10). On success, the operation id
+/// and its input document, which the operation then validates against its `Input`.
 pub fn resolve(
     catalog: &Catalog,
     tool: &str,
@@ -246,6 +297,19 @@ pub fn resolve(
             error: wrong_tool(operation, arguments, called, effect),
         });
     }
+    let bytes = given.map_or(2, |given| given.to_string().len());
+    let max = document["input"]["maxBytes"].as_u64().unwrap_or(u64::MAX);
+    if u64::try_from(bytes).unwrap_or(u64::MAX) > max {
+        return Err(Refusal::Refused {
+            operation: Some(operation.clone()),
+            error: Error::core(
+                "INPUT_TOO_LARGE",
+                format!("the arguments are {bytes} bytes, over input.maxBytes {max}"),
+            )
+            .reason("TOO_MANY_BYTES")
+            .field(""),
+        });
+    }
     let arguments = match given {
         None => Map::new(),
         Some(Value::Object(arguments)) => arguments.clone(),
@@ -268,6 +332,30 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_without_the_protocol_fields_or_of_another_revision_is_a_protocol_error() {
+        let meta = |version: &str| json!({"_meta": {VERSION_KEY: version, CAPABILITIES_KEY: {}}});
+        assert_eq!(protocol_error(&meta(REVISION)), None);
+        let other = protocol_error(&meta("2025-11-25")).expect("another revision");
+        assert_eq!(other["code"], UNSUPPORTED_PROTOCOL_VERSION);
+        assert_eq!(
+            other["data"],
+            json!({"supported": [REVISION], "requested": "2025-11-25"})
+        );
+        let initialize =
+            protocol_error(&json!({"protocolVersion": "2025-11-25", "capabilities": {}}))
+                .expect("no protocol fields");
+        assert_eq!(
+            (
+                initialize["code"].clone(),
+                initialize["data"]["supported"].clone()
+            ),
+            (json!(INVALID_PARAMS), json!([REVISION]))
+        );
+        assert!(protocol_error(&json!({"_meta": {VERSION_KEY: REVISION}})).is_some());
+        assert_eq!(tools_list_result()["ttlMs"], 86_400_000);
+    }
     use crate::Step;
 
     #[test]

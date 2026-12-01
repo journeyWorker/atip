@@ -14,6 +14,14 @@
           "arguments": {
             "operation": "member_lst",
             "arguments": {}
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
           }
         }
       },
@@ -21,6 +29,7 @@
         "jsonrpc": "2.0",
         "id": 9,
         "result": {
+          "resultType": "complete",
           "content": [
             {
               "type": "text",
@@ -70,7 +79,13 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true
+          "isError": true,
+          "_meta": {
+            "io.modelcontextprotocol/serverInfo": {
+              "name": "acme",
+              "version": "1.0.0"
+            }
+          }
         }
       }
     }

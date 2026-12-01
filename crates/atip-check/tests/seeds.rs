@@ -107,9 +107,9 @@ const MCP_SEEDS: [(&str, &str); 9] = [
     ("mcpTextDiffers", "L0.mcp-result"),
     ("mcpUnknownToolResult", "L0.mcp-unknown-tool"),
     ("mcpElicits", "L0.mcp-no-prompt"),
-    ("mcpInstructionsOld", "L1.mcp-instructions"),
+    ("mcpAnyVersion", "L0.mcp-revision"),
+    ("mcpInstructionsOld", "L1.mcp-discover"),
     ("mcpWrongToolRuns", "L1.mcp-resolution"),
-    ("mcpLegacyDiffers", "L1.mcp-revisions"),
     ("mcpProgressWithoutToken", "L2.mcp-progress"),
 ];
 
