@@ -183,6 +183,8 @@ and a body that is not JSON or not an object included. No `AUTHENTICATION_REQUIR
 failure that carries an operation is the version of the output the request would have produced (`spec/core.md` 5.8), and
 `"1.0"` of every other.
 
+4.3.2. An unhandled crash before an envelope can be constructed answers `500 Internal Server Error` with any body.
+
 4.3.3. **The two `401 MISSING` answers are one answer.** A request without a credential that names an unknown route or a
 group (step 5) and a request without a credential that names a known operation the deployment keeps closed (step 6) are
 answered with the same status, the same headers (`Content-Type` and the same `WWW-Authenticate` challenge) and the same
@@ -195,8 +197,6 @@ challenge of every `401` follows RFC 6750 section 3: it is never a bare `Bearer`
 auth-param (`Bearer realm="acme"`); it carries no `error` attribute when the request presented no bearer credential
 (reason `MISSING`); and it carries `error="invalid_token"` when the credential is invalid or expired (reason `INVALID` or
 `EXPIRED`): `Bearer realm="acme", error="invalid_token"`. A challenge of another scheme is the deployment's own.
-
-4.3.2. An unhandled crash before an envelope can be constructed answers `500 Internal Server Error` with any body.
 
 ### 4.4. Bodies without a declared length
 
