@@ -101,7 +101,7 @@ const HTTP_SEEDS: [(&str, &str); 19] = [
 ];
 
 /// Each seed of the fake tool's MCP binding and the one check it fails.
-const MCP_SEEDS: [(&str, &str); 11] = [
+const MCP_SEEDS: [(&str, &str); 12] = [
     ("mcpIsErrorFalse", "L0.outcome"),
     ("mcpToolsListOrder", "L0.mcp-tools-list"),
     ("mcpTextDiffers", "L0.mcp-result"),
@@ -112,6 +112,7 @@ const MCP_SEEDS: [(&str, &str); 11] = [
     ("mcpWrongToolRuns", "L1.mcp-resolution"),
     ("mcpProgressWithoutToken", "L2.mcp-progress"),
     ("mcpTaskUnknownInternal", "L2.mcp-tasks"),
+    ("mcpListenOld", "L2.mcp-tasks"),
     ("mcpSkillDigestStale", "L2.mcp-skills"),
 ];
 

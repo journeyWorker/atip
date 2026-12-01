@@ -241,8 +241,8 @@ On the CLI, `schema` (`spec/core.md` 12.1) is invoked as:
 ```
 
 `<OPERATION_OR_COLLECTION>` is the positional argument `operation` (`cli.position: 0`): the tool MUST accept an
-operation id or collection name (`members.get`, `members`), and MAY also accept the space-separated words
-(`members get`) by joining them with `.`. As with every operation at L1, `schema` also accepts `--input`
+operation id or collection name (`members.get`, `members`), one spelling each: the dotted id, or the collection name
+alone. As with every operation at L1, `schema` also accepts `--input`
 (`<tool> schema --input='{"operation":"members.get","schemas":true}' --json`). Without `--json`, `schema` prints
 human-readable text, which MAY be the JSON document.
 

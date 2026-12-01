@@ -328,6 +328,23 @@ fn nested_result(envelope: &Value) -> Value {
     })
 }
 
+/// The `_meta` key that names the `subscriptions/listen` request a message belongs to (MCP `2026-07-28`, "Subscriptions").
+pub const SUBSCRIPTION_ID_KEY: &str = "io.modelcontextprotocol/subscriptionId";
+
+/// The first message of the answer to a `subscriptions/listen` request with the id `request_id`: the notification
+/// `notifications/subscriptions/acknowledged` that lists no task id, since this binding sends no `notifications/tasks`
+/// (MCP binding 7.2.4).
+pub fn subscription_acknowledged(request_id: &Value) -> Value {
+    json!({"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged",
+        "params": {"_meta": {SUBSCRIPTION_ID_KEY: request_id}, "notifications": {"taskIds": []}}})
+}
+
+/// The result of a `subscriptions/listen` request with the id `request_id`: the graceful closure that follows the
+/// acknowledgement (MCP binding 7.2.4).
+pub fn subscription_closed(request_id: &Value) -> Value {
+    json!({"resultType": "complete", "_meta": {SUBSCRIPTION_ID_KEY: request_id}})
+}
+
 /// The `notifications/progress` of the `count`-th stream event `data` for the caller's `token` (MCP binding 6.2).
 pub fn progress(token: &Value, count: u64, data: &Value) -> Value {
     json!({"jsonrpc": "2.0", "method": "notifications/progress",

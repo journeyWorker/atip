@@ -5,7 +5,7 @@
  * for reserved, shared, `path` and `json` arguments are in `zod.ts` and `effect.ts`.
  */
 import type { Effect } from "effect";
-import { type AnyDefinedError, type CoreFailure, conditionOf, type FailureOf, type Step, type Warning, type WorkState } from "./codes.ts";
+import { type AnyDefinedError, type CoreFailure, conditionOf, type FailureOf, isCoreCode, type Step, type Warning, type WorkState } from "./codes.ts";
 import type { FieldsDeclaration } from "./fields.ts";
 import type { Json, JsonObject, JsonSchema } from "./json.ts";
 import {
@@ -495,9 +495,9 @@ export function defineOperation<
   const keyed = names.includes("idempotencyKey");
   if (spec.reconciliation !== undefined) {
     if (!keyed) throw new Error(`${spec.operation}: reconciliation is for an operation that takes idempotencyKey (core 7.4)`);
-    if (conditionOf(spec.reconciliation.error.code) !== "REQUIRED")
+    if (isCoreCode(spec.reconciliation.error.code) || conditionOf(spec.reconciliation.error.code) !== "REQUIRED")
       throw new Error(
-        `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code whose condition is REQUIRED, such as RECONCILIATION_REQUIRED (core 7.4 step 5)`,
+        `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code of the tool's own whose condition is REQUIRED, such as RECONCILIATION_REQUIRED, never a core code (core 7.4 step 5)`,
       );
   } else if (keyed && spec.effect !== "read" && spec.idempotency !== "replay-safe")
     throw new Error(

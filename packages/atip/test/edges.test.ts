@@ -255,6 +255,55 @@ describe("a dry run of an operation that accepts work accepts none: 200, not 202
   });
 });
 
+describe("a monitor requires no argument but id (core 9.1)", () => {
+  const WORK = { createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
+  const tool = (monitorInput: z.ZodObject, example: JsonObject) =>
+    defineTool({
+      name: "jobs",
+      version: "1.0.0",
+      level: "L2",
+      surface: "v1",
+      collections: [defineCollection({ collection: "jobs", summary: "Jobs: create, get" })],
+      operations: [
+        defineOperation(
+          {
+            operation: "jobs.create",
+            summary: "Start a job",
+            effect: "write",
+            idempotency: "appends",
+            async: { monitor: "jobs.get" },
+            input: z.object({}),
+            outputs: [report("Job", z.object({ id: z.string() }))],
+            examples: [{}],
+          },
+          () => Effect.succeed(answer({ id: "j1" }, { work: { id: "j1", ...WORK } })),
+        ),
+        defineOperation(
+          {
+            operation: "jobs.get",
+            summary: "Show a job",
+            effect: "read",
+            input: monitorInput,
+            outputs: [report("Job", z.object({ id: z.string() }))],
+            examples: [example],
+          },
+          (args) => Effect.succeed(answer({ id: String(args["id"]) }, { work: { id: String(args["id"]), state: "working", ...WORK } })),
+        ),
+      ],
+      guides: [{ id: "jobs", description: "How to follow a job", text: "Start a job, then follow it." }],
+    });
+
+  test("a monitor that requires another argument is refused when the tool is defined", () => {
+    expect(() => tool(z.object({ id: reserved.id, wait: reserved.wait, timeout: reserved.timeout, team: z.string().describe("The team") }), { id: "j1", team: "core" })).toThrow(
+      /jobs.create: async.monitor jobs.get requires team/,
+    );
+  });
+
+  test("a monitor that takes id, wait and timeout is accepted", () => {
+    expect(() => tool(z.object({ id: reserved.id, wait: reserved.wait, timeout: reserved.timeout }), { id: "j1" })).not.toThrow();
+  });
+});
+
 describe("a body is what the request holds, not what its headers say (binding-http 2.3.3, 4.4)", () => {
   const http = fetchHandler(acme(), { base: "/api" });
   const empty = () => new ReadableStream<Uint8Array>({ start: (controller) => controller.close() });

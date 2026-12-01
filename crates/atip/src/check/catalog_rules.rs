@@ -80,6 +80,7 @@ const PATH_ARGUMENT: &str = "cat.path-argument-without-file-system";
 const IDEMPOTENCY: &str = "cat.idempotency";
 const IDEMPOTENCY_RECONCILE: &str = "cat.idempotency-required-code";
 const ASYNC: &str = "cat.async";
+const ASYNC_ARGUMENTS: &str = "cat.async-monitor-arguments";
 const COMMIT: &str = "cat.commit-digest-pair";
 const CURSOR: &str = "cat.cursor-without-limit";
 const BATCH: &str = "cat.batch";
@@ -1615,6 +1616,18 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                     let monitor_names: Vec<String> = catalog.full_arguments(target).iter().map(|argument| text(&argument["name"]).into_owned()).collect();
                     if !monitor_names.iter().any(|name| name == "wait") || !monitor_names.iter().any(|name| name == "timeout") {
                         out.push(bad(ASYNC, format!("{at}: async.monitor {monitor} offers no wait and timeout")));
+                    }
+                    let demanded: Vec<String> = catalog
+                        .full_arguments(target)
+                        .iter()
+                        .filter(|argument| argument["required"] == true && argument["name"] != "id")
+                        .map(|argument| text(&argument["name"]).into_owned())
+                        .collect();
+                    if !demanded.is_empty() {
+                        out.push(bad(
+                            ASYNC_ARGUMENTS,
+                            format!("{at}: async.monitor {monitor} requires {}; a monitor is called with the work's id alone (core 9.1)", demanded.join(", ")),
+                        ));
                     }
                 }
             }

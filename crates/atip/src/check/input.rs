@@ -865,8 +865,6 @@ pub fn input_problems(
     if let Some((class, at, message)) = input_issue(&input, document) {
         let first = at.split('/').nth(1).unwrap_or_default();
         let rule = match (first, class) {
-            ("id", _) => ID_PATTERN_RULE,
-            ("parent", _) => PARENT_PATTERN,
             (_, Class::Unknown) => UNKNOWN,
             (_, Class::Missing) => MISSING,
             (_, Class::Value) => VALUE,

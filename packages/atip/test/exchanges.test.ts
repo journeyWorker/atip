@@ -103,14 +103,16 @@ const LIBRARIES = {
   zod: {
     operations: zodOperations,
     extend: (input: unknown, names: ReadonlyArray<string>) =>
-      (input as z.ZodObject).extend(Object.fromEntries(names.map((name) => [name, zodReserved[name as keyof typeof zodReserved]]))),
+      (input as z.ZodObject).extend(
+        Object.fromEntries(names.map((name) => [name, name === "id" ? zodReserved.id.optional() : zodReserved[name as keyof typeof zodReserved]])),
+      ),
   },
   "Effect Schema": {
     operations: effectOperations,
     extend: (input: unknown, names: ReadonlyArray<string>) =>
       Schema.Struct({
         ...(input as Schema.Struct<Schema.Struct.Fields>).fields,
-        ...Object.fromEntries(names.map((name) => [name, effectReserved[name as keyof typeof effectReserved]])),
+        ...Object.fromEntries(names.map((name) => [name, name === "id" ? Schema.optionalKey(effectReserved.id) : effectReserved[name as keyof typeof effectReserved]])),
       }),
   },
 } as const;

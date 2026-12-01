@@ -497,8 +497,8 @@ never hand-written:
    - **Success response**: status `"202"` when the operation declares `async` (7.1), `"201"` when the operation is
      `c.create` without `async` (3.2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
      and that can answer without doing its work, because it declares `dryRun` or its `effect` is `"destructive"` (a
-     preview), lists `"200"` as well, after it: a preview or a dry run accepts no work and creates nothing, so it answers
-     `200` (Table T3). Each success response carries the fixed `description` of Table T12:
+     preview), lists `"200"` as well: a preview or a dry run accepts no work and creates nothing, so it answers `200`
+     (Table T3). The members of `responses` have no order. Each success response carries the fixed `description` of Table T12:
      - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
        "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
        `<dataSchema>` is `{"$ref": "#/components/schemas/<operation>.<Name>"}` for a single report output or
@@ -510,7 +510,7 @@ never hand-written:
        `#/components/schemas/<operation>.<ResultName>`, with `<EventName>` and `<ResultName>` taken from the stream
        output's `eventRef` `"#/schemas/<EventName>"` and `schemaRef` `"#/schemas/<ResultName>"` in `operation.outputs`,
        `spec/core.md` 12.5.4).
-   - **Error responses**: one response entry (in ascending status order) for each HTTP status code that the operation's
+   - **Error responses**: one response entry for each HTTP status code that the operation's
      declared `errors` plus its implied core codes (`spec/core.md` 12.5.2, excluding the CLI-only `INPUT_CONFLICT` and
      `BATCH_INCOMPLETE`) map to under Table T3 (4.1)—including `400` (framing and `OPERATION_REQUIRED`), `401`
      (`AUTHENTICATION_REQUIRED`), `404` (`OPERATION_NOT_FOUND`), `410` (when the operation has an `EXPIRED` code and item

@@ -190,7 +190,9 @@ five rules (`spec/annex-design.md` S2 rule 1):
      enforces this rule directly on every binding (and a client rendering an HTTP path refuses `"."` and `".."` before
      sending).
    A value of `id` or `parent` that violates the pattern, the dot-segment rule, or rule R2 (4.1.3) is refused on every
-   binding with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"`.
+   binding with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. These rules judge string
+   values: a value of another type, like a missing required `id` or `parent`, is a failure of the `Input` schema
+   (4.4 step 2 (e)), refused as any argument of the wrong type or any missing argument is.
 
 4.1.5. **The five standard verbs and actions.** A verb on a collection is either one of the five **standard verbs** or a
 custom **action**. The five standard verbs have fixed meanings, effects, target scopes and data shapes across every
@@ -804,7 +806,9 @@ The allowed operators by value type, `null` and absence semantics, limit countin
 9.1. **Starting accepted work.** An operation finishes its work before answering unless its operation document declares
 `async: {monitor: "<operation_id>"}` (12.5). The named monitor MUST be a `read` operation in the same catalog that
 reports or waits for the started work (typically the item's `get` operation, such as `deploys.get` for
-`deploys.create`). When an operation with `async` accepts work:
+`deploys.create`). Because the work is found by its `id` alone (the monitor step below, and a task on MCP), the monitor
+MUST require no argument other than `id`: it is no operation of a collection with `parent`, and none of its other
+arguments is required. When an operation with `async` accepts work:
 
 - It returns a success envelope (`ok: true`) with
   `meta.work: {id: "<work_id>", state: "working", createdAt: "<RFC 3339>", updatedAt: "<RFC 3339>"}`.

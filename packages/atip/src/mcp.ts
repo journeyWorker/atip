@@ -65,6 +65,7 @@ export interface McpHandlerOptions {
 
 /** The Tasks extension (binding-mcp 7.2). */
 const TASKS = "io.modelcontextprotocol/tasks";
+const SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId";
 /** The JSON-RPC error of a task method called by a client without the Tasks extension (binding-mcp 7.2.4). */
 const MISSING_REQUIRED_CLIENT_CAPABILITY = -32021;
 
@@ -208,8 +209,13 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     return unreachable ?? { kind: "unknown" };
   };
   /** A task method (binding-mcp 7.2.4), for a client that declared the Tasks extension. */
-  const taskMethod = async (id: Json, method: string, params: JsonObject): Promise<JsonRpcMessage> => {
-    if (method === "subscriptions/listen") return answer(id, { taskIds: [] });
+  const taskMethod = async (id: Json, method: string, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
+    if (method === "subscriptions/listen") {
+      // MCP `2026-07-28` subscriptions: the acknowledgement first, listing the task ids agreed to (none: this binding sends
+      // no `notifications/tasks`), then the graceful closure as the response (binding-mcp 7.2.4)
+      notify({ jsonrpc: "2.0", method: "notifications/subscriptions/acknowledged", params: { _meta: { [SUBSCRIPTION_ID]: id }, notifications: { taskIds: [] } } });
+      return answer(id, { _meta: { [SUBSCRIPTION_ID]: id } });
+    }
     const found = await lookup(params["taskId"]);
     if (found.kind === "unknown") return rpcError(id, -32602, "Invalid params: unknown taskId");
     if (found.kind === "unreachable") {
@@ -376,7 +382,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           return rpcError(id, MISSING_REQUIRED_CLIENT_CAPABILITY, "The Tasks extension is required", {
             requiredCapabilities: { extensions: { [TASKS]: {} } },
           });
-        return taskMethod(id, parsed["method"], params);
+        return taskMethod(id, parsed["method"], params, notify);
       case "skills/list":
       case "skills/get":
       case "resources/list":

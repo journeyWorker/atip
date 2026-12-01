@@ -858,9 +858,10 @@ function routeSegments(cat: Catalog, op: JO): RouteSeg[] {
   if (!STANDARD_VERBS.includes(verb)) segs.push({ lit: verb })
   return segs
 }
-const BODYLESS = [...CONTROL_ORDER, "id", "parent", "idempotencyKey"]
+/** The arguments of an operation that travel outside the JSON body: the control ones, the key, and the path segments; `id` is one only on an operation on an item (binding-http Table T2). */
+const bodyless = (cat: Catalog, op: JO): string[] => [...CONTROL_ORDER, "idempotencyKey", ...routeSegments(cat, op).flatMap((s) => ("param" in s ? [s.param] : []))]
 /** The arguments of an operation that travel in the JSON body (binding-http Table T2). */
-const bodyArguments = (cat: Catalog, op: JO): JO[] => fullArguments(op, cat).filter((a) => !BODYLESS.includes(String(a.name)))
+const bodyArguments = (cat: Catalog, op: JO): JO[] => fullArguments(op, cat).filter((a) => !bodyless(cat, op).includes(String(a.name)))
 /** The HTTP methods of an operation's route, in the order of `Allow` (binding-http 2.1.2, 2.2.2). */
 function operationMethods(cat: Catalog, op: JO): string[] {
   const verb = splitId(String(op.operation)).verb
@@ -1132,8 +1133,9 @@ function deriveOpenApi(cat: Catalog): JO {
     const bodyInput = (): JO => {
       const copy = clone(input)
       const props = copy.properties as JO
-      for (const n of BODYLESS) delete props[n]
-      copy.required = asList(copy.required).filter((n) => !BODYLESS.includes(String(n)))
+      const outside = bodyless(cat, op)
+      for (const n of outside) delete props[n]
+      copy.required = asList(copy.required).filter((n) => !outside.includes(String(n)))
       if (asList(copy.required).length === 0) delete copy.required
       walkSchemas(copy, (node) => {
         if (typeof node.$ref === "string" && node.$ref.startsWith("#/schemas/")) node.$ref = target(nameOfRef(node.$ref))
@@ -1797,8 +1799,8 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
     // `Input` as required arguments first, then unknown keys, then values (core 4.4 step 2 (e)); within a class the deepest issue first
     const rank = (i: Issue) => (i.code === "unrecognized_keys" ? 1 : /received undefined/.test(i.message) ? 0 : 2)
     const issue = issuesOf(parsed.error).toSorted((a, b) => rank(a) - rank(b))[0]
-    const first = issue.at.split("/")[1]
-    const id = first === "id" || first === "parent" ? (first === "id" ? IDR.idPattern : IDR.parentPattern) : issue.code === "unrecognized_keys" ? INP.unknown : /received undefined/.test(issue.message) ? INP.missing : INP.value
+    // (b) judged the strings: an `id` or `parent` that is no string is a value of the wrong type, like any argument's (core 4.1.4)
+    const id = issue.code === "unrecognized_keys" ? INP.unknown : /received undefined/.test(issue.message) ? INP.missing : INP.value
     return [bad(id, `${issue.at || "/"} ${issue.message} (Input)`)]
   }
   const constraints = missing.length ? [] : constraintProblems(op, args, doc)
@@ -1879,6 +1881,7 @@ const CAT = {
   idempotency: rule("cat.idempotency"),
   idempotencyReconcile: rule("cat.idempotency-required-code"),
   async: rule("cat.async"),
+  asyncArguments: rule("cat.async-monitor-arguments"),
   commit: rule("cat.commit-digest-pair"),
   cursor: rule("cat.cursor-without-limit"),
   batch: rule("cat.batch"),
@@ -2355,7 +2358,7 @@ function catalogProblems(cat: Catalog): string[] {
     if (op.effect === "read" && op.idempotency !== undefined) out.push(bad(CAT.idempotency, `${where}: a read operation has no idempotency (Annex S2 rule 6)`))
     if (op.effect !== "read" && op.idempotency === undefined) out.push(bad(CAT.idempotency, `${where}: a ${String(op.effect)} operation declares idempotency (Annex S2 rule 6)`))
     if (verb === "delete" && op.idempotency === "appends") out.push(bad(CAT.idempotency, `${where}: a delete is never appends`))
-    if (names.includes("idempotencyKey") && op.idempotency !== "replay-safe" && !asList(op.errors).some((c) => conditionOf(String(c)) === "REQUIRED")) out.push(bad(CAT.idempotencyReconcile, `${where}: an operation with idempotencyKey that is not replay-safe lists a code of condition REQUIRED for a repeat it cannot reconcile (core 7.4 step 5)`))
+    if (names.includes("idempotencyKey") && op.idempotency !== "replay-safe" && !asList(op.errors).some((c) => !CORE_CODES[String(c)] && conditionOf(String(c)) === "REQUIRED")) out.push(bad(CAT.idempotencyReconcile, `${where}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED, never a core code, for a repeat it cannot reconcile (core 7.4 step 5)`))
     if (op.async !== undefined) {
       const monitor = isObject(op.async) ? String(op.async.monitor) : ""
       const target = cat.ops.get(monitor)
@@ -2364,6 +2367,8 @@ function catalogProblems(cat: Catalog): string[] {
         if (target.effect !== "read") out.push(bad(CAT.async, `${where}: async.monitor ${monitor} is not a read operation`))
         const monitorNames = fullArguments(target, cat).map((a) => String(a.name))
         if (!monitorNames.includes("wait") || !monitorNames.includes("timeout")) out.push(bad(CAT.async, `${where}: async.monitor ${monitor} offers no wait and timeout`))
+        const demanded = fullArguments(target, cat).filter((a) => a.required === true && a.name !== "id").map((a) => String(a.name))
+        if (demanded.length) out.push(bad(CAT.asyncArguments, `${where}: async.monitor ${monitor} requires ${demanded.join(", ")}; a monitor is called with the work's id alone (core 9.1)`))
       }
       if (op.effect === "read") out.push(bad(CAT.async, `${where}: a read operation does not start work`))
     }
@@ -3811,7 +3816,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     if (!expect) {
       const rawBody: JO = isObject(req.body) ? req.body : {}
       const own = bodyArguments(cat, op).map((a) => String(a.name))
-      const misplaced = Object.keys(rawBody).filter((k) => [...CONTROL_ORDER, "id", "parent", "idempotencyKey"].includes(k) && !own.includes(k))
+      const misplaced = Object.keys(rawBody).filter((k) => bodyless(cat, op).includes(k))
       args = { ...paramsFound, ...parsedQuery, ...rawBody }
       if (rh["idempotency-key"] !== undefined) args.idempotencyKey = parseSfString(rh["idempotency-key"])
       if (misplaced.length) fail({ status: 422, code: "INPUT_INVALID", reasons: ["UNKNOWN_ARGUMENT"], field: `/${misplaced[0]}`, step: 11 })
@@ -4038,6 +4043,8 @@ const MCP = {
   taskResultType: rule("mcp.task-result-type"),
   taskUnknown: rule("mcp.task-unknown-id"),
   taskLookup: rule("mcp.task-lookup-failed"),
+  subscriptionAck: rule("mcp.subscription-acknowledged"),
+  subscriptionResult: rule("mcp.subscription-result"),
   taskCapability: rule("mcp.task-method-without-extension"),
   taskStatus: rule("mcp.task-status"),
   skills: rule("mcp.skills-surface"),
@@ -4045,6 +4052,7 @@ const MCP = {
 const CLIENT_CAPS = "io.modelcontextprotocol/clientCapabilities"
 const PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
 const SERVER_INFO = "io.modelcontextprotocol/serverInfo"
+const SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId"
 type McpState = { tasks: Set<string>; unlooked: Set<string> }
 const sha256 = (text: string): string => `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`
 
@@ -4067,6 +4075,16 @@ function skillEntries(ref: Reference): JO[] {
   })
 }
 
+/** The answer to `subscriptions/listen` (binding-mcp 7.2.4): the acknowledgement listing no task id, then the graceful closure. */
+function subscriptionProblems(ex: Exchange, res: JO): string[] {
+  const id = ex.request.id
+  const notes = ex.notifications ?? []
+  const out: string[] = []
+  const ack = { jsonrpc: "2.0", method: "notifications/subscriptions/acknowledged", params: { _meta: { [SUBSCRIPTION_ID]: id }, notifications: { taskIds: [] } } }
+  if (notes.length !== 1 || !same(notes[0], ack)) out.push(bad(MCP.subscriptionAck, `subscriptions/listen is acknowledged first by ${JSON.stringify(ack)}, and nothing else precedes the response (binding-mcp 7.2.4)`))
+  if (!same(res.result, { resultType: "complete", _meta: { [SUBSCRIPTION_ID]: id } })) out.push(bad(MCP.subscriptionResult, `the response to subscriptions/listen is the graceful closure {"resultType":"complete","_meta":{"${SUBSCRIPTION_ID}":${JSON.stringify(id)}}} (binding-mcp 7.2.4)`))
+  return out
+}
 function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState): string[] {
   const out: string[] = []
   const req = ex.request
@@ -4137,7 +4155,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
       if (!same(res.result, { resultType: "complete" })) out.push(bad(MCP.taskShape, `${method} answers the empty acknowledgement {"resultType":"complete"}`))
       return out
     }
-    if (method === "subscriptions/listen") return out
+    if (method === "subscriptions/listen") return [...out, ...subscriptionProblems(ex, res)]
     const scenario = ex.scenario ? ref.envelopes.get(ex.scenario) : undefined
     const work = scenario && isObject(prop(scenario.meta, "work")) ? (prop(scenario.meta, "work") as JO) : undefined
     if (notes.length) out.push(bad(MCP.progress, "progress notifications are not sent on tasks (binding-mcp 7.2.3)"))

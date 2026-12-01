@@ -704,6 +704,56 @@
           "isError": false
         }
       }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "subscriptions/listen",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          },
+          "notifications": {
+            "taskIds": [
+              "d-7f3a"
+            ]
+          }
+        }
+      },
+      "notifications": [
+        {
+          "jsonrpc": "2.0",
+          "method": "notifications/subscriptions/acknowledged",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/subscriptionId": 16
+            },
+            "notifications": {
+              "taskIds": []
+            }
+          }
+        }
+      ],
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "result": {
+          "resultType": "complete",
+          "_meta": {
+            "io.modelcontextprotocol/subscriptionId": 16
+          }
+        }
+      }
     }
   ]
 }

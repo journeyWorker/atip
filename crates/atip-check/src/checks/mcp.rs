@@ -807,6 +807,46 @@ fn task_problems(task: &Value, status: &str, what: &str) -> Vec<String> {
     out
 }
 
+/// What keeps `exchange`, a `subscriptions/listen` that names a task id, from the answer of MCP binding 7.2.4: the
+/// first message is `notifications/subscriptions/acknowledged` with the request's id in
+/// `io.modelcontextprotocol/subscriptionId` and no task id listed, and the response is the graceful closure
+/// `{resultType: "complete", _meta: {io.modelcontextprotocol/subscriptionId: <id>}}`.
+fn subscription_problems(exchange: &Exchange) -> Vec<String> {
+    let id = &exchange.request["id"];
+    let mut out = Vec::new();
+    let acknowledged = atip::mcp::subscription_acknowledged(id);
+    match exchange.notifications.first() {
+        Some(first) if *first == acknowledged => {}
+        Some(first) => out.push(format!(
+            "subscriptions/listen: the first message is {first}, not the acknowledgement {acknowledged}"
+        )),
+        None => out.push(format!(
+            "subscriptions/listen: no acknowledgement {acknowledged} came before the response"
+        )),
+    }
+    // a server that sends no task notification sends nothing between the acknowledgement and the closure (MCP binding 7.2.4)
+    if let Some(extra) = exchange.notifications.get(1) {
+        out.push(format!(
+            "subscriptions/listen: {extra} follows the acknowledgement; only the closure does"
+        ));
+    }
+    match exchange.result() {
+        Some(result) if *result == atip::mcp::subscription_closed(id) => {}
+        Some(result) => out.push(format!(
+            "subscriptions/listen answered {result}, not the graceful closure {}",
+            atip::mcp::subscription_closed(id)
+        )),
+        None => out.push(format!(
+            "subscriptions/listen answered {}, not the graceful closure",
+            exchange.rpc_error().map_or_else(
+                || "no response".to_string(),
+                |error| format!("the error {}", error["code"])
+            )
+        )),
+    }
+    out
+}
+
 /// The params of a task method for `task_id`, from a client that declares the Tasks extension.
 fn task_method(method: &str, task_id: &str) -> Raw {
     Raw::method(method)
@@ -879,6 +919,15 @@ fn tasks(ctx: &mut Ctx<'_>) -> Res<()> {
         "tasks/get of an unknown taskId",
     ) {
         fail_rpc(ctx, ID, &unknown, problem);
+    }
+    let listened = ctx.mcp().rpc(
+        &Raw::method("subscriptions/listen")
+            .with_params(json!({"notifications": {"taskIds": ["nosuch-xyz"]}}))
+            .with_tasks(),
+        state,
+    )?;
+    for problem in subscription_problems(&listened) {
+        fail_rpc(ctx, ID, &listened, problem);
     }
     for op in ops {
         let Some(asynchronous) = ctx.fixture.entries(&op).asynchronous.clone() else {
@@ -1296,7 +1345,7 @@ mod tests {
 
     use serde_json::{json, Value};
 
-    use super::result_problems;
+    use super::{result_problems, subscription_problems};
     use crate::driver::mcp::Exchange;
 
     fn exchange(mut result: Value) -> Exchange {
@@ -1333,5 +1382,27 @@ mod tests {
             json!({"resultType": "input_required", "structuredContent": envelope, "content": [{"type": "text", "text": "{\"ok\":true,\"data\":{\"n\":1}}"}]}),
         );
         assert_eq!(result_problems(&input_required).len(), 1);
+    }
+
+    #[test]
+    fn a_listen_is_acknowledged_first_and_closed_with_the_completion_result() {
+        let mut listen = exchange(json!({}));
+        listen.request = json!({"jsonrpc": "2.0", "id": 7, "method": "subscriptions/listen", "params": {"notifications": {"taskIds": ["t"]}}});
+        listen.notifications = vec![atip::mcp::subscription_acknowledged(&json!(7))];
+        listen.response = Some(
+            json!({"jsonrpc": "2.0", "id": 7, "result": atip::mcp::subscription_closed(&json!(7))}),
+        );
+        assert!(subscription_problems(&listen).is_empty());
+        listen
+            .notifications
+            .push(json!({"jsonrpc": "2.0", "method": "notifications/tasks/status", "params": {}}));
+        assert_eq!(subscription_problems(&listen).len(), 1);
+        listen.notifications.truncate(1);
+        listen.response = Some(
+            json!({"jsonrpc": "2.0", "id": 7, "result": {"resultType": "complete", "taskIds": []}}),
+        );
+        assert_eq!(subscription_problems(&listen).len(), 1);
+        listen.notifications.clear();
+        assert_eq!(subscription_problems(&listen).len(), 2);
     }
 }
