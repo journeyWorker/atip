@@ -411,7 +411,7 @@ carry these members derived from `meta.work` (`spec/core.md` 9.1, 9.2):
 | Task member | Value | Source |
 |---|---|---|
 | `resultType` | `"task"` on `CreateTaskResult`; `"complete"` on `tasks/get`, `tasks/update` and `tasks/cancel` | Tasks extension |
-| `taskId` | `meta.work.id` | `meta.work.id` (scoped to the authenticated caller, `spec/core.md` 14.4) |
+| `taskId` | `meta.work.id` | `meta.work.id` (scoped to the authenticated caller, `spec/core.md` 14.4). A `taskId` names no operation, so a tool whose catalog names more than one monitor MUST issue work ids that are unique across them; the server finds the work by its id among the monitors |
 | `status` | `"working"`, `"completed"` or `"cancelled"` (`"failed"` only if an unhandled crash prevents building an envelope) | Mapped from `meta.work.state` by 7.2.3 |
 | `createdAt` | `meta.work.createdAt` (RFC 3339 / ISO 8601) | `meta.work.createdAt` |
 | `lastUpdatedAt` | `meta.work.updatedAt` (RFC 3339 / ISO 8601) | `meta.work.updatedAt` |
