@@ -1,11 +1,13 @@
 # Proposal: one declaration, three surfaces: `atip/2` against the standards and the house URL rules
 
 Status: proposal, 2026-12-01, written against `spec/` at `bccd169` (2.0.0-draft). Not normative. It answers
-[decisions/D53](../decisions/D53-standards-first.md) and records no decision of its own.
+[decisions/D53](../decisions/D53-standards-first.md). The owner accepted its design in
+[decisions/D54](../decisions/D54-one-declaration-three-surfaces.md); this revision follows D54 and the first
+review. It records no decision of its own.
 
-After reading it the owner can decide the ten questions of section 11, and the spec writer can rewrite
-`spec/binding-http.md`, `spec/binding-mcp.md` and the touched parts of `spec/core.md` from sections 4 to 7 without
-choosing anything else.
+After reading it the spec writer can rewrite `spec/binding-http.md`, `spec/binding-mcp.md` and the touched parts of
+`spec/core.md` from sections 4 to 7 without choosing anything else. Section 11 lists what the owner settled and
+what the atip owner agent settled, which the owner may change.
 
 Evidence marks: **(V)** means the source was fetched and read in this session, at the address section 12 lists under
 the key given (`S2 §15.5.21` is RFC 9110 section 15.5.21); **(R)** means recalled and to be confirmed before the spec
@@ -30,9 +32,9 @@ of D50 and gains the two extensions MCP has for what atip already does.
 |---|---|---|
 | Operation id | words joined by `_` (`member_list`); groups of any depth | `{collection}.{verb}` (`members.list`), or a root verb (`schema`); five standard verbs with fixed shapes (4.1) |
 | Route and method | `POST {base}/member/list` for everything | Folded from the name and the effect: `GET /v1/members`, `QUERY /v1/members`, `GET /v1/members/{id}`, `POST`, `PATCH`, `DELETE`, and `…/{verb}` for an action (4.2) |
-| Where arguments travel | all in the JSON body | the item's `id` in the path; the six control arguments as URL parameters; the key in `Idempotency-Key`; the rest in the JSON body (4.3) |
+| Where arguments travel | all in the JSON body | `id` and `parent` in the path; the six control arguments as URL parameters; the key in `Idempotency-Key`; the rest in the JSON body (4.3) |
 | Version segment | none | `/v1`: the tool's surface, declared in the catalog; the contract version stays in `meta` (4.2) |
-| Status | 400 for every input error; 503 for a rate limit; 500 for every negative outcome; 200 for a preview | 422 for a wrong value; 429 for a rate or quota limit; 422 for a negative verdict; 201 for a create; 202 for a preview; the rest stay and are justified against RFC 9110 (4.5) |
+| Status | 400 for every input error; 503 for a rate limit; 500 for every negative outcome; 200 for a preview | 422 for a wrong value; 429 for a rate or quota limit; 422 for a negative verdict; 201 for a create; a preview stays 200, and 202 means accepted work only; the rest stay and are justified against RFC 9110 (4.5) |
 | Failure body | the envelope, `application/json` | `application/problem+json`: an RFC 9457 object whose extension members are the envelope's own (4.6) |
 | A list's answer | `data` of the tool's choosing, `meta.page` | `data.items` and `meta.page` on every binding (4.4) |
 | Preview and commit | `commit`, `planDigest` in the body | the same two control arguments, in the URL; `If-Match` is not conformant here (4.9) |
@@ -44,7 +46,7 @@ of D50 and gains the two extensions MCP has for what atip already does.
 | MCP guides | `skills_show` through `read` | `skills.list` and `skills.get`, and also the Skills extension as a derived surface (6.4) |
 | MCP input-required results | forbidden | still forbidden (6.3) |
 
-Section 11 lists the decisions that are the owner's.
+Section 11 lists what the owner settled in D54 and what the atip owner agent settled since.
 
 ## 2. The principle, as a rule a binding can be tested against
 
@@ -63,8 +65,8 @@ P2 is what keeps one core over three bindings, and a fourth (9): the envelope st
 the signals its transport already has.
 
 Where a rule below departs from a SHOULD of a standard, the departure and its reason are stated in place. There are
-three: the two-letter member `ok` in a problem object (4.6), a relative `type` (4.6), and 409 where a draft suggests
-422 (4.7).
+four: the two-letter member `ok` in a problem object (4.6), a relative `type` (4.6), 409 where a draft suggests 422
+(4.7), and 200 for a `DELETE` that only previewed (4.5).
 
 **The current draft against P1 and P2.** These are the departures the rest of this proposal removes.
 
@@ -136,7 +138,7 @@ the stable line is 1.17.3 (2026-12-01), documented at `v1.orpc.dev` (V S13).
 
 | Input | (a) The house rules as written | (b) `atip/2` as it is, with `QUERY` for reads | (c) One declaration, folded |
 |---|---|---|---|
-| **The house URL rules and the owner's words** (no colon, `QUERY` for reads, a Mongo-style body) | Met, by definition | No colon, `QUERY`, and the body can be Mongo-style. Not met: collections, the five standard operations, `GET` for a list or an item, the id in the path, `/v1` | Met in shape: the routes and methods are the house's. Seven lines of the document change (4.14) |
+| **The house URL rules and the owner's words** (no colon, `QUERY` for reads, a Mongo-style body) | Met, by definition | No colon, `QUERY`, and the body can be Mongo-style. Not met: collections, the five standard operations, `GET` for a list or an item, the id in the path, `/v1` | Met in shape: the routes and methods are the house's. Eight lines of the document change (4.14) |
 | **One interface on the CLI, MCP and HTTP** | Not given. The rules are about HTTP. As written they put the next cursor in the answer on HTTP and MCP and in `meta.page` on the CLI (their 3.7), name the collection in the plural and the CLI noun in the singular (3.6), give MCP one tool per operation (3.5, against D50), and say nothing of where `fields`, `commit` and `planDigest` travel. nabom-log, which applies them, had to write `next` as `{method, path, body}`: a step that runs on HTTP only (L) | The best of the three. One name, one document; a step renders from the name and the effect | One name and one document on every surface. HTTP places the document's members in the path, the URL, a header and the body, and puts them back before validating. The price: rendering a step for HTTP needs the catalog's tree, not the name alone |
 | **The global standards** | The methods are true. The statuses, the error body and the envelope are left open (their section 7), so nabom-log wrote a status table per code (L). A `DELETE` that only previews has no rule | Conformant: `QUERY` and `POST` are the two methods for "process this content" (V S1 §2; S2 §9.3.3). It gives up what HTTP offers a resource: a cacheable `GET`, `201` with `Location`, a `404` or `410` that is true of the URL | The methods of (a), and the gap filled: 4.5 to 4.11 |
 | **What atip has and proved** | The envelope, steps, effects and preview and commit have no place in it | Proved by two adapters and the pelago pilot, as `POST` | The envelope, steps, effects, control arguments and the derived surfaces stay. The name's grammar and the HTTP fold change, and both adapters and the pilot prove them again (10) |
@@ -168,20 +170,49 @@ an argument of an umbrella tool, so that reason is gone. **The core takes the ho
 
 ```abnf
 operation  = [ collection "." ] verb       ; at most 64 characters
-collection = word                          ; a plural noun
+collection = word                          ; a plural noun; singular for a singleton
 verb       = word
 word       = lower *( lower / DIGIT ) *( "-" 1*( lower / DIGIT ) )
 ```
 
 - A **collection** is a plural kebab-case noun that names something the tool stores and can list (`members`,
   `plan-items`). The catalog declares each collection once: its name, its item's schema and, when it is queried,
-  its query registry (5.4). A collection may declare one `parent` collection, and may be a singleton of its parent.
+  its query registry (5.4).
+- **Nesting has one level.** A collection may declare one `parent` collection, and a collection that has a parent
+  is never a parent. Every operation of a collection with a parent takes the reserved argument `parent`, the id of
+  the parent's item, and it is required. A thing nested deeper is a top-level collection that takes the outer item
+  as an ordinary argument or a queryable field (`comments` with `where: {"planItem": "…"}`).
+- A **singleton** is a collection declared `singleton: true`: the one thing of its kind in the tool, or in each
+  item of its parent (`quota`, `members/{parent}/profile`). Its name is a singular kebab-case noun. Its operations
+  take no `id`. It offers `get`, and `update` when it can change; it has no `list`, `create` or `delete`, and an
+  action on it is declared `on: "collection"`. It is never a parent.
 - A **verb** is one of the five **standard verbs** or an **action**. An action is used only when none of the five
   fits (L, 05 §1.7).
 - A **root operation** has no collection: `schema`, `whoami`. It never invents a collection to hang from (L, 05
   §1.10).
-- An item of a collection has the string member `id`. An operation on one item takes the reserved argument `id`.
-  An operation of a collection that has a parent also takes the reserved argument `parent`, the parent's item.
+- An item of a collection has the string member `id`. An operation on one item (`get`, `update`, `delete`, an
+  action with `on: "item"`) takes the reserved argument `id`, and it is required. On `create` and on an action on
+  the collection, `id` is not reserved: a tool that lets the caller choose a new item's id declares `id` as an
+  ordinary argument of its `create`, with the same two conditions on its value.
+
+**The value of `id` and of `parent`.** Both become path segments, so both meet two separate conditions.
+
+1. **The pattern.** The value matches `^[A-Za-z0-9._~-]+$`. It is not empty, and it holds only the characters
+   RFC 3986 calls unreserved (V S19 §2.3), so it is a path segment as it stands, with nothing to encode. The
+   derived `Input` carries the pattern as the argument's `domain.pattern`.
+2. **No dot-segment.** The value is neither `.` nor `..`. The pattern admits both, so this is a rule of its own.
+   A client or a proxy removes dot-segments before it sends a request (V S19 §5.2.4), and `/v1/members/..` would
+   arrive as `/v1`. It is a core rule that the tool checks; `Input` does not state it.
+
+A value that breaks either condition is refused with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or
+`"/parent"`. The tool checks both on every surface, not only on HTTP, so that the CLI, HTTP and MCP accept the same
+ids. A tool whose natural ids hold another character (a `/`, a `:`, a space) exposes another id.
+
+| An invalid step | Breaks | Answer on the CLI, on HTTP and in MCP |
+|---|---|---|
+| `members.get`, `{"id": "a/b"}` | The pattern | `INPUT_INVALID`, `INVALID_VALUE`, `field: "/id"`. On HTTP the request is `GET /v1/members/a%2Fb`, answered 422 |
+| `members.get`, `{"id": ".."}` | The dot-segment rule; the value matches the pattern | The same refusal, `field: "/id"`. A client that renders requests refuses before it sends; a server that still receives the segment `..` answers 422 and does not resolve it |
+| `plan-items.list`, `{"parent": "."}` | The dot-segment rule | The same refusal, `field: "/parent"` |
 
 The five standard verbs are **core concepts**, with a fixed meaning and a fixed shape on every binding. This is what
 lets "a caller who knows a collection's name" call them "without reading anything else" (L, 05 §1.4), and it holds
@@ -191,7 +222,7 @@ on the CLI and MCP only if the core fixes it.
 |---|---|---|---|---|
 | `list` | the collection | `read` | `limit`, `cursor`, `all`, `fields`; `where`, `sort`, `include` when the collection declares a query registry | `{items: [<item>, …]}`, with `meta.page` (4.4) |
 | `get` | one item | `read` | `id`; `fields`; `include` when declared | the item |
-| `create` | the collection | `write` | the members of a new item | the created item |
+| `create` | the collection | `write` | the members of a new item; a client-chosen `id` among them where the tool declares one | the created item |
 | `update` | one item | `write` or `destructive` | `id`; the members to change | the item after the change |
 | `delete` | one item | `write` or `destructive` | `id`, and nothing else but control arguments | the tool's report; for a `destructive` delete, the preview and then the commit report |
 
@@ -221,14 +252,15 @@ chosen per route (L, 05 §3.4).
 | Operation | Method and route |
 |---|---|
 | `c.list` | `GET /v1/c`; with conditions `QUERY /v1/c` and the conditions as the body |
-| `c.get` | `GET /v1/c/{id}` |
+| `c.get` | `GET /v1/c/{id}`; `QUERY /v1/c/{id}` when an argument is left for the body (`include`) |
 | `c.create` | `POST /v1/c` |
 | `c.update` | `PATCH /v1/c/{id}` |
 | `c.delete` | `DELETE /v1/c/{id}` |
 | An action, `read` | `GET` or `QUERY` on `/v1/c/{verb}` (on the collection) or `/v1/c/{id}/{verb}` (on an item) |
 | An action, `write` or `destructive` | `POST` on the same paths |
 | A root operation | `/v1/{verb}`: `GET` or `QUERY` for a `read`, `POST` otherwise |
-| A collection with a parent | `/v1/{parent}/{parent's id}/c…`; a singleton has no id segment |
+| A collection with a parent | `/v1/{parent collection}/{parent}/c…`: `GET /v1/plans/{parent}/plan-items/{id}` |
+| A singleton | `/v1/s`, or `/v1/{parent collection}/{parent}/s` under a parent: `GET` or `QUERY` for `get`, `PATCH` for `update`, `/{verb}` for an action. No id segment |
 
 **`GET` or `QUERY`, by the request.** A read is a `GET` when, after the path and the URL parameters of 4.3 are
 taken out, no argument is left, and a `QUERY` with those arguments as its JSON body otherwise. This is the house
@@ -268,10 +300,37 @@ catalog states them, and a keyed call is 4.7.
 | `member_purge` | `members.purge` | `POST /v1/members/purge` (a preview), then `POST /v1/members/purge?commit=true&planDigest=sha256:…` | `acme members purge --before 2020-01-01` |
 | `deploy_start` | `deploys.create` | `POST /v1/deploys`, answered `202` with `Location: /v1/deploys/{id}` | `acme deploys create` |
 
-**Resolving a request.** A fixed segment wins over an id: `GET /v1/members/purge` names the action, so an item's id
-never equals a verb of its collection or the name of a collection under it. A path that names no operation is
-`404`, `OPERATION_NOT_FOUND`. A path that does, asked with a method no operation there takes, is `405` with `Allow`,
-which is required (V S2 §15.5.6).
+**Resolving a request.** The server reads the path's segments as they were sent: it removes no dot-segment, and it
+decodes each segment once. It then reads them from the left against the catalog. At three positions a segment could
+be one of two things, and one rule each keeps a single reading.
+
+| Position | The segment is | Rule |
+|---|---|---|
+| After `/v1` | A root verb or a collection | **R1.** A root verb never equals a collection's name |
+| After a collection | An item's id, or the verb of an action on the collection | **R2.** The verb wins: a segment equal to such a verb names the action. So an `id` never equals the verb of an action on its collection |
+| After an item's id | The verb of an action on an item, or a child collection | **R3.** The verb of an action on an item never equals the name of a child collection of that collection |
+
+Two more rules keep the names themselves apart.
+
+- **R4.** A collection's name is unique in the tool, whatever its parent: the operation's name has no place for a
+  parent.
+- **R5.** `schema` and `skills` are reserved. `schema` is the root operation, and `skills` is the collection of
+  guides (6.4); a tool defines neither. The fixed paths `/v1/openapi.json` and `/v1/schema/errors/<CODE>` then
+  collide with nothing: the first is not a word, and the second lies under `schema`.
+
+R1, R3, R4 and R5 are rules of the catalog, checked when it is defined: an adapter refuses to build a catalog that
+breaks one, and the checker tests the tree. R2 is also a rule about data, and the tool holds it on every surface:
+
+- It never issues an id equal to the verb of an action on that collection.
+- It refuses such an `id` wherever one is given, with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"`:
+  `members.get` with `{"id": "purge"}` is refused on the CLI and in MCP, as it cannot be sent on HTTP.
+- A tool SHOULD give its ids a form no verb has. A verb is lowercase words that begin with a letter, so an id that
+  begins with a digit, or holds an uppercase letter, a `_`, a `.` or a `~`, never equals one (`41`, `dep_7f3a9c`).
+- A tool whose ids are free words checks its stored ids before it adds an action on the collection.
+
+A path that names no operation is `404`, `OPERATION_NOT_FOUND`; so is a path with an empty segment
+(`/v1/members/`). A path that names an operation, asked with a method no operation there takes, is `405` with
+`Allow`, which is required (V S2 §15.5.6).
 
 | Rejected | Why |
 |---|---|
@@ -288,9 +347,10 @@ argument has one name on every surface; where it travels differs") and oRPC's co
 
 | Argument | HTTP | CLI | MCP |
 |---|---|---|---|
-| The item's `id`, and a parent's item | A path segment, percent-encoded | The operand; a parent's item is an option | `arguments.id` |
-| The six **control arguments**: `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL parameters, one value each; `fields` as the comma list the CLI takes | Flags only, never in `--input` | `arguments` |
-| `idempotencyKey` | The `Idempotency-Key` header (4.7) | `--idempotency-key` | `arguments` |
+| `id` of an operation on an item; `parent` | A path segment, as it stands (4.1) | `id` is the operand; `parent` is `--parent <ID>` | `arguments.id`, `arguments.parent` |
+| `id` of a `create` or of an action on the collection, where the tool declares one | The JSON body, as any other argument | `--id <ID>`, or in `--input` | `arguments.id` |
+| The six **control arguments**: `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL parameters, one value each, in the text form below | Flags only, never in `--input` | `arguments` |
+| `idempotencyKey` | The `Idempotency-Key` header (4.7) | `--idempotency-key`, or in `--input` | `arguments` |
 | The credential | `Authorization` | The tool's own login | The transport |
 | Everything else: `where`, `sort`, `include`, and the operation's own arguments | The JSON body | Options, or the `--input` document | `arguments` |
 
@@ -307,23 +367,41 @@ name two of the six. This proposal extends the rule to all six, for one reason e
 
 The house document's rule 1.5 would say so (4.14).
 
+**The text form of a control argument in a URL.**
+
+| Control argument | Form | Example |
+|---|---|---|
+| `limit` | Decimal digits with no sign and no leading zero | `limit=50` |
+| `all`, `commit` | `true` or `false`, in lowercase, and nothing else. `1`, `yes`, an empty value and a bare `?all` are malformed | `commit=true` |
+| `cursor`, `planDigest` | The string, percent-encoded | `planDigest=sha256%3A9f2c…` |
+| `fields` | The Annex F paths joined by commas, then percent-encoded. It is the list `--fields` takes on the CLI: a comma inside a bracketed key does not separate (F1) | `fields=name,profile.name` |
+
+A value is percent-encoded by RFC 3986: every octet outside the unreserved set is written `%HH` (V S19 §2.1, §2.3).
+A raw `+` is a plus sign, not a space. Each parameter appears once.
+
 **Rules of the request.**
 
 | Part | Rule | Ground |
 |---|---|---|
-| Body | `QUERY`, `POST` and `PATCH` carry a JSON object with `Content-Type: application/json`; `POST` and `PATCH` send `{}` when nothing is left for the body. `GET` and `DELETE` carry none | "Servers MUST fail the request if the Content-Type request field is missing or is inconsistent with the request content" (V S1 §2); content in a `GET` or a `DELETE` has no defined semantics (V S2 §9.3.1, §9.3.5) |
-| No media type on a request with a body | `400`, `INPUT_INVALID`, reason `SYNTAX` | "needs to fail with a 4xx status code such as 400" (V S1 §2.1) |
+| Body | `QUERY`, `POST` and `PATCH` carry a JSON object with `Content-Type: application/json`; a client sends `{}` when nothing is left for the body. `GET` and `DELETE` carry none | "Servers MUST fail the request if the Content-Type request field is missing or is inconsistent with the request content" (V S1 §2); content in a `GET` or a `DELETE` has no defined semantics (V S2 §9.3.1, §9.3.5) |
+| Content of no bytes on a `QUERY`, a `POST` or a `PATCH` | The input document `{}`. On a `QUERY` the header `Content-Type: application/json` is still needed; on a `POST` or a `PATCH` it is not, as today (`spec/binding-http.md` 2.2) | An empty `QUERY` is the list without conditions. RFC 10008's rule on a missing `Content-Type` has no exception for empty content (V S1 §2) |
+| A body on a `GET` or a `DELETE`: a `Content-Length` above 0, or any `Transfer-Encoding` | `400`, `INPUT_INVALID`, reason `SYNTAX`, `field` `""` | Such content "has no generally defined semantics" and "might lead some implementations to reject the request" (V S2 §9.3.5). Ignoring it would drop arguments the caller believes it sent |
+| No media type on a request with a body, or on any `QUERY` | `400`, `INPUT_INVALID`, reason `SYNTAX` | "needs to fail with a 4xx status code such as 400" (V S1 §2.1) |
 | Another media type | `415`, with `Accept-Query: application/json` on a `QUERY` route, else `Accept: application/json` | V S1 §2.1; V S2 §15.5.16 |
 | Not JSON, or not an object | `400`, reasons `NOT_JSON`, `NOT_OBJECT` | Content inconsistent with its media type is a 400 (V S1 §2.1) |
-| A URL parameter that is not a control argument of the operation, or given twice | `400`, reason `SYNTAX` | No JSON and no other argument travels as text in a URL (L, 05 §1.8) |
-| A control argument, `id` or `idempotencyKey` inside the body | `422`, `INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`: the body's schema does not have it | One place per argument |
+| A URL parameter that is not a control argument of the operation, or given twice | `400`, reason `SYNTAX`; `field` names the control argument when it is one (`"/limit"`), and is `""` otherwise | No JSON and no other argument travels as text in a URL (L, 05 §1.8) |
+| A control argument whose value is not in its text form: `?limit=abc`, `?commit=yes`, `?all` | `400`, `INPUT_INVALID`, reason `SYNTAX`, `field` the control argument (`"/limit"`) | The frame is malformed: the text is not the argument's JSON value. A well-formed value the operation does not allow (`?limit=0`, a `limit` over the bound) is a value: `422`, reason `INVALID_VALUE` |
+| `id` or `parent` in the path that breaks a condition of 4.1 | `422`, `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"` | The same refusal as on the CLI and in MCP |
+| `Idempotency-Key` that is not a Structured Field String: no quotes, an unescaped `"`, a list | `400`, `INPUT_INVALID`, reason `SYNTAX`, `field` `"/idempotencyKey"` | The value "MUST be a String" (V S10 §2.1). A well-formed String outside the key's domain (a space, over 255 characters) is a value: `422`, reason `INVALID_VALUE`, the same `field` |
+| `Idempotency-Key` on a `GET` or a `QUERY` | `422`, `INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`, `field` `"/idempotencyKey"` | A read declares no key, and the CLI and MCP refuse `idempotencyKey` on it the same way |
+| A control argument, `idempotencyKey`, `parent`, or the `id` of an operation on an item, inside the body | `422`, `INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`: the body's schema does not have it | One place per argument. The `id` of a `create` or of an action on the collection belongs in the body |
 | `Accept` | Not negotiated. The answer is `application/json`, `application/problem+json` or `text/event-stream` whatever `Accept` says | A server may "disregard the header field" (V S2 §12.5.1); a problem object may be sent to a client that did not list it (V S4 §3) |
 | `Accept-Query` | `Accept-Query: application/json` on every answer of a route that takes `QUERY` | It signals "support for the QUERY method while identifying the specific query format media type(s)" and applies to the path (V S1 §3). It is a Structured Field List (V S1 §3; S6) |
 | `OPTIONS` | An ordinary request in the order of Table T10: `204` with `Allow`, and `Accept-Query` where `QUERY` is taken | V S2 §9.3.7; RFC 10008 names it for discovering `QUERY` (V S1 A.2). A browser's CORS preflight is the deployment's edge to answer: `QUERY` always needs one (V S1 §4) |
 
-`spec/core.md` 14.3 changes with this: an item's id, a cursor and a plan digest now appear in a URL, and so in an
-access log. None of them is a secret, and a secret is never an id. A condition's values stay in the body, which is
-RFC 10008's own reason for the method (V S1 §1, §4).
+`spec/core.md` 14.3 changes with this: an item's id, its parent's id, a cursor and a plan digest now appear in a
+URL, and so in an access log. None of them is a secret, and a secret is never an id. A condition's values stay in
+the body, which is RFC 10008's own reason for the method (V S1 §1, §4).
 
 **Rendering a step** `{operation, arguments}` to a request needs the catalog's tree, which says for each operation
 its effect and, for an action, whether it is on an item. Section 4.13 gives the rule for all three surfaces. This
@@ -371,8 +449,8 @@ the house rules' section 7 lacks, so that no service writes its own.
 | Outcome or condition | `refused` | Today | Proposed | Ground in RFC 9110 and the note that goes into the spec |
 |---|---|---|---|---|
 | Success | — | 200 | 200 | For `GET`, a representation of the target; for `POST`, "the status of, or results obtained from, the action"; for `DELETE`, "the status of the action" (V S2 §15.3.1); for `QUERY`, "the results of that processing" (V S1 §2) |
-| A `create` that made its item | — | 200 | **201** | A `POST` that created a resource "SHOULD send a 201 (Created) response containing a Location header field" (V S2 §9.3.3). `Location` is `/v1/c/{data.id}` |
-| A preview of a `destructive` operation; a `dryRun` | — | 200 | **202** | Nothing was changed, by design. A `DELETE` that answers 200 says "the action has been enacted"; one that answers 202 says "the action will likely succeed but has not yet been enacted" (V S2 §9.3.5), and 202 in general that the request "might or might not eventually be acted upon" (V S2 §15.3.3). One rule for `DELETE`, `PATCH` and `POST` |
+| A `create` that made its item | — | 200 | **201** | A `POST` that created a resource "SHOULD send a 201 (Created) response containing a Location header field" (V S2 §9.3.3). `Location` is `{base}/{surface}[/{parent collection}/{parent}]/c/{data.id}`: `/v1/members/57`, `/v1/plans/p_12/plan-items/i_3` |
+| A preview of a `destructive` operation; a `dryRun` | — | 200 | 200 | "The 200 (OK) status code indicates that the request has succeeded" (V S2 §15.3.1): a request without `commit` asks for the plan, and the plan is the answer. `data.committed: false` tells a preview from an act (D54). 202 keeps one meaning, accepted work. For a `DELETE` this reads RFC 9110 loosely: its 200 is for an action that "has been enacted" and its 202 for one that "will likely succeed but has not yet been enacted" (V S2 §9.3.5). 202 would be the looser of the two: a preview enacts nothing later, and the caller must send the commit |
 | Accepted work | — | 202 | 202 | The representation "ought to … point to (or embed) a status monitor" (V S2 §15.3.3). That is `meta.work` and `meta.next[0]` |
 | `schema` or a guide, unchanged | — | — | **304** | A conditional read (4.10) |
 | Framing: no operation takes this method on this path | `true` | 405 | 405 | `Allow` is required (V S2 §15.5.6) |
@@ -521,19 +599,20 @@ URL. With house routes that is the usual case: the work is an item, and its moni
 | `Prefer: respond-async` | A preference the client states and a server may ignore (V S9 §2, §4.1). In atip an operation is `async` by its catalog entry, for every caller | Not read. There is nothing for the preference to select |
 | `Prefer: wait=N` | The same kind of hint | Not read. The monitor's `wait` and `timeout` are commands: they change the answer (`…_TIMEOUT`). A preference that may be ignored cannot carry them (P3) |
 
-**The monitor.** With `wait: true`, a work that failed answers the tool's `…_FAILED` code, which a tool registers as
-a verdict: 422 where it is 500 today. A cancelled work answers `…_INCOMPLETE`: 500. A wait that ran out: 504. `wait`
-and `timeout` are members of a body, so a wait is a `QUERY` on the item.
+**The monitor.** With `wait: true`, a work that failed answers the tool's `…_FAILED` code: 422 when the registry
+marks that code `verdict: true`, 500 otherwise. A cancelled work answers `…_INCOMPLETE`: 500. A wait that ran out:
+504. `wait` and `timeout` are members of a body, so a wait is a `QUERY` on the item.
 
 ### 4.9. Preview and commit: control arguments, not `If-Match`
 
-**Rule.** A `destructive` operation asked without `commit` previews and answers `202` (4.5). Asked with
-`?commit=true&planDigest=<digest>` it commits and answers `200`, or refuses with `PLAN_STALE`, 409. This holds for a
-`DELETE`, a `PATCH` and a `POST` action alike:
+**Rule.** A `destructive` operation asked without `commit` previews: it answers `200` with the plan, its digest and
+`data.committed: false` (4.5). Asked with `?commit=true&planDigest=<digest>` it commits and answers `200` with
+`data.committed: true`, or refuses with `PLAN_STALE`, 409. This holds for a `DELETE`, a `PATCH` and a `POST` action
+alike:
 
 ```http
-DELETE /v1/members/41 HTTP/1.1                                  →  202, the plan and its digest
-DELETE /v1/members/41?commit=true&planDigest=sha256:9f2c… HTTP/1.1   →  200, committed
+DELETE /v1/members/41 HTTP/1.1                                            →  200, committed: false, the plan and its digest
+DELETE /v1/members/41?commit=true&planDigest=sha256%3A9f2c… HTTP/1.1      →  200, committed: true
 ```
 
 `spec/core.md` 7.5.4 stands: nothing but `commit: true` with a matching `planDigest` authorises, and no header
@@ -577,7 +656,7 @@ both bindings.
 
 | Surface | Rule | Ground |
 |---|---|---|
-| OpenAPI | `GET /v1/openapi.json` is an **OpenAPI 3.2.1** document, derived as today. Each operation is the Path Item's `get`, `query`, `post`, `patch` or `delete`; `operationId` is the operation's name; `id` is a path parameter, the control arguments are query parameters, `Idempotency-Key` a header parameter, the rest the request body | 3.2.1 (2026-09-10) has `query`: "A definition of a QUERY operation, as defined in [RFC10008], on this path" (V S12). 3.1 cannot describe it; oRPC's generator refuses to (V S13) |
+| OpenAPI | `GET /v1/openapi.json` is an **OpenAPI 3.2.1** document, derived as today. Each operation is the Path Item's `get`, `query`, `post`, `patch` or `delete`; `operationId` is the operation's name; `id` and `parent` are path parameters with the pattern of 4.1, the control arguments are query parameters, `Idempotency-Key` a header parameter, the rest the request body | 3.2.1 (2026-09-10) has `query`: "A definition of a QUERY operation, as defined in [RFC10008], on this path" (V S12). 3.1 cannot describe it; oRPC's generator refuses to (V S13) |
 | OpenAPI, failures | Each failure response has the media type `application/problem+json` and a `FailureProblem` schema (the envelope's and the four members of 4.6) | — |
 | OpenAPI, streams | A stream's `text/event-stream` response uses the Media Type Object's `itemSchema`, "a schema describing each item within a sequential media type", in place of `x-atip-stream` (V S12 §4.14). The exact item schema is written with the spec | P4: the standard member replaces atip's |
 | OpenAPI, atip's own facts | `x-atip-effect`, `x-atip-idempotency`, `info.x-atip` stay | P4 |
@@ -597,7 +676,7 @@ person may type any non-control argument as an option instead (`--where '…' --
 | A get. `members.get`, `{"id":"41"}` | `GET /v1/members/41`. Answer `200`, the item | `acme members get 41 --json` | `read` with `{"operation":"members.get","arguments":{"id":"41"}}` |
 | A create. `members.create`, `{"name":"Ada","role":"core","idempotencyKey":"k-7"}` | `POST /v1/members` with `Idempotency-Key: "k-7"` and the body `{"name":"Ada","role":"core"}`. Answer `201`, `Location: /v1/members/57` | `acme members create --input='{"name":"Ada","role":"core","idempotencyKey":"k-7"}' --json` | `write` with `{"operation":"members.create","arguments":{"name":"Ada","role":"core","idempotencyKey":"k-7"}}` |
 | An update. `members.update`, `{"id":"41","role":"lead"}` | `PATCH /v1/members/41` with the body `{"role":"lead"}`. Answer `200`, the item | `acme members update 41 --input='{"role":"lead"}' --json` | `write` with `{"operation":"members.update","arguments":{"id":"41","role":"lead"}}` |
-| A destructive delete, previewed. `members.delete`, `{"id":"41"}` | `DELETE /v1/members/41`. Answer `202`: `data.planDigest`, `data.effects`, `data.committed: false`, and the commit step in `meta.next[0]` | `acme members delete 41 --json` | `destructive` with `{"operation":"members.delete","arguments":{"id":"41"}}` |
+| A destructive delete, previewed. `members.delete`, `{"id":"41"}` | `DELETE /v1/members/41`. Answer `200`: `data.planDigest`, `data.effects`, `data.committed: false`, and the commit step in `meta.next[0]` | `acme members delete 41 --json` | `destructive` with `{"operation":"members.delete","arguments":{"id":"41"}}` |
 | The same, committed. `members.delete`, `{"id":"41","commit":true,"planDigest":"sha256:9f2c…"}` | `DELETE /v1/members/41?commit=true&planDigest=sha256%3A9f2c…`. Answer `200`, `data.committed: true`; or `409`, `PLAN_STALE` | `acme members delete 41 --commit --plan-digest sha256:9f2c… --json` | `destructive` with `{"operation":"members.delete","arguments":{"id":"41","commit":true,"planDigest":"sha256:9f2c…"}}` |
 | An action on an item. `members.tag`, `{"id":"41","tag":"oncall"}` | `POST /v1/members/41/tag` with the body `{"tag":"oncall"}`. Answer `200` | `acme members tag 41 --input='{"tag":"oncall"}' --json` | `write` with `{"operation":"members.tag","arguments":{"id":"41","tag":"oncall"}}` |
 
@@ -608,13 +687,16 @@ exit status, `isError`.
 
 A caller holds a step `{operation, arguments}` from `meta.next` or `error.hint`, and the tree of the `schema`
 answer. The tree gives, for each operation, its `effect` and, for an action, `on` (`"collection"` or `"item"`);
-for each collection, its `parent` if it has one; and the `surface` (`"v1"`). Nothing else is needed: the five
-standard verbs carry their `on` in their name, and the reserved arguments are the same in every tool.
+for each collection, its `parent` if it has one and whether it is a singleton; and the `surface` (`"v1"`). Nothing
+else is needed: the five standard verbs carry their `on` in their name, and the reserved arguments are the same in
+every tool. A renderer first checks `id` and `parent` against the two conditions of 4.1 and against R2 of 4.2, and
+renders nothing for a value that fails.
 
 | Part of the step | HTTP | CLI | MCP |
 |---|---|---|---|
-| The name `c.verb` | The path: `/{surface}/c`, then `/{id}` when the operation is on an item, then `/{verb}` when the verb is not one of the five. A root operation is `/{surface}/{verb}`. A parent goes before: `/{surface}/{parent collection}/{parent}/c…` | The words `c verb` after the tool's name | `params.arguments.operation`; `params.name` is the operation's `effect` |
-| `id` (and `parent`) | A path segment, percent-encoded | The operand (`--parent <ID>` for a parent) | In `arguments` |
+| The name `c.verb` | The path: `/{surface}/c`; then `/{id}` when the operation is on an item (`get`, `update`, `delete`, an action with `on: "item"`) and `c` is no singleton; then `/{verb}` when the verb is not one of the five. A root operation is `/{surface}/{verb}`. A parent goes before: `/{surface}/{parent collection}/{parent}/c…` | The words `c verb` after the tool's name | `params.arguments.operation`; `params.name` is the operation's `effect` |
+| `id` of an operation on an item; `parent` | A path segment, as it stands | `id` is the operand; `--parent <ID>` | In `arguments` |
+| `id` of a `create` or of an action on the collection | The JSON body | In `--input` | In `arguments` |
 | `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL parameters | Flags: `--limit`, `--cursor`, `--all`, `--fields`, `--commit`, `--plan-digest` | In `arguments` |
 | `idempotencyKey` | The header `Idempotency-Key`, a Structured Field String | In `--input` | In `arguments` |
 | Every other argument | The JSON body | `--input=<JSON>` | In `arguments` |
@@ -637,12 +719,13 @@ too, and `on` for an action. The CLI rendering needs nothing but the step.
 ### 4.14. What changes in the house URL document
 
 The improved rule is sections 4.1 to 4.4, 4.9 and 4.13. `05-rules.md` would be amended to match; memory-owner wrote
-it and the owner approves its amendments. Its rules 1.1 to 1.3, 1.6's body, 1.7, 1.9 to 1.12, section 2 and
+it and the owner approves its amendments. Its rules 1.2, 1.6's body, 1.7, 1.9, 1.10 and 1.12, section 2 and
 section 4 stand as they are.
 
 | Line of `05-rules.md` (L) | Today | Amended | Why |
 |---|---|---|---|
-| 1.4, the five standard operations | Method and path only | Adds: a create answers `201` with `Location`; a `delete` carries no body; a `destructive` operation previews (`202`) until it is committed | The statuses are RFC 9110's (4.5); the preview is atip's and must mean the same on every surface |
+| 1.1, 1.3 and 1.11, nesting, a singleton and the path's values | A collection under an item, to no stated depth; a singleton only under a parent, with a top-level one waiting as the document's amendment 8.2; a path parameter "named for what it holds" | One level of nesting. A singleton may be top-level, which settles 8.2. The path's values are `id` and `parent`; each matches `^[A-Za-z0-9._~-]+$` and is neither `.` nor `..` | One rule for a parent on three surfaces, and a path no client or proxy rewrites (4.1) |
+| 1.4, the five standard operations | Method and path only | Adds: a create answers `201` with `Location`; a `delete` carries no body; a `destructive` operation previews, answering `200` with `data.committed: false`, until it is committed | The statuses are RFC 9110's (4.5); the preview is atip's and must mean the same on every surface |
 | 1.5, a list is read in pages | "`limit` and `cursor` are URL parameters, and the answer is `{items, nextCursor}`" | The six control arguments are URL parameters (`all`, `fields`, `commit`, `planDigest` too). The answer is the envelope: `data.items`, and `meta.page.nextCursor` present exactly when more items follow | One rule for every control argument, and a `DELETE` has no body for `commit` (4.3). One envelope on three surfaces (4.4) |
 | 1.6 and 1.8, `GET` or `QUERY` | A list with conditions is a `QUERY`; a read action is a `QUERY` "when it takes a body" | One sentence for every read: a `GET` when the request has nothing for a body, a `QUERY` otherwise. `sort` is a list of field paths, `-` for descending | A caller needs one rule to render a step; the house rule leaves the shape of `sort` open (5.2) |
 | 3.5, the MCP tool | One tool `{service}_{collection}_{verb}` per operation | Three tools by effect, `read`, `write`, `destructive`, each taking `{operation, arguments}`; `operation` is the name | D50, the owner's words of 2026-12-01. It also settles the amendment proposed in the document's 8.1 |
@@ -673,8 +756,8 @@ Their rules go into a new normative annex, `spec/annex-query.md` (Annex Q), as f
 | Argument | Value | Meaning | Control argument |
 |---|---|---|---|
 | `where` | `json`, an object | The conditions (5.3) | No: it decides the result set, a cursor is bound to it, and it travels in the body |
-| `sort` | repeatable `string`: a field path, with a leading `-` for descending | The order. The tool appends the collection's `id`, so the order is total | No |
-| `include` | `json`, an object: `{"<relation>": {"fields"?, "where"?, "limit"?}}` | Related rows to carry inside each item, one level deep, declared relations only | No |
+| `sort` | repeatable `string`: a field path, with a leading `-` for descending | The order. The tool appends the collection's `id`, so the order is total (5.6, Q4) | No |
+| `include` | `json`, an object: `{"<relation>": {"fields"?, "where"?, "limit"?}}`; `where` and `limit` only for a relation declared `many: true` | Related items to carry inside each item, one level deep, declared relations only (5.6, Q5) | No |
 | `limit`, `cursor`, `all` | as today | The keyset page; `meta.page` (4.4) | Yes: URL parameters on HTTP |
 | `fields` | as today (Annex F) | The projection | Yes |
 
@@ -715,6 +798,8 @@ The same request on the three bindings:
   `spec/annex-design.md` S1 item 4).
 - A condition the tool adds for the caller's rights is always joined with `and`. `where` narrows and never widens,
   and a cursor does not carry rights (L, kino §4.1; `spec/core.md` 14.4).
+- Which operator a field's type admits, how `null` and an empty value are read, and how a query is counted against
+  its limits are fixed in 5.6.
 
 No neutral standard exists for a JSON filter: the house study found none from the IETF or the OpenAPI group, OData
 `$filter` and AIP-160 are string expressions, and JSON:API leaves filtering open (L, 02 and 06; not read again
@@ -736,7 +821,7 @@ what kino and the house rules call the registry, and what nabom-log's port spec 
       {"name": "profile.timezone", "operators": ["$eq", "$in", "$exists"], "help": "An IANA zone"},
       {"name": "tags", "repeatable": true, "operators": ["$contains", "$exists"], "help": "The member's tags"}
     ],
-    "relations": [{"name": "owners", "many": true, "maxLimit": 20, "fields": ["name", "email"]}],
+    "relations": [{"name": "owners", "collection": "users", "many": true, "maxLimit": 20, "fields": ["name", "email"]}],
     "limits": {"depth": 4, "conditions": 32, "listItems": 100, "maxLimit": 500}
   }
 }
@@ -746,14 +831,14 @@ what kino and the house rules call the registry, and what nabom-log's port spec 
 |---|---|
 | `defaultSort` | The order when `sort` is not given |
 | `fields[]` | One entry per queryable field. It is declared with an argument's own members (`name`, a field path; `valueType`, `possibleValues`, `domain`, `repeatable`, `help`), and with `operators` (a subset of the eleven) and `sortable` |
-| `relations[]` | What `include` may name: `many`, the per-parent `maxLimit`, the selectable `fields` |
-| `limits` | The nesting depth of logical operators, the number of conditions, the length of an `$in` list, and the largest `limit` |
+| `relations[]` | What `include` may name. `name` is the member of the item that holds the related items; `collection` is the collection they belong to; `many` says whether the member is an array; `maxLimit` is the largest `include.<relation>.limit` (only with `many: true`); `fields`, when present, narrows the paths selectable through this relation |
+| `limits` | Required, all four members: the nesting depth of logical operators, the number of conditions, the length of a list, and the largest `limit`. How each is counted: 5.6, Q3 |
 
 | Relation to | Rule |
 |---|---|
 | `limit`, `cursor`, `all` | Unchanged. A cursor is bound to `where`, `sort` and `include`, as to every argument that is not a control argument (`spec/core.md` 8.1.2) |
-| `fields` and Annex F | A queryable field's `name` is an Annex F path into the item. Queryable and selectable are two declarations: a field may be one and not the other. A map's keys (F3) are queryable when the map is declared so |
-| Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so `Input` carries `where` as `{"type": "object"}`, and the `schemas` answer carries a schema `Where` generated from `query`, unrolled to `limits.depth`: clients read a recursive `$ref` unevenly (L, kino §4.1) |
+| `fields` and Annex F | A queryable field's `name` is an Annex F path into the item. Queryable and selectable are two declarations: a field may be one and not the other. A map's keys (F3) are queryable when the map is declared so. A relation that `include` names is kept whatever `fields` selects (5.6, Q5) |
+| Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so `Input` carries `where` as `{"type": "object"}`, and the `schemas` answer carries a schema `Where` generated from `query` in layers, one per level of `limits.depth` (5.6, Q6): clients read a recursive `$ref` unevenly (L, kino §4.1) |
 | The error registry | One vocabulary: `INPUT_INVALID` with a pointer into the input document (`"/where/$or/1/tags"`) and the reserved reasons `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` and the existing `INVALID_VALUE`, each with `expected`. A query over its `limits` is `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`. A bad cursor is `CURSOR_INVALID`. kino's nine query codes and nabom-log's `QUERY_INVALID` map to these |
 
 ### 5.5. Conditions as CEL
@@ -767,6 +852,119 @@ In atip such a condition is the value of an ordinary `string` argument. The prop
 the annotation `format` the value `"cel"`, so that the catalog says what the string is. The argument keeps a
 `maxLength`, and a validator with a code of the tool's (`FILTER_INVALID`) states what the expression may read,
 because `format` asserts nothing (`spec/annex-domains.md` V1).
+
+### 5.6. Annex Q: the checklist
+
+Annex Q states 5.2 to 5.4 as rules and fixes six points that those sections leave open. Each is written so that a
+tool and a checker compute the same answer.
+
+**Q1. Operators by value type.** A field's `operators` is a subset of its row, and a catalog that declares more is
+refused when it is defined. A request that uses an operator outside the field's `operators` is refused with reason
+`OPERATOR_NOT_ALLOWED`.
+
+| The queryable field | `$eq` `$ne` | `$in` `$nin` | `$lt` `$lte` `$gt` `$gte` | `$exists` | `$contains` | `$startsWith` |
+|---|---|---|---|---|---|---|
+| `string` | Yes | Yes | Only with `domain.format` `date` or `date-time`; compared as time | Yes | Yes: the value is a substring | Yes: the value is a prefix |
+| `enum` | Yes | Yes | No | Yes | No | No |
+| `integer`, `number` | Yes | Yes | Yes | Yes | No | No |
+| `boolean` | Yes | No | No | Yes | No | No |
+| Any of these with `repeatable: true` | No | No | No | Yes | Yes: an element equals the value | No |
+| `path`, `json` | Never queryable | | | | | |
+
+| Operator | Its operand |
+|---|---|
+| `$eq`, `$ne`, `$lt`, `$lte`, `$gt`, `$gte`, and a bare value | One value of the field's type, checked by its `valueType`, `possibleValues` and `domain` |
+| `$in`, `$nin` | A non-empty array of such values, none twice |
+| `$exists` | `true` or `false` |
+| `$contains` | On a `string` field a non-empty string; on a repeatable field one value of the element's type |
+| `$startsWith` | A non-empty string |
+
+Strings compare by code point and case-sensitively. kino's note leaves the case rule to be fixed per operator (L,
+§4.1); this fixes it. An operand of the wrong shape is refused with reason `INVALID_VALUE` and a pointer to it
+(`"/where/joinedAt/$gte"`).
+
+**Q2. `null`, absence and empty values.**
+
+| Case | Rule |
+|---|---|
+| `null` anywhere in `where` | Refused: `INPUT_INVALID`, reason `INVALID_VALUE`, with a pointer to it. `where` is a `json` argument, in which the core allows `null`; the profile does not |
+| Asking for absence | `{"field": {"$exists": false}}`. An item whose stored value is null counts as absent, on every tool |
+| An absent field under the other operators | `$ne` and `$nin` match it, as in MongoDB (R); every other operator does not. A tool on SQL writes `IS NULL OR` for the two |
+| `where: {}` | No condition: the same request as without `where` |
+| `$and: []`, `$or: []`, `$not: {}`, `$in: []`, `$nin: []`, a condition object `{}` | Refused, reason `INVALID_VALUE`. An empty `$or` would read as "nothing" to one tool and "everything" to another |
+| Several operators in one condition object | Joined with `and`: `{"$gte": a, "$lt": b}` |
+| Several keys in one `where` object | Joined with `and` |
+| A bare value | A scalar only. An object there is read as a condition object, and an array is refused: `$in` or `$contains` says which is meant |
+| A key that starts with `$` | At the level of fields, one of `$and`, `$or`, `$not`; inside a condition object, a comparison operator. Anything else is refused, reason `OPERATOR_NOT_ALLOWED`. A field path never starts with `$` |
+
+**Q3. Counting against `limits`.** A request over a limit is refused with `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`,
+`field` the `where` or the list that is over, and `expected` the limit. Nothing is cut or clamped: a dropped
+condition widens the result.
+
+| Limit | What is counted |
+|---|---|
+| `conditions` | Every comparison operator applied to a field, a bare value counting as one `$eq`: `{"a": 1}` is 1, `{"a": {"$gte": 1, "$lt": 5}}` is 2. Logical operators count nothing. The sum is over `where` and every `include.<relation>.where` of the request |
+| `depth` | The largest number of logical operators (`$and`, `$or`, `$not`) on a path from the root of a `where` to a condition. A flat `where` is 0; `{"$or": [{"$not": {…}}]}` is 2. Each `include.<relation>.where` is counted by itself, against its own collection's `depth` |
+| `listItems` | The length of each `$in`, `$nin`, `$and` and `$or` array, one by one |
+| `maxLimit` | The value of `limit`. A larger one is refused with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/limit"`, `expected` the bound, and the derived `Input` carries it as `maximum`. A relation's `maxLimit` bounds `include.<relation>.limit` the same way |
+
+**Q4. `sort`.**
+
+| Rule | Detail |
+|---|---|
+| An entry | A field path declared `sortable: true`, with an optional leading `-`. Another field is refused, reason `SORT_NOT_ALLOWED`, `field` `"/sort/<index>"`. A repeatable field is never sortable |
+| No field twice | A path may appear once, whatever its direction: `["-joinedAt", "joinedAt"]` is refused, reason `INVALID_VALUE`, `field` `"/sort/1"` |
+| `id` | Always sortable. When the last entry is not `id` or `-id`, the tool appends `id`, ascending |
+| Absent or `[]` | The collection's `defaultSort` |
+| An item without the field | Sorts after every value in ascending order and before every value in descending order |
+| On the CLI | One option that holds a comma list, as `--fields` does: `--sort=-joinedAt,name`. It is written joined with `=` because its first value starts with `-` (`spec/binding-cli.md` 2.1). A comma inside a bracketed key does not separate (Annex F1) |
+
+**Q5. `include` and Annex F.** The item's schema declares each relation as a member that is not required: an array
+of the target collection's item when `many: true`, and that item or `null` otherwise.
+
+| Rule | Detail |
+|---|---|
+| A named relation is kept | F4 rule 1 gains a third source of kept paths: every relation `include` names. `fields: ["name"]` with `include: {"owners": {}}` answers `name`, the `keep` paths and `owners`, and `meta.fields` lists `owners`. A relation that `include` does not name is absent, also when `fields` selects it |
+| Its own projection | `include.<relation>.fields` holds Annex F paths into the target collection's item, limited to the relation's `fields` when it declares that member. Absent, the related item carries every path the relation allows. An unknown path is refused as F4 rule 6 says, `field` `"/include/<relation>/fields/<index>"` |
+| F5 holds | The relation's member is a cut node of the item schema (an array whose `items` is a `$ref`, or a nullable `$ref`), and the target's item schema is projectable already. So the projected `data` validates against the projected schema with relations as without |
+| `where` | Only for `many: true`, and only when the target collection declares `query`. It is a `where` over the target's queryable fields, with the target's operators and limits |
+| `limit` | Only for `many: true`: at most the relation's `maxLimit`. There is no cursor inside a relation; a caller that needs more lists the target collection |
+| `where` or `limit` on a relation that is not `many` | Refused: `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/include/<relation>/limit"`, `expected` `fields` |
+| A relation that is not declared | Refused, reason `RELATION_NOT_ALLOWED`, `expected` the declared names |
+| Rights | The conditions the tool adds for the caller's rights apply to related items as to listed ones |
+| Depth | One level: a related item carries no `include` of its own |
+
+**Q6. The `Where` schema, in layers.** Unrolling `$and`, `$or` and `$not` in place copies the whole schema three
+times per level, so its size grows as 3 to the power of `limits.depth`. The `schemas` answer instead carries `Where`
+with `$defs`: each field's condition once, and one small object per level that refers to the level below.
+
+```json
+{"Where": {
+  "$ref": "#/schemas/Where/$defs/L2",
+  "$defs": {
+    "role": {"anyOf": [
+      {"enum": ["lead", "core", "guest"]},
+      {"type": "object", "minProperties": 1, "additionalProperties": false,
+       "properties": {"$eq": {"enum": ["lead", "core", "guest"]}, "$ne": {"enum": ["lead", "core", "guest"]},
+                      "$in": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}},
+                      "$nin": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"enum": ["lead", "core", "guest"]}}}}]},
+    "L0": {"type": "object", "additionalProperties": false,
+           "properties": {"role": {"$ref": "#/schemas/Where/$defs/role"}}},
+    "L1": {"type": "object", "additionalProperties": false,
+           "properties": {"role": {"$ref": "#/schemas/Where/$defs/role"},
+                          "$and": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where/$defs/L0"}},
+                          "$or":  {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/schemas/Where/$defs/L0"}},
+                          "$not": {"$ref": "#/schemas/Where/$defs/L0", "minProperties": 1}}},
+    "L2": {"…": "as L1, referring to L1"}
+  }
+}}
+```
+
+The root is the level `L<limits.depth>`. The size is the fields' conditions once, plus one reference per field per
+level. The schema uses `$ref`, `properties` and `additionalProperties` only, which every validator reads alike. It
+states the shape; the count of `conditions` (Q3) and the rules of Q2 that a schema cannot state are the tool's to
+check. An operation that takes `include` carries `Include` the same way, with each `many` relation's `where` as a
+reference to its target's levels.
 
 ## 6. The MCP binding
 
@@ -795,39 +993,94 @@ effect, `{operation, arguments}`. The house document would say so (4.14).
 The Tasks extension (`io.modelcontextprotocol/tasks`) is specified in the `ext-tasks` repository; its `2026-07-28`
 schema is marked stable (V S15). A client declares it in the capabilities of each request; a server that negotiated
 it MAY answer a `tools/call` with a `CreateTaskResult` (`resultType: "task"`); the client polls `tasks/get` (V S15).
+D54 makes tasks part of 2.0.
 
 **Rule.** An L2 server with an `async` operation advertises the extension in `server/discover`.
 
 | The request's capabilities | The start call answers | The caller follows the work by |
 |---|---|---|
-| Declare `io.modelcontextprotocol/tasks` | A `CreateTaskResult`: `taskId` is the work's id, `status: "working"`, with `ttlMs` and `pollIntervalMs` | `tasks/get`, which the host calls without spending the model's turns |
+| Declare `io.modelcontextprotocol/tasks` | A `CreateTaskResult` | `tasks/get`, which the host calls without spending the model's turns |
 | Do not | The accepted envelope (`meta.work`, `meta.next[0]`), as today | The monitor operation through `read`, as today |
 
 The second row is not a fallback of atip's making: the extension forbids a task to a client that did not declare it,
-"regardless of prior declarations" (V S15). Both rows render one core exchange, `spec/core.md` 9.
+"regardless of prior declarations" (V S15). Both rows render one core exchange, `spec/core.md` 9. Because the second
+row always exists, a server never answers a `tools/call` with `-32021`: no operation needs a task to be served.
 
-| atip | Task (V S15) | Note |
+**Which calls answer a task.** The client declared the extension in each row.
+
+| The call | Answer |
+|---|---|
+| An `async` operation that accepted the work | A `CreateTaskResult`, sent only once `tasks/get` for its `taskId` would resolve: "a server MUST NOT return `CreateTaskResult` until the task is durably created" (V S15) |
+| An `async` operation refused or failed before the work was accepted: an input error, a right, a conflict, `LIMITED` | A plain `CallToolResult` with `isError: true` and the envelope. Never a task: no work exists, and the core says that such an answer has no `meta.work` (`spec/core.md` 9.1). A client "MUST be prepared to handle either" result (V S15) |
+| A preview or a dry run of an `async` operation | A plain `CallToolResult`: nothing was accepted |
+| Any other operation, the monitor through `read` included | A plain `CallToolResult` |
+
+**The task object (V S15).**
+
+| Member | Value | From |
 |---|---|---|
-| `meta.work.state: "working"` | `status: "working"` | — |
-| `"done"` | `"completed"`; `result` is the tool result holding the monitor's success envelope | `result` is "what the original request would have returned synchronously" |
-| `"failed"` | `"completed"`; `result` has `isError: true` and the `…_FAILED` envelope | `failed` "MUST NOT be used for non-JSON-RPC errors, such as a tool result that completed with `isError: true`" |
+| `resultType` | `"task"` on a `CreateTaskResult`, and on nothing else; `"complete"` on the results of `tasks/get`, `tasks/update` and `tasks/cancel` | The extension |
+| `taskId` | The work's id | `meta.work.id`. The extension requires ids "with sufficient entropy that a third party cannot enumerate or guess them", so a tool that serves tasks issues such work ids. The caller is checked as well, on every task request (`spec/core.md` 14.4) |
+| `status` | `working`, `completed` or `cancelled`; `failed` only for a JSON-RPC error | `meta.work.state`, by the table below |
+| `createdAt`, `lastUpdatedAt` | Required, ISO 8601 | `meta.work.createdAt` and `meta.work.updatedAt`, which the core gains (7) |
+| `ttlMs` | Required: the time from creation for which the tool keeps the work's record, in milliseconds, or `null` when it states none | The deployment |
+| `pollIntervalMs` | Optional: sent when the deployment sets one | The deployment |
+| `statusMessage` | Not sent | — |
+| `result` | On `completed` only | Below |
+| `error` | On `failed` only: the JSON-RPC error | — |
+
+| `meta.work.state` | Task `status` | Note |
+|---|---|---|
+| `"working"` | `"working"` | — |
+| `"done"` | `"completed"`, with `result` | — |
+| `"failed"` | `"completed"`, with a `result` whose `isError` is `true` | `failed` "MUST NOT be used for non-JSON-RPC errors, such as a tool result that completed with `isError: true`" (V S15) |
 | `"cancelled"` | `"cancelled"` | — |
+| A crash for which no envelope exists | `"failed"`, with `error` `-32603` | The one use of `failed` |
 | — | `"input_required"` | Never (6.3) |
-| An unknown work id | JSON-RPC `-32602` on `tasks/get` | The extension's rule. Through `read`, the monitor still answers `…_NOT_FOUND` |
-| Caller scoping (`spec/core.md` 14.4) | "Servers MUST perform authentication and authorization checks on each task-related request" | The same rule |
-| A cancel operation | `tasks/cancel` is acknowledged; cancellation is cooperative | The core declares no cancel operation. A tool that has one runs it; otherwise the acknowledgement is all. An optional `async.cancel` in the catalog would make this exact and is not proposed for 2.0 |
-| Progress | "`notifications/progress` … are not supported on tasks" | Progress stays for streams and for a monitor wait through `read` |
+
+**The result inside a completed task.** `result` is the `CallToolResult` that the monitor operation answers with
+`wait: true` at that moment, with the three members every atip tool result has: the envelope as one text block, the
+envelope as `structuredContent`, and `isError`, which is `true` exactly when `ok` is `false`. The envelope's
+`meta.operation` names the monitor, because it is the monitor's answer.
+
+```json
+{"resultType": "complete", "taskId": "dep_7f3a9c2e41b8", "status": "completed",
+ "createdAt": "2026-12-01T09:00:00Z", "lastUpdatedAt": "2026-12-01T09:04:10Z", "ttlMs": 86400000,
+ "result": {"content": [{"type": "text", "text": "{\"ok\":true,\"data\":{…},\"meta\":{…}}"}],
+            "structuredContent": {"ok": true, "data": {"id": "dep_7f3a9c2e41b8", "state": "live"},
+                                  "meta": {"operation": "deploys.get", "work": {"id": "dep_7f3a9c2e41b8", "state": "done", "createdAt": "2026-12-01T09:00:00Z", "updatedAt": "2026-12-01T09:04:10Z"}}},
+            "isError": false}}
+```
+
+A work that failed answers the same frame with `status: "completed"`, `isError: true` and the `…_FAILED` envelope.
+
+**The three methods and the listening request (V S15).**
+
+| Request | A task the caller may see | An unknown, lapsed or foreign `taskId` | A client that did not declare the extension |
+|---|---|---|---|
+| `tasks/get` | The task in its current status | `-32602`, which is required | `-32021`, with `data.requiredCapabilities.extensions` naming the extension; required |
+| `tasks/update` | The empty acknowledgement `{"resultType": "complete"}`, and nothing changes. atip never sets `input_required`, so no key of `inputResponses` is ever outstanding, and a server "SHOULD ignore" such keys | `-32602` | `-32021` |
+| `tasks/cancel` | The empty acknowledgement. Cancellation is cooperative: a tool that has a cancel operation runs it, and otherwise the acknowledgement is all | `-32602` | `-32021` |
+| `subscriptions/listen` with `taskIds` | The acknowledgement lists no task id: a server MAY send `notifications/tasks`, and an atip server sends none in 2.0, so the client polls | — | `-32021` |
+
+Through `read`, the monitor still answers `…_NOT_FOUND` for an unknown work id; `-32602` is the answer of the task
+methods only. The core declares no cancel operation; an optional `async.cancel` in the catalog would make
+`tasks/cancel` exact and is not proposed for 2.0. Progress notifications "are not supported on tasks" (V S15): they
+stay for streams and for a monitor wait through `read`. On Streamable HTTP the client sets the header `Mcp-Name` to
+the `taskId` of each task request, so that a deployment with several instances routes by it (V S15).
 
 **Client support (V S14, the extension support matrix, read 2026-12-01).** Tasks: Claude (web), Claude Code, MCPJam
 and Glean, 4 of 18 clients listed. Of the four harnesses the platform must support (omp, pi, Claude Code, Codex; L,
-`MEM-VIV-2611-0222-6`), the matrix lists Claude Code only; omp, pi and Codex are not in it and were not tested. So
-the monitor path is the one most hosts take, and it stays the base.
+`MEM-VIV-2611-0222-6`), the matrix lists Claude Code only; omp, pi and Codex are not in it and were not tested. The
+owner expects all four to support tasks (D54). The monitor path stays in any case, because the extension forbids a
+task toward a client that did not declare it.
 
 | Rejected | Why |
 |---|---|
 | Leave tasks out (D49) | P2: MCP has a signal for accepted work. A host that drives the poll keeps it out of the model's context |
-| Tasks as the only form | Forbidden toward a client that did not declare them; 14 of 18 listed clients do not |
+| Tasks as the only form | Forbidden toward a client that did not declare them |
 | A MAY for the server | The checker and a caller could not tell what a conforming server does |
+| `notifications/tasks` in 2.0 | A MAY of the extension. Polling is complete without it, and a push needs a subscription stream that the binding does not otherwise keep |
 
 ### 6.3. Input-required results: for nothing
 
@@ -865,6 +1118,26 @@ action is used only when none of the five fits. It is also, word for word, the p
 
 The Skills surface is derived from the same guides and checked for equality, as `openapi.json` is from the catalog.
 
+**The Skills surface, exactly (V S17 for the transport, V S18 for the file).**
+
+| Part | Rule | Ground |
+|---|---|---|
+| Capabilities | `server/discover` declares `resources: {}` and `extensions: {"io.modelcontextprotocol/skills": {}}`. `directoryRead` is not declared | A declaring server "MUST implement `skills/list` and `skills/get`" and "MUST also declare the `resources` capability" |
+| A guide as a skill | A skill directory named by the guide. Its `SKILL.md` is `skill://<name>/SKILL.md` | The final segment of the skill path "MUST equal the skill's `name`" |
+| `SKILL.md` | A YAML frontmatter with exactly `name` and `description`, a blank line, then the guide's `text`. No `allowed-tools`, `license`, `compatibility` or `metadata` | The file "MUST begin with YAML frontmatter containing at minimum the `name` and `description` fields". A host must ignore `allowed-tools` from an MCP server unless its user approves, and a guide asks for no permission |
+| `name` | The guide's name. Its pattern `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` already meets the format's rule (lowercase letters, digits, single hyphens, none at either end); the proposal adds the format's bound of 64 characters | S18 |
+| `description` | The guide's new member `description`, 1 to 1,024 characters: what the guide covers and when to read it. `skills.list` answers the same text | S18. It is the one line a host puts in context for each guide |
+| `full` material | A guide that has it serves the text answered with `full: true` as a second file, `skill://<name>/references/full.md` | A skill "MAY contain additional files"; the format loads them "only when required" |
+| The manifest is static | `resources` is always an array: one `{uri, digest, size}` per file, the `SKILL.md` included, with `digest` as `sha256:` and 64 lowercase hexadecimal characters over the file's raw bytes. Never `"dynamic"` | The array "MUST be complete". A guide is fixed for a build and answered without workspace state (`spec/core.md` 12.8.1), so its digest is stable. A host "MAY decline to load" a dynamic skill and cannot bind an approval to one |
+| `skills/list` | One entry per guide: `{uri, frontmatter: {name, description}, resources}`, in one page, with `resultType: "complete"`, `ttlMs` and `cacheScope` | `ttlMs` and `cacheScope` "are REQUIRED"; `frontmatter` "MUST be identical in content to the frontmatter of the `SKILL.md`" |
+| `skills/get` | The same entry for `params.uri`; `-32602` for a URI that names no guide | Required |
+| `resources/read` | The file's text, `mimeType` `text/markdown`; `-32602` for an unknown URI | "No skill-specific read semantics are defined" |
+| `resources/list` | One `Resource` per file of each guide and nothing else: `{uri, name, description, mimeType: "text/markdown"}`, with `name` and `description` from the frontmatter for a `SKILL.md`, and `ttlMs` and `cacheScope`. `resources/templates/list` answers an empty list | For a `SKILL.md`, `name` and `description` "SHOULD be set from" the frontmatter. "To a client that does not implement this extension, `skill://` resources are ordinary resources", so such a client still finds the guides |
+| Equality with the operations | The body of `SKILL.md` equals `data.text` of `skills.get` for that guide, and the frontmatter equals its `name` and `description` in `skills.list`. The checker compares them | A derived surface, as `openapi.json` is |
+
+`skills/list` and `skills/get` are JSON-RPC methods of the extension, which a host calls. `skills.list` and
+`skills.get` are atip operations, which a model calls through `read`. They serve the same guides.
+
 ### 6.5. Errors: MCP's two kinds
 
 MCP separates protocol errors (an unknown tool, a request that fails the `tools/call` schema, a server error:
@@ -880,6 +1153,7 @@ input validation error, a business logic error: results with `isError: true` tha
 | Every condition, `LIMITED` included; `INTERNAL` when an envelope can be built | Tool execution | `isError: true` with the envelope |
 | A crash before an envelope exists | Protocol: server error | `-32603` |
 | A task whose work failed | Tool execution, inside a completed task | 6.2 |
+| A task request with an unknown `taskId`, or from a client that did not declare the extension | Protocol | `-32602`; `-32021` (6.2) |
 
 `isError` is `true` exactly when `ok` is `false`, as today. The `verdict` member changes nothing here: MCP has one
 signal, and `error.refused` tells a caller the rest.
@@ -904,7 +1178,8 @@ Two changes, both for context and for intermediaries:
    `operation` with `"x-mcp-header": "Operation"` gives it the operation's name back, for 28 bytes a tool. A stdio
    client may ignore it.
 
-A task result is not a tool result and has no `outputSchema`.
+A `CreateTaskResult` and a `tasks/get` result are not tool results and have no `outputSchema`. The `result` inside a
+completed task is a tool result, and conforms to it.
 
 ## 7. Core changes
 
@@ -913,7 +1188,7 @@ A task result is not a tool result and has no `outputSchema`.
 | Binding | Outcome signal | Derived from |
 |---|---|---|
 | CLI | exit 0, 1, 2 | `ok`; `error.refused` (2 when `true`, 1 when `false`). Unchanged; `LIMITED` is a refusal, exit 2 |
-| HTTP | the status | `ok` and the verb (200, 201, 202); for a refusal the condition (or the framing step); for `refused: false`, 504 for `TIMEOUT`, 422 for a verdict code, else 500 |
+| HTTP | the status | `ok`: 200, or 201 for a `create` that made its item, or 202 for accepted work; for a refusal the condition (or the framing step); for `refused: false`, 504 for `TIMEOUT`, 422 for a verdict code, else 500 |
 | MCP | `isError`; a task's status | `ok`; `meta.work.state` |
 
 **Naming and the catalog.**
@@ -922,11 +1197,12 @@ A task result is not a tool result and has no `outputSchema`.
 |---|---|---|
 | The operation id is `[collection "."] verb` | `spec/core.md` 4.1.1 | Replaces words joined by `_`, groups of several words, and `pathShape` |
 | Collections: `{collection, summary, parent?, singleton?, item?, query?}` in the tree; a collection document in place of the group document, selected by `schema` with `{"collection": …}` | 4.1.2, 12.3, 12.4, `schema/catalog.schema.json` | Replaces groups |
+| Catalog rules for names and nesting, checked when the catalog is defined: one level of nesting; a singleton's shape; rules R1, R3, R4 and R5 of 4.2 (no root verb equal to a collection's name, no item action's verb equal to a child collection's name, unique collection names, `schema` and `skills` reserved) | 4.1.2, 4.1.3, 12.3 | Added |
 | The five standard verbs and their fixed shapes; `on` for an action, in its tree entry and in its operation document | new 4.1.5; 12.3, 12.5 | Added |
-| Reserved argument `id`: the item an operation acts on. An item has the member `id` | 4.3.1; `spec/annex-design.md` S1 | Added |
+| Reserved arguments `id` (the item an operation on an item acts on) and `parent` (the parent's item): `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`, carried by the derived `Input`; and two core rules the tool checks on every binding: neither is `.` or `..`, and an `id` never equals the verb of an action on its collection (R2 of 4.2). An item has the member `id`. On `create` and on an action on the collection, `id` is not reserved | 4.3.1; `spec/annex-design.md` S1 | Added |
 | A `list` answers `data.items` | 8.1 | Fixed shape |
 | Tree member `surface` (`"v1"`): the version of the tool's surface | 12.3 | Added |
-| `skills_show` becomes `skills.get`; `skills.list` is added and replaces the `guides` member; a guide gains `description` | 4.1.3, 12.8, `schema/guide.schema.json` | Renamed; added |
+| `skills_show` becomes `skills.get`; `skills.list` is added and replaces the `guides` member; a guide gains `description` (1 to 1,024 characters) and its name a bound of 64 characters (6.4) | 4.1.3, 12.8, `schema/guide.schema.json` | Renamed; added |
 | `OPERATION_REQUIRED` is the answer to a collection or nothing named where an operation is needed (the CLI's `acme members`; MCP without `operation`) | 4.1.2 | Reworded |
 | `spec/binding-cli.md`: the words are the collection and the verb; `id` is the operand | 2 | Changed |
 
@@ -938,10 +1214,12 @@ A task result is not a tool result and has no `outputSchema`.
 | `UNAVAILABLE` no longer covers a rate or quota limit | 6.2.2 | Narrowed |
 | `error.retryAfter`: a non-negative integer of seconds; allowed only where `retryable` is `true` | 6.1.1, `schema/error.schema.json` | Added |
 | Registry entry `verdict: true`: the operation ran to its end and this code is its negative answer. Allowed only on a `FAILED` code. `UNVERIFIABLE` is a verdict by definition | 6.5, `schema/registry-entry.schema.json` | Added |
-| Reserved arguments `where`, `sort`, `include`; the collection's `query`; the schema `Where` in a `schemas` answer | 4.3.1, 12.4, 12.6; new `spec/annex-query.md` | Added |
+| Reserved arguments `where`, `sort`, `include`; the collection's `query`; the schemas `Where` and `Include` in a `schemas` answer; the rules of 5.6 | 4.3.1, 12.4, 12.6; new `spec/annex-query.md` | Added |
+| An included relation is a kept path: F4 rule 1 reads "the selected paths, the declaration's `keep` paths and every relation `include` names" | `spec/annex-fields.md` F4, F5 | Changed |
+| `meta.work` gains `createdAt` and `updatedAt`, RFC 3339 timestamps, on the accepted envelope and on every monitor answer | 9.1, 9.2 | Added. A task needs both (6.2), and a binding only sends what the envelope holds (P2) |
 | Reserved reasons: `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` under `INPUT_INVALID`; `TOO_COMPLEX` under `INPUT_TOO_LARGE` | 6.4.3 | Added |
 | `format: "cel"` | `spec/annex-domains.md` V1 | Added |
-| "No operation argument ever travels in a URL path or query string" becomes: on HTTP the item's id travels in the path, the control arguments in the URL, the key in a header, and everything else in the body; a secret travels in none of the first three | 14.3; `spec/binding-http.md` 2.2 | Changed |
+| "No operation argument ever travels in a URL path or query string" becomes: on HTTP `id` and `parent` travel in the path, the control arguments in the URL, the key in a header, and everything else in the body; a secret travels in none of the first three | 14.3; `spec/binding-http.md` 2.2 | Changed |
 | An error code is at most 63 characters (9) | 6.2.1 | Added bound |
 | Removed members | — | `pathShape`; the group document; the guide's `guides` |
 | Renamed error members | — | None. `error.message` keeps its name; `detail` on HTTP is a copy of it |
@@ -1002,32 +1280,59 @@ make this larger than a binding change: every operation id in the repository cha
 | Rust adapter `crates/atip` (`http.rs`, `mcp.rs`, `outcome.rs`, `catalog.rs`) | The same. The crate frames HTTP itself, so `QUERY` and `PATCH` need no library change | The same |
 | pelago pilot (`packages/surface`, `packages/contract`) | Its declarations already carry the `group.verb` name of its design (L); the wire id becomes that name. Routes by 4.2; input errors 422; problem bodies; `Idempotency-Key`; OpenAPI 3.2.1. Its scenarios that record routes, statuses and bodies are recorded again. Its 26 findings stay answered, but the ones about Table T10 are answered for routes that change | The surface package and its scenarios |
 | nabom-log, when it moves from `atip/1` | Its routes already conform. What changes: `data.nextCursor` moves to `meta.page`; `meta.next {method, path, body}` becomes a step; its status table per code is replaced by 4.5; `OPERATION_REUSED` becomes `IDEMPOTENCY_KEY_CONFLICT`; `--filter` becomes `--where`; MCP `{op, args}` per plugin becomes the three tools; `confirm: true` becomes preview and commit | Its edge and its generated lists |
-| forca, oqa, canon, when they move | forca: 308 commands of three words become a collection and a verb, in the plural; `PLANET_RATE_UNAVAILABLE` becomes a `LIMITED` code and `x-forca.retryAfter` becomes `error.retryAfter`; its HTTP client needs one setting to send `QUERY` (L, 05 §5). oqa: `GET` with `filter` as text becomes `QUERY`; `--filter` becomes `--where`; `x-oqa.query` becomes `query` | Per tool |
+| forca, oqa, canon, when they move | D54: existing tools follow, and atip does not bend to their spelling. forca: 308 commands of three words become a collection and a verb, in the plural; `PLANET_RATE_UNAVAILABLE` becomes a `LIMITED` code and `x-forca.retryAfter` becomes `error.retryAfter`; its HTTP client needs one setting to send `QUERY` (L, 05 §5). oqa: `GET` with `filter` as text becomes `QUERY`; `--filter` becomes `--where`; `x-oqa.query` becomes `query` | Per tool |
+| lute (0.53.1; Rust and clap, a command line only) | It never spoke `atip/1` and adopts `atip/2` directly (L, `approaches/rust.md` 8). It serves neither HTTP nor MCP, so what reaches it is the name's grammar (its flat commands become a collection and a verb), `id` as the operand with the pattern of 4.1, and `data.items` for a list. How its commands fold into collections is its owner's and was not worked out | Its command table and its `schema` |
+| `approaches/` (`checker.md` 533 lines, `rust.md` 231, `typescript.md` 399) | `checker.md`: 3.4, the HTTP driver renders a request by 4.13 in place of Table T9's `POST {base}/<words>`, and its ready probe moves under the surface (`/v1/openapi.json`); 3.5, the MCP driver runs once declaring the Tasks extension and once without; 3.6, parity stays an equality of envelopes; 5, a fixture names operations by their new ids; 6, the checks gain the catalog rules of 4.1 and 4.2, the framing cases of 4.3, the status table and Annex Q. `rust.md` and `typescript.md`: the declaration of a collection, the router, and section 8 of `rust.md` on canon and lute | `checker.md` 3.4, 3.5, 5 and 6; the adapter guides where they show a declaration or a route |
 
 Nothing has shipped on `atip/2`, so there is no compatibility to keep: the old forms go in the same change as the
 new ones arrive (D46).
 
 **Not verified.** That every proxy between a caller and a deployment forwards `QUERY`: the owner's check and the
 house rules' section 5 stand and were not repeated. That omp, pi and Codex handle a task result: they are not in the
-matrix. The exact `itemSchema` of a stream in OpenAPI 3.2. oRPC version 1 was read at four pages only. How forca's
-three-word commands fold into collections was not worked out; it is its owner's.
+matrix; D54 records that the owner expects them to. The exact `itemSchema` of a stream in OpenAPI 3.2. oRPC version
+1 was read at four pages only. How forca's three-word commands and lute's flat ones fold into collections was not
+worked out; it is their owners'. That MongoDB's `$ne` matches a document without the field (5.6, Q2) is recalled,
+not read.
 
-## 11. Decisions for the owner
+## 11. Decisions
 
-| # | Decision | Recommendation | The tradeoff in one line |
+### 11.1. Settled by the owner
+
+D54 records that the owner read the ten decisions of this proposal's first version and accepted the design. The
+numbers are that version's. "Named" means that D54 states the point; the others were accepted with the design, and
+D54 does not state them one by one.
+
+| # | Decision | Settled as | In D54 |
 |---|---|---|---|
-| 1 | **The design.** (c) of section 4: an operation is declared once as `{collection}.{verb}` with one input document, the five standard verbs and the reserved argument `id` are core concepts, and each surface is a fold of it. Or (a), the house rules as written; or (b), today's routes with `QUERY` | (c) (4, opening; 4.1) | The house's URLs and one interface on three surfaces; every operation id changes, and an HTTP request can no longer be written from the name alone |
-| 2 | **The CLI's words.** The collection and the verb as they are (`acme members list`), or a singular noun declared per collection (`acme member list`, forca's habit, the house rule 3.6) | As they are (4.1) | One spelling of a name everywhere and nothing more to declare; forca's commands lose their singular |
-| 3 | **A list's answer.** `data.items` with the cursor in `meta.page.nextCursor` on every binding; no `nextCursor` in `data` | Yes (4.4) | One envelope on three bindings; nabom-log's HTTP and MCP answers move their cursor |
-| 4 | **The house URL document.** Amend the seven lines of 4.14 | Amend it | The document and atip say one thing; memory-owner wrote it and the amendment is his to approve |
-| 5 | **Preview and dry run answer 202**, and a commit travels as `?commit=true&planDigest=…` on a `DELETE`, a `PATCH` or a `POST` | Yes (4.5, 4.9) | A `DELETE` that deleted nothing never says 200; 202 then means "accepted" and "previewed", told apart by the envelope |
-| 6 | **Failure body.** A problem details object that carries the whole envelope; or a flat problem object; or the envelope as it is | The first (4.6) | One error shape on three bindings and a standard media type; the message is in the body twice (`detail`, `error.message`) |
-| 7 | **Statuses and their two core additions.** A registry member `verdict` (a negative verdict is 422, broken work stays 500); a sixteenth condition `LIMITED` (429) with `error.retryAfter` | Yes (4.5, 7) | True statuses and one retry member on every binding; tools mark their verdict codes and rename their rate codes |
-| 8 | **The query profile's spellings.** `sort` as `["-field"]` (oqa's) or `[{field, dir}]` (kino's, nabom-log's); the CLI option `--where` or `--filter` | `["-field"]` and `--where` (5.2) | One shape that the CLI can type and one name on every surface; nabom-log and oqa rename an option, kino and nabom-log a shape |
-| 9 | **MCP tasks.** Answer a task when the client declares the extension, the monitor otherwise | Yes, in 2.0 (6.2) | Hosts poll outside the model's context; two renderings of one exchange, with 4 of 18 clients using the first today |
-| 10 | **MCP resources.** Guides through the Skills extension; the catalog not as resources; no prompts | As stated (6.4) | Guides reach hosts that load skills at one line each; the server gains `resources/read` and two methods |
+| 1 | The design | (c): an operation is declared once as `{collection}.{verb}` with one input document, and each surface is a fold of it (4, opening; 4.1) | Named |
+| 2 | The CLI's words | The collection and the verb as they are (`acme members list`). forca, oqa and the others move to the plural | Named |
+| 3 | A list's answer | `data.items`, with the cursor in `meta.page.nextCursor`, on every binding (4.4) | With the design |
+| 4 | The house URL document | Amended by the eight lines of 4.14; memory-owner writes the amendment | With the design |
+| 5 | Preview and commit | A commit travels as `?commit=true&planDigest=…` on a `DELETE`, a `PATCH` or a `POST` (4.9). The status of a preview was not answered: A1 below | With the design, but for the status |
+| 6 | The failure body | A problem details object that carries the whole envelope (4.6) | With the design |
+| 7 | Statuses and the core additions | `verdict` (a negative verdict is 422), the condition `LIMITED` (429), `error.retryAfter` (4.5, 7) | With the design |
+| 8 | The query profile's spellings | `sort` as `["-field"]`, and `--where`; existing tools follow (5.2) | Named |
+| 9 | MCP tasks | Part of 2.0. The owner expects Claude Code, omp, Codex and pi to support them (6.2) | Named |
+| 10 | MCP resources | Guides through the Skills extension; the catalog not as resources; no prompts (6.4) | With the design |
 
-Everything else in sections 4 to 6 follows from decision 1 or is within the atip owner agent's delegation: the
+### 11.2. Settled by the atip owner agent; the owner may change
+
+A1 is recorded in D54. A2 to A10 are the rulings of the atip owner agent on the first review of this proposal.
+
+| # | Rule | Where | The tradeoff in one line |
+|---|---|---|---|
+| A1 | A preview of a destructive operation and a dry run answer `200`. `202` means accepted work and nothing else | 4.5, 4.9 | One meaning per status; a `DELETE` that deleted nothing says `200`, which reads RFC 9110 §9.3.5 loosely, and `data.committed` is what tells |
+| A2 | `id` travels in the path, and as the CLI operand, only on an operation on an item. On `create` and on an action on the collection, a client-chosen `id` is an ordinary argument | 4.1, 4.3, 4.13 | A create can take the caller's id; the placement of `id` then follows from the verb |
+| A3 | One level of nesting: a collection that has a parent is never a parent. A singleton is declared `singleton: true`, has a singular name and takes no `id`. `parent` is a reserved argument | 4.1, 4.2 | Short routes and one rule for a parent; a thing nested deeper is a collection of its own with a filter |
+| A4 | `id` and `parent` match `^[A-Za-z0-9._~-]+$`, and neither is `.` or `..`: two conditions, both checked on every surface | 4.1 | The three surfaces accept the same ids, and no id needs encoding in a path; a tool whose natural ids contain `/` exposes another id |
+| A5 | The collision rules of the catalog; a verb wins over an id; `schema` and `skills` are reserved | 4.2 | No route is ambiguous and none is chosen by hand; a tool must keep its ids apart from the verbs of its collection actions, also when it adds one |
+| A6 | The framing cases, the text form of a control argument in a URL, and a body of no bytes as `{}` | 4.3 | One answer per malformed request on every tool; a `QUERY` without `Content-Type` is refused even when empty, because RFC 10008 requires it |
+| A7 | `include`: a named relation is always kept beside `fields`; a relation declares its target `collection`; `limit` and `where` only on a `many` relation | 5.4, 5.6 Q5 | Annex F5 holds for an answer with relations; a relation to a collection without `query` takes no `where` |
+| A8 | The query profile's details: operators by value type, `null` and empty values, how the limits count, the rules of `sort`, a layered `Where` schema | 5.6 | A tool and a caller compute the same refusal; `$ne` over an absent field follows MongoDB, which a tool on SQL must write out |
+| A9 | MCP tasks in detail, with `meta.work.createdAt` and `meta.work.updatedAt` in the core | 6.2, 7 | A task is built from the envelope alone; every tool with accepted work records two timestamps |
+| A10 | The Skills surface in detail: a static manifest, the guides in `resources/list`, a frontmatter of `name` and `description` | 6.4 | A host can bind an approval to a guide's digest; a guide's name is bound to 64 characters and gains a required description |
+
+Everything else in sections 4 to 6 follows from the design or is within the atip owner agent's delegation: the
 routes and methods, the version segment as the tool's surface, `GET` or `QUERY` by the request, 201, 410 for an
 expired item, 422 for input errors, the statuses that stay, `Accept-Query`, the `Idempotency-Key` header (house
 practice already), `Location` on a 202, caching, OpenAPI 3.2.1, no `If-Match`, no `Prefer`, no input-required
@@ -1055,6 +1360,9 @@ Fetched on 2026-12-01.
 | S14 | MCP `2026-07-28`: Tools, Multi Round-Trip Requests, Resources, Prompts, Elicitation, Caching, Discovery, Overview (`_meta`), Key Changes, Schema Reference; Extensions Overview; Tasks; Skills; the Extension Support Matrix (its HTML, where the check marks are) | https://modelcontextprotocol.io/specification/2026-07-28/…; https://modelcontextprotocol.io/extensions/overview; …/extensions/tasks/overview; …/extensions/skills/overview; https://modelcontextprotocol.io/extensions/client-matrix |
 | S15 | The Tasks extension's specification and README | https://github.com/modelcontextprotocol/ext-tasks/blob/main/specification/2026-07-28/tasks.md |
 | S16 | gRPC: `google/rpc/code.proto`, `status.proto`, `error_details.proto`, `google/api/http.proto`; the error guide and core concepts of grpc.io | https://github.com/googleapis/googleapis/tree/master/google; https://github.com/grpc/grpc.io/tree/main/content/en/docs |
+| S17 | The Skills extension's specification (beta) | https://github.com/modelcontextprotocol/ext-skills/blob/main/specification/beta/skills.mdx |
+| S18 | The Agent Skills specification (the `SKILL.md` format) | https://agentskills.io/specification |
+| S19 | RFC 3986, Uniform Resource Identifier (URI): Generic Syntax | https://www.rfc-editor.org/rfc/rfc3986.txt |
 
-Recalled and not read here: RFC 5789 (`PATCH`), Smithy's error fault, and the standards the house study read for
-JSON filters (OData, AIP-160, JSON:API).
+Recalled and not read here: RFC 5789 (`PATCH`), Smithy's error fault, MongoDB's query operators, and the standards
+the house study read for JSON filters (OData, AIP-160, JSON:API).
