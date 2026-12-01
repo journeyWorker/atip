@@ -55,6 +55,10 @@ const SETUPS: Readonly<Record<string, (world: AcmeWorld) => void>> = {
     world.tagged.clear();
     world.tagged.set("7", []);
   },
+  // the worker ends d-7f3a between the two looks at its task
+  "mcp/tasks.json#2": (world) => {
+    world.deployEnded = true;
+  },
 };
 
 const sessions = (binding: string): ReadonlyArray<string> =>
@@ -162,7 +166,8 @@ for (const binding of ["cli", "http", "mcp"] as const)
               : { refused: { message: "the credential has expired", reason: "EXPIRED", hint: { text: "obtain a new token" } } };
           },
         });
-        const mcp = mcpHandler(tool, { stdio: session.transport === "stdio" });
+        // the recordings' deployment keeps a task for a day and asks for a poll every two seconds
+        const mcp = mcpHandler(tool, { stdio: session.transport === "stdio", tasks: { ttlMs: 86_400_000, pollIntervalMs: 2000 } });
         for (const [index, exchange] of session.exchanges.entries()) {
           SETUPS[`${binding}/${name}#${index}`]?.(world);
           const where = `${binding}/${name} exchange ${index}`;

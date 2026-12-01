@@ -45,6 +45,8 @@ export interface AcmeWorld {
   canaryRecorded: number;
   /** How the worker ends a waited-on deployment; without one, d-7f3a is done unless `timeout` is 30s. */
   readonly worker?: WorkerOutcome;
+  /** Whether the worker has finished d-7f3a, so that a look without `wait` finds it done. */
+  deployEnded: boolean;
 }
 
 export const newWorld = (worker?: WorkerOutcome): AcmeWorld => ({
@@ -54,6 +56,7 @@ export const newWorld = (worker?: WorkerOutcome): AcmeWorld => ({
   ]),
   purges: 0,
   canaryRecorded: 0,
+  deployEnded: false,
   ...(worker === undefined ? {} : { worker }),
 });
 
@@ -512,7 +515,8 @@ export const acmeOperations = (world: AcmeWorld) => ({
         });
       if (id !== "d-7f3a") return DeploymentNotFound.fail({ message: `no deployment has the identifier ${id}`, field: "/id" });
       const running = { id, environment: "staging", state: "running" };
-      if (wait !== true) return Effect.succeed(answer(running, { work: workOf(id, "working", "2026-12-01T09:00:12Z") }));
+      const done = () => answer({ id, environment: "staging", state: "done" }, { work: workOf(id, "done", "2026-12-01T09:03:41Z") });
+      if (wait !== true) return Effect.succeed(world.deployEnded ? done() : answer(running, { work: workOf(id, "working", "2026-12-01T09:00:12Z") }));
       // the wait reports the work's state when it starts and each time it changes
       context.progress("working");
       if (world.worker === "failed") {
@@ -530,7 +534,7 @@ export const acmeOperations = (world: AcmeWorld) => ({
           work: workOf(id, "working", "2026-12-01T09:00:30Z"),
         });
       context.progress("done");
-      return Effect.succeed(answer({ id, environment: "staging", state: "done" }, { work: workOf(id, "done", "2026-12-01T09:03:41Z") }));
+      return Effect.succeed(done());
     }),
   },
   "deploys.history": {

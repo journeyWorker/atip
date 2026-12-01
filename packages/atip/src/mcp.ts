@@ -11,8 +11,8 @@
  * `resultType: "complete"`. `serveStdio` runs it over newline-delimited stdin and stdout.
  */
 import { type CatalogOperation, MCP_TOOLS, type McpTool } from "./catalog.ts";
-import type { FailureDetails } from "./codes.ts";
-import { failureEnvelope, failureOf, tooLarge, unresolved } from "./core.ts";
+import { conditionOf, type FailureDetails } from "./codes.ts";
+import { type Envelope, failureEnvelope, failureOf, tooLarge, unresolved } from "./core.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import type { Tool } from "./tool.ts";
 
@@ -33,7 +33,24 @@ export interface McpHandlerOptions {
   readonly stdio?: boolean;
   /** The authenticated caller of the connection, when the transport has one. */
   readonly caller?: string;
+  /**
+   * The deployment's settings of the tasks it reports (binding-mcp 7.2.2): `ttlMs`, how long a task is kept from its
+   * creation (`null`, the default: not stated), and `pollIntervalMs`, how often a client should poll (omitted unless set).
+   *
+   * A task is the work an `async` operation accepted, and `taskId` is its `meta.work.id`; `tasks/get`, `tasks/update`
+   * and `tasks/cancel` ask the operation's monitor. A `taskId` names no operation, so the handler asks the catalog's
+   * monitors in declared order, each once, and the first answer that carries `meta.work` with that id is the task. A
+   * tool with more than one monitor therefore issues work ids that are unique across them. When no answer is the task,
+   * the id is unknown (`-32602`) only if every monitor refused it as no work of its (`NOT_FOUND`, `EXPIRED`, or
+   * `INPUT_INVALID` on `/id`); any other failure means the server could not look (`-32603`).
+   */
+  readonly tasks?: { readonly ttlMs?: number | null; readonly pollIntervalMs?: number };
 }
+
+/** The Tasks extension (binding-mcp 7.2). */
+const TASKS = "io.modelcontextprotocol/tasks";
+/** The JSON-RPC error of a task method called by a client without the Tasks extension (binding-mcp 7.2.4). */
+const MISSING_REQUIRED_CLIENT_CAPABILITY = -32021;
 
 /** A JSON-RPC message the server sends: a response, or a notification before it. */
 export type JsonRpcMessage = JsonObject;
@@ -57,13 +74,92 @@ const rpcError = (id: Json, code: number, message: string, data?: Json): JsonRpc
 /** The MCP server of a tool. */
 export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHandler => {
   const stdio = options.stdio ?? false;
+  const ttlMs = options.tasks?.ttlMs ?? null;
+  const pollIntervalMs = options.tasks?.pollIntervalMs;
+  if (ttlMs !== null && !(Number.isInteger(ttlMs) && ttlMs >= 0)) throw new Error(`tasks.ttlMs ${ttlMs} is null or an integer of at least 0`);
+  if (pollIntervalMs !== undefined && !(Number.isInteger(pollIntervalMs) && pollIntervalMs > 0))
+    throw new Error(`tasks.pollIntervalMs ${pollIntervalMs} is a positive integer`);
   const catalog = tool.catalog("mcp", stdio);
   const level = catalog.level;
   const instructions = `${tool.name}: call the tool \`read\` with {"operation":"schema"} to learn every operation, argument and error${
     level === "L2" ? `; the guides are \`read\` with {"operation":"skills.list"} and {"operation":"skills.get"}` : ""
   }. Every answer is one envelope in structuredContent.`;
-  /** What the server offers (binding-mcp 5.1.4): the three tools, which never change. */
-  const capabilities: JsonObject = { tools: {} };
+  /** The monitors of the catalog's `async` operations, in declared order: a task is the work one of them reports (7.2). */
+  const monitors = [
+    ...new Set(
+      [...catalog.operations.values()].flatMap((operation) => {
+        const monitor = (operation.document["async"] as JsonObject | undefined)?.["monitor"];
+        return typeof monitor === "string" ? [monitor] : [];
+      }),
+    ),
+  ];
+  /** What the server offers (binding-mcp 5.1.4): the three tools, which never change, and the Tasks extension at L2. */
+  const capabilities: JsonObject = {
+    tools: {},
+    ...(level === "L2" && monitors.length > 0 ? { extensions: { [TASKS]: {} } } : {}),
+  };
+  const context = { stdio, ...(options.caller === undefined ? {} : { caller: options.caller }) };
+  const settings = { ttlMs, ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }) };
+  /** The task members `meta.work` gives (binding-mcp 7.2.2). */
+  const taskOf = (work: JsonObject, status: string): JsonObject => ({
+    taskId: work["id"] as string,
+    status,
+    createdAt: work["createdAt"] as string,
+    lastUpdatedAt: work["updatedAt"] as string,
+    ...settings,
+  });
+  /** Whether a monitor's refusal says the id is no work of its: `NOT_FOUND`, `EXPIRED`, or `INPUT_INVALID` on `/id`. */
+  const notMine = (envelope: Envelope): boolean => {
+    const error = envelope["error"];
+    if (!isJsonObject(error) || error["refused"] !== true) return false;
+    const condition = conditionOf(error["code"] as string);
+    return condition === "NOT_FOUND" || condition === "EXPIRED" || (error["code"] === "INPUT_INVALID" && error["field"] === "/id");
+  };
+  type Lookup =
+    | { readonly kind: "task"; readonly monitor: string; readonly work: JsonObject }
+    | { readonly kind: "unknown" }
+    | { readonly kind: "unreachable"; readonly envelope?: Envelope };
+  /**
+   * The task `taskId` names: the first monitor, in declared order, whose answer without waiting carries `meta.work` with
+   * that id. When none does, the id is unknown only if every monitor said it is no work of its; any other failure means
+   * the server could not look (binding-mcp 7.2.4).
+   */
+  const lookup = async (taskId: Json | undefined): Promise<Lookup> => {
+    if (typeof taskId !== "string") return { kind: "unknown" };
+    let unreachable: Lookup | undefined;
+    for (const monitor of monitors) {
+      const answered = await tool.handle("mcp", { operation: monitor, arguments: { id: taskId } }, context);
+      if (answered.kind !== "envelope") {
+        unreachable ??= { kind: "unreachable" };
+        continue;
+      }
+      const meta = answered.envelope["meta"];
+      const work = isJsonObject(meta) ? meta["work"] : undefined;
+      if (isJsonObject(work) && work["id"] === taskId) return { kind: "task", monitor, work };
+      if (!notMine(answered.envelope)) unreachable ??= { kind: "unreachable", envelope: answered.envelope };
+    }
+    return unreachable ?? { kind: "unknown" };
+  };
+  /** A task method (binding-mcp 7.2.4), for a client that declared the Tasks extension. */
+  const taskMethod = async (id: Json, method: string, params: JsonObject): Promise<JsonRpcMessage> => {
+    if (method === "subscriptions/listen") return answer(id, { taskIds: [] });
+    const found = await lookup(params["taskId"]);
+    if (found.kind === "unknown") return rpcError(id, -32602, "Invalid params: unknown taskId");
+    if (found.kind === "unreachable") return rpcError(id, -32603, "Internal error", found.envelope);
+    if (method !== "tasks/get") return answer(id, {});
+    const { work } = found;
+    const state = work["state"];
+    if (state === "working" || state === "cancelled") return answer(id, taskOf(work, state));
+    // an ended work: the result is the monitor's answer to a wait, which ends at once (7.2.3)
+    const waited = await tool.handle("mcp", { operation: found.monitor, arguments: { id: work["id"] as string, wait: true } }, context);
+    if (waited.kind !== "envelope") return rpcError(id, -32603, "Internal error");
+    const envelope = waited.envelope;
+    const ended = isJsonObject(envelope["meta"]) ? (envelope["meta"] as JsonObject)["work"] : undefined;
+    return answer(id, {
+      ...taskOf(isJsonObject(ended) ? ended : work, "completed"),
+      result: { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true },
+    });
+  };
   const discover = { operation: "schema", arguments: {} };
   const refusal = (operation: string | undefined, schemaVersion: string, code: string, details: FailureDetails) =>
     failureEnvelope(tool.core, operation, schemaVersion, failureOf(code, details));
@@ -77,7 +173,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     return typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0";
   };
   /** A `tools/call`, resolved in the order of binding-mcp 2.1.2: the tool, the operation, its effect, the size, the document. */
-  const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
+  const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void, tasksOn: boolean): Promise<JsonRpcMessage> => {
     const name = params["name"];
     if (typeof name !== "string" || !(MCP_TOOLS as ReadonlyArray<string>).includes(name))
       return rpcError(
@@ -137,20 +233,23 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           ...(given === null ? {} : { received: given }),
         }),
       );
+    // accepted work becomes a task for a client that declared the extension, which gets no progress (7.2.1, 7.2.3)
+    const asTask = tasksOn && operation.document["async"] !== undefined;
     const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
-    const token = meta["progressToken"];
+    const token = asTask ? undefined : meta["progressToken"];
     // one `notifications/progress` per stream event or wait report, only for a caller that gave a token (6.2, 7.1)
     let count = 0;
     const progress = (message: string) => {
       if (typeof token === "string" || typeof token === "number")
         notify({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: ++count, message } });
     };
-    const answered = await tool.handle(
-      "mcp",
-      { operation: operationId, arguments: given ?? {} },
-      { stdio, progress, ...(options.caller === undefined ? {} : { caller: options.caller }) },
-    );
-    if (answered.kind === "envelope") return result(id, answered.envelope);
+    const answered = await tool.handle("mcp", { operation: operationId, arguments: given ?? {} }, { ...context, progress });
+    if (answered.kind === "envelope") {
+      const work = isJsonObject(answered.envelope["meta"]) ? (answered.envelope["meta"] as JsonObject)["work"] : undefined;
+      if (asTask && answered.envelope["ok"] === true && isJsonObject(work))
+        return { jsonrpc: "2.0", id, result: { resultType: "task", ...taskOf(work, "working") } };
+      return result(id, answered.envelope);
+    }
     let last: JsonObject = {};
     for await (const line of answered.lines) {
       last = line;
@@ -179,6 +278,9 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       return rpcError(id, -32602, `Invalid params: every request carries ${VERSION_KEY} and ${CAPABILITIES_KEY} in _meta`, { supported: [MCP_REVISION] });
     if (requested !== MCP_REVISION)
       return rpcError(id, UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", { supported: [MCP_REVISION], requested });
+    // the client's capabilities on this request: a task is returned, and its methods answered, only when they name the extension
+    const extensions = (meta[CAPABILITIES_KEY] as JsonObject)["extensions"];
+    const tasksOn = isJsonObject(extensions) && isJsonObject(extensions[TASKS]);
     switch (parsed["method"]) {
       case "server/discover":
         return answer(id, {
@@ -192,7 +294,17 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       case "tools/list":
         return answer(id, { tools: tool.toolsList() as unknown as Json, ttlMs: TOOLS_LIST_TTL_MS, cacheScope: "public" });
       case "tools/call":
-        return call(id, params, notify);
+        return call(id, params, notify, tasksOn);
+      case "tasks/get":
+      case "tasks/update":
+      case "tasks/cancel":
+      case "subscriptions/listen":
+        if (capabilities["extensions"] === undefined) return rpcError(id, -32601, "Method not found");
+        if (!tasksOn)
+          return rpcError(id, MISSING_REQUIRED_CLIENT_CAPABILITY, "The Tasks extension is required", {
+            requiredCapabilities: { extensions: { [TASKS]: {} } },
+          });
+        return taskMethod(id, parsed["method"], params);
       default:
         return rpcError(id, -32601, "Method not found");
     }
