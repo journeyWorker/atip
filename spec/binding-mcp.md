@@ -434,6 +434,11 @@ carry these members derived from `meta.work` (`spec/core.md` 9.1, 9.2):
 A task's `status` is never `"input_required"` (2.2.4). Progress notifications (`notifications/progress`) are not sent
 on tasks.
 
+The nested `result` has the members of the monitor operation's `CallToolResult` (`content`, `structuredContent`,
+`isError`) and no `resultType`: `resultType` is a member of the `tasks/get` result itself, as in every example of the
+Tasks extension, whose text does not say whether the nested object repeats it. A client ignores a `resultType` it finds
+inside the nested `result`.
+
 7.2.4. **Task methods (`tasks/get`, `tasks/update`, `tasks/cancel`, `subscriptions/listen`).**
 
 - If the client did not declare `"io.modelcontextprotocol/tasks"` in `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions`
