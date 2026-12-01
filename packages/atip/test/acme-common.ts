@@ -610,9 +610,10 @@ export const acmeOperations = (world: AcmeWorld) => ({
       maxBytes: 4096,
       examples: [{ team: "core", name: "Grace Hopper" }, { team: "core", name: "Grace Hopper", dryRun: true }],
     }),
-    handler: run<{ readonly team: string; readonly name: string }>((args) =>
+    // an `id` in the request is the client-chosen identifier of a session that replaces this operation's document
+    handler: run<{ readonly team: string; readonly name: string; readonly id?: string }>((args) =>
       args.team === "core"
-        ? Effect.succeed({ id: "42", name: args.name, profile: null, tags: [] })
+        ? Effect.succeed({ id: args.id ?? "42", name: args.name, profile: null, tags: [] })
         : TeamNotFound.fail({ message: `no team ${args.team}`, field: "/team" })),
   },
   "members.delete": {

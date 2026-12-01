@@ -493,15 +493,13 @@ pub(crate) fn http_exchange(
         if expect.is_none() {
             let empty = Map::new();
             let raw_body = request["body"].as_object().unwrap_or(&empty);
-            let own: Vec<String> = catalog
-                .body_arguments(operation)
-                .iter()
-                .map(|argument| text(&argument["name"]).into_owned())
-                .collect();
+            // an argument that travels outside the body: a control argument, the key, and a path segment (`id` only on
+            // an operation on an item, so it is a body argument on `create` and on an action on the collection)
             let misplaced = raw_body.keys().find(|name| {
-                (CONTROL_ARGUMENTS.contains(&name.as_str())
-                    || ["id", "parent", "idempotencyKey"].contains(&name.as_str()))
-                    && !own.contains(name)
+                CONTROL_ARGUMENTS.contains(&name.as_str())
+                    || name.as_str() == "idempotencyKey"
+                    || (name.as_str() == "id" && route.id.is_some())
+                    || (name.as_str() == "parent" && route.parent.is_some())
             });
             if let Some(id) = &route.id {
                 arguments.insert("id".into(), Value::from(id.as_str()));

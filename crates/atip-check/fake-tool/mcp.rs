@@ -71,6 +71,11 @@ fn handle(line: &str) {
             return;
         }
     }
+    if method == "subscriptions/listen" && atip::mcp::declares_tasks(params) {
+        send(&atip::mcp::subscription_acknowledged(id));
+        send(&json!({"jsonrpc": "2.0", "id": id, "result": atip::mcp::subscription_closed(id)}));
+        return;
+    }
     let answered = match method {
         "server/discover" => Ok(discover()),
         "tools/list" => {
@@ -220,9 +225,6 @@ fn call(params: &Value) -> Result<Value, Value> {
 fn tasks(method: &str, params: &Value) -> Result<Value, Value> {
     if !atip::mcp::declares_tasks(params) {
         return Err(atip::mcp::tasks_required());
-    }
-    if method == "subscriptions/listen" {
-        return Ok(json!({"taskIds": []}));
     }
     let monitors = atip::mcp::monitors(&CATALOG);
     let lookup = atip::mcp::find_task(&monitors, &params["taskId"], |monitor, arguments| {

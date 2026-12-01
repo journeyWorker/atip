@@ -432,7 +432,14 @@ describe("what defineOperation and defineTool refuse (core 7.4 step 5)", () => {
 
   test("its code has the condition REQUIRED", () => {
     expect(() => job({ reconciliation: { error: Busy, inspect: () => ({ operation: "jobs", arguments: {} }) } })).toThrow(
-      /reconciliation.error QUEUE_UNAVAILABLE is a code whose condition is REQUIRED/,
+      /reconciliation.error QUEUE_UNAVAILABLE is a code of the tool.s own whose condition is REQUIRED/,
+    );
+  });
+
+  test("its code is the tool's own, never a core code", () => {
+    const core = { ...Busy, code: "AUTHENTICATION_REQUIRED" } as unknown as typeof Busy;
+    expect(() => job({ reconciliation: { error: core, inspect: () => ({ operation: "jobs", arguments: {} }) } })).toThrow(
+      /reconciliation.error AUTHENTICATION_REQUIRED is a code of the tool's own whose condition is REQUIRED/,
     );
   });
 

@@ -461,8 +461,17 @@ inside the nested `result`.
     acknowledgement `{"resultType": "complete"}` without changing state.
   - `tasks/cancel` initiates cooperative cancellation when the tool supports cancelling that work and returns the empty
     acknowledgement `{"resultType": "complete"}`.
-  - `subscriptions/listen` with `taskIds` returns the acknowledgement listing no subscribed task ids (the server emits
-    no `notifications/tasks` push notifications in `2.0`, so clients poll `tasks/get`).
+  - `subscriptions/listen` with `notifications.taskIds` (the filter field the Tasks extension adds to the
+    subscription filter of MCP `2026-07-28`) is answered as MCP defines the subscription stream, with no task id
+    subscribed, because the server emits no `notifications/tasks` push notifications in `2.0` (clients poll
+    `tasks/get`). The first and only message before the response is the notification
+    `notifications/subscriptions/acknowledged`, whose `params.notifications` is `{"taskIds": []}` and whose
+    `params._meta` carries `io.modelcontextprotocol/subscriptionId`, the `id` of the request. The server then ends the
+    subscription with the graceful closure: the JSON-RPC response to the request, whose result is
+    `{"resultType": "complete", "_meta": {"io.modelcontextprotocol/subscriptionId": <id>}}`. The shapes are those of
+    the MCP `2026-07-28` pages "Subscriptions" and the Tasks extension schema (`subscriptions/listen`,
+    `notifications/subscriptions/acknowledged`, `TaskSubscriptionNotifications`). A task id the request names, known or
+    not, is not an error: the acknowledgement lists none.
 
 ## 8. Conformance and checker verification
 

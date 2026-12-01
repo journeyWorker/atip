@@ -53,6 +53,9 @@ export const defineTool = (options: ToolOptions): Tool => {
       const names = target?.arguments.map((argument) => argument.name) ?? [];
       if (target === undefined || target.document["effect"] !== "read" || !names.includes("wait") || !names.includes("timeout"))
         throw new Error(`${id}: async.monitor ${monitor} is a read operation of the tool with wait and timeout (core 9.1)`);
+      const demanded = target.arguments.filter((argument) => argument.required === true && argument.name !== "id").map((argument) => argument.name);
+      if (demanded.length > 0)
+        throw new Error(`${id}: async.monitor ${monitor} requires ${demanded.join(", ")}; a monitor is called with the work's id alone (core 9.1)`);
     }
     if (options.idempotency === undefined && operation.arguments.some((argument) => argument.name === "idempotencyKey"))
       throw new Error(`${id} takes idempotencyKey: give defineTool an idempotency store (core 7.4)`);

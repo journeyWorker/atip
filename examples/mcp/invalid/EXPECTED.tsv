@@ -142,3 +142,5 @@ wrong-tool-not-refused.json	mcp.wrong-tool	error.refused-differs-from-registry	t
 wrong-tool-on-the-right-tool.json	mcp.wrong-tool
 task-lookup-failed-for-denied.json	mcp.task-unknown-id
 task-lookup-failed-for-invalid-id.json	mcp.task-unknown-id
+subscription-listen-answered-with-task-ids.json	mcp.subscription-result
+subscription-listen-without-acknowledgement.json	mcp.subscription-acknowledged

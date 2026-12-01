@@ -50,6 +50,8 @@ const TASK_SHAPE: &str = "mcp.task-shape";
 const TASK_RESULT_TYPE: &str = "mcp.task-result-type";
 const TASK_UNKNOWN: &str = "mcp.task-unknown-id";
 const TASK_LOOKUP: &str = "mcp.task-lookup-failed";
+const SUBSCRIPTION_ACK: &str = "mcp.subscription-acknowledged";
+const SUBSCRIPTION_RESULT: &str = "mcp.subscription-result";
 const TASK_CAPABILITY: &str = "mcp.task-method-without-extension";
 const TASK_STATUS: &str = "mcp.task-status";
 const SKILLS_SURFACE: &str = "mcp.skills-surface";
@@ -149,6 +151,31 @@ fn scenario_work<'r>(
         .map(|scenario| &scenario["meta"]["work"])
         .filter(|work| work.is_object());
     (scenario, work)
+}
+
+/// The answer to `subscriptions/listen` (MCP binding 7.2.4): the acknowledgement that lists no task id, then the graceful
+/// closure.
+fn subscription_problems(exchange: &Value) -> Vec<String> {
+    let id = &exchange["request"]["id"];
+    let notes = list(&exchange["notifications"]);
+    let mut out = Vec::new();
+    let ack = crate::mcp::subscription_acknowledged(id);
+    if notes.len() != 1 || !same(&notes[0], &ack) {
+        out.push(bad(
+            SUBSCRIPTION_ACK,
+            format!("subscriptions/listen is acknowledged first by {ack}, and nothing else precedes the response (binding-mcp 7.2.4)"),
+        ));
+    }
+    if !same(
+        &exchange["response"]["result"],
+        &crate::mcp::subscription_closed(id),
+    ) {
+        out.push(bad(
+            SUBSCRIPTION_RESULT,
+            format!("the response to subscriptions/listen is the graceful closure {} (binding-mcp 7.2.4)", crate::mcp::subscription_closed(id)),
+        ));
+    }
+    out
 }
 
 /// One JSON-RPC exchange of the MCP binding: one line per problem.
@@ -364,6 +391,7 @@ pub(crate) fn mcp_exchange(
             return out;
         }
         if method == "subscriptions/listen" {
+            out.extend(subscription_problems(exchange));
             return out;
         }
         let (scenario, work) = scenario_work(exchange, reference);
