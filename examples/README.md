@@ -69,15 +69,17 @@ order (`schema-tree-acme.search-ranked.json`).
 
 A file in `cli/`, `http/` or `mcp/` is one session: `{binding, tool, title, base?, transport?, authentication?, catalog?, exchanges}`.
 `base` is the HTTP URL prefix, `"transport": "stdio"` marks an MCP server that shares a file system with its caller.
-`catalog` is `{operations: [<operation document>]}`: the session talks to the reference catalog of `acme` with those operation
-documents replaced (`http/openapi-async-preview.json`: an async `deploys.create` that can dry-run, an async destructive
-`members.purge`; `mcp/tasks-lookup.json`: a `deploys.get` that can answer `STORE_UNAVAILABLE`). The replaced catalog is
+`catalog` is `{operations?, collections?, schemas?}`, each a list of documents: the session talks to the reference catalog of `acme`
+with those documents replaced (`http/openapi-async-preview.json`: an async `deploys.create` that can dry-run, an async destructive
+`members.purge`; `mcp/tasks-lookup.json`: a `deploys.get` that can answer `STORE_UNAVAILABLE`, `DEPLOYMENT_DENIED` and
+`INPUT_INVALID` on `/id`; `http/relations-limits.json`: `users` with two `many` relations). The replaced catalog is
 judged like any other. Each exchange has a `request` and a `response`, and optionally `scenario` (a document of `core/` the recorded envelope
 must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9, of that `meta.next` step) and, on MCP,
 `notifications`.
 
 The answer of a few operations is fixed by their arguments alone (`build`): within one session, with no other write between
 them, equal arguments get equal answers. No such rule holds for the others (a monitor answers `working`, then `completed`).
+`http/stream-after-write.json` has a write between two equal `build` requests, so it compares nothing across it.
 
 Every file of `cli/`, `http/` and `mcp/` (the `invalid/` ones too) is `JSON.stringify(value, null, 2)` and a newline, so a
 person can read it and a diff shows what changed; the checker fails on any other layout. An invalid session holds the

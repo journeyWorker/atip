@@ -1755,7 +1755,7 @@ function queryProblems(cat: Catalog, op: JO, doc: JO): string[] {
   }
   return out
 }
-/** `maxLimit` on `limit` and on `include.<relation>.limit`, in that order (core 4.4 step 2 (d)); a `limit` that is no integer of at least 1 is the query profile's. */
+/** `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations (core 4.4 step 2 (d)); a `limit` that is no integer of at least 1 is the query profile's. */
 function maxLimitProblems(cat: Catalog, op: JO, doc: JO): string[] {
   const query = queryOf(cat, op)
   if (!query) return []
@@ -1763,9 +1763,10 @@ function maxLimitProblems(cat: Catalog, op: JO, doc: JO): string[] {
   const maxLimit = prop(query.limits, "maxLimit")
   if (typeof doc.limit === "number" && typeof maxLimit === "number" && doc.limit > maxLimit) out.push(bad(QRY.maxLimit, `/limit ${doc.limit} is over maxLimit ${maxLimit}`))
   if (isObject(doc.include))
-    for (const [name, options] of Object.entries(doc.include)) {
-      const decl = relationOf(query, name)
-      if (decl && isObject(options) && typeof options.limit === "number" && decl.maxLimit !== undefined && options.limit > Number(decl.maxLimit)) out.push(bad(QRY.maxLimit, `/include/${name}/limit ${options.limit} is over maxLimit ${String(decl.maxLimit)}`))
+    for (const decl of objects(query.relations)) {
+      const name = String(decl.name)
+      const options = doc.include[name]
+      if (isObject(options) && typeof options.limit === "number" && decl.maxLimit !== undefined && options.limit > Number(decl.maxLimit)) out.push(bad(QRY.maxLimit, `/include/${name}/limit ${options.limit} is over maxLimit ${String(decl.maxLimit)}`))
     }
   return out
 }
@@ -3283,7 +3284,7 @@ function parseArgv(cat: Catalog, argv: string[]): Parsed {
 type Exchange = { scenario?: string; from?: { exchange: number; next?: number; hint?: boolean }; request: JO; response: JO; notifications?: JO[] }
 /** An HTTP session's `authentication`: the `Authorization` values the deployment accepts, and the operations that answer without a caller. */
 type Authentication = { credentials?: string[]; open?: string[] }
-type ExchangeFile = { binding: string; tool: string; title?: string; base?: string; transport?: string; authentication?: Authentication; catalog?: { operations: JO[] }; exchanges: Exchange[] }
+type ExchangeFile = { binding: string; tool: string; title?: string; base?: string; transport?: string; authentication?: Authentication; catalog?: { operations?: JO[]; collections?: JO[]; schemas?: JO[] }; exchanges: Exchange[] }
 type Reference = { cat: Catalog; envelopes: Map<string, JO>; streams: Map<string, JO[]> }
 
 function sseEvents(body: string): { event?: string; data?: string; other: string[] }[] {
@@ -3339,7 +3340,8 @@ function requestedOperation(file: ExchangeFile, ex: Exchange, cat: Catalog, base
   }
   if (file.binding === "http") {
     const resolved = resolveRoute(cat, base, String(ex.request.path))
-    return resolved.kind === "operation" ? { operation: String(resolved.routes[0].op.operation), request: requestOf(file, ex) } : undefined
+    const route = resolved.kind === "operation" ? resolved.routes.find((r) => r.methods.includes(String(ex.request.method)) || (ex.request.method === "HEAD" && r.methods.includes("GET"))) : undefined
+    return route ? { operation: String(route.op.operation), request: requestOf(file, ex) } : undefined
   }
   const inner = isObject(ex.request.params) ? prop(ex.request.params, "arguments") : undefined
   return isObject(inner) && typeof inner.operation === "string" ? { operation: inner.operation, request: requestOf(file, ex) } : undefined
@@ -3350,7 +3352,8 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
   if (!["cli", "http", "mcp"].includes(file.binding)) return [bad(EXC.binding, `binding ${file.binding} is none of cli, http, mcp`)]
   const stdio = file.binding === "mcp" && file.transport === "stdio"
   // a session may talk to the reference catalog with some operation documents replaced; that catalog is judged like any other
-  const served = (file.catalog?.operations ?? []).reduce((c, doc) => substitute(c, { data: doc }), ref.cat)
+  const replaced = [...(file.catalog?.schemas ?? []), ...(file.catalog?.operations ?? []), ...(file.catalog?.collections ?? [])]
+  const served = replaced.reduce((c, doc) => substitute(c, { data: doc }), ref.cat)
   if (file.catalog) out.push(...catalogProblems(served))
   const cat = projectCatalog(served, file.binding, stdio)
   const base = file.base ?? ""
@@ -4224,9 +4227,14 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (typeof operation !== "string") return fail("INPUT_INVALID", operation === undefined ? "MISSING_ARGUMENT" : "INVALID_VALUE")
   if (!op) return fail(cat.collections.has(operation) ? "OPERATION_REQUIRED" : "OPERATION_NOT_FOUND")
   const inner = isObject(toolArguments.arguments) ? toolArguments.arguments : {}
-  // a monitor that failed for a reason other than "this id is no work of mine" leaves the id unlooked: the server could not look (binding-mcp 7.2.4)
   const watched = typeof inner.id === "string" && opIds(cat).some((id) => isObject(cat.ops.get(id)?.async) && prop(cat.ops.get(id)?.async, "monitor") === operation)
-  if (watched && err && !isObject(prop(sc.meta, "work")) && !["NOT_FOUND", "EXPIRED"].includes(String(conditionOf(String(err.code))))) state.unlooked.add(String(inner.id))
+  // the monitor's answer says the id is no work of the caller's with NOT_FOUND, EXPIRED or DENIED, or INVALID on /id; any other answer without meta.work is "could not look" (binding-mcp 7.2.4)
+  if (watched && err && !isObject(prop(sc.meta, "work"))) {
+    const condition = conditionOf(String(err.code))
+    const notMine = ["NOT_FOUND", "EXPIRED", "DENIED"].includes(String(condition)) || (condition === "INVALID" && err.field === "/id")
+    if (notMine) state.unlooked.delete(String(inner.id))
+    else state.unlooked.add(String(inner.id))
+  }
   const notObject = toolArguments.arguments !== undefined && !isObject(toolArguments.arguments)
   if (op.effect !== tool) {
     const hint = err && isObject(err.hint) ? err.hint : undefined
