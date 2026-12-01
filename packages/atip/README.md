@@ -1,7 +1,7 @@
 # @journeykit/atip
 
 The [atip/2](https://github.com/journeyWorker/atip) contract (contract version `2.0`) for TypeScript tools built on
-Effect 4 and zod 4. You declare each operation once with `defineOperation` and a zod object (`z.object`) as its input.
+Effect 4. You declare each operation once with `defineOperation`, its input and outputs in zod 4 or in Effect Schema.
 `defineTool` derives the catalog, the input and output JSON Schemas, the error and warning registries and the OpenAPI
 3.1 document from those declarations, and serves them through one transport-free core over the CLI (`runCli`), HTTP
 (`fetchHandler`) and MCP (`mcpHandler`, three tools named by effect: `read`, `write`, `destructive`) bindings.
@@ -12,13 +12,16 @@ on `atip/1` stay on `@journeykit/atip` 0.2.
 ## Install
 
 ```sh
-bun add @journeykit/atip effect zod
+bun add @journeykit/atip effect      # with Effect Schema
+bun add @journeykit/atip effect zod  # with zod
 ```
 
 `effect` (^4.1.1) is a peer dependency: your tool and this package share one copy of Effect, and handlers return an
 `Effect` whose error channel is typed to the operation's declared errors and the twelve core codes (`CoreErrors`). `zod`
-(^4.6.7) is a dependency: declare inputs and outputs with zod 4. The package ships ESM JavaScript with `.d.ts` files and
-runs on Node 22 or later and on Bun.
+(^4.6.7) is a dependency of the package, which writes its own wire shapes in zod; add it to your tool when you declare
+operations in zod. Both libraries take the same path through the package: Standard Schema to decode an input and JSON
+Schema (draft 2020-12) to publish the catalog, so a zod tool and an Effect tool that say the same thing publish the same
+catalog. The package ships ESM JavaScript with `.d.ts` files and runs on Node 22 or later and on Bun.
 
 ## A tool in one file
 
@@ -75,18 +78,48 @@ export const fetch = fetchHandler(acme);
 await mcpHandler(acme, { stdio: true }).serveStdio(process.stdin, (line) => process.stdout.write(line));
 ```
 
-`packages/atip/smoke.mjs` runs this tool across all three bindings on Node and on Bun.
+The same operation in Effect Schema: the input is a `Schema.Struct`, metadata goes in `.annotate`, and the output's data
+is its encoded form, what goes on the wire.
+
+```ts
+import { Effect, Schema } from "effect";
+import { defineOperation, report } from "@journeykit/atip";
+
+const memberShow = defineOperation(
+  {
+    operation: "member_show",
+    summary: "Show one member",
+    effect: "read",
+    input: Schema.Struct({
+      number: Schema.Int.annotate({ description: "The member's number", cli: { position: 0 } }),
+    }),
+    outputs: [report("Member", Schema.Struct({ number: Schema.Int, name: Schema.String }))],
+    errors: [MemberNotFound],
+    examples: [{ number: 7 }],
+  },
+  (args) =>
+    args.number === 7
+      ? Effect.succeed({ number: 7, name: "Ada" })
+      : MemberNotFound.fail({ message: `no member ${args.number}`, field: "/number" }),
+);
+```
+
+`packages/atip/smoke.mjs` runs both versions of this tool across all three bindings on Node and on Bun.
 
 ## Declaring arguments
 
-Each property of an operation's `input` (`z.object`) becomes an argument object in the catalog (`core 12.5.1`). Its name
-must be lower camelCase (`^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`), must not end in `Id` (`core 4.1.4`), and must not be one
-of the reserved CLI flag names `json`, `input`, `help` or `version` (`core 4.3.3`). Every non-reserved argument requires
-help text via `.describe("...")` or `.meta({ description: "..." })`.
+Each member of an operation's `input` (`z.object` or `Schema.Struct`) becomes an argument object in the catalog
+(`core 12.5.1`). Its name must be lower camelCase (`^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`), must not end in `Id`
+(`core 4.1.4`), and must not be one of the reserved CLI flag names `json`, `input`, `help` or `version` (`core 4.3.3`).
+Every non-reserved argument requires help text: `.describe("...")` or `.meta({ description: "..." })` in zod,
+`.annotate({ description: "..." })` in Effect Schema. The argument helpers come from the subpath of your library,
+`@journeykit/atip/zod` or `@journeykit/atip/effect`, under the same names.
+
+In zod:
 
 ```ts
 import { z } from "zod";
-import { jsonArgument, pathArgument, reserved, sharedArgument } from "@journeykit/atip";
+import { jsonArgument, pathArgument, reserved, sharedArgument } from "@journeykit/atip/zod";
 
 const team = sharedArgument("team", z.string().meta({ description: "The team", cli: { short: "t" } }));
 
@@ -117,26 +150,76 @@ const input = z.object({
 });
 ```
 
-- **Value types and domains.** The package reads `z.toJSONSchema(schema, { io: "input" })` to derive `valueType`,
-  `possibleValues` (for `z.enum([...])`), and `domain` (`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`,
-  `multipleOf`, `minLength`, `maxLength`, `pattern`). Use `pathArgument()` for `valueType: "path"` and
-  `jsonArgument(domain?)` for `valueType: "json"` (any non-null JSON value checked against `domain`).
-- **Required, optional and defaults.** A field is `required: true` unless wrapped in `.optional()` or `.default(value)`.
-  A `boolean` argument (`z.boolean().optional()`) and a `cli.count` integer argument are always optional and default to
-  `false` and `0`. A runtime-computed default is declared with `.optional()` and `.meta({ defaultNote: "..." })`.
-- **CLI metadata (`CliFacts`).** Pass `.meta({ cli: { ... } })` for CLI-only facts (`binding-cli 2.3`): `position`
+The same arguments in Effect Schema:
+
+```ts
+import { Effect, Schema } from "effect";
+import { jsonArgument, pathArgument, reserved, sharedArgument } from "@journeykit/atip/effect";
+
+const team = sharedArgument("team", Schema.String.annotate({ description: "The team", cli: { short: "t" } }));
+
+const input = Schema.Struct({
+  team,
+  number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+    description: "The member's number",
+    cli: { position: 0 },
+  }),
+  tag: Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/u))).annotate({
+    description: "A tag the member carries",
+    cli: { commaList: true },
+  }),
+  role: Schema.optionalKey(Schema.Array(Schema.Literals(["owner", "maintainer", "member"]))).annotate({
+    description: "A role the member holds",
+    cli: { commaList: true },
+  }),
+  verbose: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 2 }))
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed(0)))
+    .annotate({ description: "Detail per step (at most 2)", cli: { short: "v", count: true } }),
+  file: Schema.Array(pathArgument())
+    .pipe(Schema.withDecodingDefaultKey(Effect.succeed(["acme.yaml"])))
+    .annotate({ description: "The files to check", cli: { position: 1, variadic: true } }),
+  filter: Schema.optionalKey(jsonArgument({ type: ["object", "boolean"] })).annotate({
+    description: "A filter object or boolean",
+    cli: { valueName: "FILTER_JSON" },
+  }),
+  dryRun: reserved.dryRun,
+});
+```
+
+- **Value types and domains.** The package reads the argument's JSON Schema (`z.toJSONSchema`,
+  `Schema.toJsonSchemaDocument`) to derive `valueType`, `possibleValues` (for `z.enum([...])` and `Schema.Literals`),
+  and `domain` (`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minLength`, `maxLength`,
+  `pattern`, `format`). Use `pathArgument()` for `valueType: "path"` and `jsonArgument(domain?)` for
+  `valueType: "json"` (any non-null JSON value checked against `domain`). In Effect Schema, a number is
+  `Schema.Finite` (`Schema.Number` also admits `NaN` and the infinities) and an integer `Schema.Int`.
+- **Required, optional and defaults.** An argument is `required: true` unless it is optional (`.optional()`,
+  `Schema.optionalKey`) or has a default (`.default(value)`, `Schema.withDecodingDefaultKey(Effect.succeed(value))`).
+  `Schema.optional` is refused: it also admits `undefined`, which JSON has no value for. A `boolean` argument and a
+  `cli.count` integer argument are always optional and default to `false` and `0`. A default must be a JSON value a
+  caller could send: one that fails the argument's own value type and domain (a default transformed off the wire type,
+  such as `.default("42").transform(Number)`) is refused, and so is one that differs between two decodings (computed at
+  each call). Declare such a default as an optional argument with the metadata `defaultNote: "..."`.
+- **CLI metadata (`CliFacts`).** Pass `cli: { ... }` in the metadata for CLI-only facts (`binding-cli 2.3`): `position`
   (0-based positional operand index; absent means a `--kebab-case` option flag), `variadic` (`true` on the last
   positional array operand), `short` (single ASCII letter), `valueName` (placeholder in `--help`; omitted when equal to
   the upper-case snake name), `env` (environment variable fallback), `commaList` (split argv and `env` values on `,`),
-  and `count` (each `--flag` increments an integer from `0`).
+  and `count` (each `--flag` increments an integer from `0`). `@journeykit/atip/effect` adds `cli` and `defaultNote` to
+  Effect's annotation types.
+- **Every check is published.** A domain states every restriction of an argument's value (Annex V), so `defineTool`
+  refuses a check the argument's JSON Schema leaves out: a zod `.refine()` (before or after a `.transform()`), a check
+  after a `.transform()` or `.pipe()`, an Effect filter without a JSON Schema or on the decoded side of a
+  transformation, a pattern without the `u` flag (Effect publishes no pattern without it), and a restriction of a
+  repeatable argument's list (`.max(3)` on the array). It also refuses a domain outside the profile of Annex V, such as
+  a pattern with `.` or a `|` outside parentheses. Declare such a check as a validator.
 - **Shared arguments.** `sharedArgument(name, schema)` tags a schema so every operation using it under `name` lists
-  `"name"` by string in `operation.arguments` and shares one definition in `tree.arguments` (`core 12.3`).
+  `"name"` by string in `operation.arguments` and shares one definition in `tree.arguments` (`core 12.3`). An operation
+  that uses it otherwise (optional where the others require it) is refused; declare its own argument instead.
 - **Reserved arguments.** `reserved` provides the fixed-shape reserved arguments (`core 4.3.1`), listed by name in the
   operation document: `reserved.commit`, `reserved.planDigest`, `reserved.limit`, `reserved.cursor`, `reserved.all`,
   `reserved.dryRun`, `reserved.idempotencyKey`, `reserved.wait` and `reserved.timeout`. An operation that gives a
-  reserved argument its own default or help text (such as `limit` with `.default(50)` or `timeout` with
-  `.default("10m")`) declares a normal zod field under that name with the reserved value type instead. The `fields`
-  argument is never declared in `input`; it is added automatically when an output declares `fields` (`core 12.5.1`).
+  reserved argument its own default or help text (such as `limit` with a default of 50 or `timeout` with `"10m"`)
+  declares a normal field under that name with the reserved value type instead. The `fields` argument is never declared
+  in `input`; it is added automatically when an output declares `fields` (`core 12.5.1`).
 - **Constraints and validators.** Pass stateless relations in `constraints` (`atLeastOne`, `exactlyOne`, `atMostOne`,
   `requires(name, require, values?)`, `forbids(name, forbid, values?)`) and custom stateless checks in `validators`
   (`{ arguments, error, description, rejects, check }`, `core 12.5.3`).
@@ -144,9 +227,12 @@ const input = z.object({
 ## Outputs, field selection and CLI batches
 
 Every operation declares at least one output in `outputs` (`core 12.5.4`). An output's schema (`OutputSchema`) can be a
-zod schema or a plain JSON Schema object (`JsonSchema`). When you pass a zod schema, `$defs` entries are lifted into the
-operation's `schemas` map and rewritten to `#/schemas/<Name>`. When you pass JSON Schema objects that reference helper
-definitions under `#/schemas/<Name>`, pass those helper schemas in the operation's `schemas` map.
+zod schema, an Effect schema, or a plain JSON Schema object (`JsonSchema`). The package publishes a zod or Effect schema
+as JSON Schema: zod's `$defs` entries and Effect's schemas with an `identifier` annotation are lifted into the
+operation's `schemas` map and referred to as `#/schemas/<Name>`. When you pass JSON Schema objects that reference helper
+definitions under `#/schemas/<Name>`, pass those helper schemas in the operation's `schemas` map. Every published
+schema keeps to the JSON Schema subset of Annex S2 rule 18: `defineTool` refuses `if`, `then`, `else`,
+`unevaluatedProperties`, `unevaluatedItems`, `dependentRequired`, `dependentSchemas` and `dependencies`.
 
 ```ts
 import { z } from "zod";

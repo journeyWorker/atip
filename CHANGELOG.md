@@ -162,10 +162,23 @@ handshake (`server/discover` answers the versions, the capabilities and the inst
 `resultType`; another version is `-32022`), and `initialize` agrees on `2025-11-25` only.
 
 - **`defineOperation` replaces `defineCommand`.** An operation has an id (`member_show`), not a command path. Every
-  argument is a member of the zod input object, named; position, short letter, environment variable, comma list and
-  count are command-line facts in `.meta({ cli: {...} })`. `operand`, `switchOption`, `count`, `json` and `Path` are
-  gone: use a member with `cli.position`, `z.boolean()`, `cli.count`, `jsonArgument(domain)` and `pathArgument()`.
-  Shared arguments are `sharedArgument(name, schema)`, reserved ones `reserved.commit`, `reserved.cursor`, ….
+  argument is a member of the input object, named; position, short letter, environment variable, comma list and
+  count are command-line facts in the metadata key `cli` (`.meta({ cli: {...} })`). `operand`, `switchOption`, `count`,
+  `json` and `Path` are gone: use a member with `cli.position`, `z.boolean()`, `cli.count`, `jsonArgument(domain)` and
+  `pathArgument()`. Shared arguments are `sharedArgument(name, schema)`, reserved ones `reserved.commit`,
+  `reserved.cursor`, …; these helpers come from `@journeykit/atip/zod`, no longer from `@journeykit/atip`.
+- **Operations in zod or Effect Schema** ([D51](decisions/D51-schema-libraries.md)). An operation's input is a
+  `z.object` or a `Schema.Struct`, its outputs zod schemas, Effect schemas or JSON Schemas. `@journeykit/atip/effect`
+  gives the argument helpers for Effect Schema under the same names, and types the annotations `cli` and `defaultNote`.
+  Both libraries take one path: Standard Schema decodes the input, JSON Schema (draft 2020-12) is published. A handler's
+  data is what the published output schema describes (zod's output type, Effect's `Encoded`), sent as it is.
+- **`defineTool` refuses what a catalog cannot state.** An argument check its JSON Schema leaves out (a zod `.refine()`
+  or a check after a `.transform()` or `.pipe()`; in Effect Schema, a filter without a JSON Schema, a pattern without
+  the `u` flag, or a filter on the decoded side of a transformation), a restriction of a repeatable argument's list, an
+  argument that is no value type (`Schema.optional`, `Schema.Number`), a default a caller could not send (no JSON value,
+  or outside the argument's value type and domain) or that differs from one decoding to the next, a domain outside
+  Annex V, a published schema outside Annex S2 rule 18 (`if`, `unevaluatedProperties`, …), and a shared argument one
+  operation declares otherwise. Each message names the operation, the argument or schema, and the rule.
 - **Examples are input documents**, not command lines.
 - **Errors.** `defineError` takes no `exit`: `refused` and `retryable` follow from the code's condition, and a core code
   (`INPUT_INVALID`, `INTERNAL`, …) is registered with the package's wording unless the tool defines it. `USAGE` and the

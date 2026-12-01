@@ -14,8 +14,8 @@ import {
   type JsonObject,
   memoryIdempotencyStore,
   report,
-  reserved,
 } from "../src/index.ts";
+import { reserved } from "../src/zod.ts";
 import { isJsonObject } from "../src/json.ts";
 import { acme } from "./acme.ts";
 

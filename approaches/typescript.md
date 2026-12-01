@@ -1,58 +1,109 @@
-# TypeScript, Effect 4 and zod: one core across CLI, HTTP and MCP
+# TypeScript, Effect 4, zod and Effect Schema: one core across CLI, HTTP and MCP
 
 Not normative. How `@journeykit/atip` 0.3.0 (`packages/atip`) implements `atip/2` (contract version `2.0`) for
-TypeScript tools built on Effect 4 and zod 4. Normative rules live in `spec/core.md` (`core`),
-`spec/binding-cli.md` (`binding-cli`), `spec/binding-http.md` (`binding-http`), `spec/binding-mcp.md`
-(`binding-mcp`), and the annexes `spec/annex-fields.md` (Annex F), `spec/annex-domains.md` (Annex V) and
-`spec/annex-design.md` (Annex S). Tools that implement `atip/1` stay on `@journeykit/atip` 0.2.
+TypeScript tools built on Effect 4, with operation schemas in zod 4 or Effect Schema. Normative rules live in
+`spec/core.md` (`core`), `spec/binding-cli.md` (`binding-cli`), `spec/binding-http.md` (`binding-http`),
+`spec/binding-mcp.md` (`binding-mcp`), and the annexes `spec/annex-fields.md` (Annex F), `spec/annex-domains.md`
+(Annex V) and `spec/annex-design.md` (Annex S). Tools that implement `atip/1` stay on `@journeykit/atip` 0.2.
 
-## 1. Why a zod object is the single source of an operation's input
+## 1. Why one schema object is the single source of an operation's input
 
 A tool that writes its catalog by hand and parses inputs separately states every argument twice: once in the published
 description (`valueType`, `required`, `default`, `domain`, CLI flags) and once in the decoder or handler. Whenever one
 side drifts, callers that trust `schema` construct requests the handler refuses, or the handler accepts values the
 published schema says are invalid.
 
-In `@journeykit/atip` 0.3.0, each operation is declared once with `defineOperation(spec, handler)`. Its `input` is a
-`z.ZodObject`, one property per named argument (`core 4.2`). Every schema on the TypeScript side uses zod 4
-([D47](../decisions/D47-zod.md)). Effect 4 is used where execution needs typed error channels and effects: a handler
-returns `Effect.Effect<D | Answer<D>, FailureOf<E> | CoreFailure>`, so failing with an error code absent from `errors`
-(other than a core code in `CoreErrors`) is a compile-time type error (`test/define-types.test.ts`).
+In `@journeykit/atip` 0.3.0, each operation is declared once with `defineOperation(spec, handler)`. Its `input` is a zod
+object (`z.object`) or an Effect Schema struct (`Schema.Struct`), one member per named argument (`core 4.2`); its
+outputs are zod schemas, Effect schemas or JSON Schemas as they stand ([D51](../decisions/D51-schema-libraries.md)). The
+wire shapes of the package itself (`Wire`) stay in zod ([D47](../decisions/D47-zod.md)). Effect 4 is used where
+execution needs typed error channels and effects: a handler returns
+`Effect.Effect<D | Answer<D>, FailureOf<E> | CoreFailure>`, so failing with an error code absent from `errors` (other
+than a core code in `CoreErrors`) is a compile-time type error (`test/define-types.test.ts`). The handler's arguments
+are the input's decoded type (zod's output type, Effect's `Type`); its data is what the published output schema
+describes and goes on the wire as it is (zod's output type, Effect's `Encoded`).
 
-### 1.1 Deriving the catalog argument object from zod
+### 1.1 One schema path, two thin adapters
 
-`deriveArgument(name, schema)` (`src/operation.ts`) inspects each property of `spec.input.shape` without coupling to
-zod's internal check AST:
+Both libraries reach the package through the same two standards: Standard Schema for decoding and draft 2020-12 JSON
+Schema for publishing. A `SchemaAdapter` (`src/schema-adapter.ts`) is all a library supplies:
 
-1. **Unwrapping wrappers.** It walks outer wrappers (`.optional()`, `.default(value)`, `.readonly()`, `.nonoptional()`,
-   and one `z.array(element)` wrapper for repeatable arguments), collecting metadata registered via `.meta()` or
-   `.describe()` in `z.globalRegistry` at any layer.
-2. **Reading value type and domain from JSON Schema.** For the inner element schema, it calls
-   `z.toJSONSchema(current, { io: "input", unrepresentable: "any" })`.
-   - `type: "string"` with `enum` becomes `valueType: "enum"` and `possibleValues: [...]`.
+| Member | zod (`src/zod.ts`) | Effect Schema (`src/effect.ts`) |
+|---|---|---|
+| `decode` | `schema["~standard"].validate` | `Schema.toStandardSchemaV1(schema)["~standard"].validate` |
+| `jsonSchema` | `z.toJSONSchema` (`io: "input"` for an argument, `"output"` for an output) | `Schema.toJsonSchemaDocument` (`onExcessProperty: "error"`), with each annotated check's `allOf` member merged into its node |
+| `fields`, `objectOf` | `z.object` shape | `Schema.Struct` fields |
+| `metadata` | none: zod's JSON Schema carries `.meta()` | `SchemaAST.resolve`: the annotations Effect leaves out of JSON Schema (after `withDecodingDefaultKey`) |
+| `unpublished` | a `.refine()` check | a filter without a JSON Schema, or one whose JSON Schema drops it (`[{}, true]`, as `isPattern` without the `u` flag) |
+
+Everything else is one library-neutral path in `src/schemas.ts`, so a zod tool and an Effect tool that say the same
+thing publish the same catalog.
+
+### 1.2 Deriving the catalog argument object
+
+`argumentEntries(input, operation)` derives each member of the input with the member's adapter:
+
+1. **Metadata.** `help`, `cli`, `defaultNote` and the package's tag (`x-atip`) come from the member's JSON Schema and
+   the adapter's `metadata`. zod writes them with `.meta({ ... })` or `.describe(...)`, Effect with
+   `.annotate({ ... })`; `src/effect.ts` adds `cli` and `defaultNote` to Effect's annotation types.
+2. **Required, optional and the default.** The package decodes `{}` against a one-member object: a failure makes the
+   argument `required`, a success without the member makes it optional, and a success with it gives its `default`. The
+   rule needs no knowledge of either library's wrappers (`.optional()`, `.default()`, `Schema.optionalKey`,
+   `Schema.withDecodingDefaultKey`). It decodes twice and refuses a default that differs between the two (a default
+   computed at each decoding, such as a fresh id), and it refuses a default that is no JSON value or fails the
+   argument's own `Input` property (a default transformed off the wire type, such as `.default("42").transform(Number)`).
+   A catalog states one default a caller could send; a computed one is an optional argument with a `defaultNote`.
+3. **Value type and domain from JSON Schema.** A JSON Schema `array` makes the argument repeatable, and its `items`
+   carry the value; a keyword on the list itself (`maxItems`, `uniqueItems`) is refused, since no domain states it.
+   - `type: "string"` with `enum` becomes `valueType: "enum"` and `possibleValues: [...]` (`z.enum`, `Schema.Literals`).
    - `type: "boolean" | "number" | "string"` becomes that `valueType` (with `"string"` omitted in the catalog document
      because it is the default, `core 12.5.1`).
-   - `type: "integer"` (`z.int()`) becomes `valueType: "integer"`. Zod's own safe-integer bounds (`±9007199254740991`)
-     are stripped from `domain` because `atip/2` implies the IEEE 754 safe-integer range for every integer (Annex V3).
+   - `type: "integer"` (`z.int()`, `Schema.Int`) becomes `valueType: "integer"`. The safe-integer bounds
+     (`±9007199254740991`) both libraries write are stripped from `domain`, because `atip/2` implies them for every
+     integer (Annex V3).
+   - Any other JSON Schema is no argument: a union (`Schema.optional`, which admits `undefined`, and `Schema.Number`,
+     which admits the non-finite numbers, are unions; use `Schema.optionalKey` and `Schema.Finite`) or JSON (use
+     `jsonArgument`).
    - Remaining JSON Schema keywords (`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`,
-     `minLength`, `maxLength`, `pattern`, `format`, …) become the argument's `domain` when non-empty.
-3. **Tags for value types and sharing outside zod's primitives.** A `WeakMap` keyed by `schema._zod.def` (so tags
-   survive `.meta()` and `.describe()` clones) marks four special cases:
-   - `pathArgument()` tags a `z.string()` as `valueType: "path"`.
-   - `jsonArgument(domain)` tags a custom non-null JSON schema with `valueType: "json"` and its catalog `domain` object.
+     `minLength`, `maxLength`, `pattern`, `format`) become the argument's `domain`, in one keyword order whatever the
+     library wrote, and must keep to the profile of Annex V (`src/domain.ts`): the keywords of the value type (V1), a
+     pattern in the I-Regexp form (V2), safe integer bounds (V3).
+4. **Tags for value types and sharing.** Each library's helpers put an `x-atip` tag in the schema's metadata:
+   - `pathArgument()` tags a string as `valueType: "path"`.
+   - `jsonArgument(domain)` tags a non-null JSON schema with `valueType: "json"` and its catalog `domain` object.
    - `sharedArgument(name, schema)` tags an argument shared across operations (`core 12.3`): the operation document
-     lists `"name"` as a string reference, and `buildCatalog` lifts the derived `ArgumentDocument` into `tree.arguments`.
+     lists `"name"` as a string reference, and `buildCatalog` lifts the derived argument object into `tree.arguments`.
+     An operation that uses it otherwise (optional where the others require it) is refused, naming the operation.
    - `reserved.<name>` tags one of the fixed-shape reserved arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`,
      `dryRun`, `idempotencyKey`, `wait`, `timeout`, `core 4.3.1`), which the operation document also lists by string
-     name. If an operation needs a custom default or help text on a reserved name (for example `limit` with
-     `.default(50)` or `timeout` with `.default("10m")`), it declares a regular zod field under that name;
-     `argumentEntries` verifies that its derived `valueType` still matches the reserved definition.
-4. **CLI metadata in `.meta({ cli })`.** Command-line facts (`position`, `variadic`, `short`, `valueName`, `env`,
-   `commaList`, `count`, `binding-cli 2.3`) live in `.meta({ cli: { ... } })`. `cliWithoutDefaults` strips default
-   values (`variadic: false`, `commaList: false`, `count: false`, and `valueName` when equal to the argument's
-   `UPPER_SNAKE` name) before emitting the CLI catalog (`binding-cli 9.2` rule 4).
+     name. If an operation needs a custom default or help text on a reserved name (for example `limit` with a default
+     of 50 or `timeout` with `"10m"`), it declares a regular field under that name; `argumentEntries` verifies that its
+     derived `valueType` still matches the reserved definition.
+5. **CLI metadata in `cli`.** Command-line facts (`position`, `variadic`, `short`, `valueName`, `env`, `commaList`,
+   `count`, `binding-cli 2.3`) live in the `cli` metadata key. `cliWithoutDefaults` strips default values
+   (`variadic: false`, `commaList: false`, `count: false`, and `valueName` when equal to the argument's `UPPER_SNAKE`
+   name) before emitting the CLI catalog (`binding-cli 9.2` rule 4).
 
-### 1.2 Deriving `Input` and running step 2 validation
+An argument check its JSON Schema leaves out is refused: a zod `.refine()` anywhere, including before a `.transform()`,
+a check after a `.transform()` or on the `out` side of a `.pipe()`, an Effect filter without a JSON Schema, a pattern
+without the `u` flag, and an Effect filter on the decoded side of a transformation (`Schema.NumberFromString.check(...)`;
+Effect publishes the encoded side). A domain states every restriction of the argument's value (Annex V), so such a
+check is a validator (`core 12.5.3`). One looser fragment is accepted: a length bound counts UTF-16 code units in
+JavaScript and code points in JSON Schema, in both libraries.
+
+### 1.3 Publishing output schemas
+
+`outputJson` (`src/schemas.ts`) publishes an output schema through its adapter, or as it stands for a JSON Schema. The
+named schemas (zod's `$defs`, Effect's schemas with an `identifier` annotation) go to the operation's `schemas` under
+`#/schemas/<Name>`. Every published schema, the operation's own `schemas` included, must keep to the JSON Schema subset
+of Annex S2 rule 18 (no `if`/`then`/`else`, `unevaluated*`, `dependentRequired`, `dependentSchemas` or
+`dependencies`); `defineTool` refuses one that does not, naming the operation and the schema.
+
+The two libraries write the same output in different words: Effect states the safe-integer bounds of `Schema.Int`,
+writes `Schema.Literals` as a typed `enum` and a union of objects as `anyOf`, and has no `not`. `test/catalog.test.ts`
+lists each such difference between the zod and the Effect Schema `acme`.
+
+### 1.4 Deriving `Input` and running step 2 validation
 
 In `atip/2`, an operation's `Input` JSON Schema in `schema` (`schemas: true`) and in HTTP `openapi.json` is a
 mechanical function of its full argument set (`core 4.2.2`). `deriveInput(args)` (`src/catalog.ts`)
@@ -67,12 +118,12 @@ At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `core 4.4`
    and every type or domain violation (`INVALID_VALUE`, checked by `checkValue` in `src/schema-check.ts` against the
    derived property schema). When an input has two or more step-2 problems, all of them are returned together in
    `error.details` (`core 6.1.1`).
-2. **Step 3 (constraints, zod decode, validators, field paths).**
+2. **Step 3 (constraints, decoding, validators, field paths).**
    - Stateless constraints (`atLeastOne`, `exactlyOne`, `atMostOne`, `requires`, `forbids`, plus the implied mutual
      `requires` between `commit` and `planDigest`) are checked against the explicitly given arguments (excluding arguments
      filled from `cli.env`).
-   - `spec.input.safeParse(document)` runs to fill zod `.default(...)` values and produce the typed `values` object for
-     the handler.
+   - `decodeInput` decodes the document through the input's Standard Schema to fill defaults and produce the typed
+     `values` object for the handler.
    - Each declared validator (`spec.validators`) runs against `values` and refuses with its declared error code and
      reason when `check(values)` returns a problem.
    - If the operation's report output declares `fields`, any requested `fields` paths are checked with `selectable`
@@ -256,10 +307,14 @@ reach production:
 - **`defineError` (`src/codes.ts`):** checks that `code` is either a core code or matches `<SUBJECT>_<CONDITION>`
   (`core 6.2.1`), and rejects `retryable` when specified on a core code or on any condition other than `FAILED`,
   `INCOMPLETE` or `TIMEOUT` (`core 6.2.3`).
-- **`deriveArgument` and `argumentEntries` (`src/operation.ts`):** checks lower camelCase argument names not ending in
-  `Id` (`core 4.1.4`), rejects reserved CLI flag names (`json`, `input`, `help`, `version`, `core 4.3.3`), requires
-  non-empty `description` (`help`), checks `cli.count` (only on a non-repeatable `integer`) and `boolean` defaults
-  (must not default to `true`), and checks that shared or reserved arguments keep their tagged name and value type.
+- **`argumentEntries` (`src/schemas.ts`):** checks lower camelCase argument names not ending in `Id` (`core 4.1.4`),
+  rejects reserved CLI flag names (`json`, `input`, `help`, `version`, `core 4.3.3`), requires non-empty `description`
+  (`help`), checks `cli.count` (only on a non-repeatable `integer`) and `boolean` defaults (must not default to `true`),
+  checks that shared or reserved arguments keep their tagged name and value type, refuses an argument that is no value
+  type, a check its JSON Schema leaves out, a restriction of a repeatable argument's list, and a domain outside Annex V
+  (`src/domain.ts`). Each refusal names the operation, the argument and the rule.
+- **`outputJson` and `assertPublishable` (`src/schemas.ts`):** refuse a published schema (an output, an event, a batch
+  report or a named schema) outside the subset of Annex S2 rule 18.
 - **`defineOperation` (`src/operation.ts`):** checks the operation id grammar and 64-character limit (`core 4.1.1`),
   rejects the reserved prefixes `schema` and `skills` (`core 4.1.3`), enforces that `idempotency` is declared if and
   only if `effect` is `"write"` or `"destructive"` (`core 7.3`), requires `{ plan, commit }` plus `commit` and
@@ -268,7 +323,7 @@ reach production:
   `destructive` operations (`binding-cli 7.5.1`).
 - **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`core 5.6`),
   requires at least one guide at `level: "L2"` (`core 12.8`), rejects duplicate operation ids or an id that is both a
-  group and an operation (`core 4.1.2`), rejects conflicting definitions of the same `sharedArgument`, checks that no
+  group and an operation (`core 4.1.2`), rejects a `sharedArgument` one operation declares otherwise, checks that no
   operation id has more words than `pathShape` has labels (Annex S2 rule 16), requires a summary in `groups` for every
   group prefix, rejects an explicit `fields` argument when an output already implies it (`core 12.5.1`), validates every
   operation's `examples` through `validate` (Annex S2 rule 11), verifies that every `async.monitor` is a `read`
@@ -278,15 +333,18 @@ reach production:
 
 ## 5. How tests hold the package to the specification
 
-Five test suites in `packages/atip/test/` pin the implementation to `spec`, `schema` and `examples`:
+Six test suites in `packages/atip/test/` pin the implementation to `spec`, `schema` and `examples`:
 
-1. **Exchange replay (`test/exchanges.test.ts`).** Rebuilds the reference tool `acme` (`test/acme.ts`) with
-   `defineOperation` and `defineTool` and replays every recorded session in `examples/cli/`, `examples/http/` and
-   `examples/mcp/` through `runCli`, `fetchHandler` and `mcpHandler`, comparing every envelope, exit code, HTTP status
-   and header, SSE stream event, and MCP JSON-RPC response or progress notification against the normative examples.
-2. **Catalog equality (`test/catalog.test.ts`).** Queries `acme`'s `schema` operation for every `schema-<kind>-acme*.json`
-   file in `examples/core/` (`tree`, `group`, `operation`, `schemas`, `errors`, `error`, `warnings`, `warning`) and
-   asserts exact structural JSON equality.
+1. **Exchange replay (`test/exchanges.test.ts`).** Rebuilds the reference tool `acme` twice with `defineOperation` and
+   `defineTool`, with zod inputs (`test/acme.ts`) and with Effect Schema inputs and outputs (`test/acme-effect.ts`), on
+   one set of handlers (`test/acme-common.ts`). It replays every recorded session in `examples/cli/`, `examples/http/`
+   and `examples/mcp/` through `runCli`, `fetchHandler` and `mcpHandler` against each, comparing every envelope, exit
+   code, HTTP status and header, SSE stream event, and MCP JSON-RPC response or progress notification against the
+   normative examples. The Effect acme's answers are compared without its output schemas, which the next suite covers.
+2. **Catalog equality (`test/catalog.test.ts`).** Queries each acme's `schema` operation for every
+   `schema-<kind>-acme*.json` file in `examples/core/` (`tree`, `group`, `operation`, `schemas`, `errors`, `error`,
+   `warnings`, `warning`) and asserts exact structural JSON equality. For the Effect acme, `EFFECT_OUTPUT_SCHEMAS`
+   lists every place where its published output schemas word the recorded ones differently.
 3. **Wire parity (`test/wire-parity.test.ts`).** Bundles `schema/*.schema.json`, compiles them through
    `z.fromJSONSchema`, runs `scripts/check.ts`, and verifies that the hand-written zod shapes in `src/wire.ts` (`Wire`)
    and `@journeykit/atip/validate` reach the exact same pass/fail verdict on every valid and invalid document across
@@ -298,6 +356,10 @@ Five test suites in `packages/atip/test/` pin the implementation to `spec`, `sch
 5. **Handler type safety (`test/define-types.test.ts`) and smoke (`smoke.mjs`).** `bun run typecheck` verifies with
    `@ts-expect-error` that undeclared error failures, wrong output shapes, and unknown argument accesses do not compile;
    `bun run smoke` runs the built `dist/` package on both Node and Bun.
+6. **Schema refusals (`test/schemas.test.ts`).** Each refusal of section 4 that depends on a schema library, for zod
+   and Effect Schema: a check without a JSON Schema, a pattern without the `u` flag, `Schema.optional`, `Schema.Number`,
+   a pattern outside I-Regexp, a list restriction, a shared argument declared twice, and published schemas outside Annex
+   S2 rule 18.
 
 ## 6. Known limits
 

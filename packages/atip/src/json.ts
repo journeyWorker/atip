@@ -15,6 +15,16 @@ export type JsonSchema = JsonObject;
 export const isJsonObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Whether `value` is a JSON value: null, a boolean, a finite number, a string, or an array or plain object of them. */
+export const isJson = (value: unknown): value is Json => {
+  if (value === null || typeof value === "boolean" || typeof value === "string") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(isJson);
+  if (typeof value !== "object") return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return (prototype === Object.prototype || prototype === null) && Object.values(value).every(isJson);
+};
+
 /** A JSON value's text with the members of every object in name order: two values are equal when their keys are. */
 export const sortedJson = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(sortedJson).join(",")}]`;

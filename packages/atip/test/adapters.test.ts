@@ -5,7 +5,8 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import { defineOperation, defineTool, fetchHandler, mcpHandler, PLAN_DIGEST_PATTERN, report, reserved, runCli } from "../src/index.ts";
+import { defineOperation, defineTool, fetchHandler, mcpHandler, PLAN_DIGEST_PATTERN, report, runCli } from "../src/index.ts";
+import { reserved } from "../src/zod.ts";
 import { acme } from "./acme.ts";
 
 const cli = async (argv: ReadonlyArray<string>, options: { stdin?: string; tty?: boolean } = {}) => {

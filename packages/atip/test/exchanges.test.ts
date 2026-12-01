@@ -1,8 +1,10 @@
 /**
- * Every recorded exchange of examples/{cli,http,mcp} replayed against `acme` (test/acme.ts) through the package's
- * adapters: the same exit and stdout, the same status, headers and body, the same JSON-RPC response and progress
- * notifications. Each session file starts from a fresh tool; `SETUPS` changes acme's world between two requests where
- * the recording's world changed. Documents compare as JSON, member order aside.
+ * Every recorded exchange of examples/{cli,http,mcp} replayed against `acme` through the package's adapters, once with
+ * zod schemas (test/acme.ts) and once with Effect Schema (test/acme-effect.ts): the same exit and stdout, the same
+ * status, headers and body, the same JSON-RPC response and progress notifications. Each session file starts from a
+ * fresh tool; `SETUPS` changes acme's world between two requests where the recording's world changed. Documents compare
+ * as JSON, member order aside. The Effect acme publishes some output schemas otherwise than the recording; its answers
+ * are compared without the output schemas, which test/catalog.test.ts compares with their differences named.
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
@@ -25,6 +27,8 @@ function inputWordAsJson(word: string): string {
   }
 }
 import { acme, type AcmeWorld, newWorld } from "./acme.ts";
+import { acmeEffect } from "./acme-effect.ts";
+import { acmeSchemas } from "./acme-schemas.ts";
 
 const EXAMPLES = new URL("../../../examples/", import.meta.url);
 
@@ -80,7 +84,35 @@ const captureIo = () => {
   };
 };
 
-const same = (actual: unknown, expected: unknown, where: string) => expect(sortedJson(actual), where).toBe(sortedJson(expected));
+const same = (actual: unknown, expected: unknown, where: string, view: (document: unknown) => unknown = (document) => document) =>
+  expect(sortedJson(view(actual)), where).toBe(sortedJson(view(expected)));
+
+/**
+ * A document without acme's output schemas, wherever an answer carries them: the named schemas of a `schemas` answer
+ * (all but `Input`) and the operations' components of the OpenAPI document.
+ */
+const withoutOutputSchemas = (document: unknown): unknown => {
+  if (Array.isArray(document)) return document.map(withoutOutputSchemas);
+  if (typeof document !== "object" || document === null) return document;
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(document).map(([key, value]) => [key, withoutOutputSchemas(value)]));
+  const operation = out["operation"];
+  const schemas = out["schemas"];
+  if (out["kind"] === "schemas" && typeof operation === "string" && typeof schemas === "object" && schemas !== null)
+    out["schemas"] = Object.fromEntries(Object.entries(schemas).filter(([name]) => acmeSchemas[operation]?.[name] === undefined));
+  if (out["openapi"] !== undefined) {
+    const components = out["components"] as { schemas: Record<string, unknown> };
+    out["components"] = {
+      ...components,
+      schemas: Object.fromEntries(
+        Object.entries(components.schemas).filter(([key]) => {
+          const [id = "", name = ""] = key.split(".");
+          return acmeSchemas[id]?.[name] === undefined;
+        }),
+      ),
+    };
+  }
+  return out;
+};
 
 /** An envelope without the `x-` members of its `meta`: the deployment's own (a request id), which no tool is asked to reproduce. */
 const withoutExtensions = (envelope: unknown): unknown => {
@@ -103,13 +135,17 @@ const parsedMcp = (message: unknown): unknown =>
     (key === "text" || key === "message") && typeof value === "string" && /^[{[]/.test(value) ? (JSON.parse(value) as unknown) : value,
   );
 
+for (const [library, make, view] of [
+  ["zod", acme, (document: unknown) => document],
+  ["Effect Schema", acmeEffect, withoutOutputSchemas],
+] as const)
 for (const binding of ["cli", "http", "mcp"] as const)
-  describe(`examples/${binding}`, () => {
+  describe(`${library}: examples/${binding}`, () => {
     for (const name of sessions(binding))
       test(name, async () => {
         const session = read(binding, name);
         const world = newWorld();
-        const tool = acme(world);
+        const tool = make(world);
         const fetch = fetchHandler(tool, {
           base: session.base ?? "",
           challenge: 'Bearer realm="acme"',
@@ -160,7 +196,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
             const exit = await runCli(tool, request["argv"] as ReadonlyArray<string>, capture.io);
             const lines = capture.stdout().split("\n").filter((line) => line !== "");
             for (const line of lines) expect(line, where).toBe(JSON.stringify(JSON.parse(line)));
-            same(lines.map((line) => JSON.parse(line)), response["stdout"], where);
+            same(lines.map((line) => JSON.parse(line)), response["stdout"], where, view);
             expect(exit, where).toBe(response["exit"] as number);
           } else if (binding === "http") {
             const method = request["method"] as string;
@@ -184,13 +220,13 @@ for (const binding of ["cli", "http", "mcp"] as const)
               if (method === "HEAD") expect(text, where).toBe("");
               else {
                 expect(text, where).toBe(JSON.stringify(JSON.parse(text)));
-                same(withoutExtensions(JSON.parse(text)), withoutExtensions(response["body"]), where);
+                same(withoutExtensions(JSON.parse(text)), withoutExtensions(response["body"]), where, view);
               }
             }
           } else {
             const notifications: Array<JsonObject> = [];
             const answer = await mcp.handle(request, (notification) => notifications.push(notification));
-            same(parsedMcp(answer), parsedMcp(response), where);
+            same(parsedMcp(answer), parsedMcp(response), where, view);
             same(notifications.map(parsedMcp), (exchange.notifications ?? []).map(parsedMcp), `${where} notifications`);
           }
         }
