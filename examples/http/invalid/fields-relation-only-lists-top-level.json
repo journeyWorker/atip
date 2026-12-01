@@ -1,0 +1,79 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Reads and writes of every kind: GET where nothing needs a body, QUERY where it does, 201 with Location, and a 422 verdict",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members/7",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "include": {
+            "owners": {
+              "fields": [
+                "name"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "7",
+            "name": "Ada Lovelace",
+            "profile": {
+              "name": "Ada Lovelace",
+              "email": "ada@example.org",
+              "timezone": "Europe/Berlin"
+            },
+            "tags": [
+              "core"
+            ],
+            "owners": [
+              {
+                "id": "u1",
+                "name": "Grace"
+              }
+            ]
+          },
+          "meta": {
+            "operation": "members.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "fields": [
+              "id",
+              "owners[].id",
+              "owners[].name"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

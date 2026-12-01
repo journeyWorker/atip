@@ -71,7 +71,7 @@ pub struct Detail {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub http: Option<String>,
     /// The transport's own rendering of that request on MCP: the method, the tool, its arguments and how it was answered
-    /// (`tools/call read {"operation":"item_list"} -> isError`).
+    /// (`tools/call read {"operation":"items.list"} -> isError`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp: Option<String>,
     /// The registered error code the finding rests on (`refused-precondition`).

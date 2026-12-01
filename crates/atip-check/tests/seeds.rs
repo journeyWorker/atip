@@ -37,7 +37,7 @@ const SEEDS: [(&str, &str); 63] = [
     ("unknownCodeNotFound", "L1.schema-answers"),
     ("schemaWrites", "L1.no-state"),
     ("schemaUnstable", "L1.deterministic"),
-    ("groupExpectedShort", "L1.groups"),
+    ("collectionExpectedShort", "L1.collections"),
     ("noOperationOnSuccess", "L1.answers"),
     ("jobFieldWrong", "L1.error-field"),
     ("dataBreaksSchema", "L1.output-data"),
@@ -101,7 +101,7 @@ const HTTP_SEEDS: [(&str, &str); 19] = [
 ];
 
 /// Each seed of the fake tool's MCP binding and the one check it fails.
-const MCP_SEEDS: [(&str, &str); 9] = [
+const MCP_SEEDS: [(&str, &str); 12] = [
     ("mcpIsErrorFalse", "L0.outcome"),
     ("mcpToolsListOrder", "L0.mcp-tools-list"),
     ("mcpTextDiffers", "L0.mcp-result"),
@@ -111,6 +111,9 @@ const MCP_SEEDS: [(&str, &str); 9] = [
     ("mcpInstructionsOld", "L1.mcp-discover"),
     ("mcpWrongToolRuns", "L1.mcp-resolution"),
     ("mcpProgressWithoutToken", "L2.mcp-progress"),
+    ("mcpTaskUnknownInternal", "L2.mcp-tasks"),
+    ("mcpListenOld", "L2.mcp-tasks"),
+    ("mcpSkillDigestStale", "L2.mcp-skills"),
 ];
 
 /// Seeds of the core checks whose violation shows the same through the MCP driver.

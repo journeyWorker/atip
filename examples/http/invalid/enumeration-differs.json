@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "The 401 for a closed operation names the operation: routes can be listed",
+  "title": "An unauthenticated caller learns nothing: an unknown route and a real route answer the same",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,14 +9,15 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
       "request": {
         "method": "POST",
-        "path": "/api/member/lst",
+        "path": "/api/v1/members/7/lst",
         "headers": {
           "content-type": "application/json"
         },
@@ -25,10 +26,15 @@
       "response": {
         "status": 401,
         "headers": {
-          "content-type": "application/json",
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
           "www-authenticate": "Bearer realm=\"acme\""
         },
         "body": {
+          "type": "/api/v1/schema/errors/AUTHENTICATION_REQUIRED",
+          "title": "The request has no valid credential",
+          "status": 401,
+          "detail": "the request has no credential",
           "ok": false,
           "error": {
             "code": "AUTHENTICATION_REQUIRED",
@@ -42,16 +48,15 @@
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
             "tool": "acme",
-            "toolVersion": "1.0.0",
-            "x-request-id": "r-1"
+            "toolVersion": "1.0.0"
           }
         }
       }
     },
     {
       "request": {
-        "method": "POST",
-        "path": "/api/member/list",
+        "method": "QUERY",
+        "path": "/api/v1/members",
         "headers": {
           "content-type": "application/json"
         },
@@ -60,15 +65,20 @@
       "response": {
         "status": 401,
         "headers": {
-          "content-type": "application/json",
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
           "www-authenticate": "Bearer realm=\"acme\""
         },
         "body": {
+          "type": "/api/v1/schema/errors/AUTHENTICATION_REQUIRED",
+          "title": "The request has no valid credential",
+          "status": 401,
+          "detail": "no such route",
           "ok": false,
           "error": {
             "code": "AUTHENTICATION_REQUIRED",
             "reason": "MISSING",
-            "message": "member_list takes a caller and the request has no credential",
+            "message": "no such route",
             "retryable": false,
             "refused": true
           },
@@ -77,8 +87,7 @@
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
             "tool": "acme",
-            "toolVersion": "1.0.0",
-            "x-request-id": "r-2"
+            "toolVersion": "1.0.0"
           }
         }
       }

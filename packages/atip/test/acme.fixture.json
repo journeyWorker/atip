@@ -1,43 +1,43 @@
 {
   "timeoutSeconds": 20,
-  "probe": {"operation": "member_list", "arguments": {"team": "core"}},
+  "probe": {"operation": "members.list", "arguments": {"team": "core"}},
   "registry": "from-schema",
   "serve": {
     "http": {
       "argv": ["http"],
       "credentials": {"authorization": "Bearer example-token"},
-      "open": ["schema", "skills_show"]
+      "open": ["schema", "skills.list", "skills.get"]
     },
     "mcp": {"argv": ["mcp"]}
   },
   "operations": {
-    "member_list": {
-      "ok": [{"operation": "member_list", "arguments": {"team": "core"}}],
-      "paged": [{"operation": "member_list", "arguments": {"team": "core", "limit": 1}}]
+    "members.list": {
+      "ok": [{"operation": "members.list", "arguments": {"team": "core"}}],
+      "paged": [{"operation": "members.list", "arguments": {"team": "core", "limit": 1}}]
     },
-    "member_show": {
-      "ok": [{"operation": "member_show", "arguments": {"number": 7}}]
+    "members.get": {
+      "ok": [{"operation": "members.get", "arguments": {"id": "7"}}]
     },
-    "member_purge": {
-      "preview": [{"operation": "member_purge", "arguments": {"team": "core", "before": "2020-01-01"}}]
+    "members.purge": {
+      "preview": [{"operation": "members.purge", "arguments": {"team": "core", "before": "2020-01-01"}}]
     },
     "build": {
       "ok": [{"operation": "build", "arguments": {"verbose": 1}}]
     },
-    "page_label": {
-      "ok": [{"operation": "page_label", "arguments": {"page": "getting-started", "label": ["status:draft"], "dryRun": true}}]
+    "pages.label": {
+      "ok": [{"operation": "pages.label", "arguments": {"id": "getting-started", "label": ["status:draft"], "dryRun": true}}]
     },
-    "member_tag": {
-      "ok": [{"operation": "member_tag", "arguments": {"number": 7, "tag": "core"}}],
-      "batchFailsAt": [{"input": [{"number": 7, "tag": "core"}, {"number": 99, "tag": "core"}, {"number": 8, "tag": "ops"}], "index": 1}]
+    "members.tag": {
+      "ok": [{"operation": "members.tag", "arguments": {"id": "7", "tag": "core"}}],
+      "batchFailsAt": [{"input": [{"id": "7", "tag": "core"}, {"id": "99", "tag": "core"}, {"id": "8", "tag": "ops"}], "index": 1}]
     },
-    "deploy_start": {
+    "deploys.create": {
       "async": {
-        "start": {"operation": "deploy_start", "arguments": {"environment": "staging", "idempotencyKey": "release-42"}},
+        "start": {"operation": "deploys.create", "arguments": {"environment": "staging", "idempotencyKey": "release-42"}},
         "worker": "ACME_WORKER",
         "outcomes": ["done", "failed", "timeout"]
       }
     }
   },
-  "search": [{"query": "list the members", "expect": "member_list"}]
+  "search": [{"query": "list the members of a team", "expect": "members.list"}]
 }

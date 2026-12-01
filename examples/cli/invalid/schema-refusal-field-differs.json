@@ -1,0 +1,52 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "The schema operation: the tree, a collection, an operation, its schemas, errors, warnings and refusals",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "schema",
+          "nope",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "OPERATION_NOT_FOUND",
+              "message": "no operation or collection nope",
+              "retryable": false,
+              "refused": true,
+              "field": "/collection",
+              "expected": [
+                "build",
+                "lint",
+                "schema",
+                "deploys",
+                "filters",
+                "members",
+                "pages",
+                "skills",
+                "comments",
+                "quota",
+                "users"
+              ]
+            },
+            "meta": {
+              "operation": "schema",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "2.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

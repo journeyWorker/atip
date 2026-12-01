@@ -1,9 +1,10 @@
-//! The checks of the MCP binding alone (MCP binding 2 to 6): what the three umbrella tools, the tool result, the
-//! JSON-RPC framing, `server/discover` and its instructions, progress notifications and MCP `2026-07-28` alone add to
-//! the core. The calls the rendering of Table T9 never makes (another tool, a missing operation, an operation through
-//! the tool of another effect, `arguments` that is no object or too long, a `progressToken`, `tools/list`, a request of
-//! another revision or without the protocol fields) go through [`McpDriver`]'s raw calls; the tool
-//! result, the requests the server sent and the notifications of every answer of the run are judged by [`judge`].
+//! The checks of the MCP binding alone (MCP binding 2 to 7): what the three umbrella tools, the tool result, the
+//! JSON-RPC framing, `server/discover` and its instructions, progress notifications, the Skills and Tasks extensions and
+//! MCP `2026-07-28` alone add to the core. The calls the rendering of Table T9 never makes (another tool, a missing
+//! operation, an operation through the tool of another effect, `arguments` that is no object or too long, a
+//! `progressToken`, `tools/list`, a request of another revision or without the protocol fields, the methods of the
+//! extensions) go through [`McpDriver`]'s raw calls; the tool result, the requests the server sent and the
+//! notifications of every answer of the run are judged by [`judge`].
 //!
 //! [`McpDriver`]: crate::driver::McpDriver
 
@@ -74,6 +75,12 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
 pub fn run_after(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L2.mcp-progress") {
         progress(ctx)?;
+    }
+    if ctx.runs("L2.mcp-tasks") {
+        tasks(ctx)?;
+    }
+    if ctx.runs("L2.mcp-skills") {
+        skills(ctx)?;
     }
     if ctx.runs("L0.mcp-no-prompt") {
         ctx.judged("L0.mcp-no-prompt");
@@ -382,8 +389,8 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L1.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
 /// `supportedVersions`, the `tools` capability and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`), and
-/// the first line of its `instructions` points at `read` with `{"operation":"schema"}`, at L2 naming `skills_show` too
-/// (MCP binding 5.1.3, 5.1.4).
+/// the first line of its `instructions` points at `read` with `{"operation":"schema"}`, at L2 naming `skills.list` and
+/// `skills.get` too (MCP binding 5.1.3, 5.1.4).
 fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.mcp-discover";
     let state = state(ctx);
@@ -484,7 +491,7 @@ fn refusal_problems(
 /// same step (2.1.3); `arguments` that is present and no object is `NOT_OBJECT` at `/arguments` with `received` unless it
 /// is `null`, and an omitted one is `{}` (2.2.1); `arguments` longer than `input.maxBytes` is `INPUT_TOO_LARGE` at
 /// `""`, also when it is no object (step 5). Two faults at once are answered for the earlier step. The unknown
-/// operation and the group are `L0.unknown-operation`'s and `L1.groups`'.
+/// operation and the collection are `L0.unknown-operation`'s and `L1.collections`'.
 fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.mcp-resolution";
     let fail = |ctx: &mut Ctx<'_>, answer: &Answer, problems: Vec<String>| {
@@ -757,13 +764,588 @@ fn progress(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
+/// Fails `id` with `problem` about `exchange`.
+fn fail_rpc(ctx: &mut Ctx<'_>, id: &'static str, exchange: &Exchange, problem: String) {
+    ctx.fail(
+        id,
+        Detail::new("mcp-extension", problem).with_mcp(exchange.rendering()),
+    );
+}
+
+/// What keeps `exchange` from the JSON-RPC error `code`.
+fn rpc_error_problem(exchange: &Exchange, code: i64, what: &str) -> Option<String> {
+    let got = exchange
+        .rpc_error()
+        .and_then(|error| error["code"].as_i64());
+    (got != Some(code)).then(|| {
+        format!(
+            "{what} answered {}, not the JSON-RPC error {code}",
+            got.map_or_else(|| "a result".to_string(), |got| format!("the error {got}"))
+        )
+    })
+}
+
+/// What keeps `task` from a task object of MCP binding 7.2.2 in `status`.
+fn task_problems(task: &Value, status: &str, what: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if task["status"] != status {
+        out.push(format!(
+            "{what}: status is {}, not \"{status}\"",
+            task["status"]
+        ));
+    }
+    if !task["taskId"].is_string()
+        || !task["createdAt"].is_string()
+        || !task["lastUpdatedAt"].is_string()
+        || !(task["ttlMs"].is_u64() || task["ttlMs"].is_null())
+        || task.get("ttlMs").is_none()
+    {
+        out.push(format!(
+            "{what}: the task object lacks taskId, createdAt, lastUpdatedAt or ttlMs (an integer or null)"
+        ));
+    }
+    out
+}
+
+/// What keeps `exchange`, a `subscriptions/listen` that names a task id, from the answer of MCP binding 7.2.4: the
+/// first message is `notifications/subscriptions/acknowledged` with the request's id in
+/// `io.modelcontextprotocol/subscriptionId` and no task id listed, and the response is the graceful closure
+/// `{resultType: "complete", _meta: {io.modelcontextprotocol/subscriptionId: <id>}}`.
+fn subscription_problems(exchange: &Exchange) -> Vec<String> {
+    let id = &exchange.request["id"];
+    let mut out = Vec::new();
+    let acknowledged = atip::mcp::subscription_acknowledged(id);
+    match exchange.notifications.first() {
+        Some(first) if *first == acknowledged => {}
+        Some(first) => out.push(format!(
+            "subscriptions/listen: the first message is {first}, not the acknowledgement {acknowledged}"
+        )),
+        None => out.push(format!(
+            "subscriptions/listen: no acknowledgement {acknowledged} came before the response"
+        )),
+    }
+    // a server that sends no task notification sends nothing between the acknowledgement and the closure (MCP binding 7.2.4)
+    if let Some(extra) = exchange.notifications.get(1) {
+        out.push(format!(
+            "subscriptions/listen: {extra} follows the acknowledgement; only the closure does"
+        ));
+    }
+    match exchange.result() {
+        Some(result) if *result == atip::mcp::subscription_closed(id) => {}
+        Some(result) => out.push(format!(
+            "subscriptions/listen answered {result}, not the graceful closure {}",
+            atip::mcp::subscription_closed(id)
+        )),
+        None => out.push(format!(
+            "subscriptions/listen answered {}, not the graceful closure",
+            exchange.rpc_error().map_or_else(
+                || "no response".to_string(),
+                |error| format!("the error {}", error["code"])
+            )
+        )),
+    }
+    out
+}
+
+/// The params of a task method for `task_id`, from a client that declares the Tasks extension.
+fn task_method(method: &str, task_id: &str) -> Raw {
+    Raw::method(method)
+        .with_params(json!({"taskId": task_id}))
+        .with_tasks()
+}
+
+/// `L2.mcp-tasks`: for an `async` operation, `server/discover` declares the Tasks extension; a client that declares it
+/// gets a `CreateTaskResult` (`resultType` `"task"`, `status` `"working"`) for accepted work and an ordinary failure
+/// result for a refusal before it; `tasks/get` drives the task to `"completed"` with the monitor's result (`isError`
+/// false for done work, true for failed work) or leaves it `"working"`, and `tasks/cancel` acknowledges; an unknown
+/// `taskId` is `-32602`, and a task method from a client that does not declare the extension `-32021` (MCP binding 7.2).
+/// The answers to a client that does not declare it are `L2.work`'s (7.1).
+fn tasks(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.mcp-tasks";
+    let ops: Vec<String> = ctx
+        .operation_ids()
+        .into_iter()
+        .filter(|id| {
+            ctx.op(id)
+                .is_some_and(|op| op["async"]["monitor"].is_string())
+        })
+        .collect();
+    if ops.is_empty() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    let state = state(ctx);
+    let discover = ctx.mcp().rpc(&Raw::method("server/discover"), state)?;
+    let declared = discover
+        .result()
+        .is_some_and(|result| result["capabilities"]["extensions"][atip::mcp::TASKS].is_object());
+    if !declared {
+        fail_rpc(
+            ctx,
+            ID,
+            &discover,
+            format!(
+                "server/discover does not declare {} under capabilities.extensions, though an operation accepts work",
+                atip::mcp::TASKS
+            ),
+        );
+    }
+    let undeclared = ctx.mcp().rpc(
+        &Raw::method("tasks/get").with_params(json!({"taskId": "nosuch-xyz"})),
+        state,
+    )?;
+    let required = undeclared.rpc_error().is_some_and(|error| {
+        error["data"]["requiredCapabilities"]["extensions"][atip::mcp::TASKS].is_object()
+    });
+    if let Some(problem) = rpc_error_problem(
+        &undeclared,
+        atip::mcp::MISSING_REQUIRED_CLIENT_CAPABILITY,
+        "tasks/get from a client that does not declare the Tasks extension",
+    )
+    .or_else(|| {
+        (!required).then(|| {
+            "the -32021 error does not name the Tasks extension in data.requiredCapabilities"
+                .to_string()
+        })
+    }) {
+        fail_rpc(ctx, ID, &undeclared, problem);
+    }
+    let unknown = ctx
+        .mcp()
+        .rpc(&task_method("tasks/get", "nosuch-xyz"), state)?;
+    if let Some(problem) = rpc_error_problem(
+        &unknown,
+        atip::mcp::INVALID_PARAMS,
+        "tasks/get of an unknown taskId",
+    ) {
+        fail_rpc(ctx, ID, &unknown, problem);
+    }
+    let listened = ctx.mcp().rpc(
+        &Raw::method("subscriptions/listen")
+            .with_params(json!({"notifications": {"taskIds": ["nosuch-xyz"]}}))
+            .with_tasks(),
+        state,
+    )?;
+    for problem in subscription_problems(&listened) {
+        fail_rpc(ctx, ID, &listened, problem);
+    }
+    for op in ops {
+        let Some(asynchronous) = ctx.fixture.entries(&op).asynchronous.clone() else {
+            ctx.unprovided(
+                ID,
+                Detail::new(
+                    "missing-fixture-entry",
+                    format!("{op} accepts work and the fixture lists no async entry of it"),
+                ),
+            );
+            continue;
+        };
+        let tool = tool_of(ctx, &op);
+        let mut refused_arguments = asynchronous.start.arguments.clone();
+        refused_arguments.insert("bogusXyz".to_string(), json!(1));
+        let refused = ctx.mcp().rpc(
+            &Raw::call(
+                &tool,
+                json!({"operation": op, "arguments": refused_arguments}),
+            )
+            .with_tasks(),
+            State::Fresh,
+        )?;
+        // whether the failure result says isError is `L0.outcome`'s; here only that no task was made
+        let plain = refused
+            .result()
+            .is_some_and(|result| result["resultType"] == "complete");
+        if !plain {
+            fail_rpc(
+                ctx,
+                ID,
+                &refused,
+                format!("{op} refused before it started work, to a client that declares the Tasks extension, with no ordinary result of resultType complete"),
+            );
+        }
+        for outcome in ["done", "failed", "timeout"] {
+            if !asynchronous.outcomes.iter().any(|listed| listed == outcome) {
+                continue;
+            }
+            let start = Raw::call(
+                &tool,
+                json!({"operation": op, "arguments": asynchronous.start.arguments}),
+            )
+            .with_tasks()
+            .with_env(&asynchronous.worker, outcome);
+            let (sequence, started) = ctx.mcp().rpc_kept(&start)?;
+            let created = started.result().cloned().unwrap_or_default();
+            let mut problems = Vec::new();
+            if created["resultType"] != "task" {
+                problems.push(format!(
+                    "{op} accepted work for a client that declares the Tasks extension with resultType {}, not \"task\"",
+                    created["resultType"]
+                ));
+            }
+            problems.extend(task_problems(&created, "working", "the CreateTaskResult"));
+            for problem in problems {
+                fail_rpc(ctx, ID, &started, problem);
+            }
+            let Some(task_id) = created["taskId"].as_str().map(str::to_string) else {
+                continue;
+            };
+            let got = ctx
+                .mcp()
+                .rpc_in(sequence, &task_method("tasks/get", &task_id));
+            let task = got.result().cloned().unwrap_or_default();
+            let what = format!("tasks/get of {outcome} work");
+            let mut problems = Vec::new();
+            if task["resultType"] != "complete" {
+                problems.push(format!(
+                    "{what}: resultType is {}, not \"complete\"",
+                    task["resultType"]
+                ));
+            }
+            match outcome {
+                "timeout" => {
+                    problems.extend(task_problems(&task, "working", &what));
+                    if task.get("result").is_some() || task.get("error").is_some() {
+                        problems.push(format!("{what}: a working task carries result or error"));
+                    }
+                }
+                _ => {
+                    problems.extend(task_problems(&task, "completed", &what));
+                    let result = &task["result"];
+                    let failed = outcome == "failed";
+                    let envelope = &result["structuredContent"];
+                    if result["isError"] != failed
+                        || envelope["ok"] != !failed
+                        || envelope["meta"]["work"]["state"] != outcome
+                    {
+                        problems.push(format!(
+                            "{what}: result is not the monitor's {} result (isError {failed}, meta.work.state {outcome})",
+                            if failed { "failure" } else { "success" }
+                        ));
+                    }
+                }
+            }
+            for problem in problems {
+                fail_rpc(ctx, ID, &got, problem);
+            }
+            if outcome != "timeout" {
+                continue;
+            }
+            let cancel = ctx
+                .mcp()
+                .rpc_in(sequence, &task_method("tasks/cancel", &task_id));
+            if cancel
+                .result()
+                .is_none_or(|result| result["resultType"] != "complete")
+            {
+                fail_rpc(
+                    ctx,
+                    ID,
+                    &cancel,
+                    "tasks/cancel of a working task answered no acknowledgement of resultType \"complete\"".to_string(),
+                );
+                continue;
+            }
+            let after = ctx
+                .mcp()
+                .rpc_in(sequence, &task_method("tasks/get", &task_id));
+            let task = after.result().cloned().unwrap_or_default();
+            match task["status"].as_str() {
+                Some("cancelled") => {
+                    if task.get("result").is_some() || task.get("error").is_some() {
+                        fail_rpc(
+                            ctx,
+                            ID,
+                            &after,
+                            "a cancelled task carries result or error".to_string(),
+                        );
+                    }
+                }
+                Some("working") => ctx.note(
+                    ID,
+                    format!("{op}: the tool does not cancel working work, so the cancelled task was not seen"),
+                ),
+                _ => fail_rpc(
+                    ctx,
+                    ID,
+                    &after,
+                    format!(
+                        "tasks/get after tasks/cancel answered status {}, not \"cancelled\" or \"working\"",
+                        task["status"]
+                    ),
+                ),
+            }
+        }
+    }
+    ctx.judged(ID);
+    Ok(())
+}
+
+/// The lower-case hexadecimal SHA-256 of `text`.
+fn sha256_hex(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// What keeps `file` from the `SKILL.md` of the guide `id`: its frontmatter `name` and `description` alone, then a blank
+/// line and the guide's text (MCP binding 5.3 item 2). A description may be written as a YAML double-quoted scalar.
+fn skill_file_problems(file: &str, id: &str, description: &str, text: &str) -> Vec<String> {
+    let Some((head, body)) = file
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n\n"))
+    else {
+        return vec![format!(
+            "skill://{id}/SKILL.md does not open with a --- frontmatter and a blank line after it"
+        )];
+    };
+    let mut out = Vec::new();
+    let lines: Vec<&str> = head.lines().collect();
+    let scalar =
+        |value: &str| serde_json::from_str::<String>(value).unwrap_or_else(|_| value.to_string());
+    let name = lines.iter().find_map(|line| line.strip_prefix("name: "));
+    let said = lines
+        .iter()
+        .find_map(|line| line.strip_prefix("description: "));
+    if lines.len() != 2
+        || name.map(scalar).as_deref() != Some(id)
+        || said.map(scalar).as_deref() != Some(description)
+    {
+        out.push(format!(
+            "skill://{id}/SKILL.md has the frontmatter {head:?}, not name {id:?} and the description of skills.list alone"
+        ));
+    }
+    if body != text {
+        out.push(format!(
+            "the body of skill://{id}/SKILL.md is not the text skills.get answers"
+        ));
+    }
+    out
+}
+
+/// `L2.mcp-skills`: the guides of `skills.list` and `skills.get` through `read` are served by the Skills extension and
+/// `resources` (MCP binding 5.3): `server/discover` declares both; `skills/list` holds one entry per guide in order, its
+/// frontmatter and a static manifest whose `digest` and `size` are those of the file `resources/read` serves, the
+/// `SKILL.md` of the guide's text; `skills/get` answers the same entry; `resources/list` lists each file and
+/// `resources/templates/list` none; an unknown skill or resource is `-32602`.
+fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
+    const ID: &str = "L2.mcp-skills";
+    if ctx.op("skills.list").is_none() {
+        ctx.set(ID, CheckResult::Unsupported);
+        return Ok(());
+    }
+    let state = state(ctx);
+    let discover = ctx.mcp().rpc(&Raw::method("server/discover"), state)?;
+    let capabilities = discover
+        .result()
+        .map_or_default(|result| result["capabilities"].clone());
+    if !capabilities["resources"].is_object()
+        || !capabilities["extensions"][atip::mcp::SKILLS].is_object()
+    {
+        fail_rpc(
+            ctx,
+            ID,
+            &discover,
+            format!(
+                "server/discover does not declare resources and {} under capabilities.extensions",
+                atip::mcp::SKILLS
+            ),
+        );
+    }
+    let listed = send(
+        ctx,
+        &Raw::call(
+            "read",
+            json!({"operation": "skills.list", "arguments": {"all": true}}),
+        ),
+    )?;
+    let guides: Vec<(String, String)> = listed
+        .data()
+        .and_then(|data| data["items"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|guide| {
+            Some((
+                guide["id"].as_str()?.to_string(),
+                guide["description"].as_str()?.to_string(),
+            ))
+        })
+        .collect();
+    let list = ctx.mcp().rpc(&Raw::method("skills/list"), state)?;
+    let result = list.result().cloned().unwrap_or_default();
+    let mut problems = Vec::new();
+    if result["resultType"] != "complete"
+        || !result["ttlMs"].is_u64()
+        || !result["cacheScope"].is_string()
+        || result.get("nextCursor").is_some()
+    {
+        problems.push(
+            "skills/list is not one page of resultType \"complete\" with ttlMs and cacheScope"
+                .to_string(),
+        );
+    }
+    let entries: Vec<Value> = result["skills"].as_array().cloned().unwrap_or_default();
+    let names: Vec<&str> = entries
+        .iter()
+        .filter_map(|entry| entry["frontmatter"]["name"].as_str())
+        .collect();
+    let ids: Vec<&str> = guides.iter().map(|(id, _)| id.as_str()).collect();
+    if names != ids {
+        problems.push(format!(
+            "skills/list names {names:?}, not the guides skills.list lists, {ids:?}"
+        ));
+    }
+    for problem in problems {
+        fail_rpc(ctx, ID, &list, problem);
+    }
+    for ((id, description), entry) in guides.iter().zip(&entries) {
+        let got = send(
+            ctx,
+            &Raw::call(
+                "read",
+                json!({"operation": "skills.get", "arguments": {"id": id}}),
+            ),
+        )?;
+        let text = got
+            .data()
+            .and_then(|data| data["text"].as_str())
+            .unwrap_or_default()
+            .to_string();
+        let mut problems = Vec::new();
+        if entry["uri"] != format!("skill://{id}")
+            || entry["frontmatter"] != json!({"name": id, "description": description})
+        {
+            problems.push(format!(
+                "the skill {id} has the uri {} and the frontmatter {}, not skill://{id} and the guide's name and description",
+                entry["uri"], entry["frontmatter"]
+            ));
+        }
+        let primary = format!("skill://{id}/SKILL.md");
+        let manifest = entry["resources"]
+            .as_array()
+            .and_then(|files| files.iter().find(|file| file["uri"] == primary.as_str()))
+            .cloned();
+        let read = ctx.mcp().rpc(
+            &Raw::method("resources/read").with_params(json!({"uri": primary})),
+            state,
+        )?;
+        let content = read
+            .result()
+            .map_or_default(|result| result["contents"][0].clone());
+        match (manifest, content["text"].as_str()) {
+            (None, _) => problems.push(format!(
+                "the manifest of the skill {id} does not list {primary}"
+            )),
+            (_, None) => problems.push(format!("resources/read of {primary} answered no text")),
+            (Some(manifest), Some(file)) => {
+                let digest = format!("sha256:{}", sha256_hex(file));
+                if manifest["digest"] != digest.as_str() || manifest["size"] != json!(file.len()) {
+                    problems.push(format!(
+                        "the manifest of {primary} says digest {} and size {}, not the served file's {digest} and {}",
+                        manifest["digest"],
+                        manifest["size"],
+                        file.len()
+                    ));
+                }
+                if content["mimeType"] != "text/markdown" {
+                    problems.push(format!(
+                        "{primary} is served as {}, not text/markdown",
+                        content["mimeType"]
+                    ));
+                }
+                problems.extend(skill_file_problems(file, id, description, &text));
+            }
+        }
+        let one = ctx.mcp().rpc(
+            &Raw::method("skills/get").with_params(json!({"uri": format!("skill://{id}")})),
+            state,
+        )?;
+        let same = one.result().is_some_and(|got| {
+            got["uri"] == entry["uri"]
+                && got["frontmatter"] == entry["frontmatter"]
+                && got["resources"] == entry["resources"]
+        });
+        if !same {
+            problems.push(format!(
+                "skills/get of skill://{id} is not the entry skills/list holds"
+            ));
+        }
+        for problem in problems {
+            fail_rpc(ctx, ID, &read, problem);
+        }
+    }
+    let resources = ctx.mcp().rpc(&Raw::method("resources/list"), state)?;
+    let files: Vec<Value> = resources
+        .result()
+        .and_then(|result| result["resources"].as_array().cloned())
+        .unwrap_or_default();
+    for (id, description) in &guides {
+        let primary = json!({"uri": format!("skill://{id}/SKILL.md"), "name": id, "description": description, "mimeType": "text/markdown"});
+        if !files.contains(&primary) {
+            fail_rpc(
+                ctx,
+                ID,
+                &resources,
+                format!("resources/list does not list {primary}"),
+            );
+        }
+    }
+    if files.iter().any(|file| {
+        !file["uri"]
+            .as_str()
+            .is_some_and(|uri| uri.starts_with("skill://"))
+    }) {
+        fail_rpc(
+            ctx,
+            ID,
+            &resources,
+            "resources/list lists a resource that is no file of a guide".to_string(),
+        );
+    }
+    let templates = ctx
+        .mcp()
+        .rpc(&Raw::method("resources/templates/list"), state)?;
+    if templates
+        .result()
+        .is_none_or(|result| result["resourceTemplates"] != json!([]))
+    {
+        fail_rpc(
+            ctx,
+            ID,
+            &templates,
+            "resources/templates/list answered no empty resourceTemplates".to_string(),
+        );
+    }
+    for (method, params) in [
+        ("skills/get", json!({"uri": "skill://nosuch-xyz"})),
+        (
+            "resources/read",
+            json!({"uri": "skill://nosuch-xyz/SKILL.md"}),
+        ),
+    ] {
+        let unknown = ctx
+            .mcp()
+            .rpc(&Raw::method(method).with_params(params), state)?;
+        if let Some(problem) = rpc_error_problem(
+            &unknown,
+            atip::mcp::INVALID_PARAMS,
+            &format!("{method} of an unknown uri"),
+        ) {
+            fail_rpc(ctx, ID, &unknown, problem);
+        }
+    }
+    ctx.judged(ID);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use serde_json::{json, Value};
 
-    use super::result_problems;
+    use super::{result_problems, subscription_problems};
     use crate::driver::mcp::Exchange;
 
     fn exchange(mut result: Value) -> Exchange {
@@ -800,5 +1382,27 @@ mod tests {
             json!({"resultType": "input_required", "structuredContent": envelope, "content": [{"type": "text", "text": "{\"ok\":true,\"data\":{\"n\":1}}"}]}),
         );
         assert_eq!(result_problems(&input_required).len(), 1);
+    }
+
+    #[test]
+    fn a_listen_is_acknowledged_first_and_closed_with_the_completion_result() {
+        let mut listen = exchange(json!({}));
+        listen.request = json!({"jsonrpc": "2.0", "id": 7, "method": "subscriptions/listen", "params": {"notifications": {"taskIds": ["t"]}}});
+        listen.notifications = vec![atip::mcp::subscription_acknowledged(&json!(7))];
+        listen.response = Some(
+            json!({"jsonrpc": "2.0", "id": 7, "result": atip::mcp::subscription_closed(&json!(7))}),
+        );
+        assert!(subscription_problems(&listen).is_empty());
+        listen
+            .notifications
+            .push(json!({"jsonrpc": "2.0", "method": "notifications/tasks/status", "params": {}}));
+        assert_eq!(subscription_problems(&listen).len(), 1);
+        listen.notifications.truncate(1);
+        listen.response = Some(
+            json!({"jsonrpc": "2.0", "id": 7, "result": {"resultType": "complete", "taskIds": []}}),
+        );
+        assert_eq!(subscription_problems(&listen).len(), 1);
+        listen.notifications.clear();
+        assert_eq!(subscription_problems(&listen).len(), 2);
     }
 }

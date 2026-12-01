@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "A stream: success, failure after the start, the quiet output, and a refusal before it begins",
+  "title": "A streamed operation answers 200 and text/event-stream; the end event decides the outcome",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,7 +9,8 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
@@ -17,7 +18,7 @@
       "scenario": "stream-acme-build",
       "request": {
         "method": "POST",
-        "path": "/api/build",
+        "path": "/api/v1/build",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -29,7 +30,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "text/event-stream"
+          "content-type": "text/event-stream",
+          "cache-control": "no-store"
         },
         "body": "event: start\ndata: {\"type\":\"start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"operation\":\"build\",\"schemaVersion\":\"1.0\"}\n\nevent: event\ndata: {\"type\":\"event\",\"data\":{\"step\":\"compile\",\"status\":\"started\"}}\n\nevent: event\ndata: {\"type\":\"event\",\"data\":{\"step\":\"compile\",\"status\":\"done\"}}\n\nevent: event\ndata: {\"type\":\"event\",\"data\":{\"step\":\"link\",\"status\":\"done\"}}\n\nevent: end\ndata: {\"type\":\"end\",\"result\":{\"ok\":true,\"data\":{\"artifacts\":2},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}}\n\n"
       }
@@ -38,7 +40,7 @@
       "scenario": "stream-acme-build-failed",
       "request": {
         "method": "POST",
-        "path": "/api/build",
+        "path": "/api/v1/build",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -48,7 +50,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "text/event-stream"
+          "content-type": "text/event-stream",
+          "cache-control": "no-store"
         },
         "body": "event: start\ndata: {\"type\":\"start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"operation\":\"build\",\"schemaVersion\":\"1.0\"}\n\nevent: event\ndata: {\"type\":\"event\",\"data\":{\"step\":\"compile\",\"status\":\"done\"}}\n\nevent: end\ndata: {\"type\":\"end\",\"result\":{\"ok\":false,\"error\":{\"code\":\"BUILD_FAILED\",\"message\":\"step link failed: undefined symbol\",\"retryable\":false,\"refused\":false},\"data\":{\"artifacts\":0},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}}\n\n"
       }
@@ -57,7 +60,7 @@
       "scenario": "stream-acme-build-quiet",
       "request": {
         "method": "POST",
-        "path": "/api/build",
+        "path": "/api/v1/build",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -69,7 +72,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "text/event-stream"
+          "content-type": "text/event-stream",
+          "cache-control": "no-store"
         },
         "body": "event: start\ndata: {\"type\":\"start\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"operation\":\"build\",\"schemaVersion\":\"1.0\"}\n\nevent: end\ndata: {\"type\":\"end\",\"result\":{\"ok\":true,\"data\":{\"artifacts\":2},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}}\n\n"
       }
@@ -78,7 +82,7 @@
       "scenario": "report-failure-acme-build-refused",
       "request": {
         "method": "POST",
-        "path": "/api/build",
+        "path": "/api/v1/build",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -88,18 +92,21 @@
         }
       },
       "response": {
-        "status": 400,
+        "status": 422,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
         },
         "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "unknown argument bogus",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "UNKNOWN_ARGUMENT",
             "message": "unknown argument bogus",
-            "retryable": false,
-            "refused": true,
             "field": "/bogus",
             "expected": [
               "quiet",
@@ -111,7 +118,9 @@
               "arguments": {
                 "operation": "build"
               }
-            }
+            },
+            "retryable": false,
+            "refused": true
           },
           "meta": {
             "operation": "build",

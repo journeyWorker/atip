@@ -1,13 +1,13 @@
 {
   "binding": "cli",
   "tool": "acme",
-  "title": "The flag form and --input give one answer: shorts, a count, a comma list, operands, and a refusal of the same document",
+  "title": "One request spelled three ways: flags, --input and a repeated flag",
   "exchanges": [
     {
-      "scenario": "report-acme-member_select",
+      "scenario": "report-acme-members.select",
       "request": {
         "argv": [
-          "member",
+          "members",
           "select",
           "-t",
           "core",
@@ -24,7 +24,7 @@
             "data": {
               "members": [
                 {
-                  "id": 1,
+                  "id": "1",
                   "name": "Ada",
                   "tags": [
                     "lead",
@@ -35,7 +35,7 @@
               ]
             },
             "meta": {
-              "operation": "member_select",
+              "operation": "members.select",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -47,10 +47,10 @@
       }
     },
     {
-      "scenario": "report-acme-member_select",
+      "scenario": "report-acme-members.select",
       "request": {
         "argv": [
-          "member",
+          "members",
           "select",
           "--input={\"team\":\"core\",\"tag\":[\"lead\",\"oncall\"]}",
           "--json"
@@ -64,7 +64,7 @@
             "data": {
               "members": [
                 {
-                  "id": 1,
+                  "id": "1",
                   "name": "Ada",
                   "tags": [
                     "lead",
@@ -75,7 +75,7 @@
               ]
             },
             "meta": {
-              "operation": "member_select",
+              "operation": "members.select",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -87,10 +87,10 @@
       }
     },
     {
-      "scenario": "report-acme-member_select",
+      "scenario": "report-acme-members.select",
       "request": {
         "argv": [
-          "member",
+          "members",
           "select",
           "-t",
           "core",
@@ -109,7 +109,7 @@
             "data": {
               "members": [
                 {
-                  "id": 1,
+                  "id": "1",
                   "name": "Ada",
                   "tags": [
                     "lead",
@@ -120,7 +120,7 @@
               ]
             },
             "meta": {
-              "operation": "member_select",
+              "operation": "members.select",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

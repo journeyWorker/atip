@@ -16,11 +16,11 @@ const tool = (input: InputSchema, output: OutputSchema = { type: "object" }, sch
     name: "probe",
     version: "1.0.0",
     level: "L1",
-    groups: { probe: "The probe" },
+    surface: "v1",
     operations: [
       defineOperation(
         {
-          operation: "probe_run",
+          operation: "probe",
           summary: "Run the probe",
           effect: "read",
           input,
@@ -36,7 +36,7 @@ const tool = (input: InputSchema, output: OutputSchema = { type: "object" }, sch
 describe("Effect Schema arguments", () => {
   test("a pattern without the u flag is refused: Effect publishes no pattern for it", () => {
     expect(() => tool(Schema.Struct({ name: Schema.String.check(Schema.isPattern(/^[a-z]+$/)).annotate({ description: "A name" }) }))).toThrow(
-      /probe_run: argument name: its Effect Schema schema checks the check ".*", which its JSON Schema leaves out/,
+      /probe: argument name: its Effect Schema schema checks the check ".*", which its JSON Schema leaves out/,
     );
   });
 
@@ -81,16 +81,17 @@ describe("Effect Schema arguments", () => {
         name: "probe",
         version: "1.0.0",
         level: "L1",
-        operations: [operation("team_show", Schema.Struct({ team })), operation("team_list", Schema.Struct({ team: Schema.optionalKey(team) }))],
+        surface: "v1",
+        operations: [operation("show", Schema.Struct({ team })), operation("list", Schema.Struct({ team: Schema.optionalKey(team) }))],
       }),
-    ).toThrow(/team_list: shared argument team differs from its other uses; .* without sharedArgument/);
+    ).toThrow(/list: shared argument team differs from its other uses; .* without sharedArgument/);
   });
 });
 
 describe("zod arguments", () => {
   test("a .refine() check is refused: its JSON Schema leaves it out", () => {
     expect(() => tool(z.object({ count: z.int().refine((value) => value % 2 === 0).describe("A count") }))).toThrow(
-      /probe_run: argument count: its zod schema checks a \.refine\(\) check, which its JSON Schema leaves out/,
+      /probe: argument count: its zod schema checks a \.refine\(\) check, which its JSON Schema leaves out/,
     );
   });
 
@@ -118,9 +119,10 @@ describe("zod arguments", () => {
         name: "probe",
         version: "1.0.0",
         level: "L1",
-        operations: [operation("team_show", z.object({ team })), operation("team_list", z.object({ team: team.optional() }))],
+        surface: "v1",
+        operations: [operation("show", z.object({ team })), operation("list", z.object({ team: team.optional() }))],
       }),
-    ).toThrow(/team_list: shared argument team differs from its other uses/);
+    ).toThrow(/list: shared argument team differs from its other uses/);
   });
 });
 
@@ -209,14 +211,14 @@ describe("published schemas (Annex S2 rule 18)", () => {
 
   test("an output JSON Schema with if/then is refused", () => {
     expect(() => tool(input, { type: "object", if: { required: ["a"] }, then: { required: ["b"] } })).toThrow(
-      /probe_run: output schema ProbeReport: its JSON Schema uses if, outside the subset a catalog publishes \(Annex S2 rule 18\)/,
+      /probe: output schema ProbeReport: its JSON Schema uses if, outside the subset a catalog publishes \(Annex S2 rule 18\)/,
     );
   });
 
   test("a named schema with unevaluatedProperties is refused", () => {
     expect(() =>
       tool(input, { $ref: "#/schemas/Row" }, { Row: { type: "object", unevaluatedProperties: false } }),
-    ).toThrow(/probe_run: schema Row: its JSON Schema uses unevaluatedProperties/);
+    ).toThrow(/probe: schema Row: its JSON Schema uses unevaluatedProperties/);
   });
 
   test("an Effect Schema output keeps to the subset", () => {

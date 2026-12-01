@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://atip.dev/2/batch-report.schema.json",
+  "$id": "https://atip.chorok.dev/2/batch-report.schema.json",
   "title": "atip/2 batch report",
   "description": "The shape every batch output's data shares (CLI binding: batches). An operation's batch schema is `allOf` this schema and a constraint on `items[].data` (its single-invocation report). Each item is a closed branch of its status. The ordering of items (written and unchanged first, then at most one failed, then skipped) is checked by scripts/check.ts.",
   "type": "object",
@@ -40,7 +40,7 @@
       "properties": {
         "index": { "$ref": "#/$defs/index" },
         "status": { "const": "failed" },
-        "error": { "$ref": "https://atip.dev/2/error.schema.json" }
+        "error": { "$ref": "https://atip.chorok.dev/2/error.schema.json" }
       },
       "additionalProperties": false
     },

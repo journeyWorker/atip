@@ -1,0 +1,674 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Two relations over their bounds: the answer names the first declared relation, whatever order the request lists them in",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "catalog": {
+    "operations": [
+      {
+        "kind": "operation",
+        "operation": "users.list",
+        "summary": "List the users, a page at a time",
+        "effect": "read",
+        "arguments": [
+          {
+            "name": "limit",
+            "valueType": "integer",
+            "default": 50,
+            "domain": {
+              "minimum": 1,
+              "maximum": 50
+            },
+            "help": "Return at most this many items",
+            "cli": {
+              "valueName": "N"
+            }
+          },
+          "cursor",
+          "all",
+          "where",
+          "sort",
+          "include"
+        ],
+        "constraints": [
+          {
+            "rule": "atMostOne",
+            "names": [
+              "limit",
+              "all"
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "schemaRef": "#/schemas/UserList",
+            "fields": {
+              "records": "/items",
+              "keep": [
+                "id"
+              ],
+              "paths": [
+                "name",
+                "email"
+              ]
+            }
+          }
+        ],
+        "input": {
+          "maxBytes": 4096
+        },
+        "examples": [
+          {},
+          {
+            "limit": 2,
+            "where": {
+              "name": {
+                "$startsWith": "G"
+              }
+            },
+            "sort": [
+              "name"
+            ]
+          }
+        ]
+      }
+    ],
+    "collections": [
+      {
+        "kind": "collection",
+        "collection": "users",
+        "summary": "Users: list",
+        "item": "#/schemas/User",
+        "query": {
+          "defaultSort": [
+            "name"
+          ],
+          "fields": [
+            {
+              "name": "name",
+              "operators": [
+                "$eq",
+                "$in",
+                "$contains",
+                "$startsWith"
+              ],
+              "sortable": true,
+              "help": "The user's name"
+            },
+            {
+              "name": "email",
+              "operators": [
+                "$eq",
+                "$in",
+                "$startsWith"
+              ],
+              "help": "The user's email address"
+            }
+          ],
+          "limits": {
+            "depth": 1,
+            "conditions": 4,
+            "listItems": 10,
+            "maxLimit": 50
+          },
+          "relations": [
+            {
+              "name": "managers",
+              "collection": "users",
+              "many": true,
+              "maxLimit": 5
+            },
+            {
+              "name": "mentors",
+              "collection": "users",
+              "many": true,
+              "maxLimit": 3
+            }
+          ]
+        },
+        "operations": [
+          {
+            "operation": "users.list",
+            "summary": "List the users, a page at a time",
+            "effect": "read"
+          }
+        ]
+      }
+    ],
+    "schemas": [
+      {
+        "kind": "schemas",
+        "operation": "users.list",
+        "schemas": {
+          "UserList": {
+            "type": "object",
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/schemas/User"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "User": {
+            "type": "object",
+            "description": "One user, an owner of members.",
+            "required": [
+              "id",
+              "name",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "managers": {
+                "description": "The relation `managers`: present when the request's include names it.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/schemas/User"
+                }
+              },
+              "mentors": {
+                "description": "The relation `mentors`: present when the request's include names it.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/schemas/User"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "WhereField0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "$eq": {
+                    "type": "string"
+                  },
+                  "$in": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true
+                  },
+                  "$contains": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "$startsWith": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "WhereField1": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "$eq": {
+                    "type": "string"
+                  },
+                  "$in": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true
+                  },
+                  "$startsWith": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "Where0": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/schemas/WhereField0"
+              },
+              "email": {
+                "$ref": "#/schemas/WhereField1"
+              }
+            }
+          },
+          "Where1": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/schemas/WhereField0"
+              },
+              "email": {
+                "$ref": "#/schemas/WhereField1"
+              },
+              "$and": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/schemas/Where0"
+                }
+              },
+              "$or": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/schemas/Where0"
+                }
+              },
+              "$not": {
+                "$ref": "#/schemas/Where0"
+              }
+            }
+          },
+          "Where": {
+            "$ref": "#/schemas/Where1"
+          },
+          "WhereRelation0Field0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "$eq": {
+                    "type": "string"
+                  },
+                  "$in": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true
+                  },
+                  "$contains": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "$startsWith": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "WhereRelation0Field1": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "$eq": {
+                    "type": "string"
+                  },
+                  "$in": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true
+                  },
+                  "$startsWith": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "WhereRelation0Level0": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/schemas/WhereRelation0Field0"
+              },
+              "email": {
+                "$ref": "#/schemas/WhereRelation0Field1"
+              }
+            }
+          },
+          "WhereRelation0Level1": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/schemas/WhereRelation0Field0"
+              },
+              "email": {
+                "$ref": "#/schemas/WhereRelation0Field1"
+              },
+              "$and": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/schemas/WhereRelation0Level0"
+                }
+              },
+              "$or": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/schemas/WhereRelation0Level0"
+                }
+              },
+              "$not": {
+                "$ref": "#/schemas/WhereRelation0Level0"
+              }
+            }
+          },
+          "WhereRelation1Field0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "$eq": {
+                    "type": "string"
+                  },
+                  "$in": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true
+                  },
+                  "$contains": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "$startsWith": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "WhereRelation1Field1": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "$eq": {
+                    "type": "string"
+                  },
+                  "$in": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true
+                  },
+                  "$startsWith": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          },
+          "WhereRelation1Level0": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/schemas/WhereRelation1Field0"
+              },
+              "email": {
+                "$ref": "#/schemas/WhereRelation1Field1"
+              }
+            }
+          },
+          "WhereRelation1Level1": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/schemas/WhereRelation1Field0"
+              },
+              "email": {
+                "$ref": "#/schemas/WhereRelation1Field1"
+              },
+              "$and": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/schemas/WhereRelation1Level0"
+                }
+              },
+              "$or": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {
+                  "$ref": "#/schemas/WhereRelation1Level0"
+                }
+              },
+              "$not": {
+                "$ref": "#/schemas/WhereRelation1Level0"
+              }
+            }
+          },
+          "Include": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "managers": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "where": {
+                    "$ref": "#/schemas/WhereRelation0Level1"
+                  }
+                }
+              },
+              "mentors": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3
+                  },
+                  "where": {
+                    "$ref": "#/schemas/WhereRelation1Level1"
+                  }
+                }
+              }
+            }
+          },
+          "Input": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50,
+                "description": "Return at most this many items",
+                "default": 50
+              },
+              "cursor": {
+                "type": "string"
+              },
+              "all": {
+                "type": "boolean"
+              },
+              "where": {
+                "$ref": "#/schemas/Where"
+              },
+              "sort": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "include": {
+                "$ref": "#/schemas/Include"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/users",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "include": {
+            "mentors": {
+              "limit": 9
+            },
+            "managers": {
+              "limit": 9
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 422,
+          "detail": "limit is over the maxLimit of managers",
+          "ok": false,
+          "error": {
+            "code": "INPUT_INVALID",
+            "reason": "INVALID_VALUE",
+            "message": "limit is over the maxLimit of managers",
+            "field": "/include/managers/limit",
+            "expected": [
+              "5"
+            ],
+            "received": 9,
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "users.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

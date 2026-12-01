@@ -208,7 +208,7 @@ fn probe_variants(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.help-line`, `L2.help-guide`: the first line of the root `--help` names `<tool> schema --json` and, at L2,
-/// `<tool> skills show` (CLI binding 5.1.3).
+/// `<tool> skills list` and `<tool> skills get <ID>` (CLI binding 5.1.3).
 fn help_line(ctx: &mut Ctx<'_>) -> Res<()> {
     let answer = send_call(ctx, &Call::new(["--help"]))?;
     let text = stdout(&answer);
@@ -228,12 +228,24 @@ fn help_line(ctx: &mut Ctx<'_>) -> Res<()> {
             format!("the first line of --help, {first:?}, does not name `{tool} schema --json`"),
         );
     }
-    if ctx.runs("L2.help-guide") && !first.contains(&format!("{tool} skills show")) {
-        ctx.fail_at(
-            "L2.help-guide",
-            &answer,
-            format!("the first line of --help, {first:?}, does not name `{tool} skills show`"),
-        );
+    if ctx.runs("L2.help-guide") {
+        let unnamed: Vec<String> = [
+            format!("{tool} skills list"),
+            format!("{tool} skills get <ID>"),
+        ]
+        .into_iter()
+        .filter(|command| !first.contains(command.as_str()))
+        .collect();
+        if !unnamed.is_empty() {
+            ctx.fail_at(
+                "L2.help-guide",
+                &answer,
+                format!(
+                    "the first line of --help, {first:?}, does not name `{}`",
+                    unnamed.join("` or `")
+                ),
+            );
+        }
     }
     Ok(())
 }
@@ -1259,9 +1271,13 @@ mod tests {
         ];
         let arguments = json!({"name": "alpha", "size": 3, "tag": ["a", "b"], "quiet": true});
         assert_eq!(
-            flag_form("item_add", arguments.as_object().expect("an object"), &full)
-                .expect("a form"),
-            ["item", "add", "--quiet", "--size=3", "--tag=a", "--tag=b", "--json", "alpha"]
+            flag_form(
+                "items.create",
+                arguments.as_object().expect("an object"),
+                &full
+            )
+            .expect("a form"),
+            ["items", "create", "--quiet", "--size=3", "--tag=a", "--tag=b", "--json", "alpha"]
         );
     }
 }

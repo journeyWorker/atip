@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "The order of Table T10: each request has two faults and is answered for the earlier step; schema is open to a caller without a credential",
+  "title": "The order of the checks: the first step that fails answers",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,364 +9,44 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
       "request": {
         "method": "GET",
-        "path": "/api/member/list",
+        "path": "/api/v1/members/purge",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "text/plain"
-        },
-        "body": "team=core"
+        }
       },
       "response": {
         "status": 415,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept": "application/json",
+          "allow": "POST, OPTIONS"
         },
         "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 415,
+          "detail": "the request is refused",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "SYNTAX",
-            "message": "the body is application/json",
+            "message": "the request is refused",
             "retryable": false,
             "refused": true,
             "field": ""
           },
           "meta": {
-            "contract": "atip/2",
-            "contractVersion": "2.0",
-            "schemaVersion": "1.0",
-            "tool": "acme",
-            "toolVersion": "1.0.0"
-          }
-        }
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "path": "/api/member/list?team=core",
-        "headers": {
-          "authorization": "Bearer example-token",
-          "content-type": "text/plain"
-        },
-        "body": "team=core"
-      },
-      "response": {
-        "status": 415,
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": {
-          "ok": false,
-          "error": {
-            "code": "INPUT_INVALID",
-            "reason": "SYNTAX",
-            "message": "the body is application/json",
-            "retryable": false,
-            "refused": true,
-            "field": ""
-          },
-          "meta": {
-            "contract": "atip/2",
-            "contractVersion": "2.0",
-            "schemaVersion": "1.0",
-            "tool": "acme",
-            "toolVersion": "1.0.0"
-          }
-        }
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "path": "/api/member/list?team=core",
-        "headers": {
-          "authorization": "Bearer expired-token",
-          "content-type": "application/json"
-        },
-        "body": {}
-      },
-      "response": {
-        "status": 400,
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": {
-          "ok": false,
-          "error": {
-            "code": "INPUT_INVALID",
-            "reason": "SYNTAX",
-            "message": "no argument travels in a URL",
-            "retryable": false,
-            "refused": true,
-            "field": ""
-          },
-          "meta": {
-            "contract": "atip/2",
-            "contractVersion": "2.0",
-            "schemaVersion": "1.0",
-            "tool": "acme",
-            "toolVersion": "1.0.0"
-          }
-        }
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "path": "/api/member/lst",
-        "headers": {
-          "authorization": "Bearer expired-token",
-          "content-type": "application/json"
-        },
-        "body": {}
-      },
-      "response": {
-        "status": 401,
-        "headers": {
-          "content-type": "application/json",
-          "www-authenticate": "Bearer realm=\"acme\", error=\"invalid_token\""
-        },
-        "body": {
-          "ok": false,
-          "error": {
-            "code": "AUTHENTICATION_REQUIRED",
-            "reason": "EXPIRED",
-            "message": "the credential has expired",
-            "retryable": false,
-            "refused": true,
-            "hint": {
-              "text": "obtain a new token"
-            }
-          },
-          "meta": {
-            "contract": "atip/2",
-            "contractVersion": "2.0",
-            "schemaVersion": "1.0",
-            "tool": "acme",
-            "toolVersion": "1.0.0"
-          }
-        }
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "path": "/api/member/lst",
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": {}
-      },
-      "response": {
-        "status": 401,
-        "headers": {
-          "content-type": "application/json",
-          "www-authenticate": "Bearer realm=\"acme\""
-        },
-        "body": {
-          "ok": false,
-          "error": {
-            "code": "AUTHENTICATION_REQUIRED",
-            "reason": "MISSING",
-            "message": "the request has no credential",
-            "retryable": false,
-            "refused": true
-          },
-          "meta": {
-            "contract": "atip/2",
-            "contractVersion": "2.0",
-            "schemaVersion": "1.0",
-            "tool": "acme",
-            "toolVersion": "1.0.0"
-          }
-        }
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "path": "/api/schema",
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": {}
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": {
-          "ok": true,
-          "data": {
-            "kind": "tree",
-            "binding": "http",
-            "level": "L2",
-            "pathShape": [
-              "noun",
-              "verb"
-            ],
-            "arguments": [
-              {
-                "name": "team",
-                "required": true,
-                "help": "The team"
-              }
-            ],
-            "operations": [
-              {
-                "operation": "build",
-                "summary": "Build the project, streaming one event per step",
-                "effect": "write"
-              },
-              {
-                "operation": "deploy",
-                "kind": "group",
-                "summary": "Deployments: history, start, status"
-              },
-              {
-                "operation": "deploy_history",
-                "summary": "List the past deployments to the environments of a deployment group",
-                "effect": "read"
-              },
-              {
-                "operation": "deploy_start",
-                "summary": "Start deploying the project to an environment; the deployment runs on a worker and is followed with deploy_status",
-                "effect": "write"
-              },
-              {
-                "operation": "deploy_status",
-                "summary": "Show a deployment's state, or wait until it ends",
-                "effect": "read"
-              },
-              {
-                "operation": "filter",
-                "kind": "group",
-                "summary": "Member filters: test"
-              },
-              {
-                "operation": "filter_test",
-                "summary": "Count the members a JSON filter matches (true matches everyone, false no one)",
-                "effect": "read"
-              },
-              {
-                "operation": "member",
-                "kind": "group",
-                "summary": "Team members: export, find, list, purge, roster, select, show, tag"
-              },
-              {
-                "operation": "member_export",
-                "summary": "Export a team's members in the directory's paged envelope (records at /items/items)",
-                "effect": "read"
-              },
-              {
-                "operation": "member_find",
-                "summary": "Find the members of a team by display name",
-                "effect": "read"
-              },
-              {
-                "operation": "member_list",
-                "summary": "List the members of a team, a page at a time",
-                "effect": "read"
-              },
-              {
-                "operation": "member_purge",
-                "summary": "Delete the member records of a team older than a date, after a preview",
-                "effect": "destructive"
-              },
-              {
-                "operation": "member_roster",
-                "summary": "Print a team's roster as published to the directory (records under the key member/list)",
-                "effect": "read"
-              },
-              {
-                "operation": "member_select",
-                "summary": "List the members of a team that carry every given tag and hold one of the given roles",
-                "effect": "read"
-              },
-              {
-                "operation": "member_show",
-                "summary": "Show one member by number",
-                "effect": "read"
-              },
-              {
-                "operation": "member_tag",
-                "summary": "Add a tag to a member",
-                "effect": "write"
-              },
-              {
-                "operation": "page",
-                "kind": "group",
-                "summary": "Wiki pages: label"
-              },
-              {
-                "operation": "page_label",
-                "summary": "Add labels to a wiki page, recording each change in the page's label history",
-                "effect": "write"
-              },
-              {
-                "operation": "schema",
-                "summary": "Describe the tool: its operations, arguments, schemas and errors",
-                "effect": "read"
-              },
-              {
-                "operation": "skills",
-                "kind": "group",
-                "summary": "Guides for agents: show"
-              },
-              {
-                "operation": "skills_show",
-                "summary": "Show the guide for agents",
-                "effect": "read"
-              }
-            ]
-          },
-          "meta": {
-            "operation": "schema",
-            "contract": "atip/2",
-            "contractVersion": "2.0",
-            "schemaVersion": "2.0",
-            "tool": "acme",
-            "toolVersion": "1.0.0"
-          }
-        }
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "path": "/api/member/list",
-        "headers": {
-          "authorization": "Bearer example-token",
-          "content-type": "application/json"
-        },
-        "body": "{xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-      },
-      "response": {
-        "status": 413,
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": {
-          "ok": false,
-          "error": {
-            "code": "INPUT_TOO_LARGE",
-            "reason": "TOO_MANY_BYTES",
-            "message": "the body is over input.maxBytes 4096",
-            "retryable": false,
-            "refused": true,
-            "field": ""
-          },
-          "meta": {
-            "operation": "member_list",
+            "operation": "members.purge",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",

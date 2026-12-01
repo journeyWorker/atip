@@ -1,0 +1,80 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "A deployment as work: 202 with Location, polling, waiting, and every end",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/deploys/d-9a10",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "wait": true
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_FAILED",
+          "title": "The deployment ran and failed; data.state is failed",
+          "status": 500,
+          "detail": "the deployment failed: the health check timed out",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_FAILED",
+            "message": "the deployment failed: the health check timed out",
+            "refused": false,
+            "retryable": false
+          },
+          "data": {
+            "id": "d-9a10",
+            "environment": "production",
+            "state": "failed"
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "work": {
+              "id": "d-9a10",
+              "state": "failed",
+              "createdAt": "2026-12-01T07:00:00Z",
+              "updatedAt": "2026-12-01T07:05:00Z"
+            },
+            "next": [
+              {
+                "operation": "deploys.history",
+                "arguments": {
+                  "group": "production"
+                },
+                "reason": "the earlier deployments"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "The schema operation over GET and QUERY, and the error entries",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/schema",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "operation": "nope"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/OPERATION_NOT_FOUND",
+          "title": "The operation id or collection is not in the catalog",
+          "status": 400,
+          "detail": "no operation or collection nope",
+          "ok": false,
+          "error": {
+            "code": "OPERATION_NOT_FOUND",
+            "message": "no operation or collection nope",
+            "retryable": false,
+            "refused": true,
+            "field": "/operation",
+            "expected": [
+              "build",
+              "schema",
+              "deploys",
+              "filters",
+              "members",
+              "pages",
+              "skills",
+              "comments",
+              "quota",
+              "users"
+            ]
+          },
+          "meta": {
+            "operation": "schema",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "2.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

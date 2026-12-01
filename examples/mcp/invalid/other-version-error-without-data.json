@@ -1,0 +1,33 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "The server's discovery (server/discover, its instructions), the fixed tools/list, and requests outside MCP 2026-07-28",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/list",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2025-11-25",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "error": {
+          "code": -32022,
+          "message": "Unsupported protocol version"
+        }
+      }
+    }
+  ]
+}

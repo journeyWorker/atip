@@ -9,9 +9,11 @@
 //!
 //! The arguments that bind are every argument of the request except the control arguments (`commit`, `planDigest`,
 //! `limit`, `cursor`, `all`, `fields`, core 4.3.2, 8.1.2), whether the caller gave them or a default or an environment
-//! variable supplied them. The binding is the SHA-256 of the RFC 8785 text ([`crate::jcs`]) of those arguments, so the
-//! same arguments give the same binding in every tool and however they were spelled. [`next_page`] is the step that
-//! continues a page: the request's arguments plus `cursor` (core 8.1.1).
+//! variable supplied them, together with the context the request resolved (`meta.context`, core 5.7): a cursor issued
+//! for one team does not resume a listing of another team that the same arguments resolved to. The binding is the
+//! SHA-256 of the RFC 8785 text ([`crate::jcs`]) of `[arguments, context]`, so the same request gives the same binding
+//! in every tool and however it was spelled. [`next_page`] is the step that continues a page: the request's arguments
+//! plus `cursor` (core 8.1.1).
 //!
 //! The text of a cursor is the crate's to change between releases; a caller never reads it, and a tool never parses one it
 //! did not get from [`issue`].
@@ -44,16 +46,20 @@ impl fmt::Display for Binding {
 }
 
 /// The binding of a request whose arguments are `arguments` (the whole input document, control arguments included: they
-/// are left out). An integer outside ±(2^53-1) cannot be digested exactly and is an error (see [`crate::jcs`]); an input
-/// document that passed validation holds none.
-pub fn binding(arguments: &Map<String, Value>) -> Result<Binding, jcs::Error> {
+/// are left out) and whose resolved context is `context`. An integer outside ±(2^53-1) cannot be digested exactly and is
+/// an error (see [`crate::jcs`]); an input document that passed validation holds none.
+pub fn binding(
+    arguments: &Map<String, Value>,
+    context: &Map<String, Value>,
+) -> Result<Binding, jcs::Error> {
     let bound: Map<String, Value> = arguments
         .iter()
         .filter(|(name, _)| !is_control(name))
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
+    let document = Value::Array(vec![Value::Object(bound), Value::Object(context.clone())]);
     Ok(Binding(jcs::sha256_hex(
-        jcs::to_string(&Value::Object(bound))?.as_bytes(),
+        jcs::to_string(&document)?.as_bytes(),
     )))
 }
 
@@ -143,19 +149,20 @@ pub fn next_page(operation: &str, arguments: &Map<String, Value>, cursor: &str) 
         .reason("the next page")
 }
 
-/// The cursor of the position `position` that `operation` reached in a request with `arguments`, issued to `caller` (the
-/// authenticated caller, `None` when the tool has none): one ASCII string without whitespace or quotes, so it can be an
-/// argv word as it is.
+/// The cursor of the position `position` that `operation` reached in a request with `arguments` and the resolved
+/// `context`, issued to `caller` (the authenticated caller, `None` when the tool has none): one ASCII string without
+/// whitespace or quotes, so it can be an argv word as it is.
 ///
 /// # Errors
 /// `INPUT_INVALID` when `arguments` hold an integer a digest cannot hold exactly ([`binding`]).
 pub fn issue(
     operation: &str,
     arguments: &Map<String, Value>,
+    context: &Map<String, Value>,
     caller: Option<&str>,
     position: &str,
 ) -> Result<String, Error> {
-    let binding = binding(arguments).map_err(digest_error)?;
+    let binding = binding(arguments, context).map_err(digest_error)?;
     let body = format!(
         "{PREFIX}.{}.{}.{}.{}",
         base64(operation),
@@ -167,16 +174,18 @@ pub fn issue(
     Ok(format!("{body}.{check}"))
 }
 
-/// The position `text` points at, when `text` is a cursor `operation` issued to `caller` for a request with `arguments`.
+/// The position `text` points at, when `text` is a cursor `operation` issued to `caller` for a request with `arguments`
+/// that resolved `context`.
 ///
 /// # Errors
 /// `CURSOR_INVALID`, `field` `/cursor`: `FOREIGN` for a text that is not a cursor of this crate (any change to a cursor
 /// included), or was issued by another operation or to another caller; `ARGUMENTS_CHANGED` for one issued for other
-/// arguments. `INPUT_INVALID` when `arguments` hold an integer a digest cannot hold exactly.
+/// arguments or another context. `INPUT_INVALID` when `arguments` hold an integer a digest cannot hold exactly.
 pub fn resume(
     text: &str,
     operation: &str,
     arguments: &Map<String, Value>,
+    context: &Map<String, Value>,
     caller: Option<&str>,
 ) -> Result<String, Error> {
     let foreign = || Reason::Foreign.error(operation, arguments);
@@ -200,7 +209,7 @@ pub fn resume(
         return Err(foreign());
     }
     let position = unbase64(position).ok_or_else(foreign)?;
-    let binding = binding(arguments).map_err(digest_error)?;
+    let binding = binding(arguments, context).map_err(digest_error)?;
     if bound_to != binding.as_str() {
         return Err(Reason::ArgumentsChanged.error(operation, arguments));
     }
@@ -288,10 +297,16 @@ mod tests {
         (error.code(), error.reason_name(), error.field_pointer())
     }
 
+    fn none() -> Map<String, Value> {
+        Map::new()
+    }
+
     #[test]
-    fn a_cursor_resumes_the_position_for_the_same_operation_arguments_and_caller() {
+    fn a_cursor_resumes_the_position_for_the_same_operation_arguments_context_and_caller() {
         let request = arguments(json!({"team": "core", "limit": 2}));
-        let cursor = issue("member_list", &request, Some("ada"), "member:2").expect("issued");
+        let context = arguments(json!({"org": "acme"}));
+        let cursor =
+            issue("members.list", &request, &context, Some("ada"), "member:2").expect("issued");
         assert!(
             cursor.is_ascii() && !cursor.contains(char::is_whitespace),
             "{cursor}"
@@ -301,7 +316,7 @@ mod tests {
             json!({"team": "core", "limit": 50, "fields": ["id"], "all": false, "cursor": cursor}),
         );
         assert_eq!(
-            resume(&cursor, "member_list", &next, Some("ada")),
+            resume(&cursor, "members.list", &next, &context, Some("ada")),
             Ok("member:2".to_string())
         );
     }
@@ -309,16 +324,16 @@ mod tests {
     #[test]
     fn a_cursor_of_another_operation_or_caller_or_a_made_up_one_is_foreign() {
         let request = arguments(json!({"team": "core"}));
-        let cursor = issue("member_list", &request, Some("ada"), "p").expect("issued");
+        let cursor = issue("members.list", &request, &none(), Some("ada"), "p").expect("issued");
         for (text, operation, caller) in [
-            (cursor.as_str(), "member_roster", Some("ada")),
-            (cursor.as_str(), "member_list", Some("grace")),
-            (cursor.as_str(), "member_list", None),
-            ("", "member_list", Some("ada")),
-            ("bWVtYmVyOjI", "member_list", Some("ada")),
-            ("a.b.c.d.e.f", "member_list", Some("ada")),
+            (cursor.as_str(), "members.roster", Some("ada")),
+            (cursor.as_str(), "members.list", Some("grace")),
+            (cursor.as_str(), "members.list", None),
+            ("", "members.list", Some("ada")),
+            ("bWVtYmVyOjI", "members.list", Some("ada")),
+            ("a.b.c.d.e.f", "members.list", Some("ada")),
         ] {
-            let error = resume(text, operation, &request, caller).expect_err(text);
+            let error = resume(text, operation, &request, &none(), caller).expect_err(text);
             assert_eq!(
                 refusal(&error),
                 ("CURSOR_INVALID", Some("FOREIGN"), Some("/cursor")),
@@ -329,7 +344,7 @@ mod tests {
         let mut tampered = cursor;
         tampered.insert(5, 'x');
         assert_eq!(
-            resume(&tampered, "member_list", &request, Some("ada"))
+            resume(&tampered, "members.list", &request, &none(), Some("ada"))
                 .expect_err("changed")
                 .reason_name(),
             Some("FOREIGN"),
@@ -340,15 +355,16 @@ mod tests {
     #[test]
     fn a_cursor_for_other_arguments_is_arguments_changed_and_its_hint_restarts_the_listing() {
         let request = arguments(json!({"team": "core", "tag": ["a", "b"]}));
-        let cursor = issue("member_list", &request, None, "p").expect("issued");
+        let cursor = issue("members.list", &request, &none(), None, "p").expect("issued");
         let other = arguments(json!({"team": "ops", "tag": ["a", "b"], "cursor": cursor}));
-        let error = resume(&cursor, "member_list", &other, None).expect_err("another team");
+        let error =
+            resume(&cursor, "members.list", &other, &none(), None).expect_err("another team");
         assert_eq!(
             refusal(&error),
             ("CURSOR_INVALID", Some("ARGUMENTS_CHANGED"), Some("/cursor"))
         );
         let hint = error.hint_value().expect("a hint");
-        assert_eq!(hint.operation.as_deref(), Some("member_list"));
+        assert_eq!(hint.operation.as_deref(), Some("members.list"));
         assert_eq!(
             hint.arguments,
             Some(arguments(json!({"team": "ops", "tag": ["a", "b"]}))),
@@ -356,12 +372,12 @@ mod tests {
         );
         let reordered = arguments(json!({"tag": ["a", "b"], "team": "core"}));
         assert!(
-            resume(&cursor, "member_list", &reordered, None).is_ok(),
+            resume(&cursor, "members.list", &reordered, &none(), None).is_ok(),
             "member order carries no meaning"
         );
         let reversed = arguments(json!({"team": "core", "tag": ["b", "a"]}));
         assert_eq!(
-            resume(&cursor, "member_list", &reversed, None)
+            resume(&cursor, "members.list", &reversed, &none(), None)
                 .expect_err("order of a list")
                 .reason_name(),
             Some("ARGUMENTS_CHANGED")
@@ -369,31 +385,44 @@ mod tests {
     }
 
     #[test]
-    fn a_value_resolved_from_the_environment_binds_like_one_given() {
+    fn a_cursor_resumed_where_the_request_resolves_another_context_is_arguments_changed() {
         let given = arguments(json!({"team": "core"}));
-        let cursor = issue("member_list", &given, None, "p").expect("issued");
-        // The same request in an environment that resolves another team: the whole document is bound, not the argv.
-        let resolved = arguments(json!({"team": "ops"}));
+        let cursor = issue(
+            "members.list",
+            &given,
+            &arguments(json!({"org": "acme"})),
+            None,
+            "p",
+        )
+        .expect("issued");
+        // The same arguments in an environment that resolves another organisation: the context binds too.
         assert_eq!(
-            resume(&cursor, "member_list", &resolved, None)
-                .expect_err("another team")
-                .reason_name(),
+            resume(
+                &cursor,
+                "members.list",
+                &given,
+                &arguments(json!({"org": "other"})),
+                None
+            )
+            .expect_err("another context")
+            .reason_name(),
             Some("ARGUMENTS_CHANGED")
         );
     }
 
     #[test]
     fn the_binding_is_the_digest_of_the_canonical_text_so_spelling_does_not_matter() {
-        let a = binding(&arguments(
-            json!({"n": 1, "ratio": 0.5, "team": "core", "limit": 2}),
-        ))
+        let a = binding(
+            &arguments(json!({"n": 1, "ratio": 0.5, "team": "core", "limit": 2})),
+            &none(),
+        )
         .expect("digest");
         let b: Map<String, Value> =
             serde_json::from_str(r#"{"team":"core","ratio":5e-1,"n":1.0,"cursor":"x"}"#)
                 .expect("JSON");
-        assert_eq!(a, binding(&b).expect("digest"));
+        assert_eq!(a, binding(&b, &none()).expect("digest"));
         assert_eq!(a.as_str().len(), 64);
-        binding(&arguments(json!({"n": 9_007_199_254_740_993_i64}))).unwrap_err();
+        binding(&arguments(json!({"n": 9_007_199_254_740_993_i64})), &none()).unwrap_err();
     }
 
     #[test]
@@ -401,8 +430,8 @@ mod tests {
         let request = arguments(
             json!({"team": "core", "limit": 2, "fields": ["profile.name", "owners[].email"], "cursor": "old"}),
         );
-        let step = next_page("member_list", &request, "NEW");
-        assert_eq!(step.operation, "member_list");
+        let step = next_page("members.list", &request, "NEW");
+        assert_eq!(step.operation, "members.list");
         assert_eq!(
             step.arguments,
             arguments(
@@ -413,7 +442,7 @@ mod tests {
         assert_eq!(
             step.to_argv(),
             [
-                "member",
+                "members",
                 "list",
                 "--limit=2",
                 "--cursor=NEW",
@@ -421,13 +450,13 @@ mod tests {
                 "--input={\"team\":\"core\"}",
                 "--json"
             ]
-            .map(String::from) // `member list` is the words of `member_list`
+            .map(String::from)
         );
     }
 
     #[test]
     fn an_expired_position_is_the_tools_to_say() {
-        let error = expired("member_list", &arguments(json!({"team": "core"})));
+        let error = expired("members.list", &arguments(json!({"team": "core"})));
         assert_eq!(
             refusal(&error),
             ("CURSOR_INVALID", Some("EXPIRED"), Some("/cursor"))
@@ -448,14 +477,14 @@ mod tests {
     #[test]
     fn a_refusal_and_the_next_page_step_are_valid_documents() {
         let request = arguments(json!({"team": "core"}));
-        let error = Reason::ArgumentsChanged.error("member_list", &request);
+        let error = Reason::ArgumentsChanged.error("members.list", &request);
         let value = serde_json::to_value(&error).expect("JSON");
         assert_eq!(
             crate::schema::problems(crate::schema::Shape::Error, &value),
             Vec::<String>::new(),
             "{value}"
         );
-        let step = serde_json::to_value(next_page("member_list", &request, "c")).expect("JSON");
+        let step = serde_json::to_value(next_page("members.list", &request, "c")).expect("JSON");
         assert_eq!(
             crate::schema::problems(crate::schema::Shape::Step, &step),
             Vec::<String>::new(),

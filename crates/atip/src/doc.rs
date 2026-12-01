@@ -1,11 +1,13 @@
 //! The documents the `schema` operation answers (core 12, `schema/catalog.schema.json`), typed for a tool that
-//! builds them: [`TreeDoc`], [`GroupDoc`], [`OperationDoc`] with its [`Argument`]s (and their [`Cli`] member),
-//! [`Constraint`]s, [`Validator`]s and [`Output`]s, and [`SchemasDoc`].
+//! builds them: [`TreeDoc`] with its [`TreeEntry`]s and [`CollectionDoc`]s (and their [`Query`] registry),
+//! [`OperationDoc`] with its [`Argument`]s (and their [`Cli`] member), [`Constraint`]s, [`Validator`]s and [`Output`]s,
+//! and [`SchemasDoc`].
 //!
 //! Each serializes in the form core 12.5.2 asks for: a member that holds its default is left out (`required: false`,
-//! `repeatable: false`, `valueType: "string"`, a `null` default, `false` on a boolean, `0` on a count, a tree entry's
-//! `kind: "operation"`, an output's `kind: "report"` and `schemaVersion: "1.0"`, `input.batch: false`, an empty array).
-//! [`crate::catalog::Catalog`] reads the serialized documents and derives what the bindings publish from them.
+//! `repeatable: false`, `singleton: false`, `many: false`, `sortable: false`, `valueType: "string"`, a `null` default,
+//! `false` on a boolean, `0` on a count, an output's `kind: "report"` and `schemaVersion: "1.0"`, `input.batch: false`,
+//! an empty array). [`crate::catalog::Catalog`] reads the serialized documents and derives what the bindings publish
+//! from them.
 
 use std::collections::BTreeMap;
 
@@ -271,34 +273,164 @@ pub enum ArgumentItem {
     Named(String),
 }
 
-/// What a tree entry is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EntryKind {
-    Group,
-    Operation(Effect),
+/// The scope of a custom action on a collection (core 4.1.5): the collection, or one item of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum On {
+    Collection,
+    Item,
 }
 
-/// One entry of `tree.operations` or `group.operations` (core 12.3).
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl On {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            On::Collection => "collection",
+            On::Item => "item",
+        }
+    }
+}
+
+/// One entry of `tree.operations` or `collection.operations` (core 12.3): `{operation, summary, effect, on?}`, `on`
+/// only on a custom action of a collection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TreeEntry {
     pub operation: String,
     pub summary: String,
-    pub kind: EntryKind,
+    pub effect: Effect,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<On>,
 }
 
-impl Serialize for TreeEntry {
+/// One queryable field of a collection (Annex Q1): members at their default (`valueType: "string"`, `repeatable:
+/// false`, `sortable: false`) are left out.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryField {
+    /// An Annex F1 field path into the collection's item.
+    pub name: String,
+    #[serde(skip_serializing_if = "is_string_type")]
+    pub value_type: ValueType,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub possible_values: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain: Option<Value>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub repeatable: bool,
+    /// A non-empty subset of the operators of the field's row of Annex Q1.
+    pub operators: Vec<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub sortable: bool,
+    pub help: String,
+}
+
+/// For `skip_serializing_if`.
+fn is_string_type(value_type: &ValueType) -> bool {
+    *value_type == ValueType::String
+}
+
+/// One includable relation of a collection (Annex Q5): `maxLimit` exactly when `many`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Relation {
+    /// The member of the item that holds the related item(s).
+    pub name: String,
+    /// The target collection.
+    pub collection: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub many: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_limit: Option<u64>,
+    /// Annex F paths into the target's item: the selectable paths and the default selection of the relation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Vec<String>>,
+}
+
+/// The four bounds of a query (Annex Q3), each a positive integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Limits {
+    pub depth: u64,
+    pub conditions: u64,
+    pub list_items: u64,
+    pub max_limit: u64,
+}
+
+/// The `query` registry of a collection (core 12.4, Annex Q).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Query {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub default_sort: Vec<String>,
+    pub fields: Vec<QueryField>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub relations: Vec<Relation>,
+    pub limits: Limits,
+}
+
+/// A collection (core 4.1.2, 12.3, 12.4): its summary in the tree and its own document, which adds the entries of its
+/// operations.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CollectionDoc {
+    pub collection: String,
+    pub summary: String,
+    pub parent: Option<String>,
+    pub singleton: bool,
+    /// `#/schemas/<Name>`: the item's schema in the `schemas` answers of the collection's operations.
+    pub item: Option<String>,
+    pub query: Option<Query>,
+    /// The entries of its operations, in tree order.
+    pub operations: Vec<TreeEntry>,
+    pub extensions: BTreeMap<String, Value>,
+}
+
+impl CollectionDoc {
+    fn serialize_members<S: SerializeMap>(&self, map: &mut S) -> Result<(), S::Error> {
+        map.serialize_entry("collection", &self.collection)?;
+        map.serialize_entry("summary", &self.summary)?;
+        if let Some(parent) = &self.parent {
+            map.serialize_entry("parent", parent)?;
+        }
+        if self.singleton {
+            map.serialize_entry("singleton", &true)?;
+        }
+        if let Some(item) = &self.item {
+            map.serialize_entry("item", item)?;
+        }
+        if let Some(query) = &self.query {
+            map.serialize_entry("query", query)?;
+        }
+        Ok(())
+    }
+
+    /// The summary `tree.collections` holds: the document without `kind` and `operations`.
+    pub fn summary_value(&self) -> CollectionSummary<'_> {
+        CollectionSummary(self)
+    }
+}
+
+/// A collection as `tree.collections` lists it.
+#[derive(Debug, Clone, Copy)]
+pub struct CollectionSummary<'c>(&'c CollectionDoc);
+
+impl Serialize for CollectionSummary<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        map.serialize_entry("operation", &self.operation)?;
-        match self.kind {
-            EntryKind::Group => {
-                map.serialize_entry("kind", "group")?;
-                map.serialize_entry("summary", &self.summary)?;
-            }
-            EntryKind::Operation(effect) => {
-                map.serialize_entry("summary", &self.summary)?;
-                map.serialize_entry("effect", &effect)?;
-            }
+        self.0.serialize_members(&mut map)?;
+        for (name, value) in &self.0.extensions {
+            map.serialize_entry(name, value)?;
+        }
+        map.end()
+    }
+}
+
+impl Serialize for CollectionDoc {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("kind", "collection")?;
+        self.serialize_members(&mut map)?;
+        map.serialize_entry("operations", &self.operations)?;
+        for (name, value) in &self.extensions {
+            map.serialize_entry(name, value)?;
         }
         map.end()
     }
@@ -309,13 +441,14 @@ impl Serialize for TreeEntry {
 pub struct TreeDoc {
     pub binding: Binding,
     pub level: Level,
-    /// One label per word of a full-length id (core 4.1.1); empty for none.
-    pub path_shape: Vec<String>,
+    /// The surface version segment (`v1`), the first path segment on HTTP.
+    pub surface: String,
     /// The arguments operations share by name.
     pub arguments: Vec<Argument>,
+    /// Every collection, a parent before its children.
+    pub collections: Vec<CollectionDoc>,
     /// The task of a `search` answer.
     pub query: Option<String>,
-    /// The entries, each group before its operations.
     pub operations: Vec<TreeEntry>,
     pub extensions: BTreeMap<String, Value>,
 }
@@ -326,39 +459,21 @@ impl Serialize for TreeDoc {
         map.serialize_entry("kind", "tree")?;
         map.serialize_entry("binding", &self.binding)?;
         map.serialize_entry("level", &self.level)?;
-        if !self.path_shape.is_empty() {
-            map.serialize_entry("pathShape", &self.path_shape)?;
-        }
+        map.serialize_entry("surface", &self.surface)?;
         if !self.arguments.is_empty() {
             map.serialize_entry("arguments", &self.arguments)?;
+        }
+        if !self.collections.is_empty() {
+            let summaries: Vec<CollectionSummary<'_>> = self
+                .collections
+                .iter()
+                .map(CollectionDoc::summary_value)
+                .collect();
+            map.serialize_entry("collections", &summaries)?;
         }
         if let Some(query) = &self.query {
             map.serialize_entry("query", query)?;
         }
-        map.serialize_entry("operations", &self.operations)?;
-        for (name, value) in &self.extensions {
-            map.serialize_entry(name, value)?;
-        }
-        map.end()
-    }
-}
-
-/// A `group` document (core 12.4).
-#[derive(Debug, Clone, PartialEq)]
-pub struct GroupDoc {
-    pub operation: String,
-    pub summary: String,
-    /// The tree entries of its direct children.
-    pub operations: Vec<TreeEntry>,
-    pub extensions: BTreeMap<String, Value>,
-}
-
-impl Serialize for GroupDoc {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut map = serializer.serialize_map(None)?;
-        map.serialize_entry("kind", "group")?;
-        map.serialize_entry("operation", &self.operation)?;
-        map.serialize_entry("summary", &self.summary)?;
         map.serialize_entry("operations", &self.operations)?;
         for (name, value) in &self.extensions {
             map.serialize_entry(name, value)?;
@@ -724,6 +839,8 @@ pub struct OperationDoc {
     pub operation: String,
     pub summary: String,
     pub effect: Effect,
+    /// The scope of a custom action on a collection; `None` for the standard verbs and root operations.
+    pub on: Option<On>,
     /// Required for `write` and `destructive`, absent for `read`.
     pub idempotency: Option<Idempotency>,
     pub effect_note: Option<String>,
@@ -748,6 +865,9 @@ impl Serialize for OperationDoc {
         map.serialize_entry("operation", &self.operation)?;
         map.serialize_entry("summary", &self.summary)?;
         map.serialize_entry("effect", &self.effect)?;
+        if let Some(on) = &self.on {
+            map.serialize_entry("on", on)?;
+        }
         if let Some(idempotency) = &self.idempotency {
             map.serialize_entry("idempotency", idempotency)?;
         }
@@ -896,40 +1016,73 @@ mod tests {
 
     #[test]
     fn documents_carry_their_kind_and_omit_defaults() {
+        let tag = TreeEntry {
+            operation: "members.tag".into(),
+            summary: "Tag".into(),
+            effect: Effect::Write,
+            on: Some(On::Item),
+        };
+        let members = CollectionDoc {
+            collection: "members".into(),
+            summary: "Members".into(),
+            parent: None,
+            singleton: false,
+            item: Some(schema_ref("Member")),
+            query: Some(Query {
+                default_sort: Vec::new(),
+                fields: vec![QueryField {
+                    name: "role".into(),
+                    value_type: ValueType::Enum,
+                    possible_values: vec!["lead".into(), "member".into()],
+                    domain: None,
+                    repeatable: false,
+                    operators: vec!["$eq".into(), "$in".into()],
+                    sortable: false,
+                    help: "The role".into(),
+                }],
+                relations: Vec::new(),
+                limits: Limits {
+                    depth: 1,
+                    conditions: 4,
+                    list_items: 10,
+                    max_limit: 100,
+                },
+            }),
+            operations: vec![tag.clone()],
+            extensions: BTreeMap::new(),
+        };
         let tree = TreeDoc {
             binding: Binding::Cli,
             level: Level::L2,
-            path_shape: Vec::new(),
+            surface: "v1".into(),
             arguments: Vec::new(),
+            collections: vec![members.clone()],
             query: None,
-            operations: vec![
-                TreeEntry {
-                    operation: "member".into(),
-                    summary: "Members".into(),
-                    kind: EntryKind::Group,
-                },
-                TreeEntry {
-                    operation: "member_show".into(),
-                    summary: "Show".into(),
-                    kind: EntryKind::Operation(Effect::Read),
-                },
-            ],
+            operations: vec![tag],
             extensions: BTreeMap::new(),
         };
+        let query = json!({"fields": [{"name": "role", "valueType": "enum", "possibleValues": ["lead", "member"],
+            "operators": ["$eq", "$in"], "help": "The role"}],
+            "limits": {"depth": 1, "conditions": 4, "listItems": 10, "maxLimit": 100}});
         assert_eq!(
             serde_json::to_value(&tree).expect("JSON"),
-            json!({"kind": "tree", "binding": "cli", "level": "L2", "operations": [
-                {"operation": "member", "kind": "group", "summary": "Members"},
-                {"operation": "member_show", "summary": "Show", "effect": "read"}]})
+            json!({"kind": "tree", "binding": "cli", "level": "L2", "surface": "v1",
+                "collections": [{"collection": "members", "summary": "Members", "item": "#/schemas/Member", "query": query}],
+                "operations": [{"operation": "members.tag", "summary": "Tag", "effect": "write", "on": "item"}]})
+        );
+        assert_eq!(
+            serde_json::to_value(&members).expect("JSON")["operations"],
+            json!([{"operation": "members.tag", "summary": "Tag", "effect": "write", "on": "item"}])
         );
         let op = OperationDoc {
-            operation: "member_show".into(),
+            operation: "members.get".into(),
             summary: "Show".into(),
             effect: Effect::Read,
+            on: None,
             idempotency: None,
             effect_note: None,
             monitor: None,
-            arguments: vec![ArgumentItem::Named("team".into())],
+            arguments: vec![ArgumentItem::Named("id".into())],
             constraints: Vec::new(),
             validators: Vec::new(),
             errors: Vec::new(),
@@ -944,8 +1097,8 @@ mod tests {
         };
         assert_eq!(
             serde_json::to_value(&op).expect("JSON"),
-            json!({"kind": "operation", "operation": "member_show", "summary": "Show", "effect": "read",
-                "arguments": ["team"], "outputs": [{"schemaRef": "#/schemas/Member"}], "input": {"maxBytes": 4096},
+            json!({"kind": "operation", "operation": "members.get", "summary": "Show", "effect": "read",
+                "arguments": ["id"], "outputs": [{"schemaRef": "#/schemas/Member"}], "input": {"maxBytes": 4096},
                 "examples": [{}]})
         );
     }

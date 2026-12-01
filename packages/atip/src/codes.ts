@@ -7,7 +7,7 @@
 import { Data, Effect } from "effect";
 import type { Json, JsonObject } from "./json.ts";
 
-/** The fifteen conditions with their `refused` and default `retryable` (core 6.2.2). */
+/** The sixteen conditions with their `refused` and default `retryable` (core 6.2.2). */
 export const CONDITIONS = {
   INVALID: { refused: true, retryable: false },
   REQUIRED: { refused: true, retryable: false },
@@ -19,6 +19,7 @@ export const CONDITIONS = {
   DENIED: { refused: true, retryable: false },
   UNSUPPORTED: { refused: true, retryable: false },
   TOO_LARGE: { refused: true, retryable: false },
+  LIMITED: { refused: true, retryable: true },
   CORRUPT: { refused: true, retryable: false },
   UNAVAILABLE: { refused: true, retryable: true },
   FAILED: { refused: false, retryable: false },
@@ -30,7 +31,7 @@ export const CONDITIONS = {
 export type Condition = keyof typeof CONDITIONS;
 
 const CODE_GRAMMAR =
-  /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(INVALID|REQUIRED|NOT_FOUND|EXISTS|CONFLICT|STALE|EXPIRED|DENIED|UNSUPPORTED|TOO_LARGE|CORRUPT|UNAVAILABLE|FAILED|INCOMPLETE|TIMEOUT)$/;
+  /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(INVALID|REQUIRED|NOT_FOUND|EXISTS|CONFLICT|STALE|EXPIRED|DENIED|UNSUPPORTED|TOO_LARGE|LIMITED|CORRUPT|UNAVAILABLE|FAILED|INCOMPLETE|TIMEOUT)$/;
 
 /** The twelve core codes (core 6.4.1) and their conditions; `INTERNAL` and `UNVERIFIABLE` have none. */
 export const CORE_CODES = {
@@ -121,9 +122,12 @@ export interface FailureDetails<Reason extends string = string> {
   readonly data?: unknown;
   readonly next?: ReadonlyArray<Step>;
   readonly warnings?: ReadonlyArray<Warning>;
-  /** On a monitor's failure: the work and the state it reached (core 9.2). */
-  readonly work?: { readonly id: string; readonly state: WorkState };
-  /** On an `UNAVAILABLE` refusal over HTTP: seconds for `Retry-After` (binding-http 4.1). Never in the envelope. */
+  /** On a monitor's failure: the work, the state it reached and its times (core 9.2). */
+  readonly work?: { readonly id: string; readonly state: WorkState; readonly createdAt: string; readonly updatedAt: string };
+  /**
+   * Seconds after which the caller may repeat (core 6.1.1 `error.retryAfter`): only on a code whose registered
+   * `retryable` is `true` (a `LIMITED` or `UNAVAILABLE` refusal, a `TIMEOUT`); mirrored in HTTP `Retry-After`.
+   */
   readonly retryAfter?: number;
 }
 
@@ -149,6 +153,8 @@ export interface RegistryEntry {
   readonly code: string;
   readonly refused: boolean;
   readonly retryable: boolean;
+  /** Only on a `FAILED` code: the operation ran to completion and reports a negative verdict (core 6.5.1). */
+  readonly verdict?: true;
   readonly meaning: string;
   readonly fix: string;
   readonly reasons?: ReadonlyArray<ReasonEntry>;
@@ -189,6 +195,8 @@ export interface ErrorDefinition<Code extends string, Reason extends string> {
   readonly reasons?: { readonly [R in Reason]: ReasonText };
   /** Only for a `FAILED`, `INCOMPLETE` or `TIMEOUT` code: whether repeating the same request is safe (core 6.2.3). */
   readonly retryable?: boolean;
+  /** Only for a `FAILED` code: a negative verdict of an operation that ran to completion, not a failure of it (core 6.5.1). */
+  readonly verdict?: true;
 }
 
 /**
@@ -205,6 +213,8 @@ export const defineError = <const Code extends string, const Reason extends stri
   const flexible = condition === "FAILED" || condition === "INCOMPLETE" || condition === "TIMEOUT";
   if (definition.retryable !== undefined && (!flexible || isCoreCode(code)))
     throw new Error(`${code}: its condition fixes retryable; only a FAILED, INCOMPLETE or TIMEOUT code sets it (core 6.2.3)`);
+  if (definition.verdict === true && (condition !== "FAILED" || isCoreCode(code)))
+    throw new Error(`${code}: verdict is declared only by a FAILED code (core 6.5.1)`);
   const refused = refusesOf(code);
   const retryable = definition.retryable ?? (condition === undefined ? false : CONDITIONS[condition].retryable);
   const reasons = Object.entries<ReasonText>(definition.reasons ?? ({} as Record<string, ReasonText>)).map(
@@ -214,6 +224,7 @@ export const defineError = <const Code extends string, const Reason extends stri
     code,
     refused,
     retryable,
+    ...(definition.verdict === true ? { verdict: true as const } : {}),
     meaning: definition.meaning,
     fix: definition.fix,
     ...(reasons.length > 0 ? { reasons } : {}),
@@ -253,11 +264,11 @@ export const Unverifiable = defineError({
 export const coreErrors = (tool: string) => ({
   INPUT_INVALID: defineError({
     code: "INPUT_INVALID",
-    meaning: "The request cannot be decoded, or the input document breaks a type, requirement, constraint or domain",
+    meaning: "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
     fix: "Fix the member `field` points at",
     reasons: {
       SYNTAX: {
-        meaning: "The request frame is wrong: argv, method, media type or query string",
+        meaning: "The request frame is wrong: argv, method, media type, query string or header",
         fix: "Send the request in the form the binding defines",
       },
       NOT_JSON: { meaning: "The body or --input value is not JSON", fix: "Send one JSON object" },
@@ -268,6 +279,19 @@ export const coreErrors = (tool: string) => ({
       },
       MISSING_ARGUMENT: { meaning: "A required argument is missing", fix: "Give the argument `field` names" },
       INVALID_VALUE: { meaning: "A value has the wrong type or is outside its set", fix: "Fix the value `field` points at" },
+      UNKNOWN_FIELD: { meaning: "A key of where is no queryable field of the collection", fix: "Use one of the fields in `expected`" },
+      OPERATOR_NOT_ALLOWED: {
+        meaning: "An operator of where is not allowed on that field",
+        fix: "Use one of the operators in `expected`",
+      },
+      SORT_NOT_ALLOWED: {
+        meaning: "An entry of sort names a field that is not sortable",
+        fix: "Sort by one of the fields in `expected`",
+      },
+      RELATION_NOT_ALLOWED: {
+        meaning: "A key of include is no relation of the collection",
+        fix: "Include one of the relations in `expected`",
+      },
       CONSTRAINT: { meaning: "The arguments break a constraint between them", fix: "Change the arguments the message names" },
       CONTROL_IN_DOCUMENT: { meaning: "A control argument is a key of a CLI --input document", fix: "Give it as a flag" },
       UNREADABLE: { meaning: "The file --input names cannot be read", fix: "Check the path" },
@@ -284,21 +308,22 @@ export const coreErrors = (tool: string) => ({
   }),
   INPUT_TOO_LARGE: defineError({
     code: "INPUT_TOO_LARGE",
-    meaning: "The request is over input.maxBytes or input.maxItems",
-    fix: "Send a smaller document",
+    meaning: "The request is over input.maxBytes or input.maxItems, or the query is over query.limits",
+    fix: "Send a smaller document or a simpler query",
     reasons: {
       TOO_MANY_BYTES: { meaning: "The body or --input value is over input.maxBytes", fix: "Send a smaller document" },
       TOO_MANY_ITEMS: { meaning: "The batch is over input.maxItems", fix: "Send fewer items" },
+      TOO_COMPLEX: { meaning: "The where is over the conditions, depth or listItems of query.limits", fix: "Narrow the filter" },
     },
   }),
   OPERATION_NOT_FOUND: defineError({
     code: "OPERATION_NOT_FOUND",
-    meaning: "The operation id is not in the catalog",
+    meaning: "The operation id or collection is not in the catalog",
     fix: "Pick one of `expected`",
   }),
   OPERATION_REQUIRED: defineError({
     code: "OPERATION_REQUIRED",
-    meaning: "A group or nothing was named",
+    meaning: "A collection or nothing was named instead of an operation",
     fix: "Pick one of `expected`",
   }),
   AUTHENTICATION_REQUIRED: defineError({
@@ -346,10 +371,10 @@ export const coreErrors = (tool: string) => ({
   UNVERIFIABLE: Unverifiable,
 });
 
-/** `SKILL_NOT_FOUND`, the refusal of `skills_show` for an unknown guide (core 12.8.2), with the package's wording. */
+/** `SKILL_NOT_FOUND`, the refusal of `skills.get` for an unknown guide (core 12.8.1), with the package's wording. */
 export const SkillNotFound = defineError({
   code: "SKILL_NOT_FOUND",
-  meaning: "No guide has this name",
+  meaning: "No guide has this id",
   fix: "Pick one of `expected`",
 });
 

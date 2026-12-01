@@ -185,11 +185,21 @@ export const jsonArgument = (domain: JsonObject = {}) =>
 
 const reservedArgument = <S extends Schema.Top>(name: string, schema: S): S => tagged(schema, { kind: "reserved", name });
 
+/** A `where` or `include` value: a JSON object, checked in full against the collection's query registry (Annex Q). */
+const queryObject = Schema.Record(Schema.String, Schema.Json);
+
 /**
  * The reserved arguments in their fixed shapes (core 4.3.1), listed by name in the operation document. An operation
- * that gives one a default or its own help declares it in full under the same name instead (core 12.5.1).
+ * that gives one a default or its own help declares it in full under the same name instead (core 12.5.1). `id` is the
+ * item an operation on one item acts on, `parent` the item of the parent collection (core 4.1.2); `where`, `sort` and
+ * `include` are the query arguments of a read on a collection with a query registry (core 8.3).
  */
 export const reserved = {
+  id: reservedArgument("id", Schema.String),
+  parent: reservedArgument("parent", Schema.String),
+  where: reservedArgument("where", Schema.optionalKey(queryObject)),
+  sort: reservedArgument("sort", Schema.optionalKey(Schema.Array(Schema.String))),
+  include: reservedArgument("include", Schema.optionalKey(queryObject)),
   commit: reservedArgument("commit", Schema.optionalKey(Schema.Boolean)),
   // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (core 4.3.1)
   planDigest: reservedArgument("planDigest", Schema.optionalKey(Schema.String)),

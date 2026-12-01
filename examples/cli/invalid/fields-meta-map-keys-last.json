@@ -1,0 +1,50 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "Reads and writes of every kind, and the lint verdict",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "members",
+          "get",
+          "7",
+          "--fields=attributes.region,settings,attributes[\"http.status-code\"]",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "id": "7",
+              "attributes": {
+                "region": "eu-west",
+                "http.status-code": 200
+              },
+              "settings": {
+                "theme": "dark"
+              }
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "fields": [
+                "id",
+                "settings",
+                "attributes.region",
+                "attributes[\"http.status-code\"]"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

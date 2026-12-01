@@ -1,7 +1,7 @@
 {
   "setup": [
-    {"operation": "item_add", "arguments": {"name": "alpha", "size": 5, "tag": ["red"]}},
-    {"operation": "item_add", "arguments": {"name": "beta", "size": 50, "tag": ["blue"]}}
+    {"operation": "items.create", "arguments": {"name": "alpha", "size": 5, "tag": ["red"]}},
+    {"operation": "items.create", "arguments": {"name": "beta", "size": 50, "tag": ["blue"]}}
   ],
   "timeoutSeconds": 20,
   "probe": {"operation": "status", "arguments": {}},
@@ -10,8 +10,9 @@
     "http": {
       "argv": ["serve", "--json"],
       "env": {"FAKE_TOKEN": "fake-token"},
+      "surface": "v1",
       "credentials": {"authorization": "Bearer fake-token"},
-      "open": ["schema", "skills_show"]
+      "open": ["schema", "skills.list", "skills.get"]
     },
     "mcp": {
       "argv": ["serve", "--json"],
@@ -20,26 +21,26 @@
   },
   "registry": "from-schema",
   "operations": {
-    "item_list": {
-      "paged": [{"operation": "item_list", "arguments": {"limit": 1}}],
+    "items.list": {
+      "paged": [{"operation": "items.list", "arguments": {"limit": 1}}],
       "fields": [["name"], ["name", "tags"]],
       "domainRejects": {"tag": ["Red", "r3d"]}
     },
-    "item_show": {
-      "ok": [{"operation": "item_show", "arguments": {"name": "alpha"}}],
-      "missingValue": [{"operation": "item_show", "arguments": {}}],
-      "domainRejects": {"name": ["Alpha", "-a"]}
+    "items.get": {
+      "ok": [{"operation": "items.get", "arguments": {"id": "alpha"}}],
+      "missingValue": [{"operation": "items.get", "arguments": {}}],
+      "domainRejects": {"id": ["a b", "a/b"]}
     },
-    "item_add": {
-      "ok": [{"operation": "item_add", "arguments": {"name": "gamma", "size": 3, "tag": ["red"]}}],
+    "items.create": {
+      "ok": [{"operation": "items.create", "arguments": {"name": "gamma", "size": 3, "tag": ["red"]}}],
       "batchFailsAt": [{"input": [{"name": "delta", "size": 1}, {"name": "alpha", "size": 9}, {"name": "epsilon"}], "index": 1}]
     },
-    "item_purge": {
-      "preview": [{"operation": "item_purge", "arguments": {"below": 10}}]
+    "items.purge": {
+      "preview": [{"operation": "items.purge", "arguments": {"below": 10}}]
     },
-    "job_start": {
-      "async": {"start": {"operation": "job_start", "arguments": {"name": "build"}}, "worker": "FAKE_WORKER", "outcomes": ["done", "failed", "timeout"]}
+    "jobs.create": {
+      "async": {"start": {"operation": "jobs.create", "arguments": {"name": "build"}}, "worker": "FAKE_WORKER", "outcomes": ["done", "failed", "timeout"]}
     }
   },
-  "search": [{"query": "list the items", "expect": "item_list"}]
+  "search": [{"query": "list the items", "expect": "items.list"}]
 }

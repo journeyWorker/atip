@@ -1,33 +1,58 @@
 /**
- * The catalog (core 12) and the surfaces derived from it. `buildCatalog` turns a tool's operations into the CLI
- * catalog, the full one (core 12.2.2); `projectCatalog` gives the catalog another binding serves (no `cli`, no batch, no
- * artifact, no `path` argument without a shared file system). From a catalog come the derived `Input` schema of each
- * operation (core 4.2.2), the error and warning registries (6.5, 6.6), the OpenAPI 3.1 document (binding-http 5.2) and
- * the `tools/list` entries (binding-mcp 5.2), each a pure function of the catalog.
+ * The catalog (core 12): one declaration per operation and per collection becomes the CLI catalog, the full one (core
+ * 12.2.2); `projectCatalog` gives the catalog another binding serves (no `cli`, no batch, no artifact, no `path` argument
+ * without a shared file system). The tree lists the collections and the operations in the order the tool declares them
+ * (core 12.3), the package's own `schema`, `skills.list`, `skills.get` and `skills` where the tool places them with
+ * `builtin`, else last. R1 to R5 and the shape rules of the standard verbs (core 4.1) are checked here, when the tool is
+ * defined.
  */
-import {
-  type AnyDefinedError,
-  coreErrors,
-  type DefinedWarning,
-  type RegistryEntry,
-  SkillNotFound,
-  type WarningEntry,
-} from "./codes.ts";
-import { refName, reachable, relaxSchemas, walkRefs } from "./fields.ts";
+import { type AnyDefinedError, coreErrors, type DefinedWarning, type RegistryEntry, SkillNotFound, type WarningEntry } from "./codes.ts";
+import { type Collection, type CollectionSpec, collectionSummary, type QueryRegistry, type Relation } from "./collection.ts";
+import type { FieldsDeclaration } from "./fields.ts";
+import { reachable, refName } from "./fields.ts";
+import { type AnyArgument, deriveInput } from "./input.ts";
 import { isJsonObject, type Json, type JsonObject, omitKeys } from "./json.ts";
-import { type AnyOperation, type AnyOutput, type ArgumentDocument, type Constraint, OPERATION_ID, reservedDocument, SAFE_INTEGER } from "./operation.ts";
+import {
+  type AnyOperation,
+  type AnyOutput,
+  type ArgumentDocument,
+  type Constraint,
+  OPERATION_ID,
+  RESERVED,
+  reservedDocument,
+  splitId,
+} from "./operation.ts";
+import { type QueryScope, querySchemas, type RelationTarget } from "./query.ts";
 import { type ArgumentEntry, argumentEntries, assertPublishable, outputJson } from "./schemas.ts";
 
 export type Binding = "cli" | "http" | "mcp";
 export type Level = "L1" | "L2";
 
-/** A guide of `skills_show` (core 12.8). */
+/** A guide of `skills.list` and `skills.get` (core 12.8). */
 export interface GuideSpec {
-  readonly name: string;
+  /** Its kebab-case name, at most 64 characters. */
+  readonly id: string;
+  /** What the guide covers and when to read it, 1 to 1,024 characters. */
+  readonly description: string;
+  /** The guide in Markdown. */
   readonly text: string;
   /** The full material, answered with `full: true`. */
   readonly full?: string;
 }
+
+/**
+ * Where the package's own operations and collection stand in the tool's declared order (core 12.3): `schema`,
+ * `skills.list` and `skills.get` in `operations`, `skills` in `collections`. One the tool does not place comes last.
+ */
+export const builtin = {
+  schema: { builtin: "schema" },
+  skillsList: { builtin: "skills.list" },
+  skillsGet: { builtin: "skills.get" },
+  skills: { builtin: "skills" },
+} as const;
+export type Builtin = (typeof builtin)[keyof typeof builtin];
+
+const isBuiltin = (entry: unknown): entry is Builtin => isJsonObject(entry) && typeof entry["builtin"] === "string";
 
 /** What `defineTool` takes. */
 export interface ToolSpec {
@@ -35,16 +60,18 @@ export interface ToolSpec {
   readonly name: string;
   readonly version: string;
   readonly level: Level;
-  readonly pathShape?: ReadonlyArray<string>;
-  /** The summary of every group (an id prefix of operations), by group id. */
-  readonly groups?: Readonly<Record<string, string>>;
-  readonly operations: ReadonlyArray<AnyOperation>;
+  /** The surface version segment (core 12.3, `v1`): the first path segment on HTTP. */
+  readonly surface: string;
+  /** The collections in catalog order, each parent before its children; `builtin.skills` places the guide collection. */
+  readonly collections?: ReadonlyArray<Collection | typeof builtin.skills>;
+  /** The operations in catalog order; `builtin.schema`, `builtin.skillsList` and `builtin.skillsGet` place the package's own. */
+  readonly operations: ReadonlyArray<AnyOperation | Exclude<Builtin, typeof builtin.skills>>;
   /** Codes besides the operations' own: a core code here gives it the tool's own wording. */
   readonly errors?: ReadonlyArray<AnyDefinedError>;
   readonly warnings?: ReadonlyArray<DefinedWarning>;
-  /** The guides of `skills_show`, required at L2: the default first. */
+  /** The guides of `skills.list` and `skills.get`, required at L2. */
   readonly guides?: ReadonlyArray<GuideSpec>;
-  /** The operation the `schema` operation's examples name; default the first operation of the tree. */
+  /** The operation the `schema` operation's examples name; default the first operation of the tool. */
   readonly schemaExample?: string;
 }
 
@@ -53,9 +80,11 @@ export interface CatalogOperation {
   readonly document: JsonObject;
   readonly schemas: JsonObject;
   /** The full argument set (Annex S2): own, shared and reserved ones, `fields` when implied. */
-  readonly arguments: ReadonlyArray<ArgumentDocument | Omit<ArgumentDocument, "help">>;
-  /** The defined operation; absent for `schema` and `skills_show`. */
+  readonly arguments: ReadonlyArray<AnyArgument>;
+  /** The defined operation; absent for `schema`, `skills.list` and `skills.get`. */
   readonly definition?: AnyOperation;
+  /** The query registry of its collection and how its relations resolve. */
+  readonly scope?: QueryScope;
 }
 
 export interface Catalog {
@@ -64,61 +93,22 @@ export interface Catalog {
   readonly binding: Binding;
   readonly level: Level;
   readonly stdio: boolean;
+  readonly surface: string;
   readonly tree: JsonObject;
-  readonly groups: ReadonlyMap<string, JsonObject>;
+  /** The collection documents (core 12.4), in tree order. */
+  readonly collections: ReadonlyMap<string, JsonObject>;
+  /** The operations, in tree order. */
   readonly operations: ReadonlyMap<string, CatalogOperation>;
   readonly errors: ReadonlyArray<RegistryEntry>;
   readonly warnings: ReadonlyArray<WarningEntry>;
   readonly guides: ReadonlyArray<GuideSpec>;
 }
 
-// ---------------------------------------------------------------------------------------------------- Input
-
-type AnyArgument = ArgumentDocument | Omit<ArgumentDocument, "help">;
-
-/** The schema of one argument's value (core 4.2.2): its value type, `possibleValues` and `domain`. */
-export const valueSchema = (argument: AnyArgument): JsonObject => {
-  const domain = argument.domain ?? {};
-  const type = argument.valueType ?? "string";
-  let base: Record<string, Json>;
-  if (type === "boolean") base = { type: "boolean" };
-  else if (type === "integer") {
-    base = { type: "integer" };
-    if (domain["minimum"] === undefined && domain["exclusiveMinimum"] === undefined) base["minimum"] = -SAFE_INTEGER;
-    if (domain["maximum"] === undefined && domain["exclusiveMaximum"] === undefined) base["maximum"] = SAFE_INTEGER;
-  } else if (type === "number") base = { type: "number" };
-  else if (type === "enum") base = { type: "string", enum: argument.possibleValues ?? [] };
-  else if (type === "json") base = { type: ["string", "number", "boolean", "object", "array"] };
-  else base = { type: "string" };
-  return { ...base, ...domain };
-};
-
-/** The property of one argument in `Input` (core 4.2.2). */
-export const propertySchema = (argument: AnyArgument): JsonObject => {
-  const element = valueSchema(argument);
-  const property: Record<string, Json> = argument.repeatable
-    ? { type: "array", items: element, ...(argument.required ? { minItems: 1 } : {}) }
-    : { ...element };
-  if ("help" in argument && typeof argument.help === "string") property["description"] = argument.help;
-  if (argument.default !== undefined) property["default"] = argument.default;
-  return property;
-};
-
-/** The derived `Input` schema of a full argument set (core 4.2.2). */
-export const deriveInput = (args: ReadonlyArray<AnyArgument>): JsonObject => {
-  const required = args.filter((argument) => argument.required).map((argument) => argument.name);
-  return {
-    type: "object",
-    additionalProperties: false,
-    properties: Object.fromEntries(args.map((argument) => [argument.name, propertySchema(argument)])),
-    ...(required.length > 0 ? { required } : {}),
-  };
-};
-
 // ---------------------------------------------------------------------------------------------------- builtins
 
 const SCHEMA_ARGUMENTS: ReadonlyArray<ArgumentDocument> = [
-  { name: "operation", help: "An operation or a group; without it, the tree", cli: { position: 0 } },
+  { name: "operation", help: "An operation or a collection; without it, the tree", cli: { position: 0 } },
+  { name: "collection", help: "A collection: its document, query registry and operations" },
   { name: "schemas", valueType: "boolean", help: "The JSON Schemas of the operation: its input and its outputs" },
   { name: "errors", valueType: "boolean", help: "The error registry" },
   { name: "error", help: "One entry of the error registry, by code", cli: { valueName: "CODE" } },
@@ -127,63 +117,98 @@ const SCHEMA_ARGUMENTS: ReadonlyArray<ArgumentDocument> = [
   { name: "search", help: "Operations ranked for a task", cli: { valueName: "TASK" } },
 ];
 const SCHEMA_CONSTRAINTS: ReadonlyArray<Constraint> = [
-  { rule: "atMostOne", names: ["operation", "errors", "error", "warnings", "warning", "search"] },
+  { rule: "atMostOne", names: ["operation", "collection", "errors", "error", "warnings", "warning", "search"] },
   { rule: "requires", if: { name: "schemas" }, require: ["operation"] },
 ];
-const SKILLS_ARGUMENTS: ReadonlyArray<ArgumentDocument> = [
-  {
-    name: "name",
-    domain: { pattern: "^[a-z][a-z0-9-]*$" },
-    help: "The guide; without it, the default guide, which lists every guide",
-    cli: { position: 0 },
-  },
-  { name: "full", valueType: "boolean", help: "Include the full material" },
-];
+const CATALOG_DATA = "https://atip.chorok.dev/2/catalog.schema.json#/$defs/data";
+const GUIDE = "https://atip.chorok.dev/2/guide.schema.json";
 
-const schemaOperation = (example: string): CatalogOperation => ({
+const schemaOperation = (example: string, collection: string | undefined): CatalogOperation => ({
   arguments: SCHEMA_ARGUMENTS,
   document: {
     kind: "operation",
     operation: "schema",
-    summary: "Describe the tool: its operations, arguments, schemas and errors",
+    summary: "Describe the tool: its collections, operations, arguments, schemas and errors",
     effect: "read",
     arguments: SCHEMA_ARGUMENTS as unknown as Json,
     constraints: SCHEMA_CONSTRAINTS as unknown as Json,
     outputs: [{ schemaRef: "#/schemas/SchemaAnswer" }],
     input: { maxBytes: 4096 },
-    examples: [{}, { operation: example }, { operation: example, schemas: true }, { errors: true }],
+    examples: [
+      {},
+      { operation: example },
+      ...(collection === undefined ? [] : [{ collection }]),
+      { operation: example, schemas: true },
+      { errors: true },
+    ],
   },
   schemas: {
     kind: "schemas",
     operation: "schema",
-    schemas: {
-      SchemaAnswer: { $ref: "https://atip.dev/2/catalog.schema.json#/$defs/data" },
-      Input: deriveInput(SCHEMA_ARGUMENTS),
+    schemas: { SchemaAnswer: { $ref: CATALOG_DATA }, Input: deriveInput(SCHEMA_ARGUMENTS) },
+  },
+});
+
+const SKILLS_COLLECTION: CollectionSpec = { collection: "skills", summary: "Guides for agents: get, list" };
+const GUIDE_FIELDS: FieldsDeclaration = { records: "/items", keep: ["id"], paths: ["description"] };
+const GUIDE_LIST: JsonObject = {
+  type: "object",
+  required: ["items"],
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["id", "description"],
+        properties: { id: { type: "string" }, description: { type: "string" } },
+        additionalProperties: false,
+      },
     },
   },
-});
+  additionalProperties: false,
+};
 
-const skillsOperation = (guides: ReadonlyArray<GuideSpec>): CatalogOperation => ({
-  arguments: SKILLS_ARGUMENTS,
-  document: {
-    kind: "operation",
-    operation: "skills_show",
-    summary: "Show the guide for agents",
-    effect: "read",
-    arguments: SKILLS_ARGUMENTS as unknown as Json,
-    errors: ["SKILL_NOT_FOUND"],
-    outputs: [{ schemaRef: "#/schemas/Guide" }],
-    input: { maxBytes: 4096 },
-    examples: [{}, ...guides.slice(1, 2).map((guide) => ({ name: guide.name }))],
-  },
-  schemas: {
-    kind: "schemas",
-    operation: "skills_show",
-    schemas: { Guide: { $ref: "https://atip.dev/2/guide.schema.json" }, Input: deriveInput(SKILLS_ARGUMENTS) },
-  },
-});
+const skillsList = (): CatalogOperation => {
+  const args: ReadonlyArray<AnyArgument> = [reservedDocument("limit"), reservedDocument("cursor"), reservedDocument("all"), reservedDocument("fields")];
+  return {
+    arguments: args,
+    document: {
+      kind: "operation",
+      operation: "skills.list",
+      summary: "List the guides for agents",
+      effect: "read",
+      arguments: ["limit", "cursor", "all"],
+      outputs: [{ schemaRef: "#/schemas/GuideList", fields: GUIDE_FIELDS as unknown as Json }],
+      input: { maxBytes: 4096 },
+      examples: [{}, { limit: 1 }],
+    },
+    schemas: { kind: "schemas", operation: "skills.list", schemas: { GuideList: GUIDE_LIST, Input: deriveInput(args) } },
+  };
+};
 
-// ---------------------------------------------------------------------------------------------------- the catalog
+const skillsGet = (guides: ReadonlyArray<GuideSpec>): CatalogOperation => {
+  const id: AnyArgument = { ...reservedDocument("id"), required: true, cli: { position: 0 } };
+  const full: ArgumentDocument = { name: "full", valueType: "boolean", help: "Include the full material" };
+  const first = guides[0]?.id ?? "guide";
+  const second = guides[1]?.id ?? first;
+  return {
+    arguments: [id, full],
+    document: {
+      kind: "operation",
+      operation: "skills.get",
+      summary: "Show one guide for agents",
+      effect: "read",
+      arguments: ["id", full as unknown as Json],
+      errors: ["SKILL_NOT_FOUND"],
+      outputs: [{ schemaRef: "#/schemas/Guide" }],
+      input: { maxBytes: 4096 },
+      examples: [{ id: first }, { id: second, full: true }],
+    },
+    schemas: { kind: "schemas", operation: "skills.get", schemas: { Guide: { $ref: GUIDE }, Input: deriveInput([id, full]) } },
+  };
+};
+
+// ---------------------------------------------------------------------------------------------------- operations
 
 /** The codes an operation document leaves implied (core 12.5.2), CLI-only ones included. */
 export const impliedCodes = (document: JsonObject, args: ReadonlyArray<AnyArgument>): ReadonlyArray<string> => {
@@ -197,7 +222,7 @@ export const impliedCodes = (document: JsonObject, args: ReadonlyArray<AnyArgume
     "OPERATION_REQUIRED",
     "AUTHENTICATION_REQUIRED",
     "INTERNAL",
-    ...(names.has("commit") ? ["PLAN_STALE"] : []),
+    ...(names.has("commit") || names.has("planDigest") ? ["PLAN_STALE"] : []),
     ...(names.has("cursor") ? ["CURSOR_INVALID"] : []),
     ...(names.has("idempotencyKey") ? ["IDEMPOTENCY_KEY_CONFLICT"] : []),
     ...(input["batch"] === true ? ["BATCH_INCOMPLETE"] : []),
@@ -220,30 +245,98 @@ const outputDocument = (output: AnyOutput): JsonObject => {
   };
 };
 
+/** Whether an operation acts on one item of a non-singleton collection (core 4.1.5). */
+export const isItemOperation = (id: string, on: string | undefined, collection: CollectionSpec | undefined): boolean => {
+  if (collection === undefined || collection.singleton === true) return false;
+  const verb = splitId(id).verb;
+  return verb === "get" || verb === "update" || verb === "delete" || on === "item";
+};
+
+/** The `fields` a collection's items declare: its list output's, else its get output's (Annex Q5 rule 2). */
+const itemFields = (operations: ReadonlyArray<AnyOperation>, collection: string): FieldsDeclaration | undefined => {
+  for (const verb of ["list", "get"]) {
+    const operation = operations.find((candidate) => candidate.spec.operation === `${collection}.${verb}`);
+    for (const output of (operation?.spec.outputs ?? []) as ReadonlyArray<AnyOutput>)
+      if (output.kind === "report" && output.fields !== undefined) return output.fields;
+  }
+  return collection === "skills" ? GUIDE_FIELDS : undefined;
+};
+
+interface Context {
+  readonly shared: ReadonlyMap<string, ArgumentDocument>;
+  readonly collections: ReadonlyMap<string, CollectionSpec>;
+  readonly operations: ReadonlyArray<AnyOperation>;
+}
+
+/** The registry scope of a collection's operations (Annex Q), when the collection declares `query`. */
+const scopeOf = (context: Context, collection: CollectionSpec | undefined): QueryScope | undefined => {
+  const query = collection?.query;
+  if (collection === undefined || query === undefined) return undefined;
+  return {
+    collection: collection.collection,
+    query,
+    target: (relation: Relation): RelationTarget => {
+      const target = context.collections.get(relation.collection);
+      const fields = itemFields(context.operations, relation.collection);
+      return {
+        ...(target?.query === undefined ? {} : { query: target.query }),
+        ...(fields === undefined ? {} : { fields: { keep: fields.keep ?? [], paths: fields.paths } }),
+      };
+    },
+  };
+};
+
 /** One defined operation in the CLI catalog. */
-const catalogOperation = (
-  definition: AnyOperation,
-  shared: ReadonlyMap<string, ArgumentDocument>,
-): CatalogOperation => {
+const catalogOperation = (definition: AnyOperation, context: Context): CatalogOperation => {
   const spec = definition.spec;
-  const { entries } = argumentEntries(spec.input, spec.operation);
-  const resolve = (entry: ArgumentEntry): AnyArgument =>
-    typeof entry !== "string" ? entry : (shared.get(entry) ?? reservedDocument(entry));
+  const id = spec.operation as string;
+  const name = splitId(id).collection;
+  const collection = name === undefined ? undefined : context.collections.get(name);
+  if (name !== undefined && collection === undefined) throw new Error(`${id}: its collection ${name} is not declared in defineTool({ collections })`);
+  const item = isItemOperation(id, spec.on, collection);
+  const query: QueryRegistry | undefined = collection?.query;
+  const { entries } = argumentEntries(spec.input, id);
+  const resolve = (entry: ArgumentEntry): AnyArgument => {
+    if (typeof entry !== "string") return entry;
+    const shared = context.shared.get(entry);
+    if (shared !== undefined) return shared;
+    const document: Record<string, Json> = { ...(reservedDocument(entry) as unknown as JsonObject) };
+    if ((entry === "id" && item) || entry === "parent") document["required"] = true;
+    const cli = entry === "id" && item ? { position: 0 } : entry === "sort" ? { commaList: true } : undefined;
+    return { ...(document as unknown as AnyArgument), ...(cli === undefined ? {} : { cli }) };
+  };
   const args = entries.map(resolve);
+  const names = args.map((argument) => argument.name);
+  const own = (argument: string) => entries.some((entry) => typeof entry !== "string" && entry.name === argument);
+  if (item && (!names.includes("id") || own("id")))
+    throw new Error(`${id}: an operation on one item takes the reserved argument id, as reserved.id (core 4.1.5)`);
+  if (collection?.singleton === true && names.includes("id")) throw new Error(`${id}: an operation of a singleton takes no id (core 4.1.2)`);
+  if (collection?.parent !== undefined && (!names.includes("parent") || own("parent")))
+    throw new Error(`${id}: every operation of a collection with a parent takes the reserved argument parent (core 4.1.2)`);
+  if (collection?.parent === undefined && names.includes("parent")) throw new Error(`${id}: parent is taken only in a collection with a parent (core 4.1.2)`);
+  for (const reserved of ["where", "sort", "include"])
+    if (names.includes(reserved) && (query === undefined || spec.effect !== "read"))
+      throw new Error(`${id}: ${reserved} is taken by a read operation of a collection that declares query (core 8.3)`);
+  if (names.includes("include") && (query?.relations ?? []).length === 0)
+    throw new Error(`${id}: include is taken only where the collection declares query.relations (core 8.3)`);
+  for (const argument of args) {
+    const fixed = RESERVED[argument.name];
+    if (fixed !== undefined && (argument.valueType ?? "string") !== fixed.valueType)
+      throw new Error(`${id}: the reserved argument ${argument.name} keeps its value type ${fixed.valueType} (core 4.3.1)`);
+  }
   const outputs = spec.outputs as ReadonlyArray<AnyOutput>;
   if (outputs.some((output) => output.kind === "report" && output.fields !== undefined)) {
-    if (args.some((argument) => argument.name === "fields"))
-      throw new Error(`${spec.operation}: fields is implied by an output's fields and not declared (core 12.5.1)`);
+    if (names.includes("fields")) throw new Error(`${id}: fields is implied by an output's fields and not declared (core 12.5.1)`);
     args.push(reservedDocument("fields"));
   }
   const schemas: Record<string, Json> = {};
-  for (const [name, schema] of Object.entries(spec.schemas ?? {})) {
-    assertPublishable(schema, `${spec.operation}: schema ${name}`);
-    schemas[name] = schema;
+  for (const [schemaName, schema] of Object.entries(spec.schemas ?? {})) {
+    assertPublishable(schema, `${id}: schema ${schemaName}`);
+    schemas[schemaName] = schema;
   }
-  const publish = (name: string, schema: AnyOutput["schema"]): void => {
-    const json = outputJson(schema, `${spec.operation}: output schema ${name}`);
-    Object.assign(schemas, json.named, { [name]: json.root });
+  const publish = (outputName: string, schema: AnyOutput["schema"]): void => {
+    const json = outputJson(schema, `${id}: output schema ${outputName}`);
+    Object.assign(schemas, json.named, { [outputName]: json.root });
   };
   for (const output of outputs) {
     publish(output.name, output.schema);
@@ -257,17 +350,16 @@ const catalogOperation = (
       : [{ schemaRef: `#/schemas/${spec.batch.name}`, batch: true, ...(spec.batch.when === undefined ? {} : { when: spec.batch.when }) }]),
   ];
   const roots = documents.flatMap((output) => [output["schemaRef"], output["eventRef"]]).filter((ref) => typeof ref === "string");
+  for (const root of roots.map((ref) => refName(String(ref))))
+    if (!Object.hasOwn(schemas, root)) throw new Error(`${id}: no schema ${root}`);
   const keep = reachable(schemas, roots.map((ref) => refName(String(ref))));
-  for (const name of roots.map((ref) => refName(String(ref))))
-    if (!Object.hasOwn(schemas, name)) throw new Error(`${spec.operation}: no schema ${name}`);
   const validators = spec.validators ?? [];
   const input = {
     ...(spec.batch === undefined ? {} : { batch: true }),
     maxBytes: spec.maxBytes ?? 65536,
     ...(spec.batch === undefined ? {} : { maxItems: spec.batch.maxItems }),
   };
-  const draft: Record<string, Json> = { input };
-  const implied = impliedCodes(draft, args);
+  const implied = impliedCodes({ input }, args);
   const errors: Array<string> = [];
   for (const code of [
     ...(spec.errors ?? []).map((error: AnyDefinedError) => error.code),
@@ -278,9 +370,10 @@ const catalogOperation = (
     if (!implied.includes(code) && !errors.includes(code)) errors.push(code);
   const document: JsonObject = {
     kind: "operation",
-    operation: spec.operation,
+    operation: id,
     summary: spec.summary,
     effect: spec.effect,
+    ...(spec.on === undefined ? {} : { on: spec.on }),
     ...(spec.idempotency === undefined ? {} : { idempotency: spec.idempotency }),
     ...(spec.effectNote === undefined ? {} : { effectNote: spec.effectNote }),
     ...(spec.async === undefined ? {} : { async: { monitor: spec.async.monitor } }),
@@ -301,81 +394,134 @@ const catalogOperation = (
     examples: spec.examples as unknown as Json,
     ...(spec.extensions ?? {}),
   };
+  const scope = scopeOf(context, collection);
+  const layers = scope === undefined ? {} : querySchemas(scope, { where: names.includes("where"), include: names.includes("include") });
   return {
     definition,
     arguments: args,
     document,
+    ...(scope === undefined ? {} : { scope }),
     schemas: {
       kind: "schemas",
-      operation: spec.operation,
+      operation: id,
       schemas: {
-        ...Object.fromEntries(Object.entries(schemas).filter(([name]) => keep.has(name))),
-        Input: deriveInput(args),
+        ...Object.fromEntries(Object.entries(schemas).filter(([schemaName]) => keep.has(schemaName))),
+        ...layers,
+        Input: deriveInput(args, query),
       },
       ...(validators.length === 0 ? {} : { rejects: validators.map((validator) => validator.rejects as unknown as Json) }),
     },
   };
 };
 
-const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-const treeEntry = (operation: CatalogOperation): JsonObject => ({
-  operation: operation.document["operation"] as string,
-  summary: operation.document["summary"] as string,
-  effect: operation.document["effect"] as string,
+const treeEntry = (document: JsonObject): JsonObject => ({
+  operation: document["operation"] as string,
+  summary: document["summary"] as string,
+  effect: document["effect"] as string,
+  ...(document["on"] === undefined ? {} : { on: document["on"] }),
 });
 
-/** The CLI catalog of a tool: every operation, `schema` and `skills_show` (at L2), every `cli` member. */
+// ---------------------------------------------------------------------------------------------------- the catalog
+
+/** The CLI catalog of a tool: every operation and collection in declared order, `cli` members included. */
 export const buildCatalog = (spec: ToolSpec): Catalog => {
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(spec.name)) throw new Error(`${spec.name}: a tool name is kebab-case (core 5.6)`);
+  if (!/^v[1-9][0-9]*$/.test(spec.surface)) throw new Error(`${spec.surface}: the surface is v1, v2, … (core 12.3)`);
+  const l2 = spec.level === "L2";
   const guides = spec.guides ?? [];
-  if (spec.level === "L2" && guides.length === 0) throw new Error(`${spec.name}: an L2 tool serves skills_show and has a guide (core 12.8)`);
+  if (l2 && guides.length === 0) throw new Error(`${spec.name}: an L2 tool serves skills.list and skills.get and has a guide (core 12.8)`);
+  for (const guide of guides)
+    if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(guide.id) || guide.id.length > 64 || guide.description.length < 1 || guide.description.length > 1024)
+      throw new Error(`guide ${guide.id}: an id is kebab-case, at most 64 characters, and a description 1 to 1,024 characters (core 12.8.1)`);
+  // the collections, in declared order: each parent before its children (core 12.3)
+  const collectionOrder: Array<CollectionSpec> = [];
+  for (const entry of spec.collections ?? []) {
+    if (isBuiltin(entry)) {
+      if (!l2) throw new Error(`${spec.name}: builtin.skills places the guide collection of an L2 tool`);
+      collectionOrder.push(SKILLS_COLLECTION);
+      continue;
+    }
+    const collection = entry.spec;
+    const name = collection.collection;
+    if (collectionOrder.some((seen) => seen.collection === name)) throw new Error(`collection ${name} is declared twice (core 4.1.3 R4)`);
+    if (collection.parent !== undefined) {
+      const parent = collectionOrder.find((seen) => seen.collection === collection.parent);
+      if (parent === undefined) throw new Error(`collection ${name}: its parent ${collection.parent} is declared before it (core 12.3)`);
+      if (parent.parent !== undefined || parent.singleton === true || parent.collection === "skills")
+        throw new Error(`collection ${name}: its parent ${parent.collection} has no parent, is no singleton and is not skills (core 4.1.2)`);
+    }
+    collectionOrder.push(collection);
+  }
+  if (l2 && !collectionOrder.some((collection) => collection.collection === "skills")) collectionOrder.push(SKILLS_COLLECTION);
+  const collectionSpecs = new Map(collectionOrder.map((collection) => [collection.collection, collection]));
+  for (const collection of collectionOrder)
+    for (const relation of collection.query?.relations ?? [])
+      if (!collectionSpecs.has(relation.collection))
+        throw new Error(`collection ${collection.collection}: relation ${relation.name} names the undeclared collection ${relation.collection} (Annex Q5)`);
+  const defined = spec.operations.filter((entry): entry is AnyOperation => !isBuiltin(entry));
+  // shared arguments, in the order of their first use
   const shared = new Map<string, ArgumentDocument>();
-  const order: Array<string> = [];
-  for (const definition of spec.operations)
+  for (const definition of defined)
     for (const argument of argumentEntries(definition.spec.input, definition.spec.operation).shared) {
       const seen = shared.get(argument.name);
       if (seen !== undefined && JSON.stringify(seen) !== JSON.stringify(argument))
         throw new Error(
           `${definition.spec.operation}: shared argument ${argument.name} differs from its other uses; an operation that changes a shared argument declares its own, without sharedArgument`,
         );
-      if (seen === undefined) order.push(argument.name);
       shared.set(argument.name, argument);
     }
+  const context: Context = { shared, collections: collectionSpecs, operations: defined };
+  const exampleId = spec.schemaExample ?? defined[0]?.spec.operation ?? "schema";
+  const exampleCollection = splitId(exampleId).collection ?? collectionOrder[0]?.collection;
   const operations = new Map<string, CatalogOperation>();
-  for (const definition of spec.operations) {
-    const id = definition.spec.operation as string;
+  const add = (id: string, operation: CatalogOperation) => {
     if (operations.has(id)) throw new Error(`${id} is defined twice`);
-    operations.set(id, catalogOperation(definition, shared));
+    operations.set(id, operation);
+  };
+  const placeBuiltin = (name: string) => {
+    if (name === "schema") add("schema", schemaOperation(exampleId, exampleCollection));
+    else if (!l2) throw new Error(`${spec.name}: ${name} is an operation of an L2 tool (core 12.8)`);
+    else if (name === "skills.list") add(name, skillsList());
+    else add(name, skillsGet(guides));
+  };
+  for (const entry of spec.operations) {
+    if (isBuiltin(entry)) placeBuiltin(entry.builtin);
+    else add(entry.spec.operation as string, catalogOperation(entry, context));
   }
-  const ids = [...operations.keys()].toSorted(byId);
-  operations.set("schema", schemaOperation(spec.schemaExample ?? ids[0] ?? "schema"));
-  if (spec.level === "L2") operations.set("skills_show", skillsOperation(guides));
-  const groupSummaries: Record<string, string> = { ...(spec.groups ?? {}), ...(spec.level === "L2" ? { skills: "Guides for agents: show" } : {}) };
-  const groupIds = new Set<string>();
-  for (const id of operations.keys()) {
-    const words = id.split("_");
-    if (spec.pathShape !== undefined && words.length > spec.pathShape.length)
-      throw new Error(`${id} has more words than pathShape has labels (Annex S2 rule 16)`);
-    for (let n = 1; n < words.length; n++) groupIds.add(words.slice(0, n).join("_"));
+  for (const name of ["schema", ...(l2 ? ["skills.list", "skills.get"] : [])]) if (!operations.has(name)) placeBuiltin(name);
+  // the collision and reservation rules (core 4.1.3) over the whole catalog
+  for (const [id, operation] of operations) {
+    const { collection, verb } = splitId(id);
+    if (collection === undefined && collectionSpecs.has(verb)) throw new Error(`${id}: a root operation has the name of a collection (core 4.1.3 R1)`);
+    const children = collectionOrder.filter((other) => other.parent === collection).map((other) => other.collection);
+    if (operation.document["on"] === "item" && children.includes(verb))
+      throw new Error(`${id}: an action on an item has the name of a child collection of ${String(collection)} (core 4.1.3 R3)`);
+    const owner = collection === undefined ? undefined : collectionSpecs.get(collection);
+    if (owner?.singleton === true && (["list", "create", "delete"].includes(verb) || operation.document["on"] === "item"))
+      throw new Error(`${id}: a singleton offers get, update and actions on the collection (core 4.1.2)`);
   }
-  for (const id of groupIds) {
-    if (operations.has(id)) throw new Error(`${id} is both a group and an operation (core 4.1.2)`);
-    if (groupSummaries[id] === undefined) throw new Error(`group ${id} has no summary in defineTool({ groups })`);
+  const entries = [...operations.values()].map((operation) => treeEntry(operation.document));
+  const collectionDocuments = new Map<string, JsonObject>();
+  for (const collection of collectionOrder) {
+    const own = entries.filter((entry) => splitId(entry["operation"] as string).collection === collection.collection);
+    if (own.length === 0) throw new Error(`collection ${collection.collection} has no operation (core 12.4)`);
+    if (collection.item !== undefined) {
+      const name = collection.item;
+      const holds = [...operations.entries()].some(
+        ([id, operation]) => splitId(id).collection === collection.collection && Object.hasOwn(operation.schemas["schemas"] as JsonObject, name),
+      );
+      if (!holds) throw new Error(`collection ${collection.collection}: item ${name} is in the schemas of none of its operations (core 12.4)`);
+    }
+    collectionDocuments.set(collection.collection, { kind: "collection", ...collectionSummary(collection), operations: own });
   }
-  const entries: Array<JsonObject> = [
-    ...[...groupIds].map((id) => ({ operation: id, kind: "group", summary: groupSummaries[id] as string })),
-    ...[...operations.values()].map(treeEntry),
-  ].toSorted((a, b) => byId(a["operation"] as string, b["operation"] as string));
-  const sorted = new Map([...operations.entries()].toSorted(([a], [b]) => byId(a, b)));
   // the registries: the tool's own rows replace the package's wording of a core code
   const registry = new Map<string, RegistryEntry>();
   const core = coreErrors(spec.name);
   const featureCodes = new Set(["INPUT_INVALID", "INPUT_CONFLICT", "INPUT_TOO_LARGE", "OPERATION_NOT_FOUND", "OPERATION_REQUIRED", "AUTHENTICATION_REQUIRED", "INTERNAL"]);
-  for (const operation of sorted.values()) for (const code of impliedCodes(operation.document, operation.arguments)) featureCodes.add(code);
+  for (const operation of operations.values()) for (const code of impliedCodes(operation.document, operation.arguments)) featureCodes.add(code);
   for (const code of featureCodes) registry.set(code, core[code as keyof typeof core].entry);
-  if (spec.level === "L2") registry.set(SkillNotFound.code, SkillNotFound.entry);
-  for (const operation of spec.operations)
+  if (l2) registry.set(SkillNotFound.code, SkillNotFound.entry);
+  for (const operation of defined)
     for (const error of [
       ...(operation.spec.errors ?? []),
       ...(operation.spec.validators ?? []).map((validator: { error: AnyDefinedError }) => validator.error),
@@ -383,51 +529,40 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
     ] as ReadonlyArray<AnyDefinedError>)
       if (!registry.has(error.code) || Object.hasOwn(core, error.code)) registry.set(error.code, error.entry);
   for (const error of spec.errors ?? []) registry.set(error.code, error.entry);
-  const warnings = (spec.warnings ?? []).map((warning) => warning.entry).toSorted((a, b) => byId(a.code, b.code));
+  const byCode = (a: { readonly code: string }, b: { readonly code: string }): number => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
+  const warnings = (spec.warnings ?? []).map((warning) => warning.entry).toSorted(byCode);
   const tree: JsonObject = {
     kind: "tree",
     binding: "cli",
     level: spec.level,
-    ...(spec.pathShape === undefined ? {} : { pathShape: [...spec.pathShape] }),
-    ...(order.length > 0 ? { arguments: order.map((name) => shared.get(name) as unknown as Json) } : {}),
+    surface: spec.surface,
+    ...(shared.size > 0 ? { arguments: [...shared.values()] as unknown as Json } : {}),
+    ...(collectionOrder.length > 0 ? { collections: collectionOrder.map(collectionSummary) } : {}),
     operations: entries,
   };
-  const groups = new Map<string, JsonObject>();
-  for (const id of [...groupIds].toSorted(byId))
-    groups.set(id, {
-      kind: "group",
-      operation: id,
-      summary: groupSummaries[id] as string,
-      operations: entries.filter((entry) => {
-        const child = entry["operation"] as string;
-        return child.startsWith(`${id}_`) && child.split("_").length === id.split("_").length + 1;
-      }),
-    });
   return {
     tool: spec.name,
     toolVersion: spec.version,
     binding: "cli",
     level: spec.level,
     stdio: true,
+    surface: spec.surface,
     tree,
-    groups,
-    operations: sorted,
-    errors: [...registry.values()].toSorted((a, b) => byId(a.code, b.code)),
+    collections: collectionDocuments,
+    operations,
+    errors: [...registry.values()].toSorted(byCode),
     warnings,
     guides,
   };
 };
 
 /** Whether an operation takes a `path` argument. */
-const takesPath = (operation: CatalogOperation): boolean =>
-  operation.arguments.some((argument) => argument.valueType === "path");
+const takesPath = (operation: CatalogOperation): boolean => operation.arguments.some((argument) => argument.valueType === "path");
 
 /** The operation document a binding other than the CLI serves: no `cli`, no batch, no artifact (core 12.2.2). */
 const projectOperation = (operation: CatalogOperation): CatalogOperation => {
   const document = operation.document;
-  const outputs = (document["outputs"] as ReadonlyArray<JsonObject>).filter(
-    (output) => output["batch"] !== true && output["kind"] !== "artifact",
-  );
+  const outputs = (document["outputs"] as ReadonlyArray<JsonObject>).filter((output) => output["batch"] !== true && output["kind"] !== "artifact");
   const args = Array.isArray(document["arguments"])
     ? (document["arguments"] as ReadonlyArray<Json>).map((entry) => (isJsonObject(entry) ? omitKeys(entry, ["cli"]) : entry))
     : undefined;
@@ -438,10 +573,13 @@ const projectOperation = (operation: CatalogOperation): CatalogOperation => {
     input: omitKeys(document["input"] as JsonObject, ["batch", "maxItems"]),
   };
   const all = operation.schemas["schemas"] as JsonObject;
-  const keep = reachable(
-    all,
-    outputs.flatMap((output) => [output["schemaRef"], output["eventRef"]]).filter((ref) => typeof ref === "string").map((ref) => refName(String(ref))),
-  );
+  const inputRefs: Array<string> = [];
+  for (const property of Object.values((all["Input"] as JsonObject)["properties"] as JsonObject))
+    if (isJsonObject(property) && typeof property["$ref"] === "string") inputRefs.push(refName(property["$ref"]));
+  const keep = reachable(all, [
+    ...outputs.flatMap((output) => [output["schemaRef"], output["eventRef"]]).filter((ref) => typeof ref === "string").map((ref) => refName(String(ref))),
+    ...inputRefs,
+  ]);
   return {
     ...operation,
     arguments: operation.arguments.map((argument) => omitKeys(argument as unknown as JsonObject, ["cli"]) as unknown as AnyArgument),
@@ -452,7 +590,8 @@ const projectOperation = (operation: CatalogOperation): CatalogOperation => {
 
 /**
  * The catalog `binding` serves (core 12.2.2): the CLI catalog as it is; on HTTP and MCP without `cli` members, batches
- * and artifacts, and without the operations that take a `path` argument unless an MCP server runs over stdio.
+ * and artifacts, and without the operations that take a `path` argument unless an MCP server runs over stdio; a
+ * collection none of whose operations remain is left out.
  */
 export const projectCatalog = (cli: Catalog, binding: Binding, stdio = false): Catalog => {
   if (binding === "cli") return cli;
@@ -460,112 +599,64 @@ export const projectCatalog = (cli: Catalog, binding: Binding, stdio = false): C
   const operations = new Map<string, CatalogOperation>();
   for (const [id, operation] of cli.operations)
     if (keepPath || !takesPath(operation)) operations.set(id, projectOperation(operation));
-  const keepEntry = (entry: JsonObject): boolean =>
-    entry["kind"] === "group"
-      ? [...operations.keys()].some((id) => id.startsWith(`${entry["operation"] as string}_`))
-      : operations.has(entry["operation"] as string);
+  const collections = new Map<string, JsonObject>();
+  for (const [name, document] of cli.collections) {
+    const own = (document["operations"] as ReadonlyArray<JsonObject>).filter((entry) => operations.has(entry["operation"] as string));
+    if (own.length > 0) collections.set(name, { ...document, operations: own });
+  }
   const treeArguments = cli.tree["arguments"];
+  const summaries = ((cli.tree["collections"] as ReadonlyArray<JsonObject> | undefined) ?? []).filter((summary) =>
+    collections.has(summary["collection"] as string),
+  );
+  const { collections: _collections, ...rest } = cli.tree;
   const tree: JsonObject = {
-    ...cli.tree,
+    ...rest,
     binding,
-    ...(Array.isArray(treeArguments)
-      ? { arguments: treeArguments.map((argument) => omitKeys(argument as JsonObject, ["cli"])) }
-      : {}),
-    operations: (cli.tree["operations"] as ReadonlyArray<JsonObject>).filter(keepEntry),
+    ...(Array.isArray(treeArguments) ? { arguments: treeArguments.map((argument) => omitKeys(argument as JsonObject, ["cli"])) } : {}),
+    ...(summaries.length > 0 ? { collections: summaries } : {}),
+    operations: (cli.tree["operations"] as ReadonlyArray<JsonObject>).filter((entry) => operations.has(entry["operation"] as string)),
   };
-  const groups = new Map<string, JsonObject>();
-  for (const [id, group] of cli.groups)
-    if (keepEntry({ kind: "group", operation: id }))
-      groups.set(id, { ...group, operations: (group["operations"] as ReadonlyArray<JsonObject>).filter(keepEntry) });
-  return { ...cli, binding, stdio, tree, groups, operations };
+  return { ...cli, binding, stdio, tree, collections, operations };
 };
 
-/** The operation ids of a catalog in tree order. */
-export const operationIds = (catalog: Catalog): ReadonlyArray<string> => [...catalog.operations.keys()];
+/** The ids of a catalog's root operations, in tree order. */
+const rootIds = (catalog: Catalog): ReadonlyArray<string> => [...catalog.operations.keys()].filter((id) => splitId(id).collection === undefined);
 
 /**
- * The ids valid at the position of a named id (core 4.1.2): the direct children of the deepest group that is a proper
- * prefix of it, else the root entries; a group named itself lists its own children. Operations and groups, in tree order.
+ * The ids valid where a request stopped (core 4.1.2): the operation ids of the collection it named (or of an id's
+ * collection prefix), in tree order; otherwise the root operation ids followed by the collection names.
  */
-export const expectedAt = (catalog: Catalog, id: string): ReadonlyArray<string> => {
-  const entries = (catalog.tree["operations"] as ReadonlyArray<JsonObject>).map((entry) => entry["operation"] as string);
-  const words = id.split("_");
-  const below = (parent: string) => {
-    const depth = parent === "" ? 1 : parent.split("_").length + 1;
-    return entries.filter((entry) => (parent === "" || entry.startsWith(`${parent}_`)) && entry.split("_").length === depth);
-  };
-  if (catalog.groups.has(id)) return below(id);
-  for (let n = words.length - 1; n >= 1; n--) {
-    const prefix = words.slice(0, n).join("_");
-    if (catalog.groups.has(prefix)) return below(prefix);
-  }
-  return below("");
+export const expectedAt = (catalog: Catalog, named?: string): ReadonlyArray<string> => {
+  const collection = named === undefined ? undefined : (splitId(named).collection ?? named);
+  const document = collection === undefined ? undefined : catalog.collections.get(collection);
+  if (document !== undefined) return (document["operations"] as ReadonlyArray<JsonObject>).map((entry) => entry["operation"] as string);
+  return [...rootIds(catalog), ...catalog.collections.keys()];
 };
 
 // ---------------------------------------------------------------------------------------------------- searching
 
-/** `schema` with `search` (core 12.7.1): the operations whose id or summary hold the query's words, best first. */
+/**
+ * `schema` with `search` (core 12.7.1): the operations whose words best cover the task's. Each word of the task counts
+ * once for the summary and once for the id; the answer is the group with the best score, in declared order, so that it
+ * stays shorter than the tree. No match is an empty answer.
+ */
 export const search = (catalog: Catalog, query: string): ReadonlyArray<JsonObject> => {
-  const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2);
-  const scored = [...catalog.operations.values()].map((operation, index) => {
-    const text = `${operation.document["operation"] as string} ${operation.document["summary"] as string}`.toLowerCase();
-    const vocabulary = text.split(/[^a-z0-9]+/);
-    const score = words.filter((word) => vocabulary.some((term) => term.startsWith(word) || word.startsWith(term) && term.length > 3)).length;
-    return { operation, index, score };
-  });
-  return scored
-    .filter((entry) => entry.score > 0)
-    .toSorted((a, b) => b.score - a.score || a.index - b.index)
-    .map((entry) => treeEntry(entry.operation));
+  const words = [...new Set(query.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2))];
+  const matches = (text: string) => {
+    const vocabulary = text.toLowerCase().split(/[^a-z0-9]+/);
+    return words.filter((word) => vocabulary.some((term) => term.startsWith(word) || (word.startsWith(term) && term.length > 3))).length;
+  };
+  const scored = [...catalog.operations.values()].map((operation) => ({
+    operation,
+    score: matches(operation.document["summary"] as string) + matches(operation.document["operation"] as string),
+  }));
+  const best = Math.max(0, ...scored.map((entry) => entry.score));
+  return best === 0 ? [] : scored.filter((entry) => entry.score === best).map((entry) => treeEntry(entry.operation.document));
 };
 
-// ---------------------------------------------------------------------------------------------------- surfaces
+// ---------------------------------------------------------------------------------------------------- MCP tools
 
-const ERROR_FRAGMENT: JsonObject = {
-  type: "object",
-  required: ["code", "message", "retryable", "refused"],
-  properties: { code: { type: "string" }, message: { type: "string" }, retryable: { type: "boolean" }, refused: { type: "boolean" } },
-};
-const META_FRAGMENT: JsonObject = {
-  type: "object",
-  required: ["contract", "contractVersion", "schemaVersion", "tool", "toolVersion"],
-  properties: {
-    contract: { const: "atip/2" },
-    contractVersion: { type: "string" },
-    schemaVersion: { type: "string" },
-    tool: { type: "string" },
-    toolVersion: { type: "string" },
-  },
-};
-
-type OutputDocument = { readonly schemaRef: string; readonly fields?: { readonly records: string; readonly paths: ReadonlyArray<string> } };
-
-/** An operation's schemas on a derived surface: cut nodes relaxed (F5), `#/schemas/X` rewritten, `Input` left out. */
-const surfaceSchemas = (operation: CatalogOperation, target: (name: string) => string): Record<string, Json> => {
-  const outputs = operation.document["outputs"] as unknown as ReadonlyArray<OutputDocument>;
-  const relaxed = relaxSchemas(operation.schemas["schemas"] as JsonObject, outputs);
-  const out: Record<string, Json> = {};
-  for (const [name, schema] of Object.entries(relaxed)) {
-    if (name === "Input") continue;
-    const copy = structuredClone(schema) as Json;
-    walkRefs(copy, (node) => {
-      const ref = node["$ref"];
-      if (typeof ref === "string" && ref.startsWith("#/schemas/")) node["$ref"] = target(ref.slice("#/schemas/".length));
-    });
-    out[name] = copy;
-  }
-  return out;
-};
-
-/** `data` of a success: the one report output's schema, or a `oneOf` of them. */
-const dataSchema = (operation: CatalogOperation, target: (name: string) => string): JsonObject => {
-  const refs = (operation.document["outputs"] as ReadonlyArray<JsonObject>)
-    .filter((output) => output["batch"] !== true && output["kind"] !== "artifact")
-    .map((output) => ({ $ref: target(refName(output["schemaRef"] as string)) }));
-  return refs.length === 1 ? (refs[0] as JsonObject) : { oneOf: refs };
-};
-
-/** The three MCP tools (binding-mcp): one per effect, each serving the operations of its effect. */
+/** The three MCP tools (binding-mcp 2.1): one per effect, each serving the operations of its effect. */
 export const MCP_TOOLS = ["read", "write", "destructive"] as const;
 export type McpTool = (typeof MCP_TOOLS)[number];
 
@@ -577,9 +668,8 @@ const MCP_DESCRIPTIONS: Readonly<Record<McpTool, string>> = {
 };
 
 /**
- * The MCP `tools/list` entries (binding-mcp 5.2): the same three tools for every tool, `read`, `write` and
- * `destructive`, each taking `{operation, arguments}` and answering the envelope. The catalog is reached through `read`
- * with `{"operation": "schema"}`, not through `tools/list`.
+ * The fixed MCP `tools/list` entries (binding-mcp 5.2): `read`, `write` and `destructive`, each taking `{operation,
+ * arguments}` and answering the envelope; the catalog is reached through `read` with `{"operation": "schema"}`.
  */
 export const toolsList = (): ReadonlyArray<JsonObject> =>
   MCP_TOOLS.map((name) => ({
@@ -590,128 +680,11 @@ export const toolsList = (): ReadonlyArray<JsonObject> =>
       required: ["operation"],
       additionalProperties: false,
       properties: {
-        operation: { type: "string", pattern: OPERATION_ID.source },
+        operation: { type: "string", maxLength: 64, pattern: OPERATION_ID.source, "x-mcp-header": "Operation" },
         arguments: { type: "object" },
       },
     },
-    outputSchema: {
-      type: "object",
-      required: ["ok", "meta"],
-      properties: { ok: { type: "boolean" }, data: {}, error: ERROR_FRAGMENT, meta: META_FRAGMENT },
-    },
+    outputSchema: { type: "object", required: ["ok", "meta"], properties: { ok: { type: "boolean" } } },
     annotations:
-      name === "read"
-        ? { readOnlyHint: true }
-        : { readOnlyHint: false, destructiveHint: name === "destructive", idempotentHint: false },
+      name === "read" ? { readOnlyHint: true } : { readOnlyHint: false, destructiveHint: name === "destructive", idempotentHint: false },
   }));
-
-/** Table T3: the HTTP status of an error code. */
-export const httpStatus = (code: string, condition: string | undefined): number => {
-  if (code === "AUTHENTICATION_REQUIRED") return 401;
-  const table: Readonly<Record<string, number>> = {
-    INVALID: 400,
-    REQUIRED: 400,
-    NOT_FOUND: 404,
-    EXISTS: 409,
-    CONFLICT: 409,
-    STALE: 409,
-    EXPIRED: 409,
-    DENIED: 403,
-    UNSUPPORTED: 501,
-    TOO_LARGE: 413,
-    CORRUPT: 500,
-    UNAVAILABLE: 503,
-    FAILED: 500,
-    INCOMPLETE: 500,
-    TIMEOUT: 504,
-  };
-  return condition === undefined ? 500 : (table[condition] ?? 500);
-};
-
-const STATUS_TEXT: Readonly<Record<number, string>> = {
-  200: "Success",
-  202: "Accepted: the work was started and is not done",
-  400: "Refused: the request is invalid or lacks something it needs",
-  401: "Refused: authentication is required",
-  403: "Refused: the caller is not permitted",
-  404: "Refused: a named object does not exist",
-  409: "Refused: the request conflicts with the target's state or an earlier answer",
-  413: "Refused: the request is too large",
-  415: "Refused: the media type is not application/json",
-  500: "The operation failed, or the tool did",
-  501: "Refused: not supported here",
-  503: "Refused: unavailable now; repeat later",
-  504: "The wait ran out of time",
-};
-
-/** The OpenAPI 3.1 document of an HTTP catalog (binding-http 5.2.1), one `post` per operation in catalog order. */
-export const openApi = (catalog: Catalog, conditionOf: (code: string) => string | undefined): JsonObject => {
-  const paths: Record<string, Json> = {};
-  const schemas: Record<string, Json> = {
-    FailureEnvelope: { type: "object", required: ["ok", "error", "meta"], properties: { ok: { const: false }, error: ERROR_FRAGMENT, meta: META_FRAGMENT } },
-  };
-  for (const [id, operation] of catalog.operations) {
-    const document = operation.document;
-    const target = (name: string) => `#/components/schemas/${id}.${name}`;
-    for (const [name, schema] of Object.entries(surfaceSchemas(operation, target))) schemas[`${id}.${name}`] = schema;
-    const outputs = document["outputs"] as ReadonlyArray<JsonObject>;
-    const streamOutput = outputs.find((output) => output["kind"] === "stream");
-    const ok = document["async"] === undefined ? 200 : 202;
-    const responses: Record<string, Json> = {
-      [ok]:
-        streamOutput === undefined
-          ? {
-              description: STATUS_TEXT[ok] as string,
-              content: {
-                "application/json": {
-                  schema: { type: "object", required: ["ok", "data", "meta"], properties: { ok: { const: true }, data: dataSchema(operation, target), meta: META_FRAGMENT } },
-                },
-              },
-            }
-          : {
-              description: STATUS_TEXT[ok] as string,
-              content: {
-                "text/event-stream": {
-                  schema: { type: "string" },
-                  "x-atip-stream": {
-                    eventRef: target(refName(streamOutput["eventRef"] as string)),
-                    schemaRef: target(refName(streamOutput["schemaRef"] as string)),
-                  },
-                },
-              },
-            },
-    };
-    const codes = [
-      ...((document["errors"] as ReadonlyArray<string> | undefined) ?? []),
-      ...impliedCodes(document, operation.arguments).filter((code) => code !== "INPUT_CONFLICT" && code !== "BATCH_INCOMPLETE"),
-    ];
-    // the statuses the codes map to, and 415 (a media type is judged on every operation route)
-    for (const status of [...new Set([...codes.map((code) => httpStatus(code, conditionOf(code))), 415])].toSorted((a, b) => a - b))
-      responses[status] = {
-        description: STATUS_TEXT[status] as string,
-        content: { "application/json": { schema: { $ref: "#/components/schemas/FailureEnvelope" } } },
-      };
-    paths[`/${id.split("_").join("/")}`] = {
-      post: {
-        operationId: id,
-        summary: document["summary"] as string,
-        ...(document["effectNote"] === undefined ? {} : { description: document["effectNote"] }),
-        "x-atip-effect": document["effect"] as string,
-        ...(document["idempotency"] === undefined ? {} : { "x-atip-idempotency": document["idempotency"] }),
-        requestBody: { required: true, content: { "application/json": { schema: (operation.schemas["schemas"] as JsonObject)["Input"] as Json } } },
-        responses,
-      },
-    };
-  }
-  return {
-    openapi: "3.1.1",
-    info: {
-      title: catalog.tool,
-      version: catalog.toolVersion,
-      description: `${catalog.tool} over HTTP: every operation is a POST with a JSON body. The operation schema describes every operation, argument and error${catalog.level === "L2" ? "; the guide is the operation skills_show" : ""}.`,
-      "x-atip": { contract: "atip/2", contractVersion: "2.0", level: catalog.level },
-    },
-    paths,
-    components: { schemas },
-  };
-};

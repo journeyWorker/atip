@@ -1,0 +1,47 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "Reads and writes of every kind, and the lint verdict",
+  "exchanges": [
+    {
+      "scenario": "report-acme-comments.list",
+      "request": {
+        "argv": [
+          "comments",
+          "list",
+          "--parent",
+          "recent",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 0,
+        "stdout": [
+          {
+            "ok": true,
+            "data": {
+              "items": [
+                {
+                  "id": "c1",
+                  "body": "Great page."
+                }
+              ]
+            },
+            "meta": {
+              "operation": "comments.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "page": {
+                "returned": 1,
+                "total": 1
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

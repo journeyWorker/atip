@@ -1,0 +1,87 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Accepted work for a client with the Tasks extension: CreateTaskResult, tasks/get to every end, and the refusals",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploys.create-accepted-cancelled",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "staging",
+              "idempotencyKey": "release-45"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "resultType": "task",
+          "taskId": "d-5b22",
+          "status": "working",
+          "createdAt": "2026-12-01T08:00:00Z",
+          "lastUpdatedAt": "2026-12-01T08:00:00Z",
+          "ttlMs": 86400000,
+          "pollIntervalMs": 2000
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-cancelled",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-5b22",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "resultType": "complete",
+          "taskId": "d-5b22",
+          "status": "completed",
+          "createdAt": "2026-12-01T08:00:00Z",
+          "lastUpdatedAt": "2026-12-01T08:02:10Z",
+          "ttlMs": 86400000,
+          "pollIntervalMs": 2000
+        }
+      }
+    }
+  ]
+}

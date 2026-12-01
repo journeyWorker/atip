@@ -48,43 +48,66 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// `value` as its RFC 8785 canonical JSON text.
+/// `value` as its RFC 8785 canonical JSON text. The writer keeps its own stack, so a value nested as deep as a parser
+/// admits is written without growing the thread's.
 pub fn to_string(value: &Value) -> Result<String, Error> {
     let mut out = String::new();
     write(value, &mut out)?;
     Ok(out)
 }
 
+/// What is left to write, last first.
+enum Work<'v> {
+    Value(&'v Value),
+    /// A member name and its `:`.
+    Name(&'v str),
+    Text(&'static str),
+}
+
 fn write(value: &Value, out: &mut String) -> Result<(), Error> {
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(true) => out.push_str("true"),
-        Value::Bool(false) => out.push_str("false"),
-        Value::Number(number) => out.push_str(&integer(number)?),
-        Value::String(text) => string(text, out),
-        Value::Array(items) => {
-            out.push('[');
-            for (at, item) in items.iter().enumerate() {
-                if at > 0 {
-                    out.push(',');
-                }
-                write(item, out)?;
+    let mut todo = vec![Work::Value(value)];
+    while let Some(work) = todo.pop() {
+        let value = match work {
+            Work::Text(text) => {
+                out.push_str(text);
+                continue;
             }
-            out.push(']');
-        }
-        Value::Object(members) => {
-            let mut sorted: Vec<(&String, &Value)> = members.iter().collect();
-            sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-            out.push('{');
-            for (at, (name, member)) in sorted.into_iter().enumerate() {
-                if at > 0 {
-                    out.push(',');
-                }
+            Work::Name(name) => {
                 string(name, out);
                 out.push(':');
-                write(member, out)?;
+                continue;
             }
-            out.push('}');
+            Work::Value(value) => value,
+        };
+        match value {
+            Value::Null => out.push_str("null"),
+            Value::Bool(true) => out.push_str("true"),
+            Value::Bool(false) => out.push_str("false"),
+            Value::Number(number) => out.push_str(&integer(number)?),
+            Value::String(text) => string(text, out),
+            Value::Array(items) => {
+                out.push('[');
+                todo.push(Work::Text("]"));
+                for (at, item) in items.iter().enumerate().rev() {
+                    todo.push(Work::Value(item));
+                    if at > 0 {
+                        todo.push(Work::Text(","));
+                    }
+                }
+            }
+            Value::Object(members) => {
+                let mut sorted: Vec<(&String, &Value)> = members.iter().collect();
+                sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+                out.push('{');
+                todo.push(Work::Text("}"));
+                for (at, (name, member)) in sorted.into_iter().enumerate().rev() {
+                    todo.push(Work::Value(member));
+                    todo.push(Work::Name(name));
+                    if at > 0 {
+                        todo.push(Work::Text(","));
+                    }
+                }
+            }
         }
     }
     Ok(())

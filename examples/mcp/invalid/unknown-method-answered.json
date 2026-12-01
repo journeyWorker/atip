@@ -1,0 +1,32 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Refusals through the tools: unknown operations, wrong tool, bad arguments, and queries over their limits",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 29,
+        "method": "resources/subscribe",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 29,
+        "result": {
+          "resultType": "complete"
+        }
+      }
+    }
+  ]
+}

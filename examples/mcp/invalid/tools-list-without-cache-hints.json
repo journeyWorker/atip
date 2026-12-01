@@ -1,0 +1,150 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "The server's discovery (server/discover, its instructions), the fixed tools/list, and requests outside MCP 2026-07-28",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "resultType": "complete",
+          "tools": [
+            {
+              "name": "read",
+              "description": "read: run an operation that only reads. Call read with {\"operation\":\"schema\"} to discover the operations.",
+              "inputSchema": {
+                "type": "object",
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                    "x-mcp-header": "Operation"
+                  },
+                  "arguments": {
+                    "type": "object"
+                  }
+                }
+              },
+              "outputSchema": {
+                "type": "object",
+                "required": [
+                  "ok",
+                  "meta"
+                ],
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": true
+              }
+            },
+            {
+              "name": "write",
+              "description": "write: run an operation that writes. Call read with {\"operation\":\"schema\"} to discover the operations.",
+              "inputSchema": {
+                "type": "object",
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                    "x-mcp-header": "Operation"
+                  },
+                  "arguments": {
+                    "type": "object"
+                  }
+                }
+              },
+              "outputSchema": {
+                "type": "object",
+                "required": [
+                  "ok",
+                  "meta"
+                ],
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false
+              }
+            },
+            {
+              "name": "destructive",
+              "description": "destructive: run an operation that deletes or rewrites data; without commit it only previews. Call read with {\"operation\":\"schema\"} to discover the operations.",
+              "inputSchema": {
+                "type": "object",
+                "required": [
+                  "operation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                    "x-mcp-header": "Operation"
+                  },
+                  "arguments": {
+                    "type": "object"
+                  }
+                }
+              },
+              "outputSchema": {
+                "type": "object",
+                "required": [
+                  "ok",
+                  "meta"
+                ],
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false
+              }
+            }
+          ],
+          "cacheScope": "public"
+        }
+      }
+    }
+  ]
+}

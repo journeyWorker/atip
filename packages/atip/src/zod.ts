@@ -80,11 +80,21 @@ export const jsonArgument = (domain: JsonObject = {}): z.ZodType<Json> =>
 
 const reservedArgument = <S extends z.ZodType>(name: string, schema: S): S => tagged(schema, { kind: "reserved", name });
 
+/** A `where` or `include` value: a JSON object, checked in full against the collection's query registry (Annex Q). */
+const queryObject = () => z.custom<JsonObject>((value) => typeof value === "object" && value !== null && !Array.isArray(value));
+
 /**
  * The reserved arguments in their fixed shapes (core 4.3.1), listed by name in the operation document. An operation
- * that gives one a default or its own help declares it in full under the same name instead (core 12.5.1).
+ * that gives one a default or its own help declares it in full under the same name instead (core 12.5.1). `id` is the
+ * item an operation on one item acts on, `parent` the item of the parent collection (core 4.1.2); `where`, `sort` and
+ * `include` are the query arguments of a read on a collection with a query registry (core 8.3).
  */
 export const reserved = {
+  id: reservedArgument("id", z.string()),
+  parent: reservedArgument("parent", z.string()),
+  where: reservedArgument("where", queryObject().optional()),
+  sort: reservedArgument("sort", z.array(z.string()).optional()),
+  include: reservedArgument("include", queryObject().optional()),
   commit: reservedArgument("commit", z.boolean().optional()),
   // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (core 4.3.1)
   planDigest: reservedArgument("planDigest", z.string().optional()),

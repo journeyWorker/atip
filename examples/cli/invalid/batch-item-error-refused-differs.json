@@ -1,0 +1,71 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "A batch: every item written, a stop during execution, and a preflight failure",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "members",
+          "tag",
+          "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"lead\"},{\"id\":\"9\",\"tag\":\"core\"}]",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 1,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "BATCH_INCOMPLETE",
+              "message": "item 1 of 3 failed (MEMBER_NOT_FOUND): 1 written, 1 skipped",
+              "retryable": false,
+              "refused": false,
+              "field": "/1"
+            },
+            "data": {
+              "items": [
+                {
+                  "index": 0,
+                  "status": "written",
+                  "data": {
+                    "id": "7",
+                    "tags": [
+                      "core"
+                    ],
+                    "unchanged": false
+                  }
+                },
+                {
+                  "index": 1,
+                  "status": "failed",
+                  "error": {
+                    "code": "MEMBER_NOT_FOUND",
+                    "reason": "NEVER_EXISTED",
+                    "message": "no member has id 8",
+                    "retryable": false,
+                    "refused": false
+                  }
+                },
+                {
+                  "index": 2,
+                  "status": "skipped"
+                }
+              ]
+            },
+            "meta": {
+              "operation": "members.tag",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "output": "BatchMemberTagReport"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

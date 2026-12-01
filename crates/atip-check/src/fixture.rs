@@ -157,19 +157,33 @@ pub struct HttpServe {
     /// `argv` and `env`). Without it, the first `http://` URL the server prints on stdout is the base URL.
     #[serde(default)]
     pub url: Option<String>,
-    /// The path under the base whose `GET` answers once the server is ready, whatever the status (`/openapi.json`).
-    #[serde(default = "default_ready")]
-    pub ready: String,
+    /// The path under the base whose `GET` answers once the server is ready, whatever the status; by default the
+    /// derived OpenAPI document, `/{surface}/openapi.json`.
+    #[serde(default)]
+    pub ready: Option<String>,
+    /// The tool's surface version segment, the first path segment under the base (`tree.surface`, HTTP binding 2.1.1):
+    /// `v1` by default. The routes of every request start with it, `schema` included.
+    #[serde(default = "default_surface")]
+    pub surface: String,
     /// The headers of a valid credential, sent with every request but the ones that check authentication.
     #[serde(default)]
     pub credentials: BTreeMap<String, String>,
-    /// The operations that answer a request without a caller: the deployment's choice (HTTP binding 2.2.4).
+    /// The operations that answer a request without a caller: the deployment's choice (HTTP binding 4.3.3).
     #[serde(default)]
     pub open: Vec<String>,
 }
 
-fn default_ready() -> String {
-    "/openapi.json".to_string()
+impl HttpServe {
+    /// The path whose `GET` says the server is ready.
+    pub fn ready_path(&self) -> String {
+        self.ready
+            .clone()
+            .unwrap_or_else(|| format!("/{}/openapi.json", self.surface))
+    }
+}
+
+fn default_surface() -> String {
+    "v1".to_string()
 }
 
 /// The fixture file as written.
@@ -369,9 +383,19 @@ impl Fixture {
                         .to_string(),
                 ));
             }
-            if !serve.ready.starts_with('/') {
+            if !serve.ready_path().starts_with('/') {
                 return Err(shape(
                     "serve.http.ready is a path under the base, starting with /".to_string(),
+                ));
+            }
+            if !(serve.surface.len() > 1
+                && serve.surface.starts_with('v')
+                && serve.surface[1..].bytes().all(|byte| byte.is_ascii_digit())
+                && !serve.surface[1..].starts_with('0'))
+            {
+                return Err(shape(
+                    "serve.http.surface is the tool's surface segment, ^v[1-9][0-9]*$ (core 12.3)"
+                        .to_string(),
                 ));
             }
         }
@@ -400,14 +424,14 @@ mod tests {
     #[test]
     fn a_fixture_reads_its_requests_as_invocations_under_their_operation() {
         let fixture = Fixture::from_value(json!({
-            "setup": [{"operation": "item_add", "arguments": {"name": "a"}}],
+            "setup": [{"operation": "items.create", "arguments": {"name": "a"}}],
             "registry": "from-schema",
-            "operations": {"item_list": {"ok": [{"operation": "item_list"}], "fields": [["name"]]}}
+            "operations": {"items.list": {"ok": [{"operation": "items.list"}], "fields": [["name"]]}}
         }))
         .expect("a fixture");
-        assert_eq!(fixture.setup[0].step().to_argv()[0], "item");
+        assert_eq!(fixture.setup[0].step().to_argv()[0], "items");
         assert_eq!(fixture.registry, Registry::FromSchema);
-        assert_eq!(fixture.entries("item_list").fields, [["name"]]);
+        assert_eq!(fixture.entries("items.list").fields, [["name"]]);
         assert!(fixture.entries("nosuch").ok.is_empty());
     }
 

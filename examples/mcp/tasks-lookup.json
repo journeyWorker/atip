@@ -1,0 +1,423 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "A task is found by a monitor's answer: -32602 when the monitor says the id is no work of its own, -32603 when it could not look",
+  "transport": "stdio",
+  "catalog": {
+    "operations": [
+      {
+        "kind": "operation",
+        "operation": "deploys.get",
+        "summary": "Show a deployment's state, or wait until it ends",
+        "effect": "read",
+        "arguments": [
+          "id",
+          "wait",
+          {
+            "name": "timeout",
+            "default": "10m",
+            "help": "How long wait holds the request (90s, 10m, 1h30m)",
+            "cli": {
+              "valueName": "DURATION"
+            }
+          }
+        ],
+        "errors": [
+          "DEPLOYMENT_DENIED",
+          "DEPLOYMENT_EXPIRED",
+          "DEPLOYMENT_FAILED",
+          "DEPLOYMENT_INCOMPLETE",
+          "DEPLOYMENT_NOT_FOUND",
+          "DEPLOYMENT_TIMEOUT",
+          "STORE_UNAVAILABLE"
+        ],
+        "outputs": [
+          {
+            "schemaRef": "#/schemas/DeployStatus"
+          }
+        ],
+        "input": {
+          "maxBytes": 4096
+        },
+        "examples": [
+          {
+            "id": "d-7f3a"
+          },
+          {
+            "id": "d-7f3a",
+            "wait": true,
+            "timeout": "10m"
+          }
+        ]
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "deploys.get",
+            "arguments": {
+              "id": "d-7f3a"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"STORE_UNAVAILABLE\",\"message\":\"the deploy store did not answer\",\"retryable\":true,\"retryAfter\":5,\"hint\":{\"text\":\"try again in a few seconds\"},\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "STORE_UNAVAILABLE",
+              "message": "the deploy store did not answer",
+              "retryable": true,
+              "retryAfter": 5,
+              "hint": {
+                "text": "try again in a few seconds"
+              },
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-7f3a",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32603,
+          "message": "Internal error: the deploy store could not be read"
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-not-found",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "deploys.get",
+            "arguments": {
+              "id": "d-0000",
+              "wait": true
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_NOT_FOUND\",\"message\":\"no deployment has the identifier d-0000\",\"field\":\"/id\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "DEPLOYMENT_NOT_FOUND",
+              "message": "no deployment has the identifier d-0000",
+              "field": "/id",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-0000",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params: unknown taskId"
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "deploys.get",
+            "arguments": {
+              "id": "d-1"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_DENIED\",\"message\":\"this caller may not see d-1\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "DEPLOYMENT_DENIED",
+              "message": "this caller may not see d-1",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-1",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params: unknown taskId"
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "deploys.get",
+            "arguments": {
+              "id": "a b"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id must match ^[A-Za-z0-9._~-]+$\",\"field\":\"/id\",\"received\":\"a b\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "id must match ^[A-Za-z0-9._~-]+$",
+              "field": "/id",
+              "received": "a b",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "a b",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "error": {
+          "code": -32602,
+          "message": "Invalid params: unknown taskId"
+        }
+      }
+    }
+  ]
+}

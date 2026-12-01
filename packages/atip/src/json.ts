@@ -25,16 +25,47 @@ export const isJson = (value: unknown): value is Json => {
   return (prototype === Object.prototype || prototype === null) && Object.values(value).every(isJson);
 };
 
-/** A JSON value's text with the members of every object in name order: two values are equal when their keys are. */
-export const sortedJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(sortedJson).join(",")}]`;
-  if (isJsonObject(value))
-    return `{${Object.keys(value)
-      .toSorted()
-      .map((key) => `${JSON.stringify(key)}:${sortedJson(value[key])}`)
-      .join(",")}}`;
-  return JSON.stringify(value) ?? "null";
+/**
+ * A value's JSON text with the members of every object in name order (UTF-16 code units), no white space, a member
+ * whose value is `undefined` absent and an `undefined` element `null`; `scalar` writes every other value. It walks
+ * with a stack of its own, not the call stack: request values reach it nested as deep as their bytes allow.
+ */
+export const writeSorted = (value: unknown, scalar: (value: unknown) => string): string => {
+  let out = "";
+  const pending: Array<{ readonly text: string } | { readonly value: unknown }> = [{ value }];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if ("text" in next) {
+      out += next.text;
+      continue;
+    }
+    const node = next.value;
+    // the parts go on the stack last first
+    if (Array.isArray(node)) {
+      pending.push({ text: "]" });
+      for (let index = node.length - 1; index >= 0; index--) {
+        const element: unknown = node[index];
+        pending.push(element === undefined ? { text: "null" } : { value: element });
+        if (index > 0) pending.push({ text: "," });
+      }
+      pending.push({ text: "[" });
+    } else if (isJsonObject(node)) {
+      const keys = Object.keys(node)
+        .filter((key) => node[key] !== undefined)
+        .toSorted();
+      pending.push({ text: "}" });
+      for (let index = keys.length - 1; index >= 0; index--) {
+        const key = keys[index] as string;
+        pending.push({ value: node[key] });
+        pending.push({ text: `${index > 0 ? "," : ""}${JSON.stringify(key)}:` });
+      }
+      pending.push({ text: "{" });
+    } else out += scalar(node);
+  }
+  return out;
 };
+
+/** A JSON value's text with the members of every object in name order: two values are equal when their keys are. */
+export const sortedJson = (value: unknown): string => writeSorted(value, (scalar) => JSON.stringify(scalar) ?? "null");
 
 /** Whether two JSON values are equal, member order aside. */
 export const sameJson = (a: unknown, b: unknown): boolean => sortedJson(a) === sortedJson(b);

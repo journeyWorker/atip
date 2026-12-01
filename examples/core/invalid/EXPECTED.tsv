@@ -1,0 +1,424 @@
+input-acme.build.verbose-high.json	input.invalid-value
+input-acme.comments.create.parent-number.json	input.invalid-value
+input-acme.comments.list.parent-dot.json	parent.dot-segment
+input-acme.comments.list.parent-missing.json	input.missing-argument
+input-acme.comments.list.parent-pattern.json	parent.pattern
+input-acme.deploys.create.key-control.json	input.invalid-value
+input-acme.deploys.create.key-empty.json	input.invalid-value
+input-acme.deploys.create.key-non-ascii.json	input.invalid-value
+input-acme.deploys.create.key-number.json	input.invalid-value
+input-acme.deploys.create.key-space.json	input.invalid-value
+input-acme.deploys.create.key-too-long.json	input.invalid-value
+input-acme.deploys.get.id-verb.json	id.verb-collision
+input-acme.deploys.get.wait-string.json	input.invalid-value
+input-acme.filters.test.null.json	input.invalid-value
+input-acme.filters.test.string.json	input.invalid-value
+input-acme.lint.file-scalar.json	input.invalid-value
+input-acme.members.get.id-dot-dot.json	id.dot-segment
+input-acme.members.get.id-dot.json	id.dot-segment
+input-acme.members.get.id-empty.json	id.pattern
+input-acme.members.get.id-in-wrong-type.json	input.invalid-value
+input-acme.members.get.id-pattern.json	id.pattern
+input-acme.members.get.id-verb.json	id.verb-collision
+input-acme.members.get.not-object.json	input.not-object
+input-acme.members.list.fields-scalar.json	input.invalid-value
+input-acme.members.list.include-fields-not-list.json	input.invalid-value
+input-acme.members.list.include-fields-unknown-path.json	query.include-fields
+input-acme.members.list.include-limit-over.json	query.max-limit
+input-acme.members.list.include-option.json	query.include-option
+input-acme.members.list.include-unknown-relation.json	query.relation-not-allowed
+input-acme.members.list.limit-and-all.json	input.constraint
+input-acme.members.list.limit-over-max.json	query.max-limit
+input-acme.members.list.limit-zero.json	input.invalid-value
+input-acme.members.list.sort-not-allowed.json	query.sort-not-allowed
+input-acme.members.list.sort-twice.json	query.sort-duplicate
+input-acme.members.list.where-bare-array.json	query.bare-array
+input-acme.members.list.where-empty-object.json	query.empty
+input-acme.members.list.where-list-too-long.json	query.limit-list-items
+input-acme.members.list.where-null-operand.json	query.null
+input-acme.members.list.where-operand-type.json	query.operand
+input-acme.members.list.where-operator-not-allowed.json	query.operator-not-allowed
+input-acme.members.list.where-too-deep.json	query.limit-depth
+input-acme.members.list.where-too-many-conditions.json	query.limit-conditions
+input-acme.members.list.where-unknown-field.json	query.unknown-field
+input-acme.members.purge.commit-without-digest.json	input.commit-digest
+input-acme.members.purge.date-pattern.json	input.invalid-value
+input-acme.members.purge.digest-without-commit.json	input.commit-digest
+input-acme.members.select.empty-tag.json	input.invalid-value
+input-acme.members.select.role-enum.json	input.invalid-value
+input-acme.members.show.unknown-operation.json	input.operation-unknown
+input-acme.members.tag.id-number.json	input.invalid-value
+input-acme.members.tag.missing-required.json	input.missing-argument
+input-acme.members.tag.null-value.json	input.invalid-value
+input-acme.members.tag.tag-pattern.json	input.invalid-value
+input-acme.members.tag.unknown-argument.json	input.unknown-argument
+input-acme.pages.label.label-empty.json	input.invalid-value
+input-acme.schema.schemas-without-operation.json	input.constraint
+input-acme.schema.two-selectors.json	input.constraint
+input-acme.users.list.limit-over-max.json	query.max-limit
+report-acme-deploys.create-accepted-done.json	work.accepted-not-working
+report-acme-deploys.create-accepted-next-not-monitor.json	work.accepted-next-not-monitor
+report-acme-deploys.create-accepted-next-other-work.json	work.monitor-step-other-work
+report-acme-deploys.create-accepted-next-without-wait.json	work.accepted-next-not-monitor
+report-acme-deploys.create-accepted-timestamp-not-rfc3339.json	shape.envelope
+report-acme-deploys.create-accepted-updated-before-created.json	work.timestamps-order
+report-acme-deploys.create-accepted-without-work.json	work.accepted-not-working
+report-acme-deploys.create-accepted-work-without-timestamps.json	shape.envelope
+report-acme-deploys.get-done-without-data.json	data.schema
+report-acme-deploys.get-work-state-unknown.json	shape.envelope
+report-acme-deploys.get-working-without-work.json	work.monitor-without-work
+report-acme-filters.test-fields-without-declaration.json	fields.meta-without-declaration
+report-acme-members.delete-preview-no-digest.json	preview.digest-missing	preview.commit-step-differs	a preview without a digest has none for the commit step to carry
+report-acme-members.export-fields-without-required-member.json	data.schema
+report-acme-members.get-archived-warning-unregistered.json	meta.warning-unregistered
+report-acme-members.get-contract-atip-1.json	shape.envelope
+report-acme-members.get-contract-version-1-6.json	shape.envelope
+report-acme-members.get-data-extra-member.json	data.schema
+report-acme-members.get-data-wrong-type.json	data.schema
+report-acme-members.get-meta-command.json	shape.envelope
+report-acme-members.get-no-contract-version.json	shape.envelope
+report-acme-members.get-no-operation.json	meta.operation-absent
+report-acme-members.get-not-compact.json	document.not-compact
+report-acme-members.get-operation-unknown.json	meta.operation-unknown
+report-acme-members.get-operation-with-space.json	name.grammar
+report-acme-members.get-operation-with-underscore.json	name.grammar
+report-acme-members.get-output-unknown.json	data.output-unknown
+report-acme-members.get-tool-other.json	meta.tool
+report-acme-members.get-tool-version-other.json	meta.tool-version
+report-acme-members.get-unknown-meta-member.json	shape.envelope
+report-acme-members.get-with-work.json	work.on-other-operation
+report-acme-members.list-fields-keep-missing.json	fields.keep-missing-from-meta
+report-acme-members.list-fields-leak.json	fields.record-holds-unselected
+report-acme-members.list-fields-missing.json	data.schema
+report-acme-members.list-fields-path-twice.json	shape.envelope
+report-acme-members.list-fields-relation-missing.json	data.schema
+report-acme-members.list-fields-relation-unprojected.json	fields.record-holds-unselected
+report-acme-members.list-fields-undeclared.json	fields.meta-lists-undeclared
+report-acme-members.list-fields-without-meta.json	fields.projection-without-meta
+report-acme-members.list-next-command-argv.json	shape.envelope
+report-acme-members.list-next-missing-required.json	input.missing-argument
+report-acme-members.list-next-over-max-limit.json	query.max-limit
+report-acme-members.list-next-unknown-argument.json	input.unknown-argument
+report-acme-members.list-next-unknown-operation.json	step.operation-unknown
+report-acme-members.list-next-without-arguments.json	shape.envelope
+report-acme-members.list-next-wrong-type.json	input.invalid-value
+report-acme-members.list-page-cursor-step-without-next-cursor.json	page.cursor-step-without-next-cursor
+report-acme-members.list-page-next-missing.json	page.next-cursor-without-step
+report-acme-members.list-page-next-wrong-cursor.json	page.next-cursor-without-step
+report-acme-members.list-page-returned-wrong.json	page.returned-differs
+report-acme-members.purge-commit-without-committed.json	preview.committed-missing	data.schema	the report schema and the preview rule both require committed; the output schema requires the member the case removes as well
+report-acme-members.purge-preview-next-digest-differs.json	preview.commit-step-differs
+report-acme-members.purge-preview-next-not-commit.json	preview.commit-step-differs
+report-acme-members.purge-preview-no-digest.json	preview.digest-missing	preview.commit-step-differs	a preview without a digest has none for the commit step to carry
+report-acme-members.purge-preview-no-effects.json	preview.effects-missing	data.schema	the report schema and the preview rule both require effects; the output schema requires the member the case removes as well
+report-acme-members.purge-preview-no-next.json	preview.commit-step-missing
+report-acme-not-an-object.json	document.not-object
+report-failure-acme-deploys.get-failed-code-not-failed.json	work.ended-not-failed-or-incomplete
+report-failure-acme-deploys.get-failed-state-done.json	work.failed-answer-state-done
+report-failure-acme-deploys.get-not-found-with-work.json	meta.work-on-refusal
+report-failure-acme-deploys.get-timeout-next-not-wait.json	work.timeout-next-not-wait
+report-failure-acme-deploys.get-timeout-not-retryable.json	error.retryable-differs-from-registry
+report-failure-acme-deploys.get-timeout-state-failed.json	work.timeout-state
+report-failure-acme-deploys.get-timeout-updated-before-created.json	work.timestamps-order
+report-failure-acme-deploys.get-working-with-failed-code.json	work.working-not-timeout
+report-failure-acme-members.purge-stale-next-commits.json	preview.stale-next-not-preview
+report-failure-acme-members.purge-stale-no-next.json	preview.stale-next-missing
+report-failure-acme-operation-not-found-expected-unknown.json	error.expected-unknown
+report-failure-acme-operation-not-found-expected-words.json	error.expected-unknown
+report-failure-acme-operation-not-found-with-operation.json	meta.operation-on-not-found
+report-failure-acme-operation-required-with-operation.json	meta.operation-on-required
+report-failure-acme-operation-required-without-collection.json	meta.operation-on-required
+report-failure-acme-operation-required-without-expected.json	error.expected-missing
+report-failure-code-command-required.json	error.code-of-atip1
+report-failure-code-operation-reused.json	error.code-of-atip1
+report-failure-code-unknown-command.json	error.code-of-atip1
+report-failure-code-unregistered.json	error.code-unregistered
+report-failure-code-usage.json	error.code-of-atip1
+report-failure-details-code-unregistered.json	error.details-code-unregistered
+report-failure-details-one-item.json	shape.envelope
+report-failure-details-reason-unregistered.json	error.details-reason-unregistered
+report-failure-exit-member.json	shape.envelope
+report-failure-field-argv-name.json	shape.envelope
+report-failure-field-frame-names-argument.json	error.field-frame
+report-failure-field-unresolved.json	error.field-names-no-argument
+report-failure-field-value-name.json	shape.envelope
+report-failure-hint-argument-also-missing.json	hint.argument-also-missing
+report-failure-hint-arguments-invalid.json	input.invalid-value
+report-failure-hint-command-argv.json	shape.envelope
+report-failure-hint-missing-in-next.json	shape.envelope
+report-failure-hint-missing-not-argument.json	hint.missing-not-argument
+report-failure-hint-required-unfilled.json	hint.required-unfilled
+report-failure-hint-string.json	shape.envelope
+report-failure-hint-unknown-operation.json	hint.operation-unknown
+report-failure-missing-refused.json	shape.envelope
+report-failure-null-field.json	shape.envelope
+report-failure-reason-unregistered.json	error.reason-unregistered
+report-failure-received-null.json	shape.envelope
+report-failure-refusal-with-data.json	error.refusal-with-data
+report-failure-refused-false-for-not-found.json	error.refused-differs-from-registry
+report-failure-refused-not-boolean.json	shape.envelope
+report-failure-refused-true-for-failed.json	error.refused-differs-from-registry
+report-failure-retry-after-negative.json	shape.envelope
+report-failure-retry-after-on-not-retryable.json	error.retry-after-not-retryable
+report-failure-retryable-mismatch.json	error.retryable-differs-from-registry
+schema-collection-acme.comments.parent-has-parent.json	cat.parent-has-parent
+schema-collection-acme.comments.parent-is-singleton.json	cat.parent-singleton	cat.collection-order	a collection under a singleton parent is also listed before it
+schema-collection-acme.comments.parent-unknown.json	cat.parent-missing
+schema-collection-acme.members.command-member.json	shape.catalog
+schema-collection-acme.members.default-sort-not-sortable.json	cat.query-default-sort
+schema-collection-acme.members.default-sort-unknown.json	cat.query-default-sort
+schema-collection-acme.members.field-not-in-item.json	cat.query-field	cat.query-default-sort,cat.example-invalid	the default sort names the field the case renames; an example of members.list names the field the case renames
+schema-collection-acme.members.field-sortable-false.json	cat.default-member	cat.query-default-sort,cat.example-invalid	the default sort names the field the case makes unsortable; an example sorts by the field the case makes unsortable
+schema-collection-acme.members.field-twice.json	cat.schema-unreached
+schema-collection-acme.members.field-value-type-string.json	cat.default-member
+schema-collection-acme.members.item-differs.json	cat.query-field	cat.query-relation,cat.item-schema,cat.list-output	the relations are declared against the item schema the case changes; the list output is declared against the item schema the case changes; the list output is declared against the item schema the case changes
+schema-collection-acme.members.item-ref-unresolved.json	cat.item-schema	cat.list-output	the list output is declared against the item schema the case breaks
+schema-collection-acme.members.limits-depth-zero.json	shape.catalog
+schema-collection-acme.members.limits-unknown-member.json	shape.catalog
+schema-collection-acme.members.operator-for-another-type.json	cat.query-operators
+schema-collection-acme.members.operator-unknown.json	shape.catalog
+schema-collection-acme.members.relation-many-false.json	cat.default-member
+schema-collection-acme.members.relation-single-with-max-limit.json	cat.query-relation-max-limit
+schema-collection-acme.members.relation-unknown-collection.json	cat.query-relation	cat.example-invalid	an example of members.list includes the relation the case renames
+schema-collection-acme.members.repeatable-sortable.json	cat.query-sortable-repeatable
+schema-collection-acme.members.singleton-false.json	cat.default-member
+schema-collection-acme.quota.singleton-with-parent.json	cat.parent-argument
+schema-collection-acme.quota.singleton-with-query.json	shape.catalog
+schema-collection-acme.users.summary-empty.json	shape.catalog
+schema-error-acme.INPUT_INVALID.differs.json	registry.entry-differs
+schema-error-acme.RATE_LIMITED.differs.json	registry.entry-differs
+schema-errors-acme.code-grammar.json	registry.code-grammar
+schema-errors-acme.code-lowercase.json	shape.catalog
+schema-errors-acme.code-operation-reused.json	registry.code-of-atip1	registry.code-grammar	the retired code names do not fit <SUBJECT>_<CONDITION> either
+schema-errors-acme.code-unknown-command.json	registry.code-of-atip1	registry.code-grammar	the retired code names do not fit <SUBJECT>_<CONDITION> either
+schema-errors-acme.code-usage.json	registry.code-of-atip1	registry.code-grammar	the retired code names do not fit <SUBJECT>_<CONDITION> either
+schema-errors-acme.core-code-missing.json	registry.core-code-missing
+schema-errors-acme.core-code-not-refusal.json	registry.core-code-fixed
+schema-errors-acme.core-code-retryable.json	registry.core-code-fixed
+schema-errors-acme.duplicate-code.json	registry.code-twice
+schema-errors-acme.failed-registered-as-refusal.json	registry.refused-differs-from-condition
+schema-errors-acme.feature-code-missing.json	registry.core-code-missing
+schema-errors-acme.limited-not-retryable.json	registry.retryable-differs-from-condition
+schema-errors-acme.meaning-missing.json	shape.catalog
+schema-errors-acme.not-found-registered-as-failure.json	registry.refused-differs-from-condition
+schema-errors-acme.not-found-retryable.json	registry.retryable-differs-from-condition
+schema-errors-acme.reason-lowercase.json	shape.catalog
+schema-errors-acme.reason-twice.json	registry.reason-twice
+schema-errors-acme.refused-missing.json	shape.catalog
+schema-errors-acme.retryable-missing.json	shape.catalog
+schema-errors-acme.unavailable-not-retryable.json	registry.retryable-differs-from-condition
+schema-errors-acme.verdict-false-is-default.json	cat.default-member
+schema-errors-acme.verdict-not-boolean.json	shape.catalog
+schema-errors-acme.verdict-on-non-failed-code.json	registry.verdict
+schema-operation-acme.build.cli-count-false.json	cat.default-member
+schema-operation-acme.build.count-on-boolean.json	cat.cli-count
+schema-operation-acme.build.domain-bound-unsafe.json	domain.safe-integer
+schema-operation-acme.build.stream-without-event-ref.json	shape.catalog
+schema-operation-acme.comments.create.parent-argument-missing.json	cat.parent-argument	cat.example-invalid	an example of the operation still carries the argument the case removes
+schema-operation-acme.comments.list.cursor-without-limit.json	cat.cursor-without-limit	cat.example-invalid	an example of comments.list still passes limit
+schema-operation-acme.comments.list.parent-argument-missing.json	cat.parent-argument	cat.example-invalid	an example of the operation still carries the argument the case removes
+schema-operation-acme.deploys.create.async-monitor-missing.json	cat.async
+schema-operation-acme.deploys.create.async-monitor-not-read.json	cat.async
+schema-operation-acme.deploys.create.async-monitor-without-wait.json	cat.async
+schema-operation-acme.deploys.create.async-true.json	shape.catalog
+schema-operation-acme.lint.variadic-without-position.json	cat.cli-variadic
+schema-operation-acme.members.create.argument-ends-in-id.json	cat.argument-ends-in-id
+schema-operation-acme.members.create.argument-name-snake-case.json	shape.catalog
+schema-operation-acme.members.create.argument-named-json.json	cat.argument-name-reserved-for-cli
+schema-operation-acme.members.create.argument-required-false.json	cat.default-member
+schema-operation-acme.members.create.argument-value-type-string.json	cat.default-member
+schema-operation-acme.members.create.boolean-with-default.json	cat.boolean-argument
+schema-operation-acme.members.create.command-member.json	shape.catalog
+schema-operation-acme.members.create.default-null.json	cat.default-member	cat.required-with-default	a null default is also a default on a required argument
+schema-operation-acme.members.create.effect-read.json	cat.verb-effect	cat.dry-run	dryRun is declared only on a write operation
+schema-operation-acme.members.create.enum-without-values.json	shape.catalog
+schema-operation-acme.members.create.error-listed-twice.json	shape.catalog
+schema-operation-acme.members.create.error-unregistered.json	cat.code-unregistered
+schema-operation-acme.members.create.implied-code-listed.json	cat.implied-code-listed
+schema-operation-acme.members.create.input-batch-false.json	cat.default-member
+schema-operation-acme.members.create.input-example.json	shape.catalog
+schema-operation-acme.members.create.kind-command.json	shape.catalog
+schema-operation-acme.members.create.max-bytes-zero.json	shape.catalog
+schema-operation-acme.members.create.operand-position-gap.json	cat.cli-position-gap
+schema-operation-acme.members.create.operands-member.json	shape.catalog
+schema-operation-acme.members.create.output-exit.json	shape.catalog
+schema-operation-acme.members.create.output-ref-missing.json	cat.schema-ref	cat.schema-unreached	the schema the ref named is reached by no ref any more
+schema-operation-acme.members.create.possible-values-on-string.json	shape.catalog
+schema-operation-acme.members.create.required-with-default.json	cat.required-with-default
+schema-operation-acme.members.create.string-argument-unknown.json	cat.argument-unknown-reference
+schema-operation-acme.members.create.write-without-idempotency.json	cat.idempotency
+schema-operation-acme.members.delete.dry-run.json	cat.delete-arguments	cat.dry-run	dryRun is one of the arguments a delete does not take
+schema-operation-acme.members.delete.extra-argument.json	cat.delete-arguments
+schema-operation-acme.members.delete.without-id.json	cat.verb-id	cat.example-invalid	an example of the operation still carries the id the case removes
+schema-operation-acme.members.export.argument-shared-and-full.json	cat.argument-shared-and-full
+schema-operation-acme.members.export.fields-listed-and-implied.json	cat.fields-listed-and-implied
+schema-operation-acme.members.export.shared-argument-twice.json	cat.argument-twice	cat.cli-short-twice	the doubled argument carries its short letter twice
+schema-operation-acme.members.get.async-on-read.json	cat.async
+schema-operation-acme.members.get.effect-write.json	cat.verb-effect
+schema-operation-acme.members.get.example-id-is-verb.json	cat.r2-id-verb
+schema-operation-acme.members.get.id-argument-missing.json	cat.verb-id	cat.example-invalid	an example of the operation still carries the id the case removes
+schema-operation-acme.members.get.on-collection.json	cat.action-on
+schema-operation-acme.members.get.outputs-not-told-apart.json	cat.outputs-not-told-apart
+schema-operation-acme.members.get.outputs-share-ref.json	cat.outputs
+schema-operation-acme.members.get.read-with-idempotency.json	cat.idempotency
+schema-operation-acme.members.list.constraint-code-unlisted.json	cat.constraint-code-unlisted
+schema-operation-acme.members.list.constraint-rule-unknown.json	cat.example-invalid
+schema-operation-acme.members.list.constraint-twice.json	cat.constraint-twice
+schema-operation-acme.members.list.constraint-unknown-argument.json	cat.constraint-names-unknown
+schema-operation-acme.members.list.default-outside-domain.json	cat.default-outside-domain
+schema-operation-acme.members.list.example-limit-and-all.json	cat.example-invalid
+schema-operation-acme.members.list.fields-array-without-brackets.json	fields.path-array-brackets
+schema-operation-acme.members.list.fields-bracket-identifier.json	fields.path-spelling
+schema-operation-acme.members.list.fields-default-not-in-paths.json	fields.default-not-in-paths
+schema-operation-acme.members.list.fields-keep-also-path.json	fields.keep-also-path
+schema-operation-acme.members.list.fields-path-undeclared.json	fields.path-undeclared
+schema-operation-acme.members.list.fields-records-leaves-declared.json	fields.records-leave-declared
+schema-operation-acme.members.list.include-argument-missing.json	cat.query-arguments	cat.example-invalid	an example of members.list still carries the argument the case removes
+schema-operation-acme.members.list.limit-over-max-limit.json	cat.reserved-shape
+schema-operation-acme.members.list.reserved-limit-domain.json	cat.reserved-shape
+schema-operation-acme.members.list.reserved-limit-number.json	cat.reserved-shape
+schema-operation-acme.members.list.sort-pattern-comma.json	cat.example-invalid
+schema-operation-acme.members.list.where-argument-missing.json	cat.query-arguments	cat.example-invalid	an example of members.list still carries the argument the case removes
+schema-operation-acme.members.list.where-full-form.json	shape.catalog
+schema-operation-acme.members.purge.commit-without-plan-digest.json	cat.commit-digest-pair
+schema-operation-acme.members.purge.destructive-batch.json	cat.batch
+schema-operation-acme.members.purge.destructive-without-commit.json	cat.commit-digest-pair
+schema-operation-acme.members.select.comma-list-not-repeatable.json	cat.cli-comma-list
+schema-operation-acme.members.select.enum-default-not-in-values.json	cat.enum-default	cat.default-outside-domain	a default outside possibleValues is outside the enum domain
+schema-operation-acme.members.select.short-letters-twice.json	cat.cli-short-twice
+schema-operation-acme.members.tag.argument-type-differs.json	cat.argument-type-differs
+schema-operation-acme.members.tag.batch-output-missing.json	cat.batch	cat.schema-unreached	the batch report schema is reached by no output any more
+schema-operation-acme.members.tag.batch-without-max-items.json	cat.batch
+schema-operation-acme.members.tag.domain-keyword-on-string.json	domain.keyword
+schema-operation-acme.members.tag.domain-pattern-alternation.json	domain.pattern	cat.example-invalid	an example no longer matches the pattern the case breaks
+schema-operation-acme.members.tag.domain-pattern-dot.json	domain.pattern
+schema-operation-acme.members.tag.effect-destructive.json	cat.commit-digest-pair	cat.batch	a destructive operation takes commit and planDigest and no batch
+schema-operation-acme.members.tag.example-command-line.json	shape.catalog
+schema-operation-acme.members.tag.example-missing-required.json	cat.example-invalid
+schema-operation-acme.members.tag.example-numeric-id.json	cat.example-invalid
+schema-operation-acme.members.tag.example-wrong-type.json	cat.example-invalid
+schema-operation-acme.members.tag.on-missing.json	cat.action-on
+schema-operation-acme.members.tag.output-kind-report.json	cat.default-member
+schema-operation-acme.members.tag.output-schema-version-default.json	cat.default-member
+schema-operation-acme.members.tag.validator-argument-unknown.json	cat.validator
+schema-operation-acme.members.tag.validator-code-unlisted.json	cat.validator
+schema-operation-acme.members.update.effect-read.json	cat.verb-effect	cat.idempotency	a read operation declares no idempotency
+schema-operation-acme.pages.comments.action-named-as-child.json	cat.r3-action-is-child	cat.schemas-missing	the added operation document has no schemas answer
+schema-operation-acme.quota.get.argument-added.json	cat.example-invalid
+schema-operation-acme.quota.get.singleton-list.json	cat.singleton-verb	cat.schemas-missing	the added operation document has no schemas answer
+schema-operation-acme.schema.requires-then.json	shape.catalog
+schema-operation-acme.skills.search.collection-offers-only-list-and-get.json	cat.r5-reserved-name	cat.schemas-missing	the added operation document has no schemas answer
+schema-schemas-acme.build.schema-ref-unresolved.json	cat.schema-does-not-compile
+schema-schemas-acme.members.get.extra-schema.json	cat.schema-unreached
+schema-schemas-acme.members.get.input-differs.json	cat.input-differs
+schema-schemas-acme.members.get.input-missing.json	cat.input-missing	cat.schema-unreached	the layers of Input are reached by no schema any more
+schema-schemas-acme.members.get.input-open.json	cat.input-differs
+schema-schemas-acme.members.get.input-without-required.json	cat.input-differs
+schema-schemas-acme.members.get.layer-where-differs.json	cat.query-layers	cat.schema-unreached	the layers the case drops are reached by no schema
+schema-schemas-acme.members.get.missing-schema.json	cat.schema-does-not-compile
+schema-schemas-acme.members.get.rejects-without-validator.json	cat.rejects
+schema-schemas-acme.members.get.schema-with-dependent-required.json	cat.schema-dialect-subset	cat.schema-does-not-compile,fields.cut-node-not-projectable	a keyword outside the subset is not read by the compiler either; the keyword is outside the projectable cut-node profile as well (the record schema is a cut node)
+schema-schemas-acme.members.get.schema-with-if.json	cat.schema-dialect-subset	cat.schema-does-not-compile,fields.cut-node-not-projectable	a keyword outside the subset is not read by the compiler either; the keyword is outside the projectable cut-node profile as well (the record schema is a cut node)
+schema-schemas-acme.members.get.schema-with-unevaluated.json	cat.schema-dialect-subset	cat.schema-does-not-compile,fields.cut-node-not-projectable	a keyword outside the subset is not read by the compiler either; the keyword is outside the projectable cut-node profile as well (the record schema is a cut node)
+schema-schemas-acme.members.list.include-differs.json	cat.query-layers
+schema-schemas-acme.members.list.where-missing-layer.json	cat.query-layers	cat.schema-does-not-compile	the layers name each other by ref
+schema-schemas-acme.members.tag.rejects-command-line.json	shape.catalog
+schema-schemas-acme.members.tag.rejects-incomplete.json	cat.rejects
+schema-schemas-acme.members.tag.rejects-is-example.json	cat.rejects
+schema-schemas-acme.members.tag.rejects-missing.json	shape.catalog
+schema-schemas-acme.schema.contract-ref-unknown.json	cat.schema-does-not-compile
+schema-schemas-acme.users.list.operation-differs.json	cat.input-differs	cat.schema-unreached,cat.schema-does-not-compile	the foreign Input leaves the schemas of this operation unreached; the foreign Input names layers this answer does not hold
+schema-tree-acme.binding-unknown.json	shape.catalog
+schema-tree-acme.collection-name-grammar.json	name.grammar
+schema-tree-acme.collection-named-schema.json	cat.r1-root-is-collection	cat.r5-reserved-name,cat.collection-without-document	a collection named schema is also a collection named like the reserved root operation; the collection has no document
+schema-tree-acme.collection-parent-unknown.json	cat.collection-document-differs	cat.parent-missing	the tree and the collection document name another parent
+schema-tree-acme.collection-summary-differs.json	cat.collection-document-differs
+schema-tree-acme.collection-twice.json	cat.r4-collection-twice
+schema-tree-acme.collection-undeclared.json	cat.collection-undeclared
+schema-tree-acme.collection-with-effect.json	shape.catalog
+schema-tree-acme.collection-without-document.json	cat.collection-without-document
+schema-tree-acme.collections-missing.json	cat.collection-undeclared
+schema-tree-acme.commands-member.json	shape.catalog
+schema-tree-acme.data-kind-command.json	shape.catalog
+schema-tree-acme.entry-effect-differs.json	cat.entry-differs
+schema-tree-acme.entry-kind-operation.json	shape.catalog
+schema-tree-acme.entry-on-differs.json	cat.collection-operations	cat.entry-differs	the collection document lists the same tree entries
+schema-tree-acme.entry-summary-differs.json	cat.entry-differs
+schema-tree-acme.entry-summary-empty.json	shape.catalog
+schema-tree-acme.entry-without-effect.json	shape.catalog
+schema-tree-acme.level-unknown.json	shape.catalog
+schema-tree-acme.operation-id-grammar.json	name.grammar
+schema-tree-acme.operation-id-three-segments.json	name.grammar
+schema-tree-acme.operation-id-too-long.json	shape.catalog
+schema-tree-acme.operation-id-underscore.json	name.grammar
+schema-tree-acme.operation-twice.json	cat.operation-twice
+schema-tree-acme.collection-operation-not-in-document.json	cat.collection-operations	cat.operation-without-document	the tree alone cannot give the collection document the added operation, and the added operation has no operation document of its own
+schema-tree-acme.options-member.json	shape.catalog
+schema-tree-acme.root-operation-named-as-collection.json	cat.r1-root-is-collection	cat.operation-without-document	the added root operation has no operation document
+schema-tree-acme.root-operation-named-skills.json	cat.r1-root-is-collection	cat.r5-reserved-name,cat.operation-without-document	the root operation named skills is also an operation of the reserved collection skills (R5); the added root operation has no operation document
+schema-tree-acme.schema-missing.json	cat.schema-missing	cat.document-without-entry	the schema operation keeps its document and has no tree entry
+schema-tree-acme.schema-version-1-0.json	schema.answer-schema-version
+schema-tree-acme.search-entry-unknown.json	schema.search-lists-unknown
+schema-tree-acme.shared-argument-unused.json	cat.shared-argument-unused
+schema-tree-acme.skills-missing.json	cat.collection-operations	cat.skills-missing,cat.document-without-entry	the skills collection loses its operations; the operation documents of skills have no tree entry
+schema-tree-acme.surface-missing.json	shape.catalog
+schema-tree-acme.surface-not-a-version.json	shape.catalog
+schema-tree-acme.surface-version-zero.json	shape.catalog
+schema-warning-acme.MEMBER_ARCHIVED.differs.json	registry.entry-differs
+schema-warnings-acme.code-lowercase.json	shape.catalog
+schema-warnings-acme.duplicate.json	registry.warning-twice
+schema-warnings-acme.with-refused.json	shape.catalog
+schema-warnings-bare.tool-differs.json	schema.foreign-tool
+stream-acme-build-end-data-wrong.ndjson	data.schema
+stream-acme-build-end-operation-differs.ndjson	stream.start-end-differ	data.schema	the end result names an operation whose report schema differs
+stream-acme-build-end-output-differs.ndjson	stream.start-end-differ	data.output-unknown	the end result names an output the operation lacks
+stream-acme-build-end-version-differs.ndjson	stream.start-end-differ	meta.tool-version	the end result carries another tool version than the catalog
+stream-acme-build-event-after-end.ndjson	stream.line-after-end
+stream-acme-build-event-wrong.ndjson	stream.event-schema
+stream-acme-build-failed-refused-with-data.ndjson	error.refused-differs-from-registry	error.refusal-with-data	a failure that is a refusal carries no data, and this one carries the report
+stream-acme-build-no-end.ndjson	stream.cut-off
+stream-acme-build-no-start.ndjson	stream.no-start
+stream-acme-build-not-compact.ndjson	stream.not-compact
+stream-acme-build-operation-without-stream.ndjson	stream.operation-declares-no-stream	stream.output	an operation without a stream output has no output to name
+stream-acme-build-start-command.ndjson	shape.stream-line
+stream-acme-build-start-operation-unknown.ndjson	stream.operation-unknown
+stream-acme-build-start-output-unknown.ndjson	stream.output
+stream-acme-build-two-ends.ndjson	stream.line-after-end
+stream-acme-build-two-starts.ndjson	stream.start-or-end-twice
+input-acme.comments.create.parent-is-verb.json	parent.verb-collision
+input-acme.comments.list.parent-is-verb.json	parent.verb-collision
+input-acme.members.get.include-where-empty-nested.json	query.empty
+input-acme.members.list.where-empty-nested.json	query.empty
+report-acme-members.get-fields-include-relation-unprojected.json	fields.relation-unprojected
+report-acme-members.list-fields-meta-order.json	fields.meta-order
+report-acme-members.list-fields-meta-relation-order.json	fields.meta-order
+schema-collection-acme.members.relation-many-without-max-limit.json	cat.query-relation-max-limit-missing
+schema-operation-acme.audit.without-schemas-answer.json	cat.schemas-missing
+schema-operation-acme.build.boolean-with-domain.json	domain.value-type
+schema-operation-acme.filters.test.dry-run-on-read.json	cat.dry-run
+schema-operation-acme.members.select.argument-twice.json	cat.argument-twice
+schema-operation-acme.members.select.constraint-in-not-a-value.json	cat.constraint-in
+schema-schemas-acme.members.get.relation-not-a-cut-node.json	fields.cut-node-not-projectable
+schema-schemas-acme.users.list.output-without-items-required.json	cat.list-output
+schema-tree-acme.collection-before-parent.json	cat.collection-order
+schema-tree-acme.operation-entry-missing.json	cat.document-without-entry
+schema-tree-acme.root-operation-without-document.json	cat.operation-without-document
+schema-tree-acme.skills-operations-missing.json	cat.skills-missing	cat.document-without-entry	the operation documents of the skills collection stay when the tree entries go
+report-failure-acme-operation-required-order.json	error.expected-differs
+report-failure-acme-operation-required-root-order.json	error.expected-differs
+report-acme-members.get-fields-map-keys-last.json	fields.meta-order
+schema-collection-acme.comments.parent-is-skills.json	cat.r5-skills-child-collection
+schema-tree-acme.http-shared-argument-with-cli-member.json	cat.cli-member-on-other-binding
+schema-tree-acme.http-shared-argument-is-a-path.json	cat.path-argument-without-file-system
+schema-operation-acme.users.list.sort-without-comma-list.json	cat.reserved-shape
+schema-operation-acme.members.create.reconciliation-code-missing.json	cat.idempotency-required-code
+input-acme.members.get.limits-before-id.json	query.limit-depth
+input-acme.members.get.id-before-profile.json	id.pattern
+input-acme.members.list.profile-before-max-limit.json	query.sort-not-allowed
+input-acme.members.list.max-limit-before-required.json	query.max-limit
+input-acme.members.list.required-before-unknown.json	input.missing-argument
+input-acme.members.list.unknown-before-values.json	input.unknown-argument
+input-acme.members.list.include-fields-before-limit.json	query.include-fields
+schema-tree-acme.search-entry-differs.json	schema.search-entry-differs
+schema-operation-acme.members.create.reconciliation-code-is-core.json	cat.idempotency-required-code	cat.implied-code-listed	the only core codes of condition REQUIRED, AUTHENTICATION_REQUIRED and OPERATION_REQUIRED, are implied codes that no operation lists
+schema-operation-acme.deploys.get.monitor-requires-team.json	cat.async-monitor-arguments

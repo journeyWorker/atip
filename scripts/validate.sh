@@ -5,7 +5,7 @@
 # scripts/regex-cases.json (Annex V2).
 #
 #   examples/{core,cli,http,mcp}/*            must pass
-#   examples/{core,cli,http,mcp}/invalid/*    must be rejected
+#   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
 #
 # Needs bun. scripts/check.ts runs in place with the zod that packages/atip installs. When packages/atip/node_modules/zod
 # is missing, it is installed there from the lock file (bun install --frozen-lockfile), never in the repository root, with

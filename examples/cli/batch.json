@@ -6,9 +6,9 @@
     {
       "request": {
         "argv": [
-          "member",
+          "members",
           "tag",
-          "--input=[{\"number\":7,\"tag\":\"core\"},{\"number\":8,\"tag\":\"lead\"}]",
+          "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"lead\"}]",
           "--json"
         ]
       },
@@ -23,7 +23,7 @@
                   "index": 0,
                   "status": "written",
                   "data": {
-                    "number": 7,
+                    "id": "7",
                     "tags": [
                       "core"
                     ],
@@ -34,7 +34,7 @@
                   "index": 1,
                   "status": "unchanged",
                   "data": {
-                    "number": 8,
+                    "id": "8",
                     "tags": [
                       "lead"
                     ],
@@ -44,7 +44,7 @@
               ]
             },
             "meta": {
-              "operation": "member_tag",
+              "operation": "members.tag",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -59,9 +59,9 @@
     {
       "request": {
         "argv": [
-          "member",
+          "members",
           "tag",
-          "--input=[{\"number\":7,\"tag\":\"core\"},{\"number\":8,\"tag\":\"lead\"},{\"number\":9,\"tag\":\"core\"}]",
+          "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"lead\"},{\"id\":\"9\",\"tag\":\"core\"}]",
           "--json"
         ]
       },
@@ -83,7 +83,7 @@
                   "index": 0,
                   "status": "written",
                   "data": {
-                    "number": 7,
+                    "id": "7",
                     "tags": [
                       "core"
                     ],
@@ -96,7 +96,7 @@
                   "error": {
                     "code": "MEMBER_NOT_FOUND",
                     "reason": "NEVER_EXISTED",
-                    "message": "no member has number 8",
+                    "message": "no member has id 8",
                     "retryable": false,
                     "refused": true
                   }
@@ -108,7 +108,7 @@
               ]
             },
             "meta": {
-              "operation": "member_tag",
+              "operation": "members.tag",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",
@@ -123,9 +123,9 @@
     {
       "request": {
         "argv": [
-          "member",
+          "members",
           "tag",
-          "--input=[{\"number\":7,\"tag\":\"core\"},{\"number\":8,\"tag\":\"admin\"}]",
+          "--input=[{\"id\":\"7\",\"tag\":\"core\"},{\"id\":\"8\",\"tag\":\"admin\"}]",
           "--json"
         ]
       },
@@ -143,7 +143,7 @@
               "field": "/1/tag"
             },
             "meta": {
-              "operation": "member_tag",
+              "operation": "members.tag",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

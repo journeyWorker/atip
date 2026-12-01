@@ -34,24 +34,65 @@ does not have is absent from the projection. The map's schema is a cut node (F5)
 
 For each record:
 
-1. The kept paths are the selected paths plus the declaration's `keep` paths.
-2. A kept path *covers* a member when the member's path equals or extends it. A member is present exactly when a kept
-   path covers it or when it is a proper ancestor of a kept path. A covered member is kept whole.
+1. **Two independent scopes of projection.** The top level of the output is projected if and only if the request gives
+   `fields` or the output declares `fields.default`. Each included relation (`spec/annex-query.md` Q5) is projected if
+   and only if that relation has an effective field selection (`include.<relation>.fields` or the relation's declared
+   `fields`).
+   - When the top level is projected, the top-level kept paths are the selected paths (`fields`, or `fields.default`
+     when `fields` is absent) plus the declaration's `keep` paths; for each relation named in `include`, the kept paths
+     also include either the relation's selected paths and its target collection's `keep` paths under the relation's
+     path (`owners[].id`, `owners[].name`, or `owner.id` when `many` is `false`) when the relation has an effective
+     selection, or the relation's path alone (`owners`) when the relation has no selection.
+   - When the top level is **not** projected (neither `fields` nor `fields.default` is present) and one or more
+     relations in `include` have an effective field selection, every member outside the included relations stays as it
+     is (selectable or not), and only the relation's items are projected by the relation's kept paths.
+   - A relation member that `include` names is present whatever `fields` selects, and a relation member that `include`
+     does not name is absent even if `fields` selects it (`spec/annex-query.md` Q5 rule 1).
+2. A kept path *covers* a member when the member's path equals or extends it. Within each active projection scope, a
+   member is present exactly when a kept path covers it or when it is a proper ancestor of a kept path. A covered member
+   is kept whole.
 3. An ancestor that is not covered keeps only its members present by rule 2; an array on the way keeps every element,
    each projected the same way; a `null` ancestor stays `null`.
 4. A present member appears whenever the unprojected record has it; a member that is not present is absent.
-5. `meta.fields` lists the kept paths.
+5. **`meta.fields`.** Whenever at least one projection ran (top-level or relation), `meta.fields` lists the paths that
+   were kept by whichever projections ran. Within the top-level scope, the kept paths are ordered as follows:
+   - first the `keep` paths, in the order `keep` lists them;
+   - then each selected path, placed by the position in `paths` of the declared entry it equals or extends (a map key
+     such as `attributes.region` or `attributes["http.status-code"]` takes the place of its declared map `attributes`,
+     F1, F3);
+   - several selected paths under one declared entry keep the order of the request (or of `default`);
+   - each path once (a path that is both in `keep` and selected appears at its `keep` position).
+   The same rule orders an included relation's kept paths, using the target collection's `keep` and `paths`, with the
+   included relations following the top-level kept paths in `query.relations` order (or the relation's path alone when
+   an included relation has no effective selection and the top level is projected):
+   - When both the top level and a relation are projected, `meta.fields` lists the top-level kept paths and each
+     included relation's kept paths (or the relation's path alone for an included relation without a selection) in that
+     order.
+   - When only a relation is projected (no top-level `fields` and no `fields.default`), `meta.fields` lists only the
+     projected relation's kept paths under the relation's path (`owners[].id`, `owners[].name`), and nothing for the
+     top level.
+   - Whether the top level was projected is **not** read from `meta.fields`; it follows from the request (`fields`
+     given) and the catalog (`fields.default` declared). A path under a relation's path scopes that relation. A caller
+     that validates `data` builds the projected schema from those two top-level facts and the effective relation
+     selections, never from the shape of `meta.fields`.
 6. An unknown path is refused with `INPUT_INVALID` (or the tool's registered finer code, `spec/core.md` 6.4.2),
    `field` `/fields` (or `/fields/<index>` for the offending element), `expected` the selectable paths.
 
 ## F5. The projected schema
 
-The projected `data` validates against the output schema with one change: in every object cut node at or below the
-record, `required` is reduced to the members present by F4 rule 2. Above the record nothing is removed.
+When the top level is projected (`fields` given or `fields.default` declared), the projected `data` validates against
+the output schema with one change at the top level: in every object cut node at or below the record, `required` is
+reduced to the members present by F4 rule 2 (above the record nothing is removed). When the top level is not projected,
+the output schema outside the included relations is unchanged. In either case, for each relation named in `include` that
+has an effective field selection (`spec/annex-query.md` Q5 rule 4), the same projection applies per occurrence of the
+relation's item `$ref` in the output schema, reducing `required` in every object cut node at or below the related item
+to the members present in that relation's selection without altering the target item schema where referenced elsewhere.
 
 The *cut nodes* of an output are the schemas from its root schema to every selectable field: the root; the schemas
 `fields.records` goes through and the one it reaches; the record schema; every schema of a proper ancestor of a
-declared path; a declared map. Each is reached through `$ref`, a null-admitting union and, for an array, `items`.
+declared path; a declared map; and, for each declared relation of the collection (`spec/annex-query.md` Q5 rule 5), the
+relation member and the target collection's item schema and cut nodes. Each is reached through `$ref`, a null-admitting
+union and, for an array, `items`.
 
 Every cut node MUST be **projectable**, so that a projection of a valid value is always valid:
 

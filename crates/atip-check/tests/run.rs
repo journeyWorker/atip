@@ -101,11 +101,11 @@ fn a_binary_or_a_fixture_that_cannot_be_used_is_refused_with_its_reason() {
     let not_json = write("not.json", "{");
     let wrong = write(
         "wrong.json",
-        r#"{"operations": {"item_show": {"ok": [{"operation": "item_list"}]}}}"#,
+        r#"{"operations": {"items.get": {"ok": [{"operation": "items.list"}]}}}"#,
     );
     let setup = write(
         "setup.json",
-        r#"{"setup": [{"operation": "item_show", "arguments": {"name": "nosuch"}}]}"#,
+        r#"{"setup": [{"operation": "items.get", "arguments": {"id": "nosuch"}}]}"#,
     );
     let unknown = write("unknown.json", r#"{"operations": {"nosuch_xyz": {}}}"#);
     for (args, code, reason, field) in [

@@ -1,0 +1,43 @@
+{
+  "binding": "cli",
+  "tool": "acme",
+  "title": "A deployment as work: start, poll, wait, and every end",
+  "exchanges": [
+    {
+      "request": {
+        "argv": [
+          "deploys",
+          "create",
+          "production",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 1,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "RATE_LIMITED",
+              "message": "the deploy queue takes no more deployments from this caller for 30 seconds",
+              "retryable": true,
+              "retryAfter": 30,
+              "hint": {
+                "text": "repeat the request after 30 seconds"
+              },
+              "refused": true
+            },
+            "meta": {
+              "operation": "deploys.create",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

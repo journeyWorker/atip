@@ -1,15 +1,17 @@
 //! A tool's catalog as its `schema` answers hold it, and every surface derived from it (core 4.2.2, 12.2.2, 12.6;
-//! HTTP binding 5.2).
+//! Annex Q6; HTTP binding 2.1, 5.2).
 //!
-//! [`Catalog`] holds the `data` of the tree, group, operation, `schemas`, `errors` and `warnings` answers as JSON, the
-//! form every binding serves them in, so one value serves a tool that builds its documents ([`crate::doc`]) and a
+//! [`Catalog`] holds the `data` of the tree, collection, operation, `schemas`, `errors` and `warnings` answers as JSON,
+//! the form every binding serves them in, so one value serves a tool that builds its documents ([`crate::doc`]) and a
 //! checker that reads them. From it:
 //!
-//! - [`Catalog::full_arguments`] and [`derive_input`]: an operation's full argument set and its `Input` schema;
+//! - [`Catalog::full_arguments`], [`derive_input`] and [`Catalog::operation_schemas`]: an operation's full argument
+//!   set, its `Input` schema and the layered `Where*` and `Include` schemas of its collection's `query` registry;
 //! - [`Catalog::project`]: the catalog a binding serves, from the CLI catalog (no `cli`, no batch, no artifact, no
 //!   operation with a `path` argument where tool and caller share no file system);
-//! - [`Catalog::schema_answer`]: what the `schema` operation answers for its arguments;
-//! - [`Catalog::openapi`]: the OpenAPI 3.1 document of `GET {base}/openapi.json`.
+//! - [`Catalog::schema_answer`]: what the `schema` operation answers for its arguments, `search` included;
+//! - [`Catalog::route`], [`Catalog::methods`]: the HTTP route and methods an operation folds into;
+//! - [`Catalog::openapi`]: the OpenAPI 3.2.1 document of `GET {base}/{surface}/openapi.json`.
 //!
 //! Each derivation is a pure function of the catalog, in catalog order, and agrees with `scripts/check.ts`.
 
@@ -18,12 +20,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Map, Value};
 
 use crate::doc::{Binding, ValueType};
-use crate::error::pointer_tokens;
-use crate::outcome::{http_status, http_success, status_description, HttpFraming};
+use crate::error::{pointer_tokens, Error};
+use crate::id;
+use crate::outcome::{code_statuses, status_description};
 use crate::schema::{CONTRACT, CONTRACT_VERSION};
+use crate::step::CONTROL_ARGUMENTS;
 
 /// The largest integer every JSON parser reads exactly, `2^53 − 1` (Annex V3).
 pub const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+
+/// The domain of `id` and `parent` (core 4.1.4): non-empty RFC 3986 unreserved characters.
+pub const ID_PATTERN: &str = "^[A-Za-z0-9._~-]+$";
+
+/// The domain of `idempotencyKey` (core 4.3.1): 1 to 255 printable ASCII characters, no space, no control character.
+pub const IDEMPOTENCY_KEY_PATTERN: &str = "^[!-~]{1,255}$";
 
 /// One reserved argument (core 4.3.1): its fixed shape, whether it is a control argument, and the core code an operation
 /// that declares it can emit.
@@ -34,7 +44,7 @@ pub struct ReservedArgument {
     pub repeatable: bool,
     /// The `domain.minimum` the shape fixes (`limit`).
     pub minimum: Option<i64>,
-    /// The `domain.pattern` the shape fixes (`idempotencyKey`).
+    /// The `domain.pattern` the shape fixes (`id`, `parent`, `idempotencyKey`).
     pub pattern: Option<&'static str>,
     /// One of the six control arguments (core 4.3.2).
     pub control: bool,
@@ -59,11 +69,22 @@ const fn reserved(
     }
 }
 
-/// The domain of `idempotencyKey` (core 4.3.1): 1 to 255 printable ASCII characters, no space, no control character.
-pub const IDEMPOTENCY_KEY_PATTERN: &str = "^[!-~]{1,255}$";
-
 /// The reserved arguments of core 4.3.1, in the spec's order.
-pub const RESERVED_ARGUMENTS: [ReservedArgument; 10] = [
+pub const RESERVED_ARGUMENTS: [ReservedArgument; 15] = [
+    ReservedArgument {
+        pattern: Some(ID_PATTERN),
+        ..reserved("id", ValueType::String, false, None)
+    },
+    ReservedArgument {
+        pattern: Some(ID_PATTERN),
+        ..reserved("parent", ValueType::String, false, None)
+    },
+    reserved("where", ValueType::Json, false, None),
+    ReservedArgument {
+        repeatable: true,
+        ..reserved("sort", ValueType::String, false, None)
+    },
+    reserved("include", ValueType::Json, false, None),
     reserved("commit", ValueType::Boolean, true, Some("PLAN_STALE")),
     reserved("planDigest", ValueType::String, true, Some("PLAN_STALE")),
     ReservedArgument {
@@ -110,7 +131,7 @@ impl ReservedArgument {
         (!domain.is_empty()).then_some(Value::Object(domain))
     }
 
-    /// The argument object an operation that names it takes: `{name, valueType, repeatable?, domain?}`.
+    /// The argument object of the bare shape: `{name, valueType, repeatable?, domain?}`.
     pub fn to_value(&self) -> Value {
         let mut argument = Map::new();
         argument.insert("name".into(), json!(self.name));
@@ -186,12 +207,13 @@ pub fn is_default(argument: &Value, value: &Value) -> bool {
     }
 }
 
-fn list(value: &Value) -> &[Value] {
+/// The items of a JSON array, none for anything else.
+pub fn list(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
 }
 
-/// The schema of one value of an argument (core 4.2.2): its value type (an `integer` within ±(2^53−1) unless its
-/// domain bounds it), `possibleValues`, and the keywords of its domain.
+/// The schema of one value of an argument or queryable field (core 4.2.2): its value type (an `integer` within
+/// ±(2^53−1) unless its domain bounds it), `possibleValues`, and the keywords of its domain.
 pub fn value_schema(argument: &Value) -> Value {
     let mut schema = Map::new();
     let domain = argument["domain"].as_object();
@@ -239,36 +261,52 @@ pub fn value_schema(argument: &Value) -> Value {
 }
 
 /// The `Input` schema an operation's full argument set derives (core 4.2.2): an object with one property per argument
-/// (an array of the value schema for a repeatable one, `minItems: 1` when it is also required; `help` as
-/// `description`; `default`), closed, `required` the required arguments in order.
-pub fn derive_input(arguments: &[Value]) -> Value {
+/// (`where` and `include` as `$ref`s to the layered schemas of Annex Q6; an array of the value schema for a repeatable
+/// argument, `minItems: 1` when it is also required; `limit.maximum` the collection's `query.limits.maxLimit`; `help` as
+/// `description`; `default`), closed, `required` the required arguments in order. `query` is the registry of the
+/// operation's collection.
+pub fn derive_input(arguments: &[Value], query: Option<&Value>) -> Value {
     let mut properties = Map::new();
     let mut required = Vec::new();
     for argument in arguments {
-        let element = value_schema(argument);
-        let mut property = if is_repeatable(argument) {
-            let mut array = Map::new();
-            array.insert("type".into(), json!("array"));
-            array.insert("items".into(), element);
-            if is_required(argument) {
-                array.insert("minItems".into(), json!(1));
-            }
-            array
-        } else {
-            match element {
-                Value::Object(element) => element,
-                _ => Map::new(),
+        let name = name_of(argument);
+        let property = match name {
+            "where" => json!({"$ref": "#/schemas/Where"}),
+            "include" => json!({"$ref": "#/schemas/Include"}),
+            _ => {
+                let mut element = value_schema(argument);
+                if let (Some(object), Some(max)) = (
+                    element.as_object_mut().filter(|_| name == "limit"),
+                    query.and_then(|query| query["limits"].get("maxLimit")),
+                ) {
+                    object.insert("maximum".into(), max.clone());
+                }
+                let mut property = if is_repeatable(argument) {
+                    let mut array = Map::new();
+                    array.insert("type".into(), json!("array"));
+                    array.insert("items".into(), element);
+                    if is_required(argument) {
+                        array.insert("minItems".into(), json!(1));
+                    }
+                    array
+                } else {
+                    match element {
+                        Value::Object(element) => element,
+                        _ => Map::new(),
+                    }
+                };
+                if let Some(help) = argument.get("help").filter(|help| help.is_string()) {
+                    property.insert("description".into(), help.clone());
+                }
+                if let Some(default) = argument.get("default") {
+                    property.insert("default".into(), default.clone());
+                }
+                Value::Object(property)
             }
         };
-        if let Some(help) = argument.get("help").filter(|help| help.is_string()) {
-            property.insert("description".into(), help.clone());
-        }
-        if let Some(default) = argument.get("default") {
-            property.insert("default".into(), default.clone());
-        }
-        properties.insert(name_of(argument).to_string(), Value::Object(property));
+        properties.insert(name.to_string(), property);
         if is_required(argument) {
-            required.push(json!(name_of(argument)));
+            required.push(json!(name));
         }
     }
     let mut input = Map::new();
@@ -279,6 +317,86 @@ pub fn derive_input(arguments: &[Value]) -> Value {
         input.insert("required".into(), Value::Array(required));
     }
     Value::Object(input)
+}
+
+/// The operand of one comparison operator on a field (Annex Q1 rule 3, Q6 rule 1).
+fn operand_schema(operator: &str, field: &Value, scalar: &Value, limits: &Value) -> Value {
+    match operator {
+        "$in" | "$nin" => json!({"type": "array", "items": scalar, "minItems": 1,
+            "maxItems": limits["listItems"], "uniqueItems": true}),
+        "$exists" => json!({"type": "boolean"}),
+        "$contains" if !is_repeatable(field) => json!({"type": "string", "minLength": 1}),
+        "$startsWith" => json!({"type": "string", "minLength": 1}),
+        _ => scalar.clone(),
+    }
+}
+
+/// `WhereField<k>`: the condition of one queryable field, an `anyOf` of the bare scalar (when `$eq` is allowed) and a
+/// closed object of its operators (Annex Q6 rule 1).
+fn field_condition(field: &Value, limits: &Value) -> Value {
+    let mut scalar_field = field.clone();
+    if let Some(object) = scalar_field.as_object_mut() {
+        object.remove("repeatable");
+    }
+    let scalar = value_schema(&scalar_field);
+    let operators: Vec<&str> = list(&field["operators"])
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let properties: Map<String, Value> = operators
+        .iter()
+        .map(|operator| {
+            (
+                (*operator).to_string(),
+                operand_schema(operator, field, &scalar, limits),
+            )
+        })
+        .collect();
+    let object = json!({"type": "object", "minProperties": 1, "additionalProperties": false,
+        "properties": properties});
+    if operators.contains(&"$eq") {
+        json!({"anyOf": [scalar, object]})
+    } else {
+        object
+    }
+}
+
+/// The field conditions and the levels `0..=depth` of one registry, under the names `field(k)` and `level(d)` (Annex Q6
+/// rule 1): every level below the root refuses an empty object; the root level, the only one `Where` refers to, takes
+/// `{}`.
+fn where_layers(
+    query: &Value,
+    field: &dyn Fn(usize) -> String,
+    level: &dyn Fn(u64) -> String,
+    out: &mut Map<String, Value>,
+) {
+    let limits = &query["limits"];
+    let mut base = Map::new();
+    for (k, queryable) in list(&query["fields"]).iter().enumerate() {
+        out.insert(field(k), field_condition(queryable, limits));
+        base.insert(
+            name_of(queryable).to_string(),
+            json!({"$ref": format!("#/schemas/{}", field(k))}),
+        );
+    }
+    let depth = limits["depth"].as_u64().unwrap_or_default();
+    let closed = |d: u64, properties: Map<String, Value>| {
+        if d < depth {
+            json!({"type": "object", "minProperties": 1, "additionalProperties": false, "properties": properties})
+        } else {
+            json!({"type": "object", "additionalProperties": false, "properties": properties})
+        }
+    };
+    out.insert(level(0), closed(0, base.clone()));
+    for d in 1..=depth {
+        let below = json!({"$ref": format!("#/schemas/{}", level(d - 1))});
+        let mut properties = base.clone();
+        let array = json!({"type": "array", "minItems": 1, "maxItems": limits["listItems"], "items": below});
+        properties.insert("$and".into(), array.clone());
+        properties.insert("$or".into(), array);
+        properties.insert("$not".into(), below);
+        out.insert(level(d), closed(d, properties));
+    }
 }
 
 /// The keywords whose value is one schema.
@@ -306,26 +424,24 @@ const MAP_KEYWORDS: [&str; 4] = [
 ];
 
 /// Calls `visit` on every schema of `node` in a schema position (the node itself, and every keyword value that is a
-/// schema), never on a property that merely has a keyword's name.
+/// schema), never on a property that merely has a keyword's name. The walk keeps its own stack, so a deeply nested
+/// schema never overflows the thread's.
 pub fn walk_schemas<'v>(node: &'v Value, visit: &mut impl FnMut(&'v Map<String, Value>)) {
-    let Some(object) = node.as_object() else {
-        return;
-    };
-    visit(object);
-    for key in SCHEMA_KEYWORDS {
-        if let Some(child) = object.get(key) {
-            walk_schemas(child, visit);
+    let mut todo = vec![node];
+    while let Some(node) = todo.pop() {
+        let Some(object) = node.as_object() else {
+            continue;
+        };
+        visit(object);
+        for key in SCHEMA_KEYWORDS {
+            todo.extend(object.get(key));
         }
-    }
-    for key in LIST_KEYWORDS {
-        for child in list(object.get(key).unwrap_or(&Value::Null)) {
-            walk_schemas(child, visit);
+        for key in LIST_KEYWORDS {
+            todo.extend(list(object.get(key).unwrap_or(&Value::Null)));
         }
-    }
-    for key in MAP_KEYWORDS {
-        if let Some(children) = object.get(key).and_then(Value::as_object) {
-            for child in children.values() {
-                walk_schemas(child, visit);
+        for key in MAP_KEYWORDS {
+            if let Some(children) = object.get(key).and_then(Value::as_object) {
+                todo.extend(children.values());
             }
         }
     }
@@ -333,26 +449,24 @@ pub fn walk_schemas<'v>(node: &'v Value, visit: &mut impl FnMut(&'v Map<String, 
 
 /// [`walk_schemas`] with each schema mutable.
 pub fn walk_schemas_mut(node: &mut Value, visit: &mut impl FnMut(&mut Map<String, Value>)) {
-    let Some(object) = node.as_object_mut() else {
-        return;
-    };
-    visit(object);
-    for key in SCHEMA_KEYWORDS {
-        if let Some(child) = object.get_mut(key) {
-            walk_schemas_mut(child, visit);
-        }
-    }
-    for key in LIST_KEYWORDS {
-        if let Some(children) = object.get_mut(key).and_then(Value::as_array_mut) {
-            for child in children {
-                walk_schemas_mut(child, visit);
-            }
-        }
-    }
-    for key in MAP_KEYWORDS {
-        if let Some(children) = object.get_mut(key).and_then(Value::as_object_mut) {
-            for child in children.values_mut() {
-                walk_schemas_mut(child, visit);
+    let mut todo = vec![node];
+    while let Some(node) = todo.pop() {
+        let Some(object) = node.as_object_mut() else {
+            continue;
+        };
+        visit(object);
+        for (key, child) in object.iter_mut() {
+            let key = key.as_str();
+            if SCHEMA_KEYWORDS.contains(&key) {
+                todo.push(child);
+            } else if LIST_KEYWORDS.contains(&key) {
+                if let Some(children) = child.as_array_mut() {
+                    todo.extend(children.iter_mut());
+                }
+            } else if MAP_KEYWORDS.contains(&key) {
+                if let Some(children) = child.as_object_mut() {
+                    todo.extend(children.values_mut());
+                }
             }
         }
     }
@@ -446,6 +560,42 @@ pub fn project_operation(operation: &Value) -> Value {
     out
 }
 
+/// The arguments that never travel in an HTTP body (HTTP binding Table T2): the six control arguments, `id`, `parent`
+/// and `idempotencyKey`. On `create` and a collection action `id` is a body argument ([`Catalog::body_arguments`]).
+pub const BODYLESS: [&str; 9] = [
+    "commit",
+    "planDigest",
+    "limit",
+    "cursor",
+    "all",
+    "fields",
+    "id",
+    "parent",
+    "idempotencyKey",
+];
+
+/// One segment of an HTTP route (HTTP binding 2.1.2): a literal word, or the place of `id` or `parent`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteSegment<'c> {
+    Literal(&'c str),
+    Id,
+    Parent,
+}
+
+impl RouteSegment<'_> {
+    /// The segment in a path template: the word, or `{id}`, `{parent}`.
+    pub fn template(&self) -> &str {
+        match self {
+            RouteSegment::Literal(word) => word,
+            RouteSegment::Id => "{id}",
+            RouteSegment::Parent => "{parent}",
+        }
+    }
+}
+
+/// The HTTP methods in the order of `Allow`.
+pub const METHOD_ORDER: [&str; 7] = ["GET", "HEAD", "QUERY", "POST", "PATCH", "DELETE", "OPTIONS"];
+
 /// A tool's catalog: the `data` of each of its `schema` answers, as JSON.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Catalog {
@@ -453,8 +603,8 @@ pub struct Catalog {
     pub tool_version: String,
     /// The `tree` document.
     pub tree: Value,
-    /// The `group` documents, by id.
-    pub groups: BTreeMap<String, Value>,
+    /// The `collection` documents, by name.
+    pub collections: BTreeMap<String, Value>,
     /// The `operation` documents, by id.
     pub operations: BTreeMap<String, Value>,
     /// The `schemas` documents, by operation id.
@@ -465,6 +615,55 @@ pub struct Catalog {
     pub warnings: Vec<Value>,
     /// Whether an MCP catalog is served over stdio, sharing a file system with its caller (core 12.2.2).
     pub stdio: bool,
+}
+
+/// Why `schema` refuses its arguments (core 12.1.2, 6.5.3, 6.6.2): the code and the argument at fault.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchemaRefusal {
+    pub code: &'static str,
+    pub field: &'static str,
+}
+
+impl SchemaRefusal {
+    /// The error `schema` answers for this refusal of `arguments`: `OPERATION_NOT_FOUND` with `expected` the valid ids
+    /// (the root operations and the collections, or the collections), `INPUT_INVALID` (reason `INVALID_VALUE`) with
+    /// `received` the code and `expected` the registry's codes for `/error` and `/warning`, and alone for `/schemas`.
+    pub fn error(&self, catalog: &Catalog, arguments: &Map<String, Value>) -> Error {
+        let given = arguments.get(&self.field[1..]).cloned().unwrap_or_default();
+        if self.code == "OPERATION_NOT_FOUND" {
+            let expected = if self.field == "/collection" {
+                catalog.collection_names()
+            } else {
+                catalog.expected_at(None)
+            };
+            let named = given
+                .as_str()
+                .map_or_else(|| given.to_string(), str::to_string);
+            return Error::core(
+                "OPERATION_NOT_FOUND",
+                format!("no operation or collection {named}"),
+            )
+            .field(self.field)
+            .expected(expected);
+        }
+        let error = Error::core(
+            "INPUT_INVALID",
+            "the schema operation refuses this selector",
+        )
+        .reason("INVALID_VALUE")
+        .field(self.field);
+        let registry = match self.field {
+            "/error" => &catalog.errors,
+            "/warning" => &catalog.warnings,
+            _ => return error,
+        };
+        error.received(given).expected(
+            registry
+                .iter()
+                .filter_map(|entry| entry["code"].as_str())
+                .collect::<Vec<_>>(),
+        )
+    }
 }
 
 impl Catalog {
@@ -478,19 +677,21 @@ impl Catalog {
     }
 
     /// Adds the `data` of one `schema` answer by its `kind`: a tree (not a search answer, which carries `query`), a
-    /// group, an operation, a `schemas` document, or a registry. A document of the same kind and id replaces the one
-    /// held; another kind is ignored.
+    /// collection, an operation, a `schemas` document, or a registry. A document of the same kind and id replaces the
+    /// one held; another kind is ignored.
     pub fn insert(&mut self, data: Value) {
-        let id = data["operation"].as_str().unwrap_or_default().to_string();
         match data["kind"].as_str() {
             Some("tree") if data.get("query").is_none() => self.tree = data,
-            Some("group") => {
-                self.groups.insert(id, data);
+            Some("collection") => {
+                let name = data["collection"].as_str().unwrap_or_default().to_string();
+                self.collections.insert(name, data);
             }
             Some("operation") => {
+                let id = data["operation"].as_str().unwrap_or_default().to_string();
                 self.operations.insert(id, data);
             }
             Some("schemas") => {
+                let id = data["operation"].as_str().unwrap_or_default().to_string();
                 self.schemas.insert(id, data);
             }
             Some("errors") => self.errors = list(&data["errors"]).to_vec(),
@@ -528,48 +729,50 @@ impl Catalog {
         self.tree["level"].as_str().unwrap_or_default()
     }
 
-    /// The entries of the tree, groups included, in its order.
+    /// The surface segment the tree declares (`v1`).
+    pub fn surface(&self) -> &str {
+        self.tree["surface"].as_str().unwrap_or_default()
+    }
+
+    /// The operation entries of the tree, in its order.
     pub fn entries(&self) -> &[Value] {
         list(&self.tree["operations"])
     }
 
-    /// The ids of the tree entries one word below the group `parent` (the root entries when `parent` is empty),
-    /// operations and groups, in tree order.
-    pub fn children_of(&self, parent: &str) -> Vec<&str> {
-        self.entries()
-            .iter()
-            .filter_map(|entry| entry["operation"].as_str())
-            .filter(|id| {
-                let word = if parent.is_empty() {
-                    Some(*id)
-                } else {
-                    id.strip_prefix(parent)
-                        .and_then(|rest| rest.strip_prefix('_'))
-                };
-                word.is_some_and(|word| !word.is_empty() && !word.contains('_'))
-            })
-            .collect()
-    }
-
-    /// The ids valid at the position the id `named` is at (core 4.1.2, `expected` of `OPERATION_NOT_FOUND`): the direct
-    /// children of the deepest group that is a proper prefix of `named`, else the root entries.
-    pub fn expected_at(&self, named: &str) -> Vec<&str> {
-        let words: Vec<&str> = named.split('_').collect();
-        let group = (1..words.len())
-            .rev()
-            .map(|count| words[..count].join("_"))
-            .find(|prefix| self.groups.contains_key(prefix))
-            .unwrap_or_default();
-        self.children_of(&group)
-    }
-
-    /// The operation ids of the tree in its order, groups left out.
+    /// The operation ids of the tree in its order.
     pub fn operation_ids(&self) -> Vec<&str> {
         self.entries()
             .iter()
-            .filter(|entry| entry["kind"] != json!("group"))
             .filter_map(|entry| entry["operation"].as_str())
             .collect()
+    }
+
+    /// The collection names of the tree in its order.
+    pub fn collection_names(&self) -> Vec<&str> {
+        list(&self.tree["collections"])
+            .iter()
+            .filter_map(|collection| collection["collection"].as_str())
+            .collect()
+    }
+
+    /// The ids valid where a request stopped (core 4.1.2): the operation ids of the collection `named` names (the
+    /// collection itself, or the collection of an id), in tree order; otherwise the root operation ids in tree order
+    /// followed by the collection names in tree order.
+    pub fn expected_at(&self, named: Option<&str>) -> Vec<&str> {
+        let collection = named.map(|named| id::split(named).0.unwrap_or(named));
+        if let Some(document) = collection.and_then(|name| self.collections.get(name)) {
+            return list(&document["operations"])
+                .iter()
+                .filter_map(|entry| entry["operation"].as_str())
+                .collect();
+        }
+        let mut out: Vec<&str> = self
+            .operation_ids()
+            .into_iter()
+            .filter(|id| id::split(id).0.is_none())
+            .collect();
+        out.extend(self.collection_names());
+        out
     }
 
     /// The operation document of `id`.
@@ -577,10 +780,49 @@ impl Catalog {
         self.operations.get(id)
     }
 
+    /// The collection document an operation id belongs to.
+    pub fn collection_of(&self, operation: &str) -> Option<&Value> {
+        self.collections.get(id::split(operation).0?)
+    }
+
+    /// The `query` registry of the collection an operation id belongs to.
+    pub fn query_of(&self, operation: &str) -> Option<&Value> {
+        self.collection_of(operation)
+            .and_then(|collection| collection.get("query"))
+            .filter(|query| query.is_object())
+    }
+
+    /// Whether an operation acts on one item of a non-singleton collection: `get`, `update`, `delete`, or an action with
+    /// `on: "item"` (core 4.1.5).
+    pub fn is_item_operation(&self, operation: &Value) -> bool {
+        let id = operation["operation"].as_str().unwrap_or_default();
+        let Some(collection) = self.collection_of(id) else {
+            return false;
+        };
+        if collection["singleton"] == json!(true) {
+            return false;
+        }
+        matches!(id::split(id).1, "get" | "update" | "delete") || operation["on"] == json!("item")
+    }
+
+    /// The verbs of the actions with `on: "collection"` of the collection `name`: what an `id` (or, for its child, a
+    /// `parent`) may never equal (core 4.1.3 R2).
+    pub fn collection_action_verbs(&self, name: &str) -> Vec<&str> {
+        self.collections
+            .get(name)
+            .map_or_else(Default::default, |collection| {
+                list(&collection["operations"])
+                    .iter()
+                    .filter(|entry| entry["on"] == json!("collection"))
+                    .filter_map(|entry| entry["operation"].as_str())
+                    .map(|id| id::split(id).1)
+                    .collect()
+            })
+    }
+
     /// The `meta.schemaVersion` of an answer of `operation` (core 5.8): the contract minor for `schema`, else the
     /// `schemaVersion` of the operation's first non-batch output (`1.0` when it has none or the operation is unknown, as
-    /// before an operation resolves). What the request would have produced, so a failure before the operation ran carries
-    /// it too.
+    /// before an operation resolves).
     pub fn schema_version(&self, operation: &str) -> &str {
         if operation == "schema" {
             return CONTRACT_VERSION;
@@ -602,6 +844,27 @@ impl Catalog {
             .find(|entry| entry["code"] == json!(code))
     }
 
+    /// The argument object a reserved argument listed by name stands for in an operation (core 12.5.1): its fixed shape,
+    /// `required: true` on `id` of an operation on an item and on `parent`; in a CLI catalog `cli.position: 0` on such an
+    /// `id` and `cli.commaList` on `sort`.
+    pub fn reserved_in(&self, reserved: &ReservedArgument, operation: &Value) -> Value {
+        let mut argument = reserved.to_value();
+        let item = self.is_item_operation(operation);
+        let cli = self.binding() == "cli";
+        if let Some(object) = argument.as_object_mut() {
+            if (reserved.name == "id" && item) || reserved.name == "parent" {
+                object.insert("required".into(), json!(true));
+            }
+            if cli && reserved.name == "id" && item {
+                object.insert("cli".into(), json!({"position": 0}));
+            }
+            if cli && reserved.name == "sort" {
+                object.insert("cli".into(), json!({"commaList": true}));
+            }
+        }
+        argument
+    }
+
     /// An operation's full argument set (Annex S2): its own argument objects; the shared and reserved arguments it names,
     /// as the tree and core 4.3.1 define them; and `fields` when an output declares `fields` and the operation does not.
     pub fn full_arguments(&self, operation: &Value) -> Vec<Value> {
@@ -614,7 +877,7 @@ impl Catalog {
                     if let Some(found) = shared.iter().find(|shared| name_of(shared) == name) {
                         out.push(found.clone());
                     } else if let Some(reserved) = reserved_argument(name) {
-                        out.push(reserved.to_value());
+                        out.push(self.reserved_in(reserved, operation));
                     }
                 }
                 _ => {}
@@ -631,9 +894,93 @@ impl Catalog {
         out
     }
 
-    /// The `Input` schema of an operation, derived from its full argument set.
+    /// The `Input` schema of an operation, derived from its full argument set and its collection's registry.
     pub fn input_schema(&self, operation: &Value) -> Value {
-        derive_input(&self.full_arguments(operation))
+        let id = operation["operation"].as_str().unwrap_or_default();
+        derive_input(&self.full_arguments(operation), self.query_of(id))
+    }
+
+    /// The `Where*` and `Include` schemas a collection's `query` registry derives (Annex Q6), the ones an operation that
+    /// takes `where` (`with_where`) or `include` (`with_include`) reaches.
+    pub fn query_schemas(
+        &self,
+        query: &Value,
+        with_where: bool,
+        with_include: bool,
+    ) -> Map<String, Value> {
+        let mut out = Map::new();
+        if with_where {
+            where_layers(
+                query,
+                &|k| format!("WhereField{k}"),
+                &|d| format!("Where{d}"),
+                &mut out,
+            );
+            let depth = query["limits"]["depth"].as_u64().unwrap_or_default();
+            out.insert(
+                "Where".into(),
+                json!({"$ref": format!("#/schemas/Where{depth}")}),
+            );
+        }
+        if with_include {
+            let fields_option = json!({"type": "array", "items": {"type": "string"}});
+            let mut properties = Map::new();
+            for (m, relation) in list(&query["relations"]).iter().enumerate() {
+                let mut options = Map::new();
+                options.insert("fields".into(), fields_option.clone());
+                if relation["many"] == json!(true) {
+                    let mut limit = json!({"type": "integer", "minimum": 1});
+                    if let (Some(object), Some(max)) =
+                        (limit.as_object_mut(), relation.get("maxLimit"))
+                    {
+                        object.insert("maximum".into(), max.clone());
+                    }
+                    options.insert("limit".into(), limit);
+                    let target = relation["collection"]
+                        .as_str()
+                        .and_then(|name| self.collections.get(name))
+                        .and_then(|collection| collection.get("query"))
+                        .filter(|query| query.is_object());
+                    if let Some(target) = target {
+                        where_layers(
+                            target,
+                            &|k| format!("WhereRelation{m}Field{k}"),
+                            &|d| format!("WhereRelation{m}Level{d}"),
+                            &mut out,
+                        );
+                        let depth = target["limits"]["depth"].as_u64().unwrap_or_default();
+                        options.insert(
+                            "where".into(),
+                            json!({"$ref": format!("#/schemas/WhereRelation{m}Level{depth}")}),
+                        );
+                    }
+                }
+                properties.insert(
+                    name_of(relation).to_string(),
+                    json!({"type": "object", "additionalProperties": false, "properties": options}),
+                );
+            }
+            out.insert(
+                "Include".into(),
+                json!({"type": "object", "additionalProperties": false, "properties": properties}),
+            );
+        }
+        out
+    }
+
+    /// What an operation's `schemas` answer holds besides its outputs: the layered query schemas it reaches and the
+    /// derived `Input` (core 12.6).
+    pub fn operation_schemas(&self, operation: &Value) -> Map<String, Value> {
+        let id = operation["operation"].as_str().unwrap_or_default();
+        let arguments = self.full_arguments(operation);
+        let query = self.query_of(id);
+        let has = |name: &str| arguments.iter().any(|argument| name_of(argument) == name);
+        let mut out = match query {
+            Some(query) => self.query_schemas(query, has("where"), has("include")),
+            None => Map::new(),
+        };
+        out.insert("Input".into(), derive_input(&arguments, query));
+        out
     }
 
     /// Whether an operation takes a `path` argument.
@@ -643,10 +990,10 @@ impl Catalog {
             .any(|argument| value_type_of(argument) == "path")
     }
 
-    /// The catalog `binding` serves, from this CLI catalog (core 12.2.2, Annex S2 rule 17): on HTTP, and on MCP unless
+    /// The catalog `binding` serves, from this CLI catalog (core 12.2.2, Annex S2 rule 16): on HTTP, and on MCP unless
     /// it runs over `stdio`, no operation with a `path` argument; off the CLI, no argument's `cli`, no `input.batch` or
     /// `input.maxItems`, and no batch or artifact output, with the `schemas` each answer holds cut to what the outputs
-    /// left reach (and `Input`). Groups with no operation left are left out. Nothing else filters a catalog.
+    /// left and `Input` reach. A collection with no operation left is left out. Nothing else filters a catalog.
     pub fn project(&self, binding: Binding, stdio: bool) -> Catalog {
         let keep_path = binding == Binding::Cli || (binding == Binding::Mcp && stdio);
         let mut operations = BTreeMap::new();
@@ -666,30 +1013,21 @@ impl Catalog {
             if let Some(answer) = self.schemas.get(id) {
                 let mut answer = answer.clone();
                 if let Some(all) = answer.get_mut("schemas").and_then(Value::as_object_mut) {
-                    let keep = reach(all, &output_refs(&projected));
+                    let mut roots = output_refs(&projected);
+                    roots.extend(schema_refs(all.get("Input").unwrap_or(&Value::Null)));
+                    let keep = reach(all, &roots);
                     all.retain(|name, _| name == "Input" || keep.contains(name));
                 }
                 schemas.insert(id.to_string(), answer);
             }
             operations.insert(id.to_string(), projected);
         }
-        let has_operation_under = |group: &str| {
-            operations
-                .keys()
-                .any(|id| id.starts_with(&format!("{group}_")))
-        };
-        let keep_entry = |entry: &Value| {
-            let id = entry["operation"].as_str().unwrap_or_default();
-            if entry["kind"] == json!("group") {
-                has_operation_under(id)
-            } else {
-                operations.contains_key(id)
-            }
-        };
         let mut tree = self.tree.clone();
         tree["binding"] = json!(binding.as_str());
         if let Some(entries) = tree.get_mut("operations").and_then(Value::as_array_mut) {
-            entries.retain(|entry| keep_entry(entry));
+            entries.retain(|entry| {
+                operations.contains_key(entry["operation"].as_str().unwrap_or_default())
+            });
         }
         if binding != Binding::Cli {
             if let Some(arguments) = tree.get_mut("arguments").and_then(Value::as_array_mut) {
@@ -698,22 +1036,41 @@ impl Catalog {
                 }
             }
         }
-        let mut groups = BTreeMap::new();
-        for (id, group) in &self.groups {
-            if !has_operation_under(id) {
-                continue;
+        let mut collections = BTreeMap::new();
+        for (name, collection) in &self.collections {
+            let mut collection = collection.clone();
+            if let Some(entries) = collection
+                .get_mut("operations")
+                .and_then(Value::as_array_mut)
+            {
+                entries.retain(|entry| {
+                    operations.contains_key(entry["operation"].as_str().unwrap_or_default())
+                });
+                if entries.is_empty() {
+                    continue;
+                }
             }
-            let mut group = group.clone();
-            if let Some(entries) = group.get_mut("operations").and_then(Value::as_array_mut) {
-                entries.retain(|entry| keep_entry(entry));
+            collections.insert(name.clone(), collection);
+        }
+        if let Some(object) = tree.as_object_mut() {
+            let kept: Vec<Value> = list(object.get("collections").unwrap_or(&Value::Null))
+                .iter()
+                .filter(|summary| {
+                    collections.contains_key(summary["collection"].as_str().unwrap_or_default())
+                })
+                .cloned()
+                .collect();
+            if kept.is_empty() {
+                object.remove("collections");
+            } else {
+                object.insert("collections".into(), Value::Array(kept));
             }
-            groups.insert(id.clone(), group);
         }
         Catalog {
             tool: self.tool.clone(),
             tool_version: self.tool_version.clone(),
             tree,
-            groups,
+            collections,
             operations,
             schemas,
             errors: self.errors.clone(),
@@ -722,16 +1079,58 @@ impl Catalog {
         }
     }
 
-    /// What the `schema` operation answers for `arguments` (core 12.1): the `data` of its answer, or the code it refuses
-    /// with when they name nothing the catalog has (`INPUT_INVALID` for an unknown error or warning code and for `schemas`
-    /// of a group, `OPERATION_NOT_FOUND` for an unknown id).
-    pub fn schema_answer(&self, arguments: &Map<String, Value>) -> Result<Value, &'static str> {
-        // a selector at `false` is absent (core 4.2: the default of a boolean)
+    /// The `search` answer of `task` (core 12.7.1): the tree with `query` and the entries whose id or summary holds a
+    /// word of the task, ranked by the number of words they hold, ties in tree order. Every entry is the tree's,
+    /// unchanged; which ones and in what order is the tool's choice.
+    pub fn search(&self, task: &str) -> Value {
+        let words: Vec<String> = task
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| word.chars().count() > 2)
+            .map(str::to_lowercase)
+            .collect();
+        let mut ranked: Vec<(usize, usize, &Value)> = self
+            .entries()
+            .iter()
+            .enumerate()
+            .filter_map(|(at, entry)| {
+                let text = format!(
+                    "{} {}",
+                    entry["operation"].as_str().unwrap_or_default(),
+                    entry["summary"].as_str().unwrap_or_default()
+                )
+                .to_lowercase();
+                let score = words
+                    .iter()
+                    .filter(|word| text.contains(word.as_str()))
+                    .count();
+                (score > 0).then_some((score, at, entry))
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut tree = self.tree.clone();
+        tree["query"] = json!(task);
+        tree["operations"] = Value::Array(
+            ranked
+                .into_iter()
+                .map(|(_, _, entry)| entry.clone())
+                .collect(),
+        );
+        tree
+    }
+
+    /// What the `schema` operation answers for `arguments` (core 12.1): the `data` of its answer, or the refusal when
+    /// they name nothing the catalog has (`INPUT_INVALID` on `/error`, `/warning` or `/schemas`; `OPERATION_NOT_FOUND` on
+    /// `/operation` or `/collection`). A selector at its default (`false`) is not given.
+    ///
+    /// # Errors
+    /// The refusal, as above.
+    pub fn schema_answer(&self, arguments: &Map<String, Value>) -> Result<Value, SchemaRefusal> {
         let has = |name: &str| {
             arguments
                 .get(name)
                 .is_some_and(|value| *value != Value::Bool(false))
         };
+        let refuse = |code, field| Err(SchemaRefusal { code, field });
         if has("errors") {
             return Ok(json!({"kind": "errors", "errors": self.errors}));
         }
@@ -739,140 +1138,478 @@ impl Catalog {
             return Ok(json!({"kind": "warnings", "warnings": self.warnings}));
         }
         if has("error") {
-            return self
+            return match self
                 .errors
                 .iter()
                 .find(|entry| entry["code"] == arguments["error"])
-                .map(|entry| json!({"kind": "error", "error": entry}))
-                .ok_or("INPUT_INVALID");
+            {
+                Some(entry) => Ok(json!({"kind": "error", "error": entry})),
+                None => refuse("INPUT_INVALID", "/error"),
+            };
         }
         if has("warning") {
-            return self
+            return match self
                 .warnings
                 .iter()
                 .find(|entry| entry["code"] == arguments["warning"])
-                .map(|entry| json!({"kind": "warning", "warning": entry}))
-                .ok_or("INPUT_INVALID");
+            {
+                Some(entry) => Ok(json!({"kind": "warning", "warning": entry})),
+                None => refuse("INPUT_INVALID", "/warning"),
+            };
+        }
+        if has("search") {
+            return Ok(self.search(arguments["search"].as_str().unwrap_or_default()));
+        }
+        if has("collection") {
+            let name = arguments["collection"].as_str().unwrap_or_default();
+            return match self.collections.get(name) {
+                Some(collection) => Ok(collection.clone()),
+                None => refuse("OPERATION_NOT_FOUND", "/collection"),
+            };
         }
         if has("operation") {
-            let id = match &arguments["operation"] {
-                Value::String(id) => id.clone(),
-                other => other.to_string(),
-            };
+            let id = arguments["operation"].as_str().unwrap_or_default();
             if arguments.get("schemas") == Some(&json!(true)) {
-                return match self.schemas.get(&id) {
+                return match self.schemas.get(id) {
                     Some(answer) => Ok(answer.clone()),
-                    None if self.groups.contains_key(&id) => Err("INPUT_INVALID"),
-                    None => Err("OPERATION_NOT_FOUND"),
+                    None if self.collections.contains_key(id) => {
+                        refuse("INPUT_INVALID", "/schemas")
+                    }
+                    None => refuse("OPERATION_NOT_FOUND", "/operation"),
                 };
             }
-            return self
-                .operations
-                .get(&id)
-                .or_else(|| self.groups.get(&id))
-                .cloned()
-                .ok_or("OPERATION_NOT_FOUND");
+            return match self.operations.get(id).or_else(|| self.collections.get(id)) {
+                Some(document) => Ok(document.clone()),
+                None => refuse("OPERATION_NOT_FOUND", "/operation"),
+            };
         }
         Ok(self.tree.clone())
     }
 
+    /// The URL path segments of an operation's route after `{base}` (HTTP binding 2.1.2, 3.3 step 2): the surface, then
+    /// a root verb, or `[{parent collection}/{parent}/]{collection}[/{id}][/{verb}]`.
+    pub fn route<'c>(&'c self, operation: &'c Value) -> Vec<RouteSegment<'c>> {
+        let id = operation["operation"].as_str().unwrap_or_default();
+        let mut segments = vec![RouteSegment::Literal(self.surface())];
+        let (collection, verb) = id::split(id);
+        let Some(collection) = collection else {
+            segments.push(RouteSegment::Literal(verb));
+            return segments;
+        };
+        if let Some(parent) = self
+            .collections
+            .get(collection)
+            .and_then(|document| document["parent"].as_str())
+        {
+            segments.push(RouteSegment::Literal(parent));
+            segments.push(RouteSegment::Parent);
+        }
+        segments.push(RouteSegment::Literal(collection));
+        if self.is_item_operation(operation) {
+            segments.push(RouteSegment::Id);
+        }
+        if !id::is_standard_verb(verb) {
+            segments.push(RouteSegment::Literal(verb));
+        }
+        segments
+    }
+
+    /// The path template of an operation's route under `{base}`: `/v1/members/{id}/tag`.
+    pub fn route_template(&self, operation: &Value) -> String {
+        self.route(operation)
+            .iter()
+            .map(|segment| format!("/{}", segment.template()))
+            .collect()
+    }
+
+    /// The arguments of an operation that travel in the JSON body on HTTP (Table T2): every argument but the control
+    /// arguments, `parent`, `idempotencyKey`, and `id` on an operation on an item.
+    pub fn body_arguments(&self, operation: &Value) -> Vec<Value> {
+        let item = self.is_item_operation(operation);
+        self.full_arguments(operation)
+            .into_iter()
+            .filter(|argument| {
+                let name = name_of(argument);
+                !(CONTROL_ARGUMENTS.contains(&name)
+                    || name == "parent"
+                    || name == "idempotencyKey"
+                    || (name == "id" && item))
+            })
+            .collect()
+    }
+
+    /// The HTTP methods an operation's route takes (HTTP binding 2.1.2, 2.2.2), in the order of `Allow`: a `read`
+    /// operation takes `GET` and `HEAD` unless a body argument is required and `QUERY` when it has a body argument;
+    /// `update` is `PATCH`, `delete` is `DELETE`, any other `write` or `destructive` operation `POST`.
+    pub fn methods(&self, operation: &Value) -> Vec<&'static str> {
+        let id = operation["operation"].as_str().unwrap_or_default();
+        if operation["effect"] == json!("read") {
+            let body = self.body_arguments(operation);
+            let mut methods = Vec::new();
+            if !body.iter().any(is_required) {
+                methods.extend(["GET", "HEAD"]);
+            }
+            if !body.is_empty() {
+                methods.push("QUERY");
+            }
+            return methods;
+        }
+        vec![match id::split(id).1 {
+            "update" => "PATCH",
+            "delete" => "DELETE",
+            _ => "POST",
+        }]
+    }
+
     /// The HTTP statuses an operation's failures map to (HTTP binding 5.2.1, Table T3): those of its declared codes and
-    /// its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, and `415` (every operation route
-    /// answers a body that is not `application/json` so, before it resolves), ascending.
-    pub fn failure_statuses(&self, operation: &Value) -> Vec<u16> {
+    /// its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, and `415` for a method with a
+    /// body, ascending.
+    pub fn failure_statuses(&self, operation: &Value, has_body: bool) -> Vec<u16> {
         let arguments = self.full_arguments(operation);
+        let item = self.is_item_operation(operation);
         let declared = list(&operation["errors"]).iter().filter_map(Value::as_str);
         let implied = implied_codes(operation, &arguments)
             .into_iter()
             .filter(|code| !matches!(*code, "INPUT_CONFLICT" | "BATCH_INCOMPLETE"));
-        let mut statuses: BTreeSet<u16> = declared.chain(implied).map(http_status).collect();
-        statuses.insert(HttpFraming::UnsupportedMediaType.status());
+        let mut statuses: BTreeSet<u16> = BTreeSet::new();
+        for code in declared.chain(implied) {
+            let verdict = self
+                .error_entry(code)
+                .is_some_and(|entry| entry["verdict"] == json!(true));
+            statuses.extend(code_statuses(code, verdict, item));
+        }
+        if has_body {
+            statuses.insert(415);
+        }
         statuses.into_iter().collect()
     }
 
-    /// The OpenAPI 3.1 document of this (HTTP) catalog (HTTP binding 5.2.1): `info` naming `schema` (and `skills_show` at
-    /// L2), one `post` per operation in catalog order with its `Input` as the request body, a success response (`202` for
-    /// `async`, `text/event-stream` with `x-atip-stream` for a stream) and one failure response per status its codes map
-    /// to; `components.schemas` holding `FailureEnvelope` and each operation's schemas as `<operation>.<Name>`.
+    /// The selectable and kept paths of a collection's items: the `fields` its `list` (else `get`) output declares.
+    pub fn target_fields(&self, collection: &str) -> Option<(Vec<String>, Vec<String>)> {
+        ["list", "get"].into_iter().find_map(|verb| {
+            let operation = self.operations.get(&format!("{collection}.{verb}"))?;
+            list(&operation["outputs"]).iter().find_map(|output| {
+                let fields = output["fields"].as_object()?;
+                let strings = |key: &str| {
+                    fields
+                        .get(key)
+                        .map_or_else(Default::default, list)
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect::<Vec<_>>()
+                };
+                Some((strings("paths"), strings("keep")))
+            })
+        })
+    }
+
+    /// The output schemas of an operation with `required` removed from every object cut node at and below the records
+    /// of an output that declares `fields`, and below each relation of the collection (Annex F5, Annex Q5 rule 5): the
+    /// components of a derived surface.
+    pub fn relaxed_schemas(&self, operation: &Value, answer: &Value) -> Map<String, Value> {
+        let mut schemas = answer["schemas"].as_object().cloned().unwrap_or_default();
+        let id = operation["operation"].as_str().unwrap_or_default();
+        let relations = self
+            .query_of(id)
+            .map_or_else(Default::default, |query| list(&query["relations"]).to_vec());
+        let mut targets: Vec<Location> = Vec::new();
+        for output in list(&operation["outputs"]) {
+            let Some(fields) = output["fields"].as_object() else {
+                continue;
+            };
+            let declared = &schemas;
+            let root = name_of_ref(output["schemaRef"].as_str().unwrap_or_default());
+            let mut current = cut(declared, Location::named(root));
+            for token in pointer_tokens(
+                fields
+                    .get("records")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            )
+            .unwrap_or_default()
+            {
+                current = current.and_then(|location| {
+                    let node = location.resolve(declared)?;
+                    node.get("properties")?.get(&token)?;
+                    cut(declared, location.child(&["properties", &token]))
+                });
+            }
+            current = current.and_then(|location| {
+                let node = location.resolve(declared)?;
+                if node["type"] == json!("array") {
+                    cut(declared, location.child(&["items"]))
+                } else {
+                    Some(location)
+                }
+            });
+            let Some(record) = current else {
+                continue;
+            };
+            targets.push(record.clone());
+            let paths: Vec<&str> = ["paths", "keep", "default"]
+                .into_iter()
+                .flat_map(|key| fields.get(key).map_or(&[][..], list))
+                .filter_map(Value::as_str)
+                .collect();
+            walk_paths(declared, &record, &paths, &mut targets);
+            for relation in &relations {
+                let name = name_of(relation);
+                let member = record.resolve(declared).and_then(|node| {
+                    node.get("properties")?.get(name)?;
+                    cut(declared, record.child(&["properties", name]))
+                });
+                let item = member.and_then(|location| {
+                    let node = location.resolve(declared)?;
+                    if node["type"] == json!("array") {
+                        cut(declared, location.child(&["items"]))
+                    } else {
+                        Some(location)
+                    }
+                });
+                let Some(item) = item else {
+                    continue;
+                };
+                targets.push(item.clone());
+                if let Some((paths, keep)) = relation["collection"]
+                    .as_str()
+                    .and_then(|collection| self.target_fields(collection))
+                {
+                    let all: Vec<&str> = paths.iter().chain(&keep).map(String::as_str).collect();
+                    walk_paths(declared, &item, &all, &mut targets);
+                }
+            }
+        }
+        for target in targets {
+            if let Some(node) = target.resolve_mut(&mut schemas) {
+                if node["type"] != json!("array") {
+                    if let Some(object) = node.as_object_mut() {
+                        object.remove("required");
+                    }
+                }
+            }
+        }
+        schemas
+    }
+
+    /// The schemas of an operation as a derived surface carries them (core 12.6, Annex F5): cut nodes relaxed,
+    /// `#/schemas/X` rewritten by `target`, `Input` left out.
+    pub fn surface_schemas(
+        &self,
+        operation: &Value,
+        answer: &Value,
+        target: &dyn Fn(&str) -> String,
+    ) -> Map<String, Value> {
+        self.relaxed_schemas(operation, answer)
+            .into_iter()
+            .filter(|(name, _)| name != "Input")
+            .map(|(name, mut schema)| {
+                rewrite_refs(&mut schema, target);
+                (name, schema)
+            })
+            .collect()
+    }
+
+    /// The OpenAPI 3.2.1 document of this (HTTP) catalog (HTTP binding 5.2.1): a pure function of the catalog, in
+    /// catalog order.
     pub fn openapi(&self) -> Value {
         let mut paths = Map::new();
         let mut components = Map::new();
         components.insert(
-            "FailureEnvelope".into(),
-            json!({"type": "object", "required": ["ok", "error", "meta"],
-                "properties": {"ok": {"const": false}, "error": error_fragment(), "meta": meta_fragment()}}),
+            "FailureProblem".into(),
+            json!({"type": "object", "required": ["type", "title", "status", "detail", "ok", "error", "meta"],
+                "properties": {"type": {"type": "string"}, "title": {"type": "string"}, "status": {"type": "integer"},
+                    "detail": {"type": "string"}, "instance": {"type": "string"}, "ok": {"const": false},
+                    "error": error_fragment(), "meta": meta_fragment()}}),
         );
+        let surface = self.surface();
         for id in self.operation_ids() {
             let (Some(operation), Some(answer)) = (self.operations.get(id), self.schemas.get(id))
             else {
                 continue;
             };
             let target = |name: &str| format!("#/components/schemas/{id}.{name}");
-            for (name, schema) in surface_schemas(operation, answer, &target) {
+            for (name, schema) in self.surface_schemas(operation, answer, &target) {
                 components.insert(format!("{id}.{name}"), schema);
             }
             let stream = list(&operation["outputs"])
                 .iter()
                 .find(|output| output["kind"] == json!("stream"));
-            let ok = http_success(operation.get("async").is_some());
-            let description = status_description(ok).unwrap_or_default();
-            let mut responses = Map::new();
-            let success = match stream {
-                Some(stream) => {
-                    json!({"description": description, "content": {"text/event-stream": {
-                    "schema": {"type": "string"},
-                    "x-atip-stream": {
-                        "eventRef": target(name_of_ref(stream["eventRef"].as_str().unwrap_or_default())),
-                        "schemaRef": target(name_of_ref(stream["schemaRef"].as_str().unwrap_or_default())),
-                    }}}})
-                }
-                None => json!({"description": description, "content": {"application/json": {
-                    "schema": {"type": "object", "required": ["ok", "data", "meta"],
-                        "properties": {"ok": {"const": true}, "data": data_schema(operation, &target),
-                            "meta": meta_fragment()}}}}}),
-            };
-            responses.insert(ok.to_string(), success);
-            for status in self.failure_statuses(operation) {
-                responses.insert(
-                    status.to_string(),
-                    json!({"description": status_description(status).unwrap_or_default(),
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/FailureEnvelope"}}}}),
+            if let Some(stream) = stream {
+                components.insert(
+                    format!("{id}.StreamItem"),
+                    stream_item(
+                        &target(name_of_ref(stream["eventRef"].as_str().unwrap_or_default())),
+                        &target(name_of_ref(
+                            stream["schemaRef"].as_str().unwrap_or_default(),
+                        )),
+                    ),
                 );
             }
-            let mut post = Map::new();
-            post.insert("operationId".into(), json!(id));
-            post.insert("summary".into(), operation["summary"].clone());
-            if let Some(note) = operation.get("effectNote") {
-                post.insert("description".into(), note.clone());
+            let input = &answer["schemas"]["Input"];
+            let properties = &input["properties"];
+            let arguments = self.full_arguments(operation);
+            let argument = |name: &str| arguments.iter().find(|argument| name_of(argument) == name);
+            let route = self.route(operation);
+            let item = self.is_item_operation(operation);
+            let mut parameters = Vec::new();
+            for segment in &route {
+                let name = match segment {
+                    RouteSegment::Id => "id",
+                    RouteSegment::Parent => "parent",
+                    RouteSegment::Literal(_) => continue,
+                };
+                parameters.push(json!({"name": name, "in": "path", "required": true, "schema": properties[name]}));
             }
-            post.insert("x-atip-effect".into(), operation["effect"].clone());
-            if let Some(idempotency) = operation.get("idempotency") {
-                post.insert("x-atip-idempotency".into(), idempotency.clone());
+            for control in CONTROL_ARGUMENTS {
+                if let Some(found) = argument(control) {
+                    parameters.push(
+                        json!({"name": control, "in": "query", "required": is_required(found),
+                        "schema": properties[control]}),
+                    );
+                }
             }
-            post.insert(
-                "requestBody".into(),
-                json!({"required": true, "content": {"application/json": {"schema": answer["schemas"]["Input"]}}}),
-            );
-            post.insert("responses".into(), Value::Object(responses));
-            paths.insert(crate::id::route("", id), json!({ "post": post }));
+            let methods = self.methods(operation);
+            let async_status = operation.get("async").is_some();
+            let own = if async_status {
+                "202"
+            } else if id::split(id).1 == "create" {
+                "201"
+            } else {
+                "200"
+            };
+            let previews =
+                argument("dryRun").is_some() || operation["effect"] == json!("destructive");
+            let ok: Vec<&str> = if own != "200" && previews {
+                vec![own, "200"]
+            } else {
+                vec![own]
+            };
+            let success = |status: &str| {
+                let description =
+                    status_description(status.parse().unwrap_or_default()).unwrap_or_default();
+                if stream.is_some() {
+                    json!({"description": description, "content": {"text/event-stream": {
+                        "itemSchema": {"$ref": format!("#/components/schemas/{id}.StreamItem")}}}})
+                } else {
+                    json!({"description": description, "content": {"application/json": {"schema": {
+                        "type": "object", "required": ["ok", "data", "meta"],
+                        "properties": {"ok": {"const": true}, "data": data_schema(operation, &target),
+                            "meta": meta_fragment()}}}}})
+                }
+            };
+            let path_item = paths
+                .entry(self.route_template(operation))
+                .or_insert_with(|| json!({}));
+            let lower: Vec<String> = methods.iter().map(|method| method.to_lowercase()).collect();
+            for method in ["get", "query", "post", "patch", "delete"] {
+                if !lower.iter().any(|held| held == method) {
+                    continue;
+                }
+                let has_body = matches!(method, "query" | "post" | "patch");
+                let operation_id = if method == "get" && lower.iter().any(|held| held == "query") {
+                    format!("{id}.get")
+                } else {
+                    id.to_string()
+                };
+                let mut document = Map::new();
+                document.insert("operationId".into(), json!(operation_id));
+                document.insert("summary".into(), operation["summary"].clone());
+                if let Some(note) = operation.get("effectNote") {
+                    document.insert("description".into(), note.clone());
+                }
+                document.insert("x-atip-effect".into(), operation["effect"].clone());
+                if let Some(idempotency) = operation.get("idempotency") {
+                    document.insert("x-atip-idempotency".into(), idempotency.clone());
+                }
+                let mut params = parameters.clone();
+                if let (Some(key), true) = (
+                    argument("idempotencyKey"),
+                    matches!(method, "post" | "patch" | "delete"),
+                ) {
+                    params.push(json!({"name": "Idempotency-Key", "in": "header", "required": is_required(key),
+                        "schema": properties["idempotencyKey"]}));
+                }
+                document.insert("parameters".into(), Value::Array(params));
+                if has_body {
+                    document.insert(
+                        "requestBody".into(),
+                        json!({"required": true, "content": {"application/json": {
+                            "schema": body_input(input, item, &target)}}}),
+                    );
+                }
+                let mut statuses: Vec<u16> =
+                    ok.iter().filter_map(|status| status.parse().ok()).collect();
+                statuses.extend(self.failure_statuses(operation, has_body));
+                statuses.sort_unstable();
+                statuses.dedup();
+                let mut responses = Map::new();
+                for status in statuses {
+                    let key = status.to_string();
+                    let response = if ok.contains(&key.as_str()) {
+                        success(&key)
+                    } else {
+                        json!({"description": status_description(status).unwrap_or_default(),
+                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/FailureProblem"}}}})
+                    };
+                    responses.insert(key, response);
+                }
+                document.insert("responses".into(), Value::Object(responses));
+                path_item[method] = Value::Object(document);
+            }
         }
-        let guide = if self.level() == "L2" {
-            "; the guide is the operation skills_show"
+        let guides = if self.level() == "L2" {
+            "; the guides are the operations skills.list and skills.get"
         } else {
             ""
         };
         json!({
-            "openapi": "3.1.1",
+            "openapi": "3.2.1",
             "info": {
                 "title": self.tool,
                 "version": self.tool_version,
-                "description": format!("{} over HTTP: every operation is a POST with a JSON body. The operation schema describes every operation, argument and error{guide}.", self.tool),
-                "x-atip": {"contract": CONTRACT, "contractVersion": CONTRACT_VERSION, "level": self.level()},
+                "description": format!("{} over HTTP: operations under /{surface}. The operation schema describes every collection, operation, argument and error{guides}.", self.tool),
+                "x-atip": {"contract": CONTRACT, "contractVersion": CONTRACT_VERSION, "surface": surface, "level": self.level()},
             },
             "paths": paths,
             "components": {"schemas": components},
         })
     }
+}
+
+/// Every `#/schemas/X` of a schema rewritten by `target`.
+fn rewrite_refs(schema: &mut Value, target: &dyn Fn(&str) -> String) {
+    walk_schemas_mut(schema, &mut |node| {
+        if let Some(Value::String(reference)) = node.get_mut("$ref") {
+            if let Some(name) = reference.strip_prefix("#/schemas/") {
+                *reference = target(name);
+            }
+        }
+    });
+}
+
+/// The body schema of an HTTP request (HTTP binding 5.2.1): `Input` without the path, query and header arguments
+/// (`id` only on an operation on an item), its references rewritten by `target`.
+fn body_input(input: &Value, item: bool, target: &dyn Fn(&str) -> String) -> Value {
+    let mut body = input.clone();
+    let travels = |name: &str| !(BODYLESS.contains(&name) && (name != "id" || item));
+    if let Some(object) = body.as_object_mut() {
+        if let Some(properties) = object.get_mut("properties").and_then(Value::as_object_mut) {
+            properties.retain(|name, _| travels(name));
+        }
+        let required: Vec<Value> = list(object.get("required").unwrap_or(&Value::Null))
+            .iter()
+            .filter(|name| name.as_str().is_some_and(travels))
+            .cloned()
+            .collect();
+        if required.is_empty() {
+            object.remove("required");
+        } else {
+            object.insert("required".into(), Value::Array(required));
+        }
+    }
+    rewrite_refs(&mut body, target);
+    body
 }
 
 /// The members every `error` has, as the derived surfaces state them.
@@ -889,33 +1626,67 @@ pub fn meta_fragment() -> Value {
             "schemaVersion": {"type": "string"}, "tool": {"type": "string"}, "toolVersion": {"type": "string"}}})
 }
 
+/// `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (HTTP binding 5.2.1).
+fn stream_item(event_ref: &str, result_ref: &str) -> Value {
+    json!({"oneOf": [
+        {"type": "object", "required": ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],
+            "properties": {"type": {"const": "start"}, "contract": {"const": CONTRACT}, "contractVersion": {"type": "string"},
+                "tool": {"type": "string"}, "toolVersion": {"type": "string"}, "operation": {"type": "string"},
+                "schemaVersion": {"type": "string"}, "output": {"type": "string"}}},
+        {"type": "object", "required": ["type", "data"], "properties": {"type": {"const": "event"}, "data": {"$ref": event_ref}}},
+        {"type": "object", "required": ["type", "result"], "properties": {"type": {"const": "end"},
+            "result": {"type": "object", "required": ["ok", "meta"], "properties": {"ok": {"type": "boolean"},
+                "data": {"$ref": result_ref}, "error": error_fragment(), "meta": meta_fragment()}}}},
+    ]})
+}
+
+/// The schema of a success's `data`: the one report output's, or a `oneOf` of them.
+fn data_schema(operation: &Value, target: &dyn Fn(&str) -> String) -> Value {
+    let refs: Vec<Value> = data_refs(operation)
+        .into_iter()
+        .map(|name| json!({ "$ref": target(name) }))
+        .collect();
+    match <[Value; 1]>::try_from(refs) {
+        Ok([one]) => one,
+        Err(refs) => json!({ "oneOf": refs }),
+    }
+}
+
+/// How deep a cut node may sit behind `$ref`s and null-admitting unions before the walk gives up: a schema that refers
+/// to itself in a loop resolves to nothing.
+const CUT_DEPTH: usize = 50;
+
 /// The schema of a cut node's resolution (Annex F5): through `$ref` (`#/schemas/<Name>`) and a `null`-admitting
 /// two-branch `anyOf` to the object or array schema; `None` when it resolves to nothing.
 pub fn cut_node<'s>(schemas: &'s Map<String, Value>, node: Option<&'s Value>) -> Option<&'s Value> {
     let mut current = node?;
-    for _ in 0..50 {
+    for _ in 0..CUT_DEPTH {
         let object = current.as_object()?;
         if let Some(reference) = object.get("$ref").and_then(Value::as_str) {
             current = schemas.get(name_of_ref(reference))?;
-        } else if let Some(branches) =
-            object
-                .get("anyOf")
-                .and_then(Value::as_array)
-                .filter(|branches| {
-                    branches.len() == 2
-                        && branches
-                            .iter()
-                            .any(|branch| branch["type"] == json!("null"))
-                })
-        {
-            current = branches
-                .iter()
-                .find(|branch| branch["type"] != json!("null"))?;
+        } else if let Some((_, branch)) = nullable_branch(object) {
+            current = branch;
         } else {
             return Some(current);
         }
     }
     None
+}
+
+/// The branch that is not `{"type": "null"}` of a two-branch `anyOf` that admits `null`, with its index.
+fn nullable_branch(object: &Map<String, Value>) -> Option<(usize, &Value)> {
+    object
+        .get("anyOf")
+        .and_then(Value::as_array)
+        .filter(|branches| {
+            branches.len() == 2
+                && branches
+                    .iter()
+                    .any(|branch| branch["type"] == json!("null"))
+        })?
+        .iter()
+        .enumerate()
+        .find(|(_, branch)| branch["type"] != json!("null"))
 }
 
 /// One segment of a field path (Annex F1): the member, and whether `[]` follows it.
@@ -984,109 +1755,43 @@ pub fn path_segments(path: &str) -> Option<Vec<PathSegment>> {
     Some(out)
 }
 
-/// The output schemas of an operation with `required` removed from every object cut node at and below the records of
-/// an output that declares `fields` (Annex F5): what a projected `data` validates against.
-pub fn relaxed_schemas(operation: &Value, answer: &Value) -> Map<String, Value> {
-    let mut schemas = answer["schemas"].as_object().cloned().unwrap_or_default();
-    for output in list(&operation["outputs"]) {
-        let Some(fields) = output["fields"].as_object() else {
-            continue;
-        };
-        // The cut nodes are found on the schemas as declared, then relaxed one by one by their location.
-        let mut targets: Vec<Location> = Vec::new();
-        {
-            let declared = &schemas;
-            let root = name_of_ref(output["schemaRef"].as_str().unwrap_or_default());
-            let mut current = cut_location(declared, declared.get(root), Location::named(root));
-            for token in pointer_tokens(
-                fields
-                    .get("records")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default(),
-            )
-            .unwrap_or_default()
-            {
-                current = current.and_then(|(_, location)| {
-                    let node = location.resolve(declared)?;
-                    let child = node.get("properties")?.get(&token)?;
-                    cut_location(
-                        declared,
-                        Some(child),
-                        location.child(&["properties", &token]),
-                    )
-                });
-            }
-            if let Some((node, location)) = &current {
-                if node["type"] == json!("array") {
-                    current = cut_location(declared, node.get("items"), location.child(&["items"]));
-                }
-            }
-            let Some((_, record)) = current else {
-                continue;
-            };
-            targets.push(record.clone());
-            let paths = ["paths", "keep", "default"]
-                .into_iter()
-                .flat_map(|key| fields.get(key).map_or(&[][..], list))
-                .filter_map(Value::as_str);
-            for path in paths {
-                let mut at = Some(record.clone());
-                for segment in path_segments(path).unwrap_or_default() {
-                    let Some(location) = at.take() else {
-                        break;
-                    };
-                    let Some(node) = location.resolve(declared) else {
-                        break;
-                    };
-                    let declared_member = node
-                        .get("properties")
-                        .and_then(Value::as_object)
-                        .is_some_and(|properties| properties.contains_key(&segment.key));
-                    let next = if declared_member {
-                        cut_location(
-                            declared,
-                            node["properties"].get(&segment.key),
-                            location.child(&["properties", &segment.key]),
-                        )
-                    } else if node
-                        .get("additionalProperties")
-                        .is_some_and(Value::is_object)
-                    {
-                        cut_location(
-                            declared,
-                            node.get("additionalProperties"),
-                            location.child(&["additionalProperties"]),
-                        )
-                    } else {
-                        None
-                    };
-                    let Some((node, location)) = next else {
-                        break;
-                    };
-                    targets.push(location.clone());
-                    at = Some(location.clone());
-                    if segment.array {
-                        let items =
-                            cut_location(declared, node.get("items"), location.child(&["items"]));
-                        if let Some((_, items)) = &items {
-                            targets.push(items.clone());
-                        }
-                        at = items.map(|(_, location)| location);
-                    }
-                }
-            }
-        }
-        for target in targets {
-            if let Some(node) = target.resolve_mut(&mut schemas) {
-                if node["type"] != json!("array") {
-                    if let Some(object) = node.as_object_mut() {
-                        object.remove("required");
-                    }
-                }
-            }
+/// A path as text (Annex F1): the inverse of [`path_segments`]; a member is bracketed exactly when it is not an
+/// identifier.
+pub fn spell_path(segments: &[PathSegment]) -> String {
+    let mut out = String::new();
+    for (at, segment) in segments.iter().enumerate() {
+        out.push_str(&key_path_segment(at == 0, &segment.key));
+        if segment.array {
+            out.push_str("[]");
         }
     }
-    schemas
+    out
+}
+
+/// One member of a path in its one spelling: `.name` (or `name` first), or `["key"]` for a name that is not an
+/// identifier.
+pub fn key_path_segment(first: bool, key: &str) -> String {
+    let identifier = key
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if identifier {
+        if first {
+            key.to_string()
+        } else {
+            format!(".{key}")
+        }
+    } else {
+        let escaped: String = key
+            .chars()
+            .flat_map(|c| match c {
+                '"' | '\\' => vec!['\\', c],
+                c => vec![c],
+            })
+            .collect();
+        format!("[\"{escaped}\"]")
+    }
 }
 
 /// Where a schema node lives in an operation's `schemas`: a named schema and the path of member names inside it.
@@ -1138,77 +1843,65 @@ impl Location {
     }
 }
 
-/// [`cut_node`] that also says where the node it resolves to lives, starting from `node` at `location`.
-fn cut_location<'s>(
-    schemas: &'s Map<String, Value>,
-    node: Option<&'s Value>,
-    location: Location,
-) -> Option<(&'s Value, Location)> {
-    let mut current = node?;
+/// [`cut_node`] that says where the node `location` resolves to lives.
+fn cut(schemas: &Map<String, Value>, location: Location) -> Option<Location> {
     let mut location = location;
-    for _ in 0..50 {
-        let object = current.as_object()?;
+    for _ in 0..CUT_DEPTH {
+        let object = location.resolve(schemas)?.as_object()?;
         if let Some(reference) = object.get("$ref").and_then(Value::as_str) {
-            let name = name_of_ref(reference);
-            current = schemas.get(name)?;
-            location = Location::named(name);
-        } else if let Some((index, branch)) = object
-            .get("anyOf")
-            .and_then(Value::as_array)
-            .filter(|branches| {
-                branches.len() == 2
-                    && branches
-                        .iter()
-                        .any(|branch| branch["type"] == json!("null"))
-            })
-            .and_then(|branches| {
-                branches
-                    .iter()
-                    .enumerate()
-                    .find(|(_, branch)| branch["type"] != json!("null"))
-            })
-        {
+            location = Location::named(name_of_ref(reference));
+        } else if let Some((index, _)) = nullable_branch(object) {
             location = location.child(&["anyOf", &index.to_string()]);
-            current = branch;
         } else {
-            return Some((current, location));
+            return Some(location);
         }
     }
     None
 }
 
-/// The schemas of an operation as a derived surface carries them (core 12.6, Annex F5): cut nodes relaxed,
-/// `#/schemas/X` rewritten by `target`, `Input` left out.
-pub fn surface_schemas(
-    operation: &Value,
-    answer: &Value,
-    target: &dyn Fn(&str) -> String,
-) -> Map<String, Value> {
-    relaxed_schemas(operation, answer)
-        .into_iter()
-        .filter(|(name, _)| name != "Input")
-        .map(|(name, mut schema)| {
-            walk_schemas_mut(&mut schema, &mut |node| {
-                if let Some(Value::String(reference)) = node.get_mut("$ref") {
-                    if let Some(name) = reference.strip_prefix("#/schemas/") {
-                        *reference = target(name);
-                    }
-                }
-            });
-            (name, schema)
-        })
-        .collect()
-}
-
-/// The schema of a success's `data`: the one report output's, or a `oneOf` of them.
-fn data_schema(operation: &Value, target: &dyn Fn(&str) -> String) -> Value {
-    let refs: Vec<Value> = data_refs(operation)
-        .into_iter()
-        .map(|name| json!({ "$ref": target(name) }))
-        .collect();
-    match <[Value; 1]>::try_from(refs) {
-        Ok([one]) => one,
-        Err(refs) => json!({ "oneOf": refs }),
+/// The cut nodes along each of `paths` below `record` (Annex F5): each member's schema (a declared member, else a map's
+/// `additionalProperties`) and, after `[]`, its `items`.
+fn walk_paths(
+    schemas: &Map<String, Value>,
+    record: &Location,
+    paths: &[&str],
+    targets: &mut Vec<Location>,
+) {
+    for path in paths {
+        let mut at = Some(record.clone());
+        for segment in path_segments(path).unwrap_or_default() {
+            let Some(location) = at.take() else {
+                break;
+            };
+            let Some(node) = location.resolve(schemas) else {
+                break;
+            };
+            let declared = node
+                .get("properties")
+                .and_then(Value::as_object)
+                .is_some_and(|properties| properties.contains_key(&segment.key));
+            let next = if declared {
+                cut(schemas, location.child(&["properties", &segment.key]))
+            } else if node
+                .get("additionalProperties")
+                .is_some_and(Value::is_object)
+            {
+                cut(schemas, location.child(&["additionalProperties"]))
+            } else {
+                None
+            };
+            let Some(next) = next else {
+                break;
+            };
+            targets.push(next.clone());
+            at = if segment.array {
+                let items = cut(schemas, next.child(&["items"]));
+                targets.extend(items.clone());
+                items
+            } else {
+                Some(next)
+            };
+        }
     }
 }
 
@@ -1223,23 +1916,54 @@ mod tests {
             json!({"name": "limit", "valueType": "integer", "default": 50, "domain": {"minimum": 1}, "help": "At most"}),
             json!({"name": "tag", "required": true, "repeatable": true, "domain": {"pattern": "^[a-z]+$"}, "help": "A tag"}),
             json!({"name": "role", "valueType": "enum", "possibleValues": ["owner", "member"], "help": "A role"}),
+            json!({"name": "where", "valueType": "json", "help": "Filter"}),
             reserved_argument("fields").expect("reserved").to_value(),
         ];
+        let query = json!({"fields": [], "limits": {"depth": 1, "conditions": 4, "listItems": 5, "maxLimit": 100}});
         assert_eq!(
-            derive_input(&arguments),
+            derive_input(&arguments, Some(&query)),
             json!({"type": "object", "additionalProperties": false, "properties": {
                 "team": {"type": "string", "description": "The team"},
-                "limit": {"type": "integer", "minimum": 1, "maximum": SAFE_INTEGER, "description": "At most", "default": 50},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "At most", "default": 50},
                 "tag": {"type": "array", "items": {"type": "string", "pattern": "^[a-z]+$"}, "minItems": 1, "description": "A tag"},
                 "role": {"type": "string", "enum": ["owner", "member"], "description": "A role"},
+                "where": {"$ref": "#/schemas/Where"},
                 "fields": {"type": "array", "items": {"type": "string"}}},
                 "required": ["team", "tag"]})
         );
     }
 
     #[test]
-    fn a_field_path_reads_as_segments() {
-        let segments = path_segments(r#"owners[].email"#).expect("a path");
+    fn the_where_layers_follow_annex_q6() {
+        let catalog = Catalog::default();
+        let query = json!({"fields": [
+                {"name": "role", "valueType": "enum", "possibleValues": ["a", "b"], "operators": ["$eq", "$in"], "help": "h"},
+                {"name": "tags", "repeatable": true, "operators": ["$contains"], "help": "h"}],
+            "limits": {"depth": 1, "conditions": 4, "listItems": 5, "maxLimit": 100}});
+        let layers = catalog.query_schemas(&query, true, false);
+        assert_eq!(
+            layers["WhereField0"],
+            json!({"anyOf": [{"type": "string", "enum": ["a", "b"]}, {"type": "object", "minProperties": 1,
+                "additionalProperties": false, "properties": {"$eq": {"type": "string", "enum": ["a", "b"]},
+                "$in": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}, "minItems": 1, "maxItems": 5, "uniqueItems": true}}}]})
+        );
+        assert_eq!(
+            layers["WhereField1"],
+            json!({"type": "object", "minProperties": 1, "additionalProperties": false,
+                "properties": {"$contains": {"type": "string"}}})
+        );
+        assert_eq!(layers["Where0"]["minProperties"], json!(1));
+        assert!(layers["Where1"].get("minProperties").is_none());
+        assert_eq!(
+            layers["Where1"]["properties"]["$not"],
+            json!({"$ref": "#/schemas/Where0"})
+        );
+        assert_eq!(layers["Where"], json!({"$ref": "#/schemas/Where1"}));
+    }
+
+    #[test]
+    fn a_field_path_reads_as_segments_and_spells_back() {
+        let segments = path_segments(r"owners[].email").expect("a path");
         assert_eq!(segments.len(), 2);
         assert!(segments[0].array && segments[0].key == "owners");
         let bracketed = path_segments(r#"["display-name"]"#).expect("a path");
@@ -1251,5 +1975,29 @@ mod tests {
             path_segments(r#"a["b\"c"]"#).expect("a path")[1].key,
             "b\"c"
         );
+        for path in [
+            r"owners[].email",
+            r#"attributes["http.status-code"]"#,
+            r#"["x.y"].value"#,
+        ] {
+            assert_eq!(spell_path(&path_segments(path).expect("a path")), path);
+        }
+    }
+
+    #[test]
+    fn a_deeply_nested_schema_is_walked_without_recursion() {
+        let mut schema = json!({"type": "string"});
+        // moved into each new object, never serialized: `json!` of a value clones it recursively
+        for _ in 0..100_000 {
+            schema = Value::Object(serde_json::Map::from_iter([("items".to_string(), schema)]));
+        }
+        let mut count = 0;
+        walk_schemas(&schema, &mut |_| count += 1);
+        assert_eq!(count, 100_001);
+        walk_schemas_mut(&mut schema, &mut |node| {
+            node.remove("type");
+        });
+        // dropping the value recurses inside serde_json; leak it so the test measures the walk alone
+        std::mem::forget(schema);
     }
 }

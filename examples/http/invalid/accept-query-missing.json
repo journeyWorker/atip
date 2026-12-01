@@ -1,0 +1,68 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Reads and writes of every kind: GET where nothing needs a body, QUERY where it does, 201 with Location, and a 422 verdict",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "QUERY",
+        "path": "/api/v1/members/export?fields=email",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "items": {
+              "items": [
+                {
+                  "id": "1",
+                  "email": "ada@example.org"
+                },
+                {
+                  "id": "2",
+                  "email": "grace@example.org"
+                }
+              ],
+              "total": 2
+            }
+          },
+          "meta": {
+            "operation": "members.export",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0",
+            "fields": [
+              "id",
+              "email"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

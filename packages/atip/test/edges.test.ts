@@ -1,0 +1,469 @@
+/**
+ * Requests at the edges of the profile and the surfaces, which the recorded exchanges do not show: `include` options,
+ * `where` values nested as deep as their bytes allow, a client-chosen `id` on `create` and a collection action, paths
+ * the router takes as they come, a dry run of an operation that accepts work, a body its framing does not announce, a
+ * CLI `--sort` path with a comma in a bracketed key, a cursor carried to another caller or context, the validation
+ * classes of a document that breaks two of them, and the package's own `search` ranking.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { z } from "zod";
+import {
+  answer,
+  CoreErrors,
+  defineCollection,
+  defineOperation,
+  defineTool,
+  fetchHandler,
+  type JsonObject,
+  renderHttpStep,
+  report,
+  runCli,
+} from "../src/index.ts";
+import { reserved } from "../src/zod.ts";
+import { acme } from "./acme.ts";
+
+const errorOf = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
+
+describe("include options are checked as the Include schema says (Annex Q5, Q6)", () => {
+  const list = (include: unknown) =>
+    acme().handle("http", { operation: "members.list", arguments: { team: "core", include: include as JsonObject } });
+
+  test("a limit that is no integer from 1 to the relation's maxLimit is INVALID_VALUE at its pointer", async () => {
+    for (const limit of [0, -5, 1.5, "5", null, 21])
+      expect(errorOf(await list({ owners: { limit } }))).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/include/owners/limit" });
+    expect(errorOf(await list({ owners: { limit: 20 } }))).toBeUndefined();
+  });
+
+  test("fields that is no list of field paths is INVALID_VALUE at its pointer", async () => {
+    for (const fields of ["name", 123, null, { name: true }])
+      expect(errorOf(await list({ owners: { fields } }))).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/include/owners/fields" });
+    expect(errorOf(await list({ owners: { fields: [7] } }))).toMatchObject({ reason: "INVALID_VALUE", field: "/include/owners/fields/0" });
+  });
+});
+
+describe("a where nested as deep as input.maxBytes allows is refused, not a crash (Annex Q3)", () => {
+  const list = (text: string) =>
+    acme().handle("http", { operation: "members.list", arguments: JSON.parse(text) as JsonObject }, { bytes: text.length });
+
+  test("5000 nested $not are TOO_COMPLEX", async () => {
+    const where = `${'{"$not":'.repeat(5000)}{"name":"Ada"}${"}".repeat(5000)}`;
+    expect(errorOf(await list(`{"team":"core","where":${where}}`))).toMatchObject({ code: "INPUT_TOO_LARGE", reason: "TOO_COMPLEX", field: "/where" });
+  });
+
+  test("a field value of 20000 nested arrays, bare or as an operand, is INVALID_VALUE", async () => {
+    const deep = `${"[".repeat(20_000)}1${"]".repeat(20_000)}`;
+    expect(errorOf(await list(`{"team":"core","where":{"name":${deep}}}`))).toMatchObject({ reason: "INVALID_VALUE", field: "/where/name" });
+    expect(errorOf(await list(`{"team":"core","where":{"name":{"$in":${deep}}}}`))).toMatchObject({ reason: "INVALID_VALUE", field: "/where/name/$in" });
+  });
+});
+
+/** A collection whose `create` takes a client-chosen `id`, a collection action that looks one up, and a list that pages. */
+const notesTool = (seen: { sort?: unknown } = {}, environment: { account: string } = { account: "main" }) => {
+  const Note = z.object({ id: z.string(), title: z.string() });
+  return defineTool({
+    name: "notes",
+    version: "1.0.0",
+    level: "L1",
+    surface: "v1",
+    collections: [
+      defineCollection({
+        collection: "notes",
+        summary: "Notes: create, find, get, list",
+        query: {
+          defaultSort: ["title"],
+          fields: [
+            { name: 'attributes["a,b"]', operators: ["$eq"], sortable: true, help: "An attribute whose key holds a comma" },
+            { name: "title", operators: ["$eq"], sortable: true, help: "The title" },
+          ],
+          limits: { depth: 1, conditions: 4, listItems: 10, maxLimit: 50 },
+        },
+      }),
+    ],
+    operations: [
+      defineOperation(
+        {
+          operation: "notes.create",
+          summary: "Create a note",
+          effect: "write",
+          idempotency: "appends",
+          input: z.object({ id: z.string().optional().describe("The new note's id, when the caller chooses it"), title: z.string().describe("The title") }),
+          outputs: [report("Note", Note)],
+          examples: [{ title: "Plans" }],
+        },
+        (args) => Effect.succeed({ id: args.id ?? "n9", title: args.title }),
+      ),
+      defineOperation(
+        {
+          operation: "notes.find",
+          summary: "Find a note by the id its author chose",
+          effect: "read",
+          on: "collection",
+          input: z.object({ id: z.string().describe("The id the author chose") }),
+          outputs: [report("Found", z.object({ found: z.boolean() }))],
+          examples: [{ id: "n1" }],
+        },
+        (args) => Effect.succeed({ found: args.id === "n1" }),
+      ),
+      defineOperation(
+        {
+          operation: "notes.get",
+          summary: "Show a note",
+          effect: "read",
+          input: z.object({ id: reserved.id }),
+          outputs: [report("Note", Note)],
+          examples: [{ id: "n1" }],
+        },
+        (args) => Effect.succeed({ id: args.id, title: "Plans" }),
+      ),
+      defineOperation(
+        {
+          operation: "notes.list",
+          summary: "List the notes of the account",
+          effect: "read",
+          input: z.object({ limit: reserved.limit, cursor: reserved.cursor, all: reserved.all, where: reserved.where, sort: reserved.sort }),
+          outputs: [report("Notes", z.object({ items: z.array(Note) }))],
+          examples: [{}],
+          // the account comes from the environment, not from an argument
+          context: () => Effect.succeed({ account: environment.account }),
+        },
+        (args, context) => {
+          seen.sort = args.sort;
+          // the cursor is bound to the caller and the context it was issued for (core 8.1.2)
+          const binding = `${context.caller ?? ""}/${String(context.context?.["account"])}`;
+          if (args.cursor !== undefined && args.cursor !== Buffer.from(binding).toString("base64url"))
+            return CoreErrors.CURSOR_INVALID.fail({ message: "the cursor was issued to another caller or context", reason: "FOREIGN", field: "/cursor" });
+          const page = args.cursor === undefined ? { returned: 1, nextCursor: Buffer.from(binding).toString("base64url") } : { returned: 1 };
+          return Effect.succeed(answer({ items: [{ id: "n1", title: "Plans" }] }, { page }));
+        },
+      ),
+    ],
+  });
+};
+
+describe("a client-chosen id on create and on a collection action is a body argument (core 4.1.5)", () => {
+  const http = fetchHandler(notesTool(), { base: "/api" });
+  const send = (method: string, path: string, body: JsonObject) =>
+    http(new Request(`https://notes.example/api/v1/${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+
+  test("it travels in the body over HTTP", async () => {
+    const created = await send("POST", "notes", { id: "n1", title: "Plans" });
+    expect(created.status).toBe(201);
+    expect(created.headers.get("location")).toBe("/api/v1/notes/n1");
+    expect(((await created.json()) as { data: unknown }).data).toEqual({ id: "n1", title: "Plans" });
+    const found = await send("QUERY", "notes/find", { id: "n1" });
+    expect(found.status).toBe(200);
+    expect(((await found.json()) as { data: unknown }).data).toEqual({ found: true });
+  });
+
+  test("OpenAPI puts it in the request body, and a read that requires it takes QUERY alone", () => {
+    const paths = notesTool().openApi()["paths"] as Record<string, Record<string, JsonObject>>;
+    const bodyOf = (path: string, method: string) =>
+      ((paths[path]?.[method]?.["requestBody"] as JsonObject)["content"] as Record<string, JsonObject>)["application/json"]?.["schema"] as JsonObject;
+    expect(Object.keys(bodyOf("/v1/notes", "post")["properties"] as JsonObject)).toContain("id");
+    expect(bodyOf("/v1/notes/find", "query")["required"]).toEqual(["id"]);
+    expect(Object.keys(paths["/v1/notes/find"] ?? {})).toEqual(["query"]);
+  });
+
+  test("a step renders it into the body", () => {
+    const catalog = notesTool().catalog("http");
+    expect(renderHttpStep(catalog, { operation: "notes.create", arguments: { id: "n1", title: "Plans" } }, "/api")).toMatchObject({
+      method: "POST",
+      path: "/api/v1/notes",
+      body: { id: "n1", title: "Plans" },
+    });
+    expect(renderHttpStep(catalog, { operation: "notes.find", arguments: { id: "n1" } })).toMatchObject({ method: "QUERY", path: "/v1/notes/find", body: { id: "n1" } });
+  });
+});
+
+describe("paths are taken as the Request holds them (binding-http 2.1.3)", () => {
+  const http = fetchHandler(acme(), { base: "/api" });
+  const get = (path: string) => http(new Request(`https://acme.example/api/v1/${path}`));
+
+  test("an encoded slash is decoded once into the id and refused there", async () => {
+    const answer = await get("members/%2F");
+    expect(answer.status).toBe(422);
+    expect(((await answer.json()) as { error: unknown }).error).toMatchObject({ code: "INPUT_INVALID", field: "/id" });
+  });
+
+  test("an empty segment matches nothing", async () => {
+    const answer = await http(new Request("https://acme.example/api/v1//members"));
+    expect(answer.status).toBe(404);
+  });
+
+  test("a step refuses an id or parent that cannot travel in a path, or that names an action of its collection (3.3 step 1)", () => {
+    const catalog = acme().catalog("http");
+    for (const id of [".", "..", "a/b", "", "find"])
+      expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: { id } })).toThrow("binding-http 3.3 step 1");
+    expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: { parent: "recent" } })).toThrow("binding-http 3.3 step 1");
+    expect(renderHttpStep(catalog, { operation: "members.get", arguments: { id: "7" } }).path).toBe("/v1/members/7");
+  });
+});
+
+describe("a dry run of an operation that accepts work accepts none: 200, not 202 (Table T3)", () => {
+  const WORK = { createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
+  const jobs = defineTool({
+    name: "jobs",
+    version: "1.0.0",
+    level: "L2",
+    surface: "v1",
+    collections: [defineCollection({ collection: "jobs", summary: "Jobs: create, get" })],
+    operations: [
+      defineOperation(
+        {
+          operation: "jobs.create",
+          summary: "Start a job",
+          effect: "write",
+          idempotency: "appends",
+          async: { monitor: "jobs.get" },
+          input: z.object({ dryRun: reserved.dryRun }),
+          outputs: [report("Job", z.object({ id: z.string() }))],
+          examples: [{}],
+        },
+        (args) => Effect.succeed(args.dryRun === true ? { id: "j1" } : answer({ id: "j1" }, { work: { id: "j1", ...WORK } })),
+      ),
+      defineOperation(
+        {
+          operation: "jobs.get",
+          summary: "Show a job",
+          effect: "read",
+          input: z.object({ id: reserved.id, wait: reserved.wait, timeout: reserved.timeout }),
+          outputs: [report("Job", z.object({ id: z.string() }))],
+          examples: [{ id: "j1" }],
+        },
+        (args) => Effect.succeed(answer({ id: args.id }, { work: { id: args.id, state: "working", ...WORK } })),
+      ),
+    ],
+    guides: [{ id: "jobs", description: "How to follow a job", text: "Start a job, then follow it." }],
+  });
+  const post = (body: JsonObject) =>
+    fetchHandler(jobs)(new Request("https://jobs.example/v1/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+
+  test("over HTTP", async () => {
+    const dry = await post({ dryRun: true });
+    expect(dry.status).toBe(200);
+    expect(dry.headers.get("location")).toBeNull();
+    const accepted = await post({});
+    expect(accepted.status).toBe(202);
+    expect(accepted.headers.get("location")).toBe("/v1/jobs/j1");
+  });
+
+  test("in OpenAPI", () => {
+    const paths = jobs.openApi()["paths"] as Record<string, Record<string, JsonObject>>;
+    expect(Object.keys(paths["/v1/jobs"]?.["post"]?.["responses"] as JsonObject)).toEqual(expect.arrayContaining(["200", "202"]));
+  });
+});
+
+describe("a monitor requires no argument but id (core 9.1)", () => {
+  const WORK = { createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
+  const tool = (monitorInput: z.ZodObject, example: JsonObject) =>
+    defineTool({
+      name: "jobs",
+      version: "1.0.0",
+      level: "L2",
+      surface: "v1",
+      collections: [defineCollection({ collection: "jobs", summary: "Jobs: create, get" })],
+      operations: [
+        defineOperation(
+          {
+            operation: "jobs.create",
+            summary: "Start a job",
+            effect: "write",
+            idempotency: "appends",
+            async: { monitor: "jobs.get" },
+            input: z.object({}),
+            outputs: [report("Job", z.object({ id: z.string() }))],
+            examples: [{}],
+          },
+          () => Effect.succeed(answer({ id: "j1" }, { work: { id: "j1", ...WORK } })),
+        ),
+        defineOperation(
+          {
+            operation: "jobs.get",
+            summary: "Show a job",
+            effect: "read",
+            input: monitorInput,
+            outputs: [report("Job", z.object({ id: z.string() }))],
+            examples: [example],
+          },
+          (args) => Effect.succeed(answer({ id: String(args["id"]) }, { work: { id: String(args["id"]), state: "working", ...WORK } })),
+        ),
+      ],
+      guides: [{ id: "jobs", description: "How to follow a job", text: "Start a job, then follow it." }],
+    });
+
+  test("a monitor that requires another argument is refused when the tool is defined", () => {
+    expect(() => tool(z.object({ id: reserved.id, wait: reserved.wait, timeout: reserved.timeout, team: z.string().describe("The team") }), { id: "j1", team: "core" })).toThrow(
+      /jobs.create: async.monitor jobs.get requires team/,
+    );
+  });
+
+  test("a monitor that takes id, wait and timeout is accepted", () => {
+    expect(() => tool(z.object({ id: reserved.id, wait: reserved.wait, timeout: reserved.timeout }), { id: "j1" })).not.toThrow();
+  });
+});
+
+describe("a body is what the request holds, not what its headers say (binding-http 2.3.3, 4.4)", () => {
+  const http = fetchHandler(acme(), { base: "/api" });
+  const empty = () => new ReadableStream<Uint8Array>({ start: (controller) => controller.close() });
+  const request = (method: string, path: string, init: { headers?: Record<string, string>; body?: ReadableStream<Uint8Array> | string } = {}) =>
+    http(new Request(`https://acme.example/api/v1/${path}`, { method, duplex: "half", ...init } as RequestInit));
+
+  test("a GET or DELETE whose stream is empty and whose length nobody declared carries no body", async () => {
+    expect((await request("GET", "quota", { body: empty() })).status).toBe((await request("GET", "quota")).status);
+    const without = await request("DELETE", "members/7");
+    expect((await request("DELETE", "members/7", { body: empty() })).status).toBe(without.status);
+    expect(without.status).not.toBe(400);
+  });
+
+  test("bytes behind a Content-Length of 0 or of no number still meet input.maxBytes", async () => {
+    // `build` takes a body of at most 4096 bytes
+    for (const length of ["0", "abc"]) {
+      const answer = await request("POST", "build", { headers: { "content-type": "application/json", "content-length": length }, body: " ".repeat(100_000) });
+      expect(answer.status).toBe(413);
+    }
+  });
+
+  test("and a GET with bytes behind a Content-Length of 0 carries a body", async () => {
+    expect((await request("GET", "quota", { headers: { "content-length": "0" }, body: "{}" })).status).toBe(400);
+  });
+});
+
+describe("CLI --sort splits as --fields does (Annex Q4, F1)", () => {
+  test("a comma inside a bracketed key stays in its path", async () => {
+    const seen: { sort?: unknown } = {};
+    let stdout = "";
+    const exit = await runCli(notesTool(seen), ["notes", "list", '--sort=-attributes["a,b"],title', "--json"], {
+      env: {},
+      stdinIsTty: true,
+      readStdin: async () => new Uint8Array(),
+      readFile: async () => {
+        throw new Error("no file");
+      },
+      stdout: (chunk) => {
+        stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+      },
+      stderr: () => {},
+    });
+    expect({ exit, stdout: stdout.slice(0, 200) }).toMatchObject({ exit: 0 });
+    expect(seen.sort).toEqual(['-attributes["a,b"]', "title"]);
+  });
+});
+
+describe("a cursor is bound to the caller and the context it was issued for (core 8.1.2)", () => {
+  const environment = { account: "main" };
+  const http = fetchHandler(notesTool({}, environment), {
+    base: "/api",
+    authenticate: (request) => ({ caller: request.headers.get("authorization") ?? "anonymous" }),
+  });
+  const list = async (caller: string, cursor?: string) => {
+    const query = cursor === undefined ? "" : `?cursor=${cursor}`;
+    const response = await http(new Request(`https://notes.example/api/v1/notes${query}`, { headers: { authorization: caller } }));
+    return (await response.json()) as { error?: { code: string }; meta: { page?: { nextCursor?: string }; context?: JsonObject } };
+  };
+
+  test("the caller it was issued to pages on; another caller, or the same caller in another context, is refused", async () => {
+    const first = await list("a");
+    expect(first.meta.context).toEqual({ account: "main" });
+    const cursor = first.meta.page?.nextCursor as string;
+    expect((await list("a", cursor)).error).toBeUndefined();
+    expect((await list("b", cursor)).error).toMatchObject({ code: "CURSOR_INVALID" });
+    environment.account = "other";
+    const there = await list("a", cursor);
+    expect(there.error).toMatchObject({ code: "CURSOR_INVALID" });
+    expect(there.meta.context).toEqual({ account: "other" });
+  });
+});
+
+describe("a document that breaks two validation classes is answered by the first (core 4.4 step 2)", () => {
+  // examples/core/invalid/input-acme.*-before-*.json: one document per adjacent pair of classes
+  const INVALID = new URL("../../../examples/core/invalid/", import.meta.url);
+  const expected: Readonly<Record<string, JsonObject>> = {
+    "input-acme.members.get.limits-before-id.json": { code: "INPUT_TOO_LARGE", reason: "TOO_COMPLEX", field: "/include/owners/where" },
+    "input-acme.members.get.id-before-profile.json": { code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/id" },
+    "input-acme.members.list.profile-before-max-limit.json": { code: "INPUT_INVALID", reason: "SORT_NOT_ALLOWED", field: "/sort/0" },
+    "input-acme.members.list.include-fields-before-limit.json": { code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/include/owners/fields/0" },
+    "input-acme.members.list.max-limit-before-required.json": { code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/limit" },
+    "input-acme.members.list.required-before-unknown.json": { code: "INPUT_INVALID", reason: "MISSING_ARGUMENT", field: "/team" },
+    "input-acme.members.list.unknown-before-values.json": { code: "INPUT_INVALID", reason: "UNKNOWN_ARGUMENT", field: "/bogus" },
+  };
+
+  test("every boundary of the examples, on every binding", async () => {
+    const boundaries = readdirSync(INVALID).filter((name) => name.startsWith("input-acme.") && name.includes("-before-"));
+    expect(boundaries.toSorted()).toEqual(Object.keys(expected).toSorted());
+    for (const name of boundaries) {
+      const operation = name.replace(/^input-acme\./, "").split(".").slice(0, 2).join(".");
+      const document = JSON.parse(readFileSync(new URL(name, INVALID), "utf8")) as JsonObject;
+      for (const binding of ["cli", "http", "mcp"] as const)
+        expect(errorOf(await acme().handle(binding, { operation, arguments: document })), `${name} on ${binding}`).toMatchObject(expected[name] as JsonObject);
+    }
+  });
+});
+
+describe("the package's own search ranking (core 12.7.1: the ranking is the tool's choice)", () => {
+  const tool = defineTool({
+    name: "notes",
+    version: "1.0.0",
+    level: "L1",
+    surface: "v1",
+    collections: [defineCollection({ collection: "notes", summary: "Notes: create, delete, list" })],
+    operations: [
+      defineOperation(
+        {
+          operation: "notes.create",
+          summary: "Add a note",
+          effect: "write",
+          idempotency: "appends",
+          input: z.object({}),
+          outputs: [report("Done", z.object({}))],
+          examples: [{}],
+        },
+        () => Effect.succeed({}),
+      ),
+      defineOperation(
+        {
+          operation: "notes.delete",
+          summary: "Delete a note",
+          effect: "write",
+          idempotency: "replay-safe",
+          input: z.object({ id: reserved.id }),
+          outputs: [report("Done", z.object({}))],
+          examples: [{ id: "n1" }],
+        },
+        () => Effect.succeed({}),
+      ),
+      defineOperation(
+        {
+          operation: "notes.list",
+          summary: "List the notes",
+          effect: "read",
+          input: z.object({}),
+          outputs: [report("Done", z.object({}))],
+          examples: [{}],
+        },
+        () => Effect.succeed({}),
+      ),
+    ],
+  });
+  const search = async (query: string) => {
+    const answered = await tool.handle("cli", { operation: "schema", arguments: { search: query } });
+    const data = (answered.kind === "envelope" ? answered.envelope["data"] : {}) as { operations: ReadonlyArray<JsonObject> };
+    return data.operations.map((entry) => entry["operation"]);
+  };
+
+  test("it answers the operations whose summary and id cover the most words of the task", async () => {
+    expect(await search("delete a note")).toEqual(["notes.delete"]);
+  });
+
+  test("operations that tie are answered in the order the tool declares them; no match is an empty answer", async () => {
+    expect(await search("notes")).toEqual(["notes.create", "notes.delete", "notes.list"]);
+    expect(await search("deploy")).toEqual([]);
+  });
+});
+
+test("a step that lacks the id or parent its path needs is not rendered (binding-http 3.3 step 1)", () => {
+  const catalog = acme().catalog("http");
+  expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: {} })).toThrow("binding-http 3.3 step 1");
+  expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: {} })).toThrow("binding-http 3.3 step 1");
+});

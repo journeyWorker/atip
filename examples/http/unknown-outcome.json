@@ -1,6 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
+  "title": "An outcome that is not known: reconcile, then read",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -8,40 +9,45 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
-  "title": "An unknown outcome keeps the key: the repeat is refused with RECONCILIATION_REQUIRED and names where to look",
   "exchanges": [
     {
-      "scenario": "report-failure-acme-deploy_start-unknown",
+      "scenario": "report-failure-acme-deploys.create-unknown",
       "request": {
         "method": "POST",
-        "path": "/api/deploy/start",
+        "path": "/api/v1/deploys",
         "headers": {
           "authorization": "Bearer example-token",
+          "idempotency-key": "\"release-43\"",
           "content-type": "application/json"
         },
         "body": {
-          "environment": "canary",
-          "idempotencyKey": "release-43"
+          "environment": "canary"
         }
       },
       "response": {
         "status": 500,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
         },
         "body": {
+          "type": "/api/v1/schema/errors/INTERNAL",
+          "title": "A bug in acme",
+          "status": 500,
+          "detail": "an unexpected defect: Error: the deploy queue closed the connection",
           "ok": false,
           "error": {
             "code": "INTERNAL",
             "message": "an unexpected defect: Error: the deploy queue closed the connection",
-            "retryable": false,
-            "refused": false
+            "refused": false,
+            "retryable": false
           },
           "meta": {
-            "operation": "deploy_start",
+            "operation": "deploys.create",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -52,42 +58,47 @@
       }
     },
     {
-      "scenario": "report-failure-acme-deploy_start-reconciliation-required",
+      "scenario": "report-failure-acme-deploys.create-reconciliation-required",
       "request": {
         "method": "POST",
-        "path": "/api/deploy/start",
+        "path": "/api/v1/deploys",
         "headers": {
           "authorization": "Bearer example-token",
+          "idempotency-key": "\"release-43\"",
           "content-type": "application/json"
         },
         "body": {
-          "environment": "canary",
-          "idempotencyKey": "release-43"
+          "environment": "canary"
         }
       },
       "response": {
         "status": 400,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
         },
         "body": {
+          "type": "/api/v1/schema/errors/RECONCILIATION_REQUIRED",
+          "title": "The first request with this idempotencyKey may have started the deployment, and acme cannot tell whether it did",
+          "status": 400,
+          "detail": "the outcome of the first request with the key release-43 is unknown, so the key stays reserved; nothing was started again",
           "ok": false,
           "error": {
             "code": "RECONCILIATION_REQUIRED",
             "message": "the outcome of the first request with the key release-43 is unknown, so the key stays reserved; nothing was started again",
-            "retryable": false,
-            "refused": true,
             "field": "/idempotencyKey",
             "hint": {
               "text": "see whether the deployment was recorded",
-              "operation": "deploy_history",
+              "operation": "deploys.history",
               "arguments": {
                 "group": "production"
               }
-            }
+            },
+            "retryable": false,
+            "refused": true
           },
           "meta": {
-            "operation": "deploy_start",
+            "operation": "deploys.create",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
@@ -95,7 +106,7 @@
             "toolVersion": "1.0.0",
             "next": [
               {
-                "operation": "deploy_history",
+                "operation": "deploys.history",
                 "arguments": {
                   "group": "production"
                 },
@@ -107,14 +118,14 @@
       }
     },
     {
-      "scenario": "report-acme-deploy_history",
+      "scenario": "report-acme-deploys.history",
       "from": {
         "exchange": 1,
         "next": 0
       },
       "request": {
-        "method": "POST",
-        "path": "/api/deploy/history",
+        "method": "QUERY",
+        "path": "/api/v1/deploys/history",
         "headers": {
           "authorization": "Bearer example-token",
           "content-type": "application/json"
@@ -126,7 +137,9 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
         },
         "body": {
           "ok": true,
@@ -140,7 +153,7 @@
             ]
           },
           "meta": {
-            "operation": "deploy_history",
+            "operation": "deploys.history",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",

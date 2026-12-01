@@ -29,11 +29,6 @@ pub(crate) fn texts(value: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whether `value` is `true`.
-pub(crate) fn is_true(value: &Value) -> bool {
-    *value == Value::Bool(true)
-}
-
 /// Whether a member is present, whatever its value (`Object.hasOwn`).
 pub(crate) fn has(value: &Value, name: &str) -> bool {
     value.get(name).is_some()
@@ -103,6 +98,11 @@ pub(crate) fn pointer_tokens(pointer: &str) -> Vec<String> {
         .split('/')
         .map(|token| token.replace("~1", "/").replace("~0", "~"))
         .collect()
+}
+
+/// One token of an RFC 6901 pointer, escaped.
+pub(crate) fn escape_pointer(token: &str) -> String {
+    token.replace('~', "~0").replace('/', "~1")
 }
 
 /// The value an RFC 6901 pointer names in `document`.

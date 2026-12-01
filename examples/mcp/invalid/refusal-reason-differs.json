@@ -1,0 +1,73 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Refusals through the tools: unknown operations, wrong tool, bad arguments, and queries over their limits",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.list",
+            "arguments": {
+              "team": "core",
+              "sort": [
+                "tags"
+              ]
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 12,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"tags is not sortable\",\"field\":\"/sort/0\",\"expected\":[\"id\",\"name\",\"joinedAt\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "INPUT_INVALID",
+              "reason": "INVALID_VALUE",
+              "message": "tags is not sortable",
+              "field": "/sort/0",
+              "expected": [
+                "id",
+                "name",
+                "joinedAt"
+              ],
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    }
+  ]
+}

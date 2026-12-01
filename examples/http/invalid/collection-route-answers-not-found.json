@@ -1,0 +1,69 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "The order of the checks: the first step that fails answers",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/OPERATION_NOT_FOUND",
+          "title": "The operation id or collection is not in the catalog",
+          "status": 404,
+          "detail": "no operation was named",
+          "ok": false,
+          "error": {
+            "code": "OPERATION_NOT_FOUND",
+            "message": "no operation was named",
+            "expected": [
+              "build",
+              "schema",
+              "deploys",
+              "filters",
+              "members",
+              "pages",
+              "skills",
+              "comments",
+              "quota",
+              "users"
+            ],
+            "hint": {
+              "text": "pick one of the operations or collections"
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

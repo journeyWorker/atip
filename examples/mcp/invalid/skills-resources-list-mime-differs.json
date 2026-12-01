@@ -1,0 +1,48 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "The guides as the Skills extension: skills/list, skills/get, resources, and the guides through read",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "resources/list",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "resultType": "complete",
+          "resources": [
+            {
+              "uri": "skill://acme/SKILL.md",
+              "name": "acme",
+              "description": "How to read acme's answers and find its operations",
+              "mimeType": "text/plain"
+            },
+            {
+              "uri": "skill://deploy/SKILL.md",
+              "name": "deploy",
+              "description": "How to deploy to an environment and follow the deployment",
+              "mimeType": "text/markdown"
+            }
+          ],
+          "ttlMs": 3600000,
+          "cacheScope": "public"
+        }
+      }
+    }
+  ]
+}

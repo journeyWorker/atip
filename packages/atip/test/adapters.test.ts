@@ -32,67 +32,68 @@ const cli = async (argv: ReadonlyArray<string>, options: { stdin?: string; tty?:
 
 describe("CLI", () => {
   test("a control argument inside --input is refused by pointer", async () => {
-    const run = await cli(["member", "list", '--input={"team":"core","limit":2}', "--json"]);
+    const run = await cli(["members", "list", '--input={"team":"core","limit":2}', "--json"]);
     expect(run.exit).toBe(2);
     expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "CONTROL_IN_DOCUMENT", field: "/limit" });
   });
 
   test("argv and --input that disagree are INPUT_CONFLICT", async () => {
-    const run = await cli(["member", "list", "-t", "core", '--input={"team":"ops"}', "--json"]);
+    const run = await cli(["members", "list", "-t", "core", '--input={"team":"ops"}', "--json"]);
     expect(run.exit).toBe(2);
     expect(run.error()).toMatchObject({ code: "INPUT_CONFLICT", field: "/team" });
   });
 
   test("an empty piece of a comma list is refused", async () => {
-    const run = await cli(["member", "select", "-t", "core", "--tag", "lead,,oncall", "--json"]);
+    const run = await cli(["members", "select", "-t", "core", "--tag", "lead,,oncall", "--json"]);
     expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/tag/1", received: "" });
   });
 
   test("an atMostOne constraint names the argument to drop", async () => {
-    const run = await cli(["member", "list", "-t", "core", "--limit", "2", "--all", "--json"]);
+    const run = await cli(["members", "list", "-t", "core", "--limit", "2", "--all", "--json"]);
     expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "CONSTRAINT", field: "/all" });
   });
 
   test("an undeclared short option is a syntax refusal", async () => {
-    const run = await cli(["member", "list", "-x", "--json"]);
+    const run = await cli(["members", "list", "-x", "--json"]);
     expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "SYNTAX", field: "" });
   });
 
   test("a batch from NDJSON on stdin runs every item", async () => {
-    const run = await cli(["member", "tag", "--input", "-", "--json"], { stdin: '{"number":7,"tag":"core"}\n{"number":8,"tag":"lead"}\n' });
+    const run = await cli(["members", "tag", "--input", "-", "--json"], { stdin: '{"id":"7","tag":"core"}\n{"id":"8","tag":"lead"}\n' });
     expect(run.exit).toBe(0);
     expect(JSON.parse(run.stdout).data.items.map((item: { status: string }) => item.status)).toEqual(["written", "unchanged"]);
   });
 
   test("--input - on a terminal is refused", async () => {
-    const run = await cli(["member", "show", "--input", "-", "--json"], { tty: true });
+    const run = await cli(["members", "get", "--input", "-", "--json"], { tty: true });
     expect(run.error()).toMatchObject({ code: "INPUT_INVALID", field: "" });
     expect(run.error()["message"]).toContain("terminal");
   });
 
-  test("the root help names schema and skills show on its first line", async () => {
+  test("the root help names schema, skills list and skills get on its first line", async () => {
     const run = await cli(["--help"]);
     expect(run.exit).toBe(0);
     expect(run.stdout.split("\n")[0]).toContain("`acme schema --json`");
-    expect(run.stdout.split("\n")[0]).toContain("`acme skills show`");
+    expect(run.stdout.split("\n")[0]).toContain("`acme skills list`");
+    expect(run.stdout.split("\n")[0]).toContain("`acme skills get <ID>`");
   });
 
   test("--help with --json resolves the words, then points to schema", async () => {
-    const run = await cli(["member", "list", "--help", "--json"]);
+    const run = await cli(["members", "list", "--help", "--json"]);
     expect(run.exit).toBe(2);
     expect(run.error()).toMatchObject({
       code: "INPUT_INVALID",
       field: "",
-      hint: { operation: "schema", arguments: { operation: "member_list" } },
+      hint: { operation: "schema", arguments: { operation: "members.list" } },
     });
-    expect((await cli(["member", "lst", "--help", "--json"])).error()["code"]).toBe("OPERATION_NOT_FOUND");
+    expect((await cli(["members", "lst", "--help", "--json"])).error()["code"]).toBe("OPERATION_NOT_FOUND");
   });
 
   test("text mode: a refusal prints nothing on stdout and the message on stderr", async () => {
-    const run = await cli(["member", "show", "41"]);
+    const run = await cli(["members", "get", "41"]);
     expect(run.exit).toBe(2);
     expect(run.stdout).toBe("");
-    expect(run.stderr).toContain("no member has number 41");
+    expect(run.stderr).toContain("no member has id 41");
   });
 
   test("--version prints the tool and its version", async () => {
@@ -102,18 +103,18 @@ describe("CLI", () => {
 
 describe("HTTP", () => {
   const fetch = fetchHandler(acme(), { base: "/api" });
-  const post = (path: string, body: string) =>
-    fetch(new Request(`https://acme.example/api/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body }));
+  const send = (method: string, path: string, body: string) =>
+    fetch(new Request(`https://acme.example/api/v1/${path}`, { method, headers: { "content-type": "application/json" }, body }));
 
   test("a body over input.maxBytes is 413 before it is parsed", async () => {
-    const answer = await post("member/show", `{"number":${"1".repeat(5000)}}`);
+    const answer = await send("POST", "build", `{"verbose":${"1".repeat(5000)}}`);
     expect(answer.status).toBe(413);
     expect(((await answer.json()) as { error: unknown }).error).toMatchObject({ code: "INPUT_TOO_LARGE", field: "" });
   });
 
   test("an empty body is the empty input document", async () => {
-    const answer = await post("deploy/history", "");
-    expect(answer.status).toBe(400);
+    const answer = await send("QUERY", "deploys/history", "");
+    expect(answer.status).toBe(422);
     expect(((await answer.json()) as { error: unknown }).error).toMatchObject({ reason: "MISSING_ARGUMENT", field: "/group" });
   });
 });
@@ -138,13 +139,13 @@ describe("MCP", () => {
         supportedVersions: ["2026-07-28"],
         capabilities: { tools: {} },
         cacheScope: "public",
-        ttlMs: 0,
+        ttlMs: 60_000,
         _meta: { "io.modelcontextprotocol/serverInfo": { name: "acme", version: "1.0.0" } },
       },
     });
     expect((discovered?.["result"] as { instructions: string }).instructions.split("\n")[0]).toContain('{"operation":"schema"}');
     expect(await request(2, "tools/list")).toMatchObject({ result: { resultType: "complete", ttlMs: 86_400_000, cacheScope: "public" } });
-    expect(await call(3, { operation: "member_show", arguments: { number: 7 } })).toMatchObject({ result: { resultType: "complete", isError: false } });
+    expect(await call(3, { operation: "members.get", arguments: { id: "7" } })).toMatchObject({ result: { resultType: "complete", isError: false } });
     const initialize = await mcp.handle({ jsonrpc: "2.0", id: 4, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } });
     expect(initialize).toMatchObject({ error: { code: -32602, data: { supported: ["2026-07-28"] } } });
     expect(initialize?.["result"]).toBeUndefined();
@@ -158,7 +159,7 @@ describe("MCP", () => {
 
   test("framing errors are JSON-RPC errors", async () => {
     expect(await mcp.handle("{not json")).toMatchObject({ error: { code: -32700 } });
-    expect(await request(1, "resources/list")).toMatchObject({ error: { code: -32601 } });
+    expect(await request(1, "prompts/list")).toMatchObject({ error: { code: -32601 } });
     expect(await mcp.handle({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } })).toBeUndefined();
   });
 
@@ -191,7 +192,7 @@ describe("MCP", () => {
   });
 
   test("an operation through another effect's tool is WRONG_TOOL", async () => {
-    const answer = (await call(2, { operation: "member_purge", arguments: { team: "core", before: "2020-01-01" } })) as {
+    const answer = (await call(2, { operation: "members.purge", arguments: { team: "core", before: "2020-01-01" } })) as {
       result: { isError: boolean; structuredContent: { error: unknown } };
     };
     expect(answer.result.isError).toBe(true);
@@ -200,7 +201,7 @@ describe("MCP", () => {
       reason: "WRONG_TOOL",
       refused: true,
       field: "/operation",
-      hint: { text: "call member_purge through the destructive tool", operation: "member_purge", arguments: { team: "core", before: "2020-01-01" } },
+      hint: { text: "call it through the destructive tool", operation: "members.purge", arguments: { team: "core", before: "2020-01-01" } },
     });
   });
 
@@ -214,7 +215,7 @@ describe("MCP", () => {
       expect(answer.result.structuredContent.error["received"]).toEqual(received);
       expect(answer.result.structuredContent.meta.operation).toBe("schema");
     }
-    const wrong = (await call(5, { operation: "member_purge", arguments: [] })) as { result: { structuredContent: { error: { reason: string } } } };
+    const wrong = (await call(5, { operation: "members.purge", arguments: [] })) as { result: { structuredContent: { error: { reason: string } } } };
     expect(wrong.result.structuredContent.error.reason).toBe("WRONG_TOOL");
     const omitted = (await call(6, { operation: "schema" })) as { result: { isError: boolean } };
     expect(omitted.result.isError).toBe(false);
@@ -238,7 +239,7 @@ describe("preview and commit", () => {
   let records = 3;
   const purge = defineOperation(
     {
-      operation: "log_purge",
+      operation: "purge",
       summary: "Delete the log",
       effect: "destructive",
       idempotency: "replay-safe",
@@ -251,19 +252,19 @@ describe("preview and commit", () => {
       commit: () => Effect.sync(() => ({ records: 0 })),
     },
   );
-  const tool = defineTool({ name: "logs", version: "0.1.0", level: "L1", groups: { log: "The log" }, operations: [purge] });
+  const tool = defineTool({ name: "logs", version: "0.1.0", level: "L1", surface: "v1", operations: [purge] });
 
   test("the package computes the digest, and a changed plan is stale", async () => {
-    const preview = await tool.handle("http", { operation: "log_purge", arguments: {} });
+    const preview = await tool.handle("http", { operation: "purge", arguments: {} });
     const envelope = preview.kind === "envelope" ? preview.envelope : {};
     const digest = (envelope["data"] as { planDigest: string }).planDigest;
     expect(digest).toMatch(new RegExp(PLAN_DIGEST_PATTERN));
     records = 4;
-    const stale = await tool.handle("http", { operation: "log_purge", arguments: { commit: true, planDigest: digest } });
+    const stale = await tool.handle("http", { operation: "purge", arguments: { commit: true, planDigest: digest } });
     expect(stale.kind === "envelope" && stale.envelope["error"]).toMatchObject({ code: "PLAN_STALE", field: "/planDigest" });
-    const again = await tool.handle("http", { operation: "log_purge", arguments: {} });
+    const again = await tool.handle("http", { operation: "purge", arguments: {} });
     const fresh = ((again.kind === "envelope" ? again.envelope : {})["data"] as { planDigest: string }).planDigest;
-    const done = await tool.handle("http", { operation: "log_purge", arguments: { commit: true, planDigest: fresh } });
+    const done = await tool.handle("http", { operation: "purge", arguments: { commit: true, planDigest: fresh } });
     expect(done.kind === "envelope" && done.envelope["data"]).toEqual({ records: 0, committed: true });
   });
 });

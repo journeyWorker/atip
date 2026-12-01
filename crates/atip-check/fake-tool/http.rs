@@ -1,9 +1,9 @@
 //! The fake tool's HTTP binding: `fake serve` listens on the loopback interface under the base `/fake` and serves the
 //! same operations, on the same state (the working directory), with the `atip` crate's HTTP adapter (`atip::http`): the
-//! order of Table T10, the statuses of Table T3, event streams, and `openapi.json`. `FAKE_TOKEN` in the environment
-//! makes it take `Authorization: Bearer <token>` on every route, the discovery routes included; `schema`, `skills_show`
-//! and the discovery routes answer without one. Each seed named `http…`
-//! breaks one rule of the binding.
+//! routes the catalog folds under `/fake/v1`, the order of Table T10, the statuses and headers of Table T3, problem
+//! details, event streams, and the discovery routes. `FAKE_TOKEN` in the environment makes it take
+//! `Authorization: Bearer <token>` on every route; `schema`, `skills.list`, `skills.get` and the discovery routes answer
+//! without one. Each seed named `http…` breaks one rule of the binding.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -12,16 +12,19 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use atip::http::{Access, Head, Refusal, Route};
-use atip::{Binding, Catalog, Envelope};
+use atip::http::{Access, Call, Deployment, Framed, Head, Refusal, Response, Target};
+use atip::{Binding, Catalog, Envelope, Error};
 
-use crate::{failure, meta, outgoing, run, seeded, Reply, DESCRIBED, ERRORS, TOOL};
+use crate::{meta, outgoing, run, seeded, Reply, DESCRIBED, TOOL};
 
 /// The base every route of the fake hangs under.
 pub const BASE: &str = "/fake";
 
 /// The operations that answer a request without a caller.
-const OPEN: [&str; 2] = ["schema", "skills_show"];
+const OPEN: [&str; 3] = ["schema", "skills.list", "skills.get"];
+
+/// How long a discovery answer may be cached.
+const MAX_AGE: u64 = 300;
 
 /// The catalog the HTTP binding serves (core 12.2.2).
 pub static CATALOG: LazyLock<Catalog> =
@@ -77,16 +80,13 @@ fn read_head(reader: &mut BufReader<TcpStream>) -> Option<Received> {
     })
 }
 
-/// What one request is answered with.
-enum Answer {
-    Json(u16, Value, Vec<(&'static str, String)>),
-    Events(Vec<Value>),
-}
-
 fn reason_phrase(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        201 => "Created",
         202 => "Accepted",
+        204 => "No Content",
+        304 => "Not Modified",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
@@ -95,6 +95,8 @@ fn reason_phrase(status: u16) -> &'static str {
         409 => "Conflict",
         413 => "Content Too Large",
         415 => "Unsupported Media Type",
+        422 => "Unprocessable Content",
+        429 => "Too Many Requests",
         501 => "Not Implemented",
         503 => "Service Unavailable",
         504 => "Gateway Timeout",
@@ -102,119 +104,33 @@ fn reason_phrase(status: u16) -> &'static str {
     }
 }
 
-/// Writes `answer`; to a `HEAD` request the headers of the answer to a `GET` and no body (RFC 9110 9.3.2).
-fn write(stream: &mut TcpStream, answer: Answer, head_request: bool) {
-    let (status, mut headers, body) = match answer {
-        Answer::Json(status, body, headers) => {
-            let text = atip::line(&body);
-            (status, headers, text.into_bytes())
+/// Writes `response`. A `204` and a `304` have no `Content-Length`, nor has the answer to a `HEAD` request, which is the
+/// answer to a `GET` without its body (RFC 9110 8.6, 9.3.2).
+fn write(stream: &mut TcpStream, response: &Response, head_request: bool) {
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\n",
+        response.status,
+        reason_phrase(response.status)
+    );
+    for (name, value) in &response.headers {
+        if name.eq_ignore_ascii_case("connection") {
+            continue;
         }
-        Answer::Events(lines) => {
-            let mut body = String::new();
-            for (at, line) in lines.iter().enumerate() {
-                if seeded("httpSseId") {
-                    body.push_str(&format!("id: {at}\n"));
-                }
-                body.push_str(&atip::http::sse_event(line));
-            }
-            (
-                200,
-                vec![("content-type", atip::http::EVENT_STREAM.to_string())],
-                body.into_bytes(),
-            )
-        }
-    };
-    if !headers.iter().any(|(name, _)| *name == "content-type") {
-        headers.insert(0, ("content-type", atip::http::JSON.to_string()));
-    }
-    let mut head = format!("HTTP/1.1 {status} {}\r\n", reason_phrase(status));
-    for (name, value) in &headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
-    head.push_str(&format!(
-        "content-length: {}\r\nconnection: close\r\n\r\n",
-        body.len()
-    ));
+    if !head_request && !matches!(response.status, 204 | 304) {
+        head.push_str(&format!("Content-Length: {}\r\n", response.body.len()));
+    }
+    head.push_str("Connection: close\r\n\r\n");
     let _written = stream
         .write_all(head.as_bytes())
-        .and_then(|()| {
-            if head_request {
-                Ok(())
-            } else {
-                stream.write_all(&body)
-            }
-        })
+        .and_then(|()| stream.write_all(response.body.as_bytes()))
         .and_then(|()| stream.flush());
     // What the client sent and the fake did not read is drained, so that closing sends no reset before the answer.
     let _shut = stream.shutdown(Shutdown::Write);
     let _limited = stream.set_read_timeout(Some(Duration::from_millis(200)));
     let mut sink = [0u8; 8192];
     while matches!(stream.read(&mut sink), Ok(read) if read > 0) {}
-}
-
-/// The `WWW-Authenticate` challenge of a `401` (RFC 6750 section 3): a realm; no `error` for a request without a
-/// credential, `invalid_token` for an invalid or expired one.
-fn challenge(reason: Option<&str>) -> String {
-    if seeded("httpBareChallenge") {
-        return "Bearer".to_string();
-    }
-    let invalid = matches!(reason, Some("INVALID" | "EXPIRED"))
-        || (reason == Some("MISSING") && seeded("httpMissingChallengeError"));
-    if invalid {
-        format!("Bearer realm=\"{TOOL}\", error=\"invalid_token\"")
-    } else {
-        format!("Bearer realm=\"{TOOL}\"")
-    }
-}
-
-/// The answer of a refusal before the operation ran.
-fn refused(refusal: Refusal) -> Answer {
-    let mut headers = Vec::new();
-    if let Some(allow) = refusal.allow.filter(|_| !seeded("httpNoAllow")) {
-        headers.push(("allow", allow.to_string()));
-    }
-    if refusal.status == 401 && !seeded("httpNoChallenge") {
-        headers.push(("www-authenticate", challenge(refusal.error.reason_name())));
-    }
-    let Reply::One(envelope) = failure(refusal.operation.as_deref(), refusal.error) else {
-        unreachable!("a failure is one envelope")
-    };
-    let mut answer = envelope_answer(&envelope, false);
-    if let Answer::Json(status, _, extra) = &mut answer {
-        *status = refusal.status;
-        extra.extend(headers);
-    }
-    answer
-}
-
-/// The answer of an envelope: the status of Table T3 (202 for accepted work), and the seeds that change it.
-fn envelope_answer(envelope: &Envelope, accepted: bool) -> Answer {
-    let value = outgoing(envelope);
-    let code = value["error"]["code"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
-    let mut status = envelope.http_status(accepted);
-    if seeded("httpStaleStatus400") && code == "PLAN_STALE" {
-        status = 400;
-    }
-    if seeded("httpAccepted200") && status == 202 {
-        status = 200;
-    }
-    if seeded("httpRefusalOk") && value["error"]["reason"] == "UNKNOWN_ARGUMENT" {
-        status = 200;
-    }
-    let mut headers = Vec::new();
-    if seeded("httpTextContentType") && code == "OPERATION_NOT_FOUND" {
-        headers.push(("content-type", "text/plain".to_string()));
-    }
-    if status == 401 && !seeded("httpNoChallenge") {
-        headers.push((
-            "www-authenticate",
-            challenge(value["error"]["reason"].as_str()),
-        ));
-    }
-    Answer::Json(status, value, headers)
 }
 
 fn answer(stream: TcpStream) {
@@ -226,8 +142,8 @@ fn answer(stream: TcpStream) {
         return;
     };
     let mut writer = stream;
-    let answered = process(&received, &mut reader);
-    write(&mut writer, answered, received.method == "HEAD");
+    let response = process(&received, &mut reader);
+    write(&mut writer, &response, received.method == "HEAD");
 }
 
 /// The body of a request: `length` bytes when it declares them, else the chunks of a `Transfer-Encoding: chunked` body;
@@ -264,181 +180,327 @@ fn read_body(reader: &mut BufReader<TcpStream>, length: u64, chunked: bool, limi
     body
 }
 
-/// One request, in the order of Table T10.
-fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Answer {
-    let catalog = &*CATALOG;
-    let (path, query) = atip::http::split_target(&received.target);
-    let length = received
-        .header("content-length")
-        .and_then(|length| length.parse::<u64>().ok())
-        .unwrap_or(0);
-    let chunked = received.header("transfer-encoding").is_some();
-    let content_type = received.header("content-type");
-    let mut head = Head {
-        method: &received.method,
-        path,
-        query,
-        content_type,
-        length,
-        transfer_encoding: chunked,
+/// The `WWW-Authenticate` challenges of a `401` (RFC 6750 section 3): a realm; `invalid_token` for an invalid or
+/// expired credential, and with `httpMissingChallengeError` for a missing one too.
+fn challenges() -> (String, String) {
+    if seeded("httpBareChallenge") {
+        return ("Bearer".to_string(), "Bearer".to_string());
+    }
+    let invalid = format!("Bearer realm=\"{TOOL}\", error=\"invalid_token\"");
+    let missing = if seeded("httpMissingChallengeError") {
+        invalid.clone()
+    } else {
+        format!("Bearer realm=\"{TOOL}\"")
     };
+    (missing, invalid)
+}
+
+/// What the server answers with, for one request.
+struct Server<'r> {
+    catalog: &'static Catalog,
+    deployment: Deployment<'r>,
+}
+
+impl Server<'_> {
+    /// The answer of `envelope`, the one the fake's seeds see on its way out ([`outgoing`]), framed by `frame`.
+    fn framed(&self, envelope: &Envelope, frame: impl FnOnce(&Envelope) -> Response) -> Response {
+        let value = outgoing(envelope);
+        let mut response = frame(envelope);
+        seeded_response(&mut response, &value);
+        response
+    }
+
+    /// The answer of a refusal before the operation ran.
+    fn refused(&self, refusal: &Refusal) -> Response {
+        let operation = refusal.operation.as_deref();
+        let envelope = Envelope::failure(refusal.error.clone(), meta(operation));
+        let mut response = self.framed(&envelope, |_| {
+            refusal.respond(self.catalog, &self.deployment)
+        });
+        if seeded("httpNoAllow") {
+            response
+                .headers
+                .retain(|(name, _)| !name.eq_ignore_ascii_case("allow"));
+        }
+        response
+    }
+}
+
+/// The seeds that change an answer: its body becomes the envelope as the seeds left it (`value`), its status and
+/// content type as the `http…` seeds say.
+fn seeded_response(response: &mut Response, value: &Value) {
+    if !response.body.is_empty() {
+        if let Ok(Value::Object(mut body)) = serde_json::from_str::<Value>(&response.body) {
+            if let Some(members) = value.as_object() {
+                for (name, member) in members {
+                    body.insert(name.clone(), member.clone());
+                }
+            }
+            response.body = atip::line(&Value::Object(body));
+        }
+    }
+    let code = value["error"]["code"].as_str().unwrap_or_default();
+    let mut status = response.status;
+    if seeded("httpStaleStatus400") && code == "PLAN_STALE" {
+        status = 400;
+    }
+    if seeded("httpAccepted200") && status == 202 {
+        status = 200;
+    }
+    if seeded("httpRefusalOk") && value["error"]["reason"] == "UNKNOWN_ARGUMENT" {
+        status = 200;
+    }
+    if status != response.status {
+        response.status = status;
+        if let Ok(Value::Object(mut body)) = serde_json::from_str::<Value>(&response.body) {
+            if body.contains_key("status") {
+                body.insert("status".into(), json!(status));
+                response.body = atip::line(&Value::Object(body));
+            }
+        }
+    }
+    if seeded("httpTextContentType") && code == "OPERATION_NOT_FOUND" {
+        for (name, content_type) in &mut response.headers {
+            if name.eq_ignore_ascii_case("content-type") {
+                *content_type = "text/plain".to_string();
+            }
+        }
+    }
+}
+
+/// One request, in the order of Table T10.
+fn process(received: &Received, reader: &mut BufReader<TcpStream>) -> Response {
+    let catalog = &*CATALOG;
+    let base_url = format!(
+        "http://{}{BASE}",
+        received.header("host").unwrap_or("127.0.0.1")
+    );
+    let (missing, invalid) = challenges();
+    let server = Server {
+        catalog,
+        deployment: Deployment {
+            base: &base_url,
+            challenge: &missing,
+            invalid_challenge: &invalid,
+            max_age: MAX_AGE,
+            private: false,
+        },
+    };
+    let mut response = respond(&server, received, reader);
+    if seeded("httpNoChallenge") {
+        response
+            .headers
+            .retain(|(name, _)| !name.eq_ignore_ascii_case("www-authenticate"));
+    }
+    response
+}
+
+fn respond(
+    server: &Server<'_>,
+    received: &Received,
+    reader: &mut BufReader<TcpStream>,
+) -> Response {
+    let catalog = server.catalog;
+    let mut head = Head::new(&received.method, &received.target);
+    head.content_type = received.header("content-type");
+    head.content_length = received
+        .header("content-length")
+        .and_then(|length| length.parse::<u64>().ok());
+    head.transfer_encoding = received.header("transfer-encoding").is_some();
+    head.idempotency_key = received.header("idempotency-key");
+    head.if_none_match = received.header("if-none-match");
     if seeded("httpHeadRefused") && head.method == "HEAD" {
         head.method = "PUT";
     }
     if seeded("httpMediaIgnored") {
         head.content_type = Some(atip::http::JSON);
     }
-    if seeded("httpQueryIgnored") {
-        head.query = "";
+    // `httpQueryIgnored`: the names of the query string that are no control argument are dropped, not refused
+    let controls_only: Option<String> =
+        head.query
+            .filter(|_| seeded("httpQueryIgnored"))
+            .map(|query| {
+                query
+                    .split('&')
+                    .filter(|pair| {
+                        atip::step::is_control(pair.split('=').next().unwrap_or_default())
+                    })
+                    .collect::<Vec<_>>()
+                    .join("&")
+            });
+    if let Some(query) = &controls_only {
+        head.query = Some(query);
     }
-    if seeded("httpOrderSwapped") && head.method == "POST" && !head.query.is_empty() {
-        return refused(Refusal {
-            status: 400,
-            allow: None,
-            close: false,
-            operation: None,
-            error: atip::HttpFraming::QueryString.error("no argument travels in the URL"),
-        });
+    if seeded("httpOrderSwapped") && head.query.is_some_and(|query| !query.is_empty()) {
+        head.content_type = Some(atip::http::JSON);
     }
-    let route = match atip::http::frame(BASE, &head) {
-        Ok(route) => route,
-        Err(refusal) => return refused(refusal),
-    };
+    let early = seeded("httpBodyBeforeLength").then(|| {
+        read_body(
+            reader,
+            head.content_length.unwrap_or(0),
+            head.transfer_encoding,
+            u64::MAX,
+        )
+    });
+    let target = atip::http::resolve(catalog, BASE, head.path);
+    let discovering = matches!(
+        target,
+        Target::OpenApi | Target::ApiCatalog | Target::ErrorEntry(_)
+    );
     let token = std::env::var("FAKE_TOKEN").ok();
-    let open = |id: &str| token.is_none() || OPEN.contains(&id);
     let caller = match (&token, received.header("authorization")) {
         (Some(token), Some(credential)) => {
-            let discovering = matches!(route, Route::OpenApi | Route::ApiCatalog);
             if credential != format!("Bearer {token}")
                 && !(discovering && seeded("httpDiscoveryOpen"))
             {
-                return refused(Refusal::unauthenticated(
+                let mut refusal = Refusal::unauthenticated(
                     "INVALID",
                     "the bearer token is not the one fake issued",
-                ));
+                );
+                // every answer of a route that takes QUERY carries Accept-Query, but a 401 MISSING (HTTP binding 2.2.2)
+                refusal.accept_query =
+                    matches!(&target, Target::Route(route) if route.accepts_query(catalog));
+                return server.refused(&refusal);
             }
             true
         }
         _ => false,
     };
+    let open = |id: &str| token.is_none() || OPEN.contains(&id);
     let access = Access {
         caller,
         open: &open,
     };
-    if matches!(route, Route::OpenApi | Route::ApiCatalog) {
-        if let Err(refusal) = atip::http::discovery(access) {
-            return refused(refusal);
-        }
-    }
-    let id = match route {
-        Route::OpenApi => {
-            let mut document = catalog.openapi();
-            if seeded("httpOpenApiStale") {
-                document["paths"]["/status"]["post"]["summary"] = json!("Count things");
+    let framed = match atip::http::frame(catalog, BASE, &head, access) {
+        Ok(framed) => framed,
+        Err(mut refusal) => {
+            if seeded("httpEnumerableRoutes") && refusal.status == 401 {
+                if let Target::Route(route) = &target {
+                    if let Some(operation) = route.operations.first() {
+                        refusal.error = Error::core(
+                            "AUTHENTICATION_REQUIRED",
+                            format!(
+                                "{} takes a caller and the request has no credential",
+                                operation["operation"].as_str().unwrap_or_default()
+                            ),
+                        )
+                        .reason("MISSING");
+                    }
+                }
             }
-            return Answer::Json(200, document, Vec::new());
+            return server.refused(&refusal);
         }
-        Route::ApiCatalog => {
-            let base = format!(
-                "http://{}{BASE}",
-                received.header("host").unwrap_or_default()
-            );
-            return Answer::Json(
-                200,
-                json!({"linkset": [{"anchor": base, "service-desc": [{"href": format!("{base}/openapi.json"), "type": "application/json"}]}]}),
-                vec![("content-type", "application/linkset+json".to_string())],
-            );
+    };
+    match framed {
+        Framed::Options {
+            allow,
+            accept_query,
+        } => atip::http::options(catalog, server.deployment.base, &allow, accept_query),
+        Framed::Discovery(target) => {
+            let mut response = atip::http::discovery(catalog, &server.deployment, &target, &head);
+            if seeded("httpOpenApiStale") && target == Target::OpenApi {
+                stale_openapi(&mut response);
+            }
+            response
         }
-        Route::Operation(id) => Some(id),
-        Route::Outside => None,
-    };
-    let Some(id) = id else {
-        return refused(atip::http::unknown(catalog, path, access));
-    };
-    if seeded("httpBodyBeforeLength") && catalog.operation(&id).is_some() {
-        let body = read_body(reader, length, chunked, u64::MAX);
-        return match atip::http::resolve(catalog, &id, length, access) {
-            Ok(document) => operation(&id, document, &body),
-            Err(refusal) => refused(refusal),
-        };
+        Framed::Call(call) => {
+            let body = match early {
+                Some(body) => body,
+                None if call.has_body => read_body(
+                    reader,
+                    head.content_length.unwrap_or(0),
+                    head.transfer_encoding,
+                    call.read_limit(),
+                ),
+                None => Vec::new(),
+            };
+            operation(server, &call, &head, &body)
+        }
     }
-    let document = match atip::http::resolve(catalog, &id, length, access) {
-        Ok(document) => document,
-        Err(refusal)
-            if seeded("httpEnumerableRoutes")
-                && refusal.status == 401
-                && catalog.operation(&id).is_some() =>
-        {
-            return refused(Refusal::unauthenticated(
-                "MISSING",
-                format!("{id} takes a caller and the request has no credential"),
-            ));
-        }
-        Err(refusal) => return refused(refusal),
-    };
-    let body = read_body(reader, length, chunked, atip::http::read_limit(document));
-    operation(&id, document, &body)
 }
 
-/// The operation `id` (its document `document`) on the body `bytes`, once the request is framed and resolved.
-fn operation(id: &str, document: &Value, bytes: &[u8]) -> Answer {
-    if seeded("httpEmptyBodyRefused") && bytes.is_empty() {
-        return refused(Refusal {
+/// `httpOpenApiStale`: the OpenAPI document says another summary than the catalog.
+fn stale_openapi(response: &mut Response) {
+    let Ok(mut document) = serde_json::from_str::<Value>(&response.body) else {
+        return;
+    };
+    let first = document["paths"]
+        .as_object_mut()
+        .and_then(|paths| paths.values_mut().next())
+        .and_then(Value::as_object_mut)
+        .and_then(|methods| {
+            methods
+                .values_mut()
+                .find(|operation| operation.get("summary").is_some())
+        });
+    if let Some(operation) = first {
+        operation["summary"] = json!("Count things");
+        response.body = atip::line(&document);
+    }
+}
+
+/// The operation of `call` on the body `bytes`, once the request is framed.
+fn operation(server: &Server<'_>, call: &Call<'_>, head: &Head<'_>, bytes: &[u8]) -> Response {
+    let catalog = server.catalog;
+    let id = call.id();
+    if seeded("httpEmptyBodyRefused") && bytes.is_empty() && call.method == "QUERY" {
+        return server.refused(&Refusal {
             status: 400,
-            allow: None,
+            allow: Vec::new(),
+            accept_query: call.accept_query,
             close: false,
             operation: Some(id.to_string()),
-            error: atip::HttpFraming::NotJson.error("the body is empty"),
+            error: Error::core("INPUT_INVALID", "the body is empty")
+                .reason("NOT_JSON")
+                .field(""),
         });
     }
-    let document = match atip::http::body(id, document, bytes) {
+    let document = match call.assemble(catalog, bytes) {
         Ok(document) => document,
         Err(mut refusal) => {
             if seeded("httpNotObjectInvalid") && refusal.error.reason_name() == Some("NOT_OBJECT") {
-                refusal.error = atip::Error::core("INPUT_INVALID", "the body is not an object")
+                refusal.error = Error::core("INPUT_INVALID", "the body is not an object")
                     .reason("INVALID_VALUE")
                     .field("");
+                refusal.status = 422;
             }
-            return refused(refusal);
+            return server.refused(&refusal);
         }
     };
-    let Some((_, arguments, constraints, input)) =
-        DESCRIBED.specs.iter().find(|(spec, ..)| spec == id)
-    else {
-        return refused(Refusal {
-            status: 500,
-            allow: None,
-            close: false,
-            operation: Some(id.to_string()),
-            error: atip::Error::core("INTERNAL", "no spec"),
-        });
+    let answer = |envelope: &Envelope| {
+        server.framed(envelope, |envelope| {
+            atip::http::respond(catalog, &server.deployment, call, head, &document, envelope)
+        })
     };
-    let spec = atip::input::Spec {
-        operation: id,
-        arguments,
-        constraints,
-        input: *input,
-        errors: &ERRORS,
+    let Some(spec) = DESCRIBED.spec(id) else {
+        return answer(&Envelope::failure(
+            Error::core("INTERNAL", "no spec"),
+            meta(Some(id)),
+        ));
     };
     let request = match atip::input::document(&spec, &document) {
         Ok(request) => request,
-        Err(error) => {
-            let Reply::One(envelope) = failure(Some(id), error) else {
-                unreachable!("a failure is one envelope")
-            };
-            return envelope_answer(&envelope, false);
-        }
+        Err(error) => return answer(&Envelope::failure(error, meta(Some(id)))),
     };
-    let accepted = CATALOG
-        .operation(id)
-        .is_some_and(|op| op["async"].is_object());
     match run(id, &request, false) {
-        Reply::One(envelope) => envelope_answer(&envelope, accepted),
-        Reply::Stream(lines, _) => Answer::Events(lines),
-        Reply::Text(text) => Answer::Json(
-            500,
-            json!({"ok": false, "error": {"code": "INTERNAL", "message": text, "retryable": false, "refused": false}, "meta": meta(Some(id))}),
-            Vec::new(),
-        ),
+        Reply::One(envelope) => answer(&envelope),
+        Reply::Stream(lines, _) => {
+            let mut body = String::new();
+            for (at, line) in lines.iter().enumerate() {
+                if seeded("httpSseId") {
+                    body.push_str(&format!("id: {at}\n"));
+                }
+                body.push_str(&atip::http::sse_event(line));
+            }
+            Response {
+                status: 200,
+                headers: atip::http::stream_headers(call.accept_query),
+                body,
+            }
+        }
+        Reply::Text(text) => answer(&Envelope::failure(
+            Error::core("INTERNAL", text),
+            meta(Some(id)),
+        )),
     }
 }

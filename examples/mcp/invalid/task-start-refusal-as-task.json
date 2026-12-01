@@ -1,0 +1,50 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Accepted work for a client with the Tasks extension: CreateTaskResult, tasks/get to every end, and the refusals",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-failure-acme-deploys.create-unknown",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "canary",
+              "idempotencyKey": "release-43"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 13,
+        "result": {
+          "resultType": "task",
+          "taskId": "d-0000",
+          "status": "working",
+          "createdAt": "2026-12-01T09:00:00Z",
+          "lastUpdatedAt": "2026-12-01T09:00:00Z",
+          "ttlMs": null
+        }
+      }
+    }
+  ]
+}

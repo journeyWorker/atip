@@ -1,34 +1,11 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "A stream: success, failure after the start, the quiet output, and a refusal before it begins",
+  "title": "A streamed operation: progress notifications for a caller that sent a progressToken, none without, and a failure",
   "transport": "stdio",
   "exchanges": [
     {
       "scenario": "stream-acme-build",
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {
-          "name": "write",
-          "arguments": {
-            "operation": "build",
-            "arguments": {
-              "verbose": 2
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            },
-            "progressToken": "t1"
-          }
-        }
-      },
       "notifications": [
         {
           "jsonrpc": "2.0",
@@ -58,6 +35,29 @@
           }
         }
       ],
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "build",
+            "arguments": {
+              "verbose": 2
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            },
+            "progressToken": "t1"
+          }
+        }
+      },
       "response": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -83,18 +83,23 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     },
     {
       "scenario": "stream-acme-build-failed",
+      "notifications": [
+        {
+          "jsonrpc": "2.0",
+          "method": "notifications/progress",
+          "params": {
+            "progressToken": "t2",
+            "progress": 1,
+            "message": "{\"step\":\"compile\",\"status\":\"done\"}"
+          }
+        }
+      ],
       "request": {
         "jsonrpc": "2.0",
         "id": 2,
@@ -112,21 +117,10 @@
               "name": "example",
               "version": "1.0.0"
             },
-            "progressToken": "t1"
+            "progressToken": "t2"
           }
         }
       },
-      "notifications": [
-        {
-          "jsonrpc": "2.0",
-          "method": "notifications/progress",
-          "params": {
-            "progressToken": "t1",
-            "progress": 1,
-            "message": "{\"step\":\"compile\",\"status\":\"done\"}"
-          }
-        }
-      ],
       "response": {
         "jsonrpc": "2.0",
         "id": 2,
@@ -158,13 +152,7 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": true
         }
       }
     },
@@ -189,11 +177,10 @@
               "name": "example",
               "version": "1.0.0"
             },
-            "progressToken": "t1"
+            "progressToken": "t3"
           }
         }
       },
-      "notifications": [],
       "response": {
         "jsonrpc": "2.0",
         "id": 3,
@@ -219,13 +206,60 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": false,
+          "isError": false
+        }
+      }
+    },
+    {
+      "scenario": "stream-acme-build",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "build",
+            "arguments": {
+              "verbose": 2
+            }
+          },
           "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
               "version": "1.0.0"
             }
           }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"data\":{\"artifacts\":2},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": true,
+            "data": {
+              "artifacts": 2
+            },
+            "meta": {
+              "operation": "build",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": false
         }
       }
     },
@@ -233,7 +267,7 @@
       "scenario": "report-failure-acme-build-refused",
       "request": {
         "jsonrpc": "2.0",
-        "id": 4,
+        "id": 5,
         "method": "tools/call",
         "params": {
           "name": "write",
@@ -255,13 +289,13 @@
       },
       "response": {
         "jsonrpc": "2.0",
-        "id": 4,
+        "id": 5,
         "result": {
           "resultType": "complete",
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"retryable\":false,\"refused\":true,\"field\":\"/bogus\",\"expected\":[\"quiet\",\"verbose\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"build\"}}},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"field\":\"/bogus\",\"expected\":[\"quiet\",\"verbose\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"build\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -270,8 +304,6 @@
               "code": "INPUT_INVALID",
               "reason": "UNKNOWN_ARGUMENT",
               "message": "unknown argument bogus",
-              "retryable": false,
-              "refused": true,
               "field": "/bogus",
               "expected": [
                 "quiet",
@@ -283,7 +315,9 @@
                 "arguments": {
                   "operation": "build"
                 }
-              }
+              },
+              "retryable": false,
+              "refused": true
             },
             "meta": {
               "operation": "build",
@@ -294,13 +328,7 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": true
         }
       }
     }

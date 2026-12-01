@@ -1,13 +1,14 @@
 //! The HTTP driver (HTTP binding 2 to 7; approaches/checker.md 3.4): the tool runs as a server, started by the fixture's
 //! `serve` entry once per sequence in its copy of the fixture state and stopped with its process group when the
-//! sequence is over; a request becomes `POST {base}/<words>` with the arguments as the JSON body (Table T9) and the
-//! credential headers the fixture gives; the answer is the status, the headers and the body, an event stream read event
-//! by event, with the paths the request changed as on the CLI.
+//! sequence is over; a request becomes the HTTP request Table T9 folds it into (its route under `/{surface}`, its
+//! method, its query string, its `Idempotency-Key` and its JSON body), rendered from the catalog, with the credential
+//! headers the fixture gives; the answer is the status, the headers and the body, an event stream read event by event,
+//! with the paths the request changed as on the CLI.
 //!
 //! The fixture's `setup` requests are sent the same way to a server started in the template, so that every copy starts
-//! from the state they built. The checks of the HTTP binding alone send requests the rendering never makes (another
-//! method, another media type, a query string, a body that is not JSON, a `Content-Length` with no body, a missing or
-//! invalid credential) through [`HttpDriver::send_raw`].
+//! from the state they built; their routes come from the tree that server answers. The checks of the HTTP binding alone
+//! send requests the rendering never makes (another method, another media type, a query string, a body that is not
+//! JSON, a `Content-Length` with no body, a missing or invalid credential) through [`HttpDriver::send_raw`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
@@ -21,6 +22,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
+
+use atip::Catalog;
 
 use super::{Answer, Driver, Request, State, Transport};
 use crate::exec::{Call, RunError, Runner, Setting};
@@ -64,8 +67,15 @@ impl Exchange {
     }
 }
 
-/// The JSON documents of a response: the body as one JSON value, or the `data` of each event of an event stream up to
-/// the first that is not JSON.
+/// The four members an RFC 9457 problem body carries beside the envelope (HTTP binding 3.1.2): the binding's framing,
+/// not part of the envelope (core 3.5).
+pub const PROBLEM_MEMBERS: [&str; 4] = ["type", "title", "status", "detail"];
+
+/// The member RFC 9457 3.1.5 lets a server add to a problem body, framing as well.
+const PROBLEM_INSTANCE: &str = "instance";
+
+/// The JSON documents of a response: the body as one JSON value (a problem body without its [`PROBLEM_MEMBERS`] and
+/// `instance`), or the `data` of each event of an event stream up to the first that is not JSON.
 pub fn documents(response: &Response) -> Vec<Value> {
     if response.is_event_stream() {
         return wire::events(&response.body)
@@ -78,10 +88,19 @@ pub fn documents(response: &Response) -> Vec<Value> {
             })
             .collect();
     }
-    serde_json::from_slice::<Value>(&response.body)
-        .ok()
-        .into_iter()
-        .collect()
+    let Ok(mut body) = serde_json::from_slice::<Value>(&response.body) else {
+        return Vec::new();
+    };
+    // a failure's body is problem details whatever its Content-Type says, which `L0.http-content-type` judges
+    if response.status >= 400 || response.media_type().as_deref() == Some(atip::http::PROBLEM_JSON)
+    {
+        if let Some(members) = body.as_object_mut() {
+            for name in PROBLEM_MEMBERS.into_iter().chain([PROBLEM_INSTANCE]) {
+                members.remove(name);
+            }
+        }
+    }
+    vec![body]
 }
 
 /// Which credential a raw request presents.
@@ -99,7 +118,7 @@ pub enum Credential {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Raw {
     pub method: String,
-    /// The path under the base (`/item/list`, `/openapi.json`), with a query string when the check wants one.
+    /// The path under the base (`/v1/items`, `/v1/openapi.json`), with a query string when the check wants one.
     pub target: String,
     pub content_type: Option<String>,
     pub body: Vec<u8>,
@@ -112,21 +131,173 @@ pub struct Raw {
     pub limit: Option<Duration>,
     /// The operation the request stands for, for its findings.
     pub operation: Option<String>,
+    /// Other headers (`Idempotency-Key`, `If-None-Match`).
+    pub headers: Vec<(String, String)>,
 }
 
 impl Raw {
-    /// A `POST` of `body` as `application/json` to the route of `operation`, with the valid credential.
-    pub fn post(operation: &str, body: impl Into<Vec<u8>>) -> Raw {
+    /// `method` of `target` with no body, the valid credential, for `operation`.
+    pub fn new(method: &str, target: impl Into<String>, operation: Option<&str>) -> Raw {
         Raw {
-            method: "POST".to_string(),
-            target: atip::id::route("", operation),
-            content_type: Some(atip::http::JSON.to_string()),
-            body: body.into(),
+            method: method.to_string(),
+            target: target.into(),
+            content_type: None,
+            body: Vec::new(),
             declared: None,
             chunked: false,
             credential: Credential::Valid,
             limit: None,
-            operation: Some(operation.to_string()),
+            operation: operation.map(str::to_string),
+            headers: Vec::new(),
+        }
+    }
+
+    /// The same request with `body` as `application/json`.
+    #[must_use]
+    pub fn json(mut self, body: impl Into<Vec<u8>>) -> Raw {
+        self.content_type = Some(atip::http::JSON.to_string());
+        self.body = body.into();
+        self
+    }
+}
+
+/// How the driver renders a request: the surface every route starts with, and the catalog that folds an operation into
+/// its route (Table T9), once discovery has one.
+#[derive(Debug, Clone, Default)]
+struct Routes {
+    surface: String,
+    catalog: Option<Catalog>,
+}
+
+impl Routes {
+    /// The catalog that routes requests, from what discovery read of `catalog`: an operation or collection whose own
+    /// document was not read is routed by its entry in the tree, which holds every member a route folds from (`effect`,
+    /// `on`, `parent`, `singleton`, and the actions of a collection).
+    fn of(catalog: &Catalog) -> Catalog {
+        let mut routing = catalog.clone();
+        for entry in catalog.entries() {
+            let id = entry["operation"].as_str().unwrap_or_default();
+            if routing.operation(id).is_none() {
+                let mut document = entry.clone();
+                document["kind"] = Value::from("operation");
+                routing.insert(document);
+            }
+        }
+        for collection in catalog.tree["collections"].as_array().into_iter().flatten() {
+            let name = collection["collection"].as_str().unwrap_or_default();
+            if !routing.collections.contains_key(name) {
+                let mut document = collection.clone();
+                document["kind"] = Value::from("collection");
+                document["operations"] = catalog
+                    .entries()
+                    .iter()
+                    .filter(|entry| {
+                        atip::id::split(entry["operation"].as_str().unwrap_or_default()).0
+                            == Some(name)
+                    })
+                    .cloned()
+                    .collect();
+                routing.insert(document);
+            }
+        }
+        routing
+    }
+
+    /// The rendering of `request` by Table T9 under `base`: its method, its target, its body and the
+    /// `Idempotency-Key` header. An operation the catalog does not have (an unknown id, or one asked before discovery)
+    /// goes to its words under `/{surface}`, by `GET` without arguments and `QUERY` with them; a request that names no
+    /// operation goes to `/{surface}`.
+    ///
+    /// # Errors
+    /// A step whose `id` or `parent` cannot be a path segment, which no client renders (HTTP binding 3.3 step 1).
+    fn render(&self, base: &str, request: &Request) -> Result<Rendered, String> {
+        let surface = &self.surface;
+        if request.operation.is_empty() {
+            return Ok(Rendered::new("GET", format!("{base}/{surface}"), None));
+        }
+        let known = self
+            .catalog
+            .as_ref()
+            .filter(|catalog| catalog.operation(&request.operation).is_some());
+        let Some(catalog) = known else {
+            let words: Vec<String> = atip::id::words(&request.operation)
+                .map(atip::step::encode_component)
+                .collect();
+            let target = format!("{base}/{surface}/{}", words.join("/"));
+            return Ok(if request.arguments.is_empty() {
+                Rendered::new("GET", target, None)
+            } else {
+                Rendered::new(
+                    "QUERY",
+                    target,
+                    Some(Value::Object(request.arguments.clone())),
+                )
+            });
+        };
+        let step = atip::Step::new(request.operation.clone(), request.arguments.clone());
+        let rendered = step.to_http(catalog, base).map_err(|error| {
+            format!("the request does not render to HTTP (HTTP binding 3.3 step 1): {error}")
+        })?;
+        Ok(Rendered {
+            method: rendered.method,
+            target: rendered.path,
+            body: rendered.body,
+            idempotency_key: rendered.idempotency_key,
+        })
+    }
+
+    /// Whether HTTP can carry `request` to its operation: it renders (HTTP binding 3.3 step 1), its route takes the
+    /// method it renders to (2.2.2: a route whose operation has no body argument takes no `QUERY`), and its
+    /// `idempotencyKey`, which travels in a header, is a string (3.4).
+    ///
+    /// # Errors
+    /// Why the binding cannot carry it.
+    fn carries(&self, request: &Request) -> Result<(), String> {
+        if request
+            .arguments
+            .get("idempotencyKey")
+            .is_some_and(|key| !key.is_string())
+        {
+            return Err(
+                "idempotencyKey travels in the Idempotency-Key header, which carries a string (HTTP binding 3.4)"
+                    .to_string(),
+            );
+        }
+        let rendered = self.render("", request)?;
+        let Some(catalog) = &self.catalog else {
+            return Ok(());
+        };
+        let path = rendered.target.split('?').next().unwrap_or_default();
+        if let atip::http::Target::Route(route) = atip::http::resolve(catalog, "", path) {
+            let methods = route.methods(catalog);
+            if !methods.contains(&rendered.method) {
+                return Err(format!(
+                    "it renders to {} {path}, whose route takes {} (HTTP binding 2.2.2)",
+                    rendered.method,
+                    methods.join(", ")
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A request as Table T9 renders it.
+#[derive(Debug, Clone)]
+struct Rendered {
+    method: &'static str,
+    target: String,
+    body: Option<Value>,
+    idempotency_key: Option<String>,
+}
+
+impl Rendered {
+    fn new(method: &'static str, target: String, body: Option<Value>) -> Rendered {
+        Rendered {
+            method,
+            target,
+            body,
+            idempotency_key: None,
         }
     }
 }
@@ -173,10 +344,11 @@ fn tail(bytes: &Mutex<Vec<u8>>) -> String {
     lines.into_iter().rev().collect::<Vec<_>>().join(" | ")
 }
 
-/// What every request of a run shares: the runner, the `serve` entry and the credential.
+/// What every request of a run shares: the runner, the `serve` entry, the routes and the credential.
 struct Context<'a> {
     runner: &'a Runner,
     serve: &'a HttpServe,
+    routes: &'a Routes,
     probe: Option<&'a Request>,
 }
 
@@ -251,7 +423,7 @@ impl Context<'_> {
             if let Some(found) = &origin {
                 let probe = Outgoing {
                     method: "GET".to_string(),
-                    target: format!("{}{}", found.base, serve.ready),
+                    target: format!("{}{}", found.base, serve.ready_path()),
                     headers: Vec::new(),
                     body: Vec::new(),
                     declared: None,
@@ -280,7 +452,7 @@ impl Context<'_> {
             }
             if started.elapsed() >= limit {
                 let waited = if origin.is_some() {
-                    format!("its GET {} answered nothing", serve.ready)
+                    format!("its GET {} answered nothing", serve.ready_path())
                 } else {
                     "it printed no http:// URL".to_string()
                 };
@@ -313,24 +485,51 @@ impl Context<'_> {
         }
     }
 
-    /// The rendering of `request` by Table T9 under `origin`.
-    fn outgoing(&self, origin: &Origin, request: &Request) -> Outgoing {
-        let target = if request.operation.is_empty() {
-            format!("{}/", origin.base)
-        } else {
-            atip::id::route(&origin.base, &request.operation)
-        };
-        let mut headers = vec![("Content-Type".to_string(), atip::http::JSON.to_string())];
+    /// The rendering of `request` by Table T9 under `origin`, with the valid credential.
+    ///
+    /// # Errors
+    /// Why the request does not render ([`Routes::render`]).
+    fn outgoing(&self, origin: &Origin, request: &Request) -> Result<Outgoing, String> {
+        let rendered = self.routes.render(&origin.base, request)?;
+        let mut headers = Vec::new();
+        if rendered.body.is_some() {
+            headers.push(("Content-Type".to_string(), atip::http::JSON.to_string()));
+        }
+        if let Some(key) = rendered.idempotency_key {
+            headers.push(("Idempotency-Key".to_string(), key));
+        }
         headers.extend(self.credential(Credential::Valid));
-        Outgoing {
-            method: "POST".to_string(),
-            target,
+        Ok(Outgoing {
+            method: rendered.method.to_string(),
+            target: rendered.target,
             headers,
-            body: Value::Object(request.arguments.clone())
-                .to_string()
-                .into_bytes(),
+            body: rendered
+                .body
+                .map_or_default(|body| body.to_string().into_bytes()),
             declared: None,
             chunked: false,
+        })
+    }
+
+    /// Sends `request` to `server` within `limit`, or says why it was not sent.
+    fn send_request(&self, server: &Server, request: &Request, until: Until) -> Exchange {
+        match self.outgoing(&server.origin, request) {
+            Ok(outgoing) => self.exchange(server, outgoing, self.runner.timeout(), until, true),
+            Err(why) => Exchange {
+                request: Outgoing {
+                    method: String::new(),
+                    target: String::new(),
+                    headers: Vec::new(),
+                    body: Vec::new(),
+                    declared: None,
+                    chunked: false,
+                },
+                response: None,
+                error: Some(why),
+                timed_out: false,
+                rendered: true,
+                elapsed: Duration::ZERO,
+            },
         }
     }
 
@@ -402,8 +601,7 @@ impl Context<'_> {
         } else {
             Until::End
         };
-        let outgoing = self.outgoing(&server.origin, request);
-        let exchange = self.exchange(server, outgoing, self.runner.timeout(), until, true);
+        let exchange = self.send_request(server, request, until);
         let operation = (!request.operation.is_empty()).then(|| request.operation.clone());
         let mut answer = Self::answer(operation, request.arguments.clone(), exchange, number);
         if let Some(before) = before {
@@ -413,9 +611,7 @@ impl Context<'_> {
             }
             if answer.refused() {
                 if let Some(probe) = self.probe {
-                    let outgoing = self.outgoing(&server.origin, probe);
-                    let probed =
-                        self.exchange(server, outgoing, self.runner.timeout(), Until::End, true);
+                    let probed = self.send_request(server, probe, Until::End);
                     answer.remote_after = probed
                         .response
                         .as_ref()
@@ -441,6 +637,7 @@ impl Context<'_> {
 pub struct HttpDriver {
     runner: Runner,
     serve: HttpServe,
+    routes: Routes,
     probe: Option<Request>,
     /// The servers still running, by sequence: the kept ones, the shared one, and the last one until the next request.
     servers: BTreeMap<usize, Server>,
@@ -485,19 +682,38 @@ impl HttpDriver {
             probe: None,
         };
         let mut runner = Runner::new(bin, &setting)?.with_jobs(jobs);
+        let mut routes = Routes {
+            surface: serve.surface.clone(),
+            catalog: None,
+        };
         if !fixture.setup.is_empty() {
             let template = runner.template_root().to_path_buf();
-            let context = Context {
+            let mut context = Context {
                 runner: &runner,
                 serve: &serve,
+                routes: &routes,
                 probe: None,
             };
             let server = context.start(&template, &[], false)?;
+            // The routes of the setup requests fold from the tree the server answers (HTTP binding 3.3).
+            let tree = Context::answer(
+                None,
+                Map::new(),
+                context.send_request(&server, &Request::new("schema", Map::new()), Until::End),
+                0,
+            );
+            let found = tree
+                .envelope()
+                .filter(|envelope| envelope["ok"] == true)
+                .map(|envelope| Routes::of(&Catalog::from_answers([envelope])));
+            let setup_routes = Routes {
+                surface: serve.surface.clone(),
+                catalog: found,
+            };
+            context.routes = &setup_routes;
             for invocation in &fixture.setup {
                 let request = Request::step(&invocation.step());
-                let outgoing = context.outgoing(&server.origin, &request);
-                let exchange =
-                    context.exchange(&server, outgoing, runner.timeout(), Until::End, true);
+                let exchange = context.send_request(&server, &request, Until::End);
                 let answer =
                     Context::answer(Some(request.operation), request.arguments, exchange, 0);
                 if !answer.succeeded() {
@@ -509,11 +725,13 @@ impl HttpDriver {
                 }
             }
             drop(server);
+            routes = setup_routes;
             runner.retake_template()?;
         }
         Ok(Self {
             runner,
             serve,
+            routes,
             probe: fixture
                 .probe
                 .as_ref()
@@ -528,8 +746,24 @@ impl HttpDriver {
         Context {
             runner: &self.runner,
             serve: &self.serve,
+            routes: &self.routes,
             probe: self.probe.as_ref(),
         }
+    }
+
+    /// The surface every route starts with.
+    pub fn surface(&self) -> &str {
+        &self.routes.surface
+    }
+
+    /// The method and the path under the base (with its query string) `request` renders to by Table T9.
+    ///
+    /// # Errors
+    /// Why the request does not render.
+    pub fn route(&self, request: &Request) -> Result<(String, String), String> {
+        self.routes
+            .render("", request)
+            .map(|rendered| (rendered.method.to_string(), rendered.target))
     }
 
     /// Stops the servers of the sequences no later request continues: a new request is starting.
@@ -585,6 +819,7 @@ impl HttpDriver {
             .iter()
             .map(|media| ("Content-Type".to_string(), media.clone()))
             .collect();
+        headers.extend(raw.headers.iter().cloned());
         headers.extend(context.credential(raw.credential));
         let outgoing = Outgoing {
             method: raw.method.clone(),
@@ -745,11 +980,11 @@ impl Driver for HttpDriver {
             return Vec::new();
         };
         let status = response.status;
-        let success = matches!(status, 200 | 202);
+        let success = matches!(status, 200..=202);
         let failure = (400..600).contains(&status);
         if ok && !success {
             vec![format!(
-                "status {status} with ok: Table T3 makes a success 200, or 202 for accepted work"
+                "status {status} with ok: Table T3 makes a success 200, 201 for a create, or 202 for accepted work"
             )]
         } else if !ok && !failure {
             vec![format!(
@@ -759,6 +994,14 @@ impl Driver for HttpDriver {
         } else {
             Vec::new()
         }
+    }
+
+    fn set_catalog(&mut self, catalog: &Catalog) {
+        self.routes.catalog = Some(Routes::of(catalog));
+    }
+
+    fn carries(&self, request: &Request) -> Result<(), String> {
+        self.routes.carries(request)
     }
 
     fn http(&mut self) -> Option<&mut HttpDriver> {
@@ -790,5 +1033,18 @@ mod tests {
         let stream =
             "event: start\ndata: {\"type\":\"start\"}\n\nevent: end\ndata: {\"type\":\"end\"}\n\n";
         assert_eq!(documents(&response("text/event-stream", stream)).len(), 2);
+    }
+
+    #[test]
+    fn a_problem_body_is_read_without_its_problem_members() {
+        let mut refused = response(
+            "application/problem+json",
+            r#"{"type":"/v1/schema/errors/X","title":"X","status":404,"detail":"d","instance":"/v1/items/a","ok":false,"error":{"code":"X"}}"#,
+        );
+        refused.status = 404;
+        assert_eq!(
+            documents(&refused),
+            [serde_json::json!({"ok": false, "error": {"code": "X"}})]
+        );
     }
 }

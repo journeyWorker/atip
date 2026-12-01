@@ -34,15 +34,16 @@ use std::io::{IsTerminal, Read as _};
 use clap::{parser::ValueSource, ArgAction, ArgMatches, Command};
 use serde_json::{Map, Number, Value};
 
-use crate::catalog::{self, SAFE_INTEGER};
+use crate::catalog::{self, Catalog, SAFE_INTEGER};
 use crate::condition::core_code;
-use crate::doc::{Argument, ArgumentItem, Constraint, InputDoc, Output, Rule, ValueType};
+use crate::doc::{Argument, ArgumentItem, Cli, Constraint, InputDoc, Output, Rule, ValueType};
 use crate::domain;
 use crate::error::{find_code, pointer, CodeInfo, Error, Hint};
 use crate::fields;
 use crate::help::nearest;
 use crate::id;
 use crate::plan;
+use crate::query::{self, QueryArguments};
 use crate::step::is_control;
 
 /// The names no operation defines as an argument: CLI transport flags (core 4.3.3).
@@ -60,6 +61,9 @@ pub struct Spec<'a> {
     pub input: InputDoc,
     /// The tool's error registry, sorted by code ([`find_code`]): what a constraint's `code` resolves in.
     pub errors: &'a [CodeInfo],
+    /// The catalog of the binding: the operation's collection, its `query` registry, the registries of its relations'
+    /// targets and the actions an `id` or `parent` never equals (core 4.1.3 R2, Annex Q).
+    pub catalog: &'a Catalog,
 }
 
 /// The process a request runs in: the environment, stdin and the file system. [`Process`] is the real one.
@@ -145,10 +149,15 @@ fn framing(reason: &'static str, message: impl Into<String>) -> Error {
     invalid(reason, message).field("")
 }
 
-/// The reserved argument `name` (core 4.3.1) as an [`Argument`] with its fixed shape, for a full argument set.
+/// The reserved argument `name` (core 4.3.1) as an [`Argument`] with its bare fixed shape.
 pub fn reserved(name: &str) -> Option<Argument> {
     let reserved = catalog::reserved_argument(name)?;
     let help = match name {
+        "id" => "The item's identifier",
+        "parent" => "The identifier of the item of the parent collection",
+        "where" => "Filter the items: a JSON object of conditions on the queryable fields",
+        "sort" => "Sort by these fields, -field for descending",
+        "include" => "Embed related items: a JSON object of relations and their options",
         "commit" => "Carry out the previewed plan",
         "planDigest" => "Digest of the previewed plan to commit",
         "limit" => "Maximum number of items in one page",
@@ -167,22 +176,46 @@ pub fn reserved(name: &str) -> Option<Argument> {
     Some(argument)
 }
 
+/// The reserved argument `name` as an operation that lists it by name has it (core 12.5.1, as
+/// [`Catalog::reserved_in`]): `required` on `id` of an operation on an item (`item`) and on `parent`; in a CLI catalog
+/// (`cli`) the operand `cli.position: 0` on such an `id` and `cli.commaList` on `sort`.
+pub fn reserved_in(name: &str, item: bool, cli: bool) -> Option<Argument> {
+    let mut argument = reserved(name)?;
+    argument.required = (name == "id" && item) || name == "parent";
+    if cli && name == "id" && item {
+        argument.cli = Some(Cli {
+            position: Some(0),
+            ..Cli::default()
+        });
+    }
+    if cli && name == "sort" {
+        argument.cli = Some(Cli {
+            comma_list: true,
+            ..Cli::default()
+        });
+    }
+    Some(argument)
+}
+
 /// The full argument set of an operation (core 12.5.1): the arguments of `items`, a name resolved among the tree's
-/// `shared` arguments and then the reserved ones, and `fields` when an output declares it.
+/// `shared` arguments and then the reserved ones ([`reserved_in`]: `item` for an operation on an item, `cli` in a CLI
+/// catalog), and `fields` when an output declares it.
 pub fn full_arguments(
     items: &[ArgumentItem],
     outputs: &[Output],
     shared: &[Argument],
+    item: bool,
+    cli: bool,
 ) -> Vec<Argument> {
     let mut out: Vec<Argument> = items
         .iter()
-        .filter_map(|item| match item {
+        .filter_map(|entry| match entry {
             ArgumentItem::Defined(argument) => Some((**argument).clone()),
             ArgumentItem::Named(name) => shared
                 .iter()
                 .find(|argument| argument.name == *name)
                 .cloned()
-                .or_else(|| reserved(name)),
+                .or_else(|| reserved_in(name, item, cli)),
         })
         .collect();
     let fields = outputs.iter().any(|output| {
@@ -439,14 +472,17 @@ fn words_value(argument: &Argument, words: &[String]) -> Result<Value, Vec<Error
     }
 }
 
-/// Several errors of one input as one (core 6.1.1, 4.4 step 2): the one error when there is one, else the first one's code,
-/// reason and field with every error in `details`. `None` for none.
+/// Several errors of one class as one (core 6.1.1, 4.4 step 2): the one error when there is one, else the first one's
+/// code, reason and field with every error in `details`. `None` for none.
 fn combine(mut errors: Vec<Error>) -> Option<Error> {
     match errors.len() {
         0 => None,
         1 => errors.pop(),
         count => {
-            let mut top = Error::core("INPUT_INVALID", format!("the request has {count} problems"));
+            let mut top = Error::core(
+                errors[0].code(),
+                format!("the request has {count} problems"),
+            );
             if let Some(reason) = errors[0].reason_name() {
                 top = top.reason(reason);
             }
@@ -674,15 +710,22 @@ fn as_integer(number: &Number) -> Option<i64> {
 }
 
 /// An integer beyond ±(2^53−1) anywhere in a `json` value, which digests and other JSON readers would not hold exactly.
+/// The walk keeps its own stack.
 fn has_unsafe_integer(value: &Value) -> bool {
-    match value {
-        Value::Number(number) => {
-            (number.is_i64() || number.is_u64()) && as_integer(number).is_none()
+    let mut todo = vec![value];
+    while let Some(node) = todo.pop() {
+        match node {
+            Value::Number(number) => {
+                if (number.is_i64() || number.is_u64()) && as_integer(number).is_none() {
+                    return true;
+                }
+            }
+            Value::Array(items) => todo.extend(items),
+            Value::Object(members) => todo.extend(members.values()),
+            _ => {}
         }
-        Value::Array(items) => items.iter().any(has_unsafe_integer),
-        Value::Object(members) => members.values().any(has_unsafe_integer),
-        _ => false,
     }
+    false
 }
 
 /// The value `value` of `argument` as the `Input` it derives reads it, normalised; or why it is not one.
@@ -740,19 +783,55 @@ fn element(argument: &Argument, value: &Value) -> Result<Value, (String, Vec<Str
 ///
 /// # Errors
 /// `INPUT_INVALID` with reason `UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT` or `INVALID_VALUE`, `field` the pointer of the
-/// argument or element (`/tags/0`), `expected` and `suggestions` where a closed set applies; several errors are the first's
-/// code, reason and field with all of them in `details`.
+/// argument or element (`/tags/0`), `expected` and `suggestions` where a closed set applies; several errors of one class
+/// are the first's code, reason and field with all of them in `details`.
+///
+/// The checks run in the classes of core 4.4 step 2, and the first class that fails is the answer: (a) `query.limits` on
+/// `where` and `include` ([`query::limits`], `INPUT_TOO_LARGE`); (b) `id`, then `parent` ([`query::identifiers`]); (c)
+/// the query profile ([`query::profile`]); (d) `maxLimit` ([`query::max_limits`]); (e) the `Input` schema: required
+/// arguments, then unknown keys, then values.
 pub fn validate(
     spec: &Spec<'_>,
     document: &Map<String, Value>,
 ) -> Result<Map<String, Value>, Error> {
-    let (mut normal, mut errors) = (Map::new(), Vec::new());
+    let declared = |name: &str| spec_argument(spec, name).is_some();
+    let arguments = QueryArguments::of(document, declared);
+    let registry = spec.catalog.query_of(spec.operation);
+    let classes: [&dyn Fn() -> Vec<Error>; 4] = [
+        &|| {
+            registry.map_or_else(Vec::new, |registry| {
+                query::limits(spec.catalog, registry, arguments)
+            })
+        },
+        &|| {
+            query::identifiers(
+                spec.catalog,
+                spec.operation,
+                document.get("id").filter(|_| declared("id")),
+                document.get("parent").filter(|_| declared("parent")),
+            )
+        },
+        &|| {
+            registry.map_or_else(Vec::new, |registry| {
+                query::profile(spec.catalog, registry, arguments)
+            })
+        },
+        &|| registry.map_or_else(Vec::new, |registry| query::max_limits(registry, arguments)),
+    ];
+    for class in classes {
+        if let Some(error) = combine(class()) {
+            return Err(error);
+        }
+    }
+    let (mut normal, mut missing, mut values) = (Map::new(), Vec::new(), Vec::new());
     for argument in spec.arguments {
         let name = argument.name.as_str();
         let Some(value) = document.get(name) else {
             if argument.required {
-                errors.push(
-                    invalid("MISSING_ARGUMENT", format!("{name} is required")).argument(name),
+                missing.push(
+                    invalid("MISSING_ARGUMENT", format!("{name} is required"))
+                        .argument(name)
+                        .expected(spec.arguments.iter().map(|argument| argument.name.clone())),
                 );
             }
             continue;
@@ -763,6 +842,14 @@ pub fn validate(
             && *value == Value::Bool(false)
             && !keeps_false
         {
+            continue;
+        }
+        if matches!(name, "where" | "include") && !value.is_object() {
+            values.push(invalid_value(
+                name,
+                None,
+                format!("{name} is a JSON object"),
+            ));
             continue;
         }
         let checked = if argument.repeatable {
@@ -785,7 +872,7 @@ pub fn validate(
                     let suggestions = received
                         .as_str()
                         .map_or_else(Vec::new, |text| nearest(text, &expected));
-                    errors.push(
+                    values.push(
                         invalid_value(name, index, why)
                             .received(received)
                             .expected(expected)
@@ -795,12 +882,14 @@ pub fn validate(
             }
         }
     }
-    for key in document.keys() {
-        if spec_argument(spec, key).is_none() {
-            errors.push(unknown_argument(spec, key));
-        }
-    }
-    match combine(errors) {
+    let unknown: Vec<Error> = document
+        .keys()
+        .filter(|key| spec_argument(spec, key).is_none())
+        .map(|key| unknown_argument(spec, key))
+        .collect();
+    missing.extend(unknown);
+    missing.extend(values);
+    match combine(missing) {
         Some(error) => Err(error),
         None => Ok(normal),
     }
@@ -1050,7 +1139,6 @@ mod tests {
 
     use super::*;
     use crate::condition::Condition;
-    use crate::doc::Cli;
     use crate::help::leaf;
 
     #[derive(Default)]
@@ -1201,6 +1289,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let flags = one(run(
             &spec,
@@ -1255,6 +1344,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         for key in ["limit", "commit", "planDigest", "cursor", "all", "fields"] {
             let source = format!(r#"{{"team":"core","{key}":1}}"#);
@@ -1280,6 +1370,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let merged = one(run(
             &spec,
@@ -1329,6 +1420,7 @@ mod tests {
             constraints: &constraints,
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let host = Fake {
             env: vec![("ACME_TEAM", "ops")],
@@ -1378,6 +1470,7 @@ mod tests {
             constraints: &constraints,
             input: input(1024, false),
             errors: &ROWS,
+            catalog: &Catalog::default(),
         };
         let error = refusal(run(
             &spec,
@@ -1406,6 +1499,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let case = |argv: &[&str]| {
             shape(&refusal(run(&spec, argv, &host)))
@@ -1495,6 +1589,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let error = refusal(run(&spec, &["--input", r#"{"bogus":1}"#], &none));
         assert_eq!(
@@ -1533,6 +1628,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let error = refusal(run(&spec, &["--team", "a", "--commit"], &none));
         assert_eq!(
@@ -1567,6 +1663,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let long = "k".repeat(256);
         for key in ["", "a b", "a\u{7}b", "é", long.as_str()] {
@@ -1601,6 +1698,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let request = one(run(
             &spec,
@@ -1630,6 +1728,7 @@ mod tests {
             constraints: &[],
             input: input(40, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let host = Fake {
             tty: false,
@@ -1714,6 +1813,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let twice = refusal(run(
             &spec,
@@ -1744,6 +1844,7 @@ mod tests {
             constraints: &[],
             input: input(1024, true),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let none = Fake::default();
         let batch = |argv: &[&str]| run(&spec, argv, &none);
@@ -1828,6 +1929,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         let normal = validate(
             &spec,
@@ -1851,6 +1953,7 @@ mod tests {
             constraints: &[],
             input: input(1024, false),
             errors: &[],
+            catalog: &Catalog::default(),
         };
         for argv in [
             vec!["--input", r#"{"bogus":1}"#],

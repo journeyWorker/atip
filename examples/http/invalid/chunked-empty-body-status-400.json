@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "An empty chunked body without the JSON media type is answered 400, not 415",
+  "title": "The order of the checks: the first step that fails answers",
   "base": "/api",
   "authentication": {
     "credentials": [
@@ -9,26 +9,33 @@
     ],
     "open": [
       "schema",
-      "skills_show"
+      "skills.list",
+      "skills.get"
     ]
   },
   "exchanges": [
     {
       "request": {
         "method": "POST",
-        "path": "/api/member/list",
+        "path": "/api/v1/members/purge",
         "headers": {
           "authorization": "Bearer example-token",
+          "content-type": "text/plain",
           "transfer-encoding": "chunked"
-        },
-        "body": ""
+        }
       },
       "response": {
         "status": 400,
         "headers": {
-          "content-type": "application/json"
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept": "application/json"
         },
         "body": {
+          "type": "/api/v1/schema/errors/INPUT_INVALID",
+          "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+          "status": 400,
+          "detail": "the body is application/json",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
@@ -39,6 +46,7 @@
             "field": ""
           },
           "meta": {
+            "operation": "members.purge",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",

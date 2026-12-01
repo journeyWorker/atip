@@ -1,48 +1,9 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "The server instructions and the fixed tools/list: three umbrella tools by effect",
+  "title": "The server's discovery (server/discover, its instructions), the fixed tools/list, and requests outside MCP 2026-07-28",
   "transport": "stdio",
   "exchanges": [
-    {
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "server/discover",
-        "params": {
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            }
-          }
-        }
-      },
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "result": {
-          "resultType": "complete",
-          "supportedVersions": [
-            "2026-07-28"
-          ],
-          "capabilities": {
-            "tools": {}
-          },
-          "instructions": "acme: call the tool `read` with {\"operation\":\"schema\"} to learn every operation, argument and error; the guide is `read` with {\"operation\":\"skills_show\"}. Every answer is one envelope in structuredContent.",
-          "ttlMs": 0,
-          "cacheScope": "public",
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
     {
       "request": {
         "jsonrpc": "2.0",
@@ -77,7 +38,9 @@
                 "properties": {
                   "operation": {
                     "type": "string",
-                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                    "x-mcp-header": "Operation"
                   },
                   "arguments": {
                     "type": "object"
@@ -93,57 +56,6 @@
                 "properties": {
                   "ok": {
                     "type": "boolean"
-                  },
-                  "data": {},
-                  "error": {
-                    "type": "object",
-                    "required": [
-                      "code",
-                      "message",
-                      "retryable",
-                      "refused"
-                    ],
-                    "properties": {
-                      "code": {
-                        "type": "string"
-                      },
-                      "message": {
-                        "type": "string"
-                      },
-                      "retryable": {
-                        "type": "boolean"
-                      },
-                      "refused": {
-                        "type": "boolean"
-                      }
-                    }
-                  },
-                  "meta": {
-                    "type": "object",
-                    "required": [
-                      "contract",
-                      "contractVersion",
-                      "schemaVersion",
-                      "tool",
-                      "toolVersion"
-                    ],
-                    "properties": {
-                      "contract": {
-                        "const": "atip/2"
-                      },
-                      "contractVersion": {
-                        "type": "string"
-                      },
-                      "schemaVersion": {
-                        "type": "string"
-                      },
-                      "tool": {
-                        "type": "string"
-                      },
-                      "toolVersion": {
-                        "type": "string"
-                      }
-                    }
                   }
                 }
               },
@@ -163,7 +75,9 @@
                 "properties": {
                   "operation": {
                     "type": "string",
-                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                    "x-mcp-header": "Operation"
                   },
                   "arguments": {
                     "type": "object"
@@ -179,57 +93,6 @@
                 "properties": {
                   "ok": {
                     "type": "boolean"
-                  },
-                  "data": {},
-                  "error": {
-                    "type": "object",
-                    "required": [
-                      "code",
-                      "message",
-                      "retryable",
-                      "refused"
-                    ],
-                    "properties": {
-                      "code": {
-                        "type": "string"
-                      },
-                      "message": {
-                        "type": "string"
-                      },
-                      "retryable": {
-                        "type": "boolean"
-                      },
-                      "refused": {
-                        "type": "boolean"
-                      }
-                    }
-                  },
-                  "meta": {
-                    "type": "object",
-                    "required": [
-                      "contract",
-                      "contractVersion",
-                      "schemaVersion",
-                      "tool",
-                      "toolVersion"
-                    ],
-                    "properties": {
-                      "contract": {
-                        "const": "atip/2"
-                      },
-                      "contractVersion": {
-                        "type": "string"
-                      },
-                      "schemaVersion": {
-                        "type": "string"
-                      },
-                      "tool": {
-                        "type": "string"
-                      },
-                      "toolVersion": {
-                        "type": "string"
-                      }
-                    }
                   }
                 }
               },
@@ -251,7 +114,9 @@
                 "properties": {
                   "operation": {
                     "type": "string",
-                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                    "x-mcp-header": "Operation"
                   },
                   "arguments": {
                     "type": "object"
@@ -267,57 +132,6 @@
                 "properties": {
                   "ok": {
                     "type": "boolean"
-                  },
-                  "data": {},
-                  "error": {
-                    "type": "object",
-                    "required": [
-                      "code",
-                      "message",
-                      "retryable",
-                      "refused"
-                    ],
-                    "properties": {
-                      "code": {
-                        "type": "string"
-                      },
-                      "message": {
-                        "type": "string"
-                      },
-                      "retryable": {
-                        "type": "boolean"
-                      },
-                      "refused": {
-                        "type": "boolean"
-                      }
-                    }
-                  },
-                  "meta": {
-                    "type": "object",
-                    "required": [
-                      "contract",
-                      "contractVersion",
-                      "schemaVersion",
-                      "tool",
-                      "toolVersion"
-                    ],
-                    "properties": {
-                      "contract": {
-                        "const": "atip/2"
-                      },
-                      "contractVersion": {
-                        "type": "string"
-                      },
-                      "schemaVersion": {
-                        "type": "string"
-                      },
-                      "tool": {
-                        "type": "string"
-                      },
-                      "toolVersion": {
-                        "type": "string"
-                      }
-                    }
                   }
                 }
               },
@@ -328,13 +142,7 @@
             }
           ],
           "ttlMs": 86400000,
-          "cacheScope": "public",
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "cacheScope": "public"
         }
       }
     }

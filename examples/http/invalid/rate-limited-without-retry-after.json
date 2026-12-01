@@ -1,0 +1,63 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Refusals and failures with their statuses: 404, 410, 422, 429, 503, 504 and the problem details body",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/deploys",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "environment": "production"
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/RATE_LIMITED",
+          "title": "The deploy queue takes no more deployments from this caller for now",
+          "status": 429,
+          "detail": "the deploy queue takes no more deployments from this caller for 30 seconds",
+          "ok": false,
+          "error": {
+            "code": "RATE_LIMITED",
+            "message": "the deploy queue takes no more deployments from this caller for 30 seconds",
+            "retryable": true,
+            "retryAfter": 30,
+            "hint": {
+              "text": "repeat the request after 30 seconds"
+            },
+            "refused": true
+          },
+          "meta": {
+            "operation": "deploys.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

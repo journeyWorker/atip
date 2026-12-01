@@ -1,0 +1,1 @@
+{"team":"core","where":{"name":{"$startsWith":"A"},"joinedAt":{"$gte":"2024-01-01","$lt":"2025-01-01"}},"sort":["-joinedAt"],"include":{"owners":{"limit":5,"where":{"name":{"$contains":"a"}},"fields":["name"]}}}

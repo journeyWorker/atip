@@ -5,7 +5,7 @@
  * for reserved, shared, `path` and `json` arguments are in `zod.ts` and `effect.ts`.
  */
 import type { Effect } from "effect";
-import { type AnyDefinedError, type CoreFailure, conditionOf, type FailureOf, type Step, type Warning, type WorkState } from "./codes.ts";
+import { type AnyDefinedError, type CoreFailure, conditionOf, type FailureOf, isCoreCode, type Step, type Warning, type WorkState } from "./codes.ts";
 import type { FieldsDeclaration } from "./fields.ts";
 import type { Json, JsonObject, JsonSchema } from "./json.ts";
 import {
@@ -19,8 +19,23 @@ import { inputNames } from "./schemas.ts";
 
 export const SAFE_INTEGER = 9007199254740991;
 
-/** The id grammar (core 4.1.1). */
-export const OPERATION_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(_[a-z][a-z0-9]*(-[a-z0-9]+)*)*$/;
+/** One word of an operation id: a collection name or a verb (core 4.1.1). */
+export const WORD = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/** The id grammar (core 4.1.1): `[collection "."] verb`. */
+export const OPERATION_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$/;
+
+/** The five standard verbs (core 4.1.5). */
+export const STANDARD_VERBS: ReadonlyArray<string> = ["list", "get", "create", "update", "delete"];
+
+/** An operation id's collection (absent on a root operation) and verb. */
+export const splitId = (id: string): { readonly collection?: string; readonly verb: string } => {
+  const dot = id.indexOf(".");
+  return dot < 0 ? { verb: id } : { collection: id.slice(0, dot), verb: id.slice(dot + 1) };
+};
+
+/** The pattern of the reserved arguments `id` and `parent` (core 4.1.4): RFC 3986 unreserved characters. */
+export const ID_PATTERN = "^[A-Za-z0-9._~-]+$";
 
 export type Effect_ = "read" | "write" | "destructive";
 export type Idempotency = "replay-safe" | "content-keyed" | "appends" | "once";
@@ -60,6 +75,11 @@ export interface ArgumentDocument {
 export const RESERVED: Readonly<
   Record<string, { readonly valueType: ValueType; readonly repeatable?: true; readonly domain?: JsonObject; readonly control: boolean }>
 > = {
+  id: { valueType: "string", domain: { pattern: ID_PATTERN }, control: false },
+  parent: { valueType: "string", domain: { pattern: ID_PATTERN }, control: false },
+  where: { valueType: "json", control: false },
+  sort: { valueType: "string", repeatable: true, control: false },
+  include: { valueType: "json", control: false },
   commit: { valueType: "boolean", control: true },
   planDigest: { valueType: "string", control: true },
   limit: { valueType: "integer", domain: { minimum: 1 }, control: true },
@@ -220,10 +240,12 @@ export interface AnswerExtras {
   readonly warnings?: ReadonlyArray<Warning>;
   /** A paged answer (core 8.1): the step to the next page is added from `nextCursor`. */
   readonly page?: { readonly returned: number; readonly nextCursor?: string; readonly total?: number };
-  /** Accepted work (core 9.1) or a monitor's work (9.2); a start answer's state is always `working`. */
-  readonly work?: { readonly id: string; readonly state?: WorkState };
+  /**
+   * Accepted work (core 9.1) or a monitor's work (9.2), with its RFC 3339 `createdAt` and `updatedAt`; a start answer's
+   * state is always `working`.
+   */
+  readonly work?: { readonly id: string; readonly state?: WorkState; readonly createdAt: string; readonly updatedAt: string };
   readonly truncated?: { readonly path: string; readonly kept: number; readonly total?: number; readonly bytes?: number; readonly maxBytes?: number };
-  readonly context?: JsonObject;
   readonly coverage?: Json;
   /** The output `data` follows when the operation declares several (core 5.6 `output`). */
   readonly output?: string;
@@ -252,9 +274,19 @@ export interface OperationContext<Event = never> {
   readonly caller?: string;
   /** The arguments as the request gave them (no defaults filled): what a step that repeats the request carries. */
   readonly request: JsonObject;
+  /** What the operation's `context` resolver returned for this request (core 5.7): the answer's `meta.context`. */
+  readonly context?: JsonObject;
+  /**
+   * Reports how a wait on accepted work goes, such as the work's state each time it changes (binding-mcp 7.1): MCP
+   * sends each report as a `notifications/progress` when the caller gave a `progressToken`; the CLI and HTTP drop it.
+   */
+  readonly progress: (message: string) => void;
   /** Emits one stream `event` (core 10); only on an operation with a stream output. */
   readonly emit: (event: Event) => Promise<void>;
 }
+
+/** What a `context` resolver is given besides the arguments: the request, before the handler runs. */
+export type ContextRequest = Pick<OperationContext, "operation" | "binding" | "caller" | "request">;
 
 export type Handler<Args, D, F, Event = never> = (
   args: Args,
@@ -327,9 +359,12 @@ export interface OperationSpec<
   O extends ReadonlyArray<AnyOutput>,
   E extends AnyDefinedError,
 > {
+  /** The operation id, `[collection "."] verb` (core 4.1.1): `members.get`, `members.tag`, `lint`. */
   readonly operation: string;
   readonly summary: string;
   readonly effect: Effect_;
+  /** What an action acts on (core 4.1.5): required on an action of a collection, absent on a standard verb or a root operation. */
+  readonly on?: "collection" | "item";
   /** Required for `write` and `destructive` (core 7.3). */
   readonly idempotency?: Idempotency;
   readonly effectNote?: string;
@@ -351,6 +386,14 @@ export interface OperationSpec<
   readonly extensions?: Readonly<Record<`x-${string}`, Json>>;
   /** CLI text mode (binding-cli 3.1): `data` for a person; default indented JSON. An artifact returns its bytes. */
   readonly text?: (data: OutputData<O>) => string | Uint8Array;
+  /**
+   * The request's context (core 5.7): the values of the context arguments the operation uses, given or resolved from
+   * the environment or the workspace, under their camelCase names. It runs after validation and before an
+   * `idempotencyKey` is reserved (core 4.4 step 4). Its result is `meta.context` on every answer of the operation and
+   * `context.context` in the handler, and is part of a key's scope (core 7.4 step 1): one key in two contexts is two
+   * keys. A failure refuses the request before the handler runs. Only a resolver gives an answer `meta.context`.
+   */
+  readonly context?: (args: ArgumentsOf<I>, request: ContextRequest) => Effect.Effect<JsonObject, FailureOf<E> | CoreFailure>;
   /**
    * A repeat of a key whose first request ended with an unknown outcome (core 7.4 step 5). Required of an operation
    * that takes `idempotencyKey` unless it is `replay-safe` (or `read`): such an operation needs no reconciler, because
@@ -405,18 +448,42 @@ export function defineOperation<
     | Handler<ArgumentsOf<I>, OutputData<O>, FailureOf<E> | CoreFailure, EventData<O>>
     | DestructiveHandler<ArgumentsOf<I>, OutputData<O>, FailureOf<E> | CoreFailure>,
 ): Operation<I, O, E> {
-  if (!OPERATION_ID.test(spec.operation) || spec.operation.length > 64)
-    throw new Error(`${spec.operation}: an operation id is lower-case words joined by _, at most 64 characters (core 4.1.1)`);
-  const first = spec.operation.split("_")[0];
-  if (first === "schema" || first === "skills")
-    throw new Error(`${spec.operation}: the first words schema and skills are reserved (core 4.1.3)`);
+  const id = spec.operation;
+  if (!OPERATION_ID.test(id) || id.length > 64)
+    throw new Error(`${id}: an operation id is [collection "."] verb, kebab-case words, at most 64 characters (core 4.1.1)`);
+  const { collection, verb } = splitId(id);
+  if (id === "schema" || id === "skills" || collection === "schema" || collection === "skills")
+    throw new Error(`${id}: schema and skills are the package's own operation and collection (core 4.1.3 R5)`);
+  const standard = collection !== undefined && STANDARD_VERBS.includes(verb);
+  if (collection === undefined || standard) {
+    if (spec.on !== undefined) throw new Error(`${id}: on is declared only by an action of a collection (core 4.1.5)`);
+  } else if (spec.on !== "collection" && spec.on !== "item")
+    throw new Error(`${id}: an action of a collection declares on: "collection" or on: "item" (core 4.1.5)`);
+  if (standard) {
+    const allowed: Readonly<Record<string, ReadonlyArray<Effect_>>> = {
+      list: ["read"],
+      get: ["read"],
+      create: ["write"],
+      update: ["write", "destructive"],
+      delete: ["write", "destructive"],
+    };
+    if (!(allowed[verb] ?? []).includes(spec.effect))
+      throw new Error(`${id}: ${verb} is ${(allowed[verb] ?? []).join(" or ")} (core 4.1.5)`);
+    if (verb === "delete" && spec.idempotency === "appends") throw new Error(`${id}: a delete is never appends (core 7.3)`);
+  }
   if ((spec.effect === "read") !== (spec.idempotency === undefined))
-    throw new Error(`${spec.operation}: idempotency is declared exactly by write and destructive operations (core 7.3)`);
+    throw new Error(`${id}: idempotency is declared exactly by write and destructive operations (core 7.3)`);
   if ((spec.effect === "destructive") !== (typeof handler === "object"))
-    throw new Error(`${spec.operation}: a destructive operation takes { plan, commit }, any other one handler`);
+    throw new Error(`${id}: a destructive operation takes { plan, commit }, any other one handler`);
   const names = inputNames(spec.input);
   if (spec.effect === "destructive" && (!names.includes("commit") || !names.includes("planDigest")))
-    throw new Error(`${spec.operation}: a destructive operation takes commit and planDigest (core 7.5.1)`);
+    throw new Error(`${id}: a destructive operation takes commit and planDigest (core 7.5.1)`);
+  if (names.includes("dryRun") && (spec.effect !== "write" || verb === "delete"))
+    throw new Error(`${id}: dryRun is declared only by a write operation whose request has a body, never by delete (core 7.6)`);
+  if (verb === "delete" && collection !== undefined) {
+    const extra = names.find((name) => !["id", "parent", "commit", "planDigest", "idempotencyKey"].includes(name));
+    if (extra !== undefined) throw new Error(`${id}: delete takes no argument ${extra} (core 4.1.5)`);
+  }
   if (spec.outputs.length === 0) throw new Error(`${spec.operation}: an operation has at least one output`);
   if (spec.examples.length === 0) throw new Error(`${spec.operation}: an operation has at least one example (core 12.5)`);
   if (spec.outputs.filter((output) => output.kind === "stream").length > 1)
@@ -428,9 +495,9 @@ export function defineOperation<
   const keyed = names.includes("idempotencyKey");
   if (spec.reconciliation !== undefined) {
     if (!keyed) throw new Error(`${spec.operation}: reconciliation is for an operation that takes idempotencyKey (core 7.4)`);
-    if (conditionOf(spec.reconciliation.error.code) !== "REQUIRED")
+    if (isCoreCode(spec.reconciliation.error.code) || conditionOf(spec.reconciliation.error.code) !== "REQUIRED")
       throw new Error(
-        `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code whose condition is REQUIRED, such as RECONCILIATION_REQUIRED (core 7.4 step 5)`,
+        `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code of the tool's own whose condition is REQUIRED, such as RECONCILIATION_REQUIRED, never a core code (core 7.4 step 5)`,
       );
   } else if (keyed && spec.effect !== "read" && spec.idempotency !== "replay-safe")
     throw new Error(

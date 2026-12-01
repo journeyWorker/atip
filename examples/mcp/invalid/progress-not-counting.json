@@ -1,34 +1,11 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "A stream: success, failure after the start, the quiet output, and a refusal before it begins",
+  "title": "A streamed operation: progress notifications for a caller that sent a progressToken, none without, and a failure",
   "transport": "stdio",
   "exchanges": [
     {
       "scenario": "stream-acme-build",
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {
-          "name": "write",
-          "arguments": {
-            "operation": "build",
-            "arguments": {
-              "verbose": 2
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            },
-            "progressToken": "t1"
-          }
-        }
-      },
       "notifications": [
         {
           "jsonrpc": "2.0",
@@ -58,6 +35,29 @@
           }
         }
       ],
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "build",
+            "arguments": {
+              "verbose": 2
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            },
+            "progressToken": "t1"
+          }
+        }
+      },
       "response": {
         "jsonrpc": "2.0",
         "id": 1,
@@ -83,224 +83,7 @@
               "toolVersion": "1.0.0"
             }
           },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
-    {
-      "scenario": "stream-acme-build-failed",
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {
-          "name": "write",
-          "arguments": {
-            "operation": "build",
-            "arguments": {}
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            },
-            "progressToken": "t1"
-          }
-        }
-      },
-      "notifications": [
-        {
-          "jsonrpc": "2.0",
-          "method": "notifications/progress",
-          "params": {
-            "progressToken": "t1",
-            "progress": 1,
-            "message": "{\"step\":\"compile\",\"status\":\"done\"}"
-          }
-        }
-      ],
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 2,
-        "result": {
-          "resultType": "complete",
-          "content": [
-            {
-              "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"BUILD_FAILED\",\"message\":\"step link failed: undefined symbol\",\"retryable\":false,\"refused\":false},\"data\":{\"artifacts\":0},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
-            }
-          ],
-          "structuredContent": {
-            "ok": false,
-            "error": {
-              "code": "BUILD_FAILED",
-              "message": "step link failed: undefined symbol",
-              "retryable": false,
-              "refused": false
-            },
-            "data": {
-              "artifacts": 0
-            },
-            "meta": {
-              "operation": "build",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0"
-            }
-          },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
-    {
-      "scenario": "stream-acme-build-quiet",
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 3,
-        "method": "tools/call",
-        "params": {
-          "name": "write",
-          "arguments": {
-            "operation": "build",
-            "arguments": {
-              "quiet": true
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            },
-            "progressToken": "t1"
-          }
-        }
-      },
-      "notifications": [],
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 3,
-        "result": {
-          "resultType": "complete",
-          "content": [
-            {
-              "type": "text",
-              "text": "{\"ok\":true,\"data\":{\"artifacts\":2},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
-            }
-          ],
-          "structuredContent": {
-            "ok": true,
-            "data": {
-              "artifacts": 2
-            },
-            "meta": {
-              "operation": "build",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0"
-            }
-          },
-          "isError": false,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
-        }
-      }
-    },
-    {
-      "scenario": "report-failure-acme-build-refused",
-      "request": {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "method": "tools/call",
-        "params": {
-          "name": "write",
-          "arguments": {
-            "operation": "build",
-            "arguments": {
-              "bogus": true
-            }
-          },
-          "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {},
-            "io.modelcontextprotocol/clientInfo": {
-              "name": "example",
-              "version": "1.0.0"
-            }
-          }
-        }
-      },
-      "response": {
-        "jsonrpc": "2.0",
-        "id": 4,
-        "result": {
-          "resultType": "complete",
-          "content": [
-            {
-              "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"retryable\":false,\"refused\":true,\"field\":\"/bogus\",\"expected\":[\"quiet\",\"verbose\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"build\"}}},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
-            }
-          ],
-          "structuredContent": {
-            "ok": false,
-            "error": {
-              "code": "INPUT_INVALID",
-              "reason": "UNKNOWN_ARGUMENT",
-              "message": "unknown argument bogus",
-              "retryable": false,
-              "refused": true,
-              "field": "/bogus",
-              "expected": [
-                "quiet",
-                "verbose"
-              ],
-              "hint": {
-                "text": "the schema operation lists the arguments",
-                "operation": "schema",
-                "arguments": {
-                  "operation": "build"
-                }
-              }
-            },
-            "meta": {
-              "operation": "build",
-              "contract": "atip/2",
-              "contractVersion": "2.0",
-              "schemaVersion": "1.0",
-              "tool": "acme",
-              "toolVersion": "1.0.0"
-            }
-          },
-          "isError": true,
-          "_meta": {
-            "io.modelcontextprotocol/serverInfo": {
-              "name": "acme",
-              "version": "1.0.0"
-            }
-          }
+          "isError": false
         }
       }
     }

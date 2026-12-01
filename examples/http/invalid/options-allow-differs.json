@@ -1,0 +1,35 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Routes and methods: one path, several operations; OPTIONS, 405 with Allow, HEAD, a QUERY-only route",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "OPTIONS",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "allow": "GET, OPTIONS",
+          "accept-query": "application/json",
+          "link": "</api/v1/openapi.json>; rel=\"service-desc\""
+        }
+      }
+    }
+  ]
+}

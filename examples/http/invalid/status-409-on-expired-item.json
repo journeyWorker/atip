@@ -1,0 +1,60 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Refusals and failures with their statuses: 404, 410, 422, 429, 503, 504 and the problem details body",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/deploys/d-0001",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/DEPLOYMENT_EXPIRED",
+          "title": "The deployment record was removed after its retention window",
+          "status": 409,
+          "detail": "the record of deployment d-0001 was removed after its retention window",
+          "ok": false,
+          "error": {
+            "code": "DEPLOYMENT_EXPIRED",
+            "message": "the record of deployment d-0001 was removed after its retention window",
+            "field": "/id",
+            "hint": {
+              "text": "start a new deployment if it is still wanted"
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "deploys.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

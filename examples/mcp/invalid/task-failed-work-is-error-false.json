@@ -1,0 +1,133 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Accepted work for a client with the Tasks extension: CreateTaskResult, tasks/get to every end, and the refusals",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-acme-deploys.create-accepted-production",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "deploys.create",
+            "arguments": {
+              "environment": "production",
+              "idempotencyKey": "release-44"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "resultType": "task",
+          "taskId": "d-9a10",
+          "status": "working",
+          "createdAt": "2026-12-01T07:00:00Z",
+          "lastUpdatedAt": "2026-12-01T07:00:00Z",
+          "ttlMs": 86400000,
+          "pollIntervalMs": 2000
+        }
+      }
+    },
+    {
+      "scenario": "report-failure-acme-deploys.get-failed",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tasks/get",
+        "params": {
+          "taskId": "d-9a10",
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {
+              "extensions": {
+                "io.modelcontextprotocol/tasks": {}
+              }
+            },
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "resultType": "complete",
+          "taskId": "d-9a10",
+          "status": "completed",
+          "createdAt": "2026-12-01T07:00:00Z",
+          "lastUpdatedAt": "2026-12-01T07:05:00Z",
+          "ttlMs": 86400000,
+          "pollIntervalMs": 2000,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"ok\":false,\"error\":{\"code\":\"DEPLOYMENT_FAILED\",\"message\":\"the deployment failed: the health check timed out\",\"refused\":false,\"retryable\":false},\"data\":{\"id\":\"d-9a10\",\"environment\":\"production\",\"state\":\"failed\"},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"work\":{\"id\":\"d-9a10\",\"state\":\"failed\",\"createdAt\":\"2026-12-01T07:00:00Z\",\"updatedAt\":\"2026-12-01T07:05:00Z\"},\"next\":[{\"operation\":\"deploys.history\",\"arguments\":{\"group\":\"production\"},\"reason\":\"the earlier deployments\"}]}}"
+              }
+            ],
+            "structuredContent": {
+              "ok": false,
+              "error": {
+                "code": "DEPLOYMENT_FAILED",
+                "message": "the deployment failed: the health check timed out",
+                "refused": false,
+                "retryable": false
+              },
+              "data": {
+                "id": "d-9a10",
+                "environment": "production",
+                "state": "failed"
+              },
+              "meta": {
+                "operation": "deploys.get",
+                "contract": "atip/2",
+                "contractVersion": "2.0",
+                "schemaVersion": "1.0",
+                "tool": "acme",
+                "toolVersion": "1.0.0",
+                "work": {
+                  "id": "d-9a10",
+                  "state": "failed",
+                  "createdAt": "2026-12-01T07:00:00Z",
+                  "updatedAt": "2026-12-01T07:05:00Z"
+                },
+                "next": [
+                  {
+                    "operation": "deploys.history",
+                    "arguments": {
+                      "group": "production"
+                    },
+                    "reason": "the earlier deployments"
+                  }
+                ]
+              }
+            },
+            "isError": false
+          }
+        }
+      }
+    }
+  ]
+}

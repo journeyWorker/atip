@@ -2,11 +2,14 @@
 //!
 //! A [`Step`] is a transport-free invocation `{operation, arguments, reason?}`: what `meta.next` lists and what an
 //! `error.hint` names. It never holds a command line, a URL or another binding's syntax (core 11.3); a caller renders it
-//! with the binding's rule, which needs no catalog:
+//! with the binding's rule:
 //!
 //! - CLI ([`Step::to_argv`], CLI binding 7.4): the words of the id, each control argument as its flag in a fixed order,
-//!   the other arguments as `--input=<compact JSON>`, then `--json`;
-//! - HTTP ([`Step::to_http`], HTTP binding 3.3): `POST {base}/<words joined by "/">` with the arguments as the body;
+//!   the other arguments as `--input=<compact JSON>`, then `--json`; no catalog needed;
+//! - HTTP ([`Step::to_http`], HTTP binding 3.3): from the catalog tree, the route with `parent` and an item's `id` as
+//!   path segments, the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, the rest
+//!   as the JSON body of `GET`/`QUERY` (a read), `POST`, `PATCH` (`update`) or `DELETE` (`delete`, no body); a `parent` or
+//!   an item `id` that the path cannot carry is refused before anything is sent;
 //! - MCP ([`Step::to_mcp`]): `tools/call` of the tool of the operation's effect ([`crate::mcp::tool_name`]), whose
 //!   `arguments` are `{operation, arguments}`.
 
@@ -15,9 +18,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::catalog::{Catalog, RouteSegment};
 use crate::id;
 
-/// The six control arguments (core 4.3.2), in the order a CLI rendering gives their flags (CLI binding 7.4).
+/// The six control arguments (core 4.3.2), in the order a CLI rendering gives their flags (CLI binding 7.4) and an HTTP
+/// rendering their query parameters (HTTP binding 3.3).
 pub const CONTROL_ARGUMENTS: [&str; 6] =
     ["commit", "planDigest", "limit", "cursor", "all", "fields"];
 
@@ -41,15 +46,87 @@ pub struct Step {
     pub extensions: BTreeMap<String, Value>,
 }
 
-/// An HTTP request a step renders to (HTTP binding 3.3): always `POST`, with `Content-Type: application/json`.
+/// An HTTP request a step renders to (HTTP binding 3.3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpRequest {
-    /// `POST`.
+    /// `GET`, `QUERY`, `POST`, `PATCH` or `DELETE`.
     pub method: &'static str,
-    /// `{base}/<words joined by "/">`.
+    /// The path under the deployment's base, each segment percent-encoded, then `?` and the query string when the step
+    /// has control arguments.
     pub path: String,
-    /// The arguments, the JSON body.
-    pub body: Value,
+    /// The value of the `Idempotency-Key` header: the key as an RFC 9651 Structured Field String.
+    pub idempotency_key: Option<String>,
+    /// The JSON body, with `Content-Type: application/json`; `None` for `GET` and `DELETE`.
+    pub body: Option<Value>,
+}
+
+/// Why a step does not render to an HTTP request (HTTP binding 3.3 step 1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenderError {
+    /// The operation is not in the catalog.
+    UnknownOperation(String),
+    /// `id` or `parent` is missing, is no string, breaks `^[A-Za-z0-9._~-]+$`, is `.` or `..`, or is the verb of an
+    /// action on its collection (core 4.1.3 R2, 4.1.4): the argument's name.
+    PathArgument(&'static str),
+}
+
+impl std::fmt::Display for RenderError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RenderError::UnknownOperation(operation) => {
+                write!(f, "{operation} is no operation of the catalog")
+            }
+            RenderError::PathArgument(name) => write!(
+                f,
+                "{name} cannot be a path segment: it is missing, breaks ^[A-Za-z0-9._~-]+$, is . or .., or is the verb of a collection action"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for RenderError {}
+
+/// Whether `value` may stand as an `id` or `parent` (core 4.1.4): the pattern, and neither `.` nor `..`.
+pub fn is_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value != "."
+        && value != ".."
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b'-'))
+}
+
+/// A string percent-encoded as ECMAScript's `encodeURIComponent` does: every byte of its UTF-8 but `A-Z a-z 0-9` and
+/// `- _ . ! ~ * ' ( )` as `%XX`.
+pub fn encode_component(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            )
+        {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// A string as an RFC 9651 Structured Field String: in double quotes, `\` and `"` escaped.
+pub fn sf_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        if matches!(c, '\\' | '"') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
 }
 
 impl Step {
@@ -77,8 +154,9 @@ impl Step {
 
     /// The argv words after the tool name (CLI binding 7.4, Table T9): the words of the id; `commit: true` as
     /// `--commit`, `planDigest` as `--plan-digest=<v>`, `limit` as `--limit=<n>`, `cursor` as `--cursor=<v>`,
-    /// `all: true` as `--all` and `fields` as `--fields=<a>,<b>`, in that order; the other arguments, when there are any,
-    /// as `--input=<compact JSON>`; then `--json`. A control argument that is `false` gives no flag.
+    /// `all: true` as `--all` and `fields` as `--fields=<a>,<b>`, in that order; the other arguments (`id` and `parent`
+    /// among them), when there are any, as `--input=<compact JSON>`; then `--json`. A control argument that is `false`
+    /// gives no flag.
     pub fn to_argv(&self) -> Vec<String> {
         let mut argv: Vec<String> = id::words(&self.operation).map(str::to_string).collect();
         for name in CONTROL_ARGUMENTS {
@@ -109,14 +187,97 @@ impl Step {
         argv
     }
 
-    /// The HTTP request under the deployment prefix `base` (HTTP binding 3.3, Table T9): `POST {base}/<words>` with the
-    /// arguments as the JSON body.
-    pub fn to_http(&self, base: &str) -> HttpRequest {
-        HttpRequest {
-            method: "POST",
-            path: id::route(base, &self.operation),
-            body: Value::Object(self.arguments.clone()),
+    /// The HTTP request under the deployment prefix `base` (HTTP binding 3.3, Table T9), folded from the catalog tree.
+    ///
+    /// # Errors
+    /// [`RenderError`] when the operation is unknown or an `id` or `parent` the path carries breaks core 4.1.4 or R2:
+    /// such a step is never sent.
+    pub fn to_http(&self, catalog: &Catalog, base: &str) -> Result<HttpRequest, RenderError> {
+        let operation = catalog
+            .operation(&self.operation)
+            .ok_or_else(|| RenderError::UnknownOperation(self.operation.clone()))?;
+        let item = catalog.is_item_operation(operation);
+        let collection = id::split(&self.operation).0;
+        let parent_collection = collection
+            .and_then(|name| catalog.collections.get(name))
+            .and_then(|document| document["parent"].as_str());
+        let mut path = base.to_string();
+        for segment in catalog.route(operation) {
+            let (name, scope) = match segment {
+                RouteSegment::Literal(word) => {
+                    path.push('/');
+                    path.push_str(&encode_component(word));
+                    continue;
+                }
+                RouteSegment::Id => ("id", collection),
+                RouteSegment::Parent => ("parent", parent_collection),
+            };
+            let value = self
+                .arguments
+                .get(name)
+                .and_then(Value::as_str)
+                .filter(|value| is_identifier(value))
+                .filter(|value| {
+                    !scope
+                        .is_some_and(|scope| catalog.collection_action_verbs(scope).contains(value))
+                })
+                .ok_or(RenderError::PathArgument(name))?;
+            path.push('/');
+            path.push_str(&encode_component(value));
         }
+        let mut query: Vec<String> = Vec::new();
+        for name in CONTROL_ARGUMENTS {
+            let Some(value) = self.arguments.get(name) else {
+                continue;
+            };
+            let text = match value {
+                Value::Array(items) => items
+                    .iter()
+                    .map(|item| encode_component(&word_of(item)))
+                    .collect::<Vec<_>>()
+                    .join(","),
+                other => encode_component(&word_of(other)),
+            };
+            query.push(format!("{name}={text}"));
+        }
+        if !query.is_empty() {
+            path.push('?');
+            path.push_str(&query.join("&"));
+        }
+        let body: Map<String, Value> = self
+            .arguments
+            .iter()
+            .filter(|(name, _)| {
+                !(is_control(name)
+                    || *name == "parent"
+                    || *name == "idempotencyKey"
+                    || (*name == "id" && item))
+            })
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        let method = if operation["effect"] == "read" {
+            if body.is_empty() {
+                "GET"
+            } else {
+                "QUERY"
+            }
+        } else {
+            match id::split(&self.operation).1 {
+                "update" => "PATCH",
+                "delete" => "DELETE",
+                _ => "POST",
+            }
+        };
+        Ok(HttpRequest {
+            method,
+            path,
+            idempotency_key: self
+                .arguments
+                .get("idempotencyKey")
+                .and_then(Value::as_str)
+                .map(sf_string),
+            body: (!matches!(method, "GET" | "DELETE")).then_some(Value::Object(body)),
+        })
     }
 
     /// The `params` of the MCP `tools/call` request: `{name, arguments: {operation, arguments}}`, `name` the tool of the
@@ -141,7 +302,7 @@ impl Step {
     }
 }
 
-/// A control argument's value as one argv word: a string as it is, any other value as its JSON text.
+/// A control argument's value as one word: a string as it is, any other value as its JSON text.
 fn word_of(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -159,16 +320,60 @@ mod tests {
         serde_json::from_value(value).expect("a step")
     }
 
+    /// A catalog of `members` (`get`, `create`, `delete`, `tag` on an item, `select` on the collection, with an
+    /// idempotency key on `create`) and `comments` under `pages`.
+    fn catalog() -> Catalog {
+        let mut catalog = Catalog::new("acme", "1.0.0");
+        let entry = |id: &str, effect: &str, on: Option<&str>| {
+            let mut entry = json!({"operation": id, "summary": "s", "effect": effect});
+            if let Some(on) = on {
+                entry["on"] = json!(on);
+            }
+            entry
+        };
+        let entries = [
+            entry("comments.list", "read", None),
+            entry("members.create", "write", None),
+            entry("members.delete", "destructive", None),
+            entry("members.get", "read", None),
+            entry("members.select", "read", Some("collection")),
+            entry("members.tag", "write", Some("item")),
+            entry("pages.recent", "read", Some("collection")),
+        ];
+        catalog.insert(json!({"kind": "tree", "binding": "http", "level": "L2", "surface": "v1",
+            "collections": [{"collection": "members", "summary": "m"}, {"collection": "pages", "summary": "p"},
+                {"collection": "comments", "summary": "c", "parent": "pages"}],
+            "operations": entries}));
+        for (name, parent) in [
+            ("members", None),
+            ("pages", None),
+            ("comments", Some("pages")),
+        ] {
+            let mut document = json!({"kind": "collection", "collection": name, "summary": "s",
+                "operations": entries.iter().filter(|entry| entry["operation"].as_str().is_some_and(|id| id.starts_with(&format!("{name}.")))).collect::<Vec<_>>()});
+            if let Some(parent) = parent {
+                document["parent"] = json!(parent);
+            }
+            catalog.insert(document);
+        }
+        for entry in &entries {
+            let mut document = entry.clone();
+            document["kind"] = json!("operation");
+            catalog.insert(document);
+        }
+        catalog
+    }
+
     #[test]
     fn a_step_renders_to_argv_with_controls_as_flags_and_the_rest_as_input() {
         let commit = step(
-            json!({"operation": "member_purge", "arguments": {"team": "core", "before": "2020-01-01",
+            json!({"operation": "members.purge", "arguments": {"team": "core", "before": "2020-01-01",
             "commit": true, "planDigest": "sha256:9f2c"}}),
         );
         assert_eq!(
             commit.to_argv(),
             [
-                "member",
+                "members",
                 "purge",
                 "--commit",
                 "--plan-digest=sha256:9f2c",
@@ -177,13 +382,13 @@ mod tests {
             ]
         );
         let page = step(
-            json!({"operation": "member_list", "arguments": {"team": "core", "limit": 2,
+            json!({"operation": "members.list", "arguments": {"team": "core", "limit": 2,
             "fields": ["profile.name", "owners[].email"], "cursor": "bWVt", "all": false}}),
         );
         assert_eq!(
             page.to_argv(),
             [
-                "member",
+                "members",
                 "list",
                 "--limit=2",
                 "--cursor=bWVt",
@@ -199,20 +404,98 @@ mod tests {
     }
 
     #[test]
-    fn a_step_renders_to_an_http_request_and_a_call_of_its_effect_s_tool() {
-        let wait = step(
-            json!({"operation": "deploy_status", "arguments": {"deployment": "d-7f3a", "wait": true}}),
-        );
-        let request = wait.to_http("/api");
+    fn a_step_renders_to_an_http_request_folded_from_the_catalog() {
+        let catalog = catalog();
+        let tag =
+            step(json!({"operation": "members.tag", "arguments": {"id": "41", "tag": "oncall"}}));
+        let request = tag.to_http(&catalog, "/api").expect("renders");
         assert_eq!(
             (request.method, request.path.as_str()),
-            ("POST", "/api/deploy/status")
+            ("POST", "/api/v1/members/41/tag")
         );
-        assert_eq!(request.body, json!({"deployment": "d-7f3a", "wait": true}));
+        assert_eq!(request.body, Some(json!({"tag": "oncall"})));
+        let get = step(
+            json!({"operation": "members.get", "arguments": {"id": "a.b_c~d", "fields": ["name", "x,y"]}}),
+        );
+        let request = get.to_http(&catalog, "").expect("renders");
+        assert_eq!(request.path, "/v1/members/a.b_c~d?fields=name,x%2Cy");
+        assert_eq!((request.method, request.body), ("GET", None));
+        let delete = step(
+            json!({"operation": "members.delete", "arguments": {"id": "41", "commit": true,
+            "planDigest": "sha256:9f2c", "idempotencyKey": "k\"7"}}),
+        );
+        let request = delete.to_http(&catalog, "").expect("renders");
+        assert_eq!(
+            (
+                request.method,
+                request.path.as_str(),
+                request.idempotency_key.as_deref()
+            ),
+            (
+                "DELETE",
+                "/v1/members/41?commit=true&planDigest=sha256%3A9f2c",
+                Some(r#""k\"7""#)
+            )
+        );
+        let select = step(json!({"operation": "members.select", "arguments": {"tag": ["a"]}}));
+        let request = select.to_http(&catalog, "").expect("renders");
+        assert_eq!(
+            (request.method, request.path.as_str()),
+            ("QUERY", "/v1/members/select")
+        );
+        let comments = step(json!({"operation": "comments.list", "arguments": {"parent": "7"}}));
+        assert_eq!(
+            comments.to_http(&catalog, "").expect("renders").path,
+            "/v1/pages/7/comments"
+        );
+    }
+
+    #[test]
+    fn id_leaves_the_body_only_on_an_operation_on_an_item() {
+        let catalog = catalog();
+        let create = step(
+            json!({"operation": "members.create", "arguments": {"id": "41", "name": "Ada",
+            "idempotencyKey": "k-7"}}),
+        );
+        let request = create.to_http(&catalog, "").expect("renders");
+        assert_eq!(
+            (request.method, request.path.as_str()),
+            ("POST", "/v1/members")
+        );
+        assert_eq!(request.body, Some(json!({"id": "41", "name": "Ada"})));
+        assert_eq!(request.idempotency_key.as_deref(), Some("\"k-7\""));
+    }
+
+    #[test]
+    fn a_path_argument_the_path_cannot_carry_is_refused_before_sending() {
+        let catalog = catalog();
+        for id in [".", "..", "", "a/b", "select"] {
+            let get = step(json!({"operation": "members.get", "arguments": {"id": id}}));
+            assert_eq!(
+                get.to_http(&catalog, ""),
+                Err(RenderError::PathArgument("id")),
+                "{id}"
+            );
+        }
+        let comments =
+            step(json!({"operation": "comments.list", "arguments": {"parent": "recent"}}));
+        assert_eq!(
+            comments.to_http(&catalog, ""),
+            Err(RenderError::PathArgument("parent"))
+        );
+        step(json!({"operation": "members.get", "arguments": {}}))
+            .to_http(&catalog, "")
+            .unwrap_err();
+    }
+
+    #[test]
+    fn a_step_renders_to_a_call_of_its_effect_s_tool() {
+        let wait =
+            step(json!({"operation": "deploys.get", "arguments": {"id": "d-7f3a", "wait": true}}));
         assert_eq!(
             wait.to_mcp(crate::doc::Effect::Read),
-            json!({"name": "read", "arguments": {"operation": "deploy_status",
-                "arguments": {"deployment": "d-7f3a", "wait": true}}})
+            json!({"name": "read", "arguments": {"operation": "deploys.get",
+                "arguments": {"id": "d-7f3a", "wait": true}}})
         );
     }
 }

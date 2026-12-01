@@ -1,5 +1,5 @@
-//! `atip`'s command line (CLI binding 2, 3, 7): the clap tree of `check`, `schema` and `skills show`, and the processing
-//! of one request into `{operation, arguments}`.
+//! `atip`'s command line (CLI binding 2, 3, 7): the clap tree of `check`, `schema` and the `skills` collection, and the
+//! processing of one request into `{operation, arguments}`.
 //!
 //! clap is the one description of the syntax: `atip schema` projects the tree with the `atip` crate ([`crate::spec`]),
 //! and a request is read in the order CLI binding 7.3.2 gives: `--help` and `--version` with `--json` refused once the
@@ -14,14 +14,15 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{value_parser, Arg, ArgAction, Command};
 use serde_json::{Map, Value};
 
+use atip::help::{self, Resolved};
 use atip::input::{Process, Received};
-use atip::{help, Error};
+use atip::Error;
 
 use crate::output::TOOL;
 use crate::spec::{described, LEVEL, MAX_JOBS};
 
-/// The clap tree of `atip`, with the first line of every `--help` pointing at `atip schema --json` and
-/// `atip skills show` (CLI binding 5.1.3).
+/// The clap tree of `atip`, with the first line of every `--help` pointing at `atip schema --json` and the guides
+/// (CLI binding 5.1.3).
 pub fn command() -> Command {
     let check = Command::new("check")
         .about("Run the checks of a level against a built tool")
@@ -124,6 +125,14 @@ impl Refusal {
     }
 }
 
+/// The `meta.operation` of a refusal after the words resolved this far: the operation, or the collection.
+fn resolved_id(resolved: &Resolved) -> Option<String> {
+    match resolved {
+        Resolved::Root => None,
+        Resolved::Collection(name) | Resolved::Operation(name) => Some(name.clone()),
+    }
+}
+
 /// The command words of `args` before an option or `--`: what the path resolves from.
 fn path_words(args: &[String]) -> Vec<String> {
     args.iter()
@@ -156,25 +165,26 @@ fn argument_of(error: &clap::Error) -> Option<(String, bool)> {
 }
 
 /// The refusal of clap's parse failure `error` for `args`, in the operation the path resolved to.
-pub fn refusal_of(error: &clap::Error, root: &Command, args: &[String]) -> Refusal {
+pub fn refusal_of(error: &clap::Error, args: &[String]) -> Refusal {
+    let catalog = described().catalog();
     let words = path_words(args);
-    let resolved = match help::resolve(root, &words) {
+    let resolved = match help::resolve(catalog, &words) {
         Ok(resolved) => resolved,
         Err(error) => return Refusal::new(None, error),
     };
-    let id = resolved.id().map(str::to_string);
+    let id = resolved_id(&resolved);
     let invalid = |reason: &'static str, message: String| {
         Error::core("INPUT_INVALID", message).reason(reason)
     };
     let message = error.kind().to_string();
     let refused = match error.kind() {
         ErrorKind::MissingSubcommand | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
-            match help::require_operation(root, &words) {
-                Err(error) => error,
+            match help::require_operation(catalog, &words) {
+                Err((_, error)) => error,
                 Ok(_) => invalid("SYNTAX", message).field(""),
             }
         }
-        ErrorKind::InvalidSubcommand => match help::resolve(root, &words) {
+        ErrorKind::InvalidSubcommand => match help::resolve(catalog, &words) {
             Err(error) => error,
             Ok(_) => invalid("SYNTAX", message).field(""),
         },
@@ -232,13 +242,14 @@ pub fn parse(args: &[OsString]) -> Result<Parsed, Refusal> {
                 .field(""),
         ));
     };
+    let catalog = described().catalog();
     let mut root = command();
     root.build();
     if let Some(request) = help::json_request(&args) {
-        let id = help::resolve(&root, &request.words)
+        let id = help::resolve(catalog, &request.words)
             .ok()
-            .and_then(|resolved| resolved.id().map(str::to_string));
-        return Err(Refusal::new(id, request.refusal(&root, TOOL)));
+            .and_then(|resolved| resolved_id(&resolved));
+        return Err(Refusal::new(id, request.refusal(catalog, TOOL)));
     }
     let matches = match root
         .clone()
@@ -255,13 +266,11 @@ pub fn parse(args: &[OsString]) -> Result<Parsed, Refusal> {
                 error.render().to_string().trim_end().to_string(),
             ))
         }
-        Err(error) => return Err(refusal_of(&error, &root, &args)),
+        Err(error) => return Err(refusal_of(&error, &args)),
     };
     let leaf = help::leaf(&root, &matches);
-    let operation = help::require_operation(&root, &leaf.words).map_err(|error| {
-        let id = (!leaf.words.is_empty()).then(|| atip::id::from_words(&leaf.words));
-        Refusal::new(id, error)
-    })?;
+    let operation = help::require_operation(catalog, &leaf.words)
+        .map_err(|(resolved, error)| Refusal::new(resolved_id(&resolved), error))?;
     let spec = described().spec(&operation).ok_or_else(|| {
         Refusal::new(
             Some(operation.clone()),

@@ -1,0 +1,70 @@
+{
+  "binding": "mcp",
+  "tool": "acme",
+  "title": "Reads and writes of every kind, through the tool of their effect, and the lint verdict",
+  "transport": "stdio",
+  "exchanges": [
+    {
+      "scenario": "report-acme-comments.list",
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "comments.list",
+            "arguments": {
+              "parent": "recent"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 16,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":true,\"data\":{\"items\":[{\"id\":\"c1\",\"body\":\"Great page.\"}]},\"meta\":{\"operation\":\"comments.list\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\",\"page\":{\"returned\":1,\"total\":1}}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": true,
+            "data": {
+              "items": [
+                {
+                  "id": "c1",
+                  "body": "Great page."
+                }
+              ]
+            },
+            "meta": {
+              "operation": "comments.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0",
+              "page": {
+                "returned": 1,
+                "total": 1
+              }
+            }
+          },
+          "isError": false
+        }
+      }
+    }
+  ]
+}

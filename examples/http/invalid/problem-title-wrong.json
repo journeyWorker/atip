@@ -1,0 +1,66 @@
+{
+  "binding": "http",
+  "tool": "acme",
+  "title": "Refusals and failures with their statuses: 404, 410, 422, 429, 503, 504 and the problem details body",
+  "base": "/api",
+  "authentication": {
+    "credentials": [
+      "Bearer example-token"
+    ],
+    "open": [
+      "schema",
+      "skills.list",
+      "skills.get"
+    ]
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/members/41",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/MEMBER_NOT_FOUND",
+          "title": "Not found",
+          "status": 404,
+          "detail": "no member has id 41",
+          "ok": false,
+          "error": {
+            "code": "MEMBER_NOT_FOUND",
+            "reason": "NEVER_EXISTED",
+            "message": "no member has id 41",
+            "field": "/id",
+            "hint": {
+              "text": "list the members of the team",
+              "operation": "members.list",
+              "arguments": {},
+              "missing": [
+                "team"
+              ]
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  ]
+}

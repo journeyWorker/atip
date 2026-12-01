@@ -466,8 +466,8 @@ mod tests {
     fn the_commit_step_is_the_requests_arguments_plus_commit_and_the_digest() {
         let digest = plan("2020-01-01").digest().expect("digest");
         let request = map(json!({"team": "core", "before": "2020-01-01"}));
-        let step = commit_step("member_purge", &request, &digest);
-        assert_eq!(step.operation, "member_purge");
+        let step = commit_step("members.purge", &request, &digest);
+        assert_eq!(step.operation, "members.purge");
         assert_eq!(
             step.arguments,
             map(
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(
             step.to_argv()[..4],
             [
-                "member",
+                "members",
                 "purge",
                 "--commit",
                 &format!("--plan-digest={digest}")
@@ -485,7 +485,7 @@ mod tests {
             .map(String::from)
         );
         // A step built from a request that was itself a commit does not carry the old pair twice.
-        let again = commit_step("member_purge", &step.arguments, &digest);
+        let again = commit_step("members.purge", &step.arguments, &digest);
         assert_eq!(again.arguments, step.arguments);
     }
 
@@ -557,14 +557,14 @@ mod tests {
             json!({"team": "core", "before": "2020-01-01", "commit": true, "planDigest": "sha256:old"}),
         );
         assert_eq!(
-            gate(&Mode::Preview, "sha256:now", "member_purge", &request),
+            gate(&Mode::Preview, "sha256:now", "members.purge", &request),
             Ok(false)
         );
         assert_eq!(
             gate(
                 &Mode::Commit("sha256:now".to_string()),
                 "sha256:now",
-                "member_purge",
+                "members.purge",
                 &request
             ),
             Ok(true)
@@ -572,7 +572,7 @@ mod tests {
         let stale = gate(
             &Mode::Commit("sha256:old".to_string()),
             "sha256:now",
-            "member_purge",
+            "members.purge",
             &request,
         )
         .expect_err("stale");
@@ -588,7 +588,7 @@ mod tests {
         );
         assert_eq!(error.received_value(), Some(&json!("sha256:old")));
         assert_eq!(stale.next.len(), 1);
-        assert_eq!(stale.next[0].operation, "member_purge");
+        assert_eq!(stale.next[0].operation, "members.purge");
         assert_eq!(
             stale.next[0].arguments,
             map(json!({"team": "core", "before": "2020-01-01"})),
@@ -600,13 +600,13 @@ mod tests {
             .expect("a hint step");
         assert_eq!(
             (hinted.operation.as_str(), &hinted.arguments),
-            ("member_purge", &stale.next[0].arguments)
+            ("members.purge", &stale.next[0].arguments)
         );
         // A digest that differs in the prefix only is another digest.
         gate(
             &Mode::Commit("aa".to_string()),
             "sha256:aa",
-            "member_purge",
+            "members.purge",
             &request,
         )
         .unwrap_err();
@@ -661,8 +661,8 @@ mod tests {
         let request = map(json!({"team": "core"}));
         let digest = plan("x").digest().expect("digest");
         for step in [
-            commit_step("member_purge", &request, &digest),
-            preview_step("member_purge", &request),
+            commit_step("members.purge", &request, &digest),
+            preview_step("members.purge", &request),
         ] {
             let value = serde_json::to_value(&step).expect("JSON");
             assert_eq!(
@@ -674,7 +674,7 @@ mod tests {
         let stale = gate(
             &Mode::Commit("a".to_string()),
             "b",
-            "member_purge",
+            "members.purge",
             &request,
         )
         .expect_err("stale");

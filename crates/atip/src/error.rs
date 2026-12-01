@@ -33,9 +33,10 @@ pub struct ReasonInfo {
     pub fix: &'static str,
 }
 
-/// One row of a tool's error registry (core 6.5.1): `{code, refused, retryable, meaning, fix, reasons?}`, serialized
-/// as `schema/registry-entry.schema.json`. Build a tool's own row with [`CodeInfo::of`] and a core code's with
-/// [`CodeInfo::core`], so that `refused` and `retryable` are the condition's.
+/// One row of a tool's error registry (core 6.5.1): `{code, refused, retryable, verdict?, meaning, fix, reasons?}`,
+/// serialized as `schema/registry-entry.schema.json`. Build a tool's own row with [`CodeInfo::of`] and a core code's with
+/// [`CodeInfo::core`], so that `refused` and `retryable` are the condition's; [`CodeInfo::verdict`] marks a `FAILED` code
+/// that reports a negative domain verdict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct CodeInfo {
     pub code: &'static str,
@@ -43,12 +44,21 @@ pub struct CodeInfo {
     pub refused: bool,
     /// True only where repeating the same request unchanged can succeed.
     pub retryable: bool,
+    /// A `FAILED` code whose operation ran to completion and reports a negative domain verdict (core 6.5.1): HTTP 422,
+    /// not 500. Left out at its default `false`.
+    #[serde(skip_serializing_if = "is_false")]
+    pub verdict: bool,
     pub meaning: &'static str,
     /// One imperative sentence telling the caller what to do about the code.
     pub fix: &'static str,
     /// The reasons registered under the code, sorted by name (empty: the code has none).
     #[serde(skip_serializing_if = "<[ReasonInfo]>::is_empty")]
     pub reasons: &'static [ReasonInfo],
+}
+
+/// For `skip_serializing_if`, which passes a reference.
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 /// One row of a tool's warning registry (core 6.6): no `refused` and no retryability.
@@ -328,12 +338,15 @@ pub struct Error {
     message: String,
     refused: bool,
     retryable: bool,
+    /// The code's row registers `verdict: true` (core 6.5.1); `UNVERIFIABLE` is one by definition.
+    verdict: bool,
     detail: Option<Box<Detail>>,
 }
 
 /// The optional members of an [`Error`].
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Detail {
+    retry_after: Option<u64>,
     reason: Option<&'static str>,
     field: Option<String>,
     hint: Option<Hint>,
@@ -345,13 +358,14 @@ struct Detail {
 }
 
 impl Error {
-    /// An error with the code, `refused` and `retryable` of the tool's registry `row`.
+    /// An error with the code, `refused`, `retryable` and `verdict` of the tool's registry `row`.
     pub fn new(row: &CodeInfo, message: impl Into<String>) -> Error {
         Error {
             code: row.code,
             message: message.into(),
             refused: row.refused,
             retryable: row.retryable,
+            verdict: row.verdict,
             detail: None,
         }
     }
@@ -367,6 +381,7 @@ impl Error {
             message: message.into(),
             refused: core.refused,
             retryable: core.retryable,
+            verdict: core.code == "UNVERIFIABLE",
             detail: None,
         }
     }
@@ -390,6 +405,30 @@ impl Error {
 
     pub fn retryable(&self) -> bool {
         self.retryable
+    }
+
+    /// Whether the code reports a negative verdict of an operation that ran (core 6.5.1).
+    pub fn verdict(&self) -> bool {
+        self.verdict
+    }
+
+    /// The seconds after which the caller may repeat the request, when the error says (core 6.1.1).
+    pub fn retry_after_seconds(&self) -> Option<u64> {
+        self.detail.as_deref()?.retry_after
+    }
+
+    /// When the caller may repeat the request: `error.retryAfter`, mirrored in HTTP's `Retry-After` (core 6.1.1). Only a
+    /// retryable code carries it.
+    ///
+    /// # Panics
+    /// When the code is not retryable: a call site that sets it on such a code is a bug.
+    pub fn retry_after(mut self, seconds: u64) -> Error {
+        assert!(
+            self.retryable,
+            "retryAfter is allowed only on a retryable code (core 6.1.1)"
+        );
+        self.detail_mut().retry_after = Some(seconds);
+        self
     }
 
     /// The outcome of a failure with this error.
@@ -549,6 +588,9 @@ impl Error {
         map.serialize_entry("message", &self.message)?;
         if whole {
             map.serialize_entry("retryable", &self.retryable)?;
+            if let Some(seconds) = self.retry_after_seconds() {
+                map.serialize_entry("retryAfter", &seconds)?;
+            }
             map.serialize_entry("refused", &self.refused)?;
         }
         if let Some(field) = self.field_pointer() {
