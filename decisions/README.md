@@ -61,3 +61,4 @@ section number inside one is that of the release that took it; `approaches/migra
 | D50 | 2026-12-01 | 2.0 (draft) | [The MCP binding serves umbrella tools, one per effect](D50-mcp-umbrella-tools.md) |
 | D51 | 2026-12-01 | TS 0.3.0 | [Operations take zod or Effect Schema; atip needs no JSON Schema validator](D51-schema-libraries.md) |
 | D52 | 2026-12-01 | 2.0 (draft) | [The MCP binding follows the latest MCP revision only](D52-mcp-latest-revision.md) |
+| D53 | 2026-12-01 | 2.0 (draft) | [Follow the global standards first; add only what atip needs](D53-standards-first.md) |
