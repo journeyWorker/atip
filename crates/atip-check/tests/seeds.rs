@@ -101,9 +101,10 @@ const HTTP_SEEDS: [(&str, &str); 19] = [
 ];
 
 /// Each seed of the fake tool's MCP binding and the one check it fails.
-const MCP_SEEDS: [(&str, &str); 12] = [
+const MCP_SEEDS: [(&str, &str); 13] = [
     ("mcpIsErrorFalse", "L0.outcome"),
     ("mcpToolsListOrder", "L0.mcp-tools-list"),
+    ("mcpToolsListNoEnum", "L0.mcp-tools-list"),
     ("mcpTextDiffers", "L0.mcp-result"),
     ("mcpUnknownToolResult", "L0.mcp-unknown-tool"),
     ("mcpElicits", "L0.mcp-no-prompt"),

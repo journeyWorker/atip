@@ -110,7 +110,7 @@ document, the api-catalog and the discovery methods; `routes.json` the methods o
 |---|---|
 | `Input` and its layers | an object, `additionalProperties: false`, one property per argument (shared, reserved and full forms), `limit.maximum` from `query.limits.maxLimit`, `where` and `include` as the layered `Where*` and `Include` schemas of the query registry |
 | OpenAPI 3.2.1 | per route one path item; `GET`, `QUERY`, `POST`, `PATCH`, `DELETE`; `operationId` `<operation>` (`<operation>.get` for the bodiless `GET` of a read with a `QUERY`), parameters (path, controls, `Idempotency-Key`), `requestBody`, one response per status, `itemSchema` for a stream; `components.schemas` as `<operation>.<Name>` |
-| MCP `tools/list` | not derived: the fixed list of three tools |
+| MCP `tools/list` | the tools of the effects the MCP catalog has, each with an `enum` of its operation ids (binding-mcp 5.2.1) |
 
 ## The manifest
 

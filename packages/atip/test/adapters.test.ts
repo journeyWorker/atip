@@ -144,7 +144,7 @@ describe("MCP", () => {
       },
     });
     expect((discovered?.["result"] as { instructions: string }).instructions.split("\n")[0]).toContain('{"operation":"schema"}');
-    expect(await request(2, "tools/list")).toMatchObject({ result: { resultType: "complete", ttlMs: 86_400_000, cacheScope: "public" } });
+    expect(await request(2, "tools/list")).toMatchObject({ result: { resultType: "complete", ttlMs: 60_000, cacheScope: "public" } });
     expect(await call(3, { operation: "members.get", arguments: { id: "7" } })).toMatchObject({ result: { resultType: "complete", isError: false } });
     const initialize = await mcp.handle({ jsonrpc: "2.0", id: 4, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } });
     expect(initialize).toMatchObject({ error: { code: -32602, data: { supported: ["2026-07-28"] } } });
@@ -189,6 +189,23 @@ describe("MCP", () => {
       ["write", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
       ["destructive", { readOnlyHint: false, destructiveHint: true, idempotentHint: false }],
     ]);
+  });
+
+  test("operation is an enum of the operations of the tool's effect, in the order of the catalog (binding-mcp 5.2.1)", async () => {
+    const listed = (await request(1, "tools/list")) as { result: { tools: ReadonlyArray<{ name: string; inputSchema: { properties: { operation: unknown } } }> } };
+    const catalog = acme().catalog("mcp", true);
+    for (const tool of listed.result.tools) {
+      const ids = [...catalog.operations].filter(([, operation]) => operation.document["effect"] === tool.name).map(([id]) => id);
+      expect(tool.inputSchema.properties.operation).toEqual({ type: "string", enum: ids, "x-mcp-header": "Operation" });
+    }
+    const [read, , destructive] = listed.result.tools.map((tool) => tool.inputSchema.properties.operation as { enum: string[] });
+    expect(read?.enum).toContain("schema");
+    expect(destructive?.enum).toEqual(["members.delete", "members.purge"]);
+  });
+
+  test("an operation outside the enum is still refused by the call, not by the list: OPERATION_NOT_FOUND", async () => {
+    const none = (await call(2, { operation: "members.nosuch", arguments: {} })) as { result: { structuredContent: { error: { code: string } } } };
+    expect(none.result.structuredContent.error.code).toBe("OPERATION_NOT_FOUND");
   });
 
   test("an operation through another effect's tool is WRONG_TOOL", async () => {
@@ -253,6 +270,13 @@ describe("preview and commit", () => {
     },
   );
   const tool = defineTool({ name: "logs", version: "0.1.0", level: "L1", surface: "v1", operations: [purge] });
+
+  test("a tool with no operation of an effect does not list that tool (binding-mcp 5.2.1)", () => {
+    const listed = tool.toolsList();
+    expect(listed.map((entry) => entry["name"])).toEqual(["read", "destructive"]);
+    const operations = listed.map((entry) => ((entry["inputSchema"] as { properties: { operation: { enum: string[] } } }).properties.operation.enum));
+    expect(operations).toEqual([["schema"], ["purge"]]);
+  });
 
   test("the package computes the digest, and a changed plan is stale", async () => {
     const preview = await tool.handle("http", { operation: "purge", arguments: {} });

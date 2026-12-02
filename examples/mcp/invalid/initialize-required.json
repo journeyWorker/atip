@@ -1,7 +1,7 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "The server's discovery (server/discover, its instructions), the fixed tools/list, and requests outside MCP 2026-07-28",
+  "title": "The server's discovery (server/discover, its instructions), tools/list, and requests outside MCP 2026-07-28",
   "transport": "stdio",
   "exchanges": [
     {

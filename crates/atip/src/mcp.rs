@@ -2,7 +2,7 @@
 //! `tools/call`, `server/discover`, the Skills extension and the Tasks extension.
 //!
 //! - **Tools** (MCP binding 2.1, 5.2): `read`, `write` and `destructive`, each taking `{operation, arguments}` and serving
-//!   the operations whose `effect` is its name; `tools/list` is fixed ([`tools_list_result`]); a step renders to a
+//!   the operations whose `effect` is its name; `tools/list` follows the catalog ([`tools_list_result`]); a step renders to a
 //!   `tools/call` of the tool of its operation's effect ([`tool_name`], [`crate::Step::to_mcp`]).
 //! - **Resolution** ([`resolve`], 2.1.2): an unknown tool name is a JSON-RPC error; a missing operation, an unknown one,
 //!   a collection without a verb, the wrong tool ([`wrong_tool`]), arguments over `input.maxBytes` and arguments that
@@ -41,9 +41,20 @@ pub fn tool_effect(name: &str) -> Option<Effect> {
     TOOLS.into_iter().find(|effect| tool_name(*effect) == name)
 }
 
-/// The `inputSchema` every tool shares (MCP binding 5.2.1): `{operation, arguments?}`, `operation` an operation id that
-/// Streamable HTTP clients mirror into `Mcp-Param-Operation`.
-pub fn input_schema() -> Value {
+/// The ids of the operations of `effect` in the order of `tree.operations`: what the tool of that effect serves, and
+/// the `enum` of its `operation` (MCP binding 5.2.1).
+pub fn operations_of(catalog: &Catalog, effect: Effect) -> Vec<&str> {
+    catalog
+        .entries()
+        .iter()
+        .filter(|entry| entry["effect"] == tool_name(effect))
+        .filter_map(|entry| entry["operation"].as_str())
+        .collect()
+}
+
+/// The `inputSchema` of a tool serving `operations` (MCP binding 5.2.1): `{operation, arguments?}`, `operation` one of
+/// the operation ids, which Streamable HTTP clients mirror into `Mcp-Param-Operation`.
+pub fn input_schema(operations: &[&str]) -> Value {
     json!({
         "type": "object",
         "required": ["operation"],
@@ -51,8 +62,7 @@ pub fn input_schema() -> Value {
         "properties": {
             "operation": {
                 "type": "string",
-                "maxLength": 64,
-                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                "enum": operations,
                 "x-mcp-header": "Operation",
             },
             "arguments": {"type": "object"},
@@ -92,32 +102,34 @@ fn description(effect: Effect) -> String {
     )
 }
 
-/// The `tools` of `tools/list` (MCP binding 5.2.1): the three tools in the order `read`, `write`, `destructive`. The
-/// same for every tool and catalog.
-pub fn tools_list() -> Vec<Value> {
+/// The `tools` of `tools/list` (MCP binding 5.2.1): the tools `read`, `write` and `destructive`, in that order, that
+/// have at least one operation in `catalog`; a tool with none is not listed, because an `enum` is never empty.
+pub fn tools_list(catalog: &Catalog) -> Vec<Value> {
     TOOLS
         .into_iter()
-        .map(|effect| {
-            json!({
-                "name": tool_name(effect),
-                "description": description(effect),
-                "inputSchema": input_schema(),
-                "outputSchema": output_schema(),
-                "annotations": annotations(effect),
+        .filter_map(|effect| {
+            let operations = operations_of(catalog, effect);
+            (!operations.is_empty()).then(|| {
+                json!({
+                    "name": tool_name(effect),
+                    "description": description(effect),
+                    "inputSchema": input_schema(&operations),
+                    "outputSchema": output_schema(),
+                    "annotations": annotations(effect),
+                })
             })
         })
         .collect()
 }
 
-/// How long a client may keep the fixed `tools/list`, in milliseconds: one day (MCP binding 5.2.1).
-pub const TOOLS_LIST_TTL_MS: u64 = 86_400_000;
-
-/// The result of `tools/list` (MCP binding 5.2.1): the fixed tools, one page, with the fixed caching hints.
-pub fn tools_list_result() -> Value {
+/// The result of `tools/list` (MCP binding 5.2.1): the tools of `catalog`, one page, cached publicly for `ttl_ms`. For a
+/// server that answers every caller the same tree; a deployment that filters `schema` per caller passes the tree of
+/// that caller to [`tools_list`] and says `"private"` itself.
+pub fn tools_list_result(catalog: &Catalog, ttl_ms: u64) -> Value {
     json!({
         "resultType": "complete",
-        "tools": tools_list(),
-        "ttlMs": TOOLS_LIST_TTL_MS,
+        "tools": tools_list(catalog),
+        "ttlMs": ttl_ms,
         "cacheScope": "public",
     })
 }
@@ -798,25 +810,30 @@ mod tests {
             (json!(INVALID_PARAMS), json!([REVISION]))
         );
         assert!(protocol_error(&json!({"_meta": {VERSION_KEY: REVISION}})).is_some());
-        assert_eq!(tools_list_result()["ttlMs"], 86_400_000);
+        assert_eq!(tools_list_result(&catalog(), 60_000)["ttlMs"], 60_000);
     }
 
     #[test]
-    fn three_tools_named_by_effect() {
-        let names: Vec<Value> = tools_list()
-            .into_iter()
-            .map(|tool| tool["name"].clone())
-            .collect();
-        assert_eq!(names, [json!("read"), json!("write"), json!("destructive")]);
+    fn a_tool_lists_the_operations_of_its_effect_in_an_enum_and_a_tool_without_any_is_not_listed() {
+        let tools = tools_list(&catalog());
+        let names: Vec<Value> = tools.iter().map(|tool| tool["name"].clone()).collect();
+        assert_eq!(names, [json!("read"), json!("destructive")]);
+        let enum_of = |tool: &Value| tool["inputSchema"]["properties"]["operation"].clone();
         assert_eq!(
-            tools_list()[0]["description"],
+            enum_of(&tools[0]),
+            json!({"type": "string", "enum": ["members.get", "schema"], "x-mcp-header": "Operation"})
+        );
+        assert_eq!(enum_of(&tools[1])["enum"], json!(["members.purge"]));
+        assert_eq!(
+            tools[0]["description"],
             json!(
                 r#"read: run an operation that only reads. Call read with {"operation":"schema"} to discover the operations."#
             )
         );
+        assert_eq!(tools[0]["annotations"], json!({"readOnlyHint": true}));
         assert_eq!(
-            tools_list()[0]["annotations"],
-            json!({"readOnlyHint": true})
+            tools_list_result(&catalog(), 1)["tools"],
+            Value::Array(tools)
         );
         assert_eq!(tool_effect("write"), Some(Effect::Write));
         assert_eq!(tool_effect("members.get"), None);

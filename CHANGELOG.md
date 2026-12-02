@@ -97,9 +97,10 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   with `{supported: ["2026-07-28"], requested}` for another version), and `server/discover` describes the server
   (`resultType: "complete"`, `cacheScope: "public"`, `ttlMs`, `serverInfo` in `_meta`, and `instructions` naming `read`
   with `{"operation":"schema"}` and, at L2, `{"operation":"skills.list"}` and `{"operation":"skills.get"}`).
-  `tools/list` is always the three umbrella tools `read`, `write` and `destructive`
-  ([D50](decisions/D50-mcp-umbrella-tools.md)), with `ttlMs: 86400000`, `cacheScope: "public"`, `x-mcp-header:
-  "Operation"` on `inputSchema.properties.operation`, and effect annotations; an operation called through another
+  `tools/list` is the umbrella tools `read`, `write` and `destructive` that have an operation
+  ([D50](decisions/D50-mcp-umbrella-tools.md), [D56](decisions/D56-mcp-operation-enum.md)), with `cacheScope:
+  "public"`, an `enum` of the tool's operation ids and `x-mcp-header: "Operation"` on `inputSchema.properties.operation`,
+  and effect annotations; an operation called through another
   effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`, at `"/operation"`. At L2, when an operation
   declares `async` (`meta.work` carries `{id, state, createdAt, updatedAt}`), the server declares the MCP Tasks
   extension (`io.modelcontextprotocol/tasks`): a client declaring that capability receives a `CreateTaskResult`
@@ -114,6 +115,11 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
 `atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (spec 1.6.2) and in the published crate
 `atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.1; a tool on `atip/1` stays on those.
 
+- **MCP tools name their operations (`spec/binding-mcp.md` 5.2.1).** In `tools/list`, `operation` of `read`, `write` and
+  `destructive` is an `enum` of the operation ids of that tool, in the catalog's order, so a client or model host
+  catches a wrong id before the call; a tool with no operation is not listed, and `ttlMs` is the deployment's choice
+  ([D56](decisions/D56-mcp-operation-enum.md)). `atip-check` checks the list against the catalog (`L0.mcp-tools-list`),
+  and `tool.toolsList()` of `@journeykit/atip` and `atip::mcp::tools_list` follow the catalog.
 - **Removed.** `spec/atip-1.md` and the `atip/1` annexes `spec/annex-fields.md`, `annex-domains.md` and
   `annex-schema.md`; the `atip/1` JSON Schemas in `schema/`; every `atip/1` example under `examples/` and its
   `invalid/` directory; `scripts/check.ts` and `scripts/wire-1.ts`, the checker and the wire shapes of `atip/1`; and the
@@ -172,7 +178,7 @@ catalogs, envelopes, streams and input documents. `approaches/checker.md` descri
   one request (`L0.http-order`), `QUERY /{surface}/schema` with an empty or `charset` body (`L1.http-request`),
   `GET` and `HEAD` of `/{surface}/openapi.json` equal to `atip::catalog::Catalog::openapi` (`L1.http-openapi`), `202`
   with `Location` for accepted work (`L2.http-accepted`), and the framing of an event stream (`L2.http-sse`); MCP's
-  fixed `tools/list` (`L0.mcp-tools-list`), the tool result (`L0.mcp-result`), `-32602` for an unknown tool
+  `tools/list` (`L0.mcp-tools-list`), the tool result (`L0.mcp-result`), `-32602` for an unknown tool
   (`L0.mcp-unknown-tool`), no server request during a call (`L0.mcp-no-prompt`), `-32022` for another revision and
   `-32602` for `initialize` (`L0.mcp-revision`), `server/discover` and its `instructions` line (`L1.mcp-discover`), the
   resolution order with `WRONG_TOOL` (`L1.mcp-resolution`), progress notifications (`L2.mcp-progress`), the Tasks
@@ -293,7 +299,7 @@ umbrella tools named by effect, `read`, `write` and `destructive`, plus the Task
   `Cache-Control` and `ETag` (answering `304` on `If-None-Match` for discovery), and serves
   `GET {base}/{surface}/openapi.json` (OpenAPI 3.2.1), `GET {base}/{surface}/schema/errors/{CODE}` and
   `GET /.well-known/api-catalog`.
-- **MCP (`mcpHandler`).** Speaks MCP `2026-07-28` alone (`server/discover`, fixed `tools/list` of `read`, `write`,
+- **MCP (`mcpHandler`).** Speaks MCP `2026-07-28` alone (`server/discover`, `tools/list` of `read`, `write`,
   `destructive`, `tools/call` with `resultType: "complete"`), emits `notifications/progress` on stream events and
   monitor waits when given a `progressToken`, and at L2 serves the Skills extension (`skills/list`, `skills/get`,
   `resources/*`) and the Tasks extension (`CreateTaskResult`, `tasks/get`, `tasks/update`, `tasks/cancel`,

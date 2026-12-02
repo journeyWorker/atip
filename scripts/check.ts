@@ -1208,28 +1208,39 @@ function openApiDifference(actual: J, derived: JO): string | undefined {
   return same(actual, derived) ? undefined : bad(OAS_SECTIONS.info, "the document differs from the derivation")
 }
 
-// ---- MCP: the fixed tools/list (binding-mcp 5.2) ----
-const OPERATION_ID_PATTERN = "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$"
+// ---- MCP: tools/list (binding-mcp 5.2) ----
 const UMBRELLA_INPUT: JO = {
   type: "object",
   required: ["operation"],
   additionalProperties: false,
-  properties: { operation: { type: "string", maxLength: 64, pattern: OPERATION_ID_PATTERN, "x-mcp-header": "Operation" }, arguments: { type: "object" } },
+  properties: { operation: { type: "string", "x-mcp-header": "Operation" }, arguments: { type: "object" } },
 }
 const UMBRELLA_OUTPUT: JO = { type: "object", required: ["ok", "meta"], properties: { ok: { type: "boolean" } } }
 const DISCOVER = 'Call read with {"operation":"schema"} to discover the operations.'
-const MCP_TOOLS: JO[] = [
-  { name: "read", description: `read: run an operation that only reads. ${DISCOVER}`, inputSchema: UMBRELLA_INPUT, outputSchema: UMBRELLA_OUTPUT, annotations: { readOnlyHint: true } },
-  { name: "write", description: `write: run an operation that writes. ${DISCOVER}`, inputSchema: UMBRELLA_INPUT, outputSchema: UMBRELLA_OUTPUT, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } },
+const MCP_EFFECTS: Array<{ name: string; description: string; annotations: JO }> = [
+  { name: "read", description: `read: run an operation that only reads. ${DISCOVER}`, annotations: { readOnlyHint: true } },
+  { name: "write", description: `write: run an operation that writes. ${DISCOVER}`, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false } },
   {
     name: "destructive",
     description: `destructive: run an operation that deletes or rewrites data; without commit it only previews. ${DISCOVER}`,
-    inputSchema: UMBRELLA_INPUT,
-    outputSchema: UMBRELLA_OUTPUT,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
   },
 ]
-const MCP_TOOL_NAMES = MCP_TOOLS.map((t) => String(t.name))
+/** The operation ids of one effect in the tree's order: the `enum` of that tool's `operation` (binding-mcp 5.2.1). */
+const operationsOf = (cat: Catalog, effect: string) => opIds(cat).filter((id) => cat.ops.get(id)?.effect === effect)
+/** The `tools/list` entries of a catalog: the effects that have an operation, each with its `enum`. */
+const mcpTools = (cat: Catalog): JO[] =>
+  MCP_EFFECTS.filter((t) => operationsOf(cat, t.name).length > 0).map((t) => {
+    const operation = { type: "string", enum: operationsOf(cat, t.name), "x-mcp-header": "Operation" }
+    return { ...t, inputSchema: { ...UMBRELLA_INPUT, properties: { operation, arguments: { type: "object" } } }, outputSchema: UMBRELLA_OUTPUT }
+  })
+/** An entry of `tools/list` without the `enum` of its `operation`, to compare what the `enum` rule does not judge. */
+const withoutEnum = (tool: unknown): unknown => {
+  if (!isObject(tool) || !isObject(tool.inputSchema) || !isObject(tool.inputSchema.properties) || !isObject(tool.inputSchema.properties.operation)) return tool
+  const { enum: _enum, ...operation } = tool.inputSchema.properties.operation
+  return { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, operation } } }
+}
+const MCP_TOOL_NAMES = MCP_EFFECTS.map((t) => t.name)
 /** The one MCP revision the binding speaks (binding-mcp 1.2). */
 const MCP_REVISION = "2026-07-28"
 const TASKS = "io.modelcontextprotocol/tasks"
@@ -4017,7 +4028,8 @@ const MCP = {
   resultType: rule("mcp.result-type"),
   discover: rule("mcp.discover"),
   instructions: rule("mcp.discover-instructions"),
-  toolsList: rule("mcp.tools-list-fixed"),
+  toolsList: rule("mcp.tools-list"),
+  toolsListEnum: rule("mcp.tools-list-operation-enum"),
   toolsListNext: rule("mcp.tools-list-next-cursor"),
   toolsListCache: rule("mcp.tools-list-cache"),
   method: rule("mcp.method-not-found"),
@@ -4131,9 +4143,18 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   }
   if (method === "tools/list") {
     if (!isObject(res.result)) return [...out, bad(MCP.toolsList, "tools/list answers a result: the server takes no initialize first (binding-mcp 2.3)")]
-    if (!same(res.result.tools, MCP_TOOLS)) out.push(bad(MCP.toolsList, "tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)"))
+    const listed = Array.isArray(res.result.tools) ? res.result.tools : []
+    const wanted = mcpTools(cat)
+    if (!same(listed.map(withoutEnum), wanted.map(withoutEnum))) out.push(bad(MCP.toolsList, `tools/list holds the tools of the effects the catalog has an operation of (${wanted.map((t) => t.name).join(", ") || "none"}), in that order, each as binding-mcp 5.2.1 says, whose operation is an enum and no other member differs`))
+    // `cat` is the catalog of the session, the one `schema` answers to its caller, so the enum is judged against what that caller sees
+    for (const tool of wanted) {
+      const actual = listed.find((t) => isObject(t) && t.name === tool.name)
+      const operation = isObject(actual) && isObject(actual.inputSchema) && isObject(actual.inputSchema.properties) ? actual.inputSchema.properties.operation : undefined
+      const given = isObject(operation) ? operation.enum : undefined
+      if (actual !== undefined && !same(given, operationsOf(cat, String(tool.name)))) out.push(bad(MCP.toolsListEnum, `the operation of the tool ${String(tool.name)} is an enum of exactly the ${String(tool.name)} operations of the catalog, in the order of tree.operations (binding-mcp 5.2.1)`))
+    }
     if (Object.hasOwn(res.result, "nextCursor")) out.push(bad(MCP.toolsListNext, "tools/list has no nextCursor"))
-    if (res.result.ttlMs !== 86_400_000 || res.result.cacheScope !== "public") out.push(bad(MCP.toolsListCache, "tools/list has the fixed caching hints ttlMs 86400000 and cacheScope public (binding-mcp 5.2.1)"))
+    if (!Number.isInteger(res.result.ttlMs) || (res.result.ttlMs as number) < 0 || (res.result.cacheScope !== "public" && res.result.cacheScope !== "private")) out.push(bad(MCP.toolsListCache, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"))
     return out
   }
   if (["tasks/get", "tasks/update", "tasks/cancel", "subscriptions/listen"].includes(method)) {
@@ -4641,5 +4662,5 @@ function main() {
 
 if (import.meta.main) main()
 
-export { failureStatus, routesOf, METHOD_ORDER, sfString, MCP_REVISION, TASKS, SKILLS, skillFile, sha256, expectedAt, deriveInput, deriveOpenApi, MCP_TOOLS, expectedSchemaData, fullArguments, opIds, projectCatalog, renderCliForms, renderHttp, selectionPlan, deriveOperationSchemas, loadCatalog, inputProblems, catalogProblems }
+export { failureStatus, routesOf, METHOD_ORDER, sfString, MCP_REVISION, TASKS, SKILLS, skillFile, sha256, expectedAt, deriveInput, deriveOpenApi, mcpTools, expectedSchemaData, fullArguments, opIds, projectCatalog, renderCliForms, renderHttp, selectionPlan, deriveOperationSchemas, loadCatalog, inputProblems, catalogProblems }
 export type { Catalog }
