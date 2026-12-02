@@ -252,7 +252,22 @@ rules R1 to R7 was found by `git grep`).
   or proposals as `{proposal: <slug>}` (ATIP-0000 3.7). At merge the editor gives the next numbers in the order of
   section 3 and rewrites the slugs in `depends`.
 - The same pull request deletes the moved sections from the eight files. No text exists twice. What remains in an old
-  file cites the new specification by id; a numbered specification never cites an old file.
+  file cites the new specification by id. While the split is in progress, a `draft` numbered specification cites the
+  old file for a section that has not moved yet, and the pull request that moves that section rewrites the citation.
+  No specification leaves `draft` while it cites an unnumbered file.
+- A numbered specification that cannot be read or applied without text still in an old file rests on it in a way
+  `depends` cannot express yet. Each such case is listed here and leaves the list when its text takes a number:
+
+  | Specification | Rests on | Until |
+  |---|---|---|
+  | `ATIP-0002` 1.1 | `spec/core.md` 11.2, the shape of `error.hint` | `steps` |
+  | `ATIP-0002` 3.1 | `spec/core.md` 4.4 steps 1 to 3, the precondition checks | `request-processing` |
+  | `ATIP-0004` 2.2 | `spec/core.md` 12.3, `tree.surface` | `catalog` |
+  | `ATIP-0004` 2.5.1 | `spec/core.md` 12.6, the schemas a `schemas` answer embeds | `catalog` |
+  | `ATIP-0008` 3.1 | `spec/core.md` 7.4, the key of `content-keyed` | `idempotency-keys` |
+  | `ATIP-0009` 1.2 | `spec/core.md` 12.3, the tree's `binding`, `level` and `surface` | `catalog` |
+  | `ATIP-0009` 1.2, 1.3, 2.1 to 2.3 | `spec/core.md` 3.2, what each level contains and that levels are cumulative | the table generated from `x-level` |
+  | `ATIP-0009` 1.4 | `spec/core.md` 12.5 and 12.5.4, the output kind and `effectNote` | `catalog` |
 - The eight files were never numbered, so no `replaces` is written for them.
 - The same pull request moves the citations of its sections in the code, the checker and the examples. Recommended
   form: `ATIP-NNNN <section>` in place of `core <section>`, in comments and in the citation lists of checker rules alike.

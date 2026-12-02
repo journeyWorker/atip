@@ -23,7 +23,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 conforms when it reads documents as ATIP-0005 1.1 and ATIP-0004 2.5 say and acts only on what the protocol defines, never on
 `error.message` or human-facing text.
 
-1.2. **Claims and levels.** A conformance claim names the minor, the binding and the level: `"ATIP 2.0 CLI L2"`,
+1.2. **Claims and levels.** A conformance claim names the minor, the binding and the level (`spec/core.md` 3.2): `"ATIP 2.0 CLI L2"`,
 `"ATIP 2.0 HTTP L1"`, `"ATIP 2.0 MCP L1"`. A tool makes one claim per binding it serves, and at L1 or L2 its `schema`
 tree declares `binding`, `level` and `surface` (`spec/core.md` 12.3). A tool MUST NOT claim a level whose rules it does not follow.
 

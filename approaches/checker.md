@@ -413,7 +413,7 @@ only".
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | core 12.1, 12.3, 3.2 |
+| L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | core 12.1, 12.3, ATIP-0009 1.2 |
 | L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (Annex S2, the derived `Input`, examples, schemas, registries, cli 9) | core 12; Annex S2; cli 9 |
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | core 12.1, 6.5.3, 6.6.2 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, ATIP-0008 2 |
