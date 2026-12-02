@@ -195,10 +195,11 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     out
 }
 
-/// `L0.mcp-tools-list`: `tools/list` is the fixed list of MCP binding 5.2: `read`, `write`, `destructive` in that order,
-/// each with its description, the shared `inputSchema` and `outputSchema` and the annotations of Table T3b, nothing
+/// `L0.mcp-tools-list`: `tools/list` is the list of MCP binding 5.2: `read`, `write`, `destructive` in that order, those
+/// with an operation in the catalog, each with its description, its `inputSchema` whose `operation` is an `enum` of the
+/// ids of its effect in the order of the catalog, the shared `outputSchema` and the annotations of Table T3b, nothing
 /// else (no `title`, no `execution`, no `openWorldHint`); the result of `resultType` `"complete"`, with no
-/// `nextCursor`, and the fixed caching hints `ttlMs` 86400000 and `cacheScope` `"public"`.
+/// `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"`.
 fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.mcp-tools-list";
     let state = state(ctx);
@@ -224,12 +225,22 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap_or("?"))
         .collect();
-    if names != ["read", "write", "destructive"] {
+    let wanted = ctx.catalog.as_ref().map_or_default(atip::mcp::tools_list);
+    if ctx.catalog.is_none() {
+        problems.push(
+            "tools/list cannot be compared with the catalog: `schema` served none".to_string(),
+        );
+    }
+    let wanted_names: Vec<&str> = wanted
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap_or("?"))
+        .collect();
+    if names != wanted_names {
         problems.push(format!(
-            "tools/list names {names:?}, not read, write, destructive in that order"
+            "tools/list names {names:?}, not {wanted_names:?}: the tools of the effects the catalog has an operation of, in the order read, write, destructive"
         ));
     }
-    for expected in atip::mcp::tools_list() {
+    for expected in wanted {
         let name = expected["name"].as_str().unwrap_or_default();
         let Some(tool) = tools.iter().find(|tool| tool["name"] == name) else {
             continue;
@@ -237,7 +248,7 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
         for member in ["description", "inputSchema", "outputSchema", "annotations"] {
             if let Some(at) = differences(&tool[member], &expected[member]).first() {
                 problems.push(format!(
-                    "{name}.{member} is not the fixed one ({})",
+                    "{name}.{member} is not the one binding 5.2.1 gives ({})",
                     show(&tool[member], &expected[member], at)
                 ));
             }
@@ -248,12 +259,12 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
                 .cloned()
         }) {
             problems.push(format!(
-                "{name} has the member {extra}, which the fixed list has not"
+                "{name} has the member {extra}, which binding 5.2.1 does not give a tool"
             ));
         }
     }
     if result.get("nextCursor").is_some() {
-        problems.push("tools/list carries nextCursor: the three tools are one page".to_string());
+        problems.push("tools/list carries nextCursor: the tools are one page".to_string());
     }
     if result["resultType"] != "complete" {
         problems.push(format!(
@@ -261,9 +272,9 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
             result["resultType"]
         ));
     }
-    if result["ttlMs"] != atip::mcp::TOOLS_LIST_TTL_MS || result["cacheScope"] != "public" {
+    if !result["ttlMs"].is_u64() || result["cacheScope"] != "public" {
         problems.push(format!(
-            "tools/list has ttlMs {} and cacheScope {}, not the fixed 86400000 and \"public\" (MCP binding 5.2.1)",
+            "tools/list has ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\" (MCP binding 5.2.1)",
             result["ttlMs"], result["cacheScope"]
         ));
     }

@@ -4,7 +4,7 @@ Status: **2.0.0-draft**, 2026-12-01. Normative binding for the Model Context Pro
 `spec/core.md`.
 
 Contents: 1 Scope, MCP revision and mapping summary · 2 Umbrella tools and request framing · 3 Response framing, step
-rendering and exchanges · 4 Outcome, `isError` and framing failures · 5 Discovery, the fixed `tools/list`, annotations
+rendering and exchanges · 4 Outcome, `isError` and framing failures · 5 Discovery, `tools/list`, annotations
 and the Skills extension · 6 Streams and progress notifications · 7 Accepted work, the Tasks extension and monitors ·
 8 Conformance and checker verification.
 
@@ -16,7 +16,7 @@ and the Skills extension · 6 Streams and progress notifications · 7 Accepted w
 server (`mcp` binding): how the catalog's operations are served through three umbrella MCP tools by effect (`read`,
 `write`, `destructive`), how `tools/call` carries the `{collection}.{verb}` operation id and the input document and
 returns the response envelope in `structuredContent` and `content`, how outcomes map to `isError` and JSON-RPC errors,
-what the fixed `tools/list` and its annotations are, how guides are served both through `skills.list` / `skills.get` and
+what `tools/list` and its annotations are, how guides are served both through `skills.list` / `skills.get` and
 through the MCP Skills extension (`io.modelcontextprotocol/skills`), how streams and monitor waits emit
 `notifications/progress`, and how accepted work uses the MCP Tasks extension (`io.modelcontextprotocol/tasks`) when the
 client declares it and the monitor operation otherwise. In this document, **MCP tool** always denotes the MCP protocol
@@ -47,19 +47,20 @@ requests), the MCP Events extension, prompts, and requests from the server to th
 | Stream | `start`, `event`, `end` items | `tools/call` result is the `end` item's `result` envelope; when `progressToken` was given, one `notifications/progress` per `event` item | 6 |
 | Accepted work | `async: {monitor}`, `meta.work: {id, state, createdAt, updatedAt}` | When client declares `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`) followed by `tasks/get`; otherwise: accepted envelope followed by monitor through `read` | 7 |
 | Step `{operation, arguments}` | Transport-free step in `meta.next` | `tools/call` with `name` the effect of the target operation and `arguments: {operation, arguments}` | 3.3 |
-| Discovery and guides | `schema`, `skills.list`, `skills.get` | `read` with `{operation: "schema"}` (and `skills.list` / `skills.get` at L2), the fixed `tools/list`, the first line of `instructions` in `server/discover`, and at L2 the derived Skills extension (`skills/list`, `skills/get`, `resources/list`, `resources/read`) | 5 |
+| Discovery and guides | `schema`, `skills.list`, `skills.get` | `read` with `{operation: "schema"}` (and `skills.list` / `skills.get` at L2), `tools/list`, the first line of `instructions` in `server/discover`, and at L2 the derived Skills extension (`skills/list`, `skills/get`, `resources/list`, `resources/read`) | 5 |
 | Protocol version | — | `io.modelcontextprotocol/protocolVersion` `2026-07-28` in the `_meta` of every request; another version is JSON-RPC error `-32022` | 2.3 |
 
 ## 2. Umbrella tools and request framing
 
 ### 2.1. Three tools by effect (Table T1)
 
-2.1.1. The server exposes exactly three MCP tools, `read`, `write` and `destructive`, whatever the catalog holds. Each
+2.1.1. The server exposes at most three MCP tools, `read`, `write` and `destructive`, whatever the catalog holds. Each
 takes `{operation, arguments}`: `operation` is the operation id of `spec/core.md` 4.1.1 (`[collection "."] verb`, the
 same string the CLI and HTTP bindings use), and `arguments` is the operation's input document. A tool serves the
 operations whose `effect` equals its name; every operation of the MCP catalog, `schema`, `skills.list` and `skills.get`
-included (all three are `read`), is reachable through exactly one tool. A catalog of any size costs a host the same
-three tool entries. One MCP tool per operation and per-domain wrappers are prohibited.
+included (all three are `read`), is reachable through exactly one tool. A catalog of any size costs a host at most the
+three tool entries, each naming its operations once in an `enum` (5.2.1). One MCP tool per operation and per-domain
+wrappers are prohibited.
 
 2.1.2. A `tools/call` that carries the protocol fields of 2.3 is resolved in this order, and the first failure answers:
 
@@ -225,7 +226,7 @@ changed.
 | The input document fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment / R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, `INPUT_TOO_LARGE` `TOO_COMPLEX`, or declared code, with JSON Pointer in `error.field`) |
 | Unhandled crash before an envelope can be built | JSON-RPC `error` `-32603` (`Internal error`) |
 
-## 5. Discovery, the fixed `tools/list`, annotations and the Skills extension
+## 5. Discovery, `tools/list`, annotations and the Skills extension
 
 ### 5.1. Authoritative discovery (`read` with `schema`, `skills.list` and `skills.get`, Table T11)
 
@@ -255,36 +256,48 @@ its params) with a result that has `resultType: "complete"`, `supportedVersions:
 hints MCP requires of it (`cacheScope: "public"`, since the result names no caller, and `ttlMs`, an integer of at least
 `0` chosen by the deployment):
 
-- At L1, `capabilities` holds `tools: {}` (the list never changes, so there is no `listChanged`).
+- At L1, `capabilities` holds `tools: {}` (the list is that of the catalog the server serves, which does not change while
+  the server runs, so there is no `listChanged`).
 - At L2, `capabilities` also declares `resources: {}` and `extensions: {"io.modelcontextprotocol/skills": {}}` (5.3),
   and, when the catalog contains at least one `async` operation,
   `"io.modelcontextprotocol/tasks": {}` in `capabilities.extensions` (7.2).
 
-### 5.2. The fixed `tools/list` and tool annotations (Table T11)
+### 5.2. `tools/list` and tool annotations (Table T11)
 
-5.2.1. `tools/list` is fixed: it does not depend on the catalog, and it holds exactly three entries in the order `read`,
-`write`, `destructive`. Every entry has:
+5.2.1. `tools/list` is derived from the catalog the server serves (`spec/core.md` 12.2.2), the same for every caller: a
+caller-dependent omission of operations (`spec/core.md` 12.2.1) applies to `schema` and does not shorten the list. It
+holds one entry for each of `read`, `write` and `destructive` that has at least one operation in `tree.operations`
+whose `effect` is its name, in the order `read`, `write`, `destructive`; a tool with no operation of its effect is not
+listed, because an `enum` is never empty. Every entry has:
 
 1. `name`: `read`, `write` or `destructive`.
 2. `description`: one or two lines that name the tool, say which operations it runs and tell the caller to call `read`
    with `{"operation":"schema"}` to discover the operations: `read: run an operation that only reads. Call read with
    {"operation":"schema"} to discover the operations.` (`write`: `run an operation that writes`; `destructive`: `run an
-   operation that deletes or rewrites data; without commit it only previews`).
-3. `inputSchema`, the same for all three:
+   operation that deletes or rewrites data; without commit it only previews`). The description does not list the
+   operations: the `enum` of `inputSchema` does.
+3. `inputSchema`, the same for all listed tools but for the `enum`:
    `{"type": "object", "required": ["operation"], "additionalProperties": false, "properties": {"operation": {"type":
-   "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
-   "x-mcp-header": "Operation"}, "arguments": {"type": "object"}}}`. The `"x-mcp-header": "Operation"` annotation causes
-   Streamable HTTP clients to mirror `operation` into the HTTP request header `Mcp-Param-Operation` so that HTTP
-   intermediaries and gateways can inspect or route by operation name without parsing the JSON-RPC body.
+   "string", "enum": [<ids>], "x-mcp-header": "Operation"}, "arguments": {"type": "object"}}}`. `<ids>` are the
+   operation ids, in the order of `tree.operations`, of the entries whose `effect` is the tool's name (`schema`,
+   `skills.list` and `skills.get` among the `read` ones); the `enum` is the only statement of the valid values, so
+   `operation` has neither `maxLength` nor `pattern`. The `"x-mcp-header": "Operation"` annotation causes Streamable
+   HTTP clients to mirror `operation` into the HTTP request header `Mcp-Param-Operation` so that HTTP intermediaries and
+   gateways can inspect or route by operation name without parsing the JSON-RPC body. The `enum` does not change what a
+   tool answers: an `operation` outside it, or one of another effect, is refused as 2.1.2 says (`OPERATION_NOT_FOUND`,
+   `OPERATION_REQUIRED`, `WRONG_TOOL`), and `params.name` is resolved among the three names whether the tool is listed
+   or not.
 4. `outputSchema`, the same for all three, the minimal envelope shape:
    `{"type": "object", "required": ["ok", "meta"], "properties": {"ok": {"type": "boolean"}}}`. Every success and
    failure envelope conforms to it, while the detailed output schemas are discovered via `schema` (`schemas: true`).
 5. `annotations`, by Table T3b.
 6. Neither `title` nor `execution`.
 
-The result of `tools/list` has `resultType: "complete"`, no `nextCursor` (the three tools are one page), and the
-caching hints MCP requires of it, fixed because the list is: `cacheScope: "public"`, the list being the same for every
-caller, and `ttlMs: 86400000` (one day).
+The result of `tools/list` has `resultType: "complete"`, no `nextCursor` (the tools are one page), and the caching
+hints MCP requires of it: `cacheScope: "public"`, the list being the same for every caller, and `ttlMs`, an integer of
+at least `0` chosen by the deployment as for `server/discover` (5.1.4). The list follows the catalog, so a new version
+of the tool that adds or removes an operation changes it, and a `ttlMs` that is long keeps a client's `enum` out of
+date for as long.
 
 5.2.2. **Annotations (Table T3b).**
 
@@ -482,9 +495,10 @@ in `spec/core.md` 3.2.
 `atip check --bin <BINARY> --binding mcp`, the checker starts the MCP server using the fixture's `serve` entry, runs the
 core checks (`spec/core.md` 3.6) through the MCP driver (rendering steps by 3.3), and additionally verifies:
 
-- equality of `tools/list` with the fixed list of 5.2: three entries in the order `read`, `write`, `destructive`, with
-  their `description`, `inputSchema` (including `"x-mcp-header": "Operation"` and the `[collection "."] verb` pattern),
-  the minimal `outputSchema`, and Table T3b `annotations`, with no `openWorldHint`, `title` or `execution`;
+- equality of `tools/list` with the list of 5.2: the entries of the effects that have an operation, in the order `read`,
+  `write`, `destructive`, with their `description`, `inputSchema` (including `"x-mcp-header": "Operation"`), the minimal
+  `outputSchema`, and Table T3b `annotations`, with no `openWorldHint`, `title` or `execution`, and each `operation`
+  an `enum` of exactly the operation ids of that effect in the order of the catalog's `tree.operations`;
 - the `server/discover` result of 5.1.4 (including `resources` and `io.modelcontextprotocol/skills` at L2, and
   `io.modelcontextprotocol/tasks` when an `async` operation exists), and the first-line pointer to `read` with
   `{"operation":"schema"}` (and `skills.list` / `skills.get` at L2) in its `instructions` (5.1.3);

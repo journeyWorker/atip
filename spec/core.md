@@ -960,7 +960,7 @@ binding:
 - `schema` itself (and `skills.list` and `skills.get` at L2) MUST appear as ordinary operation entries in
   `tree.operations` (and `skills` in `tree.collections` at L2) with their own operation documents and `schemas` answers,
   so that the derived OpenAPI document (`spec/binding-http.md` 5.2) is a pure function of the catalog. The MCP
-  `tools/list` is fixed and does not depend on the catalog (`spec/binding-mcp.md` 5.2).
+  `tools/list` is derived from the catalog, which names the operations of each tool in an `enum` (`spec/binding-mcp.md` 5.2).
 - An operation that has an argument with `valueType: "path"` MUST be omitted from the catalog of any binding where tool
   and caller do not share a file system: always on HTTP, and on MCP unless the MCP server runs over local stdio. It
   remains in the CLI catalog. A collection all of whose operations are omitted on a binding is omitted from that

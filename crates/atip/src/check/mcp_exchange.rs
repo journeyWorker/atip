@@ -1,4 +1,4 @@
-//! One JSON-RPC request and response of the MCP binding (MCP binding 2 to 7): the protocol fields, discovery, the fixed
+//! One JSON-RPC request and response of the MCP binding (MCP binding 2 to 7): the protocol fields, discovery,
 //! `tools/list`, the umbrella tools, tasks and the Skills extension.
 
 use std::collections::BTreeSet;
@@ -24,7 +24,8 @@ const VERSION: &str = "mcp.other-revision";
 const RESULT_TYPE: &str = "mcp.result-type";
 const DISCOVER: &str = "mcp.discover";
 const INSTRUCTIONS: &str = "mcp.discover-instructions";
-const TOOLS_LIST: &str = "mcp.tools-list-fixed";
+const TOOLS_LIST: &str = "mcp.tools-list";
+const TOOLS_LIST_ENUM: &str = "mcp.tools-list-operation-enum";
 const TOOLS_LIST_NEXT: &str = "mcp.tools-list-next-cursor";
 const TOOLS_LIST_CACHE: &str = "mcp.tools-list-cache";
 const METHOD: &str = "mcp.method-not-found";
@@ -121,6 +122,15 @@ fn skill_entries(guides: &[Guide]) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// A `tools/list` entry without the `enum` of its `operation`, to compare what the enum rule does not judge.
+fn without_enum(tool: &Value) -> Value {
+    let mut tool = tool.clone();
+    if let Some(operation) = tool["inputSchema"]["properties"]["operation"].as_object_mut() {
+        operation.remove("enum");
+    }
+    tool
 }
 
 fn tool_names() -> [&'static str; 3] {
@@ -328,14 +338,39 @@ pub(crate) fn mcp_exchange(
             out.push(bad(TOOLS_LIST, "tools/list answers a result: the server takes no initialize first (binding-mcp 2.3)"));
             return out;
         }
-        if !same(&result["tools"], &Value::Array(tools_list())) {
-            out.push(bad(TOOLS_LIST, "tools/list is the fixed list of three umbrella tools, read, write, destructive, in that order (MCP binding 5.2)"));
+        let wanted = tools_list(catalog);
+        let listed: Vec<Value> = list(&result["tools"]).iter().map(without_enum).collect();
+        let expected: Vec<Value> = wanted.iter().map(without_enum).collect();
+        if !same(&Value::Array(listed), &Value::Array(expected)) {
+            out.push(bad(TOOLS_LIST, "tools/list holds the tools of the effects the catalog has an operation of, in the order read, write, destructive, each as binding-mcp 5.2.1 says, whose operation is an enum and no other member differs"));
+        }
+        for tool in &wanted {
+            let name = &tool["name"];
+            let Some(actual) = list(&result["tools"])
+                .iter()
+                .find(|actual| actual["name"] == *name)
+            else {
+                continue;
+            };
+            let given = &actual["inputSchema"]["properties"]["operation"]["enum"];
+            if !same(
+                given,
+                &tool["inputSchema"]["properties"]["operation"]["enum"],
+            ) {
+                out.push(bad(
+                    TOOLS_LIST_ENUM,
+                    format!("the operation of the tool {} is an enum of exactly its operations of the catalog, in the order of tree.operations (binding-mcp 5.2.1)", text(name)),
+                ));
+            }
         }
         if result.get("nextCursor").is_some() {
             out.push(bad(TOOLS_LIST_NEXT, "tools/list has no nextCursor"));
         }
-        if result["ttlMs"] != 86_400_000 || result["cacheScope"] != "public" {
-            out.push(bad(TOOLS_LIST_CACHE, "tools/list has the fixed caching hints ttlMs 86400000 and cacheScope public (binding-mcp 5.2.1)"));
+        if result["cacheScope"] != "public"
+            || !is_integer(&result["ttlMs"])
+            || result["ttlMs"].as_f64().is_some_and(|ttl| ttl < 0.0)
+        {
+            out.push(bad(TOOLS_LIST_CACHE, "tools/list has cacheScope public and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"));
         }
         return out;
     }

@@ -72,10 +72,12 @@ const listed = await mcp.handle({
     },
   },
 });
+// the tool has read operations alone, so `read` is the one tool listed, and its `operation` is an enum of them
 assert.deepEqual(
   listed.result.tools.map((tool) => tool.name),
-  ["read", "write", "destructive"],
+  ["read"],
 );
+assert.deepEqual(listed.result.tools[0].inputSchema.properties.operation.enum, ["members.get", "schema"]);
 console.log(`smoke: ${typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`} ok`);
 
 // The same tool in Effect Schema, with reserved arguments from @journeykit/atip/effect: the same answers.

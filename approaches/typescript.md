@@ -168,9 +168,9 @@ defineCollection(...) / defineOperation(...) ──► buildCatalog(spec) ──
 
 From the projected catalog, `openApi` (`src/openapi.ts`) derives the OpenAPI 3.2.1 document (`binding-http 5.2`),
 where `relaxSchemas` (`src/fields.ts`) drops `required` from object cut nodes at and below `fields.records` so projected
-responses validate against the published output schema (Annex F5). MCP's `tools/list` depends on no catalog: it is always
-the three tools `read`, `write` and `destructive` (`toolsList()`), with a generic `{operation, arguments}` input schema
-(`operation` carrying `"x-mcp-header": "Operation"`), the envelope as output schema and annotations by effect.
+responses validate against the published output schema (Annex F5). MCP's `tools/list` is the tools `read`, `write` and `destructive` that have
+an operation (`toolsList(catalog)`), with an `{operation, arguments}` input schema (`operation` an `enum` of the ids of the
+tool's effect, carrying `"x-mcp-header": "Operation"`), the envelope as output schema and annotations by effect.
 
 ### 2.2 What the three adapters do
 
