@@ -3,9 +3,9 @@ id: ATIP-0031
 title: Query profile
 status: draft
 requirement: optional
-binds: [tool, caller]
+binds: [tool]
 wire: atip/2
-depends: [ATIP-0029@1.0, ATIP-0020@1.0, ATIP-0028@1.0, ATIP-0024@1.0]
+depends: [ATIP-0029@1.0, ATIP-0020@1.0, ATIP-0028@1.0, ATIP-0022@1.0]
 registers: [reasons, reserved-arguments]
 x-level: L1
 revisions:
@@ -168,6 +168,7 @@ truncated or clamped:
 2. In the operation's derived `Input` schema (ATIP-0019 3.1), the `where` property is
    `{"$ref": "#/schemas/Where"}` and the `include` property is `{"$ref": "#/schemas/Include"}`, with no `description` or
    other sibling of `$ref`.
+3. Rule 3, the `Include` schema an operation that accepts `include` publishes, is ATIP-0032 3.
 4. All schema names matching `Where`, `Where<d>`, `WhereField<k>`, `Include`, `WhereRelation<m>Level<d>` and
    `WhereRelation<m>Field<k>` are reserved in `schemas` for this derivation. Because fields and relations are indexed by
    their zero-based position rather than their path spelling, no two names can collide.

@@ -93,6 +93,9 @@ collection's item) narrows the selectable paths on that relation and serves as t
 
 ## 3. The layered `Include` schema in `schemas`
 
+The layered schemas of a query are derived by four rules, of which rules 1, 2 and 4 are ATIP-0031 6 and rule 3 is
+this section.
+
 3. An operation that accepts `include` publishes `Include` in `schemas` the same way: a closed object schema
    (`type: "object"`, `additionalProperties: false`) with one property per relation at zero-based index `m` in
    `query.relations`. For relation `m`, the property schema is a closed object (`type: "object"`,
@@ -104,7 +107,7 @@ collection's item) narrows the selectable paths on that relation and serves as t
    - `where`: `{"$ref": "#/schemas/WhereRelation<m>Level<target.limits.depth>"}`, present only when relation `m` has
      `many: true` and its target collection declares `query`. When present, the target collection's field conditions and
      levels are published in `schemas` under the reserved names `WhereRelation<m>Field<k>` (for target field index `k`)
-     and `WhereRelation<m>Level<d>` (for `d` from `0` to the target collection's `limits.depth`), built by rule 1 above
+     and `WhereRelation<m>Level<d>` (for `d` from `0` to the target collection's `limits.depth`), built by ATIP-0031 6 rule 1
      (with `minProperties: 1` on `WhereRelation<m>Level<d>` for `d` from `0` to `target.limits.depth - 1`, and omitted
      on `WhereRelation<m>Level<target.limits.depth>`).
    - `limit`: `{type: "integer", minimum: 1, maximum: <the relation's maxLimit>}`, present only when relation `m` has

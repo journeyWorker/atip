@@ -2897,7 +2897,7 @@ function projectionProblems(cat: Catalog, op: JO, output: JO, plan: Plan, data: 
   if (expected === undefined) return [...problems, bad(DAT.fieldsMeta, "meta.fields on an answer that no projection ran for")]
   const relationOnly = !plan.top
   const inRelation = (p: string) => plan.relations.some((r) => p === r.name || p.startsWith(`${r.name}[`) || p.startsWith(`${r.name}.`))
-  if (relationOnly && fieldsMeta.some((p) => !inRelation(p))) problems.push(bad(DAT.fieldsRelationOnly, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (ATIP-0030 4 rule 5)"))
+  if (relationOnly && fieldsMeta.some((p) => !inRelation(p))) problems.push(bad(DAT.fieldsRelationOnly, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (ATIP-0032 2 rule 6)"))
   else if (plan.top && asList(fields.keep).map(String).some((k) => !fieldsMeta.includes(k))) problems.push(bad(DAT.fieldsKeep, `the kept path ${asList(fields.keep).map(String).find((k) => !fieldsMeta.includes(k))} is missing from meta.fields`))
   else if (!same([...new Set(fieldsMeta)].sort(), [...new Set(expected)].sort())) problems.push(bad(DAT.fieldsMeta, `meta.fields ${JSON.stringify(fieldsMeta)} is not the kept paths ${JSON.stringify(expected)}${known ? "" : " (as implied by the answer)"}`))
   else if (!same(fieldsMeta, expected)) problems.push(bad(DAT.fieldsOrder, `meta.fields ${JSON.stringify(fieldsMeta)} lists the kept paths in another order than the declarations give: ${JSON.stringify(expected)} (ATIP-0030 4 rule 5)`))

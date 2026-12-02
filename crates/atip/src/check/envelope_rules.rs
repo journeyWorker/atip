@@ -1246,7 +1246,7 @@ fn projection_problems(
         )
     };
     if !plan.top && listed.iter().any(|path| !in_relation(path)) {
-        problems.push(bad(FIELDS_RELATION_ONLY, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (ATIP-0030 4 rule 5)"));
+        problems.push(bad(FIELDS_RELATION_ONLY, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (ATIP-0032 2 rule 6)"));
     } else if let (true, Some(missing)) =
         (plan.top, keep.iter().find(|held| !listed.contains(held)))
     {

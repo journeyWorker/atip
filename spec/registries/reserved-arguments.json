@@ -115,7 +115,7 @@
       },
       "data": {
         "value": "`json` (schema `#/schemas/Include`, ATIP-0032 3)",
-        "meaning": "Related items to embed per item on a collection with `query.relations` (ATIP-0031 1.1, ATIP-0032 2)",
+        "meaning": "Related items to embed per item on a collection with `query.relations` (ATIP-0032 1.1, 2)",
         "control": false
       }
     },

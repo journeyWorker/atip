@@ -149,7 +149,7 @@ Every tool uses these reserved names when it offers the corresponding capability
 | `--parent <ID>` | Reserved argument `parent` (ATIP-0018 1.2, ATIP-0019 4.1) | Yes (`"parent": "…"`) |
 | `--where <JSON>` | Reserved argument `where` (ATIP-0031 1.1, 2–4) | Yes (`"where": {…}`) |
 | `--sort <PATHS>` | Reserved argument `sort` (ATIP-0031 1.1, 5), comma-separated outside bracketed keys | Yes (`"sort": ["…"]`) |
-| `--include <JSON>` | Reserved argument `include` (ATIP-0031 1.1, ATIP-0032 2) | Yes (`"include": {…}`) |
+| `--include <JSON>` | Reserved argument `include` (ATIP-0032 1.1, 2) | Yes (`"include": {…}`) |
 | `--json` | Transport output selection (ATIP-0010 1) | Never (not an argument) |
 | `--input <JSON\|FILE\|->` | Transport input document framing (7.1) | Never (not an argument) |
 | `--help`, `-h` | Human help text (5.1) | Never (not an argument) |
@@ -381,7 +381,7 @@ Text-mode stream output (without `--json`) is outside the protocol.
 
 ## 9. CLI design and catalog rules
 
-Normative at L1, complementing ATIP-0022 7.
+Normative at L1, complementing ATIP-0027 and ATIP-0022 7.
 
 ### 9.1. Command-line design rules
 

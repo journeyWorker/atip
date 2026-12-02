@@ -87,7 +87,7 @@ declares them by name in `arguments` (or implies `fields` when an output declare
 | `parent` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, 1.4) | No |
 | `where` | `json` (schema `#/schemas/Where`, ATIP-0031 6) | Filter conditions on a collection with `query` (ATIP-0031 1.1, 2–4) | No |
 | `sort` | repeatable `string` | Sort order field paths (`-field` for descending) on a collection with `query` (ATIP-0031 1.1, 5) | No |
-| `include` | `json` (schema `#/schemas/Include`, ATIP-0032 3) | Related items to embed per item on a collection with `query.relations` (ATIP-0031 1.1, ATIP-0032 2) | No |
+| `include` | `json` (schema `#/schemas/Include`, ATIP-0032 3) | Related items to embed per item on a collection with `query.relations` (ATIP-0032 1.1, 2) | No |
 | `commit` | `boolean` | Carry out the previewed destructive plan (`spec/core.md` 7.5) | Yes |
 | `planDigest` | `string` | Digest of the previewed plan to commit (`spec/core.md` 7.5) | Yes |
 | `limit` | `integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared) | Maximum number of items to return in one page (ATIP-0028 1) | Yes |
@@ -156,7 +156,7 @@ every query (ATIP-0031 4).
    from the operation's full argument set (3.1, ATIP-0022 6.1): `{type: "object", additionalProperties: false,
    properties, required?}`, with one property per argument from its `valueType`, `repeatable`, `possibleValues`,
    `domain`, `help` (as `description`) and `default` (or `{"$ref": "#/schemas/Where"}` for `where` and
-   `{"$ref": "#/schemas/Include"}` for `include`, ATIP-0032 3), and `required` listing the required
+   `{"$ref": "#/schemas/Include"}` for `include`, ATIP-0031 6, ATIP-0032 3), and `required` listing the required
    arguments. When the operation accepts `where` or `include`, the layered `Where*` and `Include` schemas in `schemas`
    equal the derivation from the collection's `query` registry (ATIP-0031 6, ATIP-0032 3).
 

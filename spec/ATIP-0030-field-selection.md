@@ -3,7 +3,7 @@ id: ATIP-0030
 title: Field selection
 status: draft
 requirement: optional
-binds: [tool, caller]
+binds: [tool]
 wire: atip/2
 depends: [ATIP-0029@1.0, ATIP-0022@1.0]
 registers: [catalog-rules, meta-members, reserved-arguments]
