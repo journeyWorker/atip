@@ -421,7 +421,7 @@ impl Plan {
     }
 
     /// `meta.fields` (ATIP-0030 4 rule 5): the top-level kept paths when the top level is projected, else the kept paths
-    /// of the projected relations in `query.relations` order; `None` when no projection runs.
+    /// of the projected relations in `query.relations` order (ATIP-0032 2 rule 6); `None` when no projection runs.
     pub fn meta_fields(&self) -> Option<Vec<String>> {
         if let Some(top) = &self.top {
             return Some(top.iter().map(ToString::to_string).collect());
