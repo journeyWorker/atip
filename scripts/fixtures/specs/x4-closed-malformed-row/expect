@@ -1,0 +1,1 @@
+X4 spec/ATIP-0002-new.md: the closed minor 2.0 has the row "| ATIP-0002 | latest |", which is not `| `<ID>` | <revision> |`

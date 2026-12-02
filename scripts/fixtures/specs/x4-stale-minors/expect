@@ -1,0 +1,1 @@
+X4 spec/MINORS.md: differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)

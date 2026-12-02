@@ -10,6 +10,7 @@ registers: [unknown-values]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: versions, moved from the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D60-minor-is-a-list-of-revisions.md, summary: "a minor of atip/2 is a fixed list of specification revisions; a closed list is written in the specification, an open one is generated into spec/MINORS.md"}
 ---
 
 # ATIP-0004: Versions
@@ -27,14 +28,19 @@ them. Where prose and a schema disagree, the schema wins for shape and the prose
 
 ## 2. Versions
 
-2.1. **Classes of change.** `atip/2` names the major contract; specification versions are `MAJOR.MINOR.PATCH` (this
-document is `2.0.0-draft`, declared as `contractVersion: "2.0"`).
+2.1. **Classes of change.** `atip/2` names the major contract; specification versions are `MAJOR.MINOR.PATCH`. A minor of
+`atip/2` (`2.0`, `2.1`) is a fixed list of specification revisions: the list names each specification at a revision,
+written `<ID>@<revision>` as `ATIP-0000` 3.2 writes a dependency. A tool declares the minor (2.4), never the list; section 5
+says where the lists are kept.
 
 - A **PATCH** changes no rule.
 - A **MINOR** (`2.1`, `2.2`) only adds OPTIONAL members, reserved arguments, kinds, conditions or listed string values,
   SHOULD or MAY rules, and MUST rules that bind only documents declaring that minor.
 - A **MAJOR** (`atip/3`) removes or renames a member, reserved argument, core code or kind, changes an existing
   meaning, changes an HTTP method or status mapping, or adds a MUST rule that an existing conforming tool can fail.
+
+The list of a minor differs from the list of the minor before it only by revisions whose changes are those the **PATCH** or
+**MINOR** bullets allow; a change the **MAJOR** bullet names cannot enter any minor of `atip/2`.
 
 2.2. **`toolVersion`, `surface` and `schemaVersion`.** `meta.toolVersion` is informational and implies nothing about
 contract compatibility. `tree.surface` (`"v1"`, `spec/core.md` 12.3) is the tool's surface version segment on HTTP; a change of
@@ -71,3 +77,15 @@ tool MUST NOT emit any other member not defined by its declared minor, and calle
 4.1. **Clean cutovers.** A renamed or removed collection, operation or argument is not kept as an alias; a removed
 spelling MAY be recognised only to refuse it (`OPERATION_NOT_FOUND` or `INPUT_INVALID`) with the replacement as
 `hint`.
+
+## 5. The minors of `atip/2`
+
+5.1. The list of a minor names the specifications of `atip/2` that the minor contains, each at the revision the minor
+fixes (2.1). `ATIP-0000` is not in a list: its `wire` is `none`, so it is the grammar of the specifications and no part of
+the contract.
+
+5.2. A minor is closed by a revision of this specification that writes its list in this section; a closed list never
+changes. Until then the minor is open: its list is generated from the headers of the specifications in `spec/MINORS.md`,
+changes as they are numbered and revised, and binds no one.
+
+5.3. No minor of `atip/2` is closed yet.

@@ -4,7 +4,7 @@
 // YAML itself (YAML 1.2 core schema), so the script needs no package.
 //
 //   bun run scripts/specs.ts [repo] [--base <git ref>]   one line per problem, led by its rule; exits 1 on any
-//   bun run scripts/specs.ts [repo] --write              writes spec/INDEX.md and spec/CHANGES.md from the headers
+//   bun run scripts/specs.ts [repo] --write              writes spec/INDEX.md, spec/CHANGES.md and spec/MINORS.md from the headers
 //   bun run scripts/specs.ts [repo] --self-test          runs the sets of scripts/fixtures/specs/
 //
 // A part of a rule that compares with the base (R1: an id the base has; R5: a retired key reused; R6: a revision, a decision, a
@@ -16,12 +16,14 @@
 //       of the specification each was taken from (`source`)
 //   X2  the parameters (spec/PARAMETERS.md): a parameter that is not set where a present specification needs it
 //   X3  the level a header states (`x-level`)
+//   X4  the minors of a wire contract (ATIP-0004 5): spec/MINORS.md, the list of each open minor, is generated from the headers;
+//       a closed minor is written once in the specification of versions, and its rows must hold
 //
 // Fixtures. Each directory of scripts/fixtures/specs/ is a set of files laid over the files of `valid/`. Its file `expect` lists,
 // one per line, every problem the check must find in it, as the check words it (rule, file, message; empty for a valid set); the
 // self-test compares the lines, not only the rules. A file `against-base` says the set is checked against a base: `valid/` with
 // the files of the set's own `base/` directory laid over it. A file `delete` lists paths removed from `valid/`. spec/INDEX.md and
-// spec/CHANGES.md of a set are generated from its headers, except in the sets named `r4-*`, which carry their own.
+// spec/CHANGES.md and spec/MINORS.md of a set are generated from its headers, except in the sets named `r4-*` (INDEX.md and CHANGES.md) and `x4-stale-*` (MINORS.md), which carry their own.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -330,6 +332,81 @@ const generate = (specs: Spec[]): Record<string, string> => {
   return { "INDEX.md": `${index.join("\n")}\n`, "CHANGES.md": `${changes.join("\n").replace(/\n+$/, "")}\n` }
 }
 
+// ---- the minors of a wire contract (ATIP-0004 5) ----
+// A closed minor is written once, in a section "The minors of `<wire>`" of a specification of that wire, as a paragraph
+// "N.M. **The list of `X.Y`.**" and a table of `Specification` and `Revision`; it is fixed and is only checked. The open minor of a
+// wire is the one after the last closed (`N.0` when none is closed); its list is generated into spec/MINORS.md from the headers.
+const MINORS_HEADING = /^## \d+\. The minors of `([^`]+)`$/
+const CLOSED_LEAD = /^\d+\.\d+\. \*\*The list of `(\d+\.\d+)`\.\*\*$/
+const CLOSED_PREFIX = /^\d+\.\d+\. \*\*The list of/
+const CLOSED_HEADER = "| Specification | Revision |"
+const CLOSED_SEPARATOR = "| --- | --- |"
+const CLOSED_ROW = /^\| `([A-Z]+-\d{4})` \| (\d+\.\d+) \|$/
+type ClosedMinor = { wire: string; minor: string; file: string; rows: Array<{ id: string; rev: string }> }
+/** The closed minors the specifications write, and what is wrong with the way they write them (a problem is `[file, text]`). */
+const closedMinors = (specs: Spec[]): { minors: ClosedMinor[]; problems: Array<[string, string]> } => {
+  const minors: ClosedMinor[] = []
+  const problems: Array<[string, string]> = []
+  for (const s of specs) {
+    const lines = s.body.split("\n")
+    lines.forEach((line, at) => {
+      const heading = MINORS_HEADING.exec(line)
+      if (heading === null) return
+      const wire = heading[1] ?? ""
+      let end = lines.findIndex((l, k) => k > at && l.startsWith("## "))
+      if (end < 0) end = lines.length
+      for (let k = at + 1; k < end; k++) {
+        const text = lines[k] ?? ""
+        if (CLOSED_PREFIX.test(text) && !CLOSED_LEAD.test(text)) problems.push([s.file, `${JSON.stringify(text)} starts a closed list and does not read "N.M. **The list of \`X.Y\`.**"`])
+        const lead = CLOSED_LEAD.exec(text)
+        if (lead === null) continue
+        const minor = lead[1] ?? ""
+        const rows: Array<{ id: string; rev: string }> = []
+        let n = k + 1
+        while ((lines[n] ?? "") === "") n++
+        if (lines[n] !== CLOSED_HEADER || lines[n + 1] !== CLOSED_SEPARATOR) problems.push([s.file, `the closed minor ${minor} has no table headed ${CLOSED_HEADER}`])
+        else {
+          for (n += 2; n < end && (lines[n] ?? "").startsWith("|"); n++) {
+            const row = CLOSED_ROW.exec(lines[n] ?? "")
+            if (row === null) problems.push([s.file, `the closed minor ${minor} has the row ${JSON.stringify(lines[n])}, which is not \`| \`<ID>\` | <revision> |\``])
+            else rows.push({ id: row[1] ?? "", rev: row[2] ?? "" })
+          }
+        }
+        minors.push({ wire, minor, file: s.file, rows })
+      }
+    })
+  }
+  return { minors, problems }
+}
+/** The minor a wire has open: the one after its last closed, or `N.0` for `atip/N`. */
+const openMinor = (wire: string, closed: ClosedMinor[]): string | undefined => {
+  const major = /^[a-z]+\/(\d+)$/.exec(wire)?.[1]
+  if (major === undefined) return undefined
+  const numbers = closed.filter((c) => c.wire === wire && c.minor.startsWith(`${major}.`)).map((c) => Number(c.minor.split(".")[1]))
+  return `${major}.${numbers.length === 0 ? 0 : Math.max(...numbers) + 1}`
+}
+/** spec/MINORS.md: for each wire, the list of its open minor as the headers give it. */
+const generateMinors = (specs: Spec[]): string => {
+  const { minors } = closedMinors(specs)
+  const wires = [...new Set(specs.map((s) => asString(s.header["wire"])).filter((w) => w !== "none" && w !== ""))].sort()
+  const out = [
+    "# Open minors of the wire contracts",
+    "",
+    GENERATED,
+    "",
+    "The working list of each wire contract's open minor, generated from the headers of the specifications. An open minor is not fixed and binds no one (`ATIP-0004` 5.2); the list of a closed minor is in `ATIP-0004` 5.",
+    "",
+  ]
+  for (const wire of wires) {
+    const minor = openMinor(wire, minors)
+    if (minor === undefined) continue
+    out.push(`## \`${wire}\`, minor \`${minor}\``, "", "| Specification | Revision | Status | Title |", "| --- | --- | --- | --- |")
+    for (const s of [...specs].filter((x) => asString(x.header["wire"]) === wire && statusOf(x) !== "withdrawn").sort((a, b) => a.id.localeCompare(b.id))) out.push(`| \`${s.id}\` | ${lastRev(s)} | ${statusOf(s)} | ${cell(asString(s.header["title"]))} |`)
+    out.push("")
+  }
+  return `${out.join("\n").replace(/\n+$/, "")}\n`
+}
+
 // ---- the slugs of the split: a registry row names the specification that will own it by slug until the number exists ----
 const slugsOf = (root: Root): string[] => {
   const text = root.read("proposals/spec-split.md") ?? ""
@@ -341,7 +418,7 @@ const slugsOf = (root: Root): string[] => {
 
 // ---- the check ----
 type Result = { problems: string[]; notes: string[] }
-const RULE_ORDER = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "X1", "X2", "X3"]
+const RULE_ORDER = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "X1", "X2", "X3", "X4"]
 const PINNED_REFERENCE = /^[\w.-]+\/[\w.-]+@[0-9a-f]{7,64}$/
 
 const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[]): Result => {
@@ -516,6 +593,30 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
     else if (have !== text) bad("R4", `spec/${file}`, "differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)")
   }
 
+  // X4: the minors of a wire contract: spec/MINORS.md is what the headers give, and a closed minor is a list that holds
+  {
+    const have = head.read("spec/MINORS.md")
+    if (have === undefined) bad("X4", "spec/MINORS.md", "does not exist; run scripts/specs.ts --write")
+    else if (have !== generateMinors(specs)) bad("X4", "spec/MINORS.md", "differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)")
+    const { minors, problems: written } = closedMinors(specs)
+    for (const [file, text] of written) bad("X4", `spec/${file}`, text)
+    const seen = new Set<string>()
+    for (const c of minors) {
+      const where = `spec/${c.file}`
+      if (seen.has(`${c.wire} ${c.minor}`)) bad("X4", where, `the closed minor ${c.minor} of ${c.wire} is written twice`)
+      seen.add(`${c.wire} ${c.minor}`)
+      const ids = new Set<string>()
+      for (const row of c.rows) {
+        const target = specs.find((x) => x.id === row.id)
+        if (ids.has(row.id)) bad("X4", where, `the closed minor ${c.minor} lists ${row.id} twice`)
+        ids.add(row.id)
+        if (target === undefined) bad("X4", where, `the closed minor ${c.minor} lists ${row.id}, which is no file of this repository`)
+        else if (asString(target.header["wire"]) !== c.wire) bad("X4", where, `the closed minor ${c.minor} of ${c.wire} lists ${row.id}, whose wire is ${asString(target.header["wire"])}`)
+        else if (!revisionsOf(target).some((e) => asString(e["rev"]) === row.rev)) bad("X4", where, `the closed minor ${c.minor} lists ${row.id}@${row.rev}, a revision that ${row.id} has never had`)
+      }
+    }
+  }
+
   // X1: each registry against the table, list or rules it was taken from. A table is compared as the registry renders it with its
   // `columns`, row by row on the first cell; a list or numbered rules are compared by key and data.
   for (const r of registries) {
@@ -635,7 +736,10 @@ const fixtureProblems = (repo: string, name: string): string[] => {
   const marker = (rel: string) => ["expect", "against-base", "delete"].includes(rel)
   const head = layer(valid, (rel) => (marker(rel) || rel.startsWith("base/") ? undefined : rel))
   for (const rel of (own.get("delete") ?? "").split("\n").map((l) => l.trim()).filter((l) => l !== "")) head.delete(rel)
-  if (!name.startsWith("r4-")) for (const [file, text] of Object.entries(generate(loadSpecs(memRoot(head))))) head.set(`spec/${file}`, text)
+  if (!name.startsWith("r4-") && !name.startsWith("x4-stale-")) {
+    const specs = loadSpecs(memRoot(head))
+    for (const [file, text] of Object.entries({ ...generate(specs), "MINORS.md": generateMinors(specs) })) head.set(`spec/${file}`, text)
+  }
   const base = own.has("against-base") ? layer(valid, (rel) => (rel.startsWith("base/") ? rel.slice("base/".length) : undefined)) : undefined
   return check(memRoot(head), base === undefined ? undefined : memRoot(base), dirRoot(repo), slugsOf(memRoot(head))).problems
 }
@@ -674,8 +778,9 @@ const main = () => {
   if (args.includes("--self-test")) process.exit(selfTest(repo) === 0 ? 0 : 1)
   const head = dirRoot(repo)
   if (args.includes("--write")) {
-    for (const [file, text] of Object.entries(generate(loadSpecs(head)))) writeFileSync(join(repo, "spec", file), text)
-    console.log("wrote spec/INDEX.md and spec/CHANGES.md")
+    const specs = loadSpecs(head)
+    for (const [file, text] of Object.entries({ ...generate(specs), "MINORS.md": generateMinors(specs) })) writeFileSync(join(repo, "spec", file), text)
+    console.log("wrote spec/INDEX.md, spec/CHANGES.md and spec/MINORS.md")
     return
   }
   const ref = args.includes("--base") ? args[args.indexOf("--base") + 1] : undefined
