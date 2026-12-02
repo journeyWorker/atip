@@ -169,7 +169,7 @@
             }
           ],
           "ttlMs": 86400000,
-          "cacheScope": "private"
+          "cacheScope": "shared"
         }
       }
     }

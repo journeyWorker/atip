@@ -264,11 +264,12 @@ hints MCP requires of it (`cacheScope: "public"`, since the result names no call
 
 ### 5.2. `tools/list` and tool annotations (Table T11)
 
-5.2.1. `tools/list` is derived from the catalog the server serves (`spec/core.md` 12.2.2), the same for every caller: a
-caller-dependent omission of operations (`spec/core.md` 12.2.1) applies to `schema` and does not shorten the list. It
-holds one entry for each of `read`, `write` and `destructive` that has at least one operation in `tree.operations`
-whose `effect` is its name, in the order `read`, `write`, `destructive`; a tool with no operation of its effect is not
-listed, because an `enum` is never empty. Every entry has:
+5.2.1. `tools/list` is derived from the tree that `schema` answers to the caller of `tools/list` (`spec/core.md` 12.2.1,
+12.2.2). It holds one entry for each of `read`, `write` and `destructive` that has at least one operation in that
+tree's `operations` whose `effect` is its name, in the order `read`, `write`, `destructive`; a tool with no operation of
+its effect is not listed, because an `enum` is never empty. A deployment that omits operations from `schema` for a
+caller omits them from the `enum` of that caller too, so that the list never names an id `schema` hides. Every entry
+has:
 
 1. `name`: `read`, `write` or `destructive`.
 2. `description`: one or two lines that name the tool, say which operations it runs and tell the caller to call `read`
@@ -294,10 +295,11 @@ listed, because an `enum` is never empty. Every entry has:
 6. Neither `title` nor `execution`.
 
 The result of `tools/list` has `resultType: "complete"`, no `nextCursor` (the tools are one page), and the caching
-hints MCP requires of it: `cacheScope: "public"`, the list being the same for every caller, and `ttlMs`, an integer of
-at least `0` chosen by the deployment as for `server/discover` (5.1.4). The list follows the catalog, so a new version
-of the tool that adds or removes an operation changes it, and a `ttlMs` that is long keeps a client's `enum` out of
-date for as long.
+hints MCP requires of it: `cacheScope`, which is `"public"` when the server answers the same list to every caller and
+`"private"` when the list depends on the caller (the two values MCP `2026-07-28` allows), and `ttlMs`, an integer of at
+least `0` chosen by the deployment as for `server/discover` (5.1.4). A cached list must not outlive the catalog it was
+derived from, so a deployment that can change its catalog without restarting its clients picks a `ttlMs` no longer than
+it is willing to serve a stale `enum`.
 
 5.2.2. **Annotations (Table T3b).**
 

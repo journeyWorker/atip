@@ -344,6 +344,7 @@ pub(crate) fn mcp_exchange(
         if !same(&Value::Array(listed), &Value::Array(expected)) {
             out.push(bad(TOOLS_LIST, "tools/list holds the tools of the effects the catalog has an operation of, in the order read, write, destructive, each as binding-mcp 5.2.1 says, whose operation is an enum and no other member differs"));
         }
+        // `catalog` is the one of the session, the one `schema` answers to its caller: the enum is judged against what that caller sees
         for tool in &wanted {
             let name = &tool["name"];
             let Some(actual) = list(&result["tools"])
@@ -366,11 +367,11 @@ pub(crate) fn mcp_exchange(
         if result.get("nextCursor").is_some() {
             out.push(bad(TOOLS_LIST_NEXT, "tools/list has no nextCursor"));
         }
-        if result["cacheScope"] != "public"
+        if !["public", "private"].contains(&result["cacheScope"].as_str().unwrap_or_default())
             || !is_integer(&result["ttlMs"])
             || result["ttlMs"].as_f64().is_some_and(|ttl| ttl < 0.0)
         {
-            out.push(bad(TOOLS_LIST_CACHE, "tools/list has cacheScope public and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"));
+            out.push(bad(TOOLS_LIST_CACHE, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"));
         }
         return out;
     }

@@ -4146,6 +4146,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     const listed = Array.isArray(res.result.tools) ? res.result.tools : []
     const wanted = mcpTools(cat)
     if (!same(listed.map(withoutEnum), wanted.map(withoutEnum))) out.push(bad(MCP.toolsList, `tools/list holds the tools of the effects the catalog has an operation of (${wanted.map((t) => t.name).join(", ") || "none"}), in that order, each as binding-mcp 5.2.1 says, whose operation is an enum and no other member differs`))
+    // `cat` is the catalog of the session, the one `schema` answers to its caller, so the enum is judged against what that caller sees
     for (const tool of wanted) {
       const actual = listed.find((t) => isObject(t) && t.name === tool.name)
       const operation = isObject(actual) && isObject(actual.inputSchema) && isObject(actual.inputSchema.properties) ? actual.inputSchema.properties.operation : undefined
@@ -4153,7 +4154,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
       if (actual !== undefined && !same(given, operationsOf(cat, String(tool.name)))) out.push(bad(MCP.toolsListEnum, `the operation of the tool ${String(tool.name)} is an enum of exactly the ${String(tool.name)} operations of the catalog, in the order of tree.operations (binding-mcp 5.2.1)`))
     }
     if (Object.hasOwn(res.result, "nextCursor")) out.push(bad(MCP.toolsListNext, "tools/list has no nextCursor"))
-    if (!Number.isInteger(res.result.ttlMs) || (res.result.ttlMs as number) < 0 || res.result.cacheScope !== "public") out.push(bad(MCP.toolsListCache, "tools/list has cacheScope public and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"))
+    if (!Number.isInteger(res.result.ttlMs) || (res.result.ttlMs as number) < 0 || !["public", "private"].includes(String(res.result.cacheScope))) out.push(bad(MCP.toolsListCache, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"))
     return out
   }
   if (["tasks/get", "tasks/update", "tasks/cancel", "subscriptions/listen"].includes(method)) {

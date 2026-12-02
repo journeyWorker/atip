@@ -105,7 +105,7 @@ task-working-with-result.json	mcp.task-shape
 text-block-pretty.json	mcp.text-compact
 text-differs-from-structured-content.json	mcp.text-mirrors-structured-content
 timeout-not-error.json	mcp.is-error
-tools-list-cache-scope-private.json	mcp.tools-list-cache
+tools-list-cache-scope-shared.json	mcp.tools-list-cache
 tools-list-description-without-discovery.json	mcp.tools-list
 tools-list-destructive-hint-missing.json	mcp.tools-list
 tools-list-enum-lists-another-effects-operation.json	mcp.tools-list-operation-enum

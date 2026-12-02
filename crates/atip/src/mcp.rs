@@ -122,7 +122,9 @@ pub fn tools_list(catalog: &Catalog) -> Vec<Value> {
         .collect()
 }
 
-/// The result of `tools/list` (MCP binding 5.2.1): the tools of `catalog`, one page, cached publicly for `ttl_ms`.
+/// The result of `tools/list` (MCP binding 5.2.1): the tools of `catalog`, one page, cached publicly for `ttl_ms`. For a
+/// server that answers every caller the same tree; a deployment that filters `schema` per caller passes the tree of
+/// that caller to [`tools_list`] and says `"private"` itself.
 pub fn tools_list_result(catalog: &Catalog, ttl_ms: u64) -> Value {
     json!({
         "resultType": "complete",

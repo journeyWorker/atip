@@ -26,7 +26,7 @@ export interface Tool {
   handleBatch(operation: string, items: ReadonlyArray<unknown>, context?: RequestContext): Promise<JsonObject>;
   /** The OpenAPI 3.2.1 document of the HTTP catalog (binding-http 5.2). */
   openApi(): JsonObject;
-  /** The MCP `tools/list` entries: the effect tools `read`, `write` and `destructive` that have an operation, each with an `enum` of them (binding-mcp 5.2.1). */
+  /** The MCP `tools/list` entries: the effect tools `read`, `write` and `destructive` that have an operation, each with an `enum` of them (binding-mcp 5.2.1). The tool serves one tree to every caller, so the list is `public`. */
   toolsList(stdio?: boolean): ReadonlyArray<JsonObject>;
 }
 

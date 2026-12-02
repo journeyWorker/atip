@@ -199,7 +199,10 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
 /// with an operation in the catalog, each with its description, its `inputSchema` whose `operation` is an `enum` of the
 /// ids of its effect in the order of the catalog, the shared `outputSchema` and the annotations of Table T3b, nothing
 /// else (no `title`, no `execution`, no `openWorldHint`); the result of `resultType` `"complete"`, with no
-/// `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"`.
+/// `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"` or `"private"`. The catalog it compares
+/// with is the one `catalog::discover` read through `schema`: the driver starts every server of a run with the fixture's
+/// environment (the credential over stdio) and neither `tools/list` nor `schema` adds any, so both are answered to the
+/// same caller.
 fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.mcp-tools-list";
     let state = state(ctx);
@@ -272,9 +275,11 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
             result["resultType"]
         ));
     }
-    if !result["ttlMs"].is_u64() || result["cacheScope"] != "public" {
+    if !result["ttlMs"].is_u64()
+        || !["public", "private"].contains(&result["cacheScope"].as_str().unwrap_or_default())
+    {
         problems.push(format!(
-            "tools/list has ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\" (MCP binding 5.2.1)",
+            "tools/list has ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\" or \"private\" (MCP binding 5.2.1)",
             result["ttlMs"], result["cacheScope"]
         ));
     }
