@@ -1,5 +1,5 @@
-//! The projection a request asks for, as the checker reads it (Annex F4, F5, Annex Q5): which paths a record keeps, the
-//! `meta.fields` it lists, and the schema the projected `data` follows. Paths are field path texts (Annex F1).
+//! The projection a request asks for, as the checker reads it (ATIP-0030 4, 5, ATIP-0032 2): which paths a record keeps, the
+//! `meta.fields` it lists, and the schema the projected `data` follows. Paths are field path texts (ATIP-0029 1).
 
 use std::collections::BTreeSet;
 
@@ -34,7 +34,7 @@ pub(crate) struct Plan {
     pub(crate) meta: Option<Vec<String>>,
 }
 
-/// `parent` extended by the member `key` (and `[]`), spelled as Annex F1 writes it.
+/// `parent` extended by the member `key` (and `[]`), spelled as ATIP-0029 1 writes it.
 pub(crate) fn key_path(parent: &str, key: &str, array: bool) -> String {
     let spelled = if is_identifier(key) {
         if parent.is_empty() {
@@ -66,7 +66,7 @@ fn ancestor_of_kept(kept: &[String], path: &str) -> bool {
     kept.iter().any(|held| held != path && extends(held, path))
 }
 
-/// `paths` in the order of Annex F4 rule 5: the `keep` paths first, in `keep` order; each other path at the position of
+/// `paths` in the order of ATIP-0030 4 rule 5: the `keep` paths first, in `keep` order; each other path at the position of
 /// the longest declared entry it equals or extends; ties keep the given order; a path no entry matches goes last.
 pub(crate) fn declaration_order(
     paths: &[String],
@@ -98,7 +98,7 @@ pub(crate) fn declaration_order(
     unique.into_iter().map(|(_, path)| path.clone()).collect()
 }
 
-/// The projection a request asks for (Annex F4 rule 1, Annex Q5 rule 3). `arguments` is the request's input document.
+/// The projection a request asks for (ATIP-0030 4 rule 1, ATIP-0032 2 rule 3). `arguments` is the request's input document.
 pub(crate) fn selection_plan(
     catalog: &Catalog,
     operation: &Value,
@@ -214,7 +214,7 @@ pub(crate) fn selection_plan(
     }
 }
 
-/// Whether the member at `path` is present in a projected record (Annex F4 rule 2), by the scope the path is in.
+/// Whether the member at `path` is present in a projected record (ATIP-0030 4 rule 2), by the scope the path is in.
 pub(crate) fn present_in(plan: &Plan, path: &str) -> bool {
     for relation in &plan.relations {
         if !extends(path, &relation.name) {
@@ -277,7 +277,7 @@ fn wrap(schema: Value, wrappers: usize) -> Value {
 }
 
 /// The record schema projected by the plan: `required` reduced to the present members in every object cut node, per
-/// occurrence (Annex F5).
+/// occurrence (ATIP-0030 5).
 fn project_record(
     schemas: &Map<String, Value>,
     node: &Value,

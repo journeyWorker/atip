@@ -1,5 +1,5 @@
-//! The catalog a tool serves: Annex S2, the collections and R1–R5 (ATIP-0018 1), the query registries (Annex Q), the domains
-//! (ATIP-0020), the `fields` of an output (Annex F), the `schemas` answers (ATIP-0022 6.1) and the registries (ATIP-0002, ATIP-0003).
+//! The catalog a tool serves: ATIP-0022 7, the collections and R1–R5 (ATIP-0018 1), the query registries (ATIP-0031 and ATIP-0032), the domains
+//! (ATIP-0020), the `fields` of an output (ATIP-0029 and ATIP-0030), the `schemas` answers (ATIP-0022 6.1) and the registries (ATIP-0002, ATIP-0003).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -264,7 +264,7 @@ fn domain_problems(value_type: &str, domain: &Map<String, Value>, at: &str, out:
     }
 }
 
-/// The operators Annex Q1 allows for a field of its type.
+/// The operators ATIP-0031 2 allows for a field of its type.
 fn allowed_operators(field: &Value) -> Vec<&'static str> {
     if field["repeatable"] == true {
         return vec!["$exists", "$contains"];
@@ -368,7 +368,7 @@ fn argument_problems(
             }
         }
         if name == "sort" && catalog.binding() == "cli" && argument["cli"]["commaList"] != true {
-            out.push(bad(ARG_RESERVED, format!("{at}: reserved argument sort declares cli.commaList: true on the CLI (Annex Q4 rule 6)")));
+            out.push(bad(ARG_RESERVED, format!("{at}: reserved argument sort declares cli.commaList: true on the CLI (ATIP-0031 5 rule 6)")));
         }
     }
     let default = argument.get("default");
@@ -496,7 +496,7 @@ fn argument_problems(
     }
 }
 
-/// The schema a field path leads to in a record schema (Annex F1, F3), or `None`.
+/// The schema a field path leads to in a record schema (ATIP-0029 1, ATIP-0030 3), or `None`.
 pub(crate) fn resolve_path<'s>(
     schemas: &'s Map<String, Value>,
     record: &'s Value,
@@ -534,7 +534,7 @@ pub(crate) fn resolve_path<'s>(
     Some(at)
 }
 
-/// Why `node` is not a projectable cut node (Annex F5), or `None` when it is.
+/// Why `node` is not a projectable cut node (ATIP-0030 5), or `None` when it is.
 fn projectable_reason(node: Option<&Value>) -> Option<String> {
     let Some(object) = node.and_then(Value::as_object) else {
         return Some("a cut node is never a boolean schema".to_string());
@@ -597,7 +597,7 @@ fn projectable_reason(node: Option<&Value>) -> Option<String> {
     })
 }
 
-/// The projectability of every schema `node` reaches through `$ref`, the null-admitting union and `items` (Annex F5).
+/// The projectability of every schema `node` reaches through `$ref`, the null-admitting union and `items` (ATIP-0030 5).
 fn cut_problems(
     schemas: &Map<String, Value>,
     node: Option<&Value>,
@@ -613,7 +613,7 @@ fn cut_problems(
         if let Some(why) = projectable_reason(Some(node)) {
             let problem = bad(
                 FIELDS_CUT,
-                format!("{label} is not a projectable cut node: {why} (Annex F5)"),
+                format!("{label} is not a projectable cut node: {why} (ATIP-0030 5)"),
             );
             if !out.contains(&problem) {
                 out.push(problem);
@@ -646,7 +646,7 @@ fn cut_problems(
     }
 }
 
-/// Annex F: the declared `fields` of an output are consistent.
+/// ATIP-0030 7 rule 10: the declared `fields` of an output are consistent.
 fn fields_problems(
     catalog: &Catalog,
     operation: &Value,
@@ -662,7 +662,7 @@ fn fields_problems(
         if !paths.contains(&path) {
             out.push(bad(
                 FIELDS_DEFAULT,
-                format!("{at}: default path {path} is not in paths (Annex S2 rule 10)"),
+                format!("{at}: default path {path} is not in paths (ATIP-0030 7 rule 10)"),
             ));
         }
     }
@@ -670,7 +670,7 @@ fn fields_problems(
         if paths.contains(path) {
             out.push(bad(
                 FIELDS_KEEP,
-                format!("{at}: {path} is both kept and selectable (Annex S2 rule 10)"),
+                format!("{at}: {path} is both kept and selectable (ATIP-0030 7 rule 10)"),
             ));
         }
     }
@@ -694,7 +694,7 @@ fn fields_problems(
             out.push(bad(
                 FIELDS_RECORDS,
                 format!(
-                    "{at}: records {} leaves the declared members at {token} (Annex S2 rule 10)",
+                    "{at}: records {} leaves the declared members at {token} (ATIP-0030 7 rule 10)",
                     text(&fields["records"])
                 ),
             ));
@@ -721,7 +721,7 @@ fn fields_problems(
                 out.push(bad(
                     FIELDS_SPELLING,
                     format!(
-                        "{at}: {path} writes {} {} (Annex S2 rule 14)",
+                        "{at}: {path} writes {} {} (ATIP-0029 2 rule 14)",
                         segment.key,
                         if segment.bracket {
                             "in brackets although it is an identifier"
@@ -747,7 +747,7 @@ fn fields_problems(
                 out.push(bad(
                     FIELDS_PATH,
                     format!(
-                        "{at}: path {path} names {}, which is not declared (Annex S2 rule 10)",
+                        "{at}: path {path} names {}, which is not declared (ATIP-0030 7 rule 10)",
                         segment.key
                     ),
                 ));
@@ -760,7 +760,7 @@ fn fields_problems(
                     out.push(bad(
                         FIELDS_ARRAY,
                         format!(
-                            "{at}: path {path} goes through {}[] but it is not an array (Annex F1)",
+                            "{at}: path {path} goes through {}[] but it is not an array (ATIP-0029 1)",
                             segment.key
                         ),
                     ));
@@ -773,7 +773,7 @@ fn fields_problems(
                 out.push(bad(
                     FIELDS_ARRAY,
                     format!(
-                        "{at}: path {path} goes through the array {} without [] (Annex F1)",
+                        "{at}: path {path} goes through the array {} without [] (ATIP-0029 1)",
                         segment.key
                     ),
                 ));
@@ -789,7 +789,7 @@ fn fields_problems(
             }
         }
     }
-    // The cut nodes of the relations are projectable too (Annex Q5 rule 5).
+    // The cut nodes of the relations are projectable too (ATIP-0032 2 rule 5).
     if let Some(query) = super::input::query_of(catalog, operation) {
         for relation in list(&query["relations"]) {
             let name = text(&relation["name"]);
@@ -1150,7 +1150,7 @@ fn collection_problems(catalog: &Catalog, out: &mut Vec<String>) {
     }
 }
 
-/// The query registry of one collection (Annex Q1, Q4, Q5, Annex S2 rule 4 and ATIP-0020 4.1).
+/// The query registry of one collection (ATIP-0031 2, 5, ATIP-0032 2, ATIP-0031 7 rule 4 and ATIP-0020 4.1).
 fn query_registry_problems(
     catalog: &Catalog,
     name: &str,
@@ -1190,7 +1190,7 @@ fn query_registry_problems(
             if resolve_path(schemas, item, &field_name).is_none() {
                 out.push(bad(
                     QUERY_FIELD,
-                    format!("{label} is no path into the item schema (Annex F1)"),
+                    format!("{label} is no path into the item schema (ATIP-0029 1)"),
                 ));
             }
         }
@@ -1202,7 +1202,7 @@ fn query_registry_problems(
             if !allowed.contains(&operator.as_str()) {
                 out.push(bad(
                     QUERY_OPERATORS,
-                    format!("{label}: {operator} is not an operator of its type (Annex Q1)"),
+                    format!("{label}: {operator} is not an operator of its type (ATIP-0031 2)"),
                 ));
             }
         }
@@ -1267,7 +1267,7 @@ fn query_registry_problems(
         if relation["many"] == true && !has(relation, "maxLimit") {
             out.push(bad(
                 RELATION_MAX_MISSING,
-                format!("{label}: a relation with many declares maxLimit (Annex Q5)"),
+                format!("{label}: a relation with many declares maxLimit (ATIP-0032 2)"),
             ));
         }
         if relation["many"] != true && has(relation, "maxLimit") {
@@ -1291,11 +1291,11 @@ fn query_registry_problems(
     }
 }
 
-/// Every rule of Annex S2 and the binding rules over the catalog a tool serves: one line per problem, empty when the
+/// Every rule of the registry `catalog-rules` and the binding rules over the catalog a tool serves: one line per problem, empty when the
 /// catalog is right.
 #[expect(
     clippy::too_many_lines,
-    reason = "one pass over the rules of Annex S2 in the order check.ts reports them"
+    reason = "one pass over the rules of the registry `catalog-rules` in the order check.ts reports them"
 )]
 pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
     let mut out = Vec::new();
@@ -1940,7 +1940,7 @@ fn schemas_problems(
             continue;
         }
         if !schemas.get(name).is_some_and(|held| same(held, schema)) {
-            out.push(bad(LAYERS, format!("{at}: {name} differs from the layered schema the query registry derives (Annex Q6)")));
+            out.push(bad(LAYERS, format!("{at}: {name} differs from the layered schema the query registry derives (ATIP-0031 6 and ATIP-0032 3)")));
         }
     }
     let roots = output_refs(operation);

@@ -44,7 +44,7 @@ allowed and carries no `atip/2` meaning.
   with `isError: true` and a failure envelope carrying `PLAN_STALE`. (An MCP host may still ask its human user for
   approval before invoking a tool marked with `annotations.destructiveHint: true`, which is every call of `destructive`,
   the preview included.)
-- **Paging, field selection and queries (`spec/core.md` 8, Table T6)**: `"limit"`, `"cursor"`, `"all"`, `"fields"`
+- **Paging, field selection and queries (Table T6; ATIP-0028 1, ATIP-0030 1.1, ATIP-0031 1.1 and ATIP-0032 1.1)**: `"limit"`, `"cursor"`, `"all"`, `"fields"`
   (`["a", "b.c"]`), `"where"`, `"sort"` and `"include"` are members of the input document `params.arguments.arguments`.
   On a `list` operation, `data` is `{"items": [...]}` and the envelope in `structuredContent` carries `meta.page`,
   `meta.fields` and the next-page step in `meta.next`. MCP's own top-level `result.nextCursor` belongs exclusively to

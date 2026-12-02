@@ -29,7 +29,7 @@ Events (SSE), and how an OpenAPI 3.2.1 document is derived mechanically from the
 | Control arguments | `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters (`?limit=50&fields=name,profile.name`) | 2.3 |
 | `idempotencyKey` | Reserved argument `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (`"k-7"`) | 2.3, 3.4 |
 | All other arguments (`where`, `sort`, `include`, operation arguments, `create` `id`) | Members of the input document | UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | 2.3 |
-| Success response | `{ok: true, data, meta}` | `200 OK` (`201 Created` with `Location` on `create`; `202 Accepted` with `Location` on `async` start), `Content-Type: application/json`, compact envelope body | ATIP-0014 1.1, ATIP-0014 3 |
+| Success response | `{ok: true, data, meta}` | `200 OK` (`201 Created` with `Location` on `create`; `202 Accepted` with `Location` on `async` start), `Content-Type: application/json`, compact envelope body | ATIP-0014 1.1, 3 |
 | Failure response | `{ok: false, error, data?, meta}` | Deterministic 4xx/5xx status (ATIP-0014 Table T3), `Content-Type: application/problem+json`, RFC 9457 object (`type`, `title`, `status`, `detail`) carrying `ok`, `error`, `data?`, `meta` | ATIP-0015 1.1, ATIP-0014 3 |
 | Stream | `start`, `event`, `end` items | HTTP `200 OK`, `Content-Type: text/event-stream` (`event: start\|event\|end`, `data: <JSON>`) | 6 |
 | Step `{operation, arguments}` | Transport-free step in `meta.next` | Folded from the catalog tree into method, path, URL query parameters, `Idempotency-Key` and JSON body | 3.3 |
@@ -141,7 +141,7 @@ percent-decoded once by RFC 3986 (a raw `+` is U+002B PLUS SIGN, never a space) 
 | `limit` | Base-10 digits `^(0\|[1-9][0-9]*)$` within ±(2^53−1) (e.g. `limit=50`) | Non-digits, sign, leading zero (`?limit=abc`, `?limit=05`, `?limit=`) | `limit=0`, or above `query.limits.maxLimit` |
 | `all`, `commit` | Exact lowercase `"true"` or `"false"` (`commit=true`) | `"1"`, `"yes"`, `"TRUE"`, empty `?all=` or bare `?all` | — |
 | `cursor`, `planDigest` | Percent-encoded string (`planDigest=sha256%3A9f2c...`) | Invalid percent-encoding (`%ZZ`) | Empty string (`?cursor=`), or rejected by `CURSOR_INVALID` / `PLAN_STALE` |
-| `fields` | Comma-separated Annex F1 field paths, percent-encoded (`fields=name,profile.name`); commas inside bracketed keys `["..."]` do not split | Invalid percent-encoding | Empty piece (`?fields=a,,b` or `?fields=`), or path not in `outputs[].fields.paths` |
+| `fields` | Comma-separated ATIP-0029 1 field paths, percent-encoded (`fields=name,profile.name`); commas inside bracketed keys `["..."]` do not split | Invalid percent-encoding | Empty piece (`?fields=a,,b` or `?fields=`), or path not in `outputs[].fields.paths` |
 
 A query parameter that is not one of the six control arguments, a control argument not accepted by the operation, a
 control argument given more than once (`?limit=10&limit=20`), or a control argument whose text fails the syntax column
@@ -274,7 +274,7 @@ A server evaluates an incoming HTTP request in the order of Table T10. The first
 | 8. `Idempotency-Key` syntax | An `Idempotency-Key` header is present and is not a valid RFC 9651 Structured Field String (3.4.2) | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/idempotencyKey"` |
 | 9. Body size | On `QUERY`, `POST`, `PATCH`: the body exceeds the operation's `input.maxBytes`, judged on `Content-Length` before reading when declared, else by reading at most `input.maxBytes + 1` bytes (4.4) | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES` | `Connection: close` (4.4), `field` `""` |
 | 10. Body JSON | On `QUERY`, `POST`, `PATCH` with a non-empty body: the body is not valid UTF-8 JSON (`NOT_JSON`), or is valid JSON but not a JSON object (`NOT_OBJECT`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON` or `NOT_OBJECT` | `field` `""` |
-| 11. Reassembly and input validation | Path arguments (`id`, `parent`), URL control arguments, `Idempotency-Key` and body members are reassembled into one input document (refusing any path/query/header argument key found inside the body with `UNKNOWN_ARGUMENT`, 2.3.2) and checked against `query.limits` (`INPUT_TOO_LARGE` `TOO_COMPLEX`), `Input`, the dot-segment and R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` and `validators` (ATIP-0024 1.1 steps 2–3) | `422 Unprocessable Content` (or `413` for `INPUT_TOO_LARGE` `TOO_COMPLEX`, or the status of a validator/constraint's declared code) | `INPUT_INVALID` (or declared code / `INPUT_TOO_LARGE`) with its reason | `error.field` set to the RFC 6901 JSON Pointer; `expected` listing all declared arguments on `UNKNOWN_ARGUMENT` / `MISSING_ARGUMENT` |
+| 11. Reassembly and input validation | Path arguments (`id`, `parent`), URL control arguments, `Idempotency-Key` and body members are reassembled into one input document (refusing any path/query/header argument key found inside the body with `UNKNOWN_ARGUMENT`, 2.3.2) and checked against `query.limits` (`INPUT_TOO_LARGE` `TOO_COMPLEX`), `Input`, the dot-segment and R2 rules on `id`/`parent`, the query profile (ATIP-0031, ATIP-0032), `constraints` and `validators` (ATIP-0024 1.1 steps 2–3) | `422 Unprocessable Content` (or `413` for `INPUT_TOO_LARGE` `TOO_COMPLEX`, or the status of a validator/constraint's declared code) | `INPUT_INVALID` (or declared code / `INPUT_TOO_LARGE`) with its reason | `error.field` set to the RFC 6901 JSON Pointer; `expected` listing all declared arguments on `UNKNOWN_ARGUMENT` / `MISSING_ARGUMENT` |
 
 4.3.1. **`meta.operation` on failures.** `meta.operation` is omitted on steps 1–5 (no `AUTHENTICATION_REQUIRED`,
 `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED` at the root, or `405` carries `meta.operation`). Once the method, route and
@@ -407,7 +407,7 @@ never hand-written:
    operation's schemas from `schemas` (excluding `Input`, and including the schemas `Input` reaches such as `Where*` and
    `Include`) under the key `"<operation>.<Name>"`, with internal `#/schemas/<X>` references rewritten to
    `"#/components/schemas/<operation>.<X>"` and `required` removed from object cut nodes at and below the records (and
-   included relation cut nodes) of any output declaring `fields` (`spec/annex-fields.md` F5, `spec/annex-query.md` Q5).
+   included relation cut nodes) of any output declaring `fields` (ATIP-0030 5, ATIP-0032 2).
 
 5.2.2. **Discovery routes.** `GET {base}/{surface}/openapi.json`, `GET {base}/{surface}/schema/errors/{CODE}` and
 `GET /.well-known/api-catalog` answer `GET`, `HEAD` and `OPTIONS`; every other method answers `405` with

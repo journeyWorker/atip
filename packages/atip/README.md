@@ -119,7 +119,7 @@ from them (`GET /v1/members`, `POST /v1/members/purge`, `POST /v1/members/{id}/t
 `defineCollection({ collection, summary, parent?, singleton?, item?, query? })` declares a collection (`ATIP-0022 4.1`): a
 plural noun, its summary, the parent of a nested collection (whose operations take `parent`, as in
 `/v1/pages/{parent}/comments`), `singleton: true` for one resource (`quota.get` is `GET /v1/quota`), the name of its
-item schema, and its query registry (Annex Q): the fields `where` and `sort` may name with their operators, the
+item schema, and its query registry (ATIP-0031 and ATIP-0032): the fields `where` and `sort` may name with their operators, the
 relations `include` may name, and the `limits` of a query. An operation of a collection with a registry takes
 `reserved.where`, `reserved.sort` and `reserved.include`; the core checks them against the registry before the
 handler runs.
@@ -263,7 +263,7 @@ schema keeps to the JSON Schema subset of ATIP-0022 7 rule 17: `defineTool` refu
 import { z } from "zod";
 import { artifact, report, stream } from "@journeykit/atip";
 
-// A standard report, with optional field selection (core 8.2, Annex F)
+// A standard report, with optional field selection (ATIP-0030, ATIP-0029 1)
 const listOutput = report(
   "MemberListReport",
   z.object({
@@ -295,7 +295,7 @@ const bundleOutput = artifact("Bundle", "application/gzip", z.object({ sha256: z
 
 - **Field selection (`fields`).** Declaring `fields: { records, keep?, paths, default? }` on a `report` output adds the
   reserved `fields` argument to the operation, checks requested paths against `paths` (and one key deep into map
-  objects, Annex F3), projects each record at the RFC 6901 pointer `records`, and sets `meta.fields` to the kept paths.
+  objects, ATIP-0030 3), projects each record at the RFC 6901 pointer `records`, and sets `meta.fields` to the kept paths.
 - **CLI batches (`batch`).** A `read` or `write` operation can accept an array or NDJSON stream of input documents via
   `--input` on the CLI (`binding-cli 7.5`) by declaring `batch: { name, schema, when?, maxItems }` on `defineOperation`.
   Every item is validated through steps 1–3 before item 0 runs; if item $k$ fails at runtime, the batch stops and
@@ -366,7 +366,7 @@ return Effect.succeed(
 ```
 
 When `page.nextCursor` is set, the core automatically appends a step `{ operation, arguments: { ...request, cursor:
-nextCursor }, reason: "the next page" }` to `meta.next` (`core 8.1`). `AnswerExtras` also accepts `work`, `truncated`,
+nextCursor }, reason: "the next page" }` to `meta.next` (`ATIP-0028 1`). `AnswerExtras` also accepts `work`, `truncated`,
 `coverage`, `output` (required when an operation declares more than one non-batch report output) and `unchanged` (marks
 a CLI batch item as `status: "unchanged"`).
 
@@ -374,7 +374,7 @@ a CLI batch item as `status: "unchanged"`).
 uses (a workspace, an account), given or resolved from the environment. It runs after validation and before an
 idempotency key is reserved; its result is `meta.context` on every answer from then on, `context.context` in the
 handler, and part of a key's scope, so one key in two contexts is two keys. A failure it answers refuses the request
-before the handler runs. A cursor is bound to the context too (`core 8.1.2`): a handler that issues cursors binds
+before the handler runs. A cursor is bound to the context too (`ATIP-0028 1.2`): a handler that issues cursors binds
 `context.context` into them and refuses one from another context with `CURSOR_INVALID`.
 
 ```ts

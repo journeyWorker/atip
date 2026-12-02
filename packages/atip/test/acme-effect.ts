@@ -37,7 +37,7 @@ const User = Schema.Struct({ id: Schema.String, name: Schema.String, email: Sche
   description: "One user, an owner of members.",
 });
 
-/** A member: every kind of member a projection meets (Annex F), its relation `owners` among them. */
+/** A member: every kind of member a projection meets (ATIP-0029 and ATIP-0030), its relation `owners` among them. */
 const Member = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -52,7 +52,7 @@ const Member = Schema.Struct({
     Schema.Union([
       Schema.Struct({ kind: Schema.Literal("gold") }),
       Schema.Struct({ kind: Schema.Literal("silver"), since: Schema.Literal(2024) }),
-    ]).annotate({ description: "A structural enum on a member kept whole: allowed, since it is not a cut node (Annex F5)." }),
+    ]).annotate({ description: "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5)." }),
   ),
   note: Schema.optionalKey(
     Schema.Json.annotate({
@@ -67,12 +67,12 @@ const Member = Schema.Struct({
   ),
   attributes: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Boolean])).annotate({
-      description: "Free-form directory attributes: a map, so each key is selectable (Annex F3).",
+      description: "Free-form directory attributes: a map, so each key is selectable (ATIP-0030 3).",
     }),
   ),
   labels: Schema.optionalKey(
     Schema.Array(Schema.Record(Schema.String, Schema.String)).annotate({
-      description: "Label sets, one map per source: an array of maps, so keys are selected through labels[] (Annex F3).",
+      description: "Label sets, one map per source: an array of maps, so keys are selected through labels[] (ATIP-0030 3).",
     }),
   ),
   settings: Schema.optionalKey(

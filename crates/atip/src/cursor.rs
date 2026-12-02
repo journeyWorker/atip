@@ -1,4 +1,4 @@
-//! Paging cursors bound to the request that issued them (core 8.1).
+//! Paging cursors bound to the request that issued them (ATIP-0028 1).
 //!
 //! A cursor is one opaque ASCII string. It carries the operation that issued it, the caller it was issued to (when the
 //! tool has authenticated callers, ATIP-0007 2.1), a binding to every argument that decides the result set, and the tool's
@@ -8,12 +8,12 @@
 //! so. `EXPIRED` is the tool's to say when it cannot resume the position ([`expired`]).
 //!
 //! The arguments that bind are every argument of the request except the control arguments (`commit`, `planDigest`,
-//! `limit`, `cursor`, `all`, `fields`, ATIP-0019 4.2, core 8.1.2), whether the caller gave them or a default or an environment
+//! `limit`, `cursor`, `all`, `fields`, ATIP-0019 4.2, ATIP-0028 1.2), whether the caller gave them or a default or an environment
 //! variable supplied them, together with the context the request resolved (`meta.context`, ATIP-0001 1.6): a cursor issued
 //! for one team does not resume a listing of another team that the same arguments resolved to. The binding is the
 //! SHA-256 of the RFC 8785 text ([`crate::jcs`]) of `[arguments, context]`, so the same request gives the same binding
 //! in every tool and however it was spelled. [`next_page`] is the step that continues a page: the request's arguments
-//! plus `cursor` (core 8.1.1).
+//! plus `cursor` (ATIP-0028 1.1).
 //!
 //! The text of a cursor is the crate's to change between releases; a caller never reads it, and a tool never parses one it
 //! did not get from [`issue`].
@@ -63,7 +63,7 @@ pub fn binding(
     )))
 }
 
-/// Why a cursor was refused (core 8.1.2).
+/// Why a cursor was refused (ATIP-0028 1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     /// The cursor was issued by another operation or to another caller, or is not a cursor.
@@ -141,7 +141,7 @@ fn first_page(operation: &str, arguments: &Map<String, Value>) -> Step {
     Step::new(operation, rest).reason("the first page")
 }
 
-/// The step that continues a page (core 8.1.1): `operation` with the request's `arguments` (any `cursor` among them
+/// The step that continues a page (ATIP-0028 1.1): `operation` with the request's `arguments` (any `cursor` among them
 /// replaced) and `"cursor": cursor`. A caller follows it as it stands, changing at most `limit`, `all` and `fields`.
 pub fn next_page(operation: &str, arguments: &Map<String, Value>, cursor: &str) -> Step {
     first_page(operation, arguments)

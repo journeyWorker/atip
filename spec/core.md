@@ -2,8 +2,8 @@
 
 Status: **2.0.0-draft**, 2026-12-01.
 
-Annexes: `spec/annex-fields.md` (F, field selection), `spec/annex-domains.md` (V, argument domains and numbers: moved to `ATIP-0020` and `ATIP-0019`),
-`spec/annex-design.md` (S, operation design and self-description rules), `spec/annex-query.md` (Q, query profile).
+Annexes, which hold pointers only: `spec/annex-fields.md` (F, field selection: moved to `ATIP-0029`, `ATIP-0030` and `ATIP-0032`), `spec/annex-domains.md` (V, argument domains and numbers: moved to `ATIP-0020` and `ATIP-0019`),
+`spec/annex-design.md` (S, operation design and self-description rules: moved to `ATIP-0027` and the specifications its stubs name), `spec/annex-query.md` (Q, query profile: moved to `ATIP-0031` and `ATIP-0032`).
 
 Bindings: `spec/binding-cli.md` (CLI), `spec/binding-http.md` (HTTP), `spec/binding-mcp.md` (MCP).
 
@@ -36,7 +36,7 @@ scope (`approaches/` is not normative).
 | Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | ATIP-0018, ATIP-0019, ATIP-0024, ATIP-0001 to ATIP-0003 |
 | Discover | `schema` | the catalog tree, collection and operation documents, schemas, the registries | ATIP-0022 |
 | Destructive act | the operation without `commit`, then the commit step from `meta.next[0]` | a plan and its `planDigest`; then the effects or `PLAN_STALE` | 7.5 |
-| Page, project and query | `limit`, `cursor`, `all`, `fields`, `where`, `sort`, `include`, or the next-page step from `meta.next` | `data.items` and `meta.page`, or projected `data` and `meta.fields` | 8 |
+| Page, project and query | `limit`, `cursor`, `all`, `fields`, `where`, `sort`, `include`, or the next-page step from `meta.next` | `data.items` and `meta.page`, or projected `data` and `meta.fields` | ATIP-0028, ATIP-0030, ATIP-0031, ATIP-0032 |
 | Accepted work | the start operation, then the monitor step in `meta.next[0]` (or an MCP task poll) | `meta.work` with `state: "working"`, `createdAt`, `updatedAt`; then the monitor's report | 9 |
 | Stream | a stream operation | `start`, `event` items, `end` carrying the final envelope | 10 |
 | Guide | `skills.list`, `skills.get` | the list of guides or one guide for agents | 12.8 |
@@ -79,7 +79,7 @@ Levels are cumulative and mean the same capability set on every binding:
 | Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
 |---|---|---|---|---|---|
 | **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | ATIP-0001 to ATIP-0005, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
-| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | ATIP-0018 to ATIP-0027, 8 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
+| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | ATIP-0018 to ATIP-0032 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
 | **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
 3.3. Moved to `ATIP-0009` 1.3.
@@ -229,60 +229,19 @@ changes nothing (ATIP-0008 2), and returns a report of what would change.
 
 ### 8.1. Paging and list responses
 
-8.1.1. **List response shape and `meta.page`.** On every binding, a `list` operation (ATIP-0018 1.5) returns its items in
-`data.items` (`data: {"items": [...]}`) and its pagination metadata in `meta.page`. Any operation that pages its output
-declares the reserved control arguments `limit` and `cursor`, and optionally `all` (ATIP-0019 4.1), and carries `meta.page`:
+8.1.1. Moved to `ATIP-0028` 1.1.
 
-- `returned` (REQUIRED): non-negative integer count of items in this page.
-- `nextCursor` (OPTIONAL): opaque non-empty string token, present if and only if more items follow.
-- `total` (OPTIONAL): non-negative integer total count of items across all pages, when known exactly.
+8.1.2. Moved to `ATIP-0028` 1.2.
 
-The continuation cursor travels in `meta.page.nextCursor` and nowhere else (never duplicated inside `data`). When
-`nextCursor` is present, `meta.next` MUST contain a next-page step calling the same operation with the same arguments
-and `"cursor": "<meta.page.nextCursor>"`. Absence of `nextCursor` is the sole signal that the listing has reached the
-end. `meta.page` is authoritative over any pagination fields inside `data`.
-
-8.1.2. **Cursor binding.** A cursor is bound to the operation id, to every argument that decides the result set (every
-argument except the control arguments `limit`, `all`, `cursor` and `fields`—including `where`, `sort`, `include` and
-values resolved from environment variables or context), and, where there is one, to the authenticated caller (ATIP-0007 2.1). If
-a request supplies a cursor issued by another operation, for different non-control arguments, for another caller, or
-after the cursor has lapsed, the operation refuses with `CURSOR_INVALID`, `field` `"/cursor"` (with reason `FOREIGN`,
-`ARGUMENTS_CHANGED` or `EXPIRED` when distinguished). Because tool implementations may or may not rebind defaults, a
-caller follows the step in `meta.next`, changing at most `limit` (or `all`) and `fields`.
-
-8.1.3. **Truncation.** An answer whose list or value in `data` was cut by a size bound carries `meta.truncated`:
-`{path, kept, total?, bytes?, maxBytes?}`, where `path` is an RFC 6901 JSON Pointer into `data` and `kept` is the
-number of items or bytes retained, together with a step in `meta.next` that reaches the remainder.
+8.1.3. Moved to `ATIP-0028` 1.3.
 
 ### 8.2. Field selection
 
-An operation whose output declares `fields` (`{records, paths, keep?, default?}`, ATIP-0022 5.3; on a `list` output, `records`
-is `"/items"`) accepts the reserved control argument `fields` (an array of field path strings; on the CLI
-`--fields a,b.c`, `spec/binding-cli.md` 3.3; on HTTP `?fields=a,b.c`, `spec/binding-http.md` 2.3). The response keeps
-the selected paths and the declaration's `keep` paths (or `default` and `keep` when `fields` is not given and `default`
-is declared), together with any paths from relations named in `include` (`spec/annex-query.md` Q5), lists the kept paths
-in `meta.fields`, and validates against the projected schema. Field path syntax, record pointers, map-key selection,
-projection rules and the projectable cut-node schema profile are defined in `spec/annex-fields.md`, which is normative.
-An unknown field path is refused with `INPUT_INVALID`, `field` `"/fields"` (or `"/fields/<index>"`), `expected` the
-selectable paths.
+Moved to `ATIP-0030` 1.
 
 ### 8.3. The query profile (`where`, `sort`, `include`)
 
-A `list` operation (or any other `read` operation on a collection that declares `query` in its collection document,
-ATIP-0022 4.1) accepts the reserved arguments `where`, `sort`, and, when `query.relations` is declared, `include` (`get` also
-accepts `include` when `query.relations` is declared):
-
-- `where`: a Mongo-style JSON filter object over the collection's declared `query.fields` using the eleven comparison
-  operators (`$eq`, `$ne`, `$lt`, `$lte`, `$gt`, `$gte`, `$in`, `$nin`, `$exists`, `$contains`, `$startsWith`) and three
-  logical operators (`$and`, `$or`, `$not`).
-- `sort`: an array of field paths declared `sortable: true` (or `"id"`), with an optional leading `-` for descending
-  order; the tool appends `"id"` ascending when the sort does not end with `"id"` or `"-id"`.
-- `include`: an object `{"<relation>": {"fields"?, "where"?, "limit"?}}` requesting related items one level deep from
-  relations declared in `query.relations`.
-
-The allowed operators by value type, `null` and absence semantics, limit counting (`conditions`, `depth`, `listItems`,
-`maxLimit`), sort rules, interaction of `include` with `fields` and projected schemas, and the layered `Where` and
-`Include` schemas in `schemas` are defined in `spec/annex-query.md` (Annex Q), which is normative.
+Moved to `ATIP-0031` 1, but for the `include` argument, which moved to `ATIP-0032` 1.
 
 ## 9. Accepted work and monitors
 
@@ -410,7 +369,7 @@ Moved to `ATIP-0022` 6.1.
 guide covers and when to read it):
 
 - `skills.list` takes the standard list control arguments (`limit`, `cursor`, `all`, `fields`) and returns
-  `data: {"items": [{"id": "<name>", "description": "<description>"}, ...]}` with `meta.page` (8.1).
+  `data: {"items": [{"id": "<name>", "description": "<description>"}, ...]}` with `meta.page` (ATIP-0028 1).
 - `skills.get` takes the required reserved argument `id` (the guide's name) and optional `full` (`boolean`), and returns
   `data` matching `schema/guide.schema.json`: `{id, description, text, full?}`, where `text` is the agent guide in
   Markdown. An unknown `id` is refused with a `NOT_FOUND` code (`SKILL_NOT_FOUND`), `field` `"/id"`, `expected` listing

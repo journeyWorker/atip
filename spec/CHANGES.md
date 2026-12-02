@@ -32,6 +32,11 @@
 - 2026-12-03 · ATIP-0025@1.0 · first numbered draft: what may differ between two bindings of one tool, moved from the core, the HTTP and MCP bindings and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0026@1.0 · first numbered draft: the `search` selector of `schema`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0027@1.0 · first numbered draft: how a tool author names and shapes operations and arguments, moved from the core and Annex S without a change of rule; the sentences that `ATIP-0018` 1 states in the same words are dropped (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0028@1.0 · first numbered draft: how a tool returns part of a result and tells the caller how to get the rest, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0029@1.0 · first numbered draft: the grammar of a field path, moved from Annexes F and S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0030@1.0 · first numbered draft: how a caller selects the members of `data` it wants and how the tool projects them, moved from the core and Annexes F and S without a change of rule; the clauses on relations of F4 rules 1 and 5, which `ATIP-0032` 2 states in its rules 1, 3 and 6, are dropped, and the two of F5 are in `ATIP-0032` 4 (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0031@1.0 · first numbered draft: how a caller filters and sorts a collection, moved from the core and Annexes Q and S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0032@1.0 · first numbered draft: how a caller asks for related items inside each item, moved from the core and Annex Q without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

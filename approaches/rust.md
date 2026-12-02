@@ -39,7 +39,7 @@ atip
 ├── catalog      Catalog: full argument set, derive_input, query schemas, project(binding), schema_answer, HTTP routes, openapi
 ├── project      Table + Table::project(&clap::Command) → Projection; schema, skills list and skills get commands
 ├── constraint   the relations clap reports, as constraints
-├── query        the query profile (Annex Q: where, sort, include) and the rules on id and parent
+├── query        the query profile (ATIP-0031 and ATIP-0032: where, sort, include) and the rules on id and parent
 ├── input        read: --input framing, argv document, merge, env/default fill, Input, query and constraint validation; document for HTTP/MCP
 ├── help         command words over the clap tree; --help/--version with --json refused
 ├── argv         JSON mode
@@ -47,7 +47,7 @@ atip
 ├── plan         Plan, its digest (JCS, sha256:), preview, commit and preview steps, the gate, the stop part-way
 ├── idempotency  idempotency keys (core 7.4): scope, payload fingerprint, atomic Store claim, replay and conflict
 ├── jcs          RFC 8785 canonical JSON, the text a plan digest hashes
-├── fields       field paths, projection, meta.fields, the declaration checks (Annex F, Annex Q5)
+├── fields       field paths, projection, meta.fields, the declaration checks (ATIP-0029 and ATIP-0030, ATIP-0032 2)
 ├── domain       the domain profile and patterns (ATIP-0020); admits without a validator
 ├── http         route resolution, request frame in the order of HTTP binding Table T10, body assembly, status/headers/problem details, discovery
 ├── mcp          the tools read, write, destructive; tools/list, server/discover, instructions, resolve, WRONG_TOOL, Tasks and Skills
@@ -173,7 +173,7 @@ Reports derive `schemars::JsonSchema`, and `project::add_schema` lifts a generat
 is serialized or as it is deserialized; an output schema describes what the tool prints, so a report uses the serialize
 view (`SchemaSettings::draft2020_12().for_serialize()`) and every `Option` field carries
 `#[serde(skip_serializing_if = "Option::is_none")]`; the deserialize view is for a pass-through record only. A record
-schema of an output with `fields` must be projectable (Annex F5): `Option<T>` becomes
+schema of an output with `fields` must be projectable (ATIP-0030 5): `Option<T>` becomes
 `anyOf: [{$ref}, {type: null}]`, which is allowed.
 
 ## 4. A request on the CLI
@@ -215,7 +215,7 @@ serves the Skills extension (`mcp::Skills`) and the Tasks extension (`mcp::find_
 
 - The projection succeeds (`Table::project` returns no `Problem`) and equals the checked-in catalog.
 - With `validate`: every envelope the tool's tests produce passes `check::envelope_problems` against the catalog, every
-  stream `check::stream_problems`, and the catalog `check::catalog_problems` (Annex S2, the registries).
+  stream `check::stream_problems`, and the catalog `check::catalog_problems` (ATIP-0022 7, the registries).
 - Every `examples` document and every `rejects` document runs through the real parser and handler: the examples
   succeed, each `rejects` document is refused with its validator's code and nothing else fails first.
 - The flag form and the `--input` form of every example give the same document; one value changed against argv gives

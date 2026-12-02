@@ -347,7 +347,7 @@ function pointerGet(doc: J, pointer: string): { found: boolean; value?: J } {
   return { found: true, value: cur }
 }
 type Segment = { key: string; array: boolean; bracket: boolean }
-/** A field path (Annex F1) as segments: the member and whether it is followed by `[]`. */
+/** A field path (ATIP-0029 1) as segments: the member and whether it is followed by `[]`. */
 function parsePath(path: string): Segment[] | undefined {
   const out: Segment[] = []
   let i = 0
@@ -489,10 +489,10 @@ function deriveInput(args: JO[], query?: JO): JO {
   return input
 }
 
-// ---- the layered `Where` and `Include` schemas (Annex Q6) ----
+// ---- the layered `Where` and `Include` schemas (ATIP-0031 6 and ATIP-0032 3) ----
 /** The schema of one scalar value of a queryable field. */
 const scalarSchema = (f: JO): JO => valueSchema({ ...f, repeatable: false, required: false })
-/** One operator's operand (Annex Q1 rule 3). */
+/** One operator's operand (ATIP-0031 2 rule 3). */
 function operandSchema(op: string, f: JO, scalar: JO, limits: JO): JO {
   if (op === "$in" || op === "$nin") return { type: "array", items: scalar, minItems: 1, maxItems: limits.listItems, uniqueItems: true }
   if (op === "$exists") return { type: "boolean" }
@@ -520,7 +520,7 @@ function whereLayers(query: JO, field: (k: number) => string, level: (d: number)
     base[String(f.name)] = { $ref: `#/schemas/${field(k)}` }
   })
   const depth = Number(limits.depth)
-  // every level below the root refuses an empty object (Q2 rule 5); the root level, the only one `Where` references, takes `{}` (Q2 rule 4)
+  // every level below the root refuses an empty object (ATIP-0031 3 rule 5); the root level, the only one `Where` references, takes `{}` (ATIP-0031 3 rule 4)
   const closed = (d: number): JO => (d < depth ? { type: "object", minProperties: 1, additionalProperties: false } : { type: "object", additionalProperties: false })
   out[level(0)] = { ...closed(0), properties: { ...base } }
   for (let d = 1; d <= depth; d++)
@@ -659,8 +659,8 @@ function impliedCodes(op: JO, args: JO[]): string[] {
   return codes
 }
 
-// ---- field selection and relations (Annex F4, F5, Annex Q5) ----
-/** The schema of a cut node's resolution (Annex F5): through `$ref` and the null-admitting union to the object or array schema. */
+// ---- field selection and relations (ATIP-0030 4, 5, ATIP-0032 2) ----
+/** The schema of a cut node's resolution (ATIP-0030 5): through `$ref` and the null-admitting union to the object or array schema. */
 function cutNode(schemas: JO, node: J | undefined): JO | undefined {
   let cur = node
   for (let guard = 0; guard < 50 && isObject(cur); guard++) {
@@ -709,7 +709,7 @@ type Plan = {
   meta?: string[]
 }
 /**
- * `paths` in the order of Annex F4 rule 5: the `keep` paths first, in `keep` order; each other path at the position in
+ * `paths` in the order of ATIP-0030 4 rule 5: the `keep` paths first, in `keep` order; each other path at the position in
  * `paths` of the declared entry it equals or extends (the longest such entry; a map key takes the place of its map);
  * paths under one entry keep their given order (the request's, or `default`'s); a path the declaration does not match goes last.
  */
@@ -727,7 +727,7 @@ function declarationOrder(paths: string[], decl: { keep: string[]; paths: string
   }
   return [...new Set(paths)].map((p, i) => ({ p, i })).sort((a, b) => entryOf(a.p) - entryOf(b.p) || a.i - b.i).map((x) => x.p)
 }
-/** The projection a request asks for (Annex F4 rule 1, Annex Q5 rule 3). `args` is the request's input document. */
+/** The projection a request asks for (ATIP-0030 4 rule 1, ATIP-0032 2 rule 3). `args` is the request's input document. */
 function selectionPlan(cat: Catalog, op: JO, output: JO, args: JO): Plan {
   const fields = isObject(output.fields) ? output.fields : undefined
   const requested = Array.isArray(args.fields) ? args.fields.map(String) : undefined
@@ -754,7 +754,7 @@ function selectionPlan(cat: Catalog, op: JO, output: JO, args: JO): Plan {
   const meta = top ? topKept : projected.length ? projected.flatMap((r) => r.kept as string[]) : undefined
   return { top, topKept, relations, meta }
 }
-/** Whether the member at `path` is present in a projected record (Annex F4 rule 2), by the scope the path is in. */
+/** Whether the member at `path` is present in a projected record (ATIP-0030 4 rule 2), by the scope the path is in. */
 function presentIn(plan: Plan, path: string): boolean {
   for (const r of plan.relations) {
     const under = path === r.name || path.startsWith(`${r.name}[`) || path.startsWith(`${r.name}.`)
@@ -766,7 +766,7 @@ function presentIn(plan: Plan, path: string): boolean {
   if (!plan.top) return true
   return covers(plan.topKept, path) || ancestorOfKept(plan.topKept, path)
 }
-/** The record schema projected by the plan: `required` reduced to the present members in every object cut node, per occurrence (Annex F5). */
+/** The record schema projected by the plan: `required` reduced to the present members in every object cut node, per occurrence (ATIP-0030 5). */
 function projectRecord(schemas: JO, node: J | undefined, plan: Plan, path: string): JO | undefined {
   const inner = unwrap(schemas, node)
   if (!inner) return isObject(node) ? node : undefined
@@ -803,7 +803,7 @@ function projectedRoot(schemas: JO, output: JO, plan: Plan): JO {
   return walk({ $ref: String(output.schemaRef) }, tokens)
 }
 
-/** The output schemas of an operation with the `required` of every object cut node removed (the OpenAPI components, Annex F5, Annex Q5 rule 5). */
+/** The output schemas of an operation with the `required` of every object cut node removed (the OpenAPI components, ATIP-0030 5, ATIP-0032 2 rule 5). */
 function relaxedSchemas(cat: Catalog, op: JO, answer: JO): JO {
   const schemas = clone(answer.schemas as JO)
   const relax = (node: JO | undefined) => {
@@ -1533,7 +1533,7 @@ function addableArguments(op: JO, args: JO[], doc: JO, error: JO): string[] {
   return out
 }
 
-// ---- the query profile of a request (Annex Q) and the rules on `id` and `parent` (ATIP-0018 1.4) ----
+// ---- the query profile of a request (ATIP-0031 and ATIP-0032) and the rules on `id` and `parent` (ATIP-0018 1.4) ----
 const QRY = {
   conditions: rule("query.limit-conditions"),
   depth: rule("query.limit-depth"),
@@ -1585,7 +1585,7 @@ function identifierProblems(cat: Catalog, op: JO, doc: JO): string[] {
 /** The target collections' registry for the options of one relation. */
 const relationOf = (query: JO, name: string): JO | undefined => asList(query.relations).find((r): r is JO => isObject(r) && r.name === name)
 
-/** Counts `where` against the limits (Annex Q3): conditions, depth, list lengths. */
+/** Counts `where` against the limits (ATIP-0031 4): conditions, depth, list lengths. */
 function whereLimits(where: J, limits: JO, at: string): { conditions: number; problems: string[] } {
   const problems: string[] = []
   let conditions = 0
@@ -1640,7 +1640,7 @@ function limitProblems(cat: Catalog, op: JO, doc: JO): string[] {
 
 /** Whether `value` is a valid scalar operand of the field: its type, `possibleValues` and `domain`. */
 const scalarFits = (f: JO, value: J): boolean => value !== null && typeof value !== "object" && rejection(shapeOf(scalarSchema(f)), value) === undefined
-/** One field's condition (Annex Q1, Q2). */
+/** One field's condition (ATIP-0031 2, 3). */
 function conditionProblems(f: JO, value: J, pointer: string): string[] {
   const name = String(f.name)
   const operators = asList(f.operators).map(String)
@@ -1679,10 +1679,10 @@ function hasNull(value: J, pointer: string): string | undefined {
   if (isObject(value)) return Object.entries(value).map(([k, v]) => hasNull(v, `${pointer}/${escapePointer(k)}`)).find((p) => p !== undefined)
   return undefined
 }
-/** A `where` object against a registry (Annex Q1, Q2). */
+/** A `where` object against a registry (ATIP-0031 2, 3). */
 function whereProblems(query: JO, where: J, pointer: string, root = true): string[] {
   if (!isObject(where)) return [bad("input.invalid-value", `${pointer} is an object`)]
-  if (!root && Object.keys(where).length === 0) return [bad(QRY.empty, `${pointer} is an empty where object below the root (Annex Q2 rule 5)`)]
+  if (!root && Object.keys(where).length === 0) return [bad(QRY.empty, `${pointer} is an empty where object below the root (ATIP-0031 3 rule 5)`)]
   const out: string[] = []
   const fields = asList(query.fields) as JO[]
   for (const [key, value] of Object.entries(where)) {
@@ -1711,7 +1711,7 @@ function relationSelectable(cat: Catalog, decl: JO): string[] {
   const t = targetFields(cat, String(decl.collection))
   return [...(t?.paths ?? []), ...(t?.keep ?? [])]
 }
-/** `where`, `sort` and `include` of a request against the collection's `query` (Annex Q1–Q5). */
+/** `where`, `sort` and `include` of a request against the collection's `query` (ATIP-0031 2 to 5 and ATIP-0032 2). */
 function queryProblems(cat: Catalog, op: JO, doc: JO): string[] {
   const query = queryOf(cat, op)
   if (!query) return []
@@ -1828,7 +1828,7 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
   return []
 }
 
-// ---- the catalog: Annex S2 and the rules of each binding's catalog ----
+// ---- the catalog: ATIP-0022 7 and the rules of each binding's catalog ----
 const CAT = {
   default: rule("cat.default-member"),
   queryRelationMaxMissing: rule("cat.query-relation-max-limit-missing"),
@@ -1933,7 +1933,7 @@ const CAT = {
   warningTwice: rule("registry.warning-twice"),
 }
 
-/** The operators Annex Q1 allows for a field of its type. */
+/** The operators ATIP-0031 2 allows for a field of its type. */
 function allowedOperators(f: JO): string[] {
   if (f.repeatable === true) return ["$exists", "$contains"]
   const type = argType(f)
@@ -1955,7 +1955,7 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?
     if (type !== r.valueType || argRepeatable(a) !== (r.repeatable === true)) out.push(bad(CAT.argReserved, `${where}: reserved argument ${name} has its fixed shape (${r.valueType}${r.repeatable ? ", repeatable" : ""}), not ${type}`))
     const wanted: JO | undefined = r.domain && name === "limit" && op && isObject(queryOf(cat, op)?.limits) ? { ...r.domain, maximum: prop(queryOf(cat, op)?.limits, "maxLimit") ?? null } : r.domain
     if (wanted && (!isObject(a.domain) || !same(a.domain, wanted))) out.push(bad(CAT.argReserved, `${where}: reserved argument ${name} keeps the domain ${JSON.stringify(wanted)}`))
-    if (name === "sort" && cat.binding === "cli" && !(isObject(a.cli) && a.cli.commaList === true)) out.push(bad(CAT.argReserved, `${where}: reserved argument sort declares cli.commaList: true on the CLI (Annex Q4 rule 6)`))
+    if (name === "sort" && cat.binding === "cli" && !(isObject(a.cli) && a.cli.commaList === true)) out.push(bad(CAT.argReserved, `${where}: reserved argument sort declares cli.commaList: true on the CLI (ATIP-0031 5 rule 6)`))
   }
   if (type === "boolean" && (a.default !== undefined || a.required === true || argRepeatable(a))) out.push(bad(CAT.argBoolean, `${where}: a boolean argument is never required or repeatable and has no default`))
   if (a.required === true && a.default !== undefined) out.push(bad(CAT.argRequiredDefault, `${where}: a required argument has no default`))
@@ -2006,7 +2006,7 @@ function shapeOf(schema: JO): z.ZodType {
   return hit
 }
 
-/** The schema a field path leads to in a record schema (Annex F1, F3), or undefined. */
+/** The schema a field path leads to in a record schema (ATIP-0029 1, ATIP-0030 3), or undefined. */
 function resolvePath(schemas: JO, record: JO | undefined, path: string): JO | undefined {
   const segs = parsePath(path)
   if (!segs) return undefined
@@ -2028,7 +2028,7 @@ function resolvePath(schemas: JO, record: JO | undefined, path: string): JO | un
 }
 
 const CUT_ANNOTATIONS = ["title", "description", "default", "examples", "deprecated", "readOnly", "writeOnly", "$comment"]
-/** Why `node` is not a projectable cut node (Annex F5), or undefined when it is. */
+/** Why `node` is not a projectable cut node (ATIP-0030 5), or undefined when it is. */
 function projectableReason(node: J | undefined): string | undefined {
   if (!isObject(node)) return "a cut node is never a boolean schema"
   const keys = Object.keys(node).filter((k) => !CUT_ANNOTATIONS.includes(k))
@@ -2044,14 +2044,14 @@ function projectableReason(node: J | undefined): string | undefined {
   const extra = keys.filter((k) => !allowed.includes(k))
   return extra.length ? `${String(kind)} cut nodes use only ${allowed.join(", ")}; this one has ${extra.join(", ")}` : undefined
 }
-/** The projectability of every schema `node` reaches through `$ref`, the null-admitting union and `items` (Annex F5). */
+/** The projectability of every schema `node` reaches through `$ref`, the null-admitting union and `items` (ATIP-0030 5). */
 function cutProblems(schemas: JO, node: J | undefined, label: string, out: string[]): void {
   const seen = new Set<string>()
   let cur = node
   for (let guard = 0; guard < 50 && cur !== undefined; guard++) {
     const why = projectableReason(cur)
     if (why !== undefined) {
-      const p = bad(CAT.fieldsCut, `${label} is not a projectable cut node: ${why} (Annex F5)`)
+      const p = bad(CAT.fieldsCut, `${label} is not a projectable cut node: ${why} (ATIP-0030 5)`)
       if (!out.includes(p)) out.push(p)
       return
     }
@@ -2067,14 +2067,14 @@ function cutProblems(schemas: JO, node: J | undefined, label: string, out: strin
   }
 }
 
-/** Annex F: the declared `fields` of an output are consistent. */
+/** ATIP-0030 7 rule 10: the declared `fields` of an output are consistent. */
 function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: string, problems: string[]): void {
   const fields = out.fields as JO
   const paths = asList(fields.paths).map(String)
   const keep = asList(fields.keep).map(String)
   const dflt = asList(fields.default).map(String)
-  for (const p of dflt) if (!paths.includes(p)) problems.push(bad(CAT.fieldsDefault, `${where}: default path ${p} is not in paths (Annex S2 rule 10)`))
-  for (const p of keep) if (paths.includes(p)) problems.push(bad(CAT.fieldsKeep, `${where}: ${p} is both kept and selectable (Annex S2 rule 10)`))
+  for (const p of dflt) if (!paths.includes(p)) problems.push(bad(CAT.fieldsDefault, `${where}: default path ${p} is not in paths (ATIP-0030 7 rule 10)`))
+  for (const p of keep) if (paths.includes(p)) problems.push(bad(CAT.fieldsKeep, `${where}: ${p} is both kept and selectable (ATIP-0030 7 rule 10)`))
   const root = schemas[nameOfRef(String(out.schemaRef))]
   if (root === undefined) return
   cutProblems(schemas, root as J, `${where}: the root schema`, problems)
@@ -2083,7 +2083,7 @@ function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: strin
     const next = prop(cur?.properties, token)
     if (next !== undefined) cutProblems(schemas, next, `${where}: the schema at ${token}`, problems)
     cur = next === undefined ? undefined : cutNode(schemas, next)
-    if (!cur) return void problems.push(bad(CAT.fieldsRecords, `${where}: records ${String(fields.records)} leaves the declared members at ${token} (Annex S2 rule 10)`))
+    if (!cur) return void problems.push(bad(CAT.fieldsRecords, `${where}: records ${String(fields.records)} leaves the declared members at ${token} (ATIP-0030 7 rule 10)`))
   }
   if (cur?.type === "array") cur = cutNode(schemas, cur.items)
   for (const p of [...paths, ...keep]) {
@@ -2095,7 +2095,7 @@ function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: strin
       const props = isObject(at.properties) ? (at.properties as JO) : {}
       const declared = Object.hasOwn(props, seg.key)
       const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/.test(seg.key)
-      if (seg.bracket === identifier) problems.push(bad(CAT.fieldsSpelling, `${where}: ${p} writes ${seg.key} ${seg.bracket ? "in brackets although it is an identifier" : "without brackets although it is not an identifier"} (Annex S2 rule 14)`))
+      if (seg.bracket === identifier) problems.push(bad(CAT.fieldsSpelling, `${where}: ${p} writes ${seg.key} ${seg.bracket ? "in brackets although it is an identifier" : "without brackets although it is not an identifier"} (ATIP-0029 2 rule 14)`))
       if (!declared) {
         const mapNode = isObject(at.additionalProperties) || at.additionalProperties === true
         if (mapNode && i > 0 && Object.keys(props).length === 0) {
@@ -2103,27 +2103,27 @@ function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: strin
           if (seg.array && at) at = cutNode(schemas, at.items)
           continue
         }
-        problems.push(bad(CAT.fieldsPath, `${where}: path ${p} names ${seg.key}, which is not declared (Annex S2 rule 10)`))
+        problems.push(bad(CAT.fieldsPath, `${where}: path ${p} names ${seg.key}, which is not declared (ATIP-0030 7 rule 10)`))
         at = undefined
         break
       }
       at = cutNode(schemas, props[seg.key] as J)
       if (seg.array) {
         if (!at || at.type !== "array") {
-          problems.push(bad(CAT.fieldsArray, `${where}: path ${p} goes through ${seg.key}[] but it is not an array (Annex F1)`))
+          problems.push(bad(CAT.fieldsArray, `${where}: path ${p} goes through ${seg.key}[] but it is not an array (ATIP-0029 1)`))
           at = undefined
           break
         }
         at = cutNode(schemas, at.items)
       } else if (at?.type === "array" && i < segs.length - 1) {
-        problems.push(bad(CAT.fieldsArray, `${where}: path ${p} goes through the array ${seg.key} without [] (Annex F1)`))
+        problems.push(bad(CAT.fieldsArray, `${where}: path ${p} goes through the array ${seg.key} without [] (ATIP-0029 1)`))
         at = undefined
         break
       }
       if (i < segs.length - 1) cutProblems(schemas, props[seg.key] as J, `${where}: ${seg.key}, an ancestor of ${p}`, problems)
     }
   }
-  // the cut nodes of the relations are projectable too (Annex Q5 rule 5)
+  // the cut nodes of the relations are projectable too (ATIP-0032 2 rule 5)
   for (const rel of asList(queryOf(cat, op)?.relations) as JO[]) {
     const member = prop(cur?.properties, String(rel.name))
     if (member !== undefined) cutProblems(schemas, member, `${where}: relation ${String(rel.name)}`, problems)
@@ -2233,7 +2233,7 @@ function collectionProblems(cat: Catalog, out: string[]): void {
 }
 
 
-/** The query registry of one collection (Annex Q1, Q4, Q5, Annex S2 rule 4 and ATIP-0020 4.1). */
+/** The query registry of one collection (ATIP-0031 2, 5, ATIP-0032 2, ATIP-0031 7 rule 4 and ATIP-0020 4.1). */
 function queryRegistryProblems(cat: Catalog, name: string, c: JO, out: string[]): void {
   const query = c.query
   if (!isObject(query)) return
@@ -2245,10 +2245,10 @@ function queryRegistryProblems(cat: Catalog, name: string, c: JO, out: string[])
   const fields = asList(query.fields) as JO[]
   for (const f of fields) {
     const label = `${where} field ${String(f.name)}`
-    if (item && itemSchemas && resolvePath(itemSchemas, item, String(f.name)) === undefined) out.push(bad(CAT.queryField, `${label} is no path into the item schema (Annex F1)`))
+    if (item && itemSchemas && resolvePath(itemSchemas, item, String(f.name)) === undefined) out.push(bad(CAT.queryField, `${label} is no path into the item schema (ATIP-0029 1)`))
     if (!parsePath(String(f.name))) out.push(bad(CAT.queryField, `${label} is not a field path`))
     const allowed = allowedOperators(f)
-    for (const o of asList(f.operators).map(String)) if (!allowed.includes(o)) out.push(bad(CAT.queryOperators, `${label}: ${o} is not an operator of its type (Annex Q1)`))
+    for (const o of asList(f.operators).map(String)) if (!allowed.includes(o)) out.push(bad(CAT.queryOperators, `${label}: ${o} is not an operator of its type (ATIP-0031 2)`))
     if (f.repeatable === true && f.sortable === true) out.push(bad(CAT.querySortable, `${label}: a repeatable field is not sortable`))
     if (isObject(f.domain)) domainProblems(argType(f), f.domain, label, out)
   }
@@ -2264,7 +2264,7 @@ function queryRegistryProblems(cat: Catalog, name: string, c: JO, out: string[])
     if (!cat.collections.has(String(r.collection))) out.push(bad(CAT.queryRelation, `${label}: its collection ${String(r.collection)} is not in the catalog`))
     if (item && !(isObject(item.properties) && Object.hasOwn(item.properties, String(r.name)))) out.push(bad(CAT.queryRelation, `${label} is no member of the item schema`))
     if (item && asList(item.required).includes(String(r.name))) out.push(bad(CAT.queryRelation, `${label}: a relation member is optional in the item schema`))
-    if (r.many === true && r.maxLimit === undefined) out.push(bad(CAT.queryRelationMaxMissing, `${label}: a relation with many declares maxLimit (Annex Q5)`))
+    if (r.many === true && r.maxLimit === undefined) out.push(bad(CAT.queryRelationMaxMissing, `${label}: a relation with many declares maxLimit (ATIP-0032 2)`))
     if (r.many !== true && r.maxLimit !== undefined) out.push(bad(CAT.queryRelationMax, `${label}: maxLimit only with many`))
     if (Array.isArray(r.fields)) {
       const t = targetFields(cat, String(r.collection))
@@ -2273,7 +2273,7 @@ function queryRegistryProblems(cat: Catalog, name: string, c: JO, out: string[])
   }
 }
 
-/** Every rule of Annex S2 and the binding rules over the catalog a tool serves. */
+/** Every rule of the registry `catalog-rules` and the binding rules over the catalog a tool serves. */
 function catalogProblems(cat: Catalog): string[] {
   const out: string[] = []
   defaultProblems(cat, out)
@@ -2464,7 +2464,7 @@ function schemasProblems(cat: Catalog, id: string, op: JO, answer: JO, args: JO[
   else if (!same(schemas.Input, derived.Input)) out.push(bad(CAT.inputDiffers, `${where}: Input differs from the schema derived from the arguments (ATIP-0019 8 rule 3)`))
   for (const [name, schema] of Object.entries(derived)) {
     if (name === "Input") continue
-    if (!Object.hasOwn(schemas, name) || !same(schemas[name], schema)) out.push(bad(CAT.layers, `${where}: ${name} differs from the layered schema the query registry derives (Annex Q6)`))
+    if (!Object.hasOwn(schemas, name) || !same(schemas[name], schema)) out.push(bad(CAT.layers, `${where}: ${name} differs from the layered schema the query registry derives (ATIP-0031 6 and ATIP-0032 3)`))
   }
   const roots = outputRefs(op)
   for (const r of roots) if (!Object.hasOwn(schemas, r)) out.push(bad(CAT.schemaRef, `${where}: a ref names ${r}, which the answer does not hold (ATIP-0022 7 rule 2)`))
@@ -2695,7 +2695,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   const op = opId ? cat.ops.get(opId) : undefined
   let request = ctx.request
   if (!request?.arguments || (op && request && Object.keys(request.arguments).length === 0 && isObject(meta.page) && meta.page.nextCursor !== undefined)) {
-    // a next-page step is the request's arguments plus the cursor (core 8.1.1)
+    // a next-page step is the request's arguments plus the cursor (ATIP-0028 1.1)
     const step = objects(meta.next).find((s) => s.operation === opId && isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor"))
     if (step && !request) request = { operation: opId, attempted: opId, arguments: omit(step.arguments as JO, ["cursor"]) }
   }
@@ -2849,7 +2849,7 @@ function dataProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
   if (Array.isArray(meta.fields)) {
     if (!fields) out.push(bad(DAT.fieldsNone, "meta.fields on an operation whose output declares no fields"))
     else out.push(...projectionProblems(cat, op, output, plan as Plan, data as J, meta.fields.map(String), !!request))
-  } else if (plan && plan.meta !== undefined && request) out.push(bad(DAT.fieldsAbsent, "a projection ran, so meta.fields lists the kept paths (core 8.2)"))
+  } else if (plan && plan.meta !== undefined && request) out.push(bad(DAT.fieldsAbsent, "a projection ran, so meta.fields lists the kept paths (ATIP-0030 1.1)"))
   return out
 }
 /** The input arguments a projected answer implies when the request is unknown: `fields` from the paths outside the relations, `include` from the relation paths. */
@@ -2875,7 +2875,7 @@ function inferArguments(cat: Catalog, op: JO, fields: JO, meta: JO, data: J): JO
   void data
   return out
 }
-/** Whether `p` is a key of a declared map: it extends a declared entry whose schema is a map, or an array of maps (Annex F3). */
+/** Whether `p` is a key of a declared map: it extends a declared entry whose schema is a map, or an array of maps (ATIP-0030 3). */
 function isMapKey(cat: Catalog, op: JO, output: JO, declared: Set<string>, p: string): boolean {
   const schemas = prop(cat.schemas.get(String(op.operation)), "schemas")
   if (!isObject(schemas)) return false
@@ -2885,7 +2885,7 @@ function isMapKey(cat: Catalog, op: JO, output: JO, declared: Set<string>, p: st
   const isMap = (node: JO | undefined): boolean => node !== undefined && (isObject(node.additionalProperties) || node.additionalProperties === true) && Object.keys(isObject(node.properties) ? node.properties : {}).length === 0
   return [...declared].some((e) => (p.startsWith(`${e}.`) || p.startsWith(`${e}[`)) && isMap(resolvePath(schemas, record, e)))
 }
-/** Annex F4: `meta.fields` and the records follow the plan. */
+/** ATIP-0030 4: `meta.fields` and the records follow the plan. */
 function projectionProblems(cat: Catalog, op: JO, output: JO, plan: Plan, data: J, fieldsMeta: string[], known: boolean): string[] {
   const fields = output.fields as JO
   const problems: string[] = []
@@ -2897,10 +2897,10 @@ function projectionProblems(cat: Catalog, op: JO, output: JO, plan: Plan, data: 
   if (expected === undefined) return [...problems, bad(DAT.fieldsMeta, "meta.fields on an answer that no projection ran for")]
   const relationOnly = !plan.top
   const inRelation = (p: string) => plan.relations.some((r) => p === r.name || p.startsWith(`${r.name}[`) || p.startsWith(`${r.name}.`))
-  if (relationOnly && fieldsMeta.some((p) => !inRelation(p))) problems.push(bad(DAT.fieldsRelationOnly, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (Annex F4 rule 5)"))
+  if (relationOnly && fieldsMeta.some((p) => !inRelation(p))) problems.push(bad(DAT.fieldsRelationOnly, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (ATIP-0032 2 rule 6)"))
   else if (plan.top && asList(fields.keep).map(String).some((k) => !fieldsMeta.includes(k))) problems.push(bad(DAT.fieldsKeep, `the kept path ${asList(fields.keep).map(String).find((k) => !fieldsMeta.includes(k))} is missing from meta.fields`))
   else if (!same([...new Set(fieldsMeta)].sort(), [...new Set(expected)].sort())) problems.push(bad(DAT.fieldsMeta, `meta.fields ${JSON.stringify(fieldsMeta)} is not the kept paths ${JSON.stringify(expected)}${known ? "" : " (as implied by the answer)"}`))
-  else if (!same(fieldsMeta, expected)) problems.push(bad(DAT.fieldsOrder, `meta.fields ${JSON.stringify(fieldsMeta)} lists the kept paths in another order than the declarations give: ${JSON.stringify(expected)} (Annex F4 rule 5)`))
+  else if (!same(fieldsMeta, expected)) problems.push(bad(DAT.fieldsOrder, `meta.fields ${JSON.stringify(fieldsMeta)} lists the kept paths in another order than the declarations give: ${JSON.stringify(expected)} (ATIP-0030 4 rule 5)`))
   if (problems.length) return problems
   const there = pointerGet(data, String(fields.records))
   if (!there.found) return problems
@@ -2911,7 +2911,7 @@ function projectionProblems(cat: Catalog, op: JO, output: JO, plan: Plan, data: 
     for (const key of Object.keys(value)) {
       const at = keyPath(path, key)
       if (path === "" && plan.relations.length === 0 && !plan.top) continue
-      if (!presentIn(plan, at) && !(path === "" && !plan.top)) problems.push(bad(DAT.fieldsLeak, `record ${i} holds ${at}, which no selected path covers (Annex F4)`))
+      if (!presentIn(plan, at) && !(path === "" && !plan.top)) problems.push(bad(DAT.fieldsLeak, `record ${i} holds ${at}, which no selected path covers (ATIP-0030 4)`))
       else if (isObject(value[key]) || Array.isArray(value[key])) walk(value[key], Array.isArray(value[key]) ? `${at}[]` : at, i)
     }
   }
@@ -4636,7 +4636,7 @@ function main() {
     else if (!f.startsWith("input-") && !f.startsWith("schema-")) envelopes.set(f.replace(/\.json$/, ""), readJson(join(coreDir, f)) as JO)
   }
   const ref: Reference = { cat, envelopes, streams: streams as Map<string, JO[]> }
-  report("core/ the reference catalog of acme (Annex S2, the registries)", true, catalogProblems(cat))
+  report("core/ the reference catalog of acme (ATIP-0022 7, the registries)", true, catalogProblems(cat))
   for (const [bindingName, stdio] of [["http", false], ["mcp", true]] as const) {
     const projected = projectCatalog(cat, bindingName, stdio)
     report(`the ${bindingName} catalog projected from it (no cli, no batch${stdio ? "" : ", no path argument"}; ATIP-0025 4 rule 16)`, true, catalogProblems(projected))

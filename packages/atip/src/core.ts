@@ -315,7 +315,7 @@ export interface Validated {
   readonly values: unknown;
   /** The arguments as given (no defaults): what a step that repeats the request carries. */
   readonly echo: JsonObject;
-  /** The projection the request asks for (core 8.2, Annex Q5), when one runs. */
+  /** The projection the request asks for (ATIP-0030 1.1, ATIP-0032 2), when one runs. */
   readonly selection?: { readonly records: string; readonly plan: Selection };
 }
 
@@ -409,7 +409,7 @@ const identifierFailure = (catalog: Catalog, operation: CatalogOperation, docume
   return undefined;
 };
 
-/** The declared relations of an operation's collection as a selection plan reads them (Annex Q5). */
+/** The declared relations of an operation's collection as a selection plan reads them (ATIP-0032 2). */
 const relationsOf = (operation: CatalogOperation, include: Json | undefined): ReadonlyArray<IncludedRelation> => {
   const scope = operation.scope;
   if (scope === undefined) return [];
@@ -534,8 +534,8 @@ export const validate = (
       });
     }
   }
-  // field selection (core 8.2) in two scopes: the paths the request names (or the output's default) and the
-  // effective selection of each included relation (Annex Q5)
+  // field selection (ATIP-0030 1.1) in two scopes: the paths the request names (or the output's default) and the
+  // effective selection of each included relation (ATIP-0032 2)
   const output = outputsOf(operation).find((candidate) => isJsonObject(candidate["fields"]) && candidate["batch"] !== true);
   if (output === undefined) return { values, echo: document };
   const fields = output["fields"] as unknown as FieldsDeclaration;
@@ -560,7 +560,7 @@ export const validate = (
       });
   }
   const plan = selectionPlan(fields, requested, relations);
-  // a relation the request does not include is absent from every record (Annex Q5 rule 1), projected or not
+  // a relation the request does not include is absent from every record (ATIP-0032 2 rule 1), projected or not
   if (plan.meta === undefined && plan.excluded.length === 0) return { values, echo: document };
   return { values, echo: document, selection: { records: fields.records, plan } };
 };
@@ -1058,7 +1058,7 @@ export const handle = async (
   if (id === "skills.list") return single(skillsListAnswer(core, catalog, operation, validated));
   if (id === "skills.get") return single(skillsGetAnswer(core, catalog, operation, validated));
   if (validated.echo["cursor"] === "") {
-    // an empty cursor was printed by no operation (ATIP-0019 4.1, core 8.1.2): the first page is the way on
+    // an empty cursor was printed by no operation (ATIP-0019 4.1, ATIP-0028 1.2): the first page is the way on
     const first = Object.fromEntries(Object.entries(validated.echo).filter(([name]) => name !== "cursor"));
     return single(
       failureEnvelope(

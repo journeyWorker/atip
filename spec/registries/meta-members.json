@@ -226,38 +226,53 @@
     },
     {
       "key": "page",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0001 1.5",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "present": "On a paged answer",
-        "meaning": "`{returned, nextCursor?, total?}` (`spec/core.md` 8.1)"
+        "meaning": "`{returned, nextCursor?, total?}` (ATIP-0028 1)"
       }
     },
     {
       "key": "truncated",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0001 1.5",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "present": "On an answer cut by size",
-        "meaning": "`{path, kept, total?, bytes?, maxBytes?}` (`spec/core.md` 8.1.3)"
+        "meaning": "`{path, kept, total?, bytes?, maxBytes?}` (ATIP-0028 1.3)"
       }
     },
     {
       "key": "fields",
-      "spec": "field-selection",
+      "spec": "ATIP-0030",
       "anchor": "ATIP-0001 1.5",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "present": "On a field-projected answer",
-        "meaning": "The kept field paths, including `keep` and `include` paths (`spec/core.md` 8.2)"
+        "meaning": "The kept field paths, including `keep` and `include` paths (ATIP-0030 1.1)"
       }
     }
   ]

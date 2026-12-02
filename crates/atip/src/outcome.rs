@@ -38,7 +38,7 @@ impl Outcome {
         }
     }
 
-    /// The CLI exit status (ATIP-0011 1.1, ATIP-0011 Table T3): 0, 1 or 2.
+    /// The CLI exit status (ATIP-0011 1.1, Table T3): 0, 1 or 2.
     pub const fn exit(self) -> u8 {
         match self {
             Outcome::Success => EXIT_SUCCESS,

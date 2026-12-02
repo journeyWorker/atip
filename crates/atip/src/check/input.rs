@@ -1,4 +1,4 @@
-//! Input documents (ATIP-0019 1, 3.1, ATIP-0024 1.1 step 2): the bounds and the profile of a query (Annex Q), the rules on `id` and
+//! Input documents (ATIP-0019 1, 3.1, ATIP-0024 1.1 step 2): the bounds and the profile of a query (ATIP-0031 and ATIP-0032), the rules on `id` and
 //! `parent` (ATIP-0018 1.3, 1.4), the `Input` an operation's arguments derive, and the stateless relations
 //! (`constraints`, the reserved pair `commit` and `planDigest`).
 
@@ -273,7 +273,7 @@ fn limit(limits: &Value, name: &str) -> f64 {
     limits[name].as_f64().unwrap_or(f64::NAN)
 }
 
-/// Counts `where` against the limits (Annex Q3): conditions, depth, list lengths. The walk keeps its own stack.
+/// Counts `where` against the limits (ATIP-0031 4): conditions, depth, list lengths. The walk keeps its own stack.
 fn where_limits(root: &Value, limits: &Value, at: &str) -> (u64, Vec<String>) {
     let mut problems = Vec::new();
     let mut conditions: u64 = 0;
@@ -419,7 +419,7 @@ fn scalar_fits(field: &Value, value: &Value) -> bool {
         && rejection(&scalar_schema(field), value).is_none()
 }
 
-/// One field's condition (Annex Q1, Q2).
+/// One field's condition (ATIP-0031 2, 3).
 fn condition_problems(field: &Value, value: &Value, pointer: &str) -> Vec<String> {
     let name = text(&field["name"]);
     let operators = texts(&field["operators"]);
@@ -542,7 +542,7 @@ fn null_at(value: &Value, pointer: &str) -> Option<String> {
     None
 }
 
-/// A `where` object against a registry (Annex Q1, Q2). The walk keeps its own stack and reports in document order.
+/// A `where` object against a registry (ATIP-0031 2, 3). The walk keeps its own stack and reports in document order.
 fn where_problems(query: &Value, root: &Value, pointer: &str) -> Vec<String> {
     let fields = list(&query["fields"]);
     let mut out = Vec::new();
@@ -567,7 +567,7 @@ fn where_problems(query: &Value, root: &Value, pointer: &str) -> Vec<String> {
         if !is_root && object.is_empty() {
             out.push(bad(
                 Q_EMPTY,
-                format!("{at} is an empty where object below the root (Annex Q2 rule 5)"),
+                format!("{at} is an empty where object below the root (ATIP-0031 3 rule 5)"),
             ));
             continue;
         }
@@ -646,7 +646,7 @@ fn is_positive_integer(value: &Value) -> bool {
         .is_some_and(|number| number.fract() == 0.0 && number >= 1.0)
 }
 
-/// `where`, `sort` and `include` of a request against the collection's `query` (Annex Q1–Q5).
+/// `where`, `sort` and `include` of a request against the collection's `query` (ATIP-0031 2 to 5 and ATIP-0032 2).
 pub(crate) fn query_problems(
     catalog: &Catalog,
     operation: &Value,

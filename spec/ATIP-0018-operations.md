@@ -106,7 +106,7 @@ binding:
 
 | Standard verb | Scope (`on`) | `effect` | Arguments | `data` on success |
 |---|---|---|---|---|
-| `list` | collection | `"read"` | `parent` (if nested); `limit`, `cursor`, `all`, `fields`; `where`, `sort`, `include` when the collection declares `query` (`spec/core.md` 8.3) | `{"items": [<item>, …]}`, with `meta.page` (`spec/core.md` 8.1) |
+| `list` | collection | `"read"` | `parent` (if nested); `limit`, `cursor`, `all`, `fields`; `where`, `sort`, `include` when the collection declares `query` (ATIP-0031 1.1) | `{"items": [<item>, …]}`, with `meta.page` (ATIP-0028 1) |
 | `get` | item (or singleton) | `"read"` | `id` (unless singleton), `parent` (if nested); `fields`; `include` when the collection declares `query.relations` | The item object |
 | `create` | collection | `"write"` | `parent` (if nested); the arguments for a new item (including an optional or required `id` only if the tool lets the caller choose the new item's id); `dryRun`, `idempotencyKey` where offered | The created item object (carrying `id`) |
 | `update` | item (or singleton) | `"write"` or `"destructive"` | `id` (unless singleton), `parent` (if nested); the members to change; control/reserved arguments where offered | The updated item object (or preview/commit report when `destructive`) |

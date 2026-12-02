@@ -80,14 +80,14 @@ export const jsonArgument = (domain: JsonObject = {}): z.ZodType<Json> =>
 
 const reservedArgument = <S extends z.ZodType>(name: string, schema: S): S => tagged(schema, { kind: "reserved", name });
 
-/** A `where` or `include` value: a JSON object, checked in full against the collection's query registry (Annex Q). */
+/** A `where` or `include` value: a JSON object, checked in full against the collection's query registry (ATIP-0031 and ATIP-0032). */
 const queryObject = () => z.custom<JsonObject>((value) => typeof value === "object" && value !== null && !Array.isArray(value));
 
 /**
  * The reserved arguments in their fixed shapes (ATIP-0019 4.1), listed by name in the operation document. An operation
  * that gives one a default or its own help declares it in full under the same name instead (ATIP-0019 5.1). `id` is the
  * item an operation on one item acts on, `parent` the item of the parent collection (ATIP-0018 1.2); `where`, `sort` and
- * `include` are the query arguments of a read on a collection with a query registry (core 8.3).
+ * `include` are the query arguments of a read on a collection with a query registry (ATIP-0031 1.1).
  */
 export const reserved = {
   id: reservedArgument("id", z.string()),

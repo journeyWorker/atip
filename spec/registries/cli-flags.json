@@ -59,7 +59,7 @@
       "levels": {},
       "data": {
         "operand": "`--where <JSON>`",
-        "role": "Reserved argument `where` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3)",
+        "role": "Reserved argument `where` (ATIP-0031 1.1, 2–4)",
         "input": "Yes (`\"where\": {…}`)"
       }
     },
@@ -72,7 +72,7 @@
       "levels": {},
       "data": {
         "operand": "`--sort <PATHS>`",
-        "role": "Reserved argument `sort` (`spec/core.md` 8.3, `spec/annex-query.md` Q4), comma-separated outside bracketed keys",
+        "role": "Reserved argument `sort` (ATIP-0031 1.1, 5), comma-separated outside bracketed keys",
         "input": "Yes (`\"sort\": [\"…\"]`)"
       }
     },
@@ -85,7 +85,7 @@
       "levels": {},
       "data": {
         "operand": "`--include <JSON>`",
-        "role": "Reserved argument `include` (`spec/core.md` 8.3, `spec/annex-query.md` Q5)",
+        "role": "Reserved argument `include` (ATIP-0032 1.1, 2)",
         "input": "Yes (`\"include\": {…}`)"
       }
     },
@@ -181,7 +181,7 @@
       "levels": {},
       "data": {
         "operand": "`--limit <N>`",
-        "role": "Control argument `limit` (`spec/core.md` 8.1)",
+        "role": "Control argument `limit` (ATIP-0028 1)",
         "input": "Never (control argument)"
       }
     },
@@ -194,7 +194,7 @@
       "levels": {},
       "data": {
         "operand": "`--cursor <CURSOR>`",
-        "role": "Control argument `cursor` (`spec/core.md` 8.1)",
+        "role": "Control argument `cursor` (ATIP-0028 1)",
         "input": "Never (control argument)"
       }
     },
@@ -207,7 +207,7 @@
       "levels": {},
       "data": {
         "operand": "`--all`",
-        "role": "Control argument `all: true` (`spec/core.md` 8.1)",
+        "role": "Control argument `all: true` (ATIP-0028 1)",
         "input": "Never (control argument)"
       }
     },
@@ -220,7 +220,7 @@
       "levels": {},
       "data": {
         "operand": "`--fields <PATHS>`",
-        "role": "Control argument `fields` (`spec/core.md` 8.2), split on `,` outside bracketed keys (`spec/annex-fields.md` F1)",
+        "role": "Control argument `fields` (ATIP-0030 1.1), split on `,` outside bracketed keys (ATIP-0029 1)",
         "input": "Never (control argument)"
       }
     },

@@ -333,7 +333,7 @@ const queryRelation = extensible({
 const atLeastOne = integer.min(1)
 /** catalog.schema.json `queryLimits`: the bounds of a query. */
 const queryLimits = extensible({ depth: atLeastOne, conditions: atLeastOne, listItems: atLeastOne, maxLimit: atLeastOne })
-/** catalog.schema.json `query`: the query registry of a collection (Annex Q). */
+/** catalog.schema.json `query`: the query registry of a collection (ATIP-0031 and ATIP-0032). */
 const query = extensible({
   defaultSort: z.exactOptional(distinct(list(z.string().min(1), 1))),
   fields: list(queryField, 1),

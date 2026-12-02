@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate every example against the atip/2 wire shapes (schema/) and the rules JSON Schema cannot express (Annex S2
+# Validate every example against the atip/2 wire shapes (schema/) and the rules JSON Schema cannot express (ATIP-0022 7
 # of the spec and the other semantic rules listed in scripts/check.ts), the plan digest test vectors in
 # examples/plan-digest/ (core 7.5.2) with scripts/plan-digest.ts, and the cross-engine pattern record
 # scripts/regex-cases.json (ATIP-0020 3), and the rules of ATIP-0000 11 over spec/ with scripts/specs.ts: its own fixtures

@@ -44,7 +44,7 @@ const member = (operation: string): ReadonlyArray<readonly [string, string, Json
           additionalProperties: false,
         },
       ],
-      description: "A structural enum on a member kept whole: allowed, since it is not a cut node (Annex F5).",
+      description: "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5).",
     },
   ],
   // `not` has no Effect Schema: the note is any JSON value, and its description says it is never a whole Profile

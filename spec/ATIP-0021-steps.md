@@ -42,7 +42,7 @@ Shape: `schema/step.schema.json`.
 
 Every step in `meta.next` MUST resolve to an operation in the catalog and its `arguments` MUST validate against that
 operation's `Input` schema, the dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4), the query profile rules of
-`spec/annex-query.md`, and `constraints` so that a caller can execute it as it stands without filling placeholders.
+ATIP-0031 and ATIP-0032, and `constraints` so that a caller can execute it as it stands without filling placeholders.
 
 ## 2. Hints (`error.hint`)
 

@@ -23,7 +23,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   set to the collection name, omitted at the bare root) and `expected` listing that collection's operation ids in tree
   order; an unknown operation or collection is `OPERATION_NOT_FOUND` with `expected` listing the operation ids of the
   known collection prefix, or the root operation ids and collection names.
-- **The five standard verbs and actions (ATIP-0018 1.5, `spec/core.md` 8.1.1).** On a collection, the five standard verbs have
+- **The five standard verbs and actions (ATIP-0018 1.5, ATIP-0028 1.1).** On a collection, the five standard verbs have
   fixed meanings, effects, scopes and output shapes: `list` (`read`, on the collection; returns `data: {"items": [...]}`
   with `meta.page`), `get` (`read`, on an item by `id` or on a singleton; returns the item), `create` (`write`, on the
   collection; returns the created item with `id`), `update` (`write` or `destructive`, on an item by `id` or on a
@@ -32,7 +32,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   `idempotencyKey`; returns the deletion report). Any other verb on a collection is a custom action and declares
   `on: "collection"` or `on: "item"` in the tree and in its operation document.
 - **Reserved arguments (`id`, `parent`, `where`, `sort`, `include`) and the query profile (ATIP-0018 1.4, ATIP-0019 4,
-  `spec/core.md` 8.3, `spec/annex-query.md`).** Argument names are lower camelCase and never end in `Id`. `id` and `parent` match
+  ATIP-0031 1.1, ATIP-0032 1.1).** Argument names are lower camelCase and never end in `Id`. `id` and `parent` match
   `^[A-Za-z0-9._~-]+$`, are neither `"."` nor `".."`, and never equal the verb of an `on: "collection"` action on their
   collection (R2); violations are refused on every binding with `INPUT_INVALID`, reason `INVALID_VALUE`, at `"/id"` or
   `"/parent"`. A collection may declare a `query` registry (`defaultSort`, queryable `fields` with their allowed
@@ -202,7 +202,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 | `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, verdict, … }` (`CodeInfo::of`, `of_retryable`, `of_verdict`, `core`), `condition::{Condition, CORE_CODES, condition_of, is_refusal, registration_problem}` (sixteen conditions, `Limited` included); `outcome::{Outcome, failure_status, code_statuses}` gives the exit, the HTTP status of ATIP-0014 Table T3 and MCP's `isError` |
 | `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (Table T9 of each binding) |
 | `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::{Table, Collection, Op, ArgRow}` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema`, `skills list` (`skills.list`) and `skills get` (`skills.get`) |
-| `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array and projects both top-level records and included relations (Annex F, Annex Q5); `--fields` and `--sort` split outside bracketed keys |
+| `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array and projects both top-level records and included relations (ATIP-0029 and ATIP-0030, ATIP-0032 2); `--fields` and `--sort` split outside bracketed keys |
 | `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` bound to the operation, its arguments, `meta.context` and the caller |
 | `plan::{commit_next, preview_next, STOPPED_MIDWAY}` | `plan::{commit_step, preview_step, gate, stopped_part_way}`; a stop part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` |
 | `help::refuse_help` with a `schema …` hint string | `help::{refuse_help, refuse_version, resolve, require_operation}`, the hint a step on `schema` |
@@ -245,7 +245,7 @@ umbrella tools named by effect, `read`, `write` and `destructive`, plus the Task
 `renderCliStep`, `renderHttpStep` and `renderMcpStep` render a step into a request of each binding.
 
 - **`defineCollection` and `defineOperation` replace `defineCommand`.** `defineCollection({ collection, summary,
-  parent?, singleton?, item?, query? })` declares a collection and its optional query registry (Annex Q: `defaultSort`,
+  parent?, singleton?, item?, query? })` declares a collection and its optional query registry (ATIP-0031 and ATIP-0032: `defaultSort`,
   `fields`, `relations`, `limits`). `defineOperation` declares an operation with id `[collection "."] verb`
   (`members.get`, `members.tag`, `lint`), enforcing the five standard verbs (`list`, `get`, `create`, `update`,
   `delete`) and requiring `on: "collection"` or `on: "item"` on custom collection actions. Every argument is a named

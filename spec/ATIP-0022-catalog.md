@@ -18,7 +18,7 @@ This specification defines, in the `atip/2` contract, the documents a tool descr
 
 The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
 
-Shape: `schema/catalog.schema.json`; rules beyond the schema: section 7 and the rules of `spec/annex-design.md` S2 that stay there (normative).
+Shape: `schema/catalog.schema.json`; rules beyond the schema: section 7 and the other rules of the registry `catalog-rules` (normative).
 
 ## 1. The `schema` operation
 
@@ -98,7 +98,7 @@ such as a request identifier.
 - `query` (OPTIONAL): `{defaultSort?, fields, relations?, limits}` declaring the collection's queryable fields, allowed
   comparison operators, sortability, includable relations (where each relation in `relations` is `{name, collection,
   many?, maxLimit?, fields?}`, with `maxLimit` REQUIRED when `many: true` and forbidden when `many` is `false` or
-  omitted) and query complexity limits (`spec/annex-query.md` Q1–Q5).
+  omitted) and query complexity limits (ATIP-0031 2 to 5, ATIP-0032 2).
 - `operations` (REQUIRED): non-empty array of the collection's operation entries `{operation, summary, effect, on?}` as
   in `tree.operations` (3.1).
 
@@ -152,8 +152,8 @@ default is omitted: `required: false`, `repeatable: false`, `singleton: false`, 
   the collection's item schema; or `items[].data` of a CLI batch report when `batch: true`). `schemaVersion` defaults to
   `"1.0"` (omitted at default). `when` (OPTIONAL) states in words which request arguments select this output when an
   operation has more than one output. `fields` (OPTIONAL, `{records, paths, keep?, default?}`) declares field selection
-  (`spec/core.md` 8.2, `spec/annex-fields.md`; when the collection declares `query.relations`, the output's selectable paths and cut
-  nodes include each relation's target selectable paths, `spec/annex-query.md` Q5). `batch: true` (OPTIONAL, CLI catalog
+  (ATIP-0030 1.1 and 2 to 6, ATIP-0029 1; when the collection declares `query.relations`, the output's selectable paths and cut
+  nodes include each relation's target selectable paths, ATIP-0032 2). `batch: true` (OPTIONAL, CLI catalog
   only) marks a CLI batch report output (`spec/binding-cli.md` 7.5).
 - **Stream output** (`kind: "stream"`, REQUIRED; at most one stream output per operation): `{kind: "stream", schemaRef,
   eventRef, schemaVersion?, when?}`. `eventRef` (`"#/schemas/<Name>"`, REQUIRED) is the JSON Schema of stream `event`
@@ -170,7 +170,7 @@ default is omitted: `required: false`, `repeatable: false`, `singleton: false`, 
 
 1. Every JSON Schema named by `schemaRef` or `eventRef` in `operation.outputs`, every JSON Schema referenced from
    `Input` via `#/schemas/<Name>` (namely `Where`, `Where0`…`Where<limits.depth>`, `WhereField<k>`, `Include`,
-   `WhereRelation<m>Level<d>`, and `WhereRelation<m>Field<k>`, `spec/annex-query.md` Q6), and any schema reachable from
+   `WhereRelation<m>Level<d>`, and `WhereRelation<m>Field<k>`, ATIP-0031 6, ATIP-0032 3), and any schema reachable from
    them via `#/schemas/<Name>`, each compiling under JSON Schema draft 2020-12.
 2. The operation's derived `Input` schema (ATIP-0019 3.1) under the reserved key `"Input"`.
 
@@ -189,7 +189,7 @@ shared tree arguments and reserved arguments it names by string, and the reserve
    one has neither.
 11. **Examples.** Every entry of `examples` in an operation document is an input document that validates against the
     operation's derived `Input` schema (and any `Where`/`Include` schemas it references) and satisfies the dot-segment
-    and R2 rules for `id` and `parent`, the query profile rules of `spec/annex-query.md`, and every declared constraint
+    and R2 rules for `id` and `parent`, the query profile rules of ATIP-0031 and ATIP-0032, and every declared constraint
     and validator (5.1).
 15. **Omitted defaults and shared arguments.** A document carries only what its declared minor defines (ATIP-0004 2.4), and no member has its default value (5.2). Every string entry in an operation's `arguments`
     names a shared argument in `tree.arguments` or a reserved argument the document does not imply; every shared

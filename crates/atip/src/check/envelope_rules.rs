@@ -498,7 +498,7 @@ pub fn envelope_problems(
     }
     let operation_id = meta["operation"].as_str();
     let operation = operation_id.and_then(|id| catalog.operations.get(id));
-    // A next-page step is the request's arguments plus the cursor (core 8.1.1).
+    // A next-page step is the request's arguments plus the cursor (ATIP-0028 1.1).
     let inferred: Option<Request> = if request.is_none() {
         list(&meta["next"])
             .iter()
@@ -1041,7 +1041,7 @@ fn data_problems(
     } else if plan.as_ref().is_some_and(|plan| plan.meta.is_some()) && request.is_some() {
         out.push(bad(
             FIELDS_ABSENT,
-            "a projection ran, so meta.fields lists the kept paths (core 8.2)",
+            "a projection ran, so meta.fields lists the kept paths (ATIP-0030 1.1)",
         ));
     }
     out
@@ -1145,7 +1145,7 @@ fn infer_arguments(
     Value::Object(out)
 }
 
-/// Whether `path` is a key of a declared map: it extends a declared entry whose schema is a map (Annex F3).
+/// Whether `path` is a key of a declared map: it extends a declared entry whose schema is a map (ATIP-0030 3).
 fn is_map_key(
     catalog: &Catalog,
     operation: &Value,
@@ -1183,7 +1183,7 @@ fn is_map_key(
     })
 }
 
-/// Annex F4: `meta.fields` and the records follow the plan.
+/// ATIP-0030 4: `meta.fields` and the records follow the plan.
 fn projection_problems(
     catalog: &Catalog,
     operation: &Value,
@@ -1246,7 +1246,7 @@ fn projection_problems(
         )
     };
     if !plan.top && listed.iter().any(|path| !in_relation(path)) {
-        problems.push(bad(FIELDS_RELATION_ONLY, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (Annex F4 rule 5)"));
+        problems.push(bad(FIELDS_RELATION_ONLY, "a relation-only selection lists only the relation's kept paths in meta.fields, nothing for the top level (ATIP-0032 2 rule 6)"));
     } else if let (true, Some(missing)) =
         (plan.top, keep.iter().find(|held| !listed.contains(held)))
     {
@@ -1271,7 +1271,7 @@ fn projection_problems(
     } else if listed != expected.as_slice() {
         problems.push(bad(
             FIELDS_ORDER,
-            format!("meta.fields {} lists the kept paths in another order than the declarations give: {} (Annex F4 rule 5)", as_json(listed), as_json(expected)),
+            format!("meta.fields {} lists the kept paths in another order than the declarations give: {} (ATIP-0030 4 rule 5)", as_json(listed), as_json(expected)),
         ));
     }
     if !problems.is_empty() {
@@ -1299,7 +1299,7 @@ fn projection_problems(
                             continue;
                         }
                         if !present_in(plan, &at) && !(path.is_empty() && !plan.top) {
-                            problems.push(bad(FIELDS_LEAK, format!("record {index} holds {at}, which no selected path covers (Annex F4)")));
+                            problems.push(bad(FIELDS_LEAK, format!("record {index} holds {at}, which no selected path covers (ATIP-0030 4)")));
                         } else if child.is_object() || child.is_array() {
                             let next = if child.is_array() {
                                 format!("{at}[]")

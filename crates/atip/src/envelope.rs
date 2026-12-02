@@ -36,7 +36,7 @@ pub struct Work {
     pub updated_at: String,
 }
 
-/// `meta.page` (core 8.1).
+/// `meta.page` (ATIP-0028 1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Page {
@@ -50,7 +50,7 @@ pub struct Page {
     pub total: Option<u64>,
 }
 
-/// `meta.truncated` (core 8.1.3): a list or value of `data` cut by a size bound.
+/// `meta.truncated` (ATIP-0028 1.3): a list or value of `data` cut by a size bound.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Truncated {
@@ -193,7 +193,7 @@ impl Meta {
         self
     }
 
-    /// The field paths a projected answer kept, `keep` paths included (core 8.2).
+    /// The field paths a projected answer kept, `keep` paths included (ATIP-0030 1.1).
     pub fn fields<I, S>(mut self, paths: I) -> Meta
     where
         I: IntoIterator<Item = S>,

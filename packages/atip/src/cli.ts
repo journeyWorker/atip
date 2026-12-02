@@ -82,7 +82,7 @@ const put = (document: Record<string, Json>, argument: Argument, word: string): 
     document[name] = [...((document[name] as ReadonlyArray<Json> | undefined) ?? []), ...paths];
     return;
   }
-  // `sort` lists field paths, so it splits as `--fields` does: at commas outside bracketed keys (Annex Q4, F1)
+  // `sort` lists field paths, so it splits as `--fields` does: at commas outside bracketed keys (ATIP-0031 5, ATIP-0029 1)
   const pieces = argument.cli?.commaList !== true ? [word] : name === "sort" ? splitFieldList(word) : word.split(",");
   if (pieces === undefined)
     throw new Refusal("INPUT_INVALID", { message: `--${name}: a bracketed key is not closed`, reason: "INVALID_VALUE", field: `/${name}`, received: word });

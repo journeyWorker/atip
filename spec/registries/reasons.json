@@ -130,59 +130,79 @@
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "an argument's value fails its `valueType`, `possibleValues`, `domain`, the dot-segment or R2 rule on `id` or `parent`, or a query operand rule (`spec/annex-query.md`)."
+        "text": "an argument's value fails its `valueType`, `possibleValues`, `domain`, the dot-segment or R2 rule on `id` or `parent`, or a query operand rule (ATIP-0031 2 rule 3)."
       }
     },
     {
       "key": "INPUT_INVALID/UNKNOWN_FIELD",
-      "spec": "query-profile",
+      "spec": "ATIP-0031",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "a key in `where` is not a declared queryable field of the collection (`spec/annex-query.md` Q2); `expected` lists the collection's queryable field names."
+        "text": "a key in `where` is not a declared queryable field of the collection (ATIP-0031 3); `expected` lists the collection's queryable field names."
       }
     },
     {
       "key": "INPUT_INVALID/OPERATOR_NOT_ALLOWED",
-      "spec": "query-profile",
+      "spec": "ATIP-0031",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "a `$` operator in `where` is not allowed on that field or position (`spec/annex-query.md` Q1, Q2); `expected` lists the allowed operators."
+        "text": "a `$` operator in `where` is not allowed on that field or position (ATIP-0031 2, 3); `expected` lists the allowed operators."
       }
     },
     {
       "key": "INPUT_INVALID/SORT_NOT_ALLOWED",
-      "spec": "query-profile",
+      "spec": "ATIP-0031",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "an entry in `sort` names a field not declared `sortable: true` (`spec/annex-query.md` Q4); `expected` lists the sortable field names (`id` included)."
+        "text": "an entry in `sort` names a field not declared `sortable: true` (ATIP-0031 5); `expected` lists the sortable field names (`id` included)."
       }
     },
     {
       "key": "INPUT_INVALID/RELATION_NOT_ALLOWED",
-      "spec": "included-relations",
+      "spec": "ATIP-0032",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "a key in `include` is not a declared relation in `query.relations` (`spec/annex-query.md` Q5); `expected` lists the declared relation names."
+        "text": "a key in `include` is not a declared relation in `query.relations` (ATIP-0032 2); `expected` lists the declared relation names."
       }
     },
     {
@@ -355,24 +375,34 @@
     },
     {
       "key": "INPUT_TOO_LARGE/TOO_COMPLEX",
-      "spec": "query-profile",
+      "spec": "ATIP-0031",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_TOO_LARGE",
         "qualifier": "",
-        "text": "a query exceeds `query.limits.conditions`, `query.limits.depth` or `query.limits.listItems` (`spec/annex-query.md` Q3)."
+        "text": "a query exceeds `query.limits.conditions`, `query.limits.depth` or `query.limits.listItems` (ATIP-0031 4)."
       }
     },
     {
       "key": "CURSOR_INVALID/FOREIGN",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "CURSOR_INVALID",
         "qualifier": "",
@@ -381,11 +411,16 @@
     },
     {
       "key": "CURSOR_INVALID/ARGUMENTS_CHANGED",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "CURSOR_INVALID",
         "qualifier": "",
@@ -394,11 +429,16 @@
     },
     {
       "key": "CURSOR_INVALID/EXPIRED",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "CURSOR_INVALID",
         "qualifier": "",

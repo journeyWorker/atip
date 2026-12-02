@@ -98,7 +98,7 @@
       "pattern": "^[A-Za-z][A-Za-z0-9]*$"
     },
     "fieldPath": {
-      "description": "A path into a record (Annex F1): `name`, `.name` and `[]` after a name; a member whose name is not an identifier is a bracketed key `[\"…\"]`, the empty name included and U+0000 excluded; inside the quotes only `\\\"` and `\\\\` are escapes. Brackets are valid only for such names, which a script checks.",
+      "description": "A path into a record (ATIP-0029 1): `name`, `.name` and `[]` after a name; a member whose name is not an identifier is a bracketed key `[\"…\"]`, the empty name included and U+0000 excluded; inside the quotes only `\\\"` and `\\\\` are escapes. Brackets are valid only for such names, which a script checks.",
       "type": "string",
       "pattern": "^([A-Za-z_][A-Za-z0-9_]*|\\[\"(?:[^\"\\\\\\u0000]|\\\\[\"\\\\])*\"\\])(\\[\\])?((\\.[A-Za-z_][A-Za-z0-9_]*|\\[\"(?:[^\"\\\\\\u0000]|\\\\[\"\\\\])*\"\\])(\\[\\])?)*$"
     },

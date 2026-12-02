@@ -1,7 +1,7 @@
 /**
- * The query profile (core 8.3, Annex Q): the checks of a request's `where`, `sort` and `include` against the
+ * The query profile (ATIP-0031, ATIP-0032): the checks of a request's `where`, `sort` and `include` against the
  * collection's `query` registry, and the layered `Where*` and `Include` schemas of an operation's `schemas` answer
- * (Annex Q6). The limits of Q3 are checked first, so that an overly deep or long `where` answers `INPUT_TOO_LARGE`
+ * (ATIP-0031 6 and ATIP-0032 3). The limits of ATIP-0031 4 are checked first, so that an overly deep or long `where` answers `INPUT_TOO_LARGE`
  * (`TOO_COMPLEX`) and never `INPUT_INVALID` (ATIP-0024 1.1 step 2).
  */
 import { type FailureDetails, ToolFailure } from "./codes.ts";
@@ -10,7 +10,7 @@ import { valueSchema } from "./input.ts";
 import { isJsonObject, type Json, type JsonObject, pointerToken } from "./json.ts";
 import { checkValue } from "./schema-check.ts";
 
-/** What a relation's target collection offers a request: its registry and its selectable paths (Annex Q5 rule 2). */
+/** What a relation's target collection offers a request: its registry and its selectable paths (ATIP-0032 2 rule 2). */
 export interface RelationTarget {
   readonly query?: QueryRegistry;
   /** The `fields` the target's list (else get) output declares. */
@@ -32,7 +32,7 @@ const invalid = (reason: string, message: string, field: string, extra: Partial<
 
 const scalarSchema = (field: QueryField): JsonObject => valueSchema(field);
 
-/** One operator's operand (Annex Q1 rule 3, Q6 rule 1). */
+/** One operator's operand (ATIP-0031 2 rule 3, 6 rule 1). */
 const operandSchema = (operator: string, field: QueryField, scalar: JsonObject, limits: QueryRegistry["limits"]): JsonObject => {
   if (operator === "$in" || operator === "$nin")
     return { type: "array", items: scalar, minItems: 1, maxItems: limits.listItems, uniqueItems: true };
@@ -54,7 +54,7 @@ const fieldCondition = (field: QueryField, limits: QueryRegistry["limits"]): Jso
   return field.operators.includes("$eq") ? { anyOf: [scalar, object] } : object;
 };
 
-/** The field conditions and the levels `0..depth` of one registry, under `field(k)` and `level(d)` (Annex Q6 rule 1). */
+/** The field conditions and the levels `0..depth` of one registry, under `field(k)` and `level(d)` (ATIP-0031 6 rule 1). */
 const whereLayers = (query: QueryRegistry, field: (k: number) => string, level: (d: number) => string): Record<string, JsonObject> => {
   const { limits } = query;
   const out: Record<string, JsonObject> = {};
@@ -63,7 +63,7 @@ const whereLayers = (query: QueryRegistry, field: (k: number) => string, level: 
     out[field(k)] = fieldCondition(entry, limits);
     base[entry.name] = { $ref: `#/schemas/${field(k)}` };
   });
-  // every level below the root refuses an empty object (Q2 rule 5); the root level takes `{}` (Q2 rule 4)
+  // every level below the root refuses an empty object (ATIP-0031 3 rule 5); the root level takes `{}` (ATIP-0031 3 rule 4)
   const closed = (d: number): JsonObject =>
     d < limits.depth ? { type: "object", minProperties: 1, additionalProperties: false } : { type: "object", additionalProperties: false };
   out[level(0)] = { ...closed(0), properties: { ...base } };
@@ -75,7 +75,7 @@ const whereLayers = (query: QueryRegistry, field: (k: number) => string, level: 
   return out;
 };
 
-/** The `Where*` and `Include` schemas an operation that takes `where` or `include` publishes (Annex Q6). */
+/** The `Where*` and `Include` schemas an operation that takes `where` or `include` publishes (ATIP-0031 6 and ATIP-0032 3). */
 export const querySchemas = (scope: QueryScope, want: { readonly where: boolean; readonly include: boolean }): Record<string, JsonObject> => {
   const out: Record<string, JsonObject> = {};
   if (want.where) {
@@ -103,7 +103,7 @@ export const querySchemas = (scope: QueryScope, want: { readonly where: boolean;
 
 // ---------------------------------------------------------------------------------------------------- limits
 
-/** The conditions of a `where` (Q3), and the first depth or list-length violation. */
+/** The conditions of a `where` (ATIP-0031 4), and the first depth or list-length violation. */
 const countWhere = (
   where: Json,
   limits: QueryRegistry["limits"],
@@ -155,7 +155,7 @@ const countWhere = (
   return failure === undefined ? { conditions } : { conditions, failure };
 };
 
-/** The first violation of `query.limits` by a request's `where` and `include.<relation>.where` (Annex Q3). */
+/** The first violation of `query.limits` by a request's `where` and `include.<relation>.where` (ATIP-0031 4). */
 export const limitFailure = (scope: QueryScope, document: JsonObject): ToolFailure | undefined => {
   let conditions = 0;
   let pointer = "/where";
@@ -187,8 +187,8 @@ export const limitFailure = (scope: QueryScope, document: JsonObject): ToolFailu
 };
 
 /**
- * Class (d) of ATIP-0024 1.1 step 2: `limit` over `query.limits.maxLimit` (Annex Q3), then `include.<relation>.limit` over the
- * relation's `maxLimit` (Annex Q5) in the order `query.relations` declares the relations, whatever order the request
+ * Class (d) of ATIP-0024 1.1 step 2: `limit` over `query.limits.maxLimit` (ATIP-0031 4), then `include.<relation>.limit` over the
+ * relation's `maxLimit` (ATIP-0032 2) in the order `query.relations` declares the relations, whatever order the request
  * names them in. Refused before the `Input` schema reports it; a relation's limit that is no integer of at least 1 is
  * class (c), `queryFailure`.
  */
@@ -230,7 +230,7 @@ const nullAt = (value: Json, pointer: string): string | undefined => {
 const scalarFits = (field: QueryField, value: Json): boolean =>
   value !== null && typeof value !== "object" && checkValue(value, scalarSchema(field)) === undefined;
 
-/** One field's condition (Annex Q1, Q2 rules 5 and 7). */
+/** One field's condition (ATIP-0031 2, 3 rules 5 and 7). */
 const conditionFailure = (field: QueryField, value: Json, pointer: string): ToolFailure | undefined => {
   const operators = field.operators;
   if (Array.isArray(value))
@@ -265,7 +265,7 @@ const conditionFailure = (field: QueryField, value: Json, pointer: string): Tool
   return undefined;
 };
 
-/** A `where` object against a registry (Annex Q1, Q2). */
+/** A `where` object against a registry (ATIP-0031 2, 3). */
 const whereFailure = (collection: string, query: QueryRegistry, where: Json, pointer: string, root = true): ToolFailure | undefined => {
   if (!isJsonObject(where)) return invalid("INVALID_VALUE", "where is an object of conditions", pointer, { received: where });
   if (!root && Object.keys(where).length === 0) return invalid("INVALID_VALUE", "a nested where is not empty", pointer);
@@ -297,11 +297,11 @@ const whereFailure = (collection: string, query: QueryRegistry, where: Json, poi
   return undefined;
 };
 
-/** The selectable paths of `include.<relation>.fields` (Annex Q5 rule 2). */
+/** The selectable paths of `include.<relation>.fields` (ATIP-0032 2 rule 2). */
 export const relationSelectable = (relation: Relation, target: RelationTarget): ReadonlyArray<string> =>
   relation.fields ?? [...(target.fields?.paths ?? []), ...(target.fields?.keep ?? [])];
 
-/** The first violation of the query profile by a request's `where`, `sort` and `include` (Annex Q1 to Q5). */
+/** The first violation of the query profile by a request's `where`, `sort` and `include` (ATIP-0031 2 to 5 and ATIP-0032 2). */
 export const queryFailure = (scope: QueryScope, document: JsonObject): ToolFailure | undefined => {
   const { query, collection } = scope;
   const where = document["where"];
@@ -350,7 +350,7 @@ export const queryFailure = (scope: QueryScope, document: JsonObject): ToolFailu
         const failure = whereFailure(relation.collection, target.query, options["where"], whereAt);
         if (failure !== undefined) return failure;
       }
-      // what the `Include` schema says of the options, said here: `checkValue` follows no `$ref` (Annex Q6); the upper
+      // what the `Include` schema says of the options, said here: `checkValue` follows no `$ref` (ATIP-0032 3); the upper
       // bound of `limit` is class (d), `maxLimitFailure`
       const limit = options["limit"];
       if (limit !== undefined && !(typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 1))

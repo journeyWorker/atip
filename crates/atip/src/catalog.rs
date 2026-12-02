@@ -1,5 +1,5 @@
 //! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, ATIP-0025 2.1, ATIP-0022 6.1;
-//! Annex Q6; HTTP binding 2.1, 5.2).
+//! ATIP-0031 6 and ATIP-0032 3; HTTP binding 2.1, 5.2).
 //!
 //! [`Catalog`] holds the `data` of the tree, collection, operation, `schemas`, `errors` and `warnings` answers as JSON,
 //! the form every binding serves them in, so one value serves a tool that builds its documents ([`crate::doc`]) and a
@@ -261,7 +261,7 @@ pub fn value_schema(argument: &Value) -> Value {
 }
 
 /// The `Input` schema an operation's full argument set derives (ATIP-0019 3.1): an object with one property per argument
-/// (`where` and `include` as `$ref`s to the layered schemas of Annex Q6; an array of the value schema for a repeatable
+/// (`where` and `include` as `$ref`s to the layered schemas of ATIP-0031 6 and ATIP-0032 3; an array of the value schema for a repeatable
 /// argument, `minItems: 1` when it is also required; `limit.maximum` the collection's `query.limits.maxLimit`; `help` as
 /// `description`; `default`), closed, `required` the required arguments in order. `query` is the registry of the
 /// operation's collection.
@@ -319,7 +319,7 @@ pub fn derive_input(arguments: &[Value], query: Option<&Value>) -> Value {
     Value::Object(input)
 }
 
-/// The operand of one comparison operator on a field (Annex Q1 rule 3, Q6 rule 1).
+/// The operand of one comparison operator on a field (ATIP-0031 2 rule 3, 6 rule 1).
 fn operand_schema(operator: &str, field: &Value, scalar: &Value, limits: &Value) -> Value {
     match operator {
         "$in" | "$nin" => json!({"type": "array", "items": scalar, "minItems": 1,
@@ -332,7 +332,7 @@ fn operand_schema(operator: &str, field: &Value, scalar: &Value, limits: &Value)
 }
 
 /// `WhereField<k>`: the condition of one queryable field, an `anyOf` of the bare scalar (when `$eq` is allowed) and a
-/// closed object of its operators (Annex Q6 rule 1).
+/// closed object of its operators (ATIP-0031 6 rule 1).
 fn field_condition(field: &Value, limits: &Value) -> Value {
     let mut scalar_field = field.clone();
     if let Some(object) = scalar_field.as_object_mut() {
@@ -361,7 +361,7 @@ fn field_condition(field: &Value, limits: &Value) -> Value {
     }
 }
 
-/// The field conditions and the levels `0..=depth` of one registry, under the names `field(k)` and `level(d)` (Annex Q6
+/// The field conditions and the levels `0..=depth` of one registry, under the names `field(k)` and `level(d)` (ATIP-0031 6
 /// rule 1): every level below the root refuses an empty object; the root level, the only one `Where` refers to, takes
 /// `{}`.
 fn where_layers(
@@ -900,7 +900,7 @@ impl Catalog {
         derive_input(&self.full_arguments(operation), self.query_of(id))
     }
 
-    /// The `Where*` and `Include` schemas a collection's `query` registry derives (Annex Q6), the ones an operation that
+    /// The `Where*` and `Include` schemas a collection's `query` registry derives (ATIP-0031 6 and ATIP-0032 3), the ones an operation that
     /// takes `where` (`with_where`) or `include` (`with_include`) reaches.
     pub fn query_schemas(
         &self,
@@ -1305,7 +1305,7 @@ impl Catalog {
     }
 
     /// The output schemas of an operation with `required` removed from every object cut node at and below the records
-    /// of an output that declares `fields`, and below each relation of the collection (Annex F5, Annex Q5 rule 5): the
+    /// of an output that declares `fields`, and below each relation of the collection (ATIP-0030 5, ATIP-0032 2 rule 5): the
     /// components of a derived surface.
     pub fn relaxed_schemas(&self, operation: &Value, answer: &Value) -> Map<String, Value> {
         let mut schemas = answer["schemas"].as_object().cloned().unwrap_or_default();
@@ -1392,7 +1392,7 @@ impl Catalog {
         schemas
     }
 
-    /// The schemas of an operation as a derived surface carries them (ATIP-0022 6.1, Annex F5): cut nodes relaxed,
+    /// The schemas of an operation as a derived surface carries them (ATIP-0022 6.1, ATIP-0030 5): cut nodes relaxed,
     /// `#/schemas/X` rewritten by `target`, `Input` left out.
     pub fn surface_schemas(
         &self,
@@ -1656,7 +1656,7 @@ fn data_schema(operation: &Value, target: &dyn Fn(&str) -> String) -> Value {
 /// to itself in a loop resolves to nothing.
 const CUT_DEPTH: usize = 50;
 
-/// The schema of a cut node's resolution (Annex F5): through `$ref` (`#/schemas/<Name>`) and a `null`-admitting
+/// The schema of a cut node's resolution (ATIP-0030 5): through `$ref` (`#/schemas/<Name>`) and a `null`-admitting
 /// two-branch `anyOf` to the object or array schema; `None` when it resolves to nothing.
 pub fn cut_node<'s>(schemas: &'s Map<String, Value>, node: Option<&'s Value>) -> Option<&'s Value> {
     let mut current = node?;
@@ -1689,7 +1689,7 @@ fn nullable_branch(object: &Map<String, Value>) -> Option<(usize, &Value)> {
         .find(|(_, branch)| branch["type"] != json!("null"))
 }
 
-/// One segment of a field path (Annex F1): the member, and whether `[]` follows it.
+/// One segment of a field path (ATIP-0029 1): the member, and whether `[]` follows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathSegment {
     pub key: String,
@@ -1699,7 +1699,7 @@ pub struct PathSegment {
     pub bracket: bool,
 }
 
-/// The segments of a field path (Annex F1), or `None` when it is not one.
+/// The segments of a field path (ATIP-0029 1), or `None` when it is not one.
 pub fn path_segments(path: &str) -> Option<Vec<PathSegment>> {
     let mut out = Vec::new();
     let mut rest = path;
@@ -1755,7 +1755,7 @@ pub fn path_segments(path: &str) -> Option<Vec<PathSegment>> {
     Some(out)
 }
 
-/// A path as text (Annex F1): the inverse of [`path_segments`]; a member is bracketed exactly when it is not an
+/// A path as text (ATIP-0029 1): the inverse of [`path_segments`]; a member is bracketed exactly when it is not an
 /// identifier.
 pub fn spell_path(segments: &[PathSegment]) -> String {
     let mut out = String::new();
@@ -1859,7 +1859,7 @@ fn cut(schemas: &Map<String, Value>, location: Location) -> Option<Location> {
     None
 }
 
-/// The cut nodes along each of `paths` below `record` (Annex F5): each member's schema (a declared member, else a map's
+/// The cut nodes along each of `paths` below `record` (ATIP-0030 5): each member's schema (a declared member, else a map's
 /// `additionalProperties`) and, after `[]`, its `items`.
 fn walk_paths(
     schemas: &Map<String, Value>,

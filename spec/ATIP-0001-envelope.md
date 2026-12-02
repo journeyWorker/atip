@@ -50,9 +50,9 @@ as its output schema declares.
 | `next` | OPTIONAL | Runnable follow-up steps (`schema/step.schema.json`), best first (ATIP-0021 1.1) |
 | `warnings` | OPTIONAL | Non-fatal warning objects `{code, message, field?}` (ATIP-0003 1) |
 | `coverage` | OPTIONAL | What a check or listing examined (ATIP-0002 3.3) |
-| `page` | On a paged answer | `{returned, nextCursor?, total?}` (`spec/core.md` 8.1) |
-| `truncated` | On an answer cut by size | `{path, kept, total?, bytes?, maxBytes?}` (`spec/core.md` 8.1.3) |
-| `fields` | On a field-projected answer | The kept field paths, including `keep` and `include` paths (`spec/core.md` 8.2) |
+| `page` | On a paged answer | `{returned, nextCursor?, total?}` (ATIP-0028 1) |
+| `truncated` | On an answer cut by size | `{path, kept, total?, bytes?, maxBytes?}` (ATIP-0028 1.3) |
+| `fields` | On a field-projected answer | The kept field paths, including `keep` and `include` paths (ATIP-0030 1.1) |
 
 1.6. **Context.** `meta.context` holds, under each context argument's camelCase name, the value the operation used
 (explicitly given or resolved from the environment or workspace), so a caller can repeat the request in the same

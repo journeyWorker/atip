@@ -415,7 +415,7 @@ only".
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
 | L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | ATIP-0022 1, 3.1, ATIP-0009 1.2 |
-| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (Annex S2, the derived `Input`, examples, schemas, registries, cli 9) | ATIP-0022; Annex S2; cli 9 |
+| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (ATIP-0022 7, the derived `Input`, examples, schemas, registries, cli 9) | ATIP-0022 7; cli 9 |
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | ATIP-0022 1, 1.3, 1.4 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | ATIP-0022 2.1, ATIP-0008 2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | ATIP-0022 2.1 |
@@ -433,8 +433,8 @@ only".
 | L1.validators | M | D | Input | every `rejects` document of every validator, in the state before `setup`, is refused with its code | ATIP-0023 1.1, ATIP-0024 1.1 |
 | L1.check-order | M | D | Input | an unknown argument is refused the same before `setup` as in the fixture state | ATIP-0024 1.1 |
 | L1.steps | M | D | Steps | every `next` step of a `read` the run saw runs through the driver without a stateless refusal | ATIP-0021 1.1 |
-| L1.paging | M | D | Paging, fields | `limit: 1` gives one item and a next-page step to the next; the cursor with other arguments is `CURSOR_INVALID` at `/cursor` | core 8.1 |
-| L1.fields | M | D | Paging, fields | a selection keeps its paths and the `keep` paths, `meta.fields` says so, an unknown path is refused at `/fields` | core 8.2; Annex F |
+| L1.paging | M | D | Paging, fields | `limit: 1` gives one item and a next-page step to the next; the cursor with other arguments is `CURSOR_INVALID` at `/cursor` | ATIP-0028 1 |
+| L1.fields | M | D | Paging, fields | a selection keeps its paths and the `keep` paths, `meta.fields` says so, an unknown path is refused at `/fields` | ATIP-0030; ATIP-0029 1 |
 | L1.help-line | M | I | CLI only | the first line of the root `--help` names `<tool> schema --json` | cli 5.1.3 |
 | L1.help-json | M | I | CLI only | `--help --json` and `--version --json` are `INPUT_INVALID` at `""`; `--help` hints at `schema` for the node | cli 5.1.2 |
 | L1.flag-form | M | D | CLI only | every request answers the same in its T9 form and its flag and operand form | cli 7.1.1, 7.4 |

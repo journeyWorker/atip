@@ -61,46 +61,61 @@
       },
       "data": {
         "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
-        "meaning": "Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, ATIP-0018 1.4)",
+        "meaning": "Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, 1.4)",
         "control": false
       }
     },
     {
       "key": "where",
-      "spec": "query-profile",
+      "spec": "ATIP-0031",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "value": "`json` (schema `#/schemas/Where`, `spec/annex-query.md` Q6)",
-        "meaning": "Filter conditions on a collection with `query` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3)",
+        "value": "`json` (schema `#/schemas/Where`, ATIP-0031 6)",
+        "meaning": "Filter conditions on a collection with `query` (ATIP-0031 1.1, 2–4)",
         "control": false
       }
     },
     {
       "key": "sort",
-      "spec": "query-profile",
+      "spec": "ATIP-0031",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "repeatable `string`",
-        "meaning": "Sort order field paths (`-field` for descending) on a collection with `query` (`spec/core.md` 8.3, `spec/annex-query.md` Q4)",
+        "meaning": "Sort order field paths (`-field` for descending) on a collection with `query` (ATIP-0031 1.1, 5)",
         "control": false
       }
     },
     {
       "key": "include",
-      "spec": "included-relations",
+      "spec": "ATIP-0032",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "value": "`json` (schema `#/schemas/Include`, `spec/annex-query.md` Q6)",
-        "meaning": "Related items to embed per item on a collection with `query.relations` (`spec/core.md` 8.3, `spec/annex-query.md` Q5)",
+        "value": "`json` (schema `#/schemas/Include`, ATIP-0032 3)",
+        "meaning": "Related items to embed per item on a collection with `query.relations` (ATIP-0032 1.1, 2)",
         "control": false
       }
     },
@@ -132,53 +147,73 @@
     },
     {
       "key": "limit",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared)",
-        "meaning": "Maximum number of items to return in one page (`spec/core.md` 8.1)",
+        "meaning": "Maximum number of items to return in one page (ATIP-0028 1)",
         "control": true
       }
     },
     {
       "key": "cursor",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`string`",
-        "meaning": "Opaque continuation token from `meta.page.nextCursor` (`spec/core.md` 8.1)",
+        "meaning": "Opaque continuation token from `meta.page.nextCursor` (ATIP-0028 1)",
         "control": true
       }
     },
     {
       "key": "all",
-      "spec": "paging",
+      "spec": "ATIP-0028",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`boolean`",
-        "meaning": "Return all items without a page bound (`spec/core.md` 8.1)",
+        "meaning": "Return all items without a page bound (ATIP-0028 1)",
         "control": true
       }
     },
     {
       "key": "fields",
-      "spec": "field-selection",
+      "spec": "ATIP-0030",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "value": "repeatable `string` (`fieldPath`, `spec/annex-fields.md` F1)",
-        "meaning": "Project `data` to the listed field paths (`spec/core.md` 8.2)",
+        "value": "repeatable `string` (`fieldPath`, ATIP-0029 1)",
+        "meaning": "Project `data` to the listed field paths (ATIP-0030 1.1)",
         "control": true
       }
     },

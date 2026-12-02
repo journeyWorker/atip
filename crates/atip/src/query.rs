@@ -1,10 +1,10 @@
-//! The query profile of a request (Annex Q) and the rules on `id` and `parent` (ATIP-0018 1.4), as the first four classes
+//! The query profile of a request (ATIP-0031 and ATIP-0032) and the rules on `id` and `parent` (ATIP-0018 1.4), as the first four classes
 //! of ATIP-0024 1.1 step 2 order them:
 //!
-//! - (a) [`limits`]: `query.limits` on `where` and every `include.<relation>.where` (Annex Q3): `depth`, `listItems` and
+//! - (a) [`limits`]: `query.limits` on `where` and every `include.<relation>.where` (ATIP-0031 4): `depth`, `listItems` and
 //!   the `conditions` summed across them, each refused with `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`;
 //! - (b) [`identifiers`]: on `id` and then on `parent`, the pattern, then the dot-segment rule, then R2;
-//! - (c) [`profile`]: the rules of Annex Q1, Q2, Q4 and Q5 on `where`, then `sort`, then `include`;
+//! - (c) [`profile`]: the rules of ATIP-0031 2, 3, 5 and ATIP-0032 2 on `where`, then `sort`, then `include`;
 //! - (d) [`max_limits`]: `maxLimit` on `limit`, then on each `include.<relation>.limit` in the order `query.relations`
 //!   declares the relations.
 //!
@@ -49,10 +49,10 @@ impl<'d> QueryArguments<'d> {
     }
 }
 
-/// The logical operators of a `where` object (Annex Q2 rule 8).
+/// The logical operators of a `where` object (ATIP-0031 3 rule 8).
 const LOGICAL: [&str; 3] = ["$and", "$or", "$not"];
 
-/// The options a relation in `include` takes (Annex Q5 rule 8).
+/// The options a relation in `include` takes (ATIP-0032 2 rule 8).
 const RELATION_OPTIONS: [&str; 3] = ["fields", "where", "limit"];
 
 fn invalid(reason: &'static str, message: impl Into<String>) -> Error {
@@ -137,7 +137,7 @@ fn exceeds(length: usize, limit: u64) -> bool {
     u64::try_from(length).map_or(true, |length| length > limit)
 }
 
-/// Counts one `where` against `limits` (Annex Q3): the depth and every `$in`, `$nin`, `$and` and `$or` list are refused
+/// Counts one `where` against `limits` (ATIP-0031 4): the depth and every `$in`, `$nin`, `$and` and `$or` list are refused
 /// into `out`; the number of conditions is returned for the caller to sum.
 fn where_limits(filter: &Value, limits: &Value, root: String, out: &mut Vec<Error>) -> u64 {
     let list_items = bound(limits, "listItems");
@@ -208,7 +208,7 @@ fn where_limits(filter: &Value, limits: &Value, root: String, out: &mut Vec<Erro
     conditions
 }
 
-/// Class (a): `query.limits` on `where` and on every `include.<relation>.where` (Annex Q3), `INPUT_TOO_LARGE` with
+/// Class (a): `query.limits` on `where` and on every `include.<relation>.where` (ATIP-0031 4), `INPUT_TOO_LARGE` with
 /// reason `TOO_COMPLEX`: the depth and lists of each filter, in request order, and the conditions summed across them
 /// against the collection's `conditions`, refused at the filter whose count passed the bound.
 pub fn limits(catalog: &Catalog, query: &Value, arguments: QueryArguments<'_>) -> Vec<Error> {
@@ -309,7 +309,7 @@ fn is_integer(value: &Value) -> bool {
 }
 
 /// Whether `value` is one scalar value of the queryable field `field`: its `valueType` (repetition aside), its
-/// `possibleValues` and its `domain` (Annex Q1 rule 3).
+/// `possibleValues` and its `domain` (ATIP-0031 2 rule 3).
 fn fits(field: &Value, value: &Value) -> bool {
     let typed = match value_type_of(field) {
         "boolean" => value.is_boolean(),
@@ -348,7 +348,7 @@ fn operators(field: &Value) -> Vec<String> {
         .collect()
 }
 
-/// One field's condition (Annex Q1, Q2 rules 5 and 7).
+/// One field's condition (ATIP-0031 2, 3 rules 5 and 7).
 fn condition<'d>(
     field: &Value,
     value: &'d Value,
@@ -474,7 +474,7 @@ fn first_null(value: &Value, root: &str) -> Option<String> {
     None
 }
 
-/// One filter against a registry (Annex Q1, Q2): the first `null` alone when it holds one, else every unknown field,
+/// One filter against a registry (ATIP-0031 2, 3): the first `null` alone when it holds one, else every unknown field,
 /// operator not allowed, empty object or list and operand that is no value of its field.
 fn filter_errors(query: &Value, filter: &Value, root: &str, out: &mut Vec<Error>) {
     if let Some(at) = first_null(filter, root) {
@@ -554,7 +554,7 @@ fn filter_errors(query: &Value, filter: &Value, root: &str, out: &mut Vec<Error>
     }
 }
 
-/// Class (c): the rules of the query profile on `where`, then `sort`, then `include` (Annex Q1, Q2, Q4, Q5), everything
+/// Class (c): the rules of the query profile on `where`, then `sort`, then `include` (ATIP-0031 2, 3, 5, ATIP-0032 2), everything
 /// about a relation's options but the upper bound of its `limit`. A value of the wrong JSON type at the top (`sort` that
 /// is no list, `include` that is no object) is left to the `Input` schema.
 pub fn profile(catalog: &Catalog, query: &Value, arguments: QueryArguments<'_>) -> Vec<Error> {
@@ -604,7 +604,7 @@ pub fn profile(catalog: &Catalog, query: &Value, arguments: QueryArguments<'_>) 
     out
 }
 
-/// The rules on one entry of `include` (Annex Q5 rules 2, 7 and 8).
+/// The rules on one entry of `include` (ATIP-0032 2 rules 2, 7 and 8).
 fn include_errors(
     catalog: &Catalog,
     query: &Value,
@@ -712,7 +712,7 @@ fn include_errors(
     }
 }
 
-/// The paths `include.<relation>.fields` may name (Annex Q5 rule 2): the relation's declared `fields`, else the target
+/// The paths `include.<relation>.fields` may name (ATIP-0032 2 rule 2): the relation's declared `fields`, else the target
 /// collection's selectable and kept paths.
 pub fn selectable(catalog: &Catalog, relation: &Value) -> Vec<String> {
     if let Some(fields) = relation["fields"].as_array() {

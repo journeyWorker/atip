@@ -26,7 +26,7 @@ import { acme } from "./acme.ts";
 
 const errorOf = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
 
-describe("include options are checked as the Include schema says (Annex Q5, Q6)", () => {
+describe("include options are checked as the Include schema says (ATIP-0032 2 and 3)", () => {
   const list = (include: unknown) =>
     acme().handle("http", { operation: "members.list", arguments: { team: "core", include: include as JsonObject } });
 
@@ -43,7 +43,7 @@ describe("include options are checked as the Include schema says (Annex Q5, Q6)"
   });
 });
 
-describe("a where nested as deep as input.maxBytes allows is refused, not a crash (Annex Q3)", () => {
+describe("a where nested as deep as input.maxBytes allows is refused, not a crash (ATIP-0031 4)", () => {
   const list = (text: string) =>
     acme().handle("http", { operation: "members.list", arguments: JSON.parse(text) as JsonObject }, { bytes: text.length });
 
@@ -130,7 +130,7 @@ const notesTool = (seen: { sort?: unknown } = {}, environment: { account: string
         },
         (args, context) => {
           seen.sort = args.sort;
-          // the cursor is bound to the caller and the context it was issued for (core 8.1.2)
+          // the cursor is bound to the caller and the context it was issued for (ATIP-0028 1.2)
           const binding = `${context.caller ?? ""}/${String(context.context?.["account"])}`;
           if (args.cursor !== undefined && args.cursor !== Buffer.from(binding).toString("base64url"))
             return CoreErrors.CURSOR_INVALID.fail({ message: "the cursor was issued to another caller or context", reason: "FOREIGN", field: "/cursor" });
@@ -330,7 +330,7 @@ describe("a body is what the request holds, not what its headers say (binding-ht
   });
 });
 
-describe("CLI --sort splits as --fields does (Annex Q4, F1)", () => {
+describe("CLI --sort splits as --fields does (ATIP-0031 5, ATIP-0029 1)", () => {
   test("a comma inside a bracketed key stays in its path", async () => {
     const seen: { sort?: unknown } = {};
     let stdout = "";
@@ -351,7 +351,7 @@ describe("CLI --sort splits as --fields does (Annex Q4, F1)", () => {
   });
 });
 
-describe("a cursor is bound to the caller and the context it was issued for (core 8.1.2)", () => {
+describe("a cursor is bound to the caller and the context it was issued for (ATIP-0028 1.2)", () => {
   const environment = { account: "main" };
   const http = fetchHandler(notesTool({}, environment), {
     base: "/api",

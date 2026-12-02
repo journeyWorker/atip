@@ -26,6 +26,6 @@ transport's authentication mechanism, and a missing, invalid or expired credenti
 
 ## 2. Caller scoping
 
-2.1. **Caller scoping.** On any multi-caller deployment, paging cursors (`spec/core.md` 8.1.2), query results and included relations
-(`spec/annex-query.md` Q2, Q5), idempotency keys (`spec/core.md` 7.4) and work identifiers (`spec/core.md` 9.3) MUST be scoped to the authenticated
+2.1. **Caller scoping.** On any multi-caller deployment, paging cursors (ATIP-0028 1.2), query results and included relations
+(ATIP-0031 3, ATIP-0032 2), idempotency keys (`spec/core.md` 7.4) and work identifiers (`spec/core.md` 9.3) MUST be scoped to the authenticated
 caller so that one caller cannot read, widen, replay or monitor another caller's data or work.

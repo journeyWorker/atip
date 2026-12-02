@@ -301,12 +301,12 @@ pub struct TreeEntry {
     pub on: Option<On>,
 }
 
-/// One queryable field of a collection (Annex Q1): members at their default (`valueType: "string"`, `repeatable:
+/// One queryable field of a collection (ATIP-0031 2): members at their default (`valueType: "string"`, `repeatable:
 /// false`, `sortable: false`) are left out.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueryField {
-    /// An Annex F1 field path into the collection's item.
+    /// An ATIP-0029 1 field path into the collection's item.
     pub name: String,
     #[serde(skip_serializing_if = "is_string_type")]
     pub value_type: ValueType,
@@ -316,7 +316,7 @@ pub struct QueryField {
     pub domain: Option<Value>,
     #[serde(skip_serializing_if = "is_false")]
     pub repeatable: bool,
-    /// A non-empty subset of the operators of the field's row of Annex Q1.
+    /// A non-empty subset of the operators of the field's row of ATIP-0031 2.
     pub operators: Vec<String>,
     #[serde(skip_serializing_if = "is_false")]
     pub sortable: bool,
@@ -328,7 +328,7 @@ fn is_string_type(value_type: &ValueType) -> bool {
     *value_type == ValueType::String
 }
 
-/// One includable relation of a collection (Annex Q5): `maxLimit` exactly when `many`.
+/// One includable relation of a collection (ATIP-0032 2): `maxLimit` exactly when `many`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Relation {
@@ -340,12 +340,12 @@ pub struct Relation {
     pub many: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_limit: Option<u64>,
-    /// Annex F paths into the target's item: the selectable paths and the default selection of the relation.
+    /// ATIP-0029 1 paths into the target's item: the selectable paths and the default selection of the relation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fields: Option<Vec<String>>,
 }
 
-/// The four bounds of a query (Annex Q3), each a positive integer.
+/// The four bounds of a query (ATIP-0031 4), each a positive integer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Limits {
@@ -355,7 +355,7 @@ pub struct Limits {
     pub max_limit: u64,
 }
 
-/// The `query` registry of a collection (ATIP-0022 4.1, Annex Q).
+/// The `query` registry of a collection (ATIP-0022 4.1, ATIP-0031 and ATIP-0032).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Query {
@@ -698,7 +698,7 @@ pub struct Validator {
     pub extensions: BTreeMap<String, Value>,
 }
 
-/// The field selection an output offers (core 8.2, Annex F).
+/// The field selection an output offers (ATIP-0030, ATIP-0029 1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Fields {
     /// The JSON Pointer into `data` of the record or the array of records.
