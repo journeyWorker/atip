@@ -566,7 +566,7 @@ A minor (15.1) from implementer feedback ([D42](decisions/D42-comma-lists.md)-[D
 documents that declare `meta.contractVersion` `"1.6"`; a tool that declares 1.0 to 1.5 stays conforming as that minor,
 held to that minor's release text (15.7, which now names `v1.5.0`). No document changes shape.
 
-- **Comma lists (9.7.6, 4.2.2, Annex S2 rule 17).** A repeatable option of valueType string, integer, number, path or
+- **Comma lists (9.7.6, 4.2.2, Annex S2 rule 18).** A repeatable option of valueType string, integer, number, path or
   enum may declare `commaList: true`. A comma is then never part of one of its values: its domain admits none (rule
   18: no possible value or default element with a comma, and a string or path comma list has a `pattern` that cannot
   match one). Each argv value and its `env` value are split on `,` (the one separator; nothing else can be declared)

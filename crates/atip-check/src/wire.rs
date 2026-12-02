@@ -59,7 +59,7 @@ pub struct Outgoing {
     /// The headers besides `Host`, `Connection` and `Content-Length`.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
-    /// A `Content-Length` sent with no body behind it: the body is not sent (HTTP binding Table T10 step 7, the bound judged before
+    /// A `Content-Length` sent with no body behind it: the body is not sent (HTTP binding Table T10 step 9, the bound judged before
     /// the body is read).
     pub declared: Option<u64>,
     /// The body goes as one `Transfer-Encoding: chunked` request body (a chunk when it is not empty, then the last chunk)

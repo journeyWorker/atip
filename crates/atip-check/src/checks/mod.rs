@@ -294,7 +294,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.3.4", "http 4.3 steps 1, 3 and 5", "core 4.4"],
+        &["http 2.3.4", "http 4.3 steps 1, 2, 3 and 5", "core 4.4"],
     )
     .on(HTTP),
     def(
