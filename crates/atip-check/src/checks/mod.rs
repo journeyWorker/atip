@@ -270,7 +270,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.1", "http 4.3 step 1"],
+        &["http 2.2.1", "http 4.3 step 4"],
     )
     .on(HTTP),
     def(
@@ -278,7 +278,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.2", "http 4.3 step 2"],
+        &["http 2.2.2", "http 4.3 step 6"],
     )
     .on(HTTP),
     def(
@@ -286,7 +286,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.1", "http 4.3 step 3"],
+        &["http 2.2.1", "http 4.3 step 7"],
     )
     .on(HTTP),
     def(
@@ -294,7 +294,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.4", "http 4.3 steps 4-6", "core 4.4"],
+        &["http 2.3.4", "http 4.3 steps 1, 2, 3 and 5", "core 4.4"],
     )
     .on(HTTP),
     def(
@@ -302,7 +302,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         false,
-        &["core 14.5", "http 4.3 step 7"],
+        &["core 14.5", "http 4.3 step 9"],
     )
     .on(HTTP),
     def(
@@ -310,7 +310,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.2", "http 4.3 step 8"],
+        &["http 2.2.2", "http 4.3 step 10"],
     )
     .on(HTTP),
     def("L0.http-order", 0, M, false, &["http 4.3", "core 4.4"]).on(HTTP),
@@ -564,7 +564,7 @@ impl<'a> Ctx<'a> {
         self.driver.carries(request)
     }
 
-    /// What breaks the binding's outcome rule in `answer` (Table T3).
+    /// What breaks the binding's outcome rule in `answer` (Table T3 of each binding).
     pub fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
         self.driver.outcome_problems(answer)
     }

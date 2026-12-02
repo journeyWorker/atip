@@ -142,7 +142,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       }),
   }));
   const cached = { ttlMs: SKILLS_TTL_MS, cacheScope: "public" };
-  /** A method of the Skills extension or of resources (binding-mcp 5.3.4, 5.3.5). */
+  /** A method of the Skills extension or of resources (binding-mcp 5.3 steps 4 and 5). */
   const skillMethod = (id: Json, method: string, params: JsonObject): JsonRpcMessage => {
     switch (method) {
       case "skills/list":

@@ -959,7 +959,7 @@ function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
   return base + routeSegments(cat, op).map((s) => `/${encodeURIComponent("lit" in s ? s.lit : String(args[s.param]))}`).join("")
 }
 
-/** The HTTP statuses an error code maps to (Table T3), over the instances that can differ (`hasItemId`: `EXPIRED` on `/id` is 410). */
+/** The HTTP statuses an error code maps to (binding-http Table T3), over the instances that can differ (`hasItemId`: `EXPIRED` on `/id` is 410). */
 function codeStatuses(cat: Catalog, code: string, hasItemId: boolean): number[] {
   if (code === "AUTHENTICATION_REQUIRED") return [401]
   if (code === "INPUT_INVALID") return [400, 422]
@@ -983,7 +983,7 @@ function codeStatuses(cat: Catalog, code: string, hasItemId: boolean): number[] 
     default: return [500]
   }
 }
-/** The status of a failure envelope (Table T3). */
+/** The status of a failure envelope (binding-http Table T3). */
 function failureStatus(cat: Catalog, env: JO): number {
   const e = env.error as JO
   const code = String(e.code)
@@ -3722,7 +3722,7 @@ const SF_STRING = /^"(?:[ !#-\[\]-~]|\\["\\])*"$/
 const parseSfString = (s: string): string => s.slice(1, -1).replace(/\\(["\\])/g, "$1")
 const CACHE_PUBLIC = /^(public|private), max-age=[0-9]+$/
 
-/** One request and response of the HTTP binding: authentication and the routes (T10 steps 1 to 5), framing (steps 6 to 10), then the outcome of Table T3 and its headers. */
+/** One request and response of the HTTP binding: authentication and the routes (T10 steps 1 to 5), framing (steps 6 to 11), then the outcome of binding-http Table T3 and its headers. */
 function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentication | undefined): string[] {
   const out: string[] = []
   const req = ex.request
@@ -3775,7 +3775,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     if (res.body !== undefined) out.push(bad(HTP.options, "OPTIONS answers no body"))
     return out
   }
-  // framing: steps 6 to 10
+  // framing: steps 6 to 11
   let args: JO = {}
   const paramsFound: JO = resolved.kind === "operation" ? resolved.params : {}
   if (!expect && op) {
@@ -3905,7 +3905,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     }
     return out
   }
-  if (err?.code === "AUTHENTICATION_REQUIRED" && auth !== undefined && (caller || (credential === undefined && op !== undefined && open(String(op.operation))))) out.push(bad(HTP.t10, "AUTHENTICATION_REQUIRED is not the answer to a request with a caller or to an open operation (T10 steps 4 to 6)"))
+  if (err?.code === "AUTHENTICATION_REQUIRED" && auth !== undefined && (caller || (credential === undefined && op !== undefined && open(String(op.operation))))) out.push(bad(HTP.t10, "AUTHENTICATION_REQUIRED is not the answer to a request with a caller or to an open operation (T10 steps 3 and 5)"))
   if (discoveryKind === "error-entry") {
     const code = resolved.kind === "error-entry" ? (resolved.code ?? "") : ""
     const wanted = expectedSchemaData(cat, { error: code })
@@ -3952,7 +3952,7 @@ function expectProblems(e: { status: number; code: string; reasons: string[]; fi
   void op
   return out
 }
-/** The status of an outcome and the headers it needs (Table T3, 3.2, 3.5, 7.1). */
+/** The status of an outcome and the headers it needs (binding-http Table T3, 3.2, 3.5, 7.1). */
 function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<string, string>, recorded: J | undefined, request: Request | undefined, method: string, path: string, base: string): string[] {
   const out: string[] = []
   const surface = String(cat.tree.surface)

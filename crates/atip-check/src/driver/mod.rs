@@ -4,14 +4,14 @@
 //! receives an [`Answer`]: the documents the tool answered (one envelope, or the lines of a stream) and the facts of the
 //! transport they came over ([`Transport`]). A driver renders the request by its binding's rule, starts the tool in a fresh
 //! copy of the fixture state (or continues the copy an earlier answer left), and judges its binding's outcome signal
-//! ([`Driver::outcome_problems`], Table T3).
+//! ([`Driver::outcome_problems`], Table T3 of each binding).
 //!
-//! Three drivers exist. [`cli::CliDriver`]: argv by Table T9, then stdout, stderr and the exit status.
+//! Three drivers exist. [`cli::CliDriver`]: argv by CLI binding Table T9, then stdout, stderr and the exit status.
 //! [`http::HttpDriver`]: the tool started as a server per sequence, a request per step on the route the catalog folds it
 //! into (`{base}/{surface}/…`, HTTP binding 3.3, Table T9),
 //! then the status, the headers and the body (an event stream read event by event). [`mcp::McpDriver`]: the tool started
 //! as an MCP server over stdio per sequence, a `tools/call` of the umbrella tool of the operation's effect per request by
-//! Table T9, then `structuredContent`, the text block, `isError` and the notifications. The checks of a binding alone
+//! MCP binding Table T9, then `structuredContent`, the text block, `isError` and the notifications. The checks of a binding alone
 //! reach its driver through [`Driver::cli`], [`Driver::http`] or [`Driver::mcp`].
 
 pub mod cli;
@@ -485,7 +485,7 @@ pub trait Driver {
     /// When the copy cannot be read.
     fn state_of(&self, answer: &Answer) -> Result<String, RunError>;
 
-    /// What breaks the binding's outcome rule (Table T3) in `answer`: one line per problem.
+    /// What breaks the binding's outcome rule (Table T3 of each binding) in `answer`: one line per problem.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String>;
 
     /// Reads the tool's catalog once discovery has it (the CLI driver reads raw argv with it).

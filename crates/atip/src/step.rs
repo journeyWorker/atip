@@ -1,4 +1,4 @@
-//! Steps (core 11.1) and their rendering on each binding (Table T9).
+//! Steps (core 11.1) and their rendering on each binding (Table T9 of each binding).
 //!
 //! A [`Step`] is a transport-free invocation `{operation, arguments, reason?}`: what `meta.next` lists and what an
 //! `error.hint` names. It never holds a command line, a URL or another binding's syntax (core 11.3); a caller renders it

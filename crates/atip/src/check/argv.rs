@@ -1,4 +1,4 @@
-//! The CLI binding seen from the checker: the argv a step renders to (Table T9) and the input document an argv gives
+//! The CLI binding seen from the checker: the argv a step renders to (CLI binding Table T9) and the input document an argv gives
 //! (CLI binding 2.2, 7.3).
 
 use serde_json::{Map, Value};

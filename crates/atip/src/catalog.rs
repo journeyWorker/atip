@@ -1222,7 +1222,7 @@ impl Catalog {
             .collect()
     }
 
-    /// The arguments of an operation that travel in the JSON body on HTTP (Table T2): every argument but the control
+    /// The arguments of an operation that travel in the JSON body on HTTP (HTTP binding Table T2): every argument but the control
     /// arguments, `parent`, `idempotencyKey`, and `id` on an operation on an item.
     pub fn body_arguments(&self, operation: &Value) -> Vec<Value> {
         let item = self.is_item_operation(operation);

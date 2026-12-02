@@ -1,7 +1,7 @@
 //! The fixture file (approaches/checker.md 5): the state a tool's checks run against and the requests they need.
 //!
 //! Every request in it is an invocation `{operation, arguments}`, the shape of a step (core 11.1), which the driver of the
-//! binding renders (the CLI driver by Table T9). Requests are grouped under the operation they call, in `operations`;
+//! binding renders (the CLI driver by CLI binding Table T9). Requests are grouped under the operation they call, in `operations`;
 //! each one's `operation` must be that key. Nothing in the file declares a feature absent: which operation pages, previews
 //! or streams comes from the tool's catalog.
 

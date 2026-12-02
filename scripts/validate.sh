@@ -28,6 +28,10 @@ fi
 bun run "$repo/scripts/check.ts" "$repo"
 
 echo
+# every citation of a spec section resolves (scripts/citations.ts)
+bun run "$repo/scripts/citations.ts" "$repo"
+
+echo
 bun run "$repo/scripts/plan-digest.ts" "$repo"
 
 echo

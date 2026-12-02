@@ -794,7 +794,7 @@ pub(crate) fn http_exchange(
             || (credential.is_none()
                 && operation.is_some_and(|operation| open(&text(&operation["operation"])))))
     {
-        out.push(bad(T10, "AUTHENTICATION_REQUIRED is not the answer to a request with a caller or to an open operation (T10 steps 4 to 6)"));
+        out.push(bad(T10, "AUTHENTICATION_REQUIRED is not the answer to a request with a caller or to an open operation (T10 steps 3 and 5)"));
     }
     if let Target::ErrorEntry(code) = &target {
         let mut asked = Map::new();

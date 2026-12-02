@@ -3,7 +3,7 @@
 Not normative, in its implementation or in its results. Conformance is defined by the spec alone: the checker drives a
 built tool and reports evidence for or against a claim, never the definition of one. Section numbers name the
 documents of `spec/`: "core 7.5" is `spec/core.md`, "cli 4.2" is `spec/binding-cli.md`, "Annex S2" is the annex of the
-core. Tables T1 to T10 are the binding tables of the core. This page describes `atip-check` 0.5, the first checker of
+core. The numbered tables (`T1`, `T2`, …) are those of the three binding documents. This page describes `atip-check` 0.5, the first checker of
 `atip/2`; a tool on `atip/1` stays on `atip-check` 0.4, whose page is this file at the tag `atip-check-v0.4.1`.
 
 ## 1. What it is
@@ -83,7 +83,7 @@ A level is passed (the checker's verdict, evidence for a claim and not the claim
 MUST check of that level is `unprovided`: a tool cannot pass by withholding fixtures. `unsupported` is decided from
 the tool's catalog (an operation without `batch` makes the batch check `unsupported`), never from the fixture: a
 fixture can name what to run, not declare a feature absent. One exception: whether an HTTP deployment takes a credential
-is the deployment's, and no catalog says it (HTTP binding 2.2.4), so `L0.http-authentication` is `unsupported` when the
+is the deployment's, and no catalog says it (HTTP binding 2.3.4), so `L0.http-authentication` is `unsupported` when the
 fixture's `serve.http` entry gives no `credentials`. A SHOULD check whose subject the run never met is
 `unsupported`; a MUST check is never `unsupported` that way. `entailed` does not fail the level when every rule it names
 passed in the same run; it is never reported as `pass`, because nothing exercised the rule itself.
@@ -119,7 +119,7 @@ request travels.
   and requests the server sent while it was open.
 - The driver sends one request, many in fresh copies at once, one after another in a copy kept from an earlier answer
   (a preview and its commit, a page and the next page), and several at the same moment in one copy (two requests with
-  one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (Table T3) for an answer.
+  one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (Table T3 of each binding) for an answer.
 - The checks of one binding alone reach the driver of that binding directly (on the CLI: the terminal runs, the flag
   form, the text mode; on HTTP: another method, another media type, a query string, a body that is not JSON or too
   long, a missing or invalid credential; on MCP: another tool, a missing operation, `arguments` that is no object, a
@@ -130,7 +130,7 @@ request travels.
 
 ### 3.1 The CLI driver
 
-The CLI driver renders a request by Table T9: the operation's words, then `--input=<document>` when the document is not
+The CLI driver renders a request by CLI binding Table T9: the operation's words, then `--input=<document>` when the document is not
 empty, and `--json`. The flag and operand form is exercised separately, by `L1.flag-form`. How it runs the binary:
 
 - Every **sequence** gets a fresh copy of the fixture state as cwd, `HOME` pointing into that copy, an environment with
@@ -146,7 +146,7 @@ empty, and `--json`. The flag and operand form is exercised separately, by `L1.f
 - Telemetry opt-outs are **not** set: a write the tool does on its own is what the effects check (§4) must see.
 - Accepted work is driven by the fixture's controllable worker (§5), never by wall-clock races.
 
-The exit is judged by Table T3: 0 for `ok: true`, 2 for a refusal, 1 for a failure that ran.
+The exit is judged by CLI binding Table T3: 0 for `ok: true`, 2 for a refusal, 1 for a failure that ran.
 
 ### 3.2 Modes
 
@@ -196,7 +196,7 @@ checker starts the binary under test with `serve.http.argv`:
   write at once rather than leave in a buffer. `serve.surface` is the tool's surface version segment under the base
   (default `v1`). The server is ready once a `GET` of `serve.ready` (default `/{surface}/openapi.json`) under the base
   answers, whatever the status, within the fixture's time limit.
-- **Requests.** A request renders by Table T9 from the catalog: the route and method its `{collection}.{verb}`
+- **Requests.** A request renders by HTTP binding Table T9 from the catalog: the route and method its `{collection}.{verb}`
   declaration folds into under `{base}/{surface}` (`GET`, `QUERY`, `POST`, `PATCH` or `DELETE`; `{base}/{surface}` for a
   request that names no operation), with `id` and `parent` in the path, the control arguments in the URL query string,
   `idempotencyKey` in the `Idempotency-Key` header, the remaining arguments as the compact JSON body with
@@ -209,7 +209,7 @@ checker starts the binary under test with `serve.http.argv`:
   refusal. On a `4xx` or `5xx` response (or `Content-Type: application/problem+json`), the four RFC 9457 top-level
   problem members (`type`, `title`, `status`, `detail`) and any `instance` are stripped when reading the envelope, while
   `L0.http-content-type` judges them.
-- **Outcome.** Table T3: a success is `200`, `201` (with `Location` on a non-dry-run `create`) or `202` (with `Location`
+- **Outcome.** HTTP binding Table T3: a success is `200`, `201` (with `Location` on a non-dry-run `create`) or `202` (with `Location`
   when the monitor step renders to a `GET`), and a failure is a `4xx` or `5xx` status (`L0.outcome`); which status
   within the class is `L0.http-status`'s and `L2.http-accepted`'s, and an event stream's `200` is `L2.http-sse`'s.
 - **Effects out of reach.** A commit's effects may live where no snapshot sees them (the server's memory, a database):
@@ -238,7 +238,7 @@ says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp
   `2026-07-28`, `io.modelcontextprotocol/clientCapabilities` and `io.modelcontextprotocol/clientInfo` in `_meta` (MCP
   binding 2.3). A server is ready once it answers `server/discover`, with a result or an error, within the fixture's
   time limit; what it writes while it starts is so not taken for an effect of the first request.
-- **Requests.** A request renders by Table T9: `tools/call` with `name` the effect of its operation (from the catalog;
+- **Requests.** A request renders by MCP binding Table T9: `tools/call` with `name` the effect of its operation (from the catalog;
   `read` before discovery and for an id the catalog does not hold) and `arguments` `{operation, arguments}`; a request
   that names no operation leaves `operation` out. Messages are one line each.
 - **Answers.** The envelope is `result.structuredContent`, or the `data` of a JSON-RPC error; the text block is the
@@ -246,7 +246,7 @@ says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp
   request and its response belong to the call; a request of the server is answered at once with the JSON-RPC error
   `-32601`, so that a server waiting for an answer cannot hold the call. A line of stdout that is no JSON-RPC message is
   kept for `L0.mcp-result`.
-- **Outcome.** Table T3: a call of an umbrella tool answers a result, `isError: true` exactly when `ok` is `false`
+- **Outcome.** MCP binding Table T3: a call of an umbrella tool answers a result, `isError: true` exactly when `ok` is `false`
   (`isError` omitted is `false`) (`L0.outcome`); the JSON-RPC error of an unknown tool is `L0.mcp-unknown-tool`'s.
 - **What MCP has not.** There is no bare request (a call without `operation` is `MISSING_ARGUMENT`, MCP binding 2.1.2),
   so `L0.bare` does not run on MCP and `L1.mcp-resolution` owns that call. There is no stream frame: a stream
@@ -394,12 +394,12 @@ only".
 | L0.stderr-quiet | S | I | CLI only | stderr of a JSON-mode answer is empty | cli 4.2 |
 | L0.no-prompt | M | I | CLI only | a request leaving a required value out is refused at once with stdin at end of file, and (deep) on a terminal | cli 4.4 |
 | L0.no-env-switch | M | D | CLI only | the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`, `TERM` set and on a terminal, in JSON and text mode | cli 3.1.3 |
-| L0.http-status | M | I | HTTP only | a success of an operation without `async` is `201` with `Location` on a non-dry-run `create` and `200` otherwise; a failure has the status of its code's condition in Table T3 (`400` or `422` for `INPUT_INVALID` by reason, `410` or `409` for `EXPIRED` by field, `422` for a `verdict` code, `429` for `LIMITED`) | http 4.1, 4.2 |
+| L0.http-status | M | I | HTTP only | a success of an operation without `async` is `201` with `Location` on a non-dry-run `create` and `200` otherwise; a failure has the status of its code's condition in HTTP binding Table T3 (`400` or `422` for `INPUT_INVALID` by reason, `410` or `409` for `EXPIRED` by field, `422` for a `verdict` code, `429` for `LIMITED`) | http 4.1, 4.2 |
 | L0.http-content-type | M | I | HTTP only | a non-stream success is `application/json`; a failure is `application/problem+json` with RFC 9457 `type` (`{base}/{surface}/schema/errors/<CODE>`), `title`, `status` and `detail`; discovery answers carry `Cache-Control` with `max-age` and an `ETag`, and every other answer `Cache-Control: no-store` | http 3.1.1, 3.1.2, 3.5, 6.1 |
 | L0.http-method | M | I | HTTP only | a method no operation of the route takes is `405` with `Allow`, `INPUT_INVALID` `SYNTAX` at `""`; `OPTIONS` is `204` with `Allow`, `Accept-Query` where the route takes `QUERY`, and `Link: <{base}/{surface}/openapi.json>; rel="service-desc"`; every response on a route that takes `QUERY` (except a `401` `MISSING`) carries `Accept-Query: application/json`; from L1, `POST` to `/{surface}/openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` | http 2.2.1, 2.2.3, 4.3 step 4, 5.2 |
 | L0.http-media-type | M | I | HTTP only | a body of `text/plain` is `415` with `Accept-Query: application/json` (on `QUERY`) or `Accept: application/json`, a body without `Content-Type` is `400`, and a `GET` with a body is `400`, each `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 2.3.3, 4.3 step 6 |
 | L0.http-query | M | I | HTTP only | a query parameter that is no control argument is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.3.1, 4.3 step 7 |
-| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET /{surface}/openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | http 2.2.4, 4.3 steps 1-5, 4.3.3, 4.3.4, 5.2.2; core 4.4 |
+| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET /{surface}/openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | http 2.3.4, 4.3 steps 1-5, 4.3.3, 4.3.4, 5.2.2; core 4.4 |
 | L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes (with `Content-Length` or chunked) is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""` with `Connection: close`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 9, 4.4 |
 | L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.3.3, 4.3 step 10 |
 | L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each present only when the catalog has an operation of its effect, with the fixed description, the `inputSchema` whose `operation` is an `enum` of the ids of that effect in the catalog's order, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`); the result has `resultType` `"complete"`, no `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"` or `"private"` | mcp 5.2.1, 5.2.2 |
@@ -407,7 +407,7 @@ only".
 | L0.mcp-unknown-tool | M | I | MCP only | a call of a tool that is none of the three (an operation id among them) is the JSON-RPC error `-32602` whose `data` is a refusal `OPERATION_NOT_FOUND` with `expected` the three names | mcp 2.1.2 step 1, 4.1 |
 | L0.mcp-no-prompt | M | I | MCP only | the server sends no request (`elicitation/create`, `sampling/createMessage`, any other) during a call | mcp 2.2.4 |
 | L0.mcp-revision | M | I | MCP only | `tools/list` of revision `2025-11-25` is the JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested: "2025-11-25"}`; an `initialize`, and a `tools/list` without `clientCapabilities`, are `-32602`; none answers a result | mcp 1.2, 2.3 |
-| L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of Table T10: an invalid credential before the route, a missing caller before the method, the method before the media type, the media type before the query string, the query string before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
+| L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of HTTP binding Table T10: an invalid credential before the route, a missing caller before the method, the method before the media type, the media type before the query string, the query string before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
 
 ### L1
 

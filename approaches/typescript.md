@@ -98,7 +98,7 @@ JavaScript and code points in JSON Schema, in both libraries.
 `outputJson` (`src/schemas.ts`) publishes an output schema through its adapter, or as it stands for a JSON Schema. The
 named schemas (zod's `$defs`, Effect's schemas with an `identifier` annotation) go to the operation's `schemas` under
 `#/schemas/<Name>`. Every published schema, the operation's own `schemas` included, must keep to the JSON Schema subset
-of Annex S2 rule 18 (no `if`/`then`/`else`, `unevaluated*`, `dependentRequired`, `dependentSchemas` or
+of Annex S2 rule 17 (no `if`/`then`/`else`, `unevaluated*`, `dependentRequired`, `dependentSchemas` or
 `dependencies`); `defineTool` refuses one that does not, naming the operation and the schema.
 
 The two libraries write the same output in different words: Effect states the safe-integer bounds of `Schema.Int`,
@@ -186,7 +186,7 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   `tool.handleBatch(...)`. It maps `ok` and `error.refused` to exit codes `0`, `1` and `2` (`binding-cli 6.1`).
 - **HTTP (`fetchHandler` in `src/http.ts`).** Serves `GET /.well-known/api-catalog` (RFC 9727 linkset to
   `{base}/{surface}/openapi.json`), `GET {base}/{surface}/openapi.json`, and `GET {base}/{surface}/schema/errors/{CODE}`.
-  For operation routes under `{base}/{surface}`, it processes requests in the order of Table T10 (`binding-http 4.3`):
+  For operation routes under `{base}/{surface}`, it processes requests in the order of `binding-http` Table T10 (`binding-http 4.3`):
   checks the credential through the optional `authenticate` hook (returning HTTP 401 with `AUTHENTICATION_REQUIRED` and
   `WWW-Authenticate` on an invalid credential, and before route resolution or method checking for a missing caller on a
   closed route), resolves the route from `{collection}.{verb}` (`GET`, `HEAD`, `QUERY`, `POST`, `PATCH`, `DELETE`, and
@@ -197,7 +197,7 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   body, and passes `{ operation, arguments }` to `tool.handle("http", ...)`. Success envelopes return `application/json`
   with HTTP 200, 201 with `Location` on a non-dry-run `create`, or 202 with `Location` when an `async` operation accepts
   work; failures return `application/problem+json` (RFC 9457 `type`, `title`, `status`, `detail` around the envelope)
-  with the status of Table T3 (`failureStatus` in `src/openapi.ts`, and `Retry-After` when `error.retryAfter` is set).
+  with the status of binding-http Table T3 (`failureStatus` in `src/openapi.ts`, and `Retry-After` when `error.retryAfter` is set).
   Discovery answers carry `Cache-Control` with `max-age` and an `ETag` (answering `304 Not Modified` on `If-None-Match`);
   every other answer carries `Cache-Control: no-store`. Streams return `200 OK` with `Content-Type: text/event-stream`.
 - **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 in MCP `2026-07-28` alone: every request carries the
@@ -354,7 +354,7 @@ reach production:
   type, a check its JSON Schema leaves out, a restriction of a repeatable argument's list, and a domain outside Annex V
   (`src/domain.ts`). Each refusal names the operation, the argument and the rule.
 - **`outputJson` and `assertPublishable` (`src/schemas.ts`):** refuse a published schema (an output, an event, a batch
-  report or a named schema) outside the subset of Annex S2 rule 18.
+  report or a named schema) outside the subset of Annex S2 rule 17.
 - **`defineCollection` (`src/collection.ts`) and `defineOperation` (`src/operation.ts`):** checks the collection and
   operation id grammar (`[collection "."] verb`, kebab-case words, at most 64 characters, `core 4.1.1`), rejects the
   reserved names `schema` and `skills` (`core 4.1.3` R5), checks the five standard verbs (`list`, `get`, `create`,
@@ -407,7 +407,7 @@ its world and idempotency keys as files in the working directory) and `test/serv
 6. **Schema refusals (`test/schemas.test.ts`).** Each refusal of section 4 that depends on a schema library, for zod
    and Effect Schema: a check without a JSON Schema, a pattern without the `u` flag, `Schema.optional`, `Schema.Number`,
    a pattern outside I-Regexp, a list restriction, a shared argument declared twice, and published schemas outside Annex
-   S2 rule 18.
+   S2 rule 17.
 7. **Idempotency keys (`test/idempotency.test.ts`).** A refusal frees a key and a waiter runs; a replay-safe
    operation's throw frees it too; a handler that broke after its effect leaves the key unknown, so a repeat is the
    `REQUIRED` refusal and the effect ran once; requests waiting on that key are answered; a reconciler that finds the
