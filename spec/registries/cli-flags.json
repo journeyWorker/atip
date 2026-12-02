@@ -4,9 +4,25 @@
   "source": {
     "document": "binding-cli",
     "anchor": "3.3",
-    "form": "table",
-    "keys": "first"
+    "form": "table"
   },
+  "columns": [
+    {
+      "header": "CLI operand or flag",
+      "member": "operand",
+      "format": "text"
+    },
+    {
+      "header": "Core argument or transport role",
+      "member": "role",
+      "format": "text"
+    },
+    {
+      "header": "Allowed in `--input`",
+      "member": "input",
+      "format": "text"
+    }
+  ],
   "rows": [
     {
       "key": "<ID>",
@@ -16,9 +32,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: \"collection\"`",
-        "Core argument or transport role": "Reserved argument `id` (`spec/core.md` 4.1.4, 4.3.1)",
-        "Allowed in `--input`": "Yes (`\"id\": \"…\"`)"
+        "operand": "`<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: \"collection\"`",
+        "role": "Reserved argument `id` (`spec/core.md` 4.1.4, 4.3.1)",
+        "input": "Yes (`\"id\": \"…\"`)"
       }
     },
     {
@@ -29,9 +45,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--parent <ID>`",
-        "Core argument or transport role": "Reserved argument `parent` (`spec/core.md` 4.1.2, 4.3.1)",
-        "Allowed in `--input`": "Yes (`\"parent\": \"…\"`)"
+        "operand": "`--parent <ID>`",
+        "role": "Reserved argument `parent` (`spec/core.md` 4.1.2, 4.3.1)",
+        "input": "Yes (`\"parent\": \"…\"`)"
       }
     },
     {
@@ -42,9 +58,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--where <JSON>`",
-        "Core argument or transport role": "Reserved argument `where` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3)",
-        "Allowed in `--input`": "Yes (`\"where\": {…}`)"
+        "operand": "`--where <JSON>`",
+        "role": "Reserved argument `where` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3)",
+        "input": "Yes (`\"where\": {…}`)"
       }
     },
     {
@@ -55,9 +71,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--sort <PATHS>`",
-        "Core argument or transport role": "Reserved argument `sort` (`spec/core.md` 8.3, `spec/annex-query.md` Q4), comma-separated outside bracketed keys",
-        "Allowed in `--input`": "Yes (`\"sort\": [\"…\"]`)"
+        "operand": "`--sort <PATHS>`",
+        "role": "Reserved argument `sort` (`spec/core.md` 8.3, `spec/annex-query.md` Q4), comma-separated outside bracketed keys",
+        "input": "Yes (`\"sort\": [\"…\"]`)"
       }
     },
     {
@@ -68,9 +84,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--include <JSON>`",
-        "Core argument or transport role": "Reserved argument `include` (`spec/core.md` 8.3, `spec/annex-query.md` Q5)",
-        "Allowed in `--input`": "Yes (`\"include\": {…}`)"
+        "operand": "`--include <JSON>`",
+        "role": "Reserved argument `include` (`spec/core.md` 8.3, `spec/annex-query.md` Q5)",
+        "input": "Yes (`\"include\": {…}`)"
       }
     },
     {
@@ -81,22 +97,22 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--json`",
-        "Core argument or transport role": "Transport output selection (3.1)",
-        "Allowed in `--input`": "Never (not an argument)"
+        "operand": "`--json`",
+        "role": "Transport output selection (3.1)",
+        "input": "Never (not an argument)"
       }
     },
     {
       "key": "--input <JSON|FILE|->",
-      "spec": "cli-command-line",
+      "spec": "cli-input",
       "anchor": "spec/binding-cli.md 3.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--input <JSON|FILE|->`",
-        "Core argument or transport role": "Transport input document framing (7.1)",
-        "Allowed in `--input`": "Never (not an argument)"
+        "operand": "`--input <JSON|FILE|->`",
+        "role": "Transport input document framing (7.1)",
+        "input": "Never (not an argument)"
       }
     },
     {
@@ -107,9 +123,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--help`, `-h`",
-        "Core argument or transport role": "Human help text (5.1)",
-        "Allowed in `--input`": "Never (not an argument)"
+        "operand": "`--help`, `-h`",
+        "role": "Human help text (5.1)",
+        "input": "Never (not an argument)"
       }
     },
     {
@@ -120,9 +136,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--version`, `-V`",
-        "Core argument or transport role": "Human version text (5.1)",
-        "Allowed in `--input`": "Never (not an argument)"
+        "operand": "`--version`, `-V`",
+        "role": "Human version text (5.1)",
+        "input": "Never (not an argument)"
       }
     },
     {
@@ -133,9 +149,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--commit`",
-        "Core argument or transport role": "Control argument `commit: true` (`spec/core.md` 7.5)",
-        "Allowed in `--input`": "Never (control argument)"
+        "operand": "`--commit`",
+        "role": "Control argument `commit: true` (`spec/core.md` 7.5)",
+        "input": "Never (control argument)"
       }
     },
     {
@@ -146,9 +162,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--plan-digest <DIGEST>`",
-        "Core argument or transport role": "Control argument `planDigest` (`spec/core.md` 7.5)",
-        "Allowed in `--input`": "Never (control argument)"
+        "operand": "`--plan-digest <DIGEST>`",
+        "role": "Control argument `planDigest` (`spec/core.md` 7.5)",
+        "input": "Never (control argument)"
       }
     },
     {
@@ -159,9 +175,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--limit <N>`",
-        "Core argument or transport role": "Control argument `limit` (`spec/core.md` 8.1)",
-        "Allowed in `--input`": "Never (control argument)"
+        "operand": "`--limit <N>`",
+        "role": "Control argument `limit` (`spec/core.md` 8.1)",
+        "input": "Never (control argument)"
       }
     },
     {
@@ -172,9 +188,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--cursor <CURSOR>`",
-        "Core argument or transport role": "Control argument `cursor` (`spec/core.md` 8.1)",
-        "Allowed in `--input`": "Never (control argument)"
+        "operand": "`--cursor <CURSOR>`",
+        "role": "Control argument `cursor` (`spec/core.md` 8.1)",
+        "input": "Never (control argument)"
       }
     },
     {
@@ -185,9 +201,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--all`",
-        "Core argument or transport role": "Control argument `all: true` (`spec/core.md` 8.1)",
-        "Allowed in `--input`": "Never (control argument)"
+        "operand": "`--all`",
+        "role": "Control argument `all: true` (`spec/core.md` 8.1)",
+        "input": "Never (control argument)"
       }
     },
     {
@@ -198,9 +214,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--fields <PATHS>`",
-        "Core argument or transport role": "Control argument `fields` (`spec/core.md` 8.2), split on `,` outside bracketed keys (`spec/annex-fields.md` F1)",
-        "Allowed in `--input`": "Never (control argument)"
+        "operand": "`--fields <PATHS>`",
+        "role": "Control argument `fields` (`spec/core.md` 8.2), split on `,` outside bracketed keys (`spec/annex-fields.md` F1)",
+        "input": "Never (control argument)"
       }
     },
     {
@@ -211,9 +227,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--dry-run`",
-        "Core argument or transport role": "Reserved argument `dryRun: true` (`spec/core.md` 7.6)",
-        "Allowed in `--input`": "Yes (`\"dryRun\": true`)"
+        "operand": "`--dry-run`",
+        "role": "Reserved argument `dryRun: true` (`spec/core.md` 7.6)",
+        "input": "Yes (`\"dryRun\": true`)"
       }
     },
     {
@@ -224,9 +240,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--idempotency-key <KEY>`",
-        "Core argument or transport role": "Reserved argument `idempotencyKey` (`spec/core.md` 7.4)",
-        "Allowed in `--input`": "Yes (`\"idempotencyKey\": \"…\"`)"
+        "operand": "`--idempotency-key <KEY>`",
+        "role": "Reserved argument `idempotencyKey` (`spec/core.md` 7.4)",
+        "input": "Yes (`\"idempotencyKey\": \"…\"`)"
       }
     },
     {
@@ -237,9 +253,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--wait`",
-        "Core argument or transport role": "Reserved argument `wait: true` (`spec/core.md` 9.2)",
-        "Allowed in `--input`": "Yes (`\"wait\": true`)"
+        "operand": "`--wait`",
+        "role": "Reserved argument `wait: true` (`spec/core.md` 9.2)",
+        "input": "Yes (`\"wait\": true`)"
       }
     },
     {
@@ -250,9 +266,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "CLI operand or flag": "`--timeout <DURATION>`",
-        "Core argument or transport role": "Reserved argument `timeout` (`spec/core.md` 9.2)",
-        "Allowed in `--input`": "Yes (`\"timeout\": \"…\"`)"
+        "operand": "`--timeout <DURATION>`",
+        "role": "Reserved argument `timeout` (`spec/core.md` 9.2)",
+        "input": "Yes (`\"timeout\": \"…\"`)"
       }
     }
   ]

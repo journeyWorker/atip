@@ -4,9 +4,30 @@
   "source": {
     "document": "core",
     "anchor": "4.3.1",
-    "form": "table",
-    "keys": "first"
+    "form": "table"
   },
+  "columns": [
+    {
+      "header": "Name",
+      "member": "$key",
+      "format": "code"
+    },
+    {
+      "header": "`valueType` and domain",
+      "member": "value",
+      "format": "text"
+    },
+    {
+      "header": "Meaning",
+      "member": "meaning",
+      "format": "text"
+    },
+    {
+      "header": "Control",
+      "member": "control",
+      "format": "yes-no"
+    }
+  ],
   "rows": [
     {
       "key": "id",
@@ -16,10 +37,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`id`",
-        "`valueType` and domain": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
-        "Meaning": "Target item identifier on `get`, `update`, `delete` and `on: \"item\"` actions (`required: true`, 4.1.4)",
-        "Control": "No"
+        "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
+        "meaning": "Target item identifier on `get`, `update`, `delete` and `on: \"item\"` actions (`required: true`, 4.1.4)",
+        "control": false
       }
     },
     {
@@ -30,10 +50,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`parent`",
-        "`valueType` and domain": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
-        "Meaning": "Parent item identifier on every operation of a collection with `parent` (`required: true`, 4.1.2, 4.1.4)",
-        "Control": "No"
+        "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
+        "meaning": "Parent item identifier on every operation of a collection with `parent` (`required: true`, 4.1.2, 4.1.4)",
+        "control": false
       }
     },
     {
@@ -44,10 +63,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`where`",
-        "`valueType` and domain": "`json` (schema `#/schemas/Where`, `spec/annex-query.md` Q6)",
-        "Meaning": "Filter conditions on a collection with `query` (8.3, `spec/annex-query.md` Q1–Q3)",
-        "Control": "No"
+        "value": "`json` (schema `#/schemas/Where`, `spec/annex-query.md` Q6)",
+        "meaning": "Filter conditions on a collection with `query` (8.3, `spec/annex-query.md` Q1–Q3)",
+        "control": false
       }
     },
     {
@@ -58,10 +76,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`sort`",
-        "`valueType` and domain": "repeatable `string`",
-        "Meaning": "Sort order field paths (`-field` for descending) on a collection with `query` (8.3, `spec/annex-query.md` Q4)",
-        "Control": "No"
+        "value": "repeatable `string`",
+        "meaning": "Sort order field paths (`-field` for descending) on a collection with `query` (8.3, `spec/annex-query.md` Q4)",
+        "control": false
       }
     },
     {
@@ -72,10 +89,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`include`",
-        "`valueType` and domain": "`json` (schema `#/schemas/Include`, `spec/annex-query.md` Q6)",
-        "Meaning": "Related items to embed per item on a collection with `query.relations` (8.3, `spec/annex-query.md` Q5)",
-        "Control": "No"
+        "value": "`json` (schema `#/schemas/Include`, `spec/annex-query.md` Q6)",
+        "meaning": "Related items to embed per item on a collection with `query.relations` (8.3, `spec/annex-query.md` Q5)",
+        "control": false
       }
     },
     {
@@ -86,10 +102,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`commit`",
-        "`valueType` and domain": "`boolean`",
-        "Meaning": "Carry out the previewed destructive plan (7.5)",
-        "Control": "Yes"
+        "value": "`boolean`",
+        "meaning": "Carry out the previewed destructive plan (7.5)",
+        "control": true
       }
     },
     {
@@ -100,10 +115,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`planDigest`",
-        "`valueType` and domain": "`string`",
-        "Meaning": "Digest of the previewed plan to commit (7.5)",
-        "Control": "Yes"
+        "value": "`string`",
+        "meaning": "Digest of the previewed plan to commit (7.5)",
+        "control": true
       }
     },
     {
@@ -114,10 +128,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`limit`",
-        "`valueType` and domain": "`integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared)",
-        "Meaning": "Maximum number of items to return in one page (8.1)",
-        "Control": "Yes"
+        "value": "`integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared)",
+        "meaning": "Maximum number of items to return in one page (8.1)",
+        "control": true
       }
     },
     {
@@ -128,10 +141,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`cursor`",
-        "`valueType` and domain": "`string`",
-        "Meaning": "Opaque continuation token from `meta.page.nextCursor` (8.1)",
-        "Control": "Yes"
+        "value": "`string`",
+        "meaning": "Opaque continuation token from `meta.page.nextCursor` (8.1)",
+        "control": true
       }
     },
     {
@@ -142,10 +154,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`all`",
-        "`valueType` and domain": "`boolean`",
-        "Meaning": "Return all items without a page bound (8.1)",
-        "Control": "Yes"
+        "value": "`boolean`",
+        "meaning": "Return all items without a page bound (8.1)",
+        "control": true
       }
     },
     {
@@ -156,10 +167,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`fields`",
-        "`valueType` and domain": "repeatable `string` (`fieldPath`, `spec/annex-fields.md` F1)",
-        "Meaning": "Project `data` to the listed field paths (8.2)",
-        "Control": "Yes"
+        "value": "repeatable `string` (`fieldPath`, `spec/annex-fields.md` F1)",
+        "meaning": "Project `data` to the listed field paths (8.2)",
+        "control": true
       }
     },
     {
@@ -170,10 +180,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`dryRun`",
-        "`valueType` and domain": "`boolean`",
-        "Meaning": "Run every check and precondition and change nothing (7.6)",
-        "Control": "No"
+        "value": "`boolean`",
+        "meaning": "Run every check and precondition and change nothing (7.6)",
+        "control": false
       }
     },
     {
@@ -184,10 +193,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`idempotencyKey`",
-        "`valueType` and domain": "`string`, `domain.pattern` `^[!-~]{1,255}$`",
-        "Meaning": "Caller-chosen retry identity (7.4): 1 to 255 printable ASCII characters, no space and no control character",
-        "Control": "No"
+        "value": "`string`, `domain.pattern` `^[!-~]{1,255}$`",
+        "meaning": "Caller-chosen retry identity (7.4): 1 to 255 printable ASCII characters, no space and no control character",
+        "control": false
       }
     },
     {
@@ -198,10 +206,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`wait`",
-        "`valueType` and domain": "`boolean`",
-        "Meaning": "Wait for accepted work on a monitor operation (9.2)",
-        "Control": "No"
+        "value": "`boolean`",
+        "meaning": "Wait for accepted work on a monitor operation (9.2)",
+        "control": false
       }
     },
     {
@@ -212,10 +219,9 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Name": "`timeout`",
-        "`valueType` and domain": "`string` (duration, `spec/annex-design.md` S1 item 6)",
-        "Meaning": "Maximum time a monitor with `wait: true` waits (9.2)",
-        "Control": "No"
+        "value": "`string` (duration, `spec/annex-design.md` S1 item 6)",
+        "meaning": "Maximum time a monitor with `wait: true` waits (9.2)",
+        "control": false
       }
     }
   ]

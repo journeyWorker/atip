@@ -1,2 +1,2 @@
-R2
-R7
+R2 spec/ATIP-0002-new.md: the header does not validate against ATIP-0000.header.schema.json: /: lacks conformance
+R7 spec/ATIP-0002-new.md: is candidate and has no conformance

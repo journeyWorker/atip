@@ -1,1 +1,2 @@
-R5
+R5 spec/registries/fx-names.json: the row NEW names the spec ATIP-0009, which does not exist
+R5 spec/ATIP-0002-new.md: registers fx-names and owns no row in it

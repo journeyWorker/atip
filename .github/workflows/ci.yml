@@ -1,7 +1,8 @@
 name: CI
 
 # One job per OS, the same steps `just ci` runs locally, in the same order:
-#   scripts/validate.sh                      the examples against the schemas, the spec's cross-references, the plan digest
+#   scripts/validate.sh                      the examples against the schemas, the spec's cross-references, the rules of ATIP-0000 11
+#                                            over spec/ (against SPECS_BASE), the plan digest
 #                                            vectors and the Rust column of the pattern record (scripts/regex-parity)
 #   scripts/check_visibility.sh              no pub(super) / pub(in ..) in crate sources
 #   cargo fmt --check                        formatting
@@ -49,6 +50,9 @@ jobs:
         os: [ubuntu-26.04, macos-26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the whole history: scripts/validate.sh compares the specifications with their base (SPECS_BASE), a commit before this one
+          fetch-depth: 0
 
       - name: Install Rust
         uses: ./.github/actions/setup-rust
@@ -72,6 +76,9 @@ jobs:
         run: cargo fetch --locked
 
       - name: scripts/validate.sh
+        env:
+          # the commit the change is merged onto: the base branch's head of a pull request, the previous head of main on a push
+          SPECS_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: scripts/validate.sh
 
       - name: scripts/check_visibility.sh

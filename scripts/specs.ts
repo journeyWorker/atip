@@ -18,8 +18,9 @@
 //   X3  the level a header states (`x-level`)
 //
 // Fixtures. Each directory of scripts/fixtures/specs/ is a set of files laid over the files of `valid/`. Its file `expect` lists,
-// one per line, the rules the set breaks (empty for a valid set), and may say `base`: the base is then `valid/` (with the files of
-// the set's own `base/` directory laid over it). Its file `delete` lists paths removed from `valid/`. spec/INDEX.md and
+// one per line, every problem the check must find in it, as the check words it (rule, file, message; empty for a valid set); the
+// self-test compares the lines, not only the rules. A file `against-base` says the set is checked against a base: `valid/` with
+// the files of the set's own `base/` directory laid over it. A file `delete` lists paths removed from `valid/`. spec/INDEX.md and
 // spec/CHANGES.md of a set are generated from its headers, except in the sets named `r4-*`, which carry their own.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -29,7 +30,10 @@ type JO = { [key: string]: Json }
 const isObject = (v: Json | undefined): v is JO => typeof v === "object" && v !== null && !Array.isArray(v)
 const asList = (v: Json | undefined): Json[] => (Array.isArray(v) ? v : [])
 const asString = (v: Json | undefined): string => (typeof v === "string" ? v : "")
-const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) === JSON.stringify(b)
+/** JSON with the members of every object in key order, so that two values are the same whatever order their members came in. */
+const canonical = (v: Json | undefined): string =>
+  v === undefined ? "undefined" : JSON.stringify(v, (_key, x: unknown) => (typeof x === "object" && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))
+const same = (a: Json | undefined, b: Json | undefined) => canonical(a) === canonical(b)
 
 // ---- the files of a repository, of its base, or of a fixture ----
 type Root = { read(rel: string): string | undefined; list(rel: string): string[]; exists(rel: string): boolean }
@@ -98,7 +102,8 @@ const validate = (schema: Json, value: Json, root: JO, path: string, out: string
     validate(target, value, root, path, out)
   }
   const type = schema["type"]
-  if (typeof type === "string" && typeOf(value) !== type) return void out.push(`${at}: is a ${typeOf(value)}, not a ${type}`)
+  const types = Array.isArray(type) ? type : typeof type === "string" ? [type] : undefined
+  if (types !== undefined && !types.some((t) => (t === "integer" ? Number.isInteger(value) : typeOf(value) === t))) return void out.push(`${at}: is a ${typeOf(value)}, not ${types.join(" or ")}`)
   if (Array.isArray(schema["enum"]) && !schema["enum"].some((e) => same(e, value))) out.push(`${at}: is not one of ${JSON.stringify(schema["enum"])}`)
   if ("const" in schema && !same(schema["const"], value)) out.push(`${at}: is not ${JSON.stringify(schema["const"])}`)
   if (typeof value === "string") {
@@ -107,7 +112,7 @@ const validate = (schema: Json, value: Json, root: JO, path: string, out: string
   }
   if (Array.isArray(value)) {
     if (typeof schema["minItems"] === "number" && value.length < schema["minItems"]) out.push(`${at}: has fewer than ${schema["minItems"]} items`)
-    if (schema["uniqueItems"] === true && new Set(value.map((v) => JSON.stringify(v))).size !== value.length) out.push(`${at}: has an item twice`)
+    if (schema["uniqueItems"] === true && new Set(value.map((v) => canonical(v))).size !== value.length) out.push(`${at}: has an item twice`)
     if (schema["items"] !== undefined) value.forEach((item, i) => validate(schema["items"] as Json, item, root, `${path}/${i}`, out))
   }
   if (isObject(value)) {
@@ -193,32 +198,26 @@ const sectionLines = (text: string, anchor: string): string[] | undefined => {
   return out
 }
 const splitRow = (line: string): string[] => line.replace(/^\|\s?/, "").replace(/\s?\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"))
-type SourceRow = { keys: string[]; data: JO }
-/** The rows a registry's `source` names in the text of its specification: `table` (the first table of the section), `bullets` (the reasons under each code) or `numbered` (the bold-titled items of a numbered list). */
-const readSource = (text: string, source: JO): SourceRow[] | string => {
+/** What a registry's `source` names in the text of its specification: a table (its header cells and the cells of each row), or rows keyed by the registry's keys (`bullets`: the reasons under each code; `numbered`: the bold-titled items of a numbered list). */
+type Source = { table: { header: string[]; rows: string[][] } } | { keyed: Map<string, JO> } | string
+const readSource = (text: string, source: JO): Source => {
   const anchor = asString(source["anchor"])
   const lines = sectionLines(text, anchor)
   if (lines === undefined) return `no section ${anchor}`
   const form = asString(source["form"])
-  const rows: SourceRow[] = []
   if (form === "table") {
     const first = lines.findIndex((l) => l.startsWith("|"))
     if (first < 0) return `no table under ${anchor}`
-    const head = splitRow(lines[first] ?? "")
-    for (let i = first + 2; i < lines.length && (lines[i] ?? "").startsWith("|"); i++) {
-      const cells = splitRow(lines[i] ?? "")
-      const data: JO = {}
-      head.forEach((h, n) => (data[h] = cells[n] ?? ""))
-      const names = [...(cells[0] ?? "").matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "")
-      const mode = asString(source["keys"])
-      const keys = mode === "cell" ? [cells[0] ?? ""] : mode === "first" ? names.slice(0, 1) : names
-      rows.push({ keys, data })
-    }
-  } else if (form === "bullets") {
+    const rows: string[][] = []
+    for (let i = first + 2; i < lines.length && (lines[i] ?? "").startsWith("|"); i++) rows.push(splitRow(lines[i] ?? ""))
+    return { table: { header: splitRow(lines[first] ?? ""), rows } }
+  }
+  const keyed = new Map<string, JO>()
+  if (form === "bullets") {
     let code = ""
-    let current: { key: string; data: JO } | undefined
+    let current: { key: string; data: { code: string; qualifier: string; text: string } } | undefined
     const flush = () => {
-      if (current !== undefined) rows.push({ keys: [current.key], data: { ...current.data, text: asString(current.data["text"]).replace(/\s+/g, " ").trim() } })
+      if (current !== undefined) keyed.set(current.key, { ...current.data, text: current.data.text.replace(/\s+/g, " ").trim() })
       current = undefined
     }
     for (const line of lines.slice(1)) {
@@ -228,26 +227,59 @@ const readSource = (text: string, source: JO): SourceRow[] | string => {
         flush()
         code = top[1] ?? ""
         const rest = top[2] ?? ""
-        if (/^(?:`[A-Z_]+`(?:, )?)+\.$/.test(rest)) for (const m of rest.matchAll(/`([A-Z_]+)`/g)) rows.push({ keys: [`${code}/${m[1]}`], data: { code, qualifier: "", text: "" } })
+        if (/^(?:`[A-Z_]+`(?:, )?)+\.$/.test(rest)) for (const m of rest.matchAll(/`([A-Z_]+)`/g)) keyed.set(`${code}/${m[1]}`, { code, qualifier: "", text: "" })
       } else if (sub !== null) {
         flush()
         current = { key: `${code}/${sub[1]}`, data: { code, qualifier: sub[2] ?? "", text: sub[3] ?? "" } }
-      } else if (current !== undefined && /^ {4}\S/.test(line)) current.data["text"] = `${asString(current.data["text"])} ${line.trim()}`
+      } else if (current !== undefined && /^ {4}\S/.test(line)) current.data.text = `${current.data.text} ${line.trim()}`
       else if (line.trim() === "") flush()
     }
     flush()
   } else if (form === "numbered") {
     for (const line of lines.slice(1)) {
       const m = /^(\d+)\. \*\*(.*?)\*\*/.exec(line)
-      if (m !== null) rows.push({ keys: [`${anchor} rule ${m[1]}`], data: { title: m[2] ?? "" } })
+      if (m !== null) keyed.set(`${anchor} rule ${m[1]}`, { number: Number(m[1]), title: m[2] ?? "" })
     }
   } else return `unknown form ${form}`
-  return rows
+  return { keyed }
+}
+
+// The cell a registry's column makes of a row: the column mapping is stated once, in the head of the registry file (`columns`).
+const renderCell = (column: JO, row: Row): string => {
+  const member = asString(column["member"])
+  const value: Json = member === "$key" ? row.key : (row.data?.[member] ?? null)
+  switch (asString(column["format"])) {
+    case "text": return asString(value)
+    case "code": return `\`${asString(value)}\``
+    case "code-or-dash": return value === null ? "—" : `\`${asString(value)}\``
+    case "yes-no": return value === true ? "Yes" : "No"
+    case "bool": return `\`${String(value)}\``
+    case "bool-or-dash": return value === null ? "—" : `\`${String(value)}\``
+    case "status-line": return `\`${String(value)} ${asString(row.data?.["phrase"])}\``
+    default: throw new Error(`unknown column format ${asString(column["format"])}`)
+  }
+}
+/** The table a registry renders to: one row of cells for each row, or for each run of rows with the same data when the registry is `grouped` (their keys then share the first cell). */
+const renderTable = (registry: Registry): { header: string[]; rows: Array<{ key: string; cells: string[] }> } => {
+  const columns = asList(registry.doc["columns"]).filter(isObject)
+  const groups: Row[][] = []
+  for (const row of registry.rows) {
+    const last = groups.at(-1)
+    if (registry.doc["grouped"] === true && last !== undefined && same(last[0]?.data, row.data)) last.push(row)
+    else groups.push([row])
+  }
+  return {
+    header: columns.map((c) => asString(c["header"])),
+    rows: groups.map((group) => ({
+      key: group[0]?.key ?? "",
+      cells: columns.map((c) => (asString(c["member"]) === "$key" ? group.map((r) => renderCell(c, r)).join(", ") : renderCell(c, group[0] as Row))),
+    })),
+  }
 }
 
 // ---- the parameters (spec/PARAMETERS.md) ----
 type Params = { present: boolean; error?: string; prefix: string; parties: string[]; gaps: string[]; unset: string[]; registries: string[]; implementations?: number }
-const UNSETTABLE = ["editor", "deprecation-window", "admissions", "implementations-other-parties"]
+const UNSETTABLE = ["deprecation-window", "admissions", "implementations-other-parties"]
 const loadParams = (root: Root): Params => {
   const text = root.read("spec/PARAMETERS.md")
   if (text === undefined) return { present: false, prefix: "ATIP", parties: [], gaps: [], unset: [], registries: [] }
@@ -374,7 +406,13 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
         else if (statusOf(s) === "stable" && ["draft", "candidate"].includes(statusOf(target))) bad("R3", `spec/${s.file}`, `is stable and depends on ${id}, which is ${statusOf(target)}`)
       } else if (!pins.includes(dep)) bad("R3", `spec/${s.file}`, `depends ${dep} of another repository, and no revision entry pins it with that repository's commit`)
     }
-    for (const member of ["replaces", "replaced-by"]) for (const id of listOf(s.header[member])) if (mine(id) && !byId.has(id)) bad("R3", `spec/${s.file}`, `${member} ${id}, which is no file of this repository`)
+    for (const member of ["replaces", "replaced-by"]) {
+      for (const id of listOf(s.header[member])) {
+        if (mine(id)) {
+          if (!byId.has(id)) bad("R3", `spec/${s.file}`, `${member} ${id}, which is no file of this repository`)
+        } else if (!pins.some((p) => p.startsWith(`${id}@`))) bad("R3", `spec/${s.file}`, `${member} ${id} of another repository, and no revision entry pins it with that repository's commit`)
+      }
+    }
   }
 
   // R5
@@ -387,7 +425,11 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
     const times = new Map<string, number>()
     for (const row of r.rows) {
       times.set(row.key, (times.get(row.key) ?? 0) + 1)
-      if (!byId.has(row.spec) && !slugs.includes(row.spec)) bad("R5", `spec/registries/${r.file}`, `the row ${row.key} names the spec ${row.spec}, which does not exist`)
+      if (!byId.has(row.spec)) {
+        const numbered = specs.find((s) => s.file === `${s.id}-${row.spec}.md`)
+        if (numbered !== undefined) bad("R5", `spec/registries/${r.file}`, `the row ${row.key} names the slug ${row.spec}, and spec/${numbered.file} now exists: name ${numbered.id}`)
+        else if (!slugs.includes(row.spec)) bad("R5", `spec/registries/${r.file}`, `the row ${row.key} names the spec ${row.spec}, which does not exist`)
+      }
     }
     for (const [key, n] of times) if (n > 1) bad("R5", `spec/registries/${r.file}`, `the key ${key} is in the registry ${n} times`)
     const declared = isObject(r.doc["declared-in"]) ? r.doc["declared-in"] : undefined
@@ -433,11 +475,12 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
       const added = revisionsOf(s).slice(revisionsOf(was).length)
       if ((statusOf(s) !== statusOf(was) || lastRev(s) !== lastRev(was)) && added.length === 0) bad("R6", `spec/${s.file}`, `its status or revision changed (${statusOf(was)} ${lastRev(was)} to ${statusOf(s)} ${lastRev(s)}) and no revision entry was added`)
       if (!everStable(s.id)) continue
+      // ATIP-0000 8.2: an incompatible change, a withdrawal, or a deprecation because a spec replaces it needs the decision, cited by the entry that makes it
+      const changed = statusOf(s) !== statusOf(was)
+      const covered = changed && (statusOf(s) === "withdrawn" || (statusOf(s) === "deprecated" && listOf(s.header["replaced-by"]).length > 0))
+      if (covered && !added.some((e) => asString(e["status"]) === statusOf(s))) bad("R6", `spec/${s.file}`, `its status changed to ${statusOf(s)}, which ATIP-0000 8.2 covers, and no added entry records it in status, so no entry cites the decision`)
       for (const e of added) {
-        const incompatible = asString(e["class"]) === "major"
-        const withdrawal = asString(e["status"]) === "withdrawn"
-        const replaced = asString(e["status"]) === "deprecated" && listOf(s.header["replaced-by"]).length > 0
-        if (!(incompatible || withdrawal || replaced)) continue
+        if (!(asString(e["class"]) === "major" || (covered && asString(e["status"]) === statusOf(s)))) continue
         const decision = asString(e["decision"])
         if (decision === "") bad("R6", `spec/${s.file}`, `entry ${asString(e["rev"])} is a change of a contract that was ever stable (ATIP-0000 8.2) and cites no decision`)
         else if (!head.exists(decision)) bad("R6", `spec/${s.file}`, `entry ${asString(e["rev"])} cites the decision ${decision}, which is not a file`)
@@ -473,29 +516,47 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
     else if (have !== text) bad("R4", `spec/${file}`, "differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)")
   }
 
-  // X1: each registry against the table, list or rules it was taken from
+  // X1: each registry against the table, list or rules it was taken from. A table is compared as the registry renders it with its
+  // `columns`, row by row on the first cell; a list or numbered rules are compared by key and data.
   for (const r of registries) {
     const source = isObject(r.doc["source"]) ? r.doc["source"] : undefined
     if (source === undefined) continue
     const document = asString(source["document"])
+    const where = `spec/registries/${r.file}`
+    const place = `spec/${document}.md ${asString(source["anchor"])}`
     const text = head.read(`spec/${document}.md`)
     if (text === undefined) {
-      bad("X1", `spec/registries/${r.file}`, `source names spec/${document}.md, which does not exist`)
+      bad("X1", where, `source names spec/${document}.md, which does not exist`)
       continue
     }
-    const rows = readSource(text, source)
-    if (typeof rows === "string") {
-      bad("X1", `spec/registries/${r.file}`, `${rows} in spec/${document}.md`)
+    const read = readSource(text, source)
+    if (typeof read === "string") {
+      bad("X1", where, `${read} in spec/${document}.md`)
       continue
     }
-    const wanted = new Map<string, JO>()
-    for (const row of rows) for (const key of row.keys) wanted.set(key, row.data)
-    for (const [key, data] of wanted) {
-      const have = r.rows.find((row) => row.key === key)
-      if (have === undefined) bad("X1", `spec/registries/${r.file}`, `spec/${document}.md ${asString(source["anchor"])} has the row ${key} and the registry has none`)
-      else if (!same(have.data, data)) bad("X1", `spec/registries/${r.file}`, `the row ${key} disagrees with spec/${document}.md ${asString(source["anchor"])} in ${Object.keys(data).filter((c) => !same(have.data?.[c], data[c])).join(", ") || "its cells"}`)
+    if ("table" in read) {
+      const rendered = renderTable(r)
+      if (!same(rendered.header, read.table.header)) bad("X1", where, `the columns render the header ${JSON.stringify(rendered.header)} and ${place} has ${JSON.stringify(read.table.header)}`)
+      const shown = (c: string | undefined) => JSON.stringify((c ?? "").length > 60 ? `${(c ?? "").slice(0, 57)}...` : (c ?? ""))
+      const wanted = new Map(read.table.rows.map((cells) => [cells[0] ?? "", cells]))
+      for (const row of rendered.rows) {
+        const cells = wanted.get(row.cells[0] ?? "")
+        if (cells === undefined) bad("X1", where, `the row ${row.key} renders as ${shown(row.cells[0])}, which is the first cell of no row of ${place}`)
+        else {
+          const differing = rendered.header.map((h, n) => ({ h, n })).filter(({ n }) => row.cells[n] !== cells[n])
+          if (differing.length > 0) bad("X1", where, `the row ${row.key} disagrees with ${place} in ${differing.map(({ h }) => JSON.stringify(h)).join(", ")}: the registry renders ${shown(row.cells[differing[0]?.n ?? 0])} and the spec has ${shown(cells[differing[0]?.n ?? 0])}`)
+        }
+      }
+      const rendering = new Set(rendered.rows.map((row) => row.cells[0]))
+      for (const cells of read.table.rows) if (!rendering.has(cells[0] ?? "")) bad("X1", where, `${place} has the row ${shown(cells[0])} and the registry has none`)
+    } else {
+      for (const [key, data] of read.keyed) {
+        const have = r.rows.find((row) => row.key === key)
+        if (have === undefined) bad("X1", where, `${place} has the row ${key} and the registry has none`)
+        else if (!same(have.data, data)) bad("X1", where, `the row ${key} disagrees with ${place} in ${Object.keys(data).filter((c) => !same(have.data?.[c], data[c])).join(", ") || "its members"}`)
+      }
+      for (const row of r.rows) if (!read.keyed.has(row.key)) bad("X1", where, `the row ${row.key} is in no row of ${place}`)
     }
-    for (const row of r.rows) if (!wanted.has(row.key)) bad("X1", `spec/registries/${r.file}`, `the row ${row.key} is in no row of spec/${document}.md ${asString(source["anchor"])}`)
   }
 
   // X2: the parameters; one a specification needs must be set
@@ -505,7 +566,6 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
   const needs = (name: string, why: string) => {
     if (params.unset.includes(name)) bad("X2", "spec/PARAMETERS.md", `${name} is not set, and ${why}`)
   }
-  if (specs.some((s) => s.id !== idOf(0))) needs("editor", "a specification other than the grammar has been numbered, which the editor does (ATIP-0000 2.2)")
   if (specs.some((s) => ["deprecated", "withdrawn"].includes(statusOf(s)))) needs("deprecation-window", "a specification is deprecated or withdrawn (ATIP-0000 4.1)")
   if (specs.some((s) => statusOf(s) === "stable")) {
     needs("admissions", "a specification is stable (ATIP-0000 8.2)")
@@ -530,37 +590,43 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
 }
 
 // ---- the self-test ----
-const selfTest = (repo: string): number => {
+/** The problems the check finds in a fixture: the files of `valid/` with the fixture's laid over them. */
+const fixtureProblems = (repo: string, name: string): string[] => {
   const dir = join(repo, "scripts", "fixtures", "specs")
   const valid = walk(join(dir, "valid"))
-  const schemas = dirRoot(repo)
+  const own = walk(join(dir, name))
+  const layer = (under: Map<string, string>, over: (rel: string) => string | undefined) => {
+    const files = new Map(under)
+    for (const [rel, text] of own) {
+      const at = over(rel)
+      if (at !== undefined) files.set(at, text)
+    }
+    return files
+  }
+  const marker = (rel: string) => ["expect", "against-base", "delete"].includes(rel)
+  const head = layer(valid, (rel) => (marker(rel) || rel.startsWith("base/") ? undefined : rel))
+  for (const rel of (own.get("delete") ?? "").split("\n").map((l) => l.trim()).filter((l) => l !== "")) head.delete(rel)
+  if (!name.startsWith("r4-")) for (const [file, text] of Object.entries(generate(loadSpecs(memRoot(head))))) head.set(`spec/${file}`, text)
+  const base = own.has("against-base") ? layer(valid, (rel) => (rel.startsWith("base/") ? rel.slice("base/".length) : undefined)) : undefined
+  return check(memRoot(head), base === undefined ? undefined : memRoot(base), dirRoot(repo), slugsOf(memRoot(head))).problems
+}
+
+const selfTest = (repo: string): number => {
+  const dir = join(repo, "scripts", "fixtures", "specs")
   const rulesBroken = new Set<string>()
   let failed = 0
   let ran = 0
   for (const name of readdirSync(dir).sort()) {
-    const own = walk(join(dir, name))
-    const expected = (own.get("expect") ?? "").split("\n").map((l) => l.trim()).filter((l) => l !== "")
-    const wantsBase = expected.includes("base")
-    const rules = expected.filter((l) => l !== "base").sort()
-    const layer = (under: Map<string, string>, prefix: string) => {
-      const files = new Map(under)
-      for (const [rel, text] of own) if (rel.startsWith(prefix) && !["expect", "delete"].includes(rel)) files.set(rel.slice(prefix.length), text)
-      return files
-    }
-    const headFiles = new Map(valid)
-    for (const [rel, text] of own) if (!["expect", "delete"].includes(rel) && !rel.startsWith("base/")) headFiles.set(rel, text)
-    for (const rel of (own.get("delete") ?? "").split("\n").map((l) => l.trim()).filter((l) => l !== "")) headFiles.delete(rel)
-    if (!name.startsWith("r4-")) for (const [file, text] of Object.entries(generate(loadSpecs(memRoot(headFiles))))) headFiles.set(`spec/${file}`, text)
-    const baseFiles = wantsBase ? layer(valid, "base/") : undefined
-    const result = check(memRoot(headFiles), baseFiles === undefined ? undefined : memRoot(baseFiles), schemas, [])
-    const got = [...new Set(result.problems.map((p) => p.split(" ")[0] ?? ""))].sort()
+    const expected = (readFileSync(join(dir, name, "expect"), "utf8")).split("\n").filter((l) => l !== "").sort()
+    const got = fixtureProblems(repo, name).sort()
     ran++
-    for (const rule of rules) rulesBroken.add(rule)
-    if (!same(got, rules)) {
+    for (const line of expected) rulesBroken.add(line.split(" ")[0] ?? "")
+    if (!same(got, expected)) {
       failed++
-      console.log(`FAIL  fixture ${name}: expected ${rules.join(", ") || "no problem"}, got ${got.join(", ") || "no problem"}`)
-      for (const p of result.problems) console.log(`        ${p}`)
-    } else console.log(`ok    fixture ${name}: ${rules.length === 0 ? "valid" : `${rules.join(", ")}: ${result.problems[0]}`}`)
+      console.log(`FAIL  fixture ${name}`)
+      for (const line of expected.filter((l) => !got.includes(l))) console.log(`        expected: ${line}`)
+      for (const line of got.filter((l) => !expected.includes(l))) console.log(`        got:      ${line}`)
+    } else console.log(`ok    fixture ${name}: ${expected.length === 0 ? "valid" : expected[0]}`)
   }
   for (const rule of ["R1", "R2", "R3", "R4", "R5", "R6", "R7"]) {
     if (!rulesBroken.has(rule)) {
@@ -584,6 +650,12 @@ const main = () => {
     return
   }
   const ref = args.includes("--base") ? args[args.indexOf("--base") + 1] : undefined
+  const sha = ref === undefined ? undefined : Bun.spawnSync(["git", "-C", repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { stdout: "pipe" }).stdout.toString().trim()
+  if (ref !== undefined && sha === "") {
+    console.error(`scripts/specs.ts: the base ${ref} is not a commit of this repository`)
+    process.exit(2)
+  }
+  if (ref !== undefined) console.log(`base  ${ref} (${sha})`)
   const { problems, notes } = check(head, ref === undefined ? undefined : gitRoot(repo, ref), head, slugsOf(head))
   for (const p of problems) console.log(`FAIL  ${p}`)
   for (const n of notes) console.log(`note  ${n}`)
@@ -592,5 +664,5 @@ const main = () => {
   if (problems.length > 0) process.exit(1)
 }
 
-export { readSource, sectionLines }
+export { readSource, fixtureProblems }
 if (import.meta.main) main()

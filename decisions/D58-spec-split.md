@@ -25,13 +25,13 @@ What it settles:
   in `scripts/specs.ts`.
 - **What stays open.** The level of the five specifications of the proposal's contradiction C3 and the `requirement` of
   `paging` (C12) are decided in the pull requests of those specifications. The parameters that no agreement of the three
-  owners, no section of `ATIP-0000` and no decision fixes (the editor, the deprecation windows, the admissions reserved
-  for the approver, the implementations of the parties other than `tool`) are left unset in `spec/PARAMETERS.md`, and
+  owners, no section of `ATIP-0000` and no decision fixes (the deprecation windows, the admissions reserved for the
+  approver, the implementations of the parties other than `tool`; the editor is named by [D59](D59-editor.md)) are left unset in `spec/PARAMETERS.md`, and
   the check refuses each in the first state in which a present specification needs it.
 
-**The atip owner agent's choices, which the owner may change.** The ticket's four open questions (the proposal's
-section 9, 1, 2, 4 and 5) had a recommendation and no answer in words; the owner's approval of the list is read to
-approve them.
+**The atip owner agent's choices, which the owner may change.** Questions 1, 2, 4 and 5 of section 9 of
+`proposals/spec-split.md` had a recommendation and no answer in words; the owner's approval of the list is read to
+approve those recommendations. Question 3 (a feature of six lines is a number of its own) is answered by the list.
 
 - **(a) What `meta.contractVersion` names.** It keeps naming the minor of `atip/2` (`"2.0"`). A minor is a fixed list
   of `<ID>@<revision>`, one pair for each specification it contains, kept by the specification of versions. The wire does

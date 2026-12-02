@@ -1,1 +1,1 @@
-R5
+R5 spec/registries/fx-names.json: the code declares EXTRA (impl/names.ts) and the registry has no row for it

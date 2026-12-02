@@ -4,7 +4,7 @@
 # examples/plan-digest/ (core 7.5.2) with scripts/plan-digest.ts, and the cross-engine pattern record
 # scripts/regex-cases.json (Annex V2), and the rules of ATIP-0000 11 over spec/ with scripts/specs.ts: its own fixtures
 # (scripts/fixtures/specs/), then the headers, INDEX.md, CHANGES.md, the registries and the parameters of spec/, compared
-# with origin/main for the rules that need a base (none is applied, and the run says so, when that ref is absent).
+# with SPECS_BASE (default origin/main) for the rules that need a base; where CI is set a base that cannot be resolved fails.
 #
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
@@ -36,9 +36,16 @@ bun run "$repo/scripts/citations.ts" "$repo"
 echo
 # the seven rules of ATIP-0000 11: the fixtures that prove them, then the specifications of spec/
 bun run "$repo/scripts/specs.ts" "$repo" --self-test | grep -v '^ok  '
-if git -C "$repo" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
-  bun run "$repo/scripts/specs.ts" "$repo" --base origin/main
+# The rules that compare with a base need one: SPECS_BASE (a commit or ref), else origin/main. In CI (CI is set) a base that cannot
+# be resolved is an error; elsewhere the run says plainly that those rules were skipped.
+specs_base="${SPECS_BASE:-origin/main}"
+if git -C "$repo" rev-parse --verify --quiet "$specs_base^{commit}" >/dev/null 2>&1; then
+  bun run "$repo/scripts/specs.ts" "$repo" --base "$specs_base"
+elif [ -n "${CI:-}" ] || [ -n "${SPECS_BASE:-}" ]; then
+  echo "scripts/validate.sh: the base '$specs_base' for scripts/specs.ts is not a commit here (CI: check out the whole history and set SPECS_BASE)" >&2
+  exit 1
 else
+  echo "note  no base ('$specs_base' is not a commit here): the rules of ATIP-0000 11 that compare with a base were skipped"
   bun run "$repo/scripts/specs.ts" "$repo"
 fi
 

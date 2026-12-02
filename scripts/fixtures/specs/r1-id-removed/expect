@@ -1,2 +1,1 @@
-R1
-base
+R1 spec/ATIP-0003-late.md: the base has ATIP-0003 and the change lacks it

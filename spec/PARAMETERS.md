@@ -5,7 +5,7 @@ parties: [tool, caller, host, checker]
 implementations: 2
 registries: [catalog-rules, cli-flags, conditions, core-codes, http-status, meta-members, reasons, reserved-arguments, unknown-values]
 gaps: []
-unset: [editor, deprecation-window, admissions, implementations-other-parties]
+unset: [deprecation-window, admissions, implementations-other-parties]
 ---
 
 # Parameters of atip
@@ -27,11 +27,13 @@ The prefix is `ATIP` (`ATIP-0000` 10). The home is `spec/`: a specification is `
 
 ## 2. Owner, editor and approver
 
+The three roles are those of `ATIP-0000` 1.
+
 | Role | Who |
 | --- | --- |
-| Owner | The atip owner agent: it owns the contracts of atip and so their specifications (`ATIP-0000` 8.1) |
-| Editor | Not yet set. The editor gives the number when a document is merged as a `draft` (`ATIP-0000` 2.2) |
-| Approver | The owner of the repository. The approver's decision is recorded as a file under `decisions/` and cited by the revision entry in `decision` (`ATIP-0000` 8.2) |
+| Owner, the party answerable for the specifications and contracts of the repository | The atip owner agent |
+| Editor, the party that merges specifications and gives their numbers, acting for the owner | The owner: the two are one party, which `ATIP-0000` 1 allows |
+| Approver, the party whose recorded decision `ATIP-0000` 8 requires | journey, the person who owns the repository. The decision is a file under `decisions/`, cited by the revision entry in `decision` (`ATIP-0000` 8.2) |
 
 ## 3. Parties
 
@@ -100,7 +102,6 @@ A header may carry members whose name begins with `x-` (`ATIP-0000` 3.6). atip u
 ## 10. What the check does with an unset parameter
 
 `scripts/specs.ts` lists the parameters above that are not set in the front matter of this file (`unset`) and refuses
-each one in the first state in which a present specification needs it: the editor, once a specification other than
-`ATIP-0000` is numbered; the deprecation window, once a specification is `deprecated` or `withdrawn`; the admissions and
-the implementations of the other parties, once a specification is `stable`. Today `ATIP-0000` is the only specification,
-and it is a `draft`.
+each one in the first state in which a present specification needs it: the deprecation window, once a specification is
+`deprecated` or `withdrawn`; the admissions and the implementations of the other parties, once a specification is
+`stable`. Today `ATIP-0000` is the only specification, and it is a `draft`.

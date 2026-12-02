@@ -12,10 +12,11 @@ in which they merge and the contradictions met. The owner approved the list of 5
 option "55개로 확정"; [decisions/D58](../decisions/D58-spec-split.md)). The list is therefore settled; the rest is the plan
 the pull requests follow, and is not normative. Nothing in `spec/` moves with this file.
 
-Sections 3, 4, 5, 6 and 8 of the plan follow, with their own numbers and nothing trimmed. The plan's sections 1, 2, 7, 9
-and 10 and its appendix (a summary, the method, what stays unnumbered, the owner's open questions, what could not be
-determined, the citations per file) are not carried; a reference to them below is to the plan, not to this file. The
-owner's questions of its section 9 are answered by ticket 63 and by the four choices of D58.
+Sections 3, 4, 5, 6, 8 and 9 of the plan follow, with their own numbers and nothing trimmed. The plan's sections 1, 2, 7
+and 10 and its appendix (a summary, the method, what stays unnumbered, what could not be determined, the citations per
+file) are not carried; a reference to them below is to the plan, not to this file. The owner's questions of section 9 are
+answered by ticket 63: question 3 (a feature of six lines is a number of its own) by the list of 55, and questions 1, 2,
+4 and 5 by the four choices of D58, which follow the recommendations given there.
 
 ## 3. The list
 
@@ -349,3 +350,27 @@ Flagged and not fixed. Each must be settled before or in the pull request named.
 | C10 | ATIP-0000 says where every other repository keeps its parameters and not where atip does | ATIP-0000 2.2, 9; D57 | section 6.1 |
 | C11 | Table labels T1 to T12 are shared by the three binding documents, the same label for the same aspect, so "Table T3" alone names three tables | the binding documents; 113 citations | every binding pull request |
 | C12 | Core 3.2 offers paging "where offered", and core 4.1.5 gives every `list` `meta.page` and `limit`, `cursor`, `all` | core 3.2, 4.1.5, 8.1.1 | `requirement` of `paging`; owner question 2 |
+
+## 9. Open questions for the owner
+
+1. **What does `meta.contractVersion` (`"2.0"`) name once each specification has its own revision?** Today it is the
+   minor of one document (C1). Recommended: `atip/2` and its minors stay the wire contract; a minor is a fixed list of
+   `<ID>@<revision>` kept by `versions`, so a tool still declares one string and a claim still reads
+   `ATIP 2.0 CLI L2`. The alternative, a tool listing the specifications it implements as a NIP client does, changes the
+   wire.
+2. **How are a level and `requirement` stated per specification?** Recommended: the three cumulative levels stay a
+   contract of `conformance`; each specification carries its level in its header (`x-level`), and the table of core
+   3.2 is generated. `mandatory` means the party cannot omit it at that level; `optional` that it may at every level
+   ("where offered"). On that reading 35 are mandatory and 20 optional. C3 and C12 need a ruling on the level of five
+   specifications and on the `requirement` of `paging`.
+3. **Is a feature of six lines a number of its own?** The test says yes for `cli-artifacts` (6), `catalog-search` (7),
+   `warnings` (7), `dry-run` (9), `http-caching` (11), `cli-streams` (11) and `field-paths` (15). Recommended: yes,
+   because each passes the test and a header costs little; if he prefers fewer, these seven fold into their
+   neighbours and the count is 48.
+4. **May a mandatory specification name an optional one in a conditional sentence without `depends`?** (rule P4)
+   Recommended: yes. Otherwise the OpenAPI derivation is cut into four and every base table loses a row to a
+   specification of two sentences.
+5. **Which parties does `binds` name?** Main's list is tool, caller, host, checker. No MUST of the eight files binds a
+   host or a checker today. Recommended: name all four in the parameters; bind `host` only on the MCP specifications
+   where it acts on what the server declares; bind `checker` on none until the fixture and report of
+   `approaches/checker.md` are proposed as a specification, which this split does not do.

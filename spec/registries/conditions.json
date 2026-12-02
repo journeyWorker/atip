@@ -4,9 +4,35 @@
   "source": {
     "document": "core",
     "anchor": "6.2.2",
-    "form": "table",
-    "keys": "first"
+    "form": "table"
   },
+  "columns": [
+    {
+      "header": "Condition",
+      "member": "$key",
+      "format": "code"
+    },
+    {
+      "header": "`refused`",
+      "member": "refused",
+      "format": "bool"
+    },
+    {
+      "header": "Default `retryable`",
+      "member": "retryable",
+      "format": "bool"
+    },
+    {
+      "header": "The operation",
+      "member": "operation",
+      "format": "text"
+    },
+    {
+      "header": "The caller",
+      "member": "caller",
+      "format": "text"
+    }
+  ],
   "declared-in": {
     "file": "packages/atip/src/codes.ts",
     "export": "CONDITIONS"
@@ -20,11 +46,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`INVALID`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Refused a value the caller or its user supplied (an argument, a document, a query condition, a file it named, a configuration the user edits)",
-        "The caller": "Changes the value `field` names (with no `field`, as `hint` says)"
+        "refused": true,
+        "retryable": false,
+        "operation": "Refused a value the caller or its user supplied (an argument, a document, a query condition, a file it named, a configuration the user edits)",
+        "caller": "Changes the value `field` names (with no `field`, as `hint` says)"
       }
     },
     {
@@ -35,11 +60,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`REQUIRED`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, 7.4)",
-        "The caller": "Supplies it, as `hint` or `next` says"
+        "refused": true,
+        "retryable": false,
+        "operation": "Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, 7.4)",
+        "caller": "Supplies it, as `hint` or `next` says"
       }
     },
     {
@@ -50,11 +74,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`NOT_FOUND`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Was named an object, collection or operation that does not exist",
-        "The caller": "Checks the identifier, or runs a list step"
+        "refused": true,
+        "retryable": false,
+        "operation": "Was named an object, collection or operation that does not exist",
+        "caller": "Checks the identifier, or runs a list step"
       }
     },
     {
@@ -65,11 +88,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`EXISTS`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Would create an object that already exists",
-        "The caller": "Uses the existing object or another identifier"
+        "refused": true,
+        "retryable": false,
+        "operation": "Would create an object that already exists",
+        "caller": "Uses the existing object or another identifier"
       }
     },
     {
@@ -80,11 +102,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`CONFLICT`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Met a request that contradicts itself or its target's current state",
-        "The caller": "Reads the state and changes the request"
+        "refused": true,
+        "retryable": false,
+        "operation": "Met a request that contradicts itself or its target's current state",
+        "caller": "Reads the state and changes the request"
       }
     },
     {
@@ -95,11 +116,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`STALE`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Was given a value or digest from an earlier answer that no longer matches current state",
-        "The caller": "Rereads and repeats with the fresh value"
+        "refused": true,
+        "retryable": false,
+        "operation": "Was given a value or digest from an earlier answer that no longer matches current state",
+        "caller": "Rereads and repeats with the fresh value"
       }
     },
     {
@@ -110,11 +130,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`EXPIRED`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Was given something time-limited that lapsed (a token, a lease, a cursor, a target item)",
-        "The caller": "Obtains a new one"
+        "refused": true,
+        "retryable": false,
+        "operation": "Was given something time-limited that lapsed (a token, a lease, a cursor, a target item)",
+        "caller": "Obtains a new one"
       }
     },
     {
@@ -125,11 +144,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`DENIED`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Does not permit this caller (a role, a policy, a person-only operation)",
-        "The caller": "Hands it over as `hint` says"
+        "refused": true,
+        "retryable": false,
+        "operation": "Does not permit this caller (a role, a policy, a person-only operation)",
+        "caller": "Hands it over as `hint` says"
       }
     },
     {
@@ -140,11 +158,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`UNSUPPORTED`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Cannot perform a well-formed request in this environment (build, platform, remote version)",
-        "The caller": "Uses another approach"
+        "refused": true,
+        "retryable": false,
+        "operation": "Cannot perform a well-formed request in this environment (build, platform, remote version)",
+        "caller": "Uses another approach"
       }
     },
     {
@@ -155,11 +172,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`TOO_LARGE`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Met a request whose size, count, depth or cost exceeds a declared limit (a value outside its domain is `INVALID`)",
-        "The caller": "Splits or narrows the request"
+        "refused": true,
+        "retryable": false,
+        "operation": "Met a request whose size, count, depth or cost exceeds a declared limit (a value outside its domain is `INVALID`)",
+        "caller": "Splits or narrows the request"
       }
     },
     {
@@ -170,11 +186,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`LIMITED`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`true`",
-        "The operation": "Has used up an allowance that refills with time (a request rate, a quota, a concurrency slot)",
-        "The caller": "Repeats after `error.retryAfter` seconds (or later)"
+        "refused": true,
+        "retryable": true,
+        "operation": "Has used up an allowance that refills with time (a request rate, a quota, a concurrency slot)",
+        "caller": "Repeats after `error.retryAfter` seconds (or later)"
       }
     },
     {
@@ -185,11 +200,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`CORRUPT`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`false`",
-        "The operation": "Found state the tool itself keeps or wrote damaged or inconsistent (a manifest, a pack, a stored row)",
-        "The caller": "Repairs or rebuilds it, as `hint` says"
+        "refused": true,
+        "retryable": false,
+        "operation": "Found state the tool itself keeps or wrote damaged or inconsistent (a manifest, a pack, a stored row)",
+        "caller": "Repairs or rebuilds it, as `hint` says"
       }
     },
     {
@@ -200,11 +214,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`UNAVAILABLE`",
-        "`refused`": "`true`",
-        "Default `retryable`": "`true`",
-        "The operation": "Lacks a dependency right now due to temporary overload, maintenance, a held lock or an unreachable backend",
-        "The caller": "Repeats after `error.retryAfter` seconds (or later)"
+        "refused": true,
+        "retryable": true,
+        "operation": "Lacks a dependency right now due to temporary overload, maintenance, a held lock or an unreachable backend",
+        "caller": "Repeats after `error.retryAfter` seconds (or later)"
       }
     },
     {
@@ -215,11 +228,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`FAILED`",
-        "`refused`": "`false`",
-        "Default `retryable`": "`false`",
-        "The operation": "Ran, and the outcome is negative (a check found problems, an execution step failed)",
-        "The caller": "Reads `data` and `next`"
+        "refused": false,
+        "retryable": false,
+        "operation": "Ran, and the outcome is negative (a check found problems, an execution step failed)",
+        "caller": "Reads `data` and `next`"
       }
     },
     {
@@ -230,11 +242,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`INCOMPLETE`",
-        "`refused`": "`false`",
-        "Default `retryable`": "`false`",
-        "The operation": "Ran and stopped with work left undone (a batch item or a later step stopped it, 6.3.2; a scope it could not reach whole); what was done stays done",
-        "The caller": "Reads what was done first"
+        "refused": false,
+        "retryable": false,
+        "operation": "Ran and stopped with work left undone (a batch item or a later step stopped it, 6.3.2; a scope it could not reach whole); what was done stays done",
+        "caller": "Reads what was done first"
       }
     },
     {
@@ -245,11 +256,10 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Condition": "`TIMEOUT`",
-        "`refused`": "`false`",
-        "Default `retryable`": "`true`",
-        "The operation": "Waited on accepted work (9.2) and ran out of time; the work may still finish",
-        "The caller": "Repeats the wait (`next`)"
+        "refused": false,
+        "retryable": true,
+        "operation": "Waited on accepted work (9.2) and ran out of time; the work may still finish",
+        "caller": "Repeats the wait (`next`)"
       }
     }
   ]

@@ -4,9 +4,26 @@
   "source": {
     "document": "core",
     "anchor": "5.6",
-    "form": "table",
-    "keys": "all"
+    "form": "table"
   },
+  "columns": [
+    {
+      "header": "Member",
+      "member": "$key",
+      "format": "code"
+    },
+    {
+      "header": "Present",
+      "member": "present",
+      "format": "text"
+    },
+    {
+      "header": "Meaning",
+      "member": "meaning",
+      "format": "text"
+    }
+  ],
+  "grouped": true,
   "rows": [
     {
       "key": "contract",
@@ -16,9 +33,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`contract`, `contractVersion`",
-        "Present": "Always",
-        "Meaning": "`\"atip/2\"` and the declared minor (`\"2.0\"`, 13.5)"
+        "present": "Always",
+        "meaning": "`\"atip/2\"` and the declared minor (`\"2.0\"`, 13.5)"
       }
     },
     {
@@ -29,9 +45,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`contract`, `contractVersion`",
-        "Present": "Always",
-        "Meaning": "`\"atip/2\"` and the declared minor (`\"2.0\"`, 13.5)"
+        "present": "Always",
+        "meaning": "`\"atip/2\"` and the declared minor (`\"2.0\"`, 13.5)"
       }
     },
     {
@@ -42,9 +57,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`schemaVersion`",
-        "Present": "Always",
-        "Meaning": "Version `<major>.<minor>` of the output schema `data` follows (5.8); on a `schema` answer, the declared minor"
+        "present": "Always",
+        "meaning": "Version `<major>.<minor>` of the output schema `data` follows (5.8); on a `schema` answer, the declared minor"
       }
     },
     {
@@ -55,9 +69,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`tool`, `toolVersion`",
-        "Present": "Always",
-        "Meaning": "The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string"
+        "present": "Always",
+        "meaning": "The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string"
       }
     },
     {
@@ -68,9 +81,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`tool`, `toolVersion`",
-        "Present": "Always",
-        "Meaning": "The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string"
+        "present": "Always",
+        "meaning": "The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string"
       }
     },
     {
@@ -81,9 +93,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`operation`",
-        "Present": "On every answer, success or failure, once the operation resolved: on a failure after the operation is known (`INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. On `OPERATION_REQUIRED` always the collection name the request named, because the request resolved to that collection; omitted only when it named none (the bare root). Omitted on a failure before the operation resolved: a framing failure of the binding, `OPERATION_NOT_FOUND`, and every `AUTHENTICATION_REQUIRED`, which tells a caller without a credential nothing about the route",
-        "Meaning": "The operation id (`members.get`), or the collection name of an `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` or `collection` argument"
+        "present": "On every answer, success or failure, once the operation resolved: on a failure after the operation is known (`INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. On `OPERATION_REQUIRED` always the collection name the request named, because the request resolved to that collection; omitted only when it named none (the bare root). Omitted on a failure before the operation resolved: a framing failure of the binding, `OPERATION_NOT_FOUND`, and every `AUTHENTICATION_REQUIRED`, which tells a caller without a credential nothing about the route",
+        "meaning": "The operation id (`members.get`), or the collection name of an `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` or `collection` argument"
       }
     },
     {
@@ -94,9 +105,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`output`",
-        "Present": "With `data`, when the operation declares more than one output",
-        "Meaning": "Which output schema in `schemas` `data` follows"
+        "present": "With `data`, when the operation declares more than one output",
+        "meaning": "Which output schema in `schemas` `data` follows"
       }
     },
     {
@@ -107,9 +117,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`work`",
-        "Present": "On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`)",
-        "Meaning": "`{id, state, createdAt, updatedAt}` of the asynchronous work (9.1)"
+        "present": "On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`)",
+        "meaning": "`{id, state, createdAt, updatedAt}` of the asynchronous work (9.1)"
       }
     },
     {
@@ -120,9 +129,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`context`",
-        "Present": "OPTIONAL",
-        "Meaning": "Resolved context arguments the operation used (5.7)"
+        "present": "OPTIONAL",
+        "meaning": "Resolved context arguments the operation used (5.7)"
       }
     },
     {
@@ -133,9 +141,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`next`",
-        "Present": "OPTIONAL",
-        "Meaning": "Runnable follow-up steps (`schema/step.schema.json`), best first (11.1)"
+        "present": "OPTIONAL",
+        "meaning": "Runnable follow-up steps (`schema/step.schema.json`), best first (11.1)"
       }
     },
     {
@@ -146,9 +153,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`warnings`",
-        "Present": "OPTIONAL",
-        "Meaning": "Non-fatal warning objects `{code, message, field?}` (6.6)"
+        "present": "OPTIONAL",
+        "meaning": "Non-fatal warning objects `{code, message, field?}` (6.6)"
       }
     },
     {
@@ -159,9 +165,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`coverage`",
-        "Present": "OPTIONAL",
-        "Meaning": "What a check or listing examined (6.3.3)"
+        "present": "OPTIONAL",
+        "meaning": "What a check or listing examined (6.3.3)"
       }
     },
     {
@@ -172,9 +177,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`page`",
-        "Present": "On a paged answer",
-        "Meaning": "`{returned, nextCursor?, total?}` (8.1)"
+        "present": "On a paged answer",
+        "meaning": "`{returned, nextCursor?, total?}` (8.1)"
       }
     },
     {
@@ -185,9 +189,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`truncated`",
-        "Present": "On an answer cut by size",
-        "Meaning": "`{path, kept, total?, bytes?, maxBytes?}` (8.1.3)"
+        "present": "On an answer cut by size",
+        "meaning": "`{path, kept, total?, bytes?, maxBytes?}` (8.1.3)"
       }
     },
     {
@@ -198,9 +201,8 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "Member": "`fields`",
-        "Present": "On a field-projected answer",
-        "Meaning": "The kept field paths, including `keep` and `include` paths (8.2)"
+        "present": "On a field-projected answer",
+        "meaning": "The kept field paths, including `keep` and `include` paths (8.2)"
       }
     }
   ]

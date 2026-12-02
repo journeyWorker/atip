@@ -1,6 +1,7 @@
 {
   "registry": "catalog-rules",
   "title": "Self-description rules (Annex S2)",
+  "note": "A row holds the number and the title of a rule of Annex S2. The text of the rule stays in spec/annex-design.md S2.",
   "source": {
     "document": "annex-design",
     "anchor": "S2",
@@ -15,6 +16,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 1,
         "title": "Collections, collision rules (R1–R5), nesting and standard verbs."
       }
     },
@@ -26,6 +28,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 2,
         "title": "Schema references."
       }
     },
@@ -37,6 +40,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 3,
         "title": "Derived `Input` and layered query schemas."
       }
     },
@@ -48,6 +52,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 4,
         "title": "Defaults, `in` values, domains and `query`."
       }
     },
@@ -59,6 +64,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 5,
         "title": "Constraints and implied members."
       }
     },
@@ -70,6 +76,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 6,
         "title": "Effect, `idempotency` and `async`."
       }
     },
@@ -81,6 +88,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 7,
         "title": "Outputs."
       }
     },
@@ -92,6 +100,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 8,
         "title": "Reserved arguments."
       }
     },
@@ -103,6 +112,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 9,
         "title": "Unique argument names."
       }
     },
@@ -114,6 +124,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 10,
         "title": "Field selection (`fields`)."
       }
     },
@@ -125,6 +136,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 11,
         "title": "Examples."
       }
     },
@@ -136,6 +148,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 12,
         "title": "Validators and `rejects`."
       }
     },
@@ -147,6 +160,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 13,
         "title": "Registries."
       }
     },
@@ -158,6 +172,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 14,
         "title": "Field path spelling."
       }
     },
@@ -169,6 +184,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 15,
         "title": "Omitted defaults and shared arguments."
       }
     },
@@ -180,6 +196,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 16,
         "title": "Binding projection."
       }
     },
@@ -191,6 +208,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
+        "number": 17,
         "title": "Schema dialect subset."
       }
     }

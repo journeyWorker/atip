@@ -1,1 +1,1 @@
-R3
+R3 spec/ATIP-0002-new.md: depends EFX-0003@1.0 of another repository, and no revision entry pins it with that repository's commit
