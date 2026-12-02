@@ -6,6 +6,7 @@ requirement: mandatory
 binds: [tool, caller]
 wire: atip/2
 depends: [ATIP-0021@1.0, ATIP-0025@1.0, ATIP-0039@1.0]
+registers: [reasons]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how operations are represented as MCP tools: the tools, `tools/list`, annotations, the wrong-tool refusal, the `instructions` pointer, and how a caller renders a step into a call, moved from the MCP binding and the core without a change of rule"}

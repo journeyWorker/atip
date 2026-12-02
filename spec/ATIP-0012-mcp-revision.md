@@ -44,7 +44,7 @@ with the JSON-RPC error `-32022` (`UnsupportedProtocolVersion`), `error.data` `{
 "requested": "<the version asked for>"}`, and is not processed further.
 
 2.3. **Methods.** At L0 and L1, the server answers `server/discover` (3.1), `tools/list` (ATIP-0040 4) and `tools/call`
-(ATIP-0040 1). At L2, the server also answers the methods of the Skills extension and resources (`skills/list`, `skills/get`,
+(ATIP-0039, ATIP-0040 1). At L2, the server also answers the methods of the Skills extension and resources (`skills/list`, `skills/get`,
 `resources/list`, `resources/templates/list`, `resources/read`, `spec/binding-mcp.md` 5.3) and, when the server offers an `async` operation,
 the methods of the Tasks extension (`tasks/get`, `tasks/update`, `tasks/cancel`, `subscriptions/listen`, `spec/binding-mcp.md` 7.2). Any other
 request method is answered with the JSON-RPC error `-32601` (`Method not found`). A notification from the client gets no
