@@ -1,4 +1,4 @@
-//! One JSON-RPC request and response of the MCP binding (MCP binding 2 to 7): the protocol fields, discovery,
+//! One JSON-RPC request and response of the MCP binding (ATIP-0039, ATIP-0040, MCP binding 4 to 7): the protocol fields, discovery,
 //! `tools/list`, the umbrella tools, tasks and the Skills extension.
 
 use std::collections::BTreeSet;
@@ -263,7 +263,7 @@ pub(crate) fn mcp_exchange(
     {
         out.push(bad(
             RESULT_TYPE,
-            "every result has resultType \"complete\" (ATIP-0013 1, binding-mcp 2.2.4)",
+            "every result has resultType \"complete\" (ATIP-0013 1, ATIP-0039 2.4)",
         ));
     }
     if method == "server/discover" {
@@ -345,7 +345,7 @@ pub(crate) fn mcp_exchange(
         let listed: Vec<Value> = list(&result["tools"]).iter().map(without_enum).collect();
         let expected: Vec<Value> = wanted.iter().map(without_enum).collect();
         if !same(&Value::Array(listed), &Value::Array(expected)) {
-            out.push(bad(TOOLS_LIST, "tools/list holds the tools of the effects the catalog has an operation of, in the order read, write, destructive, each as binding-mcp 5.2.1 says, whose operation is an enum and no other member differs"));
+            out.push(bad(TOOLS_LIST, "tools/list holds the tools of the effects the catalog has an operation of, in the order read, write, destructive, each as ATIP-0040 4.1 says, whose operation is an enum and no other member differs"));
         }
         // `catalog` is the one of the session, the one `schema` answers to its caller: the enum is judged against what that caller sees
         for tool in &wanted {
@@ -363,7 +363,7 @@ pub(crate) fn mcp_exchange(
             ) {
                 out.push(bad(
                     TOOLS_LIST_ENUM,
-                    format!("the operation of the tool {} is an enum of exactly its operations of the catalog, in the order of tree.operations (binding-mcp 5.2.1)", text(name)),
+                    format!("the operation of the tool {} is an enum of exactly its operations of the catalog, in the order of tree.operations (ATIP-0040 4.1)", text(name)),
                 ));
             }
         }
@@ -374,7 +374,7 @@ pub(crate) fn mcp_exchange(
             || !is_integer(&result["ttlMs"])
             || result["ttlMs"].as_f64().is_some_and(|ttl| ttl < 0.0)
         {
-            out.push(bad(TOOLS_LIST_CACHE, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"));
+            out.push(bad(TOOLS_LIST_CACHE, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (ATIP-0040 4.1)"));
         }
         return out;
     }

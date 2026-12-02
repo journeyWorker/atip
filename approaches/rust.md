@@ -33,7 +33,7 @@ atip
 ├── condition    the sixteen conditions, the twelve core codes, a code's condition and refused, CodeInfo::{of, core}
 ├── outcome      Outcome (exit, isError), failure_status, code_statuses, the OpenAPI status texts (Table T12)
 ├── error        Error (refused, JSON Pointer field, Hint, retryAfter), CodeInfo, ReasonInfo, WarningInfo, redact
-├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9)
+├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (ATIP-0034 Table T9, ATIP-0037 Table T9, ATIP-0040 Table T9)
 ├── envelope     Envelope, Meta (operation, work, next, page, fields, context, …), StreamLine, line, print_line
 ├── doc          the typed catalog documents a tool builds (tree, collection, operation, argument and cli, schemas)
 ├── catalog      Catalog: full argument set, derive_input, query schemas, project(binding), schema_answer, HTTP routes, openapi
@@ -208,7 +208,7 @@ the path, query, header and body arguments into one input document with `http::C
 `input::document`, and frames the answer (status, headers, RFC 9457 `application/problem+json` failure body) with
 `http::respond` and `http::discovery`. An MCP server speaks MCP `2026-07-28` alone (`mcp::protocol_error`), answers
 `server/discover` with `mcp::discover_result` (whose `instructions` start with `mcp::instructions`), lists
-`mcp::tools_list_result()`, resolves every `tools/call` in the order of MCP binding 2.1.2 with `mcp::resolve`, and at L2
+`mcp::tools_list_result()`, resolves every `tools/call` in the order of ATIP-0039 1.1 with `mcp::resolve`, and at L2
 serves the Skills extension (`mcp::Skills`) and the Tasks extension (`mcp::find_task`, `mcp::task_result`).
 
 ## 6. Tests a tool writes

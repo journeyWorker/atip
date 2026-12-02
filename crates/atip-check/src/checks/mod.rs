@@ -444,13 +444,20 @@ pub const CHECKS: [Def; 88] = [
     def("L1.http-openapi", 1, M, false, &["http 5.2"]).on(HTTP),
     def("L2.http-accepted", 2, M, false, &["http 7.1"]).on(HTTP),
     def("L2.http-sse", 2, M, false, &["http 6.1", "http 6.2"]).on(HTTP),
-    def("L0.mcp-tools-list", 0, M, true, &["mcp 5.2.1", "mcp 5.2.2"]).on(MCP),
+    def(
+        "L0.mcp-tools-list",
+        0,
+        M,
+        true,
+        &["ATIP-0040 4.1", "ATIP-0040 4.2"],
+    )
+    .on(MCP),
     def(
         "L0.mcp-result",
         0,
         M,
         true,
-        &["ATIP-0013 1", "ATIP-0013 2", "ATIP-0013 3"],
+        &["ATIP-0013 1", "ATIP-0013 2", "ATIP-0013 3", "ATIP-0039 2.4"],
     )
     .on(MCP),
     def(
@@ -458,10 +465,10 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["mcp 2.1.2 step 1", "ATIP-0013 3"],
+        &["ATIP-0040 1.2", "ATIP-0013 3"],
     )
     .on(MCP),
-    def("L0.mcp-no-prompt", 0, M, true, &["mcp 2.2.4"]).on(MCP),
+    def("L0.mcp-no-prompt", 0, M, true, &["ATIP-0039 2.4"]).on(MCP),
     def(
         "L0.mcp-revision",
         0,
@@ -475,7 +482,7 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         true,
-        &["mcp 5.1.3", "ATIP-0012 3.1"],
+        &["ATIP-0040 3.1", "ATIP-0012 3.1"],
     )
     .on(MCP),
     def(
@@ -484,9 +491,9 @@ pub const CHECKS: [Def; 88] = [
         M,
         false,
         &[
-            "mcp 2.1.2",
-            "mcp 2.1.3",
-            "mcp 2.2.1",
+            "ATIP-0039 1.1",
+            "ATIP-0040 1.4",
+            "ATIP-0039 2.1",
             "ATIP-0024 1.1",
             "ATIP-0019 6.1",
         ],

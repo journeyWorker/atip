@@ -309,10 +309,7 @@ single ordinary failure envelope with no `start` item; any failure after `start`
 
 Moved to `ATIP-0021`, but for one sentence:
 
-11.2. Moved to `ATIP-0021` 2.1, but for the exception to its last paragraph, which goes to `mcp-tools`:
-
-The one exception is the hint of `INPUT_INVALID` with reason `WRONG_TOOL` (`spec/binding-mcp.md` 2.1.3): the call was refused before its arguments were read, so the hint repeats
-them as given, without `missing`, and the right tool validates them when the caller follows it.
+11.2. Moved to `ATIP-0021` 2.1, but for the exception to its last paragraph, which is in `ATIP-0040` 1.5.
 
 ## 12. Self-description: `schema`, `skills.list` and `skills.get`
 

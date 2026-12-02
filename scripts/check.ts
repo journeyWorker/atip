@@ -1208,7 +1208,7 @@ function openApiDifference(actual: J, derived: JO): string | undefined {
   return same(actual, derived) ? undefined : bad(OAS_SECTIONS.info, "the document differs from the derivation")
 }
 
-// ---- MCP: tools/list (binding-mcp 5.2) ----
+// ---- MCP: tools/list (ATIP-0040 4) ----
 const UMBRELLA_INPUT: JO = {
   type: "object",
   required: ["operation"],
@@ -1226,7 +1226,7 @@ const MCP_EFFECTS: Array<{ name: string; description: string; annotations: JO }>
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
   },
 ]
-/** The operation ids of one effect in the tree's order: the `enum` of that tool's `operation` (binding-mcp 5.2.1). */
+/** The operation ids of one effect in the tree's order: the `enum` of that tool's `operation` (ATIP-0040 4.1). */
 const operationsOf = (cat: Catalog, effect: string) => opIds(cat).filter((id) => cat.ops.get(id)?.effect === effect)
 /** The `tools/list` entries of a catalog: the effects that have an operation, each with its `enum`. */
 const mcpTools = (cat: Catalog): JO[] =>
@@ -2761,7 +2761,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       if (isObject(d.hint)) out.push(...hintProblems(cat, d.hint, `error.details[${i}].hint`))
       out.push(...fieldProblems(cat, d, opId, request, `error.details[${i}]`))
     }
-    // a WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (ATIP-0021 2.1, core 11.2, binding-mcp 2.1.3)
+    // a WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (ATIP-0021 2.1, ATIP-0040 1.4 and 1.5)
     if (isObject(error.hint) && error.reason === "WRONG_TOOL") {
       if (error.hint.operation !== undefined && !cat.ops.has(String(error.hint.operation))) out.push(bad(HNT.operation, `error.hint: the hint's operation ${String(error.hint.operation)} is not in the catalog`))
     } else if (isObject(error.hint)) out.push(...hintProblems(cat, error.hint, "error.hint"))
@@ -4120,7 +4120,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   const caps = protocol[CLIENT_CAPS] as JO
   const tasksOn = isObject(caps.extensions) && isObject(caps.extensions[TASKS])
   const isTask = isObject(res.result) && res.result.resultType === "task"
-  if (isObject(res.result) && res.result.resultType !== "complete" && !isTask && !["tasks/update", "tasks/cancel"].includes(String(req.method))) out.push(bad(MCP.resultType, 'every result has resultType "complete" (ATIP-0013 1, binding-mcp 2.2.4)'))
+  if (isObject(res.result) && res.result.resultType !== "complete" && !isTask && !["tasks/update", "tasks/cancel"].includes(String(req.method))) out.push(bad(MCP.resultType, 'every result has resultType "complete" (ATIP-0013 1, ATIP-0039 2.4)'))
   const method = String(req.method)
   if (method === "server/discover") {
     if (!isObject(res.result)) return [...out, bad(MCP.discover, "server/discover answers a result (ATIP-0012 3.1)")]
@@ -4145,16 +4145,16 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     if (!isObject(res.result)) return [...out, bad(MCP.toolsList, "tools/list answers a result: the server takes no initialize first (ATIP-0012 2)")]
     const listed = Array.isArray(res.result.tools) ? res.result.tools : []
     const wanted = mcpTools(cat)
-    if (!same(listed.map(withoutEnum), wanted.map(withoutEnum))) out.push(bad(MCP.toolsList, `tools/list holds the tools of the effects the catalog has an operation of (${wanted.map((t) => t.name).join(", ") || "none"}), in that order, each as binding-mcp 5.2.1 says, whose operation is an enum and no other member differs`))
+    if (!same(listed.map(withoutEnum), wanted.map(withoutEnum))) out.push(bad(MCP.toolsList, `tools/list holds the tools of the effects the catalog has an operation of (${wanted.map((t) => t.name).join(", ") || "none"}), in that order, each as ATIP-0040 4.1 says, whose operation is an enum and no other member differs`))
     // `cat` is the catalog of the session, the one `schema` answers to its caller, so the enum is judged against what that caller sees
     for (const tool of wanted) {
       const actual = listed.find((t) => isObject(t) && t.name === tool.name)
       const operation = isObject(actual) && isObject(actual.inputSchema) && isObject(actual.inputSchema.properties) ? actual.inputSchema.properties.operation : undefined
       const given = isObject(operation) ? operation.enum : undefined
-      if (actual !== undefined && !same(given, operationsOf(cat, String(tool.name)))) out.push(bad(MCP.toolsListEnum, `the operation of the tool ${String(tool.name)} is an enum of exactly the ${String(tool.name)} operations of the catalog, in the order of tree.operations (binding-mcp 5.2.1)`))
+      if (actual !== undefined && !same(given, operationsOf(cat, String(tool.name)))) out.push(bad(MCP.toolsListEnum, `the operation of the tool ${String(tool.name)} is an enum of exactly the ${String(tool.name)} operations of the catalog, in the order of tree.operations (ATIP-0040 4.1)`))
     }
     if (Object.hasOwn(res.result, "nextCursor")) out.push(bad(MCP.toolsListNext, "tools/list has no nextCursor"))
-    if (!Number.isInteger(res.result.ttlMs) || (res.result.ttlMs as number) < 0 || (res.result.cacheScope !== "public" && res.result.cacheScope !== "private")) out.push(bad(MCP.toolsListCache, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"))
+    if (!Number.isInteger(res.result.ttlMs) || (res.result.ttlMs as number) < 0 || (res.result.cacheScope !== "public" && res.result.cacheScope !== "private")) out.push(bad(MCP.toolsListCache, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (ATIP-0040 4.1)"))
     return out
   }
   if (["tasks/get", "tasks/update", "tasks/cancel", "subscriptions/listen"].includes(method)) {

@@ -177,7 +177,7 @@ situations:
   - `NOT_JSON`: the payload or `--input` source is not valid JSON.
   - `NOT_OBJECT`: the input document is JSON but not an object (or, on the CLI, not an array/NDJSON where a batch is
     allowed). On MCP the `arguments` member of a tool call is not an object and `field` is `"/arguments"`
-    (`spec/binding-mcp.md` 2.2.1); a framing failure elsewhere has `field` `""`.
+    (ATIP-0039 2.1); a framing failure elsewhere has `field` `""`.
   - `EMPTY`: the input source is empty.
   - `UNKNOWN_ARGUMENT`: an argument key in the input document (or CLI option, or an argument placed in the wrong HTTP
     carrier) is not declared by the operation; `expected` lists every declared argument name of the operation.
@@ -196,7 +196,7 @@ situations:
   - `STDIN_TTY` (CLI): `--input -` was given when stdin is a terminal.
   - `BATCH_UNSUPPORTED` (CLI): an array or NDJSON batch was given to an operation without `input.batch: true`.
   - `WRONG_TOOL` (MCP only): the operation was called through the umbrella tool of another effect
-    (`spec/binding-mcp.md` 2.1.3); `field` is `"/operation"`.
+    (ATIP-0040 1.4); `field` is `"/operation"`.
 - `AUTHENTICATION_REQUIRED`: `MISSING`, `INVALID`, `EXPIRED`.
 - `INPUT_TOO_LARGE`:
   - `TOO_MANY_BYTES`: the request body or `--input` exceeds `input.maxBytes`.

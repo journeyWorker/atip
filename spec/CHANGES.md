@@ -43,6 +43,8 @@
 - 2026-12-03 · ATIP-0036@1.0 · first numbered draft: how an operation prints raw bytes in text mode and an envelope in JSON mode, moved from the CLI binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0037@1.0 · first numbered draft: how an operation becomes an HTTP request: method and path, where each argument travels, how a caller renders a step, and what a URL never carries, moved from the HTTP binding and the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0038@1.0 · first numbered draft: the order in which a server judges an HTTP request and the answer of each framing failure, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0039@1.0 · first numbered draft: how a `tools/call` carries `{operation, arguments}` and the order in which the server resolves it, moved from the MCP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0040@1.0 · first numbered draft: how operations are represented as MCP tools: the tools, `tools/list`, annotations, the wrong-tool refusal, the `instructions` pointer, and how a caller renders a step into a call, moved from the MCP binding and the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

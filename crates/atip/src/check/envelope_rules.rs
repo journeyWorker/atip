@@ -815,7 +815,7 @@ pub fn envelope_problems(
                 &format!("error.details[{index}]"),
             ));
         }
-        // A WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (ATIP-0021 2.1, core 11.2, binding-mcp 2.1.3).
+        // A WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (ATIP-0021 2.1, ATIP-0040 1.4 and 1.5).
         if error["hint"].is_object() && error["reason"] == "WRONG_TOOL" {
             if has(&error["hint"], "operation")
                 && !catalog

@@ -46,3 +46,5 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0036` | 1.0 | draft | CLI artifacts |
 | `ATIP-0037` | 1.0 | draft | HTTP request |
 | `ATIP-0038` | 1.0 | draft | HTTP request order |
+| `ATIP-0039` | 1.0 | draft | MCP call |
+| `ATIP-0040` | 1.0 | draft | MCP tools |

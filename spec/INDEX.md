@@ -43,3 +43,5 @@
 | ATIP-0036 | CLI artifacts | draft | optional | tool | — | [ATIP-0036-cli-artifacts.md](ATIP-0036-cli-artifacts.md) |
 | ATIP-0037 | HTTP request | draft | mandatory | tool, caller | — | [ATIP-0037-http-request.md](ATIP-0037-http-request.md) |
 | ATIP-0038 | HTTP request order | draft | mandatory | tool | — | [ATIP-0038-http-request-order.md](ATIP-0038-http-request-order.md) |
+| ATIP-0039 | MCP call | draft | mandatory | tool, caller | — | [ATIP-0039-mcp-call.md](ATIP-0039-mcp-call.md) |
+| ATIP-0040 | MCP tools | draft | mandatory | tool, caller | — | [ATIP-0040-mcp-tools.md](ATIP-0040-mcp-tools.md) |

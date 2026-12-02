@@ -326,7 +326,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
           const where = `${binding}/${name} exchange ${index}`;
           const { request, response } = exchange;
           if (exchange.from !== undefined) {
-            // the request a caller makes by following the step (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9): the package's renderer gives the same
+            // the request a caller makes by following the step (ATIP-0034 Table T9, ATIP-0037 Table T9, ATIP-0040 Table T9): the package's renderer gives the same
             const source = session.exchanges[exchange.from.exchange]?.response ?? {};
             const envelope = (
               binding === "cli"

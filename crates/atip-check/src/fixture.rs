@@ -130,7 +130,7 @@ pub struct Serve {
 
 /// How the MCP driver starts the tool as an MCP server over stdio (ATIP-0012 1.1; approaches/checker.md 3.5): the binary
 /// under test with `argv`, in the copy of the fixture state its sequence runs in, with the fixture's variables and `env`
-/// (credentials over stdio come from the environment, MCP binding 2.2.3).
+/// (credentials over stdio come from the environment, ATIP-0039 2.3).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct McpServe {

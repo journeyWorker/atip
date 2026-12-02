@@ -28,7 +28,7 @@ caching hints `ttlMs` and `cacheScope`, JSON-RPC 2.0 errors, and at L2 the MCP T
 `spec/binding-mcp.md` 5.3). Transport framing (stdio or Streamable HTTP) and HTTP transport headers belong to the MCP library the server uses.
 An ATIP MCP server keeps no protocol session state across requests: every context or resource handle is passed
 explicitly as a named argument in the input document. Results of `resultType: "input_required"` (multi round-trip
-requests), the MCP Events extension, prompts, and requests from the server to the client are not used (`spec/binding-mcp.md` 2.2.4, 5.3).
+requests), the MCP Events extension, prompts, and requests from the server to the client are not used (ATIP-0039 2.4, `spec/binding-mcp.md` 5.3).
 
 ## 2. Protocol fields of every request
 
@@ -43,8 +43,8 @@ of a server that supports only per-request metadata. The server keeps nothing fr
 with the JSON-RPC error `-32022` (`UnsupportedProtocolVersion`), `error.data` `{"supported": ["2026-07-28"],
 "requested": "<the version asked for>"}`, and is not processed further.
 
-2.3. **Methods.** At L0 and L1, the server answers `server/discover` (3.1), `tools/list` (`spec/binding-mcp.md` 5.2) and `tools/call`
-(`spec/binding-mcp.md` 2.1). At L2, the server also answers the methods of the Skills extension and resources (`skills/list`, `skills/get`,
+2.3. **Methods.** At L0 and L1, the server answers `server/discover` (3.1), `tools/list` (ATIP-0040 4) and `tools/call`
+(ATIP-0039, ATIP-0040 1). At L2, the server also answers the methods of the Skills extension and resources (`skills/list`, `skills/get`,
 `resources/list`, `resources/templates/list`, `resources/read`, `spec/binding-mcp.md` 5.3) and, when the server offers an `async` operation,
 the methods of the Tasks extension (`tasks/get`, `tasks/update`, `tasks/cancel`, `subscriptions/listen`, `spec/binding-mcp.md` 7.2). Any other
 request method is answered with the JSON-RPC error `-32601` (`Method not found`). A notification from the client gets no
@@ -64,7 +64,7 @@ answer.
 
 3.1. **`server/discover`.** The server answers `server/discover` (a request with only the protocol fields of section 2 in
 its params) with a result that has `resultType: "complete"`, `supportedVersions: ["2026-07-28"]`, `capabilities`, the
-`instructions` of `spec/binding-mcp.md` 5.1.3, `_meta["io.modelcontextprotocol/serverInfo"]` (the tool's name and version), and the caching
+`instructions` of ATIP-0040 3.1, `_meta["io.modelcontextprotocol/serverInfo"]` (the tool's name and version), and the caching
 hints MCP requires of it (`cacheScope: "public"`, since the result names no caller, and `ttlMs`, an integer of at least
 `0` chosen by the deployment):
 

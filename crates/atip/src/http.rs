@@ -9,9 +9,9 @@
 //!    over an `id`), the caller the route requires, the method ([`Framed::Options`] answers `OPTIONS`), the body
 //!    presence and media type, the control arguments of the query string (ATIP-0037 3.1), the `Idempotency-Key` Structured Field
 //!    String (3.4), and a declared `Content-Length` over `input.maxBytes`;
-//! 2. the server reads the body of a [`Call`] to at most [`Call::read_limit`] bytes (`input.maxBytes + 1`, 4.4), and
+//! 2. the server reads the body of a [`Call`] to at most [`Call::read_limit`] bytes (`input.maxBytes + 1`, ATIP-0038 2), and
 //!    [`Call::assemble`] (steps 9 to 11) refuses a body over the bound, one that is not a JSON object, and a body member
-//!    that has another carrier (2.3.2), and assembles the input document: the path arguments, the control arguments,
+//!    that has another carrier (ATIP-0037 3.2), and assembles the input document: the path arguments, the control arguments,
 //!    `idempotencyKey` and the body;
 //! 3. the operation validates it ([`crate::input::document`]) and runs; [`respond`] frames its envelope (status, headers,
 //!    problem details) and [`Refusal::respond`] a refusal of any step.
