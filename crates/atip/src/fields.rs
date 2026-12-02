@@ -1,5 +1,5 @@
 //! Field selection (core 8.2, Annex F): the path grammar, the projection of a record, the selection the `fields` control
-//! argument makes against a declaration (`outputs[].fields`, core 12.5.4), and the rules a declaration must keep (Annex S2
+//! argument makes against a declaration (`outputs[].fields`, ATIP-0022 5.3), and the rules a declaration must keep (Annex S2
 //! rules 10 and 14).
 //!
 //! One parser reads a path: [`catalog::path_segments`] (Annex F1), which a [`FieldPath`] wraps for a `fields` item and
@@ -18,7 +18,7 @@
 //! member of the record schema and goes through arrays only with `[]`, and a member is written in brackets exactly when
 //! its name is not an identifier. A tool's tests run it for each output that declares `fields`.
 //!
-//! A schema is looked up by `#/schemas/<Name>` in the `schemas` of the operation's `schemas` answer (core 12.6). The
+//! A schema is looked up by `#/schemas/<Name>` in the `schemas` of the operation's `schemas` answer (ATIP-0022 6.1). The
 //! walk through `$ref` and a null-admitting union is [`catalog::cut_node`], and the derived surfaces' relaxation of a
 //! projected schema is [`catalog::relaxed_schemas`]: a tool checks a projected answer against that.
 
@@ -517,7 +517,7 @@ fn pointer_mut<'a>(data: &'a mut Value, pointer: &str) -> Option<&'a mut Value> 
 
 // -------------------------------------------------------------------------------------------------- selection
 
-/// What an output declares (`outputs[].fields`, core 12.5.4): the paths a caller may select, in parsed form.
+/// What an output declares (`outputs[].fields`, ATIP-0022 5.3): the paths a caller may select, in parsed form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
     records: String,

@@ -1,4 +1,4 @@
-//! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, core 12.2.2, 12.6;
+//! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, core 12.2.2, ATIP-0022 6.1;
 //! Annex Q6; HTTP binding 2.1, 5.2).
 //!
 //! [`Catalog`] holds the `data` of the tree, collection, operation, `schemas`, `errors` and `warnings` answers as JSON,
@@ -48,7 +48,7 @@ pub struct ReservedArgument {
     pub pattern: Option<&'static str>,
     /// One of the six control arguments (ATIP-0019 4.2).
     pub control: bool,
-    /// The core code the feature implies (core 12.5.2).
+    /// The core code the feature implies (ATIP-0022 5.2).
     pub code: Option<&'static str>,
 }
 
@@ -146,7 +146,7 @@ impl ReservedArgument {
     }
 }
 
-/// The core codes an operation leaves implied (core 12.5.2): the ones every operation has, the code of each reserved
+/// The core codes an operation leaves implied (ATIP-0022 5.2): the ones every operation has, the code of each reserved
 /// argument it declares, and `BATCH_INCOMPLETE` for a CLI batch. `arguments` is its full argument set.
 pub fn implied_codes(operation: &Value, arguments: &[Value]) -> Vec<&'static str> {
     let mut codes = vec![
@@ -192,7 +192,7 @@ pub fn is_required(argument: &Value) -> bool {
     argument["required"] == json!(true)
 }
 
-/// Whether `value` is the default of an argument object (ATIP-0019 1.1, core 12.5.3): `false` for a boolean, the `default` it
+/// Whether `value` is the default of an argument object (ATIP-0019 1.1, ATIP-0023 1.1): `false` for a boolean, the `default` it
 /// states for any other argument, none for one without.
 pub fn is_default(argument: &Value, value: &Value) -> bool {
     if value_type_of(argument) == "boolean" {
@@ -617,7 +617,7 @@ pub struct Catalog {
     pub stdio: bool,
 }
 
-/// Why `schema` refuses its arguments (core 12.1.2, 6.5.3, 6.6.2): the code and the argument at fault.
+/// Why `schema` refuses its arguments (ATIP-0022 1.2, 1.3, 1.4): the code and the argument at fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchemaRefusal {
     pub code: &'static str,
@@ -865,7 +865,7 @@ impl Catalog {
         argument
     }
 
-    /// An operation's full argument set (Annex S2): its own argument objects; the shared and reserved arguments it names,
+    /// An operation's full argument set (ATIP-0022 7): its own argument objects; the shared and reserved arguments it names,
     /// as the tree and ATIP-0019 4.1 define them; and `fields` when an output declares `fields` and the operation does not.
     pub fn full_arguments(&self, operation: &Value) -> Vec<Value> {
         let shared = list(&self.tree["arguments"]);
@@ -969,7 +969,7 @@ impl Catalog {
     }
 
     /// What an operation's `schemas` answer holds besides its outputs: the layered query schemas it reaches and the
-    /// derived `Input` (core 12.6).
+    /// derived `Input` (ATIP-0022 6.1).
     pub fn operation_schemas(&self, operation: &Value) -> Map<String, Value> {
         let id = operation["operation"].as_str().unwrap_or_default();
         let arguments = self.full_arguments(operation);
@@ -1118,7 +1118,7 @@ impl Catalog {
         tree
     }
 
-    /// What the `schema` operation answers for `arguments` (core 12.1): the `data` of its answer, or the refusal when
+    /// What the `schema` operation answers for `arguments` (ATIP-0022 1): the `data` of its answer, or the refusal when
     /// they name nothing the catalog has (`INPUT_INVALID` on `/error`, `/warning` or `/schemas`; `OPERATION_NOT_FOUND` on
     /// `/operation` or `/collection`). A selector at its default (`false`) is not given.
     ///
@@ -1392,7 +1392,7 @@ impl Catalog {
         schemas
     }
 
-    /// The schemas of an operation as a derived surface carries them (core 12.6, Annex F5): cut nodes relaxed,
+    /// The schemas of an operation as a derived surface carries them (ATIP-0022 6.1, Annex F5): cut nodes relaxed,
     /// `#/schemas/X` rewritten by `target`, `Input` left out.
     pub fn surface_schemas(
         &self,

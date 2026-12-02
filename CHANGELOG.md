@@ -12,7 +12,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
 [`proposals/standards-alignment.md`](proposals/standards-alignment.md)). The published JSON Schemas (`schema/`) use the
 `$id` base `https://atip.chorok.dev/2/` ([D55](decisions/D55-atip-chorok-dev.md)).
 
-- **Operation ids and collections (ATIP-0018 1, `spec/core.md` 12.3, 12.4).** An operation id is `{collection}.{verb}`
+- **Operation ids and collections (ATIP-0018 1, ATIP-0022 3.1, 4.1).** An operation id is `{collection}.{verb}`
   (`members.list`, `members.get`, `plan-items.create`) or a bare root `verb` (`schema`, `lint`, `build`), each word
   kebab-case and the whole id at most 64 characters. A collection is a plural kebab-case noun declared in
   `tree.collections` and in its own `collection` document (`schema` with `{"collection": "<name>"}`), optionally with
@@ -42,7 +42,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   `$exists`, `$and`, `$or`, `$not`, or a CEL string on a field with `domain.format: "cel"`), `sort` takes repeatable
   field paths (`-field` for descending), and `include` embeds declared relations (with per-relation `fields`, `where`,
   `sort` and `limit`). The `schemas` answer derives the layered `Where` and `Include` JSON Schemas and caps
-  `limit.maximum` at `query.limits.maxLimit`. Step 2 of `core 4.4` checks input documents in a fixed order: (a)
+  `limit.maximum` at `query.limits.maxLimit`. Step 2 of `ATIP-0024 1.1` checks input documents in a fixed order: (a)
   `query.limits` (`INPUT_TOO_LARGE`, reason `TOO_COMPLEX`), (b) `id` and `parent`, (c) the query profile
   (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), (d)
   `maxLimit`, and (e) the `Input` schema (`MISSING_ARGUMENT`, `UNKNOWN_ARGUMENT`, `INVALID_VALUE`).
@@ -206,7 +206,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 | `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` bound to the operation, its arguments, `meta.context` and the caller |
 | `plan::{commit_next, preview_next, STOPPED_MIDWAY}` | `plan::{commit_step, preview_step, gate, stopped_part_way}`; a stop part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` |
 | `help::refuse_help` with a `schema …` hint string | `help::{refuse_help, refuse_version, resolve, require_operation}`, the hint a step on `schema` |
-| — | `input::{read, document}` and `query`: `--input` framing, the argv document, the merge (`INPUT_CONFLICT`), env and default fill, and validation in the five classes of core 4.4 step 2 (`query.limits`, `id`/`parent`, the query profile, `maxLimit`, `Input`) and constraints without a JSON Schema validator |
+| — | `input::{read, document}` and `query`: `--input` framing, the argv document, the merge (`INPUT_CONFLICT`), env and default fill, and validation in the five classes of ATIP-0024 1.1 step 2 (`query.limits`, `id`/`parent`, the query profile, `maxLimit`, `Input`) and constraints without a JSON Schema validator |
 | — | `idempotency::{Store, MemoryStore}`: key scope (`[tool, operation, context, caller, key]`), payload fingerprint, atomic reservation and replay |
 | — | `http` and `mcp`: server-free HTTP route folding, HTTP binding Table T10 request framing, input reassembly, RFC 9457 problem details and discovery; MCP `2026-07-28` umbrella tools, `server/discover`, and the Tasks and Skills extensions |
 | `schema::envelope_problems` and the other `*_problems` | `schema::{problems, def_problems, compile}` over `schema/` (feature `validate`) and `check`, the rules of `scripts/check.ts` |
@@ -266,8 +266,8 @@ umbrella tools named by effect, `read`, `write` and `destructive`, plus the Task
   child-collection operations, `where`/`sort`/`include` only on `read` operations of a collection with a query
   registry, argument names (lower camelCase, never ending in `Id`, never `json`/`input`/`help`/`version`), an argument
   check its JSON Schema leaves out, a restriction on a repeatable argument's list, a default a caller could not send or
-  that varies between decodings, a domain outside ATIP-0020, a published schema outside Annex S2 rule 17, and every
-  operation's `examples` against the five validation classes of `core 4.4` step 2 and step 3. `defineTool` takes
+  that varies between decodings, a domain outside ATIP-0020, a published schema outside ATIP-0022 7 rule 17, and every
+  operation's `examples` against the five validation classes of ATIP-0024 1.1` step 2 and step 3. `defineTool` takes
   `surface`, `collections` (with `builtin.skills`), `operations` (with `builtin.schema`, `builtin.skillsList`,
   `builtin.skillsGet`), `errors`, `warnings`, `guides` and `idempotency`; `commands`, `groups` and `profile` are gone,
   and `runCommandLine` is `runCli(tool, argv)`.

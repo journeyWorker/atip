@@ -25,13 +25,13 @@ conforms when it reads documents as ATIP-0005 1.1 and ATIP-0004 2.5 say and acts
 
 1.2. **Claims and levels.** A conformance claim names the minor, the binding and the level (`spec/core.md` 3.2): `"ATIP 2.0 CLI L2"`,
 `"ATIP 2.0 HTTP L1"`, `"ATIP 2.0 MCP L1"`. A tool makes one claim per binding it serves, and at L1 or L2 its `schema`
-tree declares `binding`, `level` and `surface` (`spec/core.md` 12.3). A tool MUST NOT claim a level whose rules it does not follow.
+tree declares `binding`, `level` and `surface` (ATIP-0022 3.1). A tool MUST NOT claim a level whose rules it does not follow.
 
 1.3. A rule never requires a feature of a higher level; a mention of one applies only to a tool that offers it. A tool
 MAY offer higher-level features; what it offers MUST follow the specifications of `atip/2` and its binding.
 
 1.4. **Exceptions** (such as a CLI passthrough command or a hook whose stdin another program owns) MUST be declared
-through the output kind (`spec/core.md` 12.5.4) and `effectNote` (`spec/core.md` 12.5); there is no other exception mechanism.
+through the output kind (ATIP-0022 5.3) and `effectNote` (ATIP-0022 5.1); there is no other exception mechanism.
 
 ## 2. Claims on a binding
 

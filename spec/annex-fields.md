@@ -1,7 +1,7 @@
 # Annex F: field selection (`atip/2`, 2.0.0-draft)
 
 Normative where `spec/core.md` 8.2 refers to it. This annex defines the field paths an operation declares in
-`outputs[].fields` (`spec/core.md` 12.5), how a selection projects `data`, and the schema the projected `data`
+`outputs[].fields` (ATIP-0022 5.3), how a selection projects `data`, and the schema the projected `data`
 validates against.
 
 ## F1. Paths

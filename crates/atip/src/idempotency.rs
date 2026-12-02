@@ -1,7 +1,7 @@
 //! Idempotency keys (core 7.4): the rules a tool keeps when a request carries `idempotencyKey`.
 //!
 //! - **Scope** ([`Key::new`]): a key is scoped to the tool, the operation id, the resolved `meta.context` and the
-//!   authenticated caller. The tool resolves the context (core 4.4 step 4) *before* it reserves the key, so one key
+//!   authenticated caller. The tool resolves the context (ATIP-0024 1.1 step 4) *before* it reserves the key, so one key
 //!   used under two contexts names two reservations.
 //! - **Binding** ([`fingerprint`]): the key is bound to the SHA-256 of the RFC 8785 text of the normalised input document
 //!   without `idempotencyKey`.
@@ -251,7 +251,7 @@ pub fn run<S: Store + ?Sized>(
     Ok(answer)
 }
 
-/// The catalog rule of core 7.4 step 5 and 12.5.2: an operation that declares `idempotencyKey` and whose `idempotency`
+/// The catalog rule of core 7.4 step 5 and ATIP-0022 5.2: an operation that declares `idempotencyKey` and whose `idempotency`
 /// is not `replay-safe` lists a code of its own whose condition is `REQUIRED`. `arguments` is its full argument set.
 /// `None` when the operation keeps the rule.
 pub fn reconciliation_problem(operation: &Value, arguments: &[Value]) -> Option<String> {

@@ -31,15 +31,14 @@
 //! - [`catalog`]: the catalog as its `schema` answers hold it, and what derives from it: the full argument set and
 //!   `Input`, the layered query schemas, the projection onto each binding, the `schema` answers, the HTTP routes and
 //!   methods, and OpenAPI 3.2.1.
-//! - [`query`]: the query profile of a request (Annex Q) and the rules on `id` and `parent`, classes (a) to (d) of core
-//!   4.4 step 2.
+//! - [`query`]: the query profile of a request (Annex Q) and the rules on `id` and `parent`, classes (a) to (d) of ATIP-0024 1.1 step 2.
 //! - [`schema`]: the contract's JSON Schemas (`schema/`), embedded, and with `validate` their validators.
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
 //! - [`argv`]: JSON mode, `--json` anywhere before the first `--` (ATIP-0010 1.4).
 //! - [`help`]: the command words over the clap tree (`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`) and `--help --json`
 //!   and `--version --json`, refused (CLI binding 5.1.2).
 //! - [`input`]: the CLI processing of a request, framing `--input`, the argv document, the merge, the fill and the
-//!   validation in the classes of core 4.4 step 2 (CLI binding 7.3.2), without a JSON Schema validator; and the same
+//!   validation in the classes of ATIP-0024 1.1 step 2 (CLI binding 7.3.2), without a JSON Schema validator; and the same
 //!   validation of an HTTP or MCP body.
 //! - [`domain`]: argument domains and their judge (ATIP-0020).
 //! - [`cursor`]: paging cursors bound to the operation, its arguments, the resolved context and the caller, and the

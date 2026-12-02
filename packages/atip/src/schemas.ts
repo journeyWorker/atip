@@ -1,7 +1,7 @@
 /**
  * The library-neutral side of an operation's schemas (D51). A schema of zod or of Effect Schema reaches the package
  * through its `SchemaAdapter`; from there one code path derives the catalog's argument objects (ATIP-0019 5.1) and their
- * domains (ATIP-0020), publishes the output schemas, checks that everything published stays within Annex S2 rule 17 and
+ * domains (ATIP-0020), publishes the output schemas, checks that everything published stays within ATIP-0022 7 rule 17 and
  * the domain profile of ATIP-0020, and decodes an input document for the handler.
  */
 import { propertySchema } from "./input.ts";
@@ -51,15 +51,15 @@ export const decodeInput = (
 
 // ---------------------------------------------------------------------------------------------------- publishing
 
-/** Keywords outside the subset every published JSON Schema keeps to (Annex S2 rule 17). */
+/** Keywords outside the subset every published JSON Schema keeps to (ATIP-0022 7 rule 17). */
 const OUTSIDE_SUBSET = ["if", "then", "else", "unevaluatedProperties", "unevaluatedItems", "dependentRequired", "dependentSchemas", "dependencies"];
 
-/** Throws when a published JSON Schema uses a keyword outside the subset of Annex S2 rule 17. */
+/** Throws when a published JSON Schema uses a keyword outside the subset of ATIP-0022 7 rule 17. */
 export const assertPublishable = (schema: Json, where: string): void => {
   walkRefs(schema, (node) => {
     const keyword = OUTSIDE_SUBSET.find((key) => Object.hasOwn(node, key));
     if (keyword !== undefined)
-      throw new Error(`${where}: its JSON Schema uses ${keyword}, outside the subset a catalog publishes (Annex S2 rule 17)`);
+      throw new Error(`${where}: its JSON Schema uses ${keyword}, outside the subset a catalog publishes (ATIP-0022 7 rule 17)`);
   });
 };
 

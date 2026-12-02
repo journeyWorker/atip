@@ -1,4 +1,4 @@
-//! The checks of the input document (ATIP-0019 1 to 4, core 4.4, 12.5.3; ATIP-0020): an unknown argument, a wrong type, a missing
+//! The checks of the input document (ATIP-0019 1 to 4, ATIP-0024 1.1, ATIP-0023 1.1; ATIP-0020): an unknown argument, a wrong type, a missing
 //! required argument, each domain bound, each constraint and each validator are refused with the pointer of the
 //! argument, before any state is read.
 //!
@@ -110,7 +110,7 @@ fn expect_refused(
     Ok(())
 }
 
-/// `L1.input-unknown`: a key that is no argument is refused with `INPUT_INVALID`, `field` its pointer (core 4.4 step 2).
+/// `L1.input-unknown`: a key that is no argument is refused with `INPUT_INVALID`, `field` its pointer (ATIP-0024 1.1 step 2).
 fn unknown(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.input-unknown";
     let probes = covered
@@ -141,7 +141,7 @@ fn wrong_type(argument: &Value) -> Option<Value> {
     })
 }
 
-/// `L1.input-type`: each argument given a value of another JSON type is refused at its pointer (ATIP-0019 1.1, core 4.4).
+/// `L1.input-type`: each argument given a value of another JSON type is refused at its pointer (ATIP-0019 1.1, ATIP-0024 1.1).
 fn types(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.input-type";
     let mut probes = Vec::new();
@@ -164,7 +164,7 @@ fn types(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()>
     expect_refused(ctx, ID, probes)
 }
 
-/// `L1.input-missing`: each required argument left out is refused at its pointer (core 4.4).
+/// `L1.input-missing`: each required argument left out is refused at its pointer (ATIP-0024 1.1).
 fn missing(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.input-missing";
     let mut probes = Vec::new();
@@ -252,7 +252,7 @@ fn domain_values(argument: &Value) -> (Vec<Value>, Vec<Value>) {
 }
 
 /// `L1.domains`: each value just outside an argument's domain (and each of the fixture's `domainRejects`) is refused at
-/// the argument's pointer, and the bounds themselves are not refused there (core 4.4, ATIP-0020).
+/// the argument's pointer, and the bounds themselves are not refused there (ATIP-0024 1.1, ATIP-0020).
 fn domains(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.domains";
     let mut outside_probes = Vec::new();
@@ -321,7 +321,7 @@ fn domains(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<(
     Ok(())
 }
 
-/// Whether `document` gives `name` (core 12.5.3): present, with a value other than the default `arguments` declare.
+/// Whether `document` gives `name` (ATIP-0023 1.1): present, with a value other than the default `arguments` declare.
 fn given(arguments: &[Value], document: &Map<String, Value>, name: &str) -> bool {
     document.get(name).is_some_and(|value| {
         !arguments
@@ -340,7 +340,7 @@ fn named<'a>(constraint: &'a Value, key: &str) -> impl Iterator<Item = &'a str> 
         .filter_map(Value::as_str)
 }
 
-/// Whether a constraint (as JSON) is broken by `document` (core 12.5.3); `arguments` are the declarations of the
+/// Whether a constraint (as JSON) is broken by `document` (ATIP-0023 1.1); `arguments` are the declarations of the
 /// operation's full argument set, which say what an argument's default is.
 pub fn broken(arguments: &[Value], constraint: &Value, document: &Map<String, Value>) -> bool {
     let given = |name: &str| given(arguments, document, name);
@@ -385,7 +385,7 @@ fn members(constraint: &Value) -> Vec<String> {
 
 /// `L1.constraints`: for each constraint, a request that breaks it and nothing else is refused with its code (or
 /// `INPUT_INVALID`) at the pointer of one of its arguments. A constraint no request can break alone is `entailed`
-/// (core 12.5.3).
+/// (ATIP-0023 1.1).
 fn constraints(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.constraints";
     let catalog = ctx.catalog.clone().unwrap_or_default();
@@ -533,7 +533,7 @@ fn constraints(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> R
 }
 
 /// `L1.validators`: every `rejects` document of every validator, sent in the state before `setup`, is refused with the
-/// validator's code at one of its arguments: a validator reads no state (core 12.5.3, 4.4).
+/// validator's code at one of its arguments: a validator reads no state (ATIP-0023 1.1, ATIP-0024 1.1).
 fn validators(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.validators";
     let catalog = ctx.catalog.clone().unwrap_or_default();
@@ -600,7 +600,7 @@ fn validators(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Re
 }
 
 /// `L1.check-order`: the stateless checks come before any state is read: an unknown argument is refused the same way
-/// in the state before `setup` as in the fixture state (core 4.4).
+/// in the state before `setup` as in the fixture state (ATIP-0024 1.1).
 fn check_order(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.check-order";
     let mut requests = Vec::new();

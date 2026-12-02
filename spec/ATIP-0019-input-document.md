@@ -56,7 +56,7 @@ inside a `json` value are not normalised: they follow I-JSON (RFC 7493 §2.2), a
 
 3.1. **Derived `Input` schema.** Each operation has one derived JSON Schema (draft 2020-12), **`Input`**: an object
 schema `{type: "object", additionalProperties: false, properties, required?}` derived solely from the operation's full
-argument set and its collection's `query` registry (`spec/annex-design.md` S2, and rule 3 of section 8):
+argument set and its collection's `query` registry (ATIP-0022 7, and rule 3 of section 8):
 
 - For the reserved argument `where`, the property schema is `{"$ref": "#/schemas/Where"}` (`spec/annex-query.md` Q6);
   for the reserved argument `include`, the property schema is `{"$ref": "#/schemas/Include"}` (`spec/annex-query.md`
@@ -73,7 +73,7 @@ argument set and its collection's `query` registry (`spec/annex-design.md` S2, a
   `help`; if `default` is present, `default` is copied to the property schema.
 - `required` lists the arguments with `required: true` in argument order, and is omitted when none are required.
 
-Multi-argument `constraints`, `validators` (`spec/core.md` 12.5.3), the dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4), and the
+Multi-argument `constraints`, `validators` (ATIP-0023 1.1), the dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4), and the
 condition-count limit on `where` (`spec/annex-query.md` Q3) are not encoded in `Input`; the tool enforces them and the
 catalog states them.
 
@@ -117,7 +117,7 @@ CLI transport flags (`spec/binding-cli.md` 3, 5, 7).
 ## 5. The argument object
 
 5.1. **Arguments and the `cli` member.** Each entry in `operation.arguments` is either an argument object or a string
-naming a shared argument in `tree.arguments` (`spec/core.md` 12.3) or a reserved argument (4.1). An operation also accepts the
+naming a shared argument in `tree.arguments` (ATIP-0022 3.1) or a reserved argument (4.1). An operation also accepts the
 reserved arguments its document implies, which it does not list: `fields` when any entry in `outputs` declares
 `fields`. Every other reserved argument the operation offers is listed (`"id"`, `"parent"`, `"where"`, `"sort"`,
 `"include"`, `"limit"`, `"cursor"`, `"all"`, `"commit"`, `"planDigest"`, `"dryRun"`, `"idempotencyKey"`, `"wait"`,
@@ -142,7 +142,7 @@ argument defines the argument object in full. An argument object carries:
 ## 6. Input bounds
 
 6.1. **Input bounds.** `input.maxBytes` bounds every request body and every CLI `--input` payload before JSON parsing
-begins (`INPUT_TOO_LARGE`, `spec/core.md` 4.4), and `query.limits` bounds the depth, condition count, list length and page size of
+begins (`INPUT_TOO_LARGE`, ATIP-0024 1.1), and `query.limits` bounds the depth, condition count, list length and page size of
 every query (`spec/annex-query.md` Q3).
 
 ## 7. Times and durations
@@ -154,7 +154,7 @@ every query (`spec/annex-query.md` Q3).
 ## 8. Derived `Input`, reserved arguments and argument names in the catalog
 
 3. **Derived `Input` and layered query schemas.** The `Input` schema in the `schemas` answer equals the schema derived
-   from the operation's full argument set (3.1, `spec/core.md` 12.6): `{type: "object", additionalProperties: false,
+   from the operation's full argument set (3.1, ATIP-0022 6.1): `{type: "object", additionalProperties: false,
    properties, required?}`, with one property per argument from its `valueType`, `repeatable`, `possibleValues`,
    `domain`, `help` (as `description`) and `default` (or `{"$ref": "#/schemas/Where"}` for `where` and
    `{"$ref": "#/schemas/Include"}` for `include`, `spec/annex-query.md` Q6), and `required` listing the required

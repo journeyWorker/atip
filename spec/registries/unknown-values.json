@@ -50,11 +50,16 @@
     },
     {
       "key": "schema.data.kind",
-      "spec": "catalog",
+      "spec": "ATIP-0022",
       "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "`schema` `data.kind`",
         "caller": "Reads only `ok` and `meta`"
@@ -74,11 +79,16 @@
     },
     {
       "key": "output-kind",
-      "spec": "catalog",
+      "spec": "ATIP-0022",
       "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "An output's `kind`, an operation's `on`, or a stream item's `type`",
         "caller": "Leaves that output, action or item out"
@@ -120,11 +130,16 @@
     },
     {
       "key": "constraint-rule",
-      "spec": "argument-constraints",
+      "spec": "ATIP-0023",
       "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "A constraint's `rule`, a query operator, a domain keyword or JSON type, or a `pattern` outside the caller's profile (ATIP-0020 3)",
         "caller": "Skips that local check; the tool still enforces it"

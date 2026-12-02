@@ -23,7 +23,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 1.1. Without `--json`, a command runs in **text mode** and prints human-readable output, which is outside the
 protocol.
 
-1.2. Every operation whose outputs (`spec/core.md` 12.5.4) include a `report`, an `artifact` or a `stream` MUST
+1.2. Every operation whose outputs (ATIP-0022 5.3) include a `report`, an `artifact` or a `stream` MUST
 accept `--json`. With `--json`, a `report` or `artifact` operation prints one compact response envelope (2.1), and a
 `stream` operation prints NDJSON stream lines (`spec/binding-cli.md` 8).
 

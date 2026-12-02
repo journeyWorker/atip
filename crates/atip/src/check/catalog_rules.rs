@@ -1,5 +1,5 @@
 //! The catalog a tool serves: Annex S2, the collections and R1–R5 (ATIP-0018 1), the query registries (Annex Q), the domains
-//! (ATIP-0020), the `fields` of an output (Annex F), the `schemas` answers (core 12.6) and the registries (ATIP-0002, ATIP-0003).
+//! (ATIP-0020), the `fields` of an output (Annex F), the `schemas` answers (ATIP-0022 6.1) and the registries (ATIP-0002, ATIP-0003).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -803,7 +803,7 @@ fn fields_problems(
     }
 }
 
-/// Annex S2 rule 15: a member that holds its default value is absent from every document.
+/// ATIP-0022 7 rule 15: a member that holds its default value is absent from every document.
 fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
     let mut arguments: Vec<(String, &Value)> = list(&catalog.tree["arguments"])
         .iter()
@@ -817,7 +817,7 @@ fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
         .collect();
     for collection in catalog.collections.values() {
         if collection["singleton"] == false {
-            out.push(bad(DEFAULT, format!("collection {}: singleton false is the default and is omitted (Annex S2 rule 15)", text(&collection["collection"]))));
+            out.push(bad(DEFAULT, format!("collection {}: singleton false is the default and is omitted (ATIP-0022 7 rule 15)", text(&collection["collection"]))));
         }
         for field in list(&collection["query"]["fields"]) {
             if field["valueType"] == "string" {
@@ -860,18 +860,20 @@ fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
                 out.push(bad(
                     DEFAULT,
                     format!(
-                        "{id}: output kind report is the default and is omitted (Annex S2 rule 15)"
+                        "{id}: output kind report is the default and is omitted (ATIP-0022 7 rule 15)"
                     ),
                 ));
             }
             if output["schemaVersion"] == "1.0" {
-                out.push(bad(DEFAULT, format!("{id}: output schemaVersion 1.0 is the default and is omitted (Annex S2 rule 15)")));
+                out.push(bad(DEFAULT, format!("{id}: output schemaVersion 1.0 is the default and is omitted (ATIP-0022 7 rule 15)")));
             }
         }
         if operation["input"]["batch"] == false {
             out.push(bad(
                 DEFAULT,
-                format!("{id}: input.batch false is the default and is omitted (Annex S2 rule 15)"),
+                format!(
+                    "{id}: input.batch false is the default and is omitted (ATIP-0022 7 rule 15)"
+                ),
             ));
         }
     }
@@ -894,14 +896,16 @@ fn default_problems(catalog: &Catalog, out: &mut Vec<String>) {
             if held {
                 out.push(bad(
                     DEFAULT,
-                    format!("{at}: {member} holds its default and is omitted (Annex S2 rule 15)"),
+                    format!(
+                        "{at}: {member} holds its default and is omitted (ATIP-0022 7 rule 15)"
+                    ),
                 ));
             }
         }
         if argument["cli"].is_object() {
             for key in ["variadic", "commaList", "count"] {
                 if argument["cli"][key] == false {
-                    out.push(bad(DEFAULT, format!("{at}: cli.{key} false is the default and is omitted (Annex S2 rule 15)")));
+                    out.push(bad(DEFAULT, format!("{at}: cli.{key} false is the default and is omitted (ATIP-0022 7 rule 15)")));
                 }
             }
         }
@@ -1381,14 +1385,14 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                 used.insert(named.to_string());
                 let reserved = reserved_argument(named).is_some();
                 if !tree_arguments.iter().any(|shared| shared == named) && !reserved {
-                    out.push(bad(ARG_UNKNOWN, format!("{at}: argument {named} is neither a shared argument of the tree nor a reserved one (Annex S2 rule 15)")));
+                    out.push(bad(ARG_UNKNOWN, format!("{at}: argument {named} is neither a shared argument of the tree nor a reserved one (ATIP-0022 7 rule 15)")));
                 }
                 if named == "fields"
                     && list(&operation["outputs"])
                         .iter()
                         .any(|output| output.is_object() && has(output, "fields"))
                 {
-                    out.push(bad(ARG_FIELDS, format!("{at}: fields is implied by an output's fields and is not listed (Annex S2 rule 15)")));
+                    out.push(bad(ARG_FIELDS, format!("{at}: fields is implied by an output's fields and is not listed (ATIP-0022 7 rule 15)")));
                 }
                 if tree_arguments.iter().any(|shared| shared == named) && reserved {
                     out.push(bad(
@@ -1403,7 +1407,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                     out.push(bad(
                         ARG_SHARED,
                         format!(
-                            "{at}: argument {name} is given in full and shared (Annex S2 rule 15)"
+                            "{at}: argument {name} is given in full and shared (ATIP-0022 7 rule 15)"
                         ),
                     ));
                 }
@@ -1707,7 +1711,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         if distinct_refs.len() != refs.len() {
             out.push(bad(
                 OUTPUTS,
-                format!("{at}: two outputs share a schemaRef (Annex S2 rule 2)"),
+                format!("{at}: two outputs share a schemaRef (ATIP-0022 7 rule 2)"),
             ));
         }
         if outputs
@@ -1718,7 +1722,9 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         {
             out.push(bad(
                 OUTPUTS_TOLD,
-                format!("{at}: more than one output has neither when nor batch (Annex S2 rule 7)"),
+                format!(
+                    "{at}: more than one output has neither when nor batch (ATIP-0022 7 rule 7)"
+                ),
             ));
         }
 
@@ -1730,7 +1736,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             if implied.contains(&code.as_str()) {
                 out.push(bad(
                     ERROR_IMPLIED,
-                    format!("{at}: {code} is implied and not listed (Annex S2 rule 5)"),
+                    format!("{at}: {code} is implied and not listed (ATIP-0023 2 rule 5)"),
                 ));
             }
             if !catalog
@@ -1753,7 +1759,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             }
             for member in &members {
                 if !has_name(member) {
-                    out.push(bad(CONSTRAINT_NAME, format!("{at}: constraint names {member}, which is no argument (Annex S2 rule 5)")));
+                    out.push(bad(CONSTRAINT_NAME, format!("{at}: constraint names {member}, which is no argument (ATIP-0023 2 rule 5)")));
                 }
             }
             if let Some(code) = constraint.get("code") {
@@ -1799,7 +1805,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         {
             out.push(bad(
                 CONSTRAINT_TWICE,
-                format!("{at}: a relation is stated twice (Annex S2 rule 5)"),
+                format!("{at}: a relation is stated twice (ATIP-0023 2 rule 5)"),
             ));
         }
         for validator in list(&operation["validators"]) {
@@ -1808,7 +1814,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                     out.push(bad(
                         VALIDATOR,
                         format!(
-                            "{at}: validator names {name}, which is no argument (Annex S2 rule 12)"
+                            "{at}: validator names {name}, which is no argument (ATIP-0023 2 rule 12)"
                         ),
                     ));
                 }
@@ -1817,7 +1823,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             if !listed(&code) {
                 out.push(bad(
                     VALIDATOR,
-                    format!("{at}: validator code {code} is not in errors (Annex S2 rule 12)"),
+                    format!("{at}: validator code {code} is not in errors (ATIP-0023 2 rule 12)"),
                 ));
             }
             if catalog
@@ -1827,7 +1833,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             {
                 out.push(bad(
                     VALIDATOR,
-                    format!("{at}: validator code {code} is not a refusal (Annex S2 rule 12)"),
+                    format!("{at}: validator code {code} is not a refusal (ATIP-0023 2 rule 12)"),
                 ));
             }
         }
@@ -1850,7 +1856,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                 let (rule, rest) = first.split_once(": ").unwrap_or(("", first));
                 out.push(bad(
                     if rule == PARENT_VERB { R2 } else { EXAMPLE },
-                    format!("{at}: example {index}: {rest} (Annex S2 rule 11)"),
+                    format!("{at}: example {index}: {rest} (ATIP-0022 7 rule 11)"),
                 ));
             }
         }
@@ -1888,7 +1894,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         if !used.contains(name) {
             out.push(bad(
                 ARG_UNUSED,
-                format!("tree argument {name} is named by no operation (Annex S2 rule 15)"),
+                format!("tree argument {name} is named by no operation (ATIP-0022 7 rule 15)"),
             ));
         }
     }
@@ -1941,7 +1947,7 @@ fn schemas_problems(
             out.push(bad(
                 SCHEMA_REF,
                 format!(
-                    "{at}: a ref names {root}, which the answer does not hold (Annex S2 rule 2)"
+                    "{at}: a ref names {root}, which the answer does not hold (ATIP-0022 7 rule 2)"
                 ),
             ));
         }
@@ -1953,7 +1959,7 @@ fn schemas_problems(
         if name != "Input" && !reached.contains(name) {
             out.push(bad(
                 SCHEMA_UNREACHED,
-                format!("{at}: {name} is reached by no ref (Annex S2 rule 2)"),
+                format!("{at}: {name} is reached by no ref (ATIP-0022 7 rule 2)"),
             ));
         }
     }
@@ -1971,7 +1977,7 @@ fn schemas_problems(
         walk_schemas(schema, &mut |node| {
             for key in FORBIDDEN_KEYWORDS {
                 if node.contains_key(key) {
-                    out.push(bad(SCHEMA_SUBSET, format!("{at}: {name} uses {key}, outside the zod-readable subset (Annex S2 rule 17)")));
+                    out.push(bad(SCHEMA_SUBSET, format!("{at}: {name} uses {key}, outside the zod-readable subset (ATIP-0022 7 rule 17)")));
                     subset_broken.insert(name);
                 }
             }
@@ -1984,7 +1990,7 @@ fn schemas_problems(
         if let Err(error) = user_validator(schemas, name) {
             out.push(bad(
                 SCHEMA_COMPILE,
-                format!("{at}: {name} does not compile: {error} (Annex S2 rule 2)"),
+                format!("{at}: {name} does not compile: {error} (ATIP-0022 7 rule 2)"),
             ));
         }
     }
@@ -1994,7 +2000,7 @@ fn schemas_problems(
         out.push(bad(
             REJECTS,
             format!(
-                "{at}: rejects holds {} lists for {} validators (Annex S2 rule 12)",
+                "{at}: rejects holds {} lists for {} validators (ATIP-0023 2 rule 12)",
                 rejects.len(),
                 validators.len()
             ),
@@ -2007,12 +2013,12 @@ fn schemas_problems(
             .filter(|document| document.is_object())
         {
             if let Some(first) = input_problems(catalog, operation, document, &[]).first() {
-                out.push(bad(REJECTS, format!("{at}: rejects {index} holds a document that is not complete: {first} (Annex S2 rule 12)")));
+                out.push(bad(REJECTS, format!("{at}: rejects {index} holds a document that is not complete: {first} (ATIP-0023 2 rule 12)")));
             }
             if examples.iter().any(|example| same(example, document)) {
                 out.push(bad(
                     REJECTS,
-                    format!("{at}: a rejects document is also an example (Annex S2 rule 12)"),
+                    format!("{at}: a rejects document is also an example (ATIP-0023 2 rule 12)"),
                 ));
             }
         }

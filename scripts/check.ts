@@ -429,7 +429,7 @@ function reservedArgument(name: string, cat?: Catalog, op?: JO): JO {
   return arg
 }
 
-/** An operation's full argument set (Annex S2): its own objects, the shared and reserved ones it names, and `fields` when an output declares it. */
+/** An operation's full argument set (ATIP-0022 7): its own objects, the shared and reserved ones it names, and `fields` when an output declares it. */
 function fullArguments(op: JO, cat: Pick<Catalog, "tree" | "collections" | "binding" | "ops">): JO[] {
   const shared = new Map(asList(cat.tree.arguments).map((a) => [String(prop(a, "name")), a as JO]))
   const out: JO[] = []
@@ -647,7 +647,7 @@ function projectCatalog(cli: Catalog, binding: string, stdio = false): Catalog {
   return { ...cli, binding, stdio, tree, collections, ops, schemas, errors: clone(cli.errors), warnings: clone(cli.warnings) }
 }
 
-/** The codes an operation document leaves implied (core 12.5.2). */
+/** The codes an operation document leaves implied (ATIP-0022 5.2). */
 function impliedCodes(op: JO, args: JO[]): string[] {
   const names = new Set(args.map((a) => String(a.name)))
   const codes = ["INPUT_INVALID", "INPUT_CONFLICT", "INPUT_TOO_LARGE", "OPERATION_NOT_FOUND", "OPERATION_REQUIRED", "AUTHENTICATION_REQUIRED", "INTERNAL"]
@@ -1246,7 +1246,7 @@ const MCP_REVISION = "2026-07-28"
 const TASKS = "io.modelcontextprotocol/tasks"
 const SKILLS = "io.modelcontextprotocol/skills"
 
-// ---- the `schema` operation's answers (core 12.1) ----
+// ---- the `schema` operation's answers (ATIP-0022 1) ----
 /** The ids valid where a request stopped (ATIP-0018 1.2): the operation ids of a collection, or the root operations and collection names. */
 function expectedAt(cat: Catalog, named: string | undefined): string[] {
   const collection = named === undefined ? undefined : splitId(named).collection ?? named
@@ -1254,7 +1254,7 @@ function expectedAt(cat: Catalog, named: string | undefined): string[] {
   const roots = opIds(cat).filter((id) => splitId(id).collection === undefined)
   return [...roots, ...asList(cat.tree.collections).map((c) => String(prop(c, "collection")))]
 }
-/** What the `schema` operation answers for `args` (core 12.1), from a catalog: the `data` of the answer, or the failure code, field and reason when nothing answers. */
+/** What the `schema` operation answers for `args` (ATIP-0022 1), from a catalog: the `data` of the answer, or the failure code, field and reason when nothing answers. */
 function expectedSchemaData(cat: Catalog, args: JO): { data?: JO; code?: string; field?: string } {
   const has = (k: string) => args[k] !== undefined && args[k] !== false
   if (has("errors")) return { data: { kind: "errors", errors: cat.errors } }
@@ -1486,7 +1486,7 @@ const defaultOf = (args: JO[] | undefined, name: string): J | undefined => {
   if (!a) return args === undefined ? false : undefined
   return a.default !== undefined ? (a.default as J) : argType(a) === "boolean" ? false : undefined
 }
-/** Whether `doc` gives the argument `name`: present with a value other than the argument's default (core 12.5.3). */
+/** Whether `doc` gives the argument `name`: present with a value other than the argument's default (ATIP-0023 1.1). */
 const given = (doc: JO, name: string, args?: JO[]) => Object.hasOwn(doc, name) && !same(doc[name], defaultOf(args, name))
 
 const CON = {
@@ -1518,7 +1518,7 @@ function constraintProblems(op: JO, args: JO[], doc: JO): string[] {
 const conditionHolds = (cond: JO, doc: JO, args?: JO[]): boolean =>
   given(doc, String(cond.name), args) && (cond.in === undefined || [doc[String(cond.name)]].flat().some((v) => asList(cond.in).includes(v)))
 
-/** The arguments a caller can add to `doc` to satisfy a constraint of `op` that it breaks and that refuses with `error`'s code (core 12.5.3). */
+/** The arguments a caller can add to `doc` to satisfy a constraint of `op` that it breaks and that refuses with `error`'s code (ATIP-0023 1.1). */
 function addableArguments(op: JO, args: JO[], doc: JO, error: JO): string[] {
   const names = args.map((a) => String(a.name))
   const unnamed = error.code === "INPUT_INVALID" && error.reason === "CONSTRAINT"
@@ -1614,7 +1614,7 @@ function whereLimits(where: J, limits: JO, at: string): { conditions: number; pr
   if (deepest > Number(limits.depth)) problems.push(bad(QRY.depth, `${at} is ${deepest} logical operators deep, over depth ${String(limits.depth)}`))
   return { conditions, problems }
 }
-/** The limit violations of a request's `where` and `include.<relation>.where`, `INPUT_TOO_LARGE` before anything else (core 4.4 step 2). */
+/** The limit violations of a request's `where` and `include.<relation>.where`, `INPUT_TOO_LARGE` before anything else (ATIP-0024 1.1 step 2). */
 function limitProblems(cat: Catalog, op: JO, doc: JO): string[] {
   const query = queryOf(cat, op)
   if (!query || !isObject(query.limits)) return []
@@ -1768,7 +1768,7 @@ function queryProblems(cat: Catalog, op: JO, doc: JO): string[] {
   }
   return out
 }
-/** `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations (core 4.4 step 2 (d)); a `limit` that is no integer of at least 1 is the query profile's. */
+/** `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations (ATIP-0024 1.1 step 2 (d)); a `limit` that is no integer of at least 1 is the query profile's. */
 function maxLimitProblems(cat: Catalog, op: JO, doc: JO): string[] {
   const query = queryOf(cat, op)
   if (!query) return []
@@ -1807,7 +1807,7 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
   if (missing.length) input.required = asList(input.required).filter((n) => !missing.includes(String(n)))
   const parsed = compile(input, {}).safeParse(doc)
   if (!parsed.success) {
-    // `Input` as required arguments first, then unknown keys, then values (core 4.4 step 2 (e)); within a class the deepest issue first
+    // `Input` as required arguments first, then unknown keys, then values (ATIP-0024 1.1 step 2 (e)); within a class the deepest issue first
     const rank = (i: Issue) => (i.code === "unrecognized_keys" ? 1 : /received undefined/.test(i.message) ? 0 : 2)
     const issue = issuesOf(parsed.error).toSorted((a, b) => rank(a) - rank(b))[0]
     // (b) judged the strings: an `id` or `parent` that is no string is a value of the wrong type, like any argument's (ATIP-0018 1.4)
@@ -2130,11 +2130,11 @@ function fieldsProblems(cat: Catalog, op: JO, out: JO, schemas: JO, where: strin
   }
 }
 
-/** Annex S2 rule 15: a member that holds its default value is absent from every document. */
+/** ATIP-0022 7 rule 15: a member that holds its default value is absent from every document. */
 function defaultProblems(cat: Catalog, out: string[]): void {
   const args: [string, JO][] = objects(cat.tree.arguments).map((a) => [`tree argument ${String(a.name)}`, a])
   for (const c of cat.collections.values()) {
-    if (c.singleton === false) out.push(bad(CAT.default, `collection ${String(c.collection)}: singleton false is the default and is omitted (Annex S2 rule 15)`))
+    if (c.singleton === false) out.push(bad(CAT.default, `collection ${String(c.collection)}: singleton false is the default and is omitted (ATIP-0022 7 rule 15)`))
     for (const f of asList(isObject(c.query) ? c.query.fields : undefined) as JO[]) {
       if (f.valueType === "string") out.push(bad(CAT.default, `query field ${String(f.name)}: valueType string is the default and is omitted`))
       if (f.repeatable === false || f.sortable === false) out.push(bad(CAT.default, `query field ${String(f.name)}: repeatable false and sortable false are the default and are omitted`))
@@ -2144,10 +2144,10 @@ function defaultProblems(cat: Catalog, out: string[]): void {
   for (const [id, op] of cat.ops) {
     for (const a of asList(op.arguments)) if (isObject(a)) args.push([`${id} argument ${String(a.name)}`, a])
     for (const o of asList(op.outputs) as JO[]) {
-      if (o.kind === "report") out.push(bad(CAT.default, `${id}: output kind report is the default and is omitted (Annex S2 rule 15)`))
-      if (o.schemaVersion === "1.0") out.push(bad(CAT.default, `${id}: output schemaVersion 1.0 is the default and is omitted (Annex S2 rule 15)`))
+      if (o.kind === "report") out.push(bad(CAT.default, `${id}: output kind report is the default and is omitted (ATIP-0022 7 rule 15)`))
+      if (o.schemaVersion === "1.0") out.push(bad(CAT.default, `${id}: output schemaVersion 1.0 is the default and is omitted (ATIP-0022 7 rule 15)`))
     }
-    if (isObject(op.input) && op.input.batch === false) out.push(bad(CAT.default, `${id}: input.batch false is the default and is omitted (Annex S2 rule 15)`))
+    if (isObject(op.input) && op.input.batch === false) out.push(bad(CAT.default, `${id}: input.batch false is the default and is omitted (ATIP-0022 7 rule 15)`))
   }
   for (const [where, a] of args) {
     const type = argType(a)
@@ -2157,8 +2157,8 @@ function defaultProblems(cat: Catalog, out: string[]): void {
       ["valueType", a.valueType === "string"],
       ["default", a.default === null || (type === "boolean" && a.default === false) || (isObject(a.cli) && a.cli.count === true && a.default === 0)],
     ]
-    for (const [member, atDefault] of defaults) if (atDefault) out.push(bad(CAT.default, `${where}: ${member} holds its default and is omitted (Annex S2 rule 15)`))
-    if (isObject(a.cli)) for (const k of ["variadic", "commaList", "count"]) if (a.cli[k] === false) out.push(bad(CAT.default, `${where}: cli.${k} false is the default and is omitted (Annex S2 rule 15)`))
+    for (const [member, atDefault] of defaults) if (atDefault) out.push(bad(CAT.default, `${where}: ${member} holds its default and is omitted (ATIP-0022 7 rule 15)`))
+    if (isObject(a.cli)) for (const k of ["variadic", "commaList", "count"]) if (a.cli[k] === false) out.push(bad(CAT.default, `${where}: cli.${k} false is the default and is omitted (ATIP-0022 7 rule 15)`))
   }
   for (const e of cat.errors) if (e.verdict === false) out.push(bad(CAT.default, `registry ${String(e.code)}: verdict false is the default and is omitted`))
 }
@@ -2315,13 +2315,13 @@ function catalogProblems(cat: Catalog): string[] {
     for (const a of own) {
       if (isStr(a)) {
         used.add(a)
-        if (!treeArgs.includes(a) && !RESERVED[a]) out.push(bad(CAT.argUnknown, `${where}: argument ${a} is neither a shared argument of the tree nor a reserved one (Annex S2 rule 15)`))
-        if (a === "fields" && asList(op.outputs).some((o) => isObject(o) && o.fields !== undefined)) out.push(bad(CAT.argFields, `${where}: fields is implied by an output's fields and is not listed (Annex S2 rule 15)`))
+        if (!treeArgs.includes(a) && !RESERVED[a]) out.push(bad(CAT.argUnknown, `${where}: argument ${a} is neither a shared argument of the tree nor a reserved one (ATIP-0022 7 rule 15)`))
+        if (a === "fields" && asList(op.outputs).some((o) => isObject(o) && o.fields !== undefined)) out.push(bad(CAT.argFields, `${where}: fields is implied by an output's fields and is not listed (ATIP-0022 7 rule 15)`))
         if (treeArgs.includes(a) && a in RESERVED) out.push(bad(CAT.argShared, `${where}: ${a} names a shared and a reserved argument`))
       } else if (isObject(a)) {
         if (treeArgs.includes(String(a.name))) {
           sharedAndFull = true
-          out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is given in full and shared (Annex S2 rule 15)`))
+          out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is given in full and shared (ATIP-0022 7 rule 15)`))
         }
         const prev = types.get(String(a.name))
         if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (Annex S1 item 3)`))
@@ -2400,19 +2400,19 @@ function catalogProblems(cat: Catalog): string[] {
 
     // outputs
     const refs = outputs.map((o) => String(o.schemaRef))
-    if (new Set(refs).size !== refs.length) out.push(bad(CAT.outputs, `${where}: two outputs share a schemaRef (Annex S2 rule 2)`))
+    if (new Set(refs).size !== refs.length) out.push(bad(CAT.outputs, `${where}: two outputs share a schemaRef (ATIP-0022 7 rule 2)`))
     const unnamed = outputs.filter((o) => o.when === undefined && o.batch !== true)
-    if (unnamed.length > 1) out.push(bad(CAT.outputsTold, `${where}: more than one output has neither when nor batch (Annex S2 rule 7)`))
+    if (unnamed.length > 1) out.push(bad(CAT.outputsTold, `${where}: more than one output has neither when nor batch (ATIP-0022 7 rule 7)`))
     // errors
     const errors = asList(op.errors).map(String)
     const implied = impliedCodes(op, args)
     for (const code of errors) {
-      if (implied.includes(code)) out.push(bad(CAT.errorImplied, `${where}: ${code} is implied and not listed (Annex S2 rule 5)`))
+      if (implied.includes(code)) out.push(bad(CAT.errorImplied, `${where}: ${code} is implied and not listed (ATIP-0023 2 rule 5)`))
       if (!cat.errors.some((e) => e.code === code)) out.push(bad(CAT.errorUnregistered, `${where}: ${code} is not in the error registry`))
     }
     for (const c of asList(op.constraints) as JO[]) {
       const list = [...asList(c.names), ...asList(c.require), ...asList(c.forbid), ...(isObject(c.if) ? [c.if.name] : [])].map(String)
-      for (const n of list) if (!names.includes(n)) out.push(bad(CAT.constraintName, `${where}: constraint names ${n}, which is no argument (Annex S2 rule 5)`))
+      for (const n of list) if (!names.includes(n)) out.push(bad(CAT.constraintName, `${where}: constraint names ${n}, which is no argument (ATIP-0023 2 rule 5)`))
       if (c.code !== undefined && !errors.includes(String(c.code)) && !implied.includes(String(c.code))) out.push(bad(CAT.constraintCode, `${where}: constraint code ${String(c.code)} is not in errors`))
       if (isObject(c.if) && Array.isArray(c.if.in)) {
         const target = args.find((a) => a.name === prop(c.if, "name"))
@@ -2421,12 +2421,12 @@ function catalogProblems(cat: Catalog): string[] {
       }
     }
     const rels = asList(op.constraints).map((c) => canonical(c))
-    if (new Set(rels).size !== rels.length) out.push(bad(CAT.constraintTwice, `${where}: a relation is stated twice (Annex S2 rule 5)`))
+    if (new Set(rels).size !== rels.length) out.push(bad(CAT.constraintTwice, `${where}: a relation is stated twice (ATIP-0023 2 rule 5)`))
     for (const v of asList(op.validators) as JO[]) {
-      for (const n of asList(v.arguments)) if (!names.includes(String(n))) out.push(bad(CAT.validator, `${where}: validator names ${String(n)}, which is no argument (Annex S2 rule 12)`))
-      if (!errors.includes(String(v.code)) && !implied.includes(String(v.code))) out.push(bad(CAT.validator, `${where}: validator code ${String(v.code)} is not in errors (Annex S2 rule 12)`))
+      for (const n of asList(v.arguments)) if (!names.includes(String(n))) out.push(bad(CAT.validator, `${where}: validator names ${String(n)}, which is no argument (ATIP-0023 2 rule 12)`))
+      if (!errors.includes(String(v.code)) && !implied.includes(String(v.code))) out.push(bad(CAT.validator, `${where}: validator code ${String(v.code)} is not in errors (ATIP-0023 2 rule 12)`))
       const entry = cat.errors.find((e) => e.code === v.code)
-      if (entry && entry.refused !== true) out.push(bad(CAT.validator, `${where}: validator code ${String(v.code)} is not a refusal (Annex S2 rule 12)`))
+      if (entry && entry.refused !== true) out.push(bad(CAT.validator, `${where}: validator code ${String(v.code)} is not a refusal (ATIP-0023 2 rule 12)`))
     }
 
     // examples
@@ -2438,7 +2438,7 @@ function catalogProblems(cat: Catalog): string[] {
         continue
       }
       const why = inputProblems(cat, op, ex)
-      if (why.length) out.push(bad(ruleOf(why[0]) === IDR.parentVerb ? CAT.r2 : CAT.example, `${where}: example ${i}: ${why[0].slice(why[0].indexOf(": ") + 2)} (Annex S2 rule 11)`))
+      if (why.length) out.push(bad(ruleOf(why[0]) === IDR.parentVerb ? CAT.r2 : CAT.example, `${where}: example ${i}: ${why[0].slice(why[0].indexOf(": ") + 2)} (ATIP-0022 7 rule 11)`))
     }
     for (const a of args) if (a.default !== undefined && (a.name === "id" || a.name === "parent") && collectionScope.includes(String(a.default))) out.push(bad(CAT.r2, `${where}: the default ${String(a.default)} of ${String(a.name)} is the verb of an action on the collection (R2)`))
 
@@ -2450,7 +2450,7 @@ function catalogProblems(cat: Catalog): string[] {
     schemasProblems(cat, id, op, answer, args, out)
     for (const o of outputs) if (isObject(o.fields)) fieldsProblems(cat, op, o, answer.schemas as JO, `${where} fields`, out)
   }
-  for (const name of treeArgs) if (!used.has(name)) out.push(bad(CAT.argUnused, `tree argument ${name} is named by no operation (Annex S2 rule 15)`))
+  for (const name of treeArgs) if (!used.has(name)) out.push(bad(CAT.argUnused, `tree argument ${name} is named by no operation (ATIP-0022 7 rule 15)`))
   registryProblems(cat, out)
   return out
 }
@@ -2467,16 +2467,16 @@ function schemasProblems(cat: Catalog, id: string, op: JO, answer: JO, args: JO[
     if (!Object.hasOwn(schemas, name) || !same(schemas[name], schema)) out.push(bad(CAT.layers, `${where}: ${name} differs from the layered schema the query registry derives (Annex Q6)`))
   }
   const roots = outputRefs(op)
-  for (const r of roots) if (!Object.hasOwn(schemas, r)) out.push(bad(CAT.schemaRef, `${where}: a ref names ${r}, which the answer does not hold (Annex S2 rule 2)`))
+  for (const r of roots) if (!Object.hasOwn(schemas, r)) out.push(bad(CAT.schemaRef, `${where}: a ref names ${r}, which the answer does not hold (ATIP-0022 7 rule 2)`))
   const reached = reach(schemas, [...roots, ...schemaRefs((schemas.Input ?? {}) as J)])
-  for (const name of Object.keys(schemas)) if (name !== "Input" && !reached.has(name)) out.push(bad(CAT.schemaUnreached, `${where}: ${name} is reached by no ref (Annex S2 rule 2)`))
+  for (const name of Object.keys(schemas)) if (name !== "Input" && !reached.has(name)) out.push(bad(CAT.schemaUnreached, `${where}: ${name} is reached by no ref (ATIP-0022 7 rule 2)`))
   if (roots.includes("Input")) out.push(bad(CAT.schemaRef, `${where}: no ref takes the name Input`))
   const subsetBroken = new Set<string>()
   for (const [name, schema] of Object.entries(schemas)) {
     if (name === "Input") continue
     walkSchemas(schema as J, (node, path) => {
       for (const key of FORBIDDEN) if (key in node) {
-        out.push(bad(CAT.schemaSubset, `${where}: ${name} ${path} uses ${key}, outside the zod-readable subset (Annex S2 rule 17)`))
+        out.push(bad(CAT.schemaSubset, `${where}: ${name} ${path} uses ${key}, outside the zod-readable subset (ATIP-0022 7 rule 17)`))
         subsetBroken.add(name)
       }
     })
@@ -2486,19 +2486,19 @@ function schemasProblems(cat: Catalog, id: string, op: JO, answer: JO, args: JO[
     try {
       compileUser({ $ref: `#/schemas/${name}` }, schemas)
     } catch (e) {
-      out.push(bad(CAT.schemaCompile, `${where}: ${name} does not compile: ${(e instanceof Error ? e.message : String(e))} (Annex S2 rule 2)`))
+      out.push(bad(CAT.schemaCompile, `${where}: ${name} does not compile: ${(e instanceof Error ? e.message : String(e))} (ATIP-0022 7 rule 2)`))
     }
   }
   const validators = asList(op.validators)
   const rejects = asList(answer.rejects)
-  if (validators.length !== rejects.length) out.push(bad(CAT.rejects, `${where}: rejects holds ${rejects.length} lists for ${validators.length} validators (Annex S2 rule 12)`))
+  if (validators.length !== rejects.length) out.push(bad(CAT.rejects, `${where}: rejects holds ${rejects.length} lists for ${validators.length} validators (ATIP-0023 2 rule 12)`))
   const examples = asList(op.examples).map((e) => canonical(e))
   for (const [i, list] of rejects.entries())
     for (const doc of asList(list as J)) {
       if (!isObject(doc)) continue
       const why = inputProblems(cat, op, doc)
-      if (why.length) out.push(bad(CAT.rejects, `${where}: rejects ${i} holds a document that is not complete: ${why[0]} (Annex S2 rule 12)`))
-      if (examples.includes(canonical(doc))) out.push(bad(CAT.rejects, `${where}: a rejects document is also an example (Annex S2 rule 12)`))
+      if (why.length) out.push(bad(CAT.rejects, `${where}: rejects ${i} holds a document that is not complete: ${why[0]} (ATIP-0023 2 rule 12)`))
+      if (examples.includes(canonical(doc))) out.push(bad(CAT.rejects, `${where}: a rejects document is also an example (ATIP-0023 2 rule 12)`))
     }
 }
 
@@ -2617,7 +2617,7 @@ const FLD = {
   notObject: rule("error.field-not-object"),
   unknownArgument: rule("error.field-names-no-argument"),
 }
-/** The RFC 6901 pointer of an error resolves in the request's input document (a missing argument names a declared one; a constraint's refusal may name an argument to add, core 12.5.3). */
+/** The RFC 6901 pointer of an error resolves in the request's input document (a missing argument names a declared one; a constraint's refusal may name an argument to add, ATIP-0023 1.1). */
 function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, request: Request | undefined, where: string): string[] {
   if (error.reason === "NOT_OBJECT" && cat.binding === "mcp" && opId !== undefined) return error.field === "/arguments" ? [] : [bad(FLD.notObject, `${where}: NOT_OBJECT on an MCP tool call names the arguments member: field "/arguments"`)]
   if (typeof error.field !== "string") return []
@@ -3351,13 +3351,13 @@ const EXC = {
  * arguments decides its answer (no store, no clock, no earlier request). `build` decides from `quiet` and `verbose`:
  * `quiet: true` is the quiet result, `verbose: 0` the failure after one event, otherwise three events and the result.
  * Within one session, equal arguments then get equal answers, whatever happens between. Left out of the comparison are the
- * requests refused before the operation runs, for a reason that is no argument of it (core 4.4 step 1): no credential or
+ * requests refused before the operation runs, for a reason that is no argument of it (ATIP-0024 1.1 step 1): no credential or
  * an invalid one (`AUTHENTICATION_REQUIRED`), a framing failure (`INPUT_INVALID` with a framing reason, or
  * `INPUT_TOO_LARGE` with `TOO_MANY_BYTES`), and `WRONG_TOOL`. A refusal of the arguments themselves (step 2) is compared.
  */
 const FIXED_BY_ARGUMENTS = ["build"]
 const FRAMING_REASONS = ["SYNTAX", "NOT_JSON", "NOT_OBJECT", "EMPTY", "UNREADABLE", "STDIN_TTY", "BATCH_UNSUPPORTED"]
-/** Whether an answer is a refusal before the operation ran (core 4.4 step 1), which no argument of the operation decides. */
+/** Whether an answer is a refusal before the operation ran (ATIP-0024 1.1 step 1), which no argument of the operation decides. */
 function refusedBeforeTheOperation(env: JO | undefined): boolean {
   const error = env === undefined ? undefined : errorOf(env)
   if (!error) return false
@@ -3589,7 +3589,7 @@ function scenarioProblems(file: ExchangeFile, ex: Exchange, ref: Reference, wher
   return same(recordedEnvelope(file, ex), single) ? [] : differs(`the envelope differs from core/${String(ex.scenario)}.json`)
 }
 
-/** The `schema` operation answers the catalog's own documents (core 12), in the binding's projection. Arguments that break the `schema` operation's own input rules are refused as input before any lookup (core 4.4). */
+/** The `schema` operation answers the catalog's own documents (ATIP-0022), in the binding's projection. Arguments that break the `schema` operation's own input rules are refused as input before any lookup (ATIP-0024 1.1). */
 function schemaAnswerProblems(cat: Catalog, env: JO, args: JO): string[] {
   const schemaOp = cat.ops.get("schema")
   const broken = schemaOp !== undefined && inputProblems(cat, schemaOp, args).length > 0
@@ -3612,7 +3612,7 @@ function schemaAnswerProblems(cat: Catalog, env: JO, args: JO): string[] {
   const e = env.error as JO
   if (expected.field !== undefined && e.field !== expected.field) return [bad(HTP.schemaRefusal, `the schema refusal names field ${JSON.stringify(e.field)}, expected ${expected.field}`)]
   const bare = e.expected !== undefined && args.warning !== undefined && cat.warnings.length === 0
-  return bare ? [bad(HTP.schemaWarnings, "an unknown warning on an empty warning registry carries no expected (core 6.6.2)")] : []
+  return bare ? [bad(HTP.schemaWarnings, "an unknown warning on an empty warning registry carries no expected (ATIP-0022 1.4)")] : []
 }
 
 const CLI = {
@@ -3706,11 +3706,11 @@ function requestAnswerProblems(cat: Catalog, op: JO, args: JO, env: JO): string[
   }
   const refusal = why.length ? refusalOf(why[0]) : undefined
   const error = errorOf(env)
-  // An answer that lists several errors in `details` is held to the same rule: its own code, reason and field are those of the first class that fails (core 4.4 step 2).
+  // An answer that lists several errors in `details` is held to the same rule: its own code, reason and field are those of the first class that fails (ATIP-0024 1.1 step 2).
   if (!refusal || !error || isObject(error) === false) return []
   if (error.code === refusal.code && error.reason === refusal.reason) {
     const at = why[0].slice(why[0].indexOf(": ") + 2).split(" ")[0].replace(/:$/, "")
-    return at.startsWith("/") && error.field !== at ? [bad(REQ.field, `the request is refused at ${at}, the first check that fails; the answer names ${JSON.stringify(error.field)} (core 4.4 step 2)`)] : []
+    return at.startsWith("/") && error.field !== at ? [bad(REQ.field, `the request is refused at ${at}, the first check that fails; the answer names ${JSON.stringify(error.field)} (ATIP-0024 1.1 step 2)`)] : []
   }
   if (!["INPUT_INVALID", "INPUT_TOO_LARGE"].includes(String(error.code))) return []
   return [bad(refusal.code === "INPUT_TOO_LARGE" ? REQ.tooComplex : REQ.refusal, `the request is refused with ${refusal.code}, reason ${refusal.reason}; the answer says ${String(error.code)}, reason ${String(error.reason)}`)]

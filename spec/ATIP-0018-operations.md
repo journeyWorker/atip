@@ -38,8 +38,8 @@ Neither `.` nor `_` occurs inside a `word`, so `{collection}.{verb}` splits unam
 1.2. **Collections, parents and singletons.**
 
 - A **collection** is a plural kebab-case noun that names items the tool stores and can list (`members`, `deploys`,
-  `plan-items`). The catalog declares each collection once in `tree.collections` (`spec/core.md` 12.3) and in its own collection
-  document (`spec/core.md` 12.4). Every item of a non-singleton collection has a string member `id`.
+  `plan-items`). The catalog declares each collection once in `tree.collections` (ATIP-0022 3.1) and in its own collection
+  document (ATIP-0022 4.1). Every item of a non-singleton collection has a string member `id`.
 - **One level of nesting.** A collection MAY declare one `parent` collection (`plan-items` with `parent: "plans"`). A
   collection that has a `parent` MUST NOT itself be a `parent` of any collection. Every operation of a collection that
   has a `parent` takes the reserved argument `parent` (the `id` of the parent collection's item, ATIP-0019 4.1), with
@@ -79,7 +79,7 @@ five rules (section 2):
 - **R3.** For any collection, the verb of an action with `on: "item"` never equals the name of a child collection whose
   `parent` is that collection.
 - **R4.** Every collection's name is unique across the tool, regardless of whether it has a `parent`.
-- **R5.** The names `schema` and `skills` are reserved: `schema` is the root self-description operation (`spec/core.md` 12.1) and
+- **R5.** The names `schema` and `skills` are reserved: `schema` is the root self-description operation (ATIP-0022 1) and
   `skills` is the collection of agent guides (`skills.list` and `skills.get`, `spec/core.md` 12.8). A tool MUST NOT define any other
   operation or collection named `schema` or `skills`, MUST NOT define any operation in the collection `skills` other
   than `skills.list` and `skills.get`, and MUST NOT define a child collection of `skills`.
@@ -98,7 +98,7 @@ five rules (section 2):
    A value of `id` or `parent` that violates the pattern, the dot-segment rule, or rule R2 (1.3) is refused on every
    binding with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. These rules judge string
    values: a value of another type, like a missing required `id` or `parent`, is a failure of the `Input` schema
-   (`spec/core.md` 4.4 step 2 (e)), refused as any argument of the wrong type or any missing argument is.
+   (ATIP-0024 1.1 step 2 (e)), refused as any argument of the wrong type or any missing argument is.
 
 1.5. **The five standard verbs and actions.** A verb on a collection is either one of the five **standard verbs** or a
 custom **action**. The five standard verbs have fixed meanings, effects, target scopes and data shapes across every
@@ -113,22 +113,22 @@ binding:
 | `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` (never `dryRun`, `spec/core.md` 7.6) | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, `spec/core.md` 7.5) |
 
 An **action** is used only when none of the five standard verbs fits (`members.tag`, `members.purge`,
-`deploys.cancel`). Every action on a collection declares `on: "collection"` or `on: "item"` in its tree entry (`spec/core.md` 12.3) and
-in its operation document (`spec/core.md` 12.5), together with its `effect`. An action with `on: "item"` takes the reserved argument
+`deploys.cancel`). Every action on a collection declares `on: "collection"` or `on: "item"` in its tree entry (ATIP-0022 3.1) and
+in its operation document (ATIP-0022 5.1), together with its `effect`. An action with `on: "item"` takes the reserved argument
 `id` (`required: true`). On `create` and on an action with `on: "collection"`, `id` is not reserved by the verb (if the
 operation declares an `id` argument for a caller-chosen identifier, it travels in the request body on HTTP and as `--id`
 or in `--input` on the CLI, `spec/binding-http.md` 2.3). A collection need not offer all five standard verbs;
 unimplemented verbs are omitted from the catalog.
 
-The **item object** of a collection is the value that the collection's `item` schema (`spec/core.md` 12.4) describes when `item` is
+The **item object** of a collection is the value that the collection's `item` schema (ATIP-0022 4.1) describes when `item` is
 declared; otherwise it is the value that the collection's `get` operation's output schema describes. The reserved guide
 collection `skills` declares no `item`, because `spec/core.md` 12.8 fixes its documents.
 
 ## 2. Collections, collision rules, nesting and standard verbs in the catalog
 
 1. **Collections, collision rules (R1–R5), nesting and standard verbs.** Every operation with a `<collection>.<verb>` id
-   has its `<collection>` declared in `tree.collections` and a corresponding collection document (`spec/core.md` 12.3,
-   12.4). The catalog satisfies 1.2 and 1.3:
+   has its `<collection>` declared in `tree.collections` and a corresponding collection document (ATIP-0022 3.1,
+   4.1). The catalog satisfies 1.2 and 1.3:
    - Nesting has at most one level: if a collection declares `parent`, that parent collection exists in
      `tree.collections`, has no `parent` of its own, and is not `singleton: true`. Every operation of a collection with a
      `parent` includes `"parent"` (required) in its full argument set.
@@ -140,7 +140,7 @@ collection `skills` declares no `item`, because `spec/core.md` 12.8 fixes its do
      method carries a body (`create`, `update`, a `write` action or a `write` root operation, `spec/core.md` 7.6); a
      `list` output's schema is an object requiring `items` (an array of the collection's item schema, where a
      collection's item object is described by its declared `item` schema or otherwise by its `get` operation's output
-     schema, and `skills` declares no `item`, 1.5, `spec/core.md` 12.4, 12.8); every action on a collection declares
+     schema, and `skills` declares no `item`, 1.5, ATIP-0022 4.1, `spec/core.md` 12.8); every action on a collection declares
      `on` (`"collection"` or `"item"`) in both its tree entry and its operation document, and standard verbs and root
      operations omit `on`.
    - **R2:** No example or default `id` equals the verb of an action with `on: "collection"` on that collection, and no

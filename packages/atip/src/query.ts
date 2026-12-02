@@ -2,7 +2,7 @@
  * The query profile (core 8.3, Annex Q): the checks of a request's `where`, `sort` and `include` against the
  * collection's `query` registry, and the layered `Where*` and `Include` schemas of an operation's `schemas` answer
  * (Annex Q6). The limits of Q3 are checked first, so that an overly deep or long `where` answers `INPUT_TOO_LARGE`
- * (`TOO_COMPLEX`) and never `INPUT_INVALID` (core 4.4 step 2).
+ * (`TOO_COMPLEX`) and never `INPUT_INVALID` (ATIP-0024 1.1 step 2).
  */
 import { type FailureDetails, ToolFailure } from "./codes.ts";
 import { LOGICAL_OPERATORS, type QueryField, type QueryRegistry, type Relation } from "./collection.ts";
@@ -187,7 +187,7 @@ export const limitFailure = (scope: QueryScope, document: JsonObject): ToolFailu
 };
 
 /**
- * Class (d) of core 4.4 step 2: `limit` over `query.limits.maxLimit` (Annex Q3), then `include.<relation>.limit` over the
+ * Class (d) of ATIP-0024 1.1 step 2: `limit` over `query.limits.maxLimit` (Annex Q3), then `include.<relation>.limit` over the
  * relation's `maxLimit` (Annex Q5) in the order `query.relations` declares the relations, whatever order the request
  * names them in. Refused before the `Input` schema reports it; a relation's limit that is no integer of at least 1 is
  * class (c), `queryFailure`.

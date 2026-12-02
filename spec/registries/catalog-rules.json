@@ -31,6 +31,18 @@
       "anchor": "8",
       "form": "numbered",
       "label": "S2"
+    },
+    {
+      "document": "ATIP-0022",
+      "anchor": "7",
+      "form": "numbered",
+      "label": "S2"
+    },
+    {
+      "document": "ATIP-0023",
+      "anchor": "2",
+      "form": "numbered",
+      "label": "S2"
     }
   ],
   "rows": [
@@ -53,11 +65,16 @@
     },
     {
       "key": "S2 rule 2",
-      "spec": "catalog",
-      "anchor": "spec/annex-design.md S2 rule 2",
+      "spec": "ATIP-0022",
+      "anchor": "ATIP-0022 7 rule 2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 2,
         "title": "Schema references."
@@ -99,11 +116,16 @@
     },
     {
       "key": "S2 rule 5",
-      "spec": "argument-constraints",
-      "anchor": "spec/annex-design.md S2 rule 5",
+      "spec": "ATIP-0023",
+      "anchor": "ATIP-0023 2 rule 5",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 5,
         "title": "Constraints and implied members."
@@ -128,11 +150,16 @@
     },
     {
       "key": "S2 rule 7",
-      "spec": "catalog",
-      "anchor": "spec/annex-design.md S2 rule 7",
+      "spec": "ATIP-0022",
+      "anchor": "ATIP-0022 7 rule 7",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 7,
         "title": "Outputs."
@@ -186,11 +213,16 @@
     },
     {
       "key": "S2 rule 11",
-      "spec": "catalog",
-      "anchor": "spec/annex-design.md S2 rule 11",
+      "spec": "ATIP-0022",
+      "anchor": "ATIP-0022 7 rule 11",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 11,
         "title": "Examples."
@@ -198,11 +230,16 @@
     },
     {
       "key": "S2 rule 12",
-      "spec": "argument-constraints",
-      "anchor": "spec/annex-design.md S2 rule 12",
+      "spec": "ATIP-0023",
+      "anchor": "ATIP-0023 2 rule 12",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 12,
         "title": "Validators and `rejects`."
@@ -222,11 +259,16 @@
     },
     {
       "key": "S2 rule 15",
-      "spec": "catalog",
-      "anchor": "spec/annex-design.md S2 rule 15",
+      "spec": "ATIP-0022",
+      "anchor": "ATIP-0022 7 rule 15",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 15,
         "title": "Omitted defaults and shared arguments."
@@ -246,11 +288,16 @@
     },
     {
       "key": "S2 rule 17",
-      "spec": "catalog",
-      "anchor": "spec/annex-design.md S2 rule 17",
+      "spec": "ATIP-0022",
+      "anchor": "ATIP-0022 7 rule 17",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 17,
         "title": "Schema dialect subset."

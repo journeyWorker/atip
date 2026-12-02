@@ -198,7 +198,7 @@ fn summary(id: &str, cmd: &Command) -> Result<String, Problem> {
     }
 }
 
-/// Whether two constraints state one relation (core 12.5.3, Annex S2 rule 5): the same rule over the same arguments.
+/// Whether two constraints state one relation (ATIP-0023 1.1, ATIP-0023 2 rule 5): the same rule over the same arguments.
 fn same_relation(a: &Constraint, b: &Constraint) -> bool {
     fn set(names: &[String]) -> BTreeSet<&str> {
         names.iter().map(String::as_str).collect()
@@ -249,7 +249,7 @@ struct Projected {
 
 #[expect(
     clippy::too_many_lines,
-    reason = "one pass over the rules of core 12.5 and Annex S2 for one operation, in the order the documents state them"
+    reason = "one pass over the rules of ATIP-0022 5 and Annex S2 for one operation, in the order the documents state them"
 )]
 #[expect(
     clippy::too_many_arguments,
@@ -268,13 +268,13 @@ fn operation(
     let problem = |message: String| table_problem(id, message);
     if row.idempotency.is_some() != (row.effect != Effect::Read) {
         return Err(problem(
-            "`idempotency` is present exactly for a `write` or `destructive` operation (core 12.5)"
+            "`idempotency` is present exactly for a `write` or `destructive` operation (ATIP-0022 5.1)"
                 .to_string(),
         ));
     }
     if row.outputs.is_empty() {
         return Err(problem(
-            "an operation has an output (core 12.5)".to_string(),
+            "an operation has an output (ATIP-0022 5.1)".to_string(),
         ));
     }
     let streams = row
@@ -284,7 +284,7 @@ fn operation(
         .count();
     if streams > 1 {
         return Err(problem(
-            "an operation has at most one stream output (core 12.5.4)".to_string(),
+            "an operation has at most one stream output (ATIP-0022 5.3)".to_string(),
         ));
     }
     let batch_output = row
@@ -311,7 +311,7 @@ fn operation(
         items,
         constraints: clap_rules,
     } = leaf;
-    // The full argument set and the codes it implies, as the catalog derives them (Annex S2).
+    // The full argument set and the codes it implies, as the catalog derives them (ATIP-0022 7, 5.2).
     let mut probe = json!({
         "operation": id,
         "arguments": serde_json::to_value(&items).expect("arguments serialize"),
@@ -365,7 +365,7 @@ fn operation(
             .any(|held| same_relation(held, constraint))
         {
             return Err(problem(format!(
-                "the relation {} is stated twice: clap reports it already, or the table repeats it (Annex S2 rule 5)",
+                "the relation {} is stated twice: clap reports it already, or the table repeats it (ATIP-0023 2 rule 5)",
                 serde_json::to_string(constraint).unwrap_or_default()
             )));
         }
@@ -433,7 +433,7 @@ fn operation(
         }
         if documents.is_empty() {
             return Err(problem(format!(
-                "the validator on {:?} has no `rejects` (core 12.5.3)",
+                "the validator on {:?} has no `rejects` (ATIP-0023 1.1)",
                 validator.arguments
             )));
         }
@@ -462,7 +462,7 @@ fn operation(
     }
     if row.examples.is_empty() {
         return Err(problem(
-            "an operation has an example (core 12.5)".to_string(),
+            "an operation has an example (ATIP-0022 5.1)".to_string(),
         ));
     }
     let mut examples = Vec::with_capacity(row.examples.len());
@@ -492,7 +492,7 @@ fn operation(
         for reference in std::iter::once(schema_ref).chain(event_ref) {
             if !reference.starts_with("#/schemas/") {
                 return Err(problem(format!(
-                    "the reference `{reference}` is not `#/schemas/<Name>` (core 12.5.4)"
+                    "the reference `{reference}` is not `#/schemas/<Name>` (ATIP-0022 5.3)"
                 )));
             }
             roots.push(name_of_ref(reference).to_string());
@@ -503,7 +503,7 @@ fn operation(
     let mut todo = roots;
     while let Some(name) = todo.pop() {
         if name == "Input" || derived.contains_key(&name) {
-            return Err(problem(format!("`{name}` is a schema the catalog derives: no output or schema refers to it by name, and the table holds none of that name (Annex S2 rule 2)")));
+            return Err(problem(format!("`{name}` is a schema the catalog derives: no output or schema refers to it by name, and the table holds none of that name (ATIP-0022 7 rule 2)")));
         }
         let Some(schema) = lookup(&name) else {
             return Err(problem(format!(
@@ -591,7 +591,7 @@ fn declared_collections(table: &Table) -> Result<Vec<(&str, &Collection)>, Probl
             else {
                 return Err(table_problem(
                     name,
-                    format!("its parent `{parent_name}` is declared before it (core 12.3)"),
+                    format!("its parent `{parent_name}` is declared before it (ATIP-0022 3.1)"),
                 ));
             };
             if parent.parent.is_some() || parent.singleton || parent_name == "skills" {
@@ -604,7 +604,7 @@ fn declared_collections(table: &Table) -> Result<Vec<(&str, &Collection)>, Probl
                     id::split(id).0 == Some(name.as_str()) && row.schemas.contains_key(item)
                 })
             {
-                return Err(table_problem(name, format!("the item schema `{item}` is in no schema of the table or of the collection's operations (core 12.4)")));
+                return Err(table_problem(name, format!("the item schema `{item}` is in no schema of the table or of the collection's operations (ATIP-0022 4.1)")));
             }
         }
         order.push((name, collection));
@@ -722,14 +722,14 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         if table.operations.contains_key(reserved) {
             return Err(table_problem(
                 reserved,
-                "the crate supplies this operation: the table has no row for it (core 12.1, 12.8)",
+                "the crate supplies this operation: the table has no row for it (ATIP-0022 1, core 12.8)",
             ));
         }
     }
     if !ids.contains("schema") {
         return Err(table_problem(
             "schema",
-            "the tree has no `schema` command: add `project::schema_command()` (core 12.1)",
+            "the tree has no `schema` command: add `project::schema_command()` (ATIP-0022 1)",
         ));
     }
 
@@ -904,8 +904,8 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
                 return Err(table_problem(
                     "",
                     format!(
-                        "the shared argument `{name}` is named by no operation (Annex S2 rule 15)"
-                    ),
+                    "the shared argument `{name}` is named by no operation (ATIP-0022 7 rule 15)"
+                ),
                 ))
             }
         }

@@ -1,4 +1,4 @@
-//! What the crate supplies: the root operation `schema` (core 12.1) and, at L2, the collection `skills` with `skills.list`
+//! What the crate supplies: the root operation `schema` (ATIP-0022 1) and, at L2, the collection `skills` with `skills.list`
 //! and `skills.get` (core 12.8), with their clap commands, and the line `--help` opens with (CLI binding 5.1.3).
 //!
 //! A tool adds [`schema_command`] (and, at L2, [`skills_command`]) to its root command and writes no document for them: the

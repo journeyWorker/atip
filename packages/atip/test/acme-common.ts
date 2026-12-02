@@ -337,7 +337,7 @@ const MEMBER_PATHS = [
   "settings",
 ];
 
-/** The `fields` declarations of the reports that have them (core 12.5.4). */
+/** The `fields` declarations of the reports that have them (ATIP-0022 5.3). */
 export const FIELDS = {
   "members.export": { records: "/items/items", keep: ["id"], paths: ["name", "email"] },
   "members.get": { records: "", keep: ["id"], paths: MEMBER_PATHS },

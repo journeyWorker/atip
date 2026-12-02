@@ -1,5 +1,5 @@
 //! The query profile of a request (Annex Q) and the rules on `id` and `parent` (ATIP-0018 1.4), as the first four classes
-//! of core 4.4 step 2 order them:
+//! of ATIP-0024 1.1 step 2 order them:
 //!
 //! - (a) [`limits`]: `query.limits` on `where` and every `include.<relation>.where` (Annex Q3): `depth`, `listItems` and
 //!   the `conditions` summed across them, each refused with `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`;

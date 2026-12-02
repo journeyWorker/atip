@@ -1,9 +1,9 @@
-//! The documents the `schema` operation answers (core 12, `schema/catalog.schema.json`), typed for a tool that
+//! The documents the `schema` operation answers (ATIP-0022, `schema/catalog.schema.json`), typed for a tool that
 //! builds them: [`TreeDoc`] with its [`TreeEntry`]s and [`CollectionDoc`]s (and their [`Query`] registry),
 //! [`OperationDoc`] with its [`Argument`]s (and their [`Cli`] member), [`Constraint`]s, [`Validator`]s and [`Output`]s,
 //! and [`SchemasDoc`].
 //!
-//! Each serializes in the form core 12.5.2 asks for: a member that holds its default is left out (`required: false`,
+//! Each serializes in the form ATIP-0022 5.2 asks for: a member that holds its default is left out (`required: false`,
 //! `repeatable: false`, `singleton: false`, `many: false`, `sortable: false`, `valueType: "string"`, a `null` default,
 //! `false` on a boolean, `0` on a count, an output's `kind: "report"` and `schemaVersion: "1.0"`, `input.batch: false`,
 //! an empty array). [`crate::catalog::Catalog`] reads the serialized documents and derives what the bindings publish
@@ -290,7 +290,7 @@ impl On {
     }
 }
 
-/// One entry of `tree.operations` or `collection.operations` (core 12.3): `{operation, summary, effect, on?}`, `on`
+/// One entry of `tree.operations` or `collection.operations` (ATIP-0022 3.1): `{operation, summary, effect, on?}`, `on`
 /// only on a custom action of a collection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TreeEntry {
@@ -355,7 +355,7 @@ pub struct Limits {
     pub max_limit: u64,
 }
 
-/// The `query` registry of a collection (core 12.4, Annex Q).
+/// The `query` registry of a collection (ATIP-0022 4.1, Annex Q).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Query {
@@ -367,7 +367,7 @@ pub struct Query {
     pub limits: Limits,
 }
 
-/// A collection (ATIP-0018 1.2, core 12.3, 12.4): its summary in the tree and its own document, which adds the entries of its
+/// A collection (ATIP-0018 1.2, ATIP-0022 3.1, 4.1): its summary in the tree and its own document, which adds the entries of its
 /// operations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionDoc {
@@ -436,7 +436,7 @@ impl Serialize for CollectionDoc {
     }
 }
 
-/// The `tree` document (core 12.3).
+/// The `tree` document (ATIP-0022 3.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TreeDoc {
     pub binding: Binding,
@@ -482,7 +482,7 @@ impl Serialize for TreeDoc {
     }
 }
 
-/// A rule of `constraints` (core 12.5.3).
+/// A rule of `constraints` (ATIP-0023 1.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Rule {
@@ -502,7 +502,7 @@ pub struct When {
     pub values: Vec<Value>,
 }
 
-/// One stateless relation between arguments (core 12.5.3).
+/// One stateless relation between arguments (ATIP-0023 1.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Constraint {
     pub rule: Rule,
@@ -518,7 +518,7 @@ pub struct Constraint {
     pub extensions: BTreeMap<String, Value>,
 }
 
-/// Whether `document` gives the argument `name`: present, with a value other than its default (core 12.5.3). `arguments`
+/// Whether `document` gives the argument `name`: present, with a value other than its default (ATIP-0023 1.1). `arguments`
 /// declares the defaults; an argument it does not declare has none.
 pub fn is_given(arguments: &[Argument], document: &Map<String, Value>, name: &str) -> bool {
     document.get(name).is_some_and(|value| {
@@ -685,7 +685,7 @@ impl Serialize for Constraint {
     }
 }
 
-/// A stateless check outside the domain profile and the constraints (core 12.5.3).
+/// A stateless check outside the domain profile and the constraints (ATIP-0023 1.1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Validator {
     /// The arguments it inspects.
@@ -713,7 +713,7 @@ pub struct Fields {
     pub default: Vec<String>,
 }
 
-/// One output of an operation (core 12.5.4).
+/// One output of an operation (ATIP-0022 5.3).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Output {
     /// A report: `data` follows `schemaRef`.
@@ -822,7 +822,7 @@ impl Serialize for Output {
     }
 }
 
-/// `input` of an operation (core 12.5): the size bound, and the CLI batch where offered.
+/// `input` of an operation (ATIP-0022 5.1): the size bound, and the CLI batch where offered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InputDoc {
@@ -833,7 +833,7 @@ pub struct InputDoc {
     pub max_items: Option<u64>,
 }
 
-/// An `operation` document (core 12.5).
+/// An `operation` document (ATIP-0022 5.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OperationDoc {
     pub operation: String,
@@ -901,7 +901,7 @@ impl Serialize for OperationDoc {
     }
 }
 
-/// A `schemas` document (core 12.6): the output schemas, everything they reach, the derived `Input`, and one `rejects`
+/// A `schemas` document (ATIP-0022 6.1): the output schemas, everything they reach, the derived `Input`, and one `rejects`
 /// list per validator.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SchemasDoc {
@@ -925,7 +925,7 @@ impl Serialize for SchemasDoc {
     }
 }
 
-/// The `data` of the `errors` answer: `{kind: "errors", errors}` (core 6.5.3).
+/// The `data` of the `errors` answer: `{kind: "errors", errors}` (ATIP-0022 1.3).
 pub fn errors_doc(rows: &[crate::error::CodeInfo]) -> Value {
     let mut map = Map::new();
     map.insert("kind".to_string(), Value::String("errors".to_string()));
@@ -936,7 +936,7 @@ pub fn errors_doc(rows: &[crate::error::CodeInfo]) -> Value {
     Value::Object(map)
 }
 
-/// The `data` of the `warnings` answer: `{kind: "warnings", warnings}` (core 6.6.2).
+/// The `data` of the `warnings` answer: `{kind: "warnings", warnings}` (ATIP-0022 1.4).
 pub fn warnings_doc(rows: &[crate::error::WarningInfo]) -> Value {
     let mut map = Map::new();
     map.insert("kind".to_string(), Value::String("warnings".to_string()));

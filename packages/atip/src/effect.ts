@@ -163,7 +163,7 @@ const tagged = <S extends Schema.Top>(schema: S, tag: Tag): S =>
   schema.annotate({ [TAG_KEY]: tag } as Schema.Annotations.Annotations) as S;
 
 /**
- * An argument shared by several operations (core 12.3 `tree.arguments`): every operation that uses it refers to it by
+ * An argument shared by several operations (ATIP-0022 3.1 `tree.arguments`): every operation that uses it refers to it by
  * name. An operation that changes it declares a schema of its own instead.
  */
 export const sharedArgument = <S extends Schema.Top>(name: string, schema: S): S => tagged(schema, { kind: "shared", name });

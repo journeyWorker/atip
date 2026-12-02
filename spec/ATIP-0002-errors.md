@@ -124,7 +124,7 @@ that differ in `retryable` are distinct codes.
 
 3.1. An operation has run once its preconditions passed and its work started. Preconditions include decoding and
 framing the request, validating the input document against `Input`, domains, the query profile, constraints and
-validators (`spec/core.md` 4.4 steps 1–3), authenticating the caller, resolving context and configuration, verifying prerequisites
+validators (ATIP-0024 1.1 steps 1–3), authenticating the caller, resolving context and configuration, verifying prerequisites
 (such as a reachable backend), resolving the objects the arguments name, passing any gate verdict required before work
 begins, and reserving an `idempotencyKey`. A precondition failure is a refusal (`refused: true`) and makes no effect
 (ATIP-0008 2); a failure after work started has `refused: false`, so a category that can fail at both stages has a code for each

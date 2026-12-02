@@ -1,4 +1,4 @@
-//! Lifting a schema a derive (schemars) wrote into the form an operation's `schemas` answer carries it (core 12.6).
+//! Lifting a schema a derive (schemars) wrote into the form an operation's `schemas` answer carries it (ATIP-0022 6.1).
 
 use std::collections::BTreeMap;
 
@@ -78,7 +78,7 @@ fn same_renamed(
     }
 }
 
-/// Adds the JSON Schema `schema` to `schemas` under `name` the way an operation's `schemas` answer carries it (core 12.6,
+/// Adds the JSON Schema `schema` to `schemas` under `name` the way an operation's `schemas` answer carries it (ATIP-0022 6.1,
 /// approaches/rust.md 5): its `$defs` become sibling members, every `#/$defs/<X>` becomes `#/schemas/<X>`, and no
 /// member keeps its own `$id` or `$schema`, which would make `#/schemas/..` resolve against that URN. A definition
 /// that another schema of the document already holds under the same name and content is shared; one with other content

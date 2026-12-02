@@ -26,3 +26,6 @@
 | ATIP-0019 | Input document | draft | mandatory | tool | — | [ATIP-0019-input-document.md](ATIP-0019-input-document.md) |
 | ATIP-0020 | Argument domains | draft | optional | tool | — | [ATIP-0020-argument-domains.md](ATIP-0020-argument-domains.md) |
 | ATIP-0021 | Steps | draft | mandatory | tool, caller | — | [ATIP-0021-steps.md](ATIP-0021-steps.md) |
+| ATIP-0022 | Catalog | draft | mandatory | tool | — | [ATIP-0022-catalog.md](ATIP-0022-catalog.md) |
+| ATIP-0023 | Argument constraints | draft | mandatory | tool | — | [ATIP-0023-argument-constraints.md](ATIP-0023-argument-constraints.md) |
+| ATIP-0024 | Request processing | draft | mandatory | tool | — | [ATIP-0024-request-processing.md](ATIP-0024-request-processing.md) |

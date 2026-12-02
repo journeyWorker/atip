@@ -43,7 +43,7 @@ The list of a minor differs from the list of the minor before it only by revisio
 **MINOR** bullets allow; a change the **MAJOR** bullet names cannot enter any minor of `atip/2`.
 
 2.2. **`toolVersion`, `surface` and `schemaVersion`.** `meta.toolVersion` is informational and implies nothing about
-contract compatibility. `tree.surface` (`"v1"`, `spec/core.md` 12.3) is the tool's surface version segment on HTTP; a change of
+contract compatibility. `tree.surface` (`"v1"`, ATIP-0022 3.1) is the tool's surface version segment on HTTP; a change of
 operation meaning in a tool is a new operation name and a clean cutover (2.3). Every operation output has its own
 `schemaVersion` `<major>.<minor>`: adding an optional output member bumps the minor, removing or changing a member bumps
 the major. A caller accepts unknown members within a major `schemaVersion` it knows and refuses an unknown major.
@@ -63,7 +63,7 @@ listed strings handled as ATIP-0005 1.1 says).
 2.5.1. An `$id` is an identifier, not a location: nothing is served at the URL, and a client MUST NOT need to
 dereference one. A `$ref` to a published `$id` (`https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`) names that
 schema; a client resolves it from the copy of `schema/` that ships with its implementation of this contract version. A
-schema a tool references by any other `$id` is embedded in the `schemas` answer that references it (`spec/core.md` 12.6).
+schema a tool references by any other `$id` is embedded in the `schemas` answer that references it (ATIP-0022 6.1).
 
 ## 3. Extension members
 

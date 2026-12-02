@@ -1,4 +1,4 @@
-//! Input documents (ATIP-0019 1, 3.1, core 4.4 step 2): the bounds and the profile of a query (Annex Q), the rules on `id` and
+//! Input documents (ATIP-0019 1, 3.1, ATIP-0024 1.1 step 2): the bounds and the profile of a query (Annex Q), the rules on `id` and
 //! `parent` (ATIP-0018 1.3, 1.4), the `Input` an operation's arguments derive, and the stateless relations
 //! (`constraints`, the reserved pair `commit` and `planDigest`).
 
@@ -134,7 +134,7 @@ pub(crate) fn condition_holds(condition: &Value, document: &Value, arguments: &[
 }
 
 /// The arguments a caller can add to `document` to satisfy a constraint of `operation` that it breaks and that refuses
-/// with `error`'s code (core 12.5.3).
+/// with `error`'s code (ATIP-0023 1.1).
 pub(crate) fn addable_arguments(
     operation: &Value,
     arguments: &[Value],
@@ -344,7 +344,7 @@ fn where_limits(root: &Value, limits: &Value, at: &str) -> (u64, Vec<String>) {
     (conditions, problems)
 }
 
-/// The limit violations of a request's `where` and `include.<relation>.where` (core 4.4 step 2 (a)).
+/// The limit violations of a request's `where` and `include.<relation>.where` (ATIP-0024 1.1 step 2 (a)).
 pub(crate) fn limit_problems(
     catalog: &Catalog,
     operation: &Value,
@@ -776,8 +776,7 @@ pub(crate) fn query_problems(
     out
 }
 
-/// `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations (core
-/// 4.4 step 2 (d)).
+/// `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations (ATIP-0024 1.1 step 2 (d)).
 pub(crate) fn max_limit_problems(
     catalog: &Catalog,
     operation: &Value,

@@ -173,7 +173,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         false,
-        &["core 4.4", "ATIP-0008 2"],
+        &["ATIP-0024 1.1", "ATIP-0008 2"],
     ),
     def(
         "L0.unknown-operation",
@@ -183,7 +183,14 @@ pub const CHECKS: [Def; 88] = [
         &["ATIP-0018 1.2", "cli 2.1.1"],
     ),
     def("L0.bare", 0, M, true, &["ATIP-0018 1.2", "cli 2.1.1"]).except(MCP),
-    def("L0.unknown-argument", 0, M, true, &["core 4.4", "cli 6.4"]).on(CLI),
+    def(
+        "L0.unknown-argument",
+        0,
+        M,
+        true,
+        &["ATIP-0024 1.1", "cli 6.4"],
+    )
+    .on(CLI),
     def("L0.version", 0, M, true, &["cli 5.1.1"]).on(CLI),
     def("L0.version-format", 0, S, true, &["cli 5.1.1"]).on(CLI),
     def("L0.text-refusal", 0, M, true, &["ATIP-0010 2.3"]).on(CLI),
@@ -198,18 +205,30 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         true,
-        &["core 12.1", "core 12.3", "ATIP-0009 1.2"],
+        &["ATIP-0022 1", "ATIP-0022 3.1", "ATIP-0009 1.2"],
     ),
-    def("L1.catalog", 1, M, false, &["core 12", "annex S2", "cli 9"]),
+    def(
+        "L1.catalog",
+        1,
+        M,
+        false,
+        &["ATIP-0022", "annex S2", "cli 9"],
+    ),
     def(
         "L1.schema-answers",
         1,
         M,
         false,
-        &["core 12.1", "core 6.5.3", "core 6.6.2"],
+        &["ATIP-0022 1", "ATIP-0022 1.3", "ATIP-0022 1.4"],
     ),
-    def("L1.no-state", 1, M, false, &["core 12.2.1", "ATIP-0008 2"]),
-    def("L1.deterministic", 1, S, false, &["core 12.2.1"]),
+    def(
+        "L1.no-state",
+        1,
+        M,
+        false,
+        &["ATIP-0022 2.1", "ATIP-0008 2"],
+    ),
+    def("L1.deterministic", 1, S, false, &["ATIP-0022 2.1"]),
     def(
         "L1.collections",
         1,
@@ -231,23 +250,35 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         false,
-        &["ATIP-0001 1.7", "core 12.5.4"],
+        &["ATIP-0001 1.7", "ATIP-0022 5.3"],
     ),
-    def("L1.examples", 1, M, false, &["core 12.5"]),
-    def("L1.not-run", 1, M, false, &["ATIP-0009 1.4", "core 12.5"]),
-    def("L1.input-unknown", 1, M, false, &["core 4.4"]),
-    def("L1.input-type", 1, M, false, &["ATIP-0019 1.1", "core 4.4"]),
-    def("L1.input-missing", 1, M, false, &["core 4.4"]),
+    def("L1.examples", 1, M, false, &["ATIP-0022 5.1"]),
+    def(
+        "L1.not-run",
+        1,
+        M,
+        false,
+        &["ATIP-0009 1.4", "ATIP-0022 5.1"],
+    ),
+    def("L1.input-unknown", 1, M, false, &["ATIP-0024 1.1"]),
+    def(
+        "L1.input-type",
+        1,
+        M,
+        false,
+        &["ATIP-0019 1.1", "ATIP-0024 1.1"],
+    ),
+    def("L1.input-missing", 1, M, false, &["ATIP-0024 1.1"]),
     def(
         "L1.domains",
         1,
         M,
         false,
-        &["core 4.4", "ATIP-0020", "ATIP-0019 2"],
+        &["ATIP-0024 1.1", "ATIP-0020", "ATIP-0019 2"],
     ),
-    def("L1.constraints", 1, M, false, &["core 12.5.3"]),
-    def("L1.validators", 1, M, false, &["core 12.5.3"]),
-    def("L1.check-order", 1, M, false, &["core 4.4"]),
+    def("L1.constraints", 1, M, false, &["ATIP-0023 1.1"]),
+    def("L1.validators", 1, M, false, &["ATIP-0023 1.1"]),
+    def("L1.check-order", 1, M, false, &["ATIP-0024 1.1"]),
     def("L1.steps", 1, M, false, &["ATIP-0021 1.1"]),
     def("L1.paging", 1, M, false, &["core 8.1"]),
     def("L1.fields", 1, M, false, &["core 8.2", "annex F"]),
@@ -344,7 +375,11 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["ATIP-0017 1.1", "http 4.3 steps 1, 2, 3 and 5", "core 4.4"],
+        &[
+            "ATIP-0017 1.1",
+            "http 4.3 steps 1, 2, 3 and 5",
+            "ATIP-0024 1.1",
+        ],
     )
     .on(HTTP),
     def(
@@ -363,7 +398,7 @@ pub const CHECKS: [Def; 88] = [
         &["http 2.2.2", "http 4.3 step 10"],
     )
     .on(HTTP),
-    def("L0.http-order", 0, M, false, &["http 4.3", "core 4.4"]).on(HTTP),
+    def("L0.http-order", 0, M, false, &["http 4.3", "ATIP-0024 1.1"]).on(HTTP),
     def("L1.http-request", 1, M, true, &["http 2.2.2", "http 3.3"]).on(HTTP),
     def("L1.http-openapi", 1, M, false, &["http 5.2"]).on(HTTP),
     def("L2.http-accepted", 2, M, false, &["http 7.1"]).on(HTTP),
@@ -411,7 +446,7 @@ pub const CHECKS: [Def; 88] = [
             "mcp 2.1.2",
             "mcp 2.1.3",
             "mcp 2.2.1",
-            "core 4.4",
+            "ATIP-0024 1.1",
             "ATIP-0019 6.1",
         ],
     )
@@ -771,7 +806,7 @@ impl<'a> Ctx<'a> {
     }
 
     /// Judges a request the fixture lists to succeed: `true` when it did. A refusal with a code of the stateless steps
-    /// (core 4.4 steps 1 to 3) fails `id`; another refusal is the state or environment the fixture did not give, so `id` is
+    /// (ATIP-0024 1.1 steps 1 to 3) fails `id`; another refusal is the state or environment the fixture did not give, so `id` is
     /// `unprovided`, naming the code.
     pub fn listed_ok(&mut self, id: &'static str, answer: &Answer) -> bool {
         if answer.succeeded() {
@@ -841,7 +876,7 @@ fn rank(level: &str) -> u8 {
     }
 }
 
-/// A value of the argument `argument` that its type and domain accept and that is not its default (core 12.5.3: a
+/// A value of the argument `argument` that its type and domain accept and that is not its default (ATIP-0023 1.1: a
 /// default is not given), from the documents `seen` give it, else made up: what a generated request gives an argument
 /// it has to add.
 pub fn valid_value(argument: &Value, seen: &[&Map<String, Value>]) -> Option<Value> {
