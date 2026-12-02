@@ -110,7 +110,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       }),
     ),
   ];
-  /** What the server offers (ATIP-0012 3.1): the three tools, which never change; at L2 the guides as skills and
+  /** What the server offers (ATIP-0012 3.1, MCP binding 5.1.4): the three tools, which never change; at L2 the guides as skills and
    * resources, and the Tasks extension when an operation accepts work. */
   const l2 = level === "L2";
   const tasksOffered = l2 && monitors.length > 0;

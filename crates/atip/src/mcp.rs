@@ -7,9 +7,9 @@
 //! - **Resolution** ([`resolve`], 2.1.2): an unknown tool name is a JSON-RPC error; a missing operation, an unknown one,
 //!   a collection without a verb, the wrong tool ([`wrong_tool`]), arguments over `input.maxBytes` and arguments that
 //!   are no object are refusals in the tool result, in that order.
-//! - **Protocol fields** ([`protocol_error`], 2.3): every request carries the revision and the client's capabilities in
+//! - **Protocol fields** ([`protocol_error`], ATIP-0012 2): every request carries the revision and the client's capabilities in
 //!   `_meta`; another revision is `-32022`.
-//! - **Discovery** ([`discover_result`], 5.1.4) with the capabilities of the level, and the `instructions` whose first
+//! - **Discovery** ([`discover_result`], ATIP-0012 3.1) with the capabilities of the level, and the `instructions` whose first
 //!   line points at `read` with `{"operation":"schema"}` ([`instructions`]).
 //! - **Skills** ([`Skills`], 5.3): each guide as `skill://<id>/SKILL.md` (and `references/full.md`), with its static
 //!   manifest of SHA-256 digests and sizes, through `skills/list`, `skills/get`, `resources/list`,
@@ -290,7 +290,7 @@ pub fn monitors(catalog: &Catalog) -> Vec<&str> {
     out
 }
 
-/// The capabilities of `server/discover` (ATIP-0012 3.1): `tools`; at L2 `resources` and the Skills extension, and
+/// The capabilities of `server/discover` (ATIP-0012 3.1, MCP binding 5.1.4): `tools`; at L2 `resources` and the Skills extension, and
 /// the Tasks extension when an operation accepts work.
 pub fn capabilities(catalog: &Catalog) -> Value {
     let mut capabilities = json!({"tools": {}});

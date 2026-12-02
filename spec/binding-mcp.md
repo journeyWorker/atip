@@ -143,12 +143,10 @@ Moved to `ATIP-0013` 3.
 
 ### 4.2. Framing failures (Table T10)
 
+The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-32602` for missing protocol fields, `-32022`, `-32601`, `-32603`) moved to `ATIP-0012` 2.4; the other rows stay here.
+
 | Situation | MCP response |
 |---|---|
-| Invalid JSON or malformed JSON-RPC frame | JSON-RPC `error` `-32700` (`Parse error`) or `-32600` (`Invalid Request`), from the MCP transport layer |
-| `params._meta` lacks `io.modelcontextprotocol/protocolVersion` or `io.modelcontextprotocol/clientCapabilities` (an `initialize` request among them) | JSON-RPC `error` `-32602` (`Invalid params`), ATIP-0012 2.1 |
-| `io.modelcontextprotocol/protocolVersion` is not `2026-07-28` | JSON-RPC `error` `-32022`, `error.data` `{supported: ["2026-07-28"], requested}` (ATIP-0012 2.2) |
-| An unsupported JSON-RPC method (ATIP-0012 2.3) | JSON-RPC `error` `-32601` (`Method not found`) |
 | A task method called by a client whose request capabilities do not declare `io.modelcontextprotocol/tasks` (7.2.4) | JSON-RPC `error` `-32021`, `error.data` `{"requiredCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}}}` |
 | `tasks/get`, `tasks/update` or `tasks/cancel` with an unknown, expired or foreign `taskId`; `skills/get` or `resources/read` with an unknown URI | JSON-RPC `error` `-32602` (`Invalid params`) |
 | `params.name` none of `read`, `write`, `destructive` in `tools/call` | JSON-RPC `error` `-32602` (`Invalid params`), `error.data` holding the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
@@ -156,7 +154,6 @@ Moved to `ATIP-0013` 3.
 | The serialised input document exceeds `input.maxBytes` | `tools/call` result with `isError: true` and failure envelope (`INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""`) |
 | `params.arguments.arguments` is present and is not a JSON object | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/arguments"`, `received` unless the value is `null`) |
 | The input document fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment / R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, `INPUT_TOO_LARGE` `TOO_COMPLEX`, or declared code, with JSON Pointer in `error.field`) |
-| Unhandled crash before an envelope can be built | JSON-RPC `error` `-32603` (`Internal error`) |
 
 ## 5. Discovery, `tools/list`, annotations and the Skills extension
 
@@ -332,7 +329,7 @@ request's `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions
 
 7.2.1. **Negotiation and when a task is returned.** An L2 server whose catalog includes at least one operation with
 `async` MUST advertise `"io.modelcontextprotocol/tasks": {}` under `capabilities.extensions` in `server/discover`
-(ATIP-0012 3.1), and MUST issue unguessable `meta.work.id` identifiers with high entropy. Because the Tasks extension forbids
+(`spec/binding-mcp.md` 5.1.4), and MUST issue unguessable `meta.work.id` identifiers with high entropy. Because the Tasks extension forbids
 returning a task to a client that did not declare the extension on that request, the response to a `tools/call` on an
 `async` operation depends on `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions`:
 
@@ -426,7 +423,7 @@ core checks (`spec/core.md` 3.6) through the MCP driver (rendering steps by 3.3)
   `write`, `destructive`, with their `description`, `inputSchema` (including `"x-mcp-header": "Operation"`), the minimal
   `outputSchema`, and Table T3b `annotations`, with no `openWorldHint`, `title` or `execution`, and each `operation`
   an `enum` of exactly the operation ids of that effect in the order of the catalog's `tree.operations`;
-- the `server/discover` result of ATIP-0012 3.1 (including `resources` and `io.modelcontextprotocol/skills` at L2, and
+- the `server/discover` result of ATIP-0012 3.1 and `spec/binding-mcp.md` 5.1.4 (including `resources` and `io.modelcontextprotocol/skills` at L2, and
   `io.modelcontextprotocol/tasks` when an `async` operation exists), and the first-line pointer to `read` with
   `{"operation":"schema"}` (and `skills.list` / `skills.get` at L2) in its `instructions` (5.1.3);
 - `-32022` with `{supported, requested}` for a request of another revision, and `-32602` (never a result) for an

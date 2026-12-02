@@ -2,8 +2,10 @@
 
 Not normative, in its implementation or in its results. Conformance is defined by the spec alone: the checker drives a
 built tool and reports evidence for or against a claim, never the definition of one. Section numbers name the
-documents of `spec/`: "core 7.5" is `spec/core.md`, "ATIP-0010 2.2" is `spec/binding-cli.md`, "Annex S2" is the annex of the
-core. The numbered tables (`T1`, `T2`, …) are those of the three binding documents. This page describes `atip-check` 0.5, the first checker of
+documents of `spec/`: "core 7.5" is `spec/core.md`, "cli 7.4" is `spec/binding-cli.md`, "Annex S2" is the annex of the
+core, and "ATIP-0010 2.2" is section 2.2 of the numbered specification `ATIP-0010` (`spec/INDEX.md` lists them). The numbered tables
+(`T1`, `T2`, …) are those of the three binding documents; a table that moved to a numbered specification is named with it
+("ATIP-0011 Table T3"). This page describes `atip-check` 0.5, the first checker of
 `atip/2`; a tool on `atip/1` stays on `atip-check` 0.4, whose page is this file at the tag `atip-check-v0.4.1`.
 
 ## 1. What it is
@@ -146,7 +148,7 @@ empty, and `--json`. The flag and operand form is exercised separately, by `L1.f
 - Telemetry opt-outs are **not** set: a write the tool does on its own is what the effects check (§4) must see.
 - Accepted work is driven by the fixture's controllable worker (§5), never by wall-clock races.
 
-The exit is judged by CLI binding ATIP-0011 Table T3: 0 for `ok: true`, 2 for a refusal, 1 for a failure that ran.
+The exit is judged by ATIP-0011 Table T3: 0 for `ok: true`, 2 for a refusal, 1 for a failure that ran.
 
 ### 3.2 Modes
 
@@ -245,7 +247,7 @@ says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp
   request and its response belong to the call; a request of the server is answered at once with the JSON-RPC error
   `-32601`, so that a server waiting for an answer cannot hold the call. A line of stdout that is no JSON-RPC message is
   kept for `L0.mcp-result`.
-- **Outcome.** MCP binding ATIP-0013 Table T3: a call of an umbrella tool answers a result, `isError: true` exactly when `ok` is `false`
+- **Outcome.** ATIP-0013 Table T3: a call of an umbrella tool answers a result, `isError: true` exactly when `ok` is `false`
   (`isError` omitted is `false`) (`L0.outcome`); the JSON-RPC error of an unknown tool is `L0.mcp-unknown-tool`'s.
 - **What MCP has not.** There is no bare request (a call without `operation` is `MISSING_ARGUMENT`, MCP binding 2.1.2),
   so `L0.bare` does not run on MCP and `L1.mcp-resolution` owns that call. There is no stream frame: a stream

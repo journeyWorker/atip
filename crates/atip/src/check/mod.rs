@@ -13,7 +13,7 @@
 //!   (CLI binding 7).
 //! - [`envelope_problems`], [`stream_problems`]: one envelope or stream in the context of the catalog and the request it
 //!   answers (ATIP-0001 to ATIP-0003, core 7 to 11); [`contract_problem`] is the shape check they share.
-//! - [`parse_argv`], [`render_cli_forms`]: the input document a CLI argv gives, and the argv a step renders to (ATIP-0010 2, T9).
+//! - [`parse_argv`], [`render_cli_forms`]: the input document a CLI argv gives, and the argv a step renders to (CLI binding 2.2, 7.3, 7.4, Table T9).
 //! - [`exchange_problems`]: a recorded session of the CLI, HTTP or MCP binding against its tables (T1 to T11), with a
 //!   [`Reference`] of the core documents; [`schema_answer_problems`] judges an answer of `schema`.
 //! - [`core_file_problems`], [`exchange_file_problems`]: one file of an example tree, as `scripts/check.ts` judges it;

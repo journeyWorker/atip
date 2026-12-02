@@ -50,6 +50,16 @@ the methods of the Tasks extension (`tasks/get`, `tasks/update`, `tasks/cancel`,
 request method is answered with the JSON-RPC error `-32601` (`Method not found`). A notification from the client gets no
 answer.
 
+2.4. **Framing failures (Table T10).**
+
+| Situation | MCP response |
+|---|---|
+| Invalid JSON or malformed JSON-RPC frame | JSON-RPC `error` `-32700` (`Parse error`) or `-32600` (`Invalid Request`), from the MCP transport layer |
+| `params._meta` lacks `io.modelcontextprotocol/protocolVersion` or `io.modelcontextprotocol/clientCapabilities` (an `initialize` request among them) | JSON-RPC `error` `-32602` (`Invalid params`), 2.1 |
+| `io.modelcontextprotocol/protocolVersion` is not `2026-07-28` | JSON-RPC `error` `-32022`, `error.data` `{supported: ["2026-07-28"], requested}` (2.2) |
+| An unsupported JSON-RPC method (2.3) | JSON-RPC `error` `-32601` (`Method not found`) |
+| Unhandled crash before an envelope can be built | JSON-RPC `error` `-32603` (`Internal error`) |
+
 ## 3. `server/discover`
 
 3.1. **`server/discover`.** The server answers `server/discover` (a request with only the protocol fields of section 2 in

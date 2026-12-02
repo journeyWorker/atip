@@ -298,7 +298,7 @@ pub(crate) fn mcp_exchange(
         if !same(capabilities, &wanted) {
             out.push(bad(
                 DISCOVER,
-                format!("server/discover declares the capabilities {wanted} (ATIP-0012 3.1)"),
+                format!("server/discover declares the capabilities {wanted} (ATIP-0012 3.1, MCP binding 5.1.4)"),
             ));
         }
         if result["cacheScope"] != "public"

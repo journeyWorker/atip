@@ -1,7 +1,7 @@
 # Rust: clap stays the source, the catalog is generated
 
 Not normative. How a Rust tool built on clap 4, such as canon and lute, speaks `atip/2` with the crate `atip` 0.4 without
-a second description of its command tree. Section numbers ("core 8.1", "CLI binding 7.3") refer to `spec/`. A tool
+a second description of its command tree. Section numbers ("core 8.1", "CLI binding 7.3") refer to `spec/`; "ATIP-0010 2.2" is a numbered specification. A tool
 still on `atip/1` stays on `atip = "0.3"`; nothing in 0.4 speaks `atip/1`.
 
 ## 1. The principle

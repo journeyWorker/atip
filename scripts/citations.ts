@@ -219,7 +219,7 @@ const scan = (source: Source) => {
     if (last?.doc !== undefined && last.doc.startsWith("binding-") && last.end !== undefined && /^[\s,;(`]*(?:and |or |of )?\s*$/.test(text.slice(last.end, at))) return last.doc
     // the numbered specification named right before the table: `ATIP-0011 Table T3`
     const numbered = /(?<![\w-])([A-Z]{2,4}-\d{4})`?\s+$/.exec(text.slice(Math.max(0, at - 24), at))?.[1]
-    if (numbered !== undefined && STEMS.includes(numbered)) return numbered
+    if (numbered !== undefined) return numbered
     // the binding named right before the table: `HTTP binding Table T2`, `binding-http Table T2`
     const named = new RegExp(String.raw`(?:(${alt(BINDINGS.map((b) => b.toUpperCase()))})\s+binding|binding-(${BINDING_WORDS})(?:\.md)?)\`?\s+$`).exec(text.slice(Math.max(0, at - 24), at))
     const b = (named?.[1] ?? named?.[2])?.toLowerCase()
@@ -257,9 +257,10 @@ const scan = (source: Source) => {
         add(m.index, m.index + m[0].length, { form: "Table T<n> (own specification)", doc: source.doc, anchor: name, steps, kind: "table" })
         continue
       }
-      // a table that only one binding has needs no more to say which
-      const only = BINDINGS.filter((b) => anchors.get(`binding-${b}`)?.tables.has(name))
-      if (doc === undefined && !every && only.length === 1) add(m.index, m.index + m[0].length, { form: "Table T<n> (one binding has it)", doc: `binding-${only[0]}`, anchor: name, steps, kind: "table" })
+      // a table that only one document has needs no more to say which; one that several hold (the bindings, the numbered specifications
+      // a table moved to) is named by its document
+      const only = STEMS.filter((d) => anchors.get(d)?.tables.has(name))
+      if (doc === undefined && !every && only.length === 1) add(m.index, m.index + m[0].length, { form: "Table T<n> (one document has it)", doc: only[0], anchor: name, steps, kind: "table" })
       else if (every) for (const b of BINDINGS) add(m.index, m.index + m[0].length, { form: "Table T<n> of each binding", doc: `binding-${b}`, anchor: name, steps, kind: "table" })
       else add(m.index, m.index + m[0].length, { form: "Table T<n>", ...(doc === undefined ? {} : { doc }), anchor: name, steps, kind: "table" })
     }
@@ -325,7 +326,7 @@ const failures: string[] = []
 for (const c of found) {
   const where = `${c.path}:${c.line}`
   if (c.doc === undefined) {
-    unclassified.push(`${where}: ${c.text}: no document (${c.kind === "table" ? "a table of the three bindings; name the binding" : "none named"})`)
+    unclassified.push(`${where}: ${c.text}: no document (${c.kind === "table" ? "a table that several documents hold; name the document" : "none named"})`)
     continue
   }
   const doc = anchors.get(c.doc)

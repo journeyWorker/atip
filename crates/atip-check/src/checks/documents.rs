@@ -1,6 +1,6 @@
 //! The checks of every document the run saw (ATIP-0001, ATIP-0002), and the document rules of `atip::check` (ATIP-0001 to ATIP-0003, core 7 to 11) given to
 //! the checks that own them. What a binding alone adds to every answer (ATIP-0010 2; HTTP binding 3, 4, 6; MCP binding
-//! 2.2.4, 3, 6) is judged by that binding's module, [`super::cli::judge`], [`super::http::judge`] and
+//! 2.2.4, ATIP-0013 1, MCP binding 6) is judged by that binding's module, [`super::cli::judge`], [`super::http::judge`] and
 //! [`super::mcp::judge`].
 
 use std::collections::BTreeSet;

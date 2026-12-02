@@ -4133,7 +4133,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
       wanted.resources = {}
       wanted.extensions = { [SKILLS]: {}, ...(hasAsync ? { [TASKS]: {} } : {}) }
     }
-    if (!same(capabilities, wanted)) out.push(bad(MCP.discover, `server/discover declares the capabilities ${JSON.stringify(wanted)} (ATIP-0012 3.1)`))
+    if (!same(capabilities, wanted)) out.push(bad(MCP.discover, `server/discover declares the capabilities ${JSON.stringify(wanted)} (ATIP-0012 3.1, MCP binding 5.1.4)`))
     if (found.cacheScope !== "public" || !Number.isInteger(found.ttlMs) || (found.ttlMs as number) < 0) out.push(bad(MCP.discover, "server/discover has cacheScope public and an integer ttlMs of at least 0"))
     if (!isObject(found._meta) || !isObject(found._meta[SERVER_INFO])) out.push(bad(MCP.discover, "server/discover carries the server's name and version in _meta"))
     const first = String(found.instructions ?? "").split("\n")[0] ?? ""
