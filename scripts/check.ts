@@ -4154,7 +4154,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
       if (actual !== undefined && !same(given, operationsOf(cat, String(tool.name)))) out.push(bad(MCP.toolsListEnum, `the operation of the tool ${String(tool.name)} is an enum of exactly the ${String(tool.name)} operations of the catalog, in the order of tree.operations (binding-mcp 5.2.1)`))
     }
     if (Object.hasOwn(res.result, "nextCursor")) out.push(bad(MCP.toolsListNext, "tools/list has no nextCursor"))
-    if (!Number.isInteger(res.result.ttlMs) || (res.result.ttlMs as number) < 0 || !["public", "private"].includes(String(res.result.cacheScope))) out.push(bad(MCP.toolsListCache, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"))
+    if (!Number.isInteger(res.result.ttlMs) || (res.result.ttlMs as number) < 0 || (res.result.cacheScope !== "public" && res.result.cacheScope !== "private")) out.push(bad(MCP.toolsListCache, "tools/list has cacheScope public or private and an integer ttlMs of at least 0 (binding-mcp 5.2.1)"))
     return out
   }
   if (["tasks/get", "tasks/update", "tasks/cancel", "subscriptions/listen"].includes(method)) {

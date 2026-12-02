@@ -288,7 +288,7 @@ has:
    tool answers: an `operation` outside it, or one of another effect, is refused as 2.1.2 says (`OPERATION_NOT_FOUND`,
    `OPERATION_REQUIRED`, `WRONG_TOOL`), and `params.name` is resolved among the three names whether the tool is listed
    or not.
-4. `outputSchema`, the same for all three, the minimal envelope shape:
+4. `outputSchema`, the same for all listed tools, the minimal envelope shape:
    `{"type": "object", "required": ["ok", "meta"], "properties": {"ok": {"type": "boolean"}}}`. Every success and
    failure envelope conforms to it, while the detailed output schemas are discovered via `schema` (`schemas: true`).
 5. `annotations`, by Table T3b.
