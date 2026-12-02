@@ -2,7 +2,7 @@
   "registry": "reasons",
   "title": "Reserved reasons of the core codes",
   "source": {
-    "document": "ATIP-0002-errors",
+    "document": "ATIP-0002",
     "anchor": "4.3",
     "form": "bullets"
   },

@@ -2,7 +2,7 @@
   "registry": "core-codes",
   "title": "The twelve core error codes",
   "source": {
-    "document": "ATIP-0002-errors",
+    "document": "ATIP-0002",
     "anchor": "4.1",
     "form": "table"
   },

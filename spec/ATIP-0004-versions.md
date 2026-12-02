@@ -3,7 +3,7 @@ id: ATIP-0004
 title: Versions
 status: draft
 requirement: mandatory
-binds: [tool]
+binds: [tool, caller]
 wire: atip/2
 depends: [ATIP-0001@1.0]
 registers: [unknown-values]
@@ -20,9 +20,9 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 1. Normative sources
 
-1.1. **Normative sources.** The JSON Schemas in `schema/` are normative for wire shapes, and this document does not
+1.1. **Normative sources.** The JSON Schemas in `schema/` are normative for wire shapes, and the specifications of `atip/2` do not
 restate every keyword they contain; the annexes (`spec/annex-fields.md`, `spec/annex-domains.md`,
-`spec/annex-design.md`, `spec/annex-query.md`) and the binding documents are normative where this document refers to
+`spec/annex-design.md`, `spec/annex-query.md`) and the binding documents are normative where a specification of `atip/2` refers to
 them. Where prose and a schema disagree, the schema wins for shape and the prose for behaviour.
 
 ## 2. Versions

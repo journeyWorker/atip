@@ -2,7 +2,7 @@
   "registry": "meta-members",
   "title": "Members of `meta`",
   "source": {
-    "document": "ATIP-0001-envelope",
+    "document": "ATIP-0001",
     "anchor": "1.5",
     "form": "table"
   },

@@ -18,7 +18,7 @@ This specification defines how a tool classifies and describes a failure in the 
 
 The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
 
-Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`, `schema/warning-entry.schema.json`.
+Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`.
 
 ## 1. The error object
 

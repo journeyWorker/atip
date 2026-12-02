@@ -33,7 +33,7 @@ scope (`approaches/` is not normative).
 
 | Exchange | The caller sends | The tool answers | Sections |
 |---|---|---|---|
-| Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | 4–6 |
+| Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | 4, ATIP-0001 to ATIP-0003 |
 | Discover | `schema` | the catalog tree, collection and operation documents, schemas, the registries | 12 |
 | Destructive act | the operation without `commit`, then the commit step from `meta.next[0]` | a plan and its `planDigest`; then the effects or `PLAN_STALE` | 7.5 |
 | Page, project and query | `limit`, `cursor`, `all`, `fields`, `where`, `sort`, `include`, or the next-page step from `meta.next` | `data.items` and `meta.page`, or projected `data` and `meta.fields` | 8 |
@@ -59,7 +59,7 @@ when declared `singleton: true` (`quota`). An **operation** is a runnable unit n
 `{collection}.{verb}` (`members.list`, `members.get`, `members.tag`), or a bare `verb` for a **root operation**
 (`schema`, `lint`, `build`). A **standard verb** is one of `list`, `get`, `create`, `update` or `delete` (4.1.5); an
 **action** is any other verb on a collection or item. An **input document** is the one JSON object of named
-**arguments** an operation takes (4.2). The **envelope** is the response document `{ok, data|error, meta}` (5); a
+**arguments** an operation takes (4.2). The **envelope** is the response document `{ok, data|error, meta}` (ATIP-0001); a
 **report** is its `data`; a **stream** is a sequence of `start`, `event` and `end` items over time (10). A **step** is a
 transport-free invocation `{operation, arguments}` in `meta.next` or `error.hint` (11). An **effect** is a change to
 state the tool or its user owns (7.1). A **refusal** is a failure with `error.refused: true`, after which nothing has
@@ -83,7 +83,7 @@ Levels are cumulative and mean the same capability set on every binding:
 
 | Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
 |---|---|---|---|---|---|
-| **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | 5, 6, 13, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
+| **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | ATIP-0001 to ATIP-0005, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
 | **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | 4, 8, 11, 12.1–12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
 | **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
@@ -588,7 +588,7 @@ Shape: `schema/stream-line.schema.json`.
    where `output` names the stream output when the operation declares more than one output.
 2. Zero or more **`event`** items: `{type: "event", data}`, where `data` validates against the stream output's
    `eventRef` schema.
-3. One **`end`** item last: `{type: "end", result}`, where `result` is a complete response envelope (5) that agrees with
+3. One **`end`** item last: `{type: "end", result}`, where `result` is a complete response envelope (ATIP-0001) that agrees with
    the `start` item on `contract`, `contractVersion`, `tool`, `toolVersion`, `operation`, `output` and `schemaVersion`.
    When `result.ok` is `true`, `result.data` validates against the stream output's `schemaRef`.
 

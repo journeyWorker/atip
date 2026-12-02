@@ -1,0 +1,50 @@
+{
+  "registry": "fx-table",
+  "title": "Fixture table",
+  "source": [
+    {
+      "document": "tables",
+      "anchor": "1.1",
+      "form": "table"
+    },
+    {
+      "document": "ATIP-0002",
+      "anchor": "4.3",
+      "form": "bullets"
+    }
+  ],
+  "columns": [
+    {
+      "header": "Name",
+      "member": "$key",
+      "format": "code"
+    },
+    {
+      "header": "Meaning",
+      "member": "meaning",
+      "format": "text"
+    }
+  ],
+  "rows": [
+    {
+      "key": "ONE",
+      "spec": "ATIP-0002",
+      "state": "active",
+      "stability": "beta",
+      "levels": {},
+      "data": {
+        "meaning": "first"
+      }
+    },
+    {
+      "key": "TWO",
+      "spec": "ATIP-0002",
+      "state": "active",
+      "stability": "beta",
+      "levels": {},
+      "data": {
+        "meaning": "second"
+      }
+    }
+  ]
+}

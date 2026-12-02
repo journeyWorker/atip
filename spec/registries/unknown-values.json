@@ -2,7 +2,7 @@
   "registry": "unknown-values",
   "title": "What a caller does with an unknown string",
   "source": {
-    "document": "ATIP-0005-caller-tolerance",
+    "document": "ATIP-0005",
     "anchor": "1.1",
     "form": "table"
   },

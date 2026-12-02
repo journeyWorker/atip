@@ -2,7 +2,7 @@
   "registry": "conditions",
   "title": "The sixteen error conditions",
   "source": {
-    "document": "ATIP-0002-errors",
+    "document": "ATIP-0002",
     "anchor": "2.2",
     "form": "table"
   },

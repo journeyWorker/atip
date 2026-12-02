@@ -523,47 +523,66 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
     if (sources.length === 0) continue
     const where = `spec/registries/${r.file}`
     const shown = (c: string | undefined) => JSON.stringify((c ?? "").length > 60 ? `${(c ?? "").slice(0, 57)}...` : (c ?? ""))
+    // a `document` names a specification by its id (the file is spec/<id>.md or spec/<id>-<slug>.md) or any other file by its stem
+    const fileOf = (document: string) => (/^[A-Z]{2,4}-\d{4}$/.test(document) ? (specs.find((s) => s.id === document)?.file ?? `${document}.md`) : `${document}.md`)
+    const kinds = new Set(sources.map((source) => asString(source["form"])))
+    if (sources.length > 1 && kinds.size > 1) {
+      bad("X1", where, `source mixes the forms ${[...kinds].join(" and ")}: the places of one registry are all tables, all lists or all numbered rules`)
+      continue
+    }
     const rendered = renderTable(r)
-    const tables: string[][] = []
-    const keyed = new Map<string, JO>()
+    const tables: Array<{ cells: string[]; place: string }> = []
+    const keyed = new Map<string, { data: JO; place: string }>()
     let isTable = false
     for (const source of sources) {
-      const place = `spec/${asString(source["document"])}.md ${asString(source["anchor"])}`
-      const text = head.read(`spec/${asString(source["document"])}.md`)
+      const file = fileOf(asString(source["document"]))
+      const place = `spec/${file} ${asString(source["anchor"])}`
+      const text = head.read(`spec/${file}`)
       if (text === undefined) {
-        bad("X1", where, `source names spec/${asString(source["document"])}.md, which does not exist`)
+        bad("X1", where, `source names ${asString(source["document"])}, and spec/${file} does not exist`)
         continue
       }
       const read = readSource(text, source)
       if (typeof read === "string") {
-        bad("X1", where, `${read} in spec/${asString(source["document"])}.md`)
+        bad("X1", where, `${read} in spec/${file}`)
         continue
       }
       if ("table" in read) {
         isTable = true
         if (!same(rendered.header, read.table.header)) bad("X1", where, `the columns render the header ${JSON.stringify(rendered.header)} and ${place} has ${JSON.stringify(read.table.header)}`)
-        tables.push(...read.table.rows)
-      } else for (const [key, data] of read.keyed) keyed.set(key, data)
+        for (const cells of read.table.rows) tables.push({ cells, place })
+      } else {
+        for (const [key, data] of read.keyed) {
+          const twin = keyed.get(key)
+          if (twin !== undefined) bad("X1", where, `the row ${key} is in ${twin.place} and in ${place}`)
+          else keyed.set(key, { data, place })
+        }
+      }
     }
-    // a registry taken from tables is compared as the registry renders it with its `columns`, row by row on the first cell; one taken from a list or numbered rules is compared by key and data. The place named is the first source.
-    const place = `spec/${asString(sources[0]?.["document"])}.md ${asString(sources[0]?.["anchor"])}${sources.length > 1 ? " and the others named in source" : ""}`
+    // a registry taken from tables is compared as the registry renders it with its `columns`, row by row on the first cell; one taken from a list or numbered rules is compared by key and data
+    const place = `spec/${fileOf(asString(sources[0]?.["document"]))} ${asString(sources[0]?.["anchor"])}${sources.length > 1 ? " and the others named in source" : ""}`
     if (isTable) {
-      const wanted = new Map(tables.map((cells) => [cells[0] ?? "", cells]))
+      const wanted = new Map<string, { cells: string[]; place: string }>()
+      for (const t of tables) {
+        const twin = wanted.get(t.cells[0] ?? "")
+        if (twin !== undefined) bad("X1", where, `the row ${shown(t.cells[0])} is in ${twin.place} and in ${t.place}`)
+        else wanted.set(t.cells[0] ?? "", t)
+      }
       for (const row of rendered.rows) {
-        const cells = wanted.get(row.cells[0] ?? "")
-        if (cells === undefined) bad("X1", where, `the row ${row.key} renders as ${shown(row.cells[0])}, which is the first cell of no row of ${place}`)
+        const found = wanted.get(row.cells[0] ?? "")
+        if (found === undefined) bad("X1", where, `the row ${row.key} renders as ${shown(row.cells[0])}, which is the first cell of no row of ${place}`)
         else {
-          const differing = rendered.header.map((h, n) => ({ h, n })).filter(({ n }) => row.cells[n] !== cells[n])
-          if (differing.length > 0) bad("X1", where, `the row ${row.key} disagrees with ${place} in ${differing.map(({ h }) => JSON.stringify(h)).join(", ")}: the registry renders ${shown(row.cells[differing[0]?.n ?? 0])} and the spec has ${shown(cells[differing[0]?.n ?? 0])}`)
+          const differing = rendered.header.map((h, n) => ({ h, n })).filter(({ n }) => row.cells[n] !== found.cells[n])
+          if (differing.length > 0) bad("X1", where, `the row ${row.key} disagrees with ${found.place} in ${differing.map(({ h }) => JSON.stringify(h)).join(", ")}: the registry renders ${shown(row.cells[differing[0]?.n ?? 0])} and the spec has ${shown(found.cells[differing[0]?.n ?? 0])}`)
         }
       }
       const rendering = new Set(rendered.rows.map((row) => row.cells[0]))
-      for (const cells of tables) if (!rendering.has(cells[0] ?? "")) bad("X1", where, `${place} has the row ${shown(cells[0])} and the registry has none`)
+      for (const t of tables) if (!rendering.has(t.cells[0] ?? "")) bad("X1", where, `${t.place} has the row ${shown(t.cells[0])} and the registry has none`)
     } else {
-      for (const [key, data] of keyed) {
+      for (const [key, found] of keyed) {
         const have = r.rows.find((row) => row.key === key)
-        if (have === undefined) bad("X1", where, `${place} has the row ${key} and the registry has none`)
-        else if (!same(have.data, data)) bad("X1", where, `the row ${key} disagrees with ${place} in ${Object.keys(data).filter((c) => !same(have.data?.[c], data[c])).join(", ") || "its members"}`)
+        if (have === undefined) bad("X1", where, `${found.place} has the row ${key} and the registry has none`)
+        else if (!same(have.data, found.data)) bad("X1", where, `the row ${key} disagrees with ${found.place} in ${Object.keys(found.data).filter((c) => !same(have.data?.[c], found.data[c])).join(", ") || "its members"}`)
       }
       for (const row of r.rows) if (!keyed.has(row.key)) bad("X1", where, `the row ${row.key} is in no row of ${place}`)
     }
