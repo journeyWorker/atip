@@ -22,8 +22,8 @@ owner's, and replaces it.
 
 What it settles: a minor of `atip/2` is a fixed list of specification revisions, each written `<ID>@<revision>`. A tool
 declares the minor (`meta.contractVersion`, `"2.0"`), never the list. A new revision of a specification enters a list only
-in a new minor, and the list of a minor differs from the one before it only by revisions whose changes the MINOR class
-of `ATIP-0004` 2.1 allows. `ATIP-0004` states it (2.1 and section 5); nothing on the wire changes.
+in a new minor, and the list of a minor differs from the one before it only by revisions whose changes the PATCH or
+MINOR bullets of `ATIP-0004` 2.1 allow. `ATIP-0004` states it (2.1 and section 5); nothing on the wire changes.
 
 **The atip owner agent's choice, which the owner may change.**
 

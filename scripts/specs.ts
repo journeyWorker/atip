@@ -389,7 +389,14 @@ const openMinor = (wire: string, closed: ClosedMinor[]): string | undefined => {
 const generateMinors = (specs: Spec[]): string => {
   const { minors } = closedMinors(specs)
   const wires = [...new Set(specs.map((s) => asString(s.header["wire"])).filter((w) => w !== "none" && w !== ""))].sort()
-  const out = ["# Open minors of the wire contracts", "", GENERATED, ""]
+  const out = [
+    "# Open minors of the wire contracts",
+    "",
+    GENERATED,
+    "",
+    "The working list of each wire contract's open minor, generated from the headers of the specifications. An open minor is not fixed and binds no one (`ATIP-0004` 5.2); the list of a closed minor is in `ATIP-0004` section 5.",
+    "",
+  ]
   for (const wire of wires) {
     const minor = openMinor(wire, minors)
     if (minor === undefined) continue
