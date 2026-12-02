@@ -1,0 +1,18 @@
+{
+  // The type check of the reference checker and the plan digest script (scripts/validate.sh, CI). bun runs them without
+  // checking types, so this is the only place their types are checked. typeRoots points at the packages that
+  // packages/atip installs, where the scripts' zod also comes from.
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "typeRoots": ["../packages/atip/node_modules/@types"],
+    "types": ["bun"]
+  },
+  "include": ["*.ts"]
+}
