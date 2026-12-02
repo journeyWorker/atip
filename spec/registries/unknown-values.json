@@ -1,0 +1,131 @@
+{
+  "registry": "unknown-values",
+  "title": "What a caller does with an unknown string",
+  "source": {
+    "document": "core",
+    "anchor": "13.4",
+    "form": "table"
+  },
+  "columns": [
+    {
+      "header": "Unknown string in",
+      "member": "in",
+      "format": "text"
+    },
+    {
+      "header": "The caller",
+      "member": "caller",
+      "format": "text"
+    }
+  ],
+  "rows": [
+    {
+      "key": "meta.contract",
+      "spec": "versions",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "`meta.contract`",
+        "caller": "Refuses the document (another major contract)"
+      }
+    },
+    {
+      "key": "meta.work.state",
+      "spec": "accepted-work",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "`meta.work.state`",
+        "caller": "Treats the work as `\"working\"` (9.2)"
+      }
+    },
+    {
+      "key": "schema.data.kind",
+      "spec": "catalog",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "`schema` `data.kind`",
+        "caller": "Reads only `ok` and `meta`"
+      }
+    },
+    {
+      "key": "tree.binding-level",
+      "spec": "binding-projection",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "`tree` `binding` or `level`",
+        "caller": "Assumes the binding it called and `\"L1\"`"
+      }
+    },
+    {
+      "key": "output-kind",
+      "spec": "catalog",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "An output's `kind`, an operation's `on`, or a stream item's `type`",
+        "caller": "Leaves that output, action or item out"
+      }
+    },
+    {
+      "key": "effect",
+      "spec": "effects",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "`effect`; `idempotency` (or absent with an unknown `effect`)",
+        "caller": "Treats the operation as `\"destructive\"`; as `\"once\"`"
+      }
+    },
+    {
+      "key": "valueType",
+      "spec": "input-document",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "An argument's or queryable field's `valueType`",
+        "caller": "Leaves the argument or field out; if `required: true`, the operation is not callable"
+      }
+    },
+    {
+      "key": "constraint-rule",
+      "spec": "argument-constraints",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "A constraint's `rule`, a query operator, a domain keyword or JSON type, or a `pattern` outside the caller's profile (`spec/annex-domains.md` V2)",
+        "caller": "Skips that local check; the tool still enforces it"
+      }
+    },
+    {
+      "key": "batch-item-status",
+      "spec": "cli-batches",
+      "anchor": "spec/core.md 13.4",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "in": "A CLI batch item's `status`",
+        "caller": "Treats the item's outcome as unknown and reads state before repeating"
+      }
+    }
+  ]
+}

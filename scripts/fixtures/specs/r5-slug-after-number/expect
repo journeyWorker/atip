@@ -1,0 +1,2 @@
+R5 spec/registries/fx-names.json: the row NEW names the slug new, and spec/ATIP-0002-new.md now exists: name ATIP-0002
+R5 spec/ATIP-0002-new.md: registers fx-names and owns no row in it

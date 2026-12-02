@@ -66,3 +66,5 @@ that mapped the 1.2 sections to the 1.3 ones went with it. Non-normative documen
 | D55 | 2026-12-01 | 2.0 (draft) | [ATIP's URL is atip.chorok.dev](D55-atip-chorok-dev.md) |
 | D56 | 2026-12-02 | 2.0 (draft) | [Each MCP tool declares its operations in an enum](D56-mcp-operation-enum.md) |
 | D57 | 2026-12-02 | 2.0 (draft) | [Specifications are numbered, one protocol to a number](D57-numbered-specifications.md) |
+| D58 | 2026-12-02 | 2.0 (draft) | [`spec/` is divided into 55 numbered specifications](D58-spec-split.md) |
+| D59 | 2026-12-03 | 2.0 (draft) | [The atip owner agent is the editor](D59-editor.md) |

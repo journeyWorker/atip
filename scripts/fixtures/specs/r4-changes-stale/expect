@@ -1,0 +1,1 @@
+R4 spec/CHANGES.md: differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)

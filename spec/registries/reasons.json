@@ -1,0 +1,349 @@
+{
+  "registry": "reasons",
+  "title": "Reserved reasons of the core codes",
+  "source": {
+    "document": "core",
+    "anchor": "6.4.3",
+    "form": "bullets"
+  },
+  "rows": [
+    {
+      "key": "INPUT_INVALID/SYNTAX",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "the transport request frame is malformed (CLI argv syntax, HTTP method or media type, unexpected URL query parameter, malformed URL control argument or `Idempotency-Key` header)."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/NOT_JSON",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "the payload or `--input` source is not valid JSON."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/NOT_OBJECT",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "the input document is JSON but not an object (or, on the CLI, not an array/NDJSON where a batch is allowed). On MCP the `arguments` member of a tool call is not an object and `field` is `\"/arguments\"` (`spec/binding-mcp.md` 2.2.1); a framing failure elsewhere has `field` `\"\"`."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/EMPTY",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "the input source is empty."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/UNKNOWN_ARGUMENT",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "an argument key in the input document (or CLI option, or an argument placed in the wrong HTTP carrier) is not declared by the operation; `expected` lists every declared argument name of the operation."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/MISSING_ARGUMENT",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "a `required` argument is absent; `expected` lists every declared argument name of the operation."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/INVALID_VALUE",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "an argument's value fails its `valueType`, `possibleValues`, `domain`, the dot-segment or R2 rule on `id` or `parent`, or a query operand rule (`spec/annex-query.md`)."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/UNKNOWN_FIELD",
+      "spec": "query-profile",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "a key in `where` is not a declared queryable field of the collection (`spec/annex-query.md` Q2); `expected` lists the collection's queryable field names."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/OPERATOR_NOT_ALLOWED",
+      "spec": "query-profile",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "a `$` operator in `where` is not allowed on that field or position (`spec/annex-query.md` Q1, Q2); `expected` lists the allowed operators."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/SORT_NOT_ALLOWED",
+      "spec": "query-profile",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "an entry in `sort` names a field not declared `sortable: true` (`spec/annex-query.md` Q4); `expected` lists the sortable field names (`id` included)."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/RELATION_NOT_ALLOWED",
+      "spec": "included-relations",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "a key in `include` is not a declared relation in `query.relations` (`spec/annex-query.md` Q5); `expected` lists the declared relation names."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/CONSTRAINT",
+      "spec": "argument-constraints",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "a multi-argument constraint in `constraints` failed and declared no custom `code`."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/CONTROL_IN_DOCUMENT",
+      "spec": "cli-input",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "",
+        "text": "a control argument (4.3.2) appeared inside a CLI `--input` document or batch item."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/UNREADABLE",
+      "spec": "cli-input",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "CLI",
+        "text": "the `--input` file could not be read."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/STDIN_TTY",
+      "spec": "cli-input",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "CLI",
+        "text": "`--input -` was given when stdin is a terminal."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/BATCH_UNSUPPORTED",
+      "spec": "cli-batches",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "CLI",
+        "text": "an array or NDJSON batch was given to an operation without `input.batch: true`."
+      }
+    },
+    {
+      "key": "INPUT_INVALID/WRONG_TOOL",
+      "spec": "mcp-tools",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "MCP only",
+        "text": "the operation was called through the umbrella tool of another effect (`spec/binding-mcp.md` 2.1.3); `field` is `\"/operation\"`."
+      }
+    },
+    {
+      "key": "AUTHENTICATION_REQUIRED/MISSING",
+      "spec": "caller-identity",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "AUTHENTICATION_REQUIRED",
+        "qualifier": "",
+        "text": ""
+      }
+    },
+    {
+      "key": "AUTHENTICATION_REQUIRED/INVALID",
+      "spec": "caller-identity",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "AUTHENTICATION_REQUIRED",
+        "qualifier": "",
+        "text": ""
+      }
+    },
+    {
+      "key": "AUTHENTICATION_REQUIRED/EXPIRED",
+      "spec": "caller-identity",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "AUTHENTICATION_REQUIRED",
+        "qualifier": "",
+        "text": ""
+      }
+    },
+    {
+      "key": "INPUT_TOO_LARGE/TOO_MANY_BYTES",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_TOO_LARGE",
+        "qualifier": "",
+        "text": "the request body or `--input` exceeds `input.maxBytes`."
+      }
+    },
+    {
+      "key": "INPUT_TOO_LARGE/TOO_MANY_ITEMS",
+      "spec": "cli-batches",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_TOO_LARGE",
+        "qualifier": "",
+        "text": "a CLI batch exceeds `input.maxItems`."
+      }
+    },
+    {
+      "key": "INPUT_TOO_LARGE/TOO_COMPLEX",
+      "spec": "query-profile",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "INPUT_TOO_LARGE",
+        "qualifier": "",
+        "text": "a query exceeds `query.limits.conditions`, `query.limits.depth` or `query.limits.listItems` (`spec/annex-query.md` Q3)."
+      }
+    },
+    {
+      "key": "CURSOR_INVALID/FOREIGN",
+      "spec": "paging",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "CURSOR_INVALID",
+        "qualifier": "",
+        "text": ""
+      }
+    },
+    {
+      "key": "CURSOR_INVALID/ARGUMENTS_CHANGED",
+      "spec": "paging",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "CURSOR_INVALID",
+        "qualifier": "",
+        "text": ""
+      }
+    },
+    {
+      "key": "CURSOR_INVALID/EXPIRED",
+      "spec": "paging",
+      "anchor": "spec/core.md 6.4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "code": "CURSOR_INVALID",
+        "qualifier": "",
+        "text": ""
+      }
+    }
+  ]
+}

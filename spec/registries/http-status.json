@@ -1,0 +1,378 @@
+{
+  "registry": "http-status",
+  "title": "Condition-to-status mapping (Table T3)",
+  "source": {
+    "document": "binding-http",
+    "anchor": "4.1",
+    "form": "table"
+  },
+  "columns": [
+    {
+      "header": "Outcome, condition or core code",
+      "member": "outcome",
+      "format": "text"
+    },
+    {
+      "header": "`error.refused`",
+      "member": "refused",
+      "format": "bool-or-dash"
+    },
+    {
+      "header": "HTTP status",
+      "member": "status",
+      "format": "status-line"
+    },
+    {
+      "header": "Required response headers",
+      "member": "headers",
+      "format": "text"
+    }
+  ],
+  "rows": [
+    {
+      "key": "success",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "Success (`ok: true`, general, including preview of a `destructive` operation and `dryRun: true`)",
+        "refused": null,
+        "status": 200,
+        "phrase": "OK",
+        "headers": "`Content-Type: application/json` (or `text/event-stream` for a stream, 6.1), `Cache-Control` (3.5); `Link: <...>; rel=\"next\"` on a `GET` `list` with `meta.page.nextCursor` (3.2)"
+      }
+    },
+    {
+      "key": "created",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "Success (`ok: true`) on `create` that created an item (not `dryRun`)",
+        "refused": null,
+        "status": 201,
+        "phrase": "Created",
+        "headers": "`Content-Type: application/json`, `Location: {base}/{surface}[/{parent_collection}/{parent}]/c/{data.id}`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "accepted",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "Accepted async start (`ok: true`, `async` operation, 7.1)",
+        "refused": null,
+        "status": 202,
+        "phrase": "Accepted",
+        "headers": "`Content-Type: application/json`, `Cache-Control: no-store`; `Location` when the monitor step without `wait`/`timeout` renders to a `GET` (7.1)"
+      }
+    },
+    {
+      "key": "not-modified",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "Unchanged discovery or guide on `If-None-Match` (3.5)",
+        "refused": null,
+        "status": 304,
+        "phrase": "Not Modified",
+        "headers": "`Cache-Control`, `ETag` (no body)"
+      }
+    },
+    {
+      "key": "framing-malformed",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (4.3)",
+        "refused": true,
+        "status": 400,
+        "phrase": "Bad Request",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "required",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`REQUIRED` (except `AUTHENTICATION_REQUIRED`), including `OPERATION_REQUIRED`",
+        "refused": true,
+        "status": 400,
+        "phrase": "Bad Request",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "authentication-required",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`AUTHENTICATION_REQUIRED`",
+        "refused": true,
+        "status": 401,
+        "phrase": "Unauthorized",
+        "headers": "`Content-Type: application/problem+json`, `WWW-Authenticate` (4.3.4), `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "denied",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`DENIED`",
+        "refused": true,
+        "status": 403,
+        "phrase": "Forbidden",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "not-found",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`NOT_FOUND` (`OPERATION_NOT_FOUND`, `<SUBJECT>_NOT_FOUND`, etc.)",
+        "refused": true,
+        "status": 404,
+        "phrase": "Not Found",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "framing-method",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "Framing failure: method not allowed on route (4.3)",
+        "refused": true,
+        "status": 405,
+        "phrase": "Method Not Allowed",
+        "headers": "`Content-Type: application/problem+json`, `Allow`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "conflict",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`EXISTS`, `CONFLICT`, `STALE` (`INPUT_CONFLICT`, `PLAN_STALE`, `IDEMPOTENCY_KEY_CONFLICT`, etc.)",
+        "refused": true,
+        "status": 409,
+        "phrase": "Conflict",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "expired-item",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`EXPIRED` when `error.field` is `\"/id\"` (the target item itself has expired)",
+        "refused": true,
+        "status": 410,
+        "phrase": "Gone",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "expired-argument",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`EXPIRED` when `error.field` is not `\"/id\"` (an expired lease, token or argument in the request)",
+        "refused": true,
+        "status": 409,
+        "phrase": "Conflict",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "too-large",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`TOO_LARGE` (`INPUT_TOO_LARGE` with `TOO_MANY_BYTES` or `TOO_COMPLEX`, etc.)",
+        "refused": true,
+        "status": 413,
+        "phrase": "Content Too Large",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "framing-media-type",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "Framing failure: unsupported media type (4.3)",
+        "refused": true,
+        "status": 415,
+        "phrase": "Unsupported Media Type",
+        "headers": "`Content-Type: application/problem+json`, `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "invalid",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`INVALID`: input document or argument validation failure (`INPUT_INVALID` with `UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`, `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`; `CURSOR_INVALID`; tool `<SUBJECT>_INVALID`)",
+        "refused": true,
+        "status": 422,
+        "phrase": "Unprocessable Content",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "verdict",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (`spec/core.md` 6.5.1)",
+        "refused": false,
+        "status": 422,
+        "phrase": "Unprocessable Content",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "limited",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`LIMITED` (rate, quota or concurrency allowance exhausted)",
+        "refused": true,
+        "status": 429,
+        "phrase": "Too Many Requests",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present"
+      }
+    },
+    {
+      "key": "corrupt",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`CORRUPT`",
+        "refused": true,
+        "status": 500,
+        "phrase": "Internal Server Error",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "failed",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`FAILED` (without `verdict: true`), `INCOMPLETE`, `INTERNAL`",
+        "refused": false,
+        "status": 500,
+        "phrase": "Internal Server Error",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "unsupported",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`UNSUPPORTED`",
+        "refused": true,
+        "status": 501,
+        "phrase": "Not Implemented",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`"
+      }
+    },
+    {
+      "key": "unavailable",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`UNAVAILABLE` (temporary overload, maintenance, held lock, unreachable backend)",
+        "refused": true,
+        "status": 503,
+        "phrase": "Service Unavailable",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present"
+      }
+    },
+    {
+      "key": "timeout",
+      "spec": "http-status",
+      "anchor": "spec/binding-http.md 4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "outcome": "`TIMEOUT` (monitor with `wait: true` whose wait timed out, 7.2)",
+        "refused": false,
+        "status": 504,
+        "phrase": "Gateway Timeout",
+        "headers": "`Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present"
+      }
+    }
+  ]
+}
