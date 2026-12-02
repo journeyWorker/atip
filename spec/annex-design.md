@@ -1,6 +1,6 @@
 # Annex S: operation design and self-description rules (`atip/2`, 2.0.0-draft)
 
-Normative at L1, where `spec/core.md` 4.5 and `ATIP-0022` 7 refer to it. S1 constrains the collections, operations and arguments a
+Normative at L1, where `spec/core.md` 4.5 and `ATIP-0022` refer to it. S1 constrains the collections, operations and arguments a
 tool exposes on any binding; S2 lists the core rules every `schema` answer satisfies beyond
 `schema/catalog.schema.json`. Command-line design rules and CLI-specific catalog rules live in `spec/binding-cli.md` 9.
 

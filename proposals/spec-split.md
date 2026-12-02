@@ -281,7 +281,7 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0018` 1.3, 2 | `spec/core.md` 12.8, the collection `skills` that R5 reserves | `guides` |
   | `ATIP-0018` 1.5, 2 | `spec/core.md` 7.5, 7.6, 8.1 and 8.3, the preview, the dry run, `meta.page` and the query a verb offers | `preview-commit`, `dry-run`, `paging`, `query-profile` |
   | `ATIP-0019` 1.1 | `spec/core.md` 12.2.2, where tool and caller share a file system | `binding-projection` |
-  | `ATIP-0019` 3.1 | `spec/annex-query.md` Q3 and Q6, the `Where` and `Include` schemas | `query-profile`, `included-relations` |
+  | `ATIP-0019` 3.1, 8 | `spec/annex-query.md` Q3 and Q6, the `Where` and `Include` schemas | `query-profile`, `included-relations` |
   | `ATIP-0019` 4.1 | `spec/core.md` 7.4 to 7.6, 8.1 to 8.3 and 9.2, and `spec/annex-fields.md` F1, what each reserved argument means | `idempotency-keys`, `preview-commit`, `dry-run`, `paging`, `field-selection`, `query-profile`, `included-relations`, `accepted-work` |
   | `ATIP-0021` 1.1 | `spec/annex-query.md`, the query profile rules a step validates against | `query-profile` |
   | `ATIP-0021` 2.1 | `spec/core.md` 11.2, the exception to the last paragraph for the hint of `WRONG_TOOL` | `mcp-tools` |
@@ -292,7 +292,7 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0022` 5.1 | `spec/core.md` 9.1, the `async` member; `spec/binding-cli.md` 7.5, the `input.batch` member | `accepted-work`, `cli-batches` |
   | `ATIP-0022` 5.3 | `spec/core.md` 8.2 and 10.1, `spec/annex-fields.md` and `spec/annex-query.md` Q5, the `fields` member and the `end` item of a stream; `spec/binding-cli.md` 3.2 and 7.5, the artifact and the batch report | `field-selection`, `field-paths`, `included-relations`, `streams`, `cli-artifacts`, `cli-batches` |
   | `ATIP-0022` 6.1 | `spec/annex-query.md` Q6, the `Where` and `Include` schemas a `schemas` answer holds | `query-profile`, `included-relations` |
-  | `ATIP-0022` 7 | `spec/annex-design.md` S2 rules 4, 10, 14 and 16, which its introduction says every `schema` answer satisfies; `spec/binding-cli.md` 9.2, the `batch` of an output | `query-profile`, `field-selection`, `field-paths`, `binding-projection`, `cli-command-line` |
+  | `ATIP-0022` 7 | `spec/annex-design.md` S2 rules 4, 10, 14 and 16, which its introduction says every `schema` answer satisfies; `spec/binding-cli.md` 9.2, the `batch` of an output | `query-profile`, `field-selection`, `field-paths`, `binding-projection`, `cli-command-line`, `cli-batches` |
   | `ATIP-0023` 1.1 | `spec/core.md` 7.5.3, the pairing of `commit` and `planDigest` | `preview-commit` |
   | `ATIP-0024` 1.1 | `spec/core.md` 7.4, the key reserved at step 4; `spec/annex-query.md` Q3 and the query profile rules step 2 names | `idempotency-keys`, `query-profile`, `included-relations` |
   | `ATIP-0019` 5.1 | `spec/binding-cli.md` 2.3, the `cli` member of an argument | `cli-command-line` |
@@ -394,6 +394,7 @@ Flagged and not fixed. Each must be settled before or in the pull request named.
 | C10 | ATIP-0000 says where every other repository keeps its parameters and not where atip does | ATIP-0000 2.2, 9; D57 | section 6.1 |
 | C11 | Table labels T1 to T12 are shared by the three binding documents, the same label for the same aspect, so "Table T3" alone names three tables | the binding documents; 113 citations | every binding pull request |
 | C12 | Core 3.2 offers paging "where offered", and core 4.1.5 gives every `list` `meta.page` and `limit`, `cursor`, `all` | core 3.2, 4.1.5, 8.1.1 | `requirement` of `paging`; owner question 2 |
+| C13 | Two real dependencies run against the order of the list, so `depends` cannot state them without a cycle. `ATIP-0018` (operations) 1.2, 1.3 R5, 1.5 and section 2 rest on the tree, the collection and operation documents and `schema`, which `ATIP-0022` (catalog) defines, and `ATIP-0022` depends on `ATIP-0018` through `ATIP-0019`. `ATIP-0019` (input-document) 3.1 rests on "the operation's full argument set", defined only in `ATIP-0022` 7; 5.1 on `tree.arguments` (`ATIP-0022` 3.1); section 8 rule 3 on the `schemas` answer (`ATIP-0022` 6.1); and `ATIP-0022` depends on `ATIP-0019`. Section 4.1 foresaw both (cycles 4 and 8) and cut them by moving definitions, which a pull request that moves text word for word could not do | `ATIP-0018`, `ATIP-0019`, `ATIP-0022`; section 4.1 rows 4 and 8 | Before any of the three leaves `draft`: the definitions move (a revision of each, class by ATIP-0000 6.2), or the owner is asked if the boundary between the three has to change |
 
 ## 9. Open questions for the owner
 

@@ -94,7 +94,7 @@ such as a request identifier.
 - `parent` (OPTIONAL): name of the parent collection (ATIP-0018 1.2).
 - `singleton` (OPTIONAL, boolean, default `false` omitted): `true` when the collection is a singleton (ATIP-0018 1.2).
 - `item` (OPTIONAL): `"#/schemas/<Name>"`, naming the collection's item JSON Schema in the `schemas` answers of the
-  collection's operations (ATIP-0018 1.5, ATIP-0022 6.1; omitted on `skills`, `spec/core.md` 12.8).
+  collection's operations (6.1 and ATIP-0018 1.5; omitted on `skills`, `spec/core.md` 12.8).
 - `query` (OPTIONAL): `{defaultSort?, fields, relations?, limits}` declaring the collection's queryable fields, allowed
   comparison operators, sortability, includable relations (where each relation in `relations` is `{name, collection,
   many?, maxLimit?, fields?}`, with `maxLimit` REQUIRED when `many: true` and forbidden when `many` is `false` or
