@@ -16,12 +16,12 @@
     "depends": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/pin" } },
     "revisions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/revision" } },
     "replaces": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
-    "replaced-by": { "$ref": "#/$defs/id" },
+    "replaced-by": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
     "registers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "conformance": { "type": "string", "minLength": 1 },
     "implemented-in": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
   },
-  "if": { "properties": { "status": { "enum": ["candidate", "stable"] } }, "required": ["status"] },
+  "if": { "properties": { "status": { "enum": ["candidate", "stable", "deprecated"] } }, "required": ["status"] },
   "then": { "required": ["conformance", "implemented-in"] },
   "$defs": {
     "id": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{4}$" },
