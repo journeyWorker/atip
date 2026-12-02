@@ -1,6 +1,6 @@
 # Annex S: operation design and self-description rules (`atip/2`, 2.0.0-draft)
 
-Normative at L1, where `ATIP-0022` 7 refers to it. S1 moved to `ATIP-0027`. S2 lists the core rules every `schema` answer satisfies beyond
+Normative at L1, where `ATIP-0022` refers to it. S1 moved to `ATIP-0027`. S2 lists the core rules every `schema` answer satisfies beyond
 `schema/catalog.schema.json`. Command-line design rules and CLI-specific catalog rules live in `spec/binding-cli.md` 9.
 
 ## S1. Operation and argument design

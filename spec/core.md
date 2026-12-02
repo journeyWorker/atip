@@ -360,7 +360,7 @@ them as given, without `missing`, and the right tool validates them when the cal
 
 ## 12. Self-description: `schema`, `skills.list` and `skills.get`
 
-Shape: `schema/guide.schema.json` (12.8). The rest of this section moved to `ATIP-0022` to `ATIP-0026`, but for 12.8 and the argument object (`ATIP-0019` 5.1).
+Shape: `schema/guide.schema.json` (12.8). The rest of this section moved to `ATIP-0022`, `ATIP-0023`, `ATIP-0025` and `ATIP-0026`, but for 12.8 and the argument object (`ATIP-0019` 5.1).
 
 ### 12.1. The `schema` operation
 

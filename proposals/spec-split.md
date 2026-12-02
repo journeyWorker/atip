@@ -289,7 +289,7 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0022` 5.1 | `spec/core.md` 9.1, the `async` member; `spec/binding-cli.md` 7.5, the `input.batch` member | `accepted-work`, `cli-batches` |
   | `ATIP-0022` 5.3 | `spec/core.md` 8.2 and 10.1, `spec/annex-fields.md` and `spec/annex-query.md` Q5, the `fields` member and the `end` item of a stream; `spec/binding-cli.md` 3.2 and 7.5, the artifact and the batch report | `field-selection`, `field-paths`, `included-relations`, `streams`, `cli-artifacts`, `cli-batches` |
   | `ATIP-0022` 6.1 | `spec/annex-query.md` Q6, the `Where` and `Include` schemas a `schemas` answer holds | `query-profile`, `included-relations` |
-  | `ATIP-0022` 7 | `spec/annex-design.md` S2 rules 4, 10 and 14, which its introduction says every `schema` answer satisfies; `spec/binding-cli.md` 9.2, the `batch` of an output | `query-profile`, `field-selection`, `field-paths`, `cli-command-line` |
+  | `ATIP-0022` 7 | `spec/annex-design.md` S2 rules 4, 10 and 14, which its introduction says every `schema` answer satisfies; `spec/binding-cli.md` 9.2, the `batch` of an output | `query-profile`, `field-selection`, `field-paths`, `cli-command-line`, `cli-batches` |
   | `ATIP-0023` 1.1 | `spec/core.md` 7.5.3, the pairing of `commit` and `planDigest` | `preview-commit` |
   | `ATIP-0024` 1.1 | `spec/core.md` 7.4, the key reserved at step 4; `spec/annex-query.md` Q3 and the query profile rules step 2 names | `idempotency-keys`, `query-profile`, `included-relations` |
   | `ATIP-0025` 2.1 | `spec/binding-http.md` 5.2 and `spec/binding-mcp.md` 5.2, the OpenAPI document and the `tools/list` derived from the catalog | `http-openapi`, `mcp-tools` |
