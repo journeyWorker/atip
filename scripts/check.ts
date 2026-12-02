@@ -841,11 +841,11 @@ function relaxedSchemas(cat: Catalog, op: JO, answer: JO): JO {
   return schemas
 }
 
-// ---- HTTP: routes, methods, statuses (binding-http 2.1, 2.2, ATIP-0014 3) ----
+// ---- HTTP: routes, methods, statuses (ATIP-0037 1, 2, ATIP-0014 3) ----
 const CONTROL_ORDER = ["commit", "planDigest", "limit", "cursor", "all", "fields"]
 type RouteSeg = { lit: string } | { param: "id" | "parent" }
 type Route = { op: JO; segs: RouteSeg[]; methods: string[] }
-/** The URL path segments after the base of an operation (binding-http 2.1.2, 3.3 step 2). */
+/** The URL path segments after the base of an operation (ATIP-0037 1.2, 4 step 2). */
 function routeSegments(cat: Catalog, op: JO): RouteSeg[] {
   const id = String(op.operation)
   const { collection, verb } = splitId(id)
@@ -858,11 +858,11 @@ function routeSegments(cat: Catalog, op: JO): RouteSeg[] {
   if (!STANDARD_VERBS.includes(verb)) segs.push({ lit: verb })
   return segs
 }
-/** The arguments of an operation that travel outside the JSON body: the control ones, the key, and the path segments; `id` is one only on an operation on an item (binding-http Table T2). */
+/** The arguments of an operation that travel outside the JSON body: the control ones, the key, and the path segments; `id` is one only on an operation on an item (ATIP-0037 Table T2). */
 const bodyless = (cat: Catalog, op: JO): string[] => [...CONTROL_ORDER, "idempotencyKey", ...routeSegments(cat, op).flatMap((s) => ("param" in s ? [s.param] : []))]
-/** The arguments of an operation that travel in the JSON body (binding-http Table T2). */
+/** The arguments of an operation that travel in the JSON body (ATIP-0037 Table T2). */
 const bodyArguments = (cat: Catalog, op: JO): JO[] => fullArguments(op, cat).filter((a) => !bodyless(cat, op).includes(String(a.name)))
-/** The HTTP methods of an operation's route, in the order of `Allow` (binding-http 2.1.2, 2.2.2). */
+/** The HTTP methods of an operation's route, in the order of `Allow` (ATIP-0037 1.2, 2.2). */
 function operationMethods(cat: Catalog, op: JO): string[] {
   const verb = splitId(String(op.operation)).verb
   if (op.effect === "read") {
@@ -883,7 +883,7 @@ type Resolved =
   | { kind: "required" }
   | { kind: "not-found" }
   | { kind: "openapi" | "api-catalog" | "error-entry"; code?: string }
-/** Resolves a request path to the operations of its route (binding-http 2.1.3): a literal segment wins over an `id`. */
+/** Resolves a request path to the operations of its route (ATIP-0037 1.3): a literal segment wins over an `id`. */
 function resolveRoute(cat: Catalog, base: string, path: string): Resolved {
   const route = path.split("?")[0]
   if (route === "/.well-known/api-catalog") return { kind: "api-catalog" }
@@ -893,7 +893,7 @@ function resolveRoute(cat: Catalog, base: string, path: string): Resolved {
   if (rest === "" || rest === "/" || rest === `/${surface}` || rest === `/${surface}/`) return { kind: "required" }
   const parts = rest.split("/").slice(1)
   if (parts[0] !== surface) return { kind: "not-found" }
-  // an empty or undecodable segment matches nothing, an item id or parent included (binding-http 2.1.3)
+  // an empty or undecodable segment matches nothing, an item id or parent included (ATIP-0037 1.3)
   const segs: string[] = []
   for (const part of parts.slice(1)) {
     const segment = decodeSegment(part)
@@ -926,7 +926,7 @@ function resolveRoute(cat: Catalog, base: string, path: string): Resolved {
   }
   return best ? { kind: "operation", routes: best.routes, params: best.params } : { kind: "not-found" }
 }
-/** The deepest collection a path that matches no route resolved before the segment that matched nothing (binding-http 2.1.3): a collection, then after an item `id` a child collection of it; `"~"` when none resolved. */
+/** The deepest collection a path that matches no route resolved before the segment that matched nothing (ATIP-0037 1.3): a collection, then after an item `id` a child collection of it; `"~"` when none resolved. */
 function unresolvedPrefix(cat: Catalog, base: string, path: string): string {
   const route = path.split("?")[0]
   if (!route.startsWith(`${base}/`)) return "~"
@@ -954,7 +954,7 @@ function decodeSegment(segment: string | undefined): string | undefined {
     return undefined
   }
 }
-/** The path of a step's request (binding-http 3.3 step 2). */
+/** The path of a step's request (ATIP-0037 4 step 2). */
 function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
   return base + routeSegments(cat, op).map((s) => `/${encodeURIComponent("lit" in s ? s.lit : String(args[s.param]))}`).join("")
 }
@@ -3512,7 +3512,7 @@ function sameRequest(a: J, b: J): boolean {
 }
 /** An RFC 9651 Structured Field String. */
 const sfString = (s: string): string => `"${s.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
-/** T9 (HTTP binding 3.3): the request a step renders to. */
+/** T9 (ATIP-0037 4): the request a step renders to. */
 function renderHttp(cat: Catalog, base: string, step: JO): JO {
   const op = cat.ops.get(String(step.operation)) as JO
   const args = isObject(step.arguments) ? step.arguments : {}
@@ -3766,7 +3766,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     else if (method !== "OPTIONS" && !(routeMethods.includes(method) || (method === "HEAD" && routeMethods.includes("GET")))) fail({ status: 405, code: "INPUT_INVALID", reasons: ["SYNTAX"], field: "", step: 4, headers: { allow: routeMethods.join(", ") } })
     else if (method !== "OPTIONS" && op && auth !== undefined && !caller && !open(String(op.operation))) fail({ status: 401, code: "AUTHENTICATION_REQUIRED", reasons: ["MISSING"], step: 5 })
   }
-  // OPTIONS: 204 with the methods of the route (binding-http 2.2.3)
+  // OPTIONS: 204 with the methods of the route (ATIP-0037 2.3)
   if (!expect && method === "OPTIONS") {
     if (res.status !== 204) out.push(bad(HTP.options, `OPTIONS answers 204, not ${String(res.status)}`))
     if (sh.allow !== allowed.join(", ")) out.push(bad(HTP.allow, `OPTIONS carries Allow: ${allowed.join(", ")}`))

@@ -1,5 +1,5 @@
-//! The checks of the HTTP binding alone (HTTP binding 2 to 7): what a route, a method, a media type, a credential, a
-//! status and an event stream add to the core. The requests the rendering of Table T9 never makes (another method,
+//! The checks of the HTTP binding alone (ATIP-0037, ATIP-0038, HTTP binding 3 to 7): what a route, a method, a media type, a credential, a
+//! status and an event stream add to the core. The requests the rendering of ATIP-0037 Table T9 never makes (another method,
 //! another media type, a query string, a body that is not JSON or too long, a missing or invalid credential, two of
 //! those at once) go through [`HttpDriver::send_raw`]; the statuses, the media types, the headers and the event streams
 //! of every answer of the run are judged by [`judge`].
@@ -55,7 +55,7 @@ impl Probe {
     }
 }
 
-/// Which single faults the server answered as Table T10 says: the order of two faults is judged only where each one
+/// Which single faults the server answered as ATIP-0038 Table T10 says: the order of two faults is judged only where each one
 /// alone was (`L0.http-order` owns the order, not the steps).
 #[derive(Debug, Default)]
 struct Singles {
@@ -107,7 +107,7 @@ fn method_set(value: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The methods the route of `target` takes (HTTP binding 2.2), when the catalog holds the documents of its operations:
+/// The methods the route of `target` takes (ATIP-0037 2), when the catalog holds the documents of its operations:
 /// a route folded from tree entries alone does not know their arguments.
 fn route_methods(ctx: &Ctx<'_>, target: &str) -> Option<BTreeSet<String>> {
     let catalog = ctx.catalog.as_ref()?;
@@ -131,7 +131,7 @@ fn route_methods(ctx: &Ctx<'_>, target: &str) -> Option<BTreeSet<String>> {
     }
 }
 
-/// What keeps `answer` from being the refusal of Table T10 with `want_status`, `code`, one of `reasons` (none: no
+/// What keeps `answer` from being the refusal of ATIP-0038 Table T10 with `want_status`, `code`, one of `reasons` (none: no
 /// reason) and, for a framing failure, `field` `""`.
 fn refusal_problems(
     answer: &Answer,
@@ -182,7 +182,7 @@ fn refusal_problems(
     out
 }
 
-/// What `meta` of a refusal says wrong of how far Table T10 got (HTTP binding 4.3.1): a refusal of steps 1 to 5 (the
+/// What `meta` of a refusal says wrong of how far ATIP-0038 Table T10 got (ATIP-0038 1.1): a refusal of steps 1 to 5 (the
 /// credential, the route, the caller, the method) carries no operation and `meta.schemaVersion` `1.0`; from step 6 on
 /// it carries the operation the route and method selected and the `schemaVersion` of its output.
 fn meta_problems(ctx: &Ctx<'_>, answer: &Answer) -> Vec<String> {
@@ -368,8 +368,8 @@ fn allow_problems(answer: &Answer, want: Option<&BTreeSet<String>>, refused: &st
 }
 
 /// `L0.http-method`: a method no operation of the route takes is `405` with `Allow` the methods it takes,
-/// `INPUT_INVALID` reason `SYNTAX` at `""` (Table T10 step 4); `OPTIONS` is `204` with `Allow`, `Accept-Query` when
-/// the route takes `QUERY` and the `Link` of the OpenAPI document (HTTP binding 2.2.3); from L1, a `POST` to
+/// `INPUT_INVALID` reason `SYNTAX` at `""` (ATIP-0038 Table T10 step 4); `OPTIONS` is `204` with `Allow`, `Accept-Query` when
+/// the route takes `QUERY` and the `Link` of the OpenAPI document (ATIP-0037 2.3); from L1, a `POST` to
 /// `openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` (HTTP binding 5.2).
 fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-method";
@@ -429,7 +429,7 @@ fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
 
 /// `L0.http-media-type`: on the route that takes a body, a body that is not `application/json` is `415` with
 /// `Accept-Query` (or `Accept`), one without `Content-Type` is `400`, and a `GET` with a body is `400`, each
-/// `INPUT_INVALID` reason `SYNTAX` (Table T10 step 6, HTTP binding 2.3.3).
+/// `INPUT_INVALID` reason `SYNTAX` (ATIP-0038 Table T10 step 6, ATIP-0037 3.3).
 fn media_type(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-media-type";
     let mut raw = probe.with_body(&b"{}"[..]);
@@ -470,7 +470,7 @@ fn media_type(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
 }
 
 /// `L0.http-query`: a query parameter that is no control argument is `400`, `INPUT_INVALID` reason `SYNTAX` at `""`
-/// (Table T10 step 7, HTTP binding 2.3.1).
+/// (ATIP-0038 Table T10 step 7, ATIP-0037 3.1).
 fn query(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-query";
     let mut raw = probe.get();
@@ -488,7 +488,7 @@ fn query(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
 }
 
 /// `L0.http-body`: a body that is not JSON is `NOT_JSON`, one that is JSON and not an object `NOT_OBJECT`, both `400`
-/// at `""` (Table T10 step 10). `true` when the first held.
+/// at `""` (ATIP-0038 Table T10 step 10). `true` when the first held.
 fn body(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-body";
     let not_json = send(ctx, &probe.with_body(&b"{\"atipCheck\":"[..]))?;
@@ -595,7 +595,7 @@ fn challenge_problems(answer: &Answer, challenge: Option<&str>) -> Vec<String> {
     }
 }
 
-/// The raw request of operation `id` with its first example (or no arguments), as Table T9 renders it; `None` when it
+/// The raw request of operation `id` with its first example (or no arguments), as ATIP-0037 Table T9 renders it; `None` when it
 /// does not render.
 fn rendered_raw(ctx: &mut Ctx<'_>, id: &str) -> Option<Raw> {
     let arguments = ctx
@@ -622,7 +622,7 @@ fn rendered_raw(ctx: &mut Ctx<'_>, id: &str) -> Option<Raw> {
 }
 
 /// `L0.http-authentication`: with the fixture's credential made invalid, the probe is `401` with
-/// `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` (Table T10 step 1); without a credential an operation the
+/// `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` (ATIP-0038 Table T10 step 1); without a credential an operation the
 /// fixture does not list as open is `401`, reason `MISSING`, an open one is not refused for want of one, and an unknown
 /// route is `401` where any operation requires a caller, each closed `401` the same answer (steps 2, 3 and 5, ATIP-0017 2.1). `GET openapi.json` with the invalid credential is `401` too, and without one answers where `schema`
 /// does. Every `401` carries `WWW-Authenticate` ([`judge`]). Without credentials in the fixture the deployment takes
@@ -771,7 +771,7 @@ fn padded(length: u64, json: bool) -> Vec<u8> {
 
 /// `L0.http-too-large`: a body of `input.maxBytes` + 1 bytes is `413` with `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`,
 /// at `""`, and so is a request whose `Content-Length` says so before any of the body is sent, and one whose body has no
-/// length (chunked) and is longer than the bound (ATIP-0019 6.1, `spec/binding-http.md` Table T10 step 9, HTTP binding 4.4); each carries
+/// length (chunked) and is longer than the bound (ATIP-0019 6.1, ATIP-0038 Table T10 step 9, ATIP-0038 2); each carries
 /// `Connection: close`. `true` when the first held.
 fn too_large(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>) -> Res<bool> {
     const ID: &str = "L0.http-too-large";
@@ -835,7 +835,7 @@ fn too_large(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>) -> Res<bool> {
     Ok(held)
 }
 
-/// `L0.http-order`: a request with two faults is answered for the earlier step of Table T10: an invalid credential before
+/// `L0.http-order`: a request with two faults is answered for the earlier step of ATIP-0038 Table T10: an invalid credential before
 /// the route, a missing caller before the method, the method before the media type, the media type before the query
 /// string, the query string before the size, the size before the body. A pair is judged where each fault alone was
 /// answered as the table says.
@@ -931,7 +931,7 @@ fn order(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>, singles: &Singles) 
 
 /// `L1.http-request`: a `QUERY` whose body is zero bytes of `application/json` is the empty input document, so is an
 /// empty chunked body, and a `charset` parameter of `application/json` is accepted: `schema` answers each one the tree
-/// its `GET` answers (HTTP binding 2.2.1, 2.3.3).
+/// its `GET` answers (ATIP-0037 2.1, 3.3).
 fn request(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.http-request";
     let tree = ctx.catalog.as_ref().map(|catalog| catalog.tree.clone());

@@ -56,7 +56,7 @@ Neither `.` nor `_` occurs inside a `word`, so `{collection}.{verb}` splits unam
   on MCP) or names no operation is refused with `OPERATION_REQUIRED`, with `expected` listing the operation ids of that
   collection (or the root operation ids and collection names of that binding's catalog when nothing was named; on HTTP
   the method is the verb, so `OPERATION_REQUIRED` applies only to bare `{base}` and `{base}/{surface}`, and a path that
-  names a collection with no collection-scoped route answers `404` `OPERATION_NOT_FOUND`, `spec/binding-http.md` 2.1.3).
+  names a collection with no collection-scoped route answers `404` `OPERATION_NOT_FOUND`, ATIP-0037 1.3).
   A request that names an unknown operation or collection is refused with `OPERATION_NOT_FOUND`, with `expected` listing
   the operation ids of that collection when the collection prefix is known, or the root operation ids and collection
   names of that binding's catalog otherwise (`members.lst` lists the `members.*` operation ids; `nope` lists the root
@@ -65,7 +65,7 @@ Neither `.` nor `_` occurs inside a `word`, so `{collection}.{verb}` splits unam
   known collection prefix lists that collection's operation ids in `tree.operations` order.
 
 1.3. **Catalog collision and reservation rules (R1–R5).** To ensure that every operation folds unambiguously into
-HTTP routes (`spec/binding-http.md` 2.1) and CLI words (ATIP-0033 1), every catalog MUST satisfy these
+HTTP routes (ATIP-0037 1) and CLI words (ATIP-0033 1), every catalog MUST satisfy these
 five rules (section 2):
 
 - **R1.** No root operation id equals the name of any collection in the catalog.
@@ -117,7 +117,7 @@ An **action** is used only when none of the five standard verbs fits (`members.t
 in its operation document (ATIP-0022 5.1), together with its `effect`. An action with `on: "item"` takes the reserved argument
 `id` (`required: true`). On `create` and on an action with `on: "collection"`, `id` is not reserved by the verb (if the
 operation declares an `id` argument for a caller-chosen identifier, it travels in the request body on HTTP and as `--id`
-or in `--input` on the CLI, `spec/binding-http.md` 2.3). A collection need not offer all five standard verbs;
+or in `--input` on the CLI, ATIP-0037 3). A collection need not offer all five standard verbs;
 unimplemented verbs are omitted from the catalog.
 
 The **item object** of a collection is the value that the collection's `item` schema (ATIP-0022 4.1) describes when `item` is

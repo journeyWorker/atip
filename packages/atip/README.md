@@ -591,10 +591,10 @@ You can also call the transport-free core directly with `tool.handle(binding, { 
 `renderCliStep(catalog, step)`, `renderHttpStep(catalog, step, base)` (`{ method, path, headers, body? }`) and
 `renderMcpStep(catalog, step)`. `renderHttpStep` throws for an `id` or `parent` that cannot travel in a path: one
 outside `^[A-Za-z0-9._~-]+$`, `.` or `..`, or the verb of a collection action, which the path would name instead
-(`binding-http 3.3` step 1).
+(`ATIP-0037 4` step 1).
 
 A Fetch `Request` holds the path its runtime reduced: Bun, Deno and Workers remove dot-segments before the handler sees
-them, so `/v1/members/..` is answered as `/v1/` (`binding-http 2.1.3`). The handler reduces nothing of its own.
+them, so `/v1/members/..` is answered as `/v1/` (`ATIP-0037 1.3`). The handler reduces nothing of its own.
 
 ## Wire shapes and `@journeykit/atip/validate`
 

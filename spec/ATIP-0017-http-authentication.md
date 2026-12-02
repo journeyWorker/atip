@@ -22,17 +22,17 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 1.1. **Credentials.** Credentials arrive through HTTP authentication headers (such as `Authorization: Bearer <token>`,
 RFC 9110) and never as members of the JSON request body (ATIP-0007 1.1). A request that presents a valid
 credential has a **caller**; a request that presents none has no caller and proceeds to route, method and caller checks
-(steps 2 to 5 of `spec/binding-http.md` Table T10); a request that presents an invalid or expired credential is refused at step 1 (`401`).
+(steps 2 to 5 of ATIP-0038 Table T10); a request that presents an invalid or expired credential is refused at step 1 (`401`).
 Which operations answer a request without a caller (typically `schema`, `skills.list` and `skills.get`) is the
 deployment's choice; the catalog does not record it.
 
 ## 2. The `401` answers
 
-2.1. **The `401 MISSING` answers are one answer.** A request without a credential that names an unknown route (step 2 of `spec/binding-http.md` Table T10)
+2.1. **The `401 MISSING` answers are one answer.** A request without a credential that names an unknown route (step 2 of ATIP-0038 Table T10)
 and a request without a credential that names a known route or operation the deployment keeps closed (steps 3 and 5)
 MUST be answered with the exact same status (`401`), the same headers (`Content-Type: application/problem+json`,
 `Cache-Control: no-store`, and the same `WWW-Authenticate` challenge; never `Accept-Query`, which would reveal that the
-route exists and accepts `QUERY`, `spec/binding-http.md` 2.2.2) and the same problem envelope (`AUTHENTICATION_REQUIRED`, reason `MISSING`, the
+route exists and accepts `QUERY`, ATIP-0037 2.2) and the same problem envelope (`AUTHENTICATION_REQUIRED`, reason `MISSING`, the
 same `message`/`detail`, no `hint`, no `field`, no `expected`, and no `meta.operation`; only `meta` members matching
 `^x-` may differ). Any difference would let an unauthenticated caller enumerate routes.
 

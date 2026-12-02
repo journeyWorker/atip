@@ -177,7 +177,7 @@ describe("a client-chosen id on create and on a collection action is a body argu
   });
 });
 
-describe("paths are taken as the Request holds them (binding-http 2.1.3)", () => {
+describe("paths are taken as the Request holds them (ATIP-0037 1.3)", () => {
   const http = fetchHandler(acme(), { base: "/api" });
   const get = (path: string) => http(new Request(`https://acme.example/api/v1/${path}`));
 
@@ -192,11 +192,11 @@ describe("paths are taken as the Request holds them (binding-http 2.1.3)", () =>
     expect(answer.status).toBe(404);
   });
 
-  test("a step refuses an id or parent that cannot travel in a path, or that names an action of its collection (3.3 step 1)", () => {
+  test("a step refuses an id or parent that cannot travel in a path, or that names an action of its collection (ATIP-0037 4 step 1)", () => {
     const catalog = acme().catalog("http");
     for (const id of [".", "..", "a/b", "", "find"])
-      expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: { id } })).toThrow("binding-http 3.3 step 1");
-    expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: { parent: "recent" } })).toThrow("binding-http 3.3 step 1");
+      expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: { id } })).toThrow("ATIP-0037 4 step 1");
+    expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: { parent: "recent" } })).toThrow("ATIP-0037 4 step 1");
     expect(renderHttpStep(catalog, { operation: "members.get", arguments: { id: "7" } }).path).toBe("/v1/members/7");
   });
 });
@@ -304,7 +304,7 @@ describe("a monitor requires no argument but id (core 9.1)", () => {
   });
 });
 
-describe("a body is what the request holds, not what its headers say (binding-http 2.3.3, 4.4)", () => {
+describe("a body is what the request holds, not what its headers say (ATIP-0037 3.3, ATIP-0038 2)", () => {
   const http = fetchHandler(acme(), { base: "/api" });
   const empty = () => new ReadableStream<Uint8Array>({ start: (controller) => controller.close() });
   const request = (method: string, path: string, init: { headers?: Record<string, string>; body?: ReadableStream<Uint8Array> | string } = {}) =>
@@ -462,8 +462,8 @@ describe("the package's own search ranking (ATIP-0026 1.1: the ranking is the to
   });
 });
 
-test("a step that lacks the id or parent its path needs is not rendered (binding-http 3.3 step 1)", () => {
+test("a step that lacks the id or parent its path needs is not rendered (ATIP-0037 4 step 1)", () => {
   const catalog = acme().catalog("http");
-  expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: {} })).toThrow("binding-http 3.3 step 1");
-  expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: {} })).toThrow("binding-http 3.3 step 1");
+  expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: {} })).toThrow("ATIP-0037 4 step 1");
+  expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: {} })).toThrow("ATIP-0037 4 step 1");
 });

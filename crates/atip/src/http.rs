@@ -1,13 +1,13 @@
-//! The HTTP binding's request processing and answer framing, free of any server (HTTP binding 2 to 7; Tables T1, T2, T10, T11 and ATIP-0014
+//! The HTTP binding's request processing and answer framing, free of any server (ATIP-0037 Tables T1 and T2, ATIP-0038 Table T10, HTTP binding 3 to 7 and Table T11, and ATIP-0014
 //! Table T3).
 //!
-//! A server reads the head of a request, checks its credential (Table T10 step 1, the deployment's own concern:
+//! A server reads the head of a request, checks its credential (ATIP-0038 Table T10 step 1, the deployment's own concern:
 //! [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`), and then:
 //!
-//! 1. [`frame`] (steps 2 to 9): resolves the path over the catalog's routes ([`resolve`], HTTP binding 2.1.3: each segment
+//! 1. [`frame`] (steps 2 to 9): resolves the path over the catalog's routes ([`resolve`], ATIP-0037 1.3: each segment
 //!    percent-decoded once, no dot-segment reduction, an empty or non-UTF-8 segment matching nothing, a literal winning
 //!    over an `id`), the caller the route requires, the method ([`Framed::Options`] answers `OPTIONS`), the body
-//!    presence and media type, the control arguments of the query string (2.3.1), the `Idempotency-Key` Structured Field
+//!    presence and media type, the control arguments of the query string (ATIP-0037 3.1), the `Idempotency-Key` Structured Field
 //!    String (3.4), and a declared `Content-Length` over `input.maxBytes`;
 //! 2. the server reads the body of a [`Call`] to at most [`Call::read_limit`] bytes (`input.maxBytes + 1`, 4.4), and
 //!    [`Call::assemble`] (steps 9 to 11) refuses a body over the bound, one that is not a JSON object, and a body member
@@ -29,7 +29,7 @@ use crate::jcs;
 use crate::outcome::failure_status;
 use crate::step::{is_control, Step};
 
-/// The media type of every success that is not a stream, and of a request body (HTTP binding 2.3.3, ATIP-0014 1.1).
+/// The media type of every success that is not a stream, and of a request body (ATIP-0037 3.3, ATIP-0014 1.1).
 pub const JSON: &str = "application/json";
 /// The media type of every failure (ATIP-0015 1.1, RFC 9457).
 pub const PROBLEM_JSON: &str = "application/problem+json";
@@ -38,7 +38,7 @@ pub const EVENT_STREAM: &str = "text/event-stream";
 /// The media type of `/.well-known/api-catalog` (RFC 9727).
 pub const LINKSET_JSON: &str = "application/linkset+json";
 
-/// A path segment percent-decoded once (HTTP binding 2.1.3); `None` when it is empty, holds a `%` not followed by two hex
+/// A path segment percent-decoded once (ATIP-0037 1.3); `None` when it is empty, holds a `%` not followed by two hex
 /// digits, or decodes to bytes that are not UTF-8: such a segment matches nothing.
 pub fn decode_segment(segment: &str) -> Option<String> {
     if segment.is_empty() {
@@ -68,7 +68,7 @@ pub fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// The operations one route serves (HTTP binding 2.1.2): every operation whose path template is the route's, one per
+/// The operations one route serves (ATIP-0037 1.2): every operation whose path template is the route's, one per
 /// method, with the `id` and `parent` the path holds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Route<'c> {
@@ -92,7 +92,7 @@ impl<'c> Route<'c> {
             .collect()
     }
 
-    /// Whether the route takes `QUERY`: every response of it carries `Accept-Query` (HTTP binding 2.2.2).
+    /// Whether the route takes `QUERY`: every response of it carries `Accept-Query` (ATIP-0037 2.2).
     pub fn accepts_query(&self, catalog: &Catalog) -> bool {
         self.methods(catalog).contains(&"QUERY")
     }
@@ -107,7 +107,7 @@ impl<'c> Route<'c> {
     }
 }
 
-/// What a request path names (HTTP binding 2.1.3, ATIP-0015 2.1, HTTP binding 5.2).
+/// What a request path names (ATIP-0037 1.3, ATIP-0015 2.1, HTTP binding 5.2).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target<'c> {
     /// Bare `{base}` or `{base}/{surface}`: `OPERATION_REQUIRED`.
@@ -126,7 +126,7 @@ pub enum Target<'c> {
 }
 
 /// What `path` (without its query string) names under `base` (a prefix without a trailing `/`, possibly empty) in an HTTP
-/// catalog (HTTP binding 2.1.3): after `/{surface}`, each segment percent-decoded once and matched from left to right,
+/// catalog (ATIP-0037 1.3): after `/{surface}`, each segment percent-decoded once and matched from left to right,
 /// a literal winning over an `id`; no dot-segment reduction, so a `.` or `..` that reaches the server is an `id` or
 /// `parent` value, which the operation refuses (ATIP-0018 1.4).
 pub fn resolve<'c>(catalog: &'c Catalog, base: &str, path: &str) -> Target<'c> {
@@ -213,8 +213,7 @@ pub fn resolve<'c>(catalog: &'c Catalog, base: &str, path: &str) -> Target<'c> {
     }
 }
 
-/// The deepest collection a path that matches no route resolved before the segment that matched nothing (HTTP binding
-/// 2.1.3): a top-level collection, then after an item `id` a child collection of it.
+/// The deepest collection a path that matches no route resolved before the segment that matched nothing (ATIP-0037 1.3): a top-level collection, then after an item `id` a child collection of it.
 fn deepest_collection(catalog: &Catalog, parts: &[&str]) -> Option<String> {
     let mut deepest: Option<String> = None;
     let mut at = 0;
@@ -281,20 +280,20 @@ impl<'a> Head<'a> {
         }
     }
 
-    /// Whether the request has a body (HTTP binding 2.3.3): a `Content-Length` over 0, or any `Transfer-Encoding`.
+    /// Whether the request has a body (ATIP-0037 3.3): a `Content-Length` over 0, or any `Transfer-Encoding`.
     pub fn has_body(&self) -> bool {
         self.content_length.is_some_and(|length| length > 0) || self.transfer_encoding
     }
 }
 
-/// Whether a `Content-Type` is `application/json`, parameters such as `charset=utf-8` allowed (HTTP binding 2.3.3).
+/// Whether a `Content-Type` is `application/json`, parameters such as `charset=utf-8` allowed (ATIP-0037 3.3).
 pub fn is_json(content_type: Option<&str>) -> bool {
     content_type
         .and_then(|value| value.split(';').next())
         .is_some_and(|media| media.trim().eq_ignore_ascii_case(JSON))
 }
 
-/// Who sent a request, once its credential was read (Table T10 step 1), and which operations answer without a caller:
+/// Who sent a request, once its credential was read (ATIP-0038 Table T10 step 1), and which operations answer without a caller:
 /// a deployment's choice, which the catalog does not record (ATIP-0017 1.1).
 #[derive(Clone, Copy)]
 pub struct Access<'a> {
@@ -346,7 +345,7 @@ pub struct Refusal {
     /// Whether the route takes `QUERY`, so the answer carries `Accept-Query` (never on a `401 MISSING`).
     pub accept_query: bool,
     /// Whether the server closes the connection after the answer: the body of a request that is too large is not read
-    /// to its end (HTTP binding 4.4).
+    /// to its end (ATIP-0038 2).
     pub close: bool,
     pub operation: Option<String>,
     pub error: Error,
@@ -374,7 +373,7 @@ impl Refusal {
     }
 
     /// `AUTHENTICATION_REQUIRED` with `reason` (`MISSING`, `INVALID`, `EXPIRED`): `401`, which the server sends with its
-    /// `WWW-Authenticate` challenge (Table T10 steps 1 to 5). It names no operation and carries no `hint` or `field`.
+    /// `WWW-Authenticate` challenge (ATIP-0038 Table T10 steps 1 to 5). It names no operation and carries no `hint` or `field`.
     pub fn unauthenticated(reason: &'static str, message: impl Into<String>) -> Refusal {
         Refusal::new(
             401,
@@ -478,7 +477,7 @@ impl Call<'_> {
     }
 
     /// The most bytes the server reads of the body: `input.maxBytes` and one more, which shows that the bound is passed
-    /// without reading a body of no declared length to its end (HTTP binding 4.4).
+    /// without reading a body of no declared length to its end (ATIP-0038 2).
     pub fn read_limit(&self) -> u64 {
         self.max_bytes().saturating_add(1)
     }
@@ -488,11 +487,10 @@ impl Call<'_> {
         refusal.on(self.id(), accept_query)
     }
 
-    /// The input document of this call with the body `bytes`, read up to [`Call::read_limit`] bytes (Table T10 steps 9
-    /// to 11): more than `input.maxBytes` is `INPUT_TOO_LARGE` (413, the connection closed); an empty body is `{}`; one
+    /// The input document of this call with the body `bytes`, read up to [`Call::read_limit`] bytes (ATIP-0038 Table T10 steps 9 to 11): more than `input.maxBytes` is `INPUT_TOO_LARGE` (413, the connection closed); an empty body is `{}`; one
     /// that is not UTF-8 JSON is `NOT_JSON`, JSON that is not an object `NOT_OBJECT` (400); a body member that travels
     /// elsewhere on HTTP (the control arguments, `parent`, `idempotencyKey`, and `id` of an operation on an item) is
-    /// `UNKNOWN_ARGUMENT` (422, 2.3.2). The path, query and header arguments are added to what is left.
+    /// `UNKNOWN_ARGUMENT` (422, ATIP-0037 3.2). The path, query and header arguments are added to what is left.
     ///
     /// # Errors
     /// The [`Refusal`] of the first step that fails.
@@ -585,7 +583,7 @@ pub fn parse_sf_string(text: &str) -> Option<String> {
     Some(out)
 }
 
-/// The control arguments of a query string (HTTP binding 2.3.1, Table T10 step 7), against the operation's `accepted`
+/// The control arguments of a query string (ATIP-0037 3.1, ATIP-0038 Table T10 step 7), against the operation's `accepted`
 /// ones: each at most once, its value percent-decoded once and read in its text form.
 ///
 /// # Errors
@@ -643,7 +641,7 @@ fn controls(query: &str, accepted: &[String]) -> Result<Map<String, Value>, Refu
     Ok(out)
 }
 
-/// Frames the request `head` under `base` (Table T10 steps 2 to 9): the route and the caller it requires, the method
+/// Frames the request `head` under `base` (ATIP-0038 Table T10 steps 2 to 9): the route and the caller it requires, the method
 /// (answering `OPTIONS`), the caller of the selected operation, the body presence and media type, the control
 /// arguments of the query string, the `Idempotency-Key`, and a declared length over `input.maxBytes`. A request
 /// without a caller on a deployment that keeps some operation closed gets the one `401 MISSING` for an unknown route,
@@ -1057,7 +1055,7 @@ fn next_link(head: &Head<'_>, cursor: &str) -> String {
     format!("<{}?{}>; rel=\"next\"", head.path, params.join("&"))
 }
 
-/// The `204` of an `OPTIONS` request (HTTP binding 2.2.3).
+/// The `204` of an `OPTIONS` request (ATIP-0037 2.3).
 pub fn options(catalog: &Catalog, base: &str, allow: &[&str], accept_query: bool) -> Response {
     let mut response = Response::new(204);
     response.header("Allow", allow.join(", "));

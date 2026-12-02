@@ -218,7 +218,7 @@ person.
 A `write` operation whose HTTP method carries a request body (`POST` or `PATCH`: `create`, `update`, a `write` action,
 or a `write` root operation, never `delete`) MAY declare the reserved argument `dryRun` (ATIP-0019 4.1). `delete` never declares
 `dryRun` because a `destructive` operation already previews without `commit` (7.5.1) and an HTTP `DELETE` request has no
-body to carry `dryRun` (`spec/binding-http.md` 2.3.3). When `dryRun: true` is given, the operation runs every stateless
+body to carry `dryRun` (ATIP-0037 3.3). When `dryRun: true` is given, the operation runs every stateless
 check and stateful precondition the real execution would, refuses with the same error codes where it would refuse,
 changes nothing (ATIP-0008 2), and returns a report of what would change.
 
@@ -390,11 +390,7 @@ Moved to `ATIP-0004` and `ATIP-0005`.
 
 14.2. Moved to `ATIP-0006` 1.2.
 
-14.3. **Credentials and URLs.** The sentence on credentials moved to `ATIP-0007` 1.1. On HTTP (`spec/binding-http.md` 2.3), an item's `id`, its `parent` id, and the six
-control arguments (`limit`, `cursor`, `all`, `fields`, `commit`, `planDigest`) travel in the URL path or query string
-and may appear in access logs; `idempotencyKey` travels in the `Idempotency-Key` header; every other argument—including
-`where`, `sort`, `include` and domain arguments—travels in the JSON request body. A secret MUST NOT be used as an item
-`id`, a `parent` id, a `cursor` or a `planDigest`, and never travels in a URL or an `Idempotency-Key` header.
+14.3. **Credentials and URLs.** The sentence on credentials moved to `ATIP-0007` 1.1, and the rest to `ATIP-0037` 5.
 
 14.4. Moved to `ATIP-0007` 2.1.
 

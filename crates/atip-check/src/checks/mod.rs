@@ -370,7 +370,12 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.1", "http 4.3 step 4"],
+        &[
+            "ATIP-0037 2.2",
+            "ATIP-0037 2.3",
+            "ATIP-0038 1 step 4",
+            "http 5.2.2",
+        ],
     )
     .on(HTTP),
     def(
@@ -378,7 +383,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.2", "http 4.3 step 6"],
+        &["ATIP-0037 2.2", "ATIP-0037 3.3", "ATIP-0038 1 step 6"],
     )
     .on(HTTP),
     def(
@@ -386,7 +391,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.1", "http 4.3 step 7"],
+        &["ATIP-0037 3.1", "ATIP-0038 1 step 7"],
     )
     .on(HTTP),
     def(
@@ -396,7 +401,10 @@ pub const CHECKS: [Def; 88] = [
         true,
         &[
             "ATIP-0017 1.1",
-            "http 4.3 steps 1, 2, 3 and 5",
+            "ATIP-0017 2.1",
+            "ATIP-0017 2.2",
+            "ATIP-0038 1 steps 1, 2, 3 and 5",
+            "http 5.2.2",
             "ATIP-0024 1.1",
         ],
     )
@@ -406,7 +414,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         false,
-        &["ATIP-0019 6.1", "http 4.3 step 9"],
+        &["ATIP-0019 6.1", "ATIP-0038 1 step 9", "ATIP-0038 2"],
     )
     .on(HTTP),
     def(
@@ -414,11 +422,25 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.2.2", "http 4.3 step 10"],
+        &["ATIP-0037 3.3", "ATIP-0038 1 step 10"],
     )
     .on(HTTP),
-    def("L0.http-order", 0, M, false, &["http 4.3", "ATIP-0024 1.1"]).on(HTTP),
-    def("L1.http-request", 1, M, true, &["http 2.2.2", "http 3.3"]).on(HTTP),
+    def(
+        "L0.http-order",
+        0,
+        M,
+        false,
+        &["ATIP-0038 1", "ATIP-0024 1.1"],
+    )
+    .on(HTTP),
+    def(
+        "L1.http-request",
+        1,
+        M,
+        true,
+        &["ATIP-0037 2.1", "ATIP-0037 3.3"],
+    )
+    .on(HTTP),
     def("L1.http-openapi", 1, M, false, &["http 5.2"]).on(HTTP),
     def("L2.http-accepted", 2, M, false, &["http 7.1"]).on(HTTP),
     def("L2.http-sse", 2, M, false, &["http 6.1", "http 6.2"]).on(HTTP),

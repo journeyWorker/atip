@@ -8,7 +8,7 @@
 //!
 //! Three drivers exist. [`cli::CliDriver`]: argv by ATIP-0034 Table T9, then stdout, stderr and the exit status.
 //! [`http::HttpDriver`]: the tool started as a server per sequence, a request per step on the route the catalog folds it
-//! into (`{base}/{surface}/…`, HTTP binding 3.3, Table T9),
+//! into (`{base}/{surface}/…`, ATIP-0037 4, Table T9),
 //! then the status, the headers and the body (an event stream read event by event). [`mcp::McpDriver`]: the tool started
 //! as an MCP server over stdio per sequence, a `tools/call` of the umbrella tool of the operation's effect per request by
 //! MCP binding Table T9, then `structuredContent`, the text block, `isError` and the notifications. The checks of a binding alone

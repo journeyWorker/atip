@@ -74,7 +74,7 @@ with those documents replaced (`http/openapi-async-preview.json`: an async `depl
 `members.purge`; `mcp/tasks-lookup.json`: a `deploys.get` that can answer `STORE_UNAVAILABLE`, `DEPLOYMENT_DENIED` and
 `INPUT_INVALID` on `/id`; `http/relations-limits.json`: `users` with two `many` relations; `http/create-with-id.json`: a `create` that declares a client-chosen `id`, a member of the body). The replaced catalog is
 judged like any other. Each exchange has a `request` and a `response`, and optionally `scenario` (a document of `core/` the recorded envelope
-must equal), `from` (`{exchange, next}`: the request is the rendering, ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9, of that `meta.next` step) and, on MCP,
+must equal), `from` (`{exchange, next}`: the request is the rendering, ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9, of that `meta.next` step) and, on MCP,
 `notifications`.
 
 The answer of a few operations is fixed by their arguments alone (`build` decides from `quiet` and `verbose`, and reads no
@@ -94,9 +94,9 @@ check reads), no more.
 
 **HTTP.** `request` `{method, path, headers, body}`, `response` `{status, headers, body}`; header names are lower case. A
 failure body is a `application/problem+json` object (`type`, `title`, `status`, `detail`) around the envelope. Routes and
-methods follow binding-http 2.1 and 2.2 (`GET`/`HEAD` when no body argument is required, `QUERY` otherwise, `OPTIONS` with
+methods follow ATIP-0037 1 and 2 (`GET`/`HEAD` when no body argument is required, `QUERY` otherwise, `OPTIONS` with
 `Allow`, `Accept-Query` and `Link: rel="service-desc"`); statuses, `Location`, `Retry-After`, `Link: rel="next"`,
-`Cache-Control` and `ETag` follow ATIP-0014 Table T3, ATIP-0014 2 and ATIP-0016 1. `precedence.json` records HTTP binding Table T10; `openapi.json` the OpenAPI
+`Cache-Control` and `ETag` follow ATIP-0014 Table T3, ATIP-0014 2 and ATIP-0016 1. `precedence.json` records ATIP-0038 Table T10; `openapi.json` the OpenAPI
 document, the api-catalog and the discovery methods; `routes.json` the methods of one path.
 
 **MCP.** JSON-RPC of MCP `2026-07-28`: `_meta` carries the protocol version and client capabilities, every result has

@@ -186,7 +186,7 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   `tool.handleBatch(...)`. It maps `ok` and `error.refused` to exit codes `0`, `1` and `2` (`ATIP-0011 1.1`).
 - **HTTP (`fetchHandler` in `src/http.ts`).** Serves `GET /.well-known/api-catalog` (RFC 9727 linkset to
   `{base}/{surface}/openapi.json`), `GET {base}/{surface}/openapi.json`, and `GET {base}/{surface}/schema/errors/{CODE}`.
-  For operation routes under `{base}/{surface}`, it processes requests in the order of `binding-http` Table T10 (`binding-http 4.3`):
+  For operation routes under `{base}/{surface}`, it processes requests in the order of ATIP-0038 1 (Table T10):
   checks the credential through the optional `authenticate` hook (returning HTTP 401 with `AUTHENTICATION_REQUIRED` and
   `WWW-Authenticate` on an invalid credential, and before route resolution or method checking for a missing caller on a
   closed route), resolves the route from `{collection}.{verb}` (`GET`, `HEAD`, `QUERY`, `POST`, `PATCH`, `DELETE`, and
