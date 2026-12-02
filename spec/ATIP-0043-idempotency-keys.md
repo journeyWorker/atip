@@ -1,0 +1,47 @@
+---
+id: ATIP-0043
+title: Idempotency keys
+status: draft
+requirement: optional
+binds: [tool, caller]
+wire: atip/2
+depends: [ATIP-0007@1.0, ATIP-0021@1.0, ATIP-0022@1.0]
+registers: [core-codes, reserved-arguments]
+x-level: L2
+revisions:
+  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a caller makes a write safe to repeat with a key of its own: `idempotencyKey`, moved from the core without a change of rule"}
+---
+
+# ATIP-0043: Idempotency keys
+
+This specification defines, in the `atip/2` contract, how a caller makes a write safe to repeat with a key of its own.
+
+The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+
+## 1. Idempotency keys (`idempotencyKey`)
+
+An operation whose work another process completes, or whose reply can be lost after its effect, SHOULD declare the
+reserved argument `idempotencyKey` (ATIP-0019 4.1); when `idempotencyKey` is given, the call is replay-safe:
+
+1. **Scope and binding.** An `idempotencyKey` is scoped to the tool, the operation id, the resolved `meta.context` and,
+   where there is one, the authenticated caller (ATIP-0007 2.1). It is bound to a fingerprint of the payload: the normalised
+   input document without `idempotencyKey`.
+2. **Reservation.** The key is reserved atomically as a precondition (ATIP-0002 3.1) before work begins, so concurrent requests
+   with the same key and payload start the work only once.
+3. **Replay.** A repeat with the same key and the same payload makes no new effect and returns the first request's
+   answer (including an accepted async answer with the same `meta.work.id` while the work runs).
+4. **Conflict.** A repeat with the same key and a different payload is refused with `IDEMPOTENCY_KEY_CONFLICT`, `field`
+   `"/idempotencyKey"`.
+5. **Reconciliation.** If the outcome of the first request is unknown when a repeat arrives, the tool MUST attempt to
+   reconcile with the system that holds the effect. If it still cannot determine the outcome, it refuses with a
+   registered code of its own whose condition is `REQUIRED` (such as `RECONCILIATION_REQUIRED`, `refused: true`,
+   `retryable: false`), with `hint` or `meta.next` naming a durable inspection operation; the key remains reserved and
+   a new key MUST NOT start the same work meanwhile. An operation that declares `idempotencyKey` and whose
+   `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (ATIP-0022 5.2). The one exception is an
+   operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (ATIP-0008 3), it MAY run the
+   work again on such a repeat instead of reconciling, and then needs no such code. The exception allows only the
+   second run: the key stays reserved and bound to its payload throughout, so a repeat with a different payload is still
+   refused under step 4 without starting any work, and concurrent repeats with the same payload start the second run
+   only once (step 2).
+6. **Retention.** Keys are retained at least until their work finishes; callers MUST NOT reuse a key for new work after
+   its documented retention window.

@@ -5,7 +5,7 @@
 //! A run discovers what the tool says of itself (the level its tree declares, its registries, and from L1 its catalog),
 //! then runs the checks of the claimed level in the order of [`CHECKS`], then the checks that judge every document the
 //! run saw. Each check owns its pass conditions (approaches/checker.md 2): a finding is reported once, by its owner. The
-//! document rules of `atip::check` (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10) are reused, not restated: [`documents::route`] gives each of their
+//! document rules of `atip::check` (ATIP-0001 to ATIP-0003, ATIP-0021, ATIP-0041 to ATIP-0045) are reused, not restated: [`documents::route`] gives each of their
 //! findings to the check that owns its rule.
 
 mod catalog;
@@ -131,7 +131,7 @@ const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
 pub const CHECKS: [Def; 88] = [
-    def("L0.envelope", 0, M, true, &["ATIP-0001 1", "core 10.1"]),
+    def("L0.envelope", 0, M, true, &["ATIP-0001 1", "ATIP-0045 1.1"]),
     def("L0.no-null", 0, M, true, &["ATIP-0001 1.4"]),
     def("L0.compact", 0, M, true, &["ATIP-0001 1"]),
     def(
@@ -328,24 +328,30 @@ pub const CHECKS: [Def; 88] = [
         2,
         M,
         false,
-        &["core 7.5.1", "ATIP-0008 2"],
+        &["ATIP-0041 1.1", "ATIP-0008 2"],
     ),
-    def("L2.destructive-stale", 2, M, false, &["core 7.5.3"]),
-    def("L2.destructive-half", 2, M, false, &["core 7.5.3"]),
-    def("L2.destructive-commit", 2, M, false, &["core 7.5.3"]),
-    def("L2.dry-run", 2, M, false, &["core 7.6", "ATIP-0008 2"]),
+    def("L2.destructive-stale", 2, M, false, &["ATIP-0041 1.3"]),
+    def("L2.destructive-half", 2, M, false, &["ATIP-0041 1.3"]),
+    def("L2.destructive-commit", 2, M, false, &["ATIP-0041 1.3"]),
+    def("L2.dry-run", 2, M, false, &["ATIP-0042 1", "ATIP-0008 2"]),
     def("L2.idempotency", 2, M, false, &["ATIP-0008 3"]),
-    def("L2.idempotency-key", 2, M, false, &["core 7.4"]),
-    def("L2.work", 2, M, false, &["core 9", "cli 6.2"]),
-    def("L2.stream", 2, M, false, &["core 10", "cli 8", "mcp 6.1"]),
+    def("L2.idempotency-key", 2, M, false, &["ATIP-0043 1"]),
+    def("L2.work", 2, M, false, &["ATIP-0044 1", "cli 6.2"]),
+    def(
+        "L2.stream",
+        2,
+        M,
+        false,
+        &["ATIP-0045 1", "cli 8", "mcp 6.1"],
+    ),
     def("L2.batch", 2, M, false, &["cli 7.5"]).on(CLI),
-    def("L2.skills", 2, M, false, &["core 12.8", "ATIP-0035 3"]),
+    def("L2.skills", 2, M, false, &["ATIP-0046 1", "ATIP-0035 3"]),
     def(
         "L2.guide-commands",
         2,
         M,
         false,
-        &["core 12.8.2", "ATIP-0035 3"],
+        &["ATIP-0046 1.2", "ATIP-0035 3"],
     ),
     def("L2.search", 2, S, false, &["ATIP-0026 1.1"]),
     def("L2.effects", 2, M, false, &["ATIP-0008 2"]),

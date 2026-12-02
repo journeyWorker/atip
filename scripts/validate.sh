@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Validate every example against the atip/2 wire shapes (schema/) and the rules JSON Schema cannot express (ATIP-0022 7
 # of the spec and the other semantic rules listed in scripts/check.ts), the plan digest test vectors in
-# examples/plan-digest/ (core 7.5.2) with scripts/plan-digest.ts, and the cross-engine pattern record
+# examples/plan-digest/ (ATIP-0041 1.2) with scripts/plan-digest.ts, and the cross-engine pattern record
 # scripts/regex-cases.json (ATIP-0020 3), and the rules of ATIP-0000 11 over spec/ with scripts/specs.ts: its own fixtures
 # (scripts/fixtures/specs/), then the headers, INDEX.md, CHANGES.md, MINORS.md, the registries and the parameters of spec/, compared
 # with SPECS_BASE (default origin/main) for the rules that need a base; where CI is set a base that cannot be resolved fails.

@@ -29,7 +29,7 @@ or a missing required member, is a schema violation. An unknown error code is ha
 | Unknown string in | The caller |
 |---|---|
 | `meta.contract` | Refuses the document (another major contract) |
-| `meta.work.state` | Treats the work as `"working"` (`spec/core.md` 9.2) |
+| `meta.work.state` | Treats the work as `"working"` (ATIP-0044 1.2) |
 | `schema` `data.kind` | Reads only `ok` and `meta` |
 | `tree` `binding` or `level` | Assumes the binding it called and `"L1"` |
 | An output's `kind`, an operation's `on`, or a stream item's `type` | Leaves that output, action or item out |

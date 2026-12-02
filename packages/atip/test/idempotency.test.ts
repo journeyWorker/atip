@@ -1,5 +1,5 @@
 /**
- * Idempotency keys (core 7.4): a repeat returns the first answer, a refusal frees the key, and a first request whose
+ * Idempotency keys (ATIP-0043 1): a repeat returns the first answer, a refusal frees the key, and a first request whose
  * outcome is unknown (its handler broke after it was entered) keeps the key reserved: a repeat reconciles, or is refused
  * with the operation's `REQUIRED` code naming the inspection step (step 5). No request waiting on a key waits forever.
  */
@@ -82,7 +82,7 @@ describe("a replay-safe operation", () => {
     expect(data(await waiter)).toEqual({ tool: "jobs" });
   });
 
-  test("a repeat after a handler that broke runs the work again and answers it (core 7.4 step 5)", async () => {
+  test("a repeat after a handler that broke runs the work again and answers it (ATIP-0043 1 step 5)", async () => {
     const outcomes: Array<"throw" | "run"> = ["throw", "run"];
     const entered = { count: 0 };
     const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run", undefined, entered);
@@ -141,7 +141,7 @@ describe("a replay-safe operation", () => {
     const repeats = Array.from({ length: 5 }, () => jobs.handle("http", start));
     await waiting.promise;
     gate.resolve();
-    // a repeat that arrives while the second run is in flight waits for it and replays its answer (core 7.4 step 3)
+    // a repeat that arrives while the second run is in flight waits for it and replays its answer (ATIP-0043 1 step 3)
     for (const repeat of await Promise.all(repeats)) expect(data(repeat)).toEqual({ tool: "jobs" });
     expect(entered.count).toBe(2);
   });
@@ -165,7 +165,7 @@ describe("a replay-safe operation", () => {
   });
 });
 
-describe("a key is scoped to the resolved context (core 7.4 step 1, ATIP-0001 1.6)", () => {
+describe("a key is scoped to the resolved context (ATIP-0043 1 step 1, ATIP-0001 1.6)", () => {
   /** A replay-safe `start` whose context, the account, comes from `environment`; each answer names its run. */
   const contextual = (environment: { account: string }, entered: { count: number }) =>
     defineTool({
@@ -219,7 +219,7 @@ describe("a key is scoped to the resolved context (core 7.4 step 1, ATIP-0001 1.
   });
 });
 
-describe("an unknown outcome keeps the key (core 7.4 step 5)", () => {
+describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
   /**
    * A tool whose `start` appends: it counts its effect, then breaks when `world.broken` is `true` (`"before"`: it
    * breaks before it counts); `reconcile` is what the operation's reconciler finds, a few milliseconds after it is
@@ -399,7 +399,7 @@ describe("a destructive operation's plan makes no effect (ATIP-0008 2)", () => {
         ),
       ],
     });
-    // the digest covers the arguments of the preview, the key among them (core 7.5.2)
+    // the digest covers the arguments of the preview, the key among them (ATIP-0041 1.2)
     const planDigest = planDigestOf({ operation: "purge", arguments: { idempotencyKey: "k1" }, effects, data: {} });
     broken = true;
     const commit = { operation: "purge", arguments: { commit: true, planDigest, idempotencyKey: "k1" } };
@@ -410,7 +410,7 @@ describe("a destructive operation's plan makes no effect (ATIP-0008 2)", () => {
   });
 });
 
-describe("what defineOperation and defineTool refuse (core 7.4 step 5)", () => {
+describe("what defineOperation and defineTool refuse (ATIP-0043 1 step 5)", () => {
   const job = (spec: Record<string, unknown>) =>
     defineOperation(
       {

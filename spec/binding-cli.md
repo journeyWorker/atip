@@ -150,7 +150,7 @@ Execution then runs items sequentially in index order (`0`, `1`, …) and stops 
 
 8.1. **NDJSON framing (Table T8).** When an operation with a `stream` output runs with `--json`, stdout carries Newline
 Delimited JSON (NDJSON): one compact UTF-8 JSON line terminated by LF (`\n`) for the `start` item, one line for each
-`event` item, and one line for the `end` item (`schema/stream-line.schema.json`, `spec/core.md` 10.1).
+`event` item, and one line for the `end` item (`schema/stream-line.schema.json`, ATIP-0045 1.1).
 
 8.2. **Exit status and pre-stream refusal.** The process exit status is the exit status of the `end` item's `result`
 envelope (`0` when `result.ok` is `true`, `1` when `result.ok` is `false`). If the operation refuses before the stream

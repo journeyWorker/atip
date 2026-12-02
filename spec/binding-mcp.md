@@ -102,8 +102,7 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
 
 5.1.1. Moved to `ATIP-0025` 3.2.
 
-5.1.2. At L2, the guide operations `skills.list` and `skills.get` (`spec/core.md` 12.8) are served through `read` as
-`{"operation": "skills.list", "arguments": {…}}` and `{"operation": "skills.get", "arguments": {"id": "<name>", …}}`.
+5.1.2. Not repeated here: the guide operations are in `ATIP-0046` 1, and they are served through the tool of their effect (`ATIP-0040` 1.1).
 
 5.1.3. Moved to `ATIP-0040` 3.1.
 
@@ -121,7 +120,7 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
 
 ### 5.3. Guides through the MCP Skills extension (`io.modelcontextprotocol/skills`)
 
-At L2, in addition to serving `skills.list` and `skills.get` through `read` (`spec/core.md` 12.8), the server MUST
+At L2, in addition to serving `skills.list` and `skills.get` through `read` (ATIP-0046 1), the server MUST
 expose the same guides as a derived surface through the MCP Skills extension (`io.modelcontextprotocol/skills`) and MCP
 `resources`:
 
@@ -164,7 +163,7 @@ The catalog is not exposed as MCP resources, and MCP prompts (`prompts/list`, `p
 ## 6. Streams and progress notifications
 
 6.1. **Result envelope (Table T8).** MCP `tools/call` has no streaming result frame of its own. When a caller invokes an
-operation with a `stream` output (`spec/core.md` 10) over MCP, the `tools/call` response is returned when the stream
+operation with a `stream` output (ATIP-0045 1) over MCP, the `tools/call` response is returned when the stream
 finishes and carries the `end` item's `result` envelope in `structuredContent` and `content[0].text`, with `isError`
 set from `result.ok` (`false` when `result.ok` is `true`, `true` when `result.ok` is `false`). If the operation refuses
 before the stream starts (`error.refused: true`), `tools/call` returns that failure envelope immediately with
@@ -186,7 +185,7 @@ When `params._meta.progressToken` is absent, the server emits no `notifications/
 
 ### 7.1. Starting and monitoring accepted work without the Tasks extension (Table T7)
 
-When a client invokes an operation that declares `async: {monitor: "<operation_id>"}` (`spec/core.md` 9.1) and the
+When a client invokes an operation that declares `async: {monitor: "<operation_id>"}` (ATIP-0044 1.1) and the
 request's `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions` does **not** declare
 `"io.modelcontextprotocol/tasks"`:
 
@@ -227,7 +226,7 @@ Because every `async` operation can also be followed through its monitor operati
 `tools/call` with `-32021`.
 
 7.2.2. **Task object representation.** A `CreateTaskResult` (on `tools/call`) and a `GetTaskResult` (on `tasks/get`)
-carry these members derived from `meta.work` (`spec/core.md` 9.1, 9.2):
+carry these members derived from `meta.work` (ATIP-0044 1.1, 1.2):
 
 | Task member | Value | Source |
 |---|---|---|
@@ -267,7 +266,7 @@ inside the nested `result`.
   be refused with the JSON-RPC error `-32021` and
   `error.data: {"requiredCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}}}`.
 - **Finding the work.** A `taskId` is the work of the monitor whose answer carries `meta.work` with `meta.work.id`
-  equal to it (`spec/core.md` 9.2); no other answer of a monitor identifies a task. In particular, a refusal does not,
+  equal to it (ATIP-0044 1.2); no other answer of a monitor identifies a task. In particular, a refusal does not,
   whatever its code.
 - If `params.taskId` on `tasks/get`, `tasks/update` or `tasks/cancel` is unknown, has lapsed, or belongs to another
   authenticated caller (ATIP-0007 2.1), the server MUST respond with the JSON-RPC error `-32602`

@@ -146,14 +146,19 @@
     },
     {
       "key": "work",
-      "spec": "accepted-work",
+      "spec": "ATIP-0044",
       "anchor": "ATIP-0001 1.5",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "present": "On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`)",
-        "meaning": "`{id, state, createdAt, updatedAt}` of the asynchronous work (`spec/core.md` 9.1)"
+        "meaning": "`{id, state, createdAt, updatedAt}` of the asynchronous work (ATIP-0044 1.1)"
       }
     },
     {

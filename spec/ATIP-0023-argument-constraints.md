@@ -29,7 +29,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 | `requires` | `if: {name, in?}`, `require` (array of ≥ 1 argument names) | When `if` holds (the argument `name` is given, or given with a value in `in`), every argument in `require` is given |
 | `forbids` | `if: {name, in?}`, `forbid` (array of ≥ 1 argument names) | When `if` holds (as for `requires`), no argument in `forbid` is given |
 
-An argument is **given**, for these rules and for the pairing of `commit` and `planDigest` (`spec/core.md` 7.5.3), when the input
+An argument is **given**, for these rules and for the pairing of `commit` and `planDigest` (ATIP-0041 1.3), when the input
 document holds it with a value other than the argument's default: `false` for a `boolean` (ATIP-0019 1.1), the declared
 `default` for any other argument. An argument at its default counts as absent, so `{"errors": false}` gives nothing and
 a `limit` equal to its default `50` is not given against an `atMostOne` of `limit` and `all`. The value `in` compares is

@@ -61,7 +61,7 @@ human-readable text, which MAY be the JSON document.
 
 ## 3. Invoking `skills list` and `skills get` on the CLI
 
-At L2, the guide operations `skills.list` and `skills.get` (`spec/core.md` 12.8) are invoked as:
+At L2, the guide operations `skills.list` and `skills.get` (ATIP-0046 1) are invoked as:
 
 - `<tool> skills list [--limit <N>] [--cursor <CURSOR>] [--all] [--fields <PATHS>] [--json]`
 - `<tool> skills get <ID> [--full] [--json]` (where `id` has `cli.position: 0`, required, and `--input` is also

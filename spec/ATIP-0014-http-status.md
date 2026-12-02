@@ -30,7 +30,7 @@ has `Content-Type: application/json` and a body consisting of one compact UTF-8 
   `dryRun`), it responds with HTTP `201 Created` and sets `Location: {base}/{surface}[/{parent_collection}/{parent}]/c/{data.id}`.
   When invoked with `"dryRun": true` in the body, it creates nothing and responds with HTTP `200 OK` and no `Location`
   header.
-- **Preview and commit (`spec/core.md` 7.5, Table T5)**: Invoking a `destructive` operation (`DELETE /{surface}/c/{id}`,
+- **Preview and commit (Table T5, ATIP-0041 1)**: Invoking a `destructive` operation (`DELETE /{surface}/c/{id}`,
   `PATCH /{surface}/c/{id}`, or `POST /{surface}/c/.../{verb}`) without `commit=true` in the URL query string computes
   the preview plan, changes nothing, and responds with HTTP `200 OK` (`data.planDigest`, `data.effects`,
   `data.committed: false`, and the commit step in `meta.next[0]`). Invoking the same route with

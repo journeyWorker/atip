@@ -72,7 +72,7 @@
       "data": {
         "refused": true,
         "retryable": false,
-        "operation": "Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, `spec/core.md` 7.4)",
+        "operation": "Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, ATIP-0043 1)",
         "caller": "Supplies it, as `hint` or `next` says"
       }
     },
@@ -338,7 +338,7 @@
       "data": {
         "refused": false,
         "retryable": true,
-        "operation": "Waited on accepted work (`spec/core.md` 9.2) and ran out of time; the work may still finish",
+        "operation": "Waited on accepted work (ATIP-0044 1.2) and ran out of time; the work may still finish",
         "caller": "Repeats the wait (`next`)"
       }
     }

@@ -94,7 +94,7 @@ such as a request identifier.
 - `parent` (OPTIONAL): name of the parent collection (ATIP-0018 1.2).
 - `singleton` (OPTIONAL, boolean, default `false` omitted): `true` when the collection is a singleton (ATIP-0018 1.2).
 - `item` (OPTIONAL): `"#/schemas/<Name>"`, naming the collection's item JSON Schema in the `schemas` answers of the
-  collection's operations (6.1 and ATIP-0018 1.5; omitted on `skills`, `spec/core.md` 12.8).
+  collection's operations (6.1 and ATIP-0018 1.5; omitted on `skills`, ATIP-0046 1).
 - `query` (OPTIONAL): `{defaultSort?, fields, relations?, limits}` declaring the collection's queryable fields, allowed
   comparison operators, sortability, includable relations (where each relation in `relations` is `{name, collection,
   many?, maxLimit?, fields?}`, with `maxLimit` REQUIRED when `many: true` and forbidden when `many` is `false` or
@@ -115,7 +115,7 @@ such as a request identifier.
   `"appends"` or `"once"` (ATIP-0008 3).
 - `effectNote` (OPTIONAL): effects of a successful run that `effect` does not state (such as writing an audit line,
   updating a local cache, or a CLI passthrough exit).
-- `async` (OPTIONAL): `{monitor: "<operation_id>"}` when the operation starts accepted work (`spec/core.md` 9.1).
+- `async` (OPTIONAL): `{monitor: "<operation_id>"}` when the operation starts accepted work (ATIP-0044 1.1).
 - `arguments` (OPTIONAL): array of argument definitions or shared/reserved argument names (ATIP-0019 5.1).
 - `constraints` (OPTIONAL): array of stateless multi-argument rules (ATIP-0023 1.1).
 - `validators` (OPTIONAL): array of stateless checks outside the domain profile and constraint vocabulary (ATIP-0023 1.1).
@@ -157,7 +157,7 @@ default is omitted: `required: false`, `repeatable: false`, `singleton: false`, 
   only) marks a CLI batch report output (`spec/binding-cli.md` 7.5).
 - **Stream output** (`kind: "stream"`, REQUIRED; at most one stream output per operation): `{kind: "stream", schemaRef,
   eventRef, schemaVersion?, when?}`. `eventRef` (`"#/schemas/<Name>"`, REQUIRED) is the JSON Schema of stream `event`
-  item `data`, and `schemaRef` is the JSON Schema of the `end` item's `result.data` (`spec/core.md` 10.1).
+  item `data`, and `schemaRef` is the JSON Schema of the `end` item's `result.data` (ATIP-0045 1.1).
 - **Artifact output** (`kind: "artifact"`, REQUIRED, CLI catalog only): `{kind: "artifact", schemaRef, mediaType,
   schemaVersion?, when?}`. `mediaType` (`^[a-z]+/[a-zA-Z0-9.+-]+$`, REQUIRED) is the media type of the raw bytes printed
   in CLI text mode, while `schemaRef` is the JSON Schema of `data` in JSON mode (ATIP-0036 1).

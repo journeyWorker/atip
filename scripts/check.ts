@@ -2369,7 +2369,7 @@ function catalogProblems(cat: Catalog): string[] {
     if (op.effect === "read" && op.idempotency !== undefined) out.push(bad(CAT.idempotency, `${where}: a read operation has no idempotency (ATIP-0008 4 rule 6)`))
     if (op.effect !== "read" && op.idempotency === undefined) out.push(bad(CAT.idempotency, `${where}: a ${String(op.effect)} operation declares idempotency (ATIP-0008 4 rule 6)`))
     if (verb === "delete" && op.idempotency === "appends") out.push(bad(CAT.idempotency, `${where}: a delete is never appends`))
-    if (names.includes("idempotencyKey") && op.idempotency !== "replay-safe" && !asList(op.errors).some((c) => !CORE_CODES[String(c)] && conditionOf(String(c)) === "REQUIRED")) out.push(bad(CAT.idempotencyReconcile, `${where}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED, never a core code, for a repeat it cannot reconcile (core 7.4 step 5)`))
+    if (names.includes("idempotencyKey") && op.idempotency !== "replay-safe" && !asList(op.errors).some((c) => !CORE_CODES[String(c)] && conditionOf(String(c)) === "REQUIRED")) out.push(bad(CAT.idempotencyReconcile, `${where}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED, never a core code, for a repeat it cannot reconcile (ATIP-0043 1 step 5)`))
     if (op.async !== undefined) {
       const monitor = isObject(op.async) ? String(op.async.monitor) : ""
       const target = cat.ops.get(monitor)
@@ -2379,11 +2379,11 @@ function catalogProblems(cat: Catalog): string[] {
         const monitorNames = fullArguments(target, cat).map((a) => String(a.name))
         if (!monitorNames.includes("wait") || !monitorNames.includes("timeout")) out.push(bad(CAT.async, `${where}: async.monitor ${monitor} offers no wait and timeout`))
         const demanded = fullArguments(target, cat).filter((a) => a.required === true && a.name !== "id").map((a) => String(a.name))
-        if (demanded.length) out.push(bad(CAT.asyncArguments, `${where}: async.monitor ${monitor} requires ${demanded.join(", ")}; a monitor is called with the work's id alone (core 9.1)`))
+        if (demanded.length) out.push(bad(CAT.asyncArguments, `${where}: async.monitor ${monitor} requires ${demanded.join(", ")}; a monitor is called with the work's id alone (ATIP-0044 1.1)`))
       }
       if (op.effect === "read") out.push(bad(CAT.async, `${where}: a read operation does not start work`))
     }
-    if (op.effect === "destructive" && !(names.includes("commit") && names.includes("planDigest"))) out.push(bad(CAT.commit, `${where}: a destructive operation takes commit and planDigest (core 7.5)`))
+    if (op.effect === "destructive" && !(names.includes("commit") && names.includes("planDigest"))) out.push(bad(CAT.commit, `${where}: a destructive operation takes commit and planDigest (ATIP-0041 1)`))
     if (names.includes("commit") !== names.includes("planDigest")) out.push(bad(CAT.commit, `${where}: commit and planDigest come together`))
     if (names.includes("limit") !== names.includes("cursor") && names.includes("cursor")) out.push(bad(CAT.cursor, `${where}: cursor without limit`))
 
@@ -2934,7 +2934,7 @@ const PRV = {
   staleWrong: rule("preview.stale-next-not-preview"),
   staleArgs: rule("preview.stale-next-arguments"),
 }
-/** Core 7.5: preview and commit. */
+/** ATIP-0041 1: preview and commit. */
 function previewProblems(op: JO, env: JO, request: Request | undefined): string[] {
   const meta = env.meta as JO
   const out: string[] = []
@@ -3009,7 +3009,7 @@ const WRK = {
   stamps: rule("work.timestamps-order"),
   monitorNext: rule("work.monitor-next-missing"),
 }
-/** Core 9: accepted work and its monitor. */
+/** ATIP-0044 1: accepted work and its monitor. */
 function workProblems(cat: Catalog, op: JO, env: JO, request: Request | undefined): string[] {
   const meta = env.meta as JO
   const work = isObject(meta.work) ? meta.work : undefined
@@ -3112,7 +3112,7 @@ const STR = {
   event: rule("stream.event-schema"),
   compact: rule("stream.not-compact"),
 }
-/** A stream (core 10): `start`, events that follow `eventRef`, `end` with an envelope that agrees with the start line. */
+/** A stream (ATIP-0045 1): `start`, events that follow `eventRef`, `end` with an envelope that agrees with the start line. */
 function streamProblems(lines: J[], ctx: Ctx): string[] {
   const { cat } = ctx
   const out: string[] = []

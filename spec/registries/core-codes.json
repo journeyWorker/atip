@@ -154,16 +154,21 @@
     },
     {
       "key": "PLAN_STALE",
-      "spec": "preview-commit",
+      "spec": "ATIP-0041",
       "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": "STALE",
         "refused": true,
         "retryable": false,
-        "when": "The recomputed destructive plan has a digest different from `planDigest` (`spec/core.md` 7.5)"
+        "when": "The recomputed destructive plan has a digest different from `planDigest` (ATIP-0041 1)"
       }
     },
     {
@@ -187,16 +192,21 @@
     },
     {
       "key": "IDEMPOTENCY_KEY_CONFLICT",
-      "spec": "idempotency-keys",
+      "spec": "ATIP-0043",
       "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": "CONFLICT",
         "refused": true,
         "retryable": false,
-        "when": "An `idempotencyKey` was reused with a different argument payload (`spec/core.md` 7.4)"
+        "when": "An `idempotencyKey` was reused with a different argument payload (ATIP-0043 1)"
       }
     },
     {

@@ -163,7 +163,7 @@ const TagInvalid = defineError({
   reasons: { RESERVED: { meaning: "The tag is reserved for the directory (admin, owner)", fix: "Choose another tag" } },
 });
 const TeamNotFound = defineError({ code: "TEAM_NOT_FOUND", meaning: "No team has this name", fix: "Check the team name" });
-/** The refusal of a repeat of an idempotency key whose first outcome is unknown (core 7.4 step 5). */
+/** The refusal of a repeat of an idempotency key whose first outcome is unknown (ATIP-0043 1 step 5). */
 const ReconciliationRequired = defineError({
   code: "RECONCILIATION_REQUIRED",
   meaning: "The first request with this idempotencyKey may have started the deployment, and acme cannot tell whether it did",
@@ -412,7 +412,7 @@ export const acmeOperations = (world: AcmeWorld) => ({
       effect: "write",
       idempotency: "appends",
       errors: [PageNotFound],
-      // core 7.4 step 5: an appends operation with a key refuses a repeat whose first outcome is unknown
+      // ATIP-0043 1 step 5: an appends operation with a key refuses a repeat whose first outcome is unknown
       reconciliation: {
         error: ReconciliationRequired,
         inspect: (args: Readonly<Record<string, unknown>>) => ({

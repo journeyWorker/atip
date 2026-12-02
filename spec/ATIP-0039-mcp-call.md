@@ -58,7 +58,7 @@ stdio), never as members of `params.arguments` or of the input document (ATIP-00
 2.4. **No mid-call prompts or input-required results.** An ATIP MCP server MUST NOT answer any request with a result
 of `resultType: "input_required"`, and MUST NOT send the client a request of its own (such as `elicitation/create`,
 `sampling/createMessage` or `roots/list`); missing arguments or uncommitted destructive calls are returned at once in the
-tool result envelope (ATIP-0024 1.1, `spec/core.md` 7.5).
+tool result envelope (ATIP-0024 1.1, ATIP-0041 1).
 
 ## 3. Framing failures (Table T10)
 

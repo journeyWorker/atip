@@ -45,6 +45,12 @@
 - 2026-12-03 · ATIP-0038@1.0 · first numbered draft: the order in which a server judges an HTTP request and the answer of each framing failure, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0039@1.0 · first numbered draft: how a `tools/call` carries `{operation, arguments}` and the order in which the server resolves it, moved from the MCP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0040@1.0 · first numbered draft: how operations are represented as MCP tools: the tools, `tools/list`, annotations, the wrong-tool refusal, the `instructions` pointer, and how a caller renders a step into a call, moved from the MCP binding and the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0041@1.0 · first numbered draft: how a destructive operation previews its plan and commits only that plan: `commit`, `planDigest`, `PLAN_STALE`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0042@1.0 · first numbered draft: how a write operation runs every check and changes nothing: `dryRun`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0043@1.0 · first numbered draft: how a caller makes a write safe to repeat with a key of its own: `idempotencyKey`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0044@1.0 · first numbered draft: how an operation answers before its work is done, and how a monitor reports or waits for that work, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0045@1.0 · first numbered draft: how an operation answers with a sequence of items that ends in one envelope, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0046@1.0 · first numbered draft: how a tool serves its guides for agents: the collection `skills`, `skills.list` and `skills.get`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

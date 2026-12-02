@@ -1,4 +1,4 @@
-//! Idempotency keys (core 7.4): the rules a tool keeps when a request carries `idempotencyKey`.
+//! Idempotency keys (ATIP-0043 1): the rules a tool keeps when a request carries `idempotencyKey`.
 //!
 //! - **Scope** ([`Key::new`]): a key is scoped to the tool, the operation id, the resolved `meta.context` and the
 //!   authenticated caller. The tool resolves the context (ATIP-0024 1.1 step 4) *before* it reserves the key, so one key
@@ -189,7 +189,7 @@ pub enum Attempt {
     /// The key was free.
     First,
     /// The earlier outcome under this key and payload is unknown: reconcile with the system that holds the effect,
-    /// or, for a `replay-safe` operation, run the work again (core 7.4 step 5).
+    /// or, for a `replay-safe` operation, run the work again (ATIP-0043 1 step 5).
     Repeat,
 }
 
@@ -208,7 +208,7 @@ impl<S: Store + ?Sized> Drop for Hold<'_, S> {
     }
 }
 
-/// Runs a request that carries an idempotency key (core 7.4): claims `key` for `fingerprint`, replays a finished answer,
+/// Runs a request that carries an idempotency key (ATIP-0043 1): claims `key` for `fingerprint`, replays a finished answer,
 /// refuses another payload without entering `work`, and otherwise runs `work` once per claim, which returns the answer
 /// for this request and whether its outcome is known. The answer `work` returns is this request's answer either way.
 ///
@@ -251,7 +251,7 @@ pub fn run<S: Store + ?Sized>(
     Ok(answer)
 }
 
-/// The catalog rule of core 7.4 step 5 and ATIP-0022 5.2: an operation that declares `idempotencyKey` and whose `idempotency`
+/// The catalog rule of ATIP-0043 1 step 5 and ATIP-0022 5.2: an operation that declares `idempotencyKey` and whose `idempotency`
 /// is not `replay-safe` lists a code of its own whose condition is `REQUIRED`. `arguments` is its full argument set.
 /// `None` when the operation keeps the rule.
 pub fn reconciliation_problem(operation: &Value, arguments: &[Value]) -> Option<String> {
@@ -267,7 +267,7 @@ pub fn reconciliation_problem(operation: &Value, arguments: &[Value]) -> Option<
         .any(|code| core_code(code).is_none() && condition_of(code) == Some(Condition::Required));
     (!has_code).then(|| {
         format!(
-            "{} declares idempotencyKey and its idempotency is not replay-safe: it lists a code of its own whose condition is REQUIRED, for an outcome it cannot reconcile (core 7.4 step 5)",
+            "{} declares idempotencyKey and its idempotency is not replay-safe: it lists a code of its own whose condition is REQUIRED, for an outcome it cannot reconcile (ATIP-0043 1 step 5)",
             operation["operation"].as_str().unwrap_or_default()
         )
     })

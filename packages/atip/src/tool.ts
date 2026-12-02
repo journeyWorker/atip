@@ -9,7 +9,7 @@ import type { JsonObject } from "./json.ts";
 import { openApi } from "./openapi.ts";
 
 export interface ToolOptions extends ToolSpec {
-  /** Where idempotency keys are kept (core 7.4); required when an operation takes `idempotencyKey`. */
+  /** Where idempotency keys are kept (ATIP-0043 1); required when an operation takes `idempotencyKey`. */
   readonly idempotency?: IdempotencyStore;
 }
 
@@ -52,16 +52,16 @@ export const defineTool = (options: ToolOptions): Tool => {
       const target = catalog.operations.get(monitor);
       const names = target?.arguments.map((argument) => argument.name) ?? [];
       if (target === undefined || target.document["effect"] !== "read" || !names.includes("wait") || !names.includes("timeout"))
-        throw new Error(`${id}: async.monitor ${monitor} is a read operation of the tool with wait and timeout (core 9.1)`);
+        throw new Error(`${id}: async.monitor ${monitor} is a read operation of the tool with wait and timeout (ATIP-0044 1.1)`);
       const demanded = target.arguments.filter((argument) => argument.required === true && argument.name !== "id").map((argument) => argument.name);
       if (demanded.length > 0)
-        throw new Error(`${id}: async.monitor ${monitor} requires ${demanded.join(", ")}; a monitor is called with the work's id alone (core 9.1)`);
+        throw new Error(`${id}: async.monitor ${monitor} requires ${demanded.join(", ")}; a monitor is called with the work's id alone (ATIP-0044 1.1)`);
     }
     if (options.idempotency === undefined && operation.arguments.some((argument) => argument.name === "idempotencyKey"))
-      throw new Error(`${id} takes idempotencyKey: give defineTool an idempotency store (core 7.4)`);
+      throw new Error(`${id} takes idempotencyKey: give defineTool an idempotency store (ATIP-0043 1)`);
     for (const code of (operation.document["errors"] as ReadonlyArray<string> | undefined) ?? [])
       if (!registry.has(code)) throw new Error(`${id}: ${code} is in no registry`);
-    // the inspection step of an unknown outcome names a read operation of the tool (core 7.4 step 5), checked on the
+    // the inspection step of an unknown outcome names a read operation of the tool (ATIP-0043 1 step 5), checked on the
     // operation's examples
     const inspect = definition.spec.reconciliation?.inspect;
     if (inspect !== undefined)
@@ -70,7 +70,7 @@ export const defineTool = (options: ToolOptions): Tool => {
         if (decoded instanceof ToolFailure) continue;
         const step = inspect(decoded.values);
         if (catalog.operations.get(step.operation)?.document["effect"] !== "read")
-          throw new Error(`${id}: reconciliation.inspect names ${step.operation}, which is no read operation of the tool (core 7.4 step 5)`);
+          throw new Error(`${id}: reconciliation.inspect names ${step.operation}, which is no read operation of the tool (ATIP-0043 1 step 5)`);
       }
   }
   const catalogs = new Map<string, Catalog>();

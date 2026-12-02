@@ -45,3 +45,9 @@
 | ATIP-0038 | HTTP request order | draft | mandatory | tool | — | [ATIP-0038-http-request-order.md](ATIP-0038-http-request-order.md) |
 | ATIP-0039 | MCP call | draft | mandatory | tool, caller | — | [ATIP-0039-mcp-call.md](ATIP-0039-mcp-call.md) |
 | ATIP-0040 | MCP tools | draft | mandatory | tool, caller | — | [ATIP-0040-mcp-tools.md](ATIP-0040-mcp-tools.md) |
+| ATIP-0041 | Preview and commit | draft | mandatory | tool | — | [ATIP-0041-preview-commit.md](ATIP-0041-preview-commit.md) |
+| ATIP-0042 | Dry run | draft | optional | tool | — | [ATIP-0042-dry-run.md](ATIP-0042-dry-run.md) |
+| ATIP-0043 | Idempotency keys | draft | optional | tool, caller | — | [ATIP-0043-idempotency-keys.md](ATIP-0043-idempotency-keys.md) |
+| ATIP-0044 | Accepted work | draft | optional | tool, caller | — | [ATIP-0044-accepted-work.md](ATIP-0044-accepted-work.md) |
+| ATIP-0045 | Streams | draft | optional | tool, caller | — | [ATIP-0045-streams.md](ATIP-0045-streams.md) |
+| ATIP-0046 | Guides | draft | mandatory | tool | — | [ATIP-0046-guides.md](ATIP-0046-guides.md) |

@@ -243,14 +243,14 @@ commit request:
    external crypto or I/O dependency).
 2. If `values.commit !== true`, it returns a preview envelope: `data` has `{ ...plan.data, committed: false, planDigest:
    digest, effects: plan.effects }`, and `meta.next[0]` is the commit step `{ operation, arguments: { ...previewArgs,
-   commit: true, planDigest: digest }, reason: "carry out exactly this plan" }` (`core 7.5.2`).
+   commit: true, planDigest: digest }, reason: "carry out exactly this plan" }` (`ATIP-0041 1.2`).
 3. If `values.commit === true`, it compares `values.planDigest` against `digest`. On mismatch, `commit` is never called;
    the core refuses with `PLAN_STALE` (`field: "/planDigest"`, `received`, a recovery `hint` and `meta.next[0]` set to a
    fresh preview step). On match, it runs `commit(values, plan, context)` and merges `{ ...plan.data, committed: true,
    ...result.data }`.
 
 Because `commit` and `planDigest` are in the operation's `input`, `constraintFailure` automatically enforces their
-mutual `requires` relation (`core 7.5.1`) before `execute` runs.
+mutual `requires` relation (`ATIP-0041 1.1`) before `execute` runs.
 
 ### 3.2 Paging and field selection
 
@@ -270,12 +270,12 @@ mutual `requires` relation (`core 7.5.1`) before `execute` runs.
 
 ### 3.3 Accepted work and monitors
 
-- **Start operation (`core 9.1`).** An operation with `async: { monitor, reason? }` must return `answer(data, { work: {
+- **Start operation (`ATIP-0044 1.1`).** An operation with `async: { monitor, reason? }` must return `answer(data, { work: {
   id, createdAt, updatedAt } })` on success (returning no `work` is an `INTERNAL` failure). `successEnvelope` sets
   `meta.work` to `{ id, state: "working", createdAt, updatedAt }` and unshifts the monitor step `{ operation: monitor,
   arguments: { id, wait: true }, reason }` onto `meta.next`, where the monitor operation takes the reserved argument
   `id` (such as `deploys.get`).
-- **Monitor operation (`core 9.2`).** When a monitor returns `answer(data, { work: { id, state, createdAt, updatedAt } })`
+- **Monitor operation (`ATIP-0044 1.2`).** When a monitor returns `answer(data, { work: { id, state, createdAt, updatedAt } })`
   with `state: "working"` and the request did not pass `wait: true`, `successEnvelope` unshifts the `wait: true` step
   onto `meta.next`. When a monitor fails with a `TIMEOUT` condition code (such as `DEPLOYMENT_TIMEOUT`) and includes
   `work` in its failure details, `operationFailure` adds `{ operation, arguments: validated.echo, reason: "wait again" }`
@@ -288,7 +288,7 @@ An operation with a `stream` output receives `context.emit(event)` (`src/core.ts
 
 - If the handler finishes without calling `context.emit` and its envelope is a refusal (`error.refused: true`), `handle`
   returns `{ kind: "envelope", envelope }` so the binding reports a normal refusal (HTTP 4xx/5xx, CLI exit 2) without
-  starting a stream (`core 10.3`).
+  starting a stream (`ATIP-0045 1.3`).
 - Once `context.emit` is called—or the handler completes with a success or a non-refusal failure (`error.refused:
   false`) without emitting events—the queue pushes the `start` line (`type: "start"`, contract and tool metadata), each
   `{ type: "event", data }` line, and finally `{ type: "end", result: envelope }`.
@@ -305,11 +305,11 @@ returns a `BATCH_INCOMPLETE` failure envelope carrying `{ items }` in `data` and
 
 ### 3.6 Idempotency store
 
-`executeOnce` (`src/core.ts`, `core 7.4`) runs when the request carries a string `idempotencyKey` and the tool has an
+`executeOnce` (`src/core.ts`, `ATIP-0043 1`) runs when the request carries a string `idempotencyKey` and the tool has an
 `IdempotencyStore`. First, `resolveContext` runs the operation's `context` resolver (`ATIP-0001 1.6`, `4.4` step 4) to produce
 `meta.context`. `executeOnce` then scopes the key to
 `JSON.stringify([tool, operationId, context.caller ?? null, context.context === undefined ? null : sortedJson(context.context), key])`
-(`core 7.4` step 1, `14.4`) and computes a canonical fingerprint (`sortedJson`) of the validated arguments with
+(`ATIP-0043 1` step 1, `ATIP-0007 2.1`) and computes a canonical fingerprint (`sortedJson`) of the validated arguments with
 `idempotencyKey` removed. A store keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settled" | "unknown", answer? }`
 (`IdempotencyRow`); a released key has no row.
 
@@ -329,7 +329,7 @@ returns a `BATCH_INCOMPLETE` failure envelope carrying `{ items }` in `data` and
 - The signal for "the work cannot have started" is the handler's own answer, not a marker it must remember to call: a
   handler that knows nothing happened refuses, and anything it did not answer is unknown once it was entered. A
   `started()` marker would make every handler that forgets it release a key whose work did start.
-- The claimer of an unknown key runs `reconcile` (`core 7.4` step 5). `done` settles the key with that answer,
+- The claimer of an unknown key runs `reconcile` (`ATIP-0043 1` step 5). `done` settles the key with that answer,
   `not-started` runs the work under the claim (no release and reservation anew, which would let two repeats start it),
   and a failure that ran settles the key. A refusal answers the claimer alone, and `unknown`, a defect or no
   reconciler answers the operation's `REQUIRED` code, with the inspection step as `hint` and `meta.next[0]`; both put
@@ -361,19 +361,19 @@ reach production:
   `update`, `delete`) and requires `on: "collection"` or `on: "item"` on custom collection actions (`ATIP-0018 1.5`),
   checks the collection's query registry (ATIP-0031 and ATIP-0032), enforces that `idempotency` is declared if and only if `effect` is
   `"write"` or `"destructive"` (`ATIP-0008 3`), requires `{ plan, commit }` plus `commit` and `planDigest` inputs on
-  `destructive` operations (`core 7.5.1`), requires at least one output and at least one example (`ATIP-0022 5.1`), allows
+  `destructive` operations (`ATIP-0041 1.1`), requires at least one output and at least one example (`ATIP-0022 5.1`), allows
   at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on `destructive` operations
   (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is `REQUIRED`, of an operation that
-  takes `idempotencyKey` and is neither `read` nor `replay-safe` (`core 7.4` step 5).
+  takes `idempotencyKey` and is neither `read` nor `replay-safe` (`ATIP-0043 1` step 5).
 - **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`ATIP-0001 1.5`) and
-  `surface` (`^v[1-9][0-9]*$`, `ATIP-0022 3.1`), requires at least one guide at `level: "L2"` (`core 12.8`), enforces the
+  `surface` (`^v[1-9][0-9]*$`, `ATIP-0022 3.1`), requires at least one guide at `level: "L2"` (`ATIP-0046 1`), enforces the
   collision and shape rules R1 to R5 and parent-before-child collection order (`ATIP-0018 1`, `ATIP-0022 3.1`), requires
   `reserved.id` on item operations and `reserved.parent` on operations of a child collection, checks that `where`,
   `sort` and `include` appear only on `read` operations of a collection with a query registry (`ATIP-0031 1.1`), rejects a
   `sharedArgument` one operation declares otherwise, rejects an explicit `fields` argument when an output already
   implies it (`ATIP-0019 5.1`), validates every operation's `examples` through `validate` (ATIP-0022 7 rule 11), verifies
-  that every `async.monitor` is a `read` operation of the tool taking `id`, `wait` and `timeout` (`core 9.1`), requires
-  an `idempotency` store on `defineTool` when any operation takes `idempotencyKey` (`core 7.4`), checks that every error
+  that every `async.monitor` is a `read` operation of the tool taking `id`, `wait` and `timeout` (`ATIP-0044 1.1`), requires
+  an `idempotency` store on `defineTool` when any operation takes `idempotencyKey` (`ATIP-0043 1`), checks that every error
   code listed on an operation is in the error registry, and checks on each example that `reconciliation.inspect` names a
   `read` operation of the tool.
 

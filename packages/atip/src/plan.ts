@@ -1,11 +1,11 @@
 /**
- * The plan digest of a destructive operation (core 7.5.2): `sha256:` and the lower-case hex SHA-256 of the plan's RFC
+ * The plan digest of a destructive operation (ATIP-0041 1.2): `sha256:` and the lower-case hex SHA-256 of the plan's RFC
  * 8785 (JCS) canonical JSON. Computed here, synchronously and without I/O, so the package runs anywhere a tool does.
  */
 
 import { writeSorted } from "./json.ts";
 
-/** `sha256:` and 64 lower-case hex digits: the form core 7.5.2 recommends and {@link planDigest} computes. */
+/** `sha256:` and 64 lower-case hex digits: the form ATIP-0041 1.2 recommends and {@link planDigest} computes. */
 export const PLAN_DIGEST_PATTERN = "^sha256:[0-9a-f]{64}$";
 
 const canonicalNumber = (value: number): string => {
@@ -103,7 +103,7 @@ export const sha256Hex = (bytes: Uint8Array): string => {
 };
 
 /**
- * The digest of a plan (core 7.5.2): `sha256:` and the hex SHA-256 of its canonical JSON. A plan holds every input that
+ * The digest of a plan (ATIP-0041 1.2): `sha256:` and the hex SHA-256 of its canonical JSON. A plan holds every input that
  * determines its effects (the arguments, the target state), so a changed state gives another digest.
  */
 export const planDigest = (plan: unknown): string =>

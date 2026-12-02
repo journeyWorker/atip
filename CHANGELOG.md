@@ -54,7 +54,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   when it reports a negative domain verdict of an operation that ran to completion (`LINT_FAILED`); `UNVERIFIABLE` is a
   verdict by definition. On `UNKNOWN_ARGUMENT` and `MISSING_ARGUMENT`, `error.expected` lists every declared argument
   name of the operation.
-- **Idempotency, `meta.context` and unknown outcomes (ATIP-0001 1.6, ATIP-0008 3, `spec/core.md` 7.4).** Every `write` and `destructive`
+- **Idempotency, `meta.context` and unknown outcomes (ATIP-0001 1.6, ATIP-0008 3, ATIP-0043 1).** Every `write` and `destructive`
   operation declares `idempotency` (`replay-safe`, `content-keyed`, `appends`, `once`; `delete` is never `appends`). An
   `idempotencyKey` (`^[!-~]{1,255}$`) is scoped to `[tool, operation, meta.context, caller, idempotencyKey]` and bound
   to the normalised argument payload without `idempotencyKey`; a repeat with the same payload replays the first answer,
@@ -284,7 +284,7 @@ umbrella tools named by effect, `read`, `write` and `destructive`, plus the Task
   { monitor, reason? }` return `work: { id, createdAt, updatedAt }` (`meta.work` with `state: "working"`), and monitors
   can report wait progress via `context.progress(message)`. Stream operations emit events through `context.emit(event)`.
   CLI batches run with `batch: { name, schema, when?, maxItems }`.
-- **Idempotency keys and unknown outcomes (`core 7.4`).** `defineTool({ idempotency: memoryIdempotencyStore() })` (or a
+- **Idempotency keys and unknown outcomes (`ATIP-0043 1`).** `defineTool({ idempotency: memoryIdempotencyStore() })` (or a
   custom `IdempotencyStore` with `reserve`, `claim`, `settle`, `release`, `markUnknown`) scopes keys to
   `[tool, operation, caller, meta.context, idempotencyKey]` and binds them to the normalised argument payload. A
   refusal (or a defect in a destructive `plan`) releases the key; a defect after entering the handler or `commit` answers

@@ -1,4 +1,4 @@
-//! The response envelope (ATIP-0001 1) and the lines of a stream (core 10), and printing a document as one compact line.
+//! The response envelope (ATIP-0001 1) and the lines of a stream (ATIP-0045 1), and printing a document as one compact line.
 //!
 //! An [`Envelope`] is `{ok: true, data, meta}` or `{ok: false, error, data?, meta}`; [`Meta`] holds the members of ATIP-0001 1.5: the contract, the versions, the tool, `operation` once an operation resolved, `output`, accepted `work`
 //! ([`Work`]), `context`, the next steps ([`Step`]), `warnings`, `coverage`, `page`, `truncated` and `fields`. A
@@ -15,7 +15,7 @@ use crate::outcome::Outcome;
 use crate::schema::{CONTRACT, CONTRACT_VERSION};
 use crate::step::Step;
 
-/// The state of accepted work (core 9.2).
+/// The state of accepted work (ATIP-0044 1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkState {
@@ -25,7 +25,7 @@ pub enum WorkState {
     Cancelled,
 }
 
-/// `meta.work` (core 9): the work an `async` operation accepted, on its accepted answer and on every non-refusal answer
+/// `meta.work` (ATIP-0044 1): the work an `async` operation accepted, on its accepted answer and on every non-refusal answer
 /// of its monitor, with when it was accepted and when its state last changed (RFC 3339).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -151,7 +151,7 @@ impl Meta {
         self
     }
 
-    /// The accepted work this answer reports (core 9.1, 9.2).
+    /// The accepted work this answer reports (ATIP-0044 1.1, 1.2).
     pub fn work(mut self, work: Work) -> Meta {
         self.work = Some(work);
         self
@@ -331,7 +331,7 @@ impl<T: Serialize> Serialize for Envelope<T> {
     }
 }
 
-/// One item of a stream (core 10.1): a `start` line first, `event` lines, an `end` line last that carries the final
+/// One item of a stream (ATIP-0045 1.1): a `start` line first, `event` lines, an `end` line last that carries the final
 /// envelope.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StreamLine<T = Value, E = Value> {

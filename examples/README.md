@@ -18,7 +18,7 @@ examples/
 
 ## Plan digest vectors
 
-`plan-digest/` holds the test vectors of the plan digest `spec/core.md` 7.5.2 recommends: each file has a `plan`, its RFC 8785
+`plan-digest/` holds the test vectors of the plan digest that `ATIP-0041` 1.2 recommends: each file has a `plan`, its RFC 8785
 (JCS) text in `canonical`, and its `digest`, `sha256:` and the lower-case hexadecimal SHA-256 of that text. They bind no tool
 that computes its digest another way (the form is a SHOULD). `scripts/plan-digest.ts` recomputes them in `scripts/validate.sh`,
 and the Rust crate `atip` and its test `plan_digest_vectors` run them against `atip::jcs` and `atip::plan`. The expected values were

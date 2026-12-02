@@ -66,7 +66,7 @@ pub struct BatchCase {
     pub index: usize,
 }
 
-/// An operation that accepts work (core 9): the request that starts it, the environment variable the tool's test build
+/// An operation that accepts work (ATIP-0044 1): the request that starts it, the environment variable the tool's test build
 /// reads to pick its worker's outcome, and the outcomes that fake worker supports.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]

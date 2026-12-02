@@ -1,5 +1,5 @@
 //! What the crate supplies: the root operation `schema` (ATIP-0022 1) and, at L2, the collection `skills` with `skills.list`
-//! and `skills.get` (core 12.8), with their clap commands, and the line `--help` opens with (ATIP-0035 1.3).
+//! and `skills.get` (ATIP-0046 1), with their clap commands, and the line `--help` opens with (ATIP-0035 1.3).
 //!
 //! A tool adds [`schema_command`] (and, at L2, [`skills_command`]) to its root command and writes no document for them: the
 //! projection reads their arguments from the clap commands and takes their constraints, outputs, schemas and examples from
@@ -16,7 +16,7 @@ use crate::schema::ID_BASE;
 
 use super::{ArgRow, Op};
 
-/// `SKILL_NOT_FOUND`, the refusal of `skills.get` for an unknown guide (core 12.8.1). An L2 tool has it in its error
+/// `SKILL_NOT_FOUND`, the refusal of `skills.get` for an unknown guide (ATIP-0046 1.1). An L2 tool has it in its error
 /// registry.
 pub const SKILL_NOT_FOUND: CodeInfo = CodeInfo::of(
     "SKILL_NOT_FOUND",

@@ -1595,7 +1595,7 @@ fn jobs_create(request: &atip::input::Request) -> Reply {
             Err(error) => failure(Some(OPERATION), error),
         };
     };
-    // core 7.4 is the crate's: the fake declares no context and has one caller, and supplies only the store
+    // ATIP-0043 1 is the crate's: the fake declares no context and has one caller, and supplies only the store
     let (Ok(key), Ok(fingerprint)) = (
         idempotency::Key::new(TOOL, OPERATION, &Map::new(), None, given),
         idempotency::fingerprint(args),

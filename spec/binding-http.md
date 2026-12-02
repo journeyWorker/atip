@@ -69,7 +69,7 @@ Moved to `ATIP-0037` 4.
 
 ### 3.4. Idempotency keys (`Idempotency-Key` header)
 
-3.4.1. On HTTP, the reserved argument `idempotencyKey` (`spec/core.md` 7.4) travels exclusively in the request header
+3.4.1. On HTTP, the reserved argument `idempotencyKey` (ATIP-0043 1) travels exclusively in the request header
 `Idempotency-Key` on `POST`, `PATCH` and `DELETE` requests, formatted as an RFC 9651 Structured Field String
 (`Idempotency-Key: "8e03978e-40d5-43e8-bc93-6894a57f9324"`).
 
@@ -127,9 +127,7 @@ Moved to `ATIP-0038` 2.
 
 5.1.1. Moved to `ATIP-0025` 3.1.
 
-5.1.2. At L2, `GET {base}/{surface}/skills` (and `QUERY` when body arguments are used) serves `skills.list`, and
-`GET {base}/{surface}/skills/{id}` (or `QUERY {base}/{surface}/skills/{id}` with `{"full": true}`) serves `skills.get`
-(`spec/core.md` 12.8).
+5.1.2. Not repeated here: the guide operations are in `ATIP-0046` 1, and their routes are those of `ATIP-0037` 1.2.
 
 5.1.3. Moved to `ATIP-0015` 2.1.
 
@@ -249,7 +247,7 @@ custom `/.well-known/` URI of its own.
 
 6.1. **SSE framing (Table T8).** When a request invokes an operation with a `stream` output and preconditions pass, the
 server responds with HTTP `200 OK`, `Content-Type: text/event-stream` (WHATWG HTML Server-Sent Events), and
-`Cache-Control: no-store`. Each stream item (`schema/stream-line.schema.json`, `spec/core.md` 10.1) is sent as one SSE
+`Cache-Control: no-store`. Each stream item (`schema/stream-line.schema.json`, ATIP-0045 1.1) is sent as one SSE
 event:
 
 - `event: <type>` where `<type>` is `start`, `event` or `end`;
@@ -257,7 +255,7 @@ event:
 - terminated by a blank line (`\n\n`).
 
 No SSE `id:` field or `retry:` field is used, and stream resumption via `Last-Event-ID` is not supported: a stream that
-disconnects before the `end` event is treated as a cut stream (`spec/core.md` 10.2).
+disconnects before the `end` event is treated as a cut stream (ATIP-0045 1.2).
 
 6.2. **Outcome and pre-stream refusal.** Once the HTTP `200 OK` header and `start` event are sent, the HTTP status code
 is already fixed at `200`; the operation's final outcome (`ok: true` or `ok: false`) is carried by the `result` envelope
@@ -268,7 +266,7 @@ code from ATIP-0014 Table T3 (ATIP-0014 3).
 ## 7. Accepted work and monitors
 
 7.1. **Starting accepted work (Table T7).** When an operation that declares `async: {monitor: "<operation_id>"}`
-(`spec/core.md` 9.1) accepts work, it responds with HTTP `202 Accepted`, `Content-Type: application/json`,
+(ATIP-0044 1.1) accepts work, it responds with HTTP `202 Accepted`, `Content-Type: application/json`,
 `Cache-Control: no-store`, and the accepted response envelope (`ok: true`, `meta.work: {id, state: "working", createdAt,
 updatedAt}`, and `meta.next[0]` pointing to the monitor operation with `"wait": true`). When the monitor step in
 `meta.next[0]`, taken without `wait` and `timeout`, renders to a `GET` request (ATIP-0037 4, such as `deploys.get` rendering to

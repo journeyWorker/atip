@@ -1604,7 +1604,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         {
             out.push(bad(
                 IDEMPOTENCY_RECONCILE,
-                format!("{at}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED for a repeat it cannot reconcile (core 7.4 step 5)"),
+                format!("{at}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED for a repeat it cannot reconcile (ATIP-0043 1 step 5)"),
             ));
         }
         if let Some(asynchronous) = operation.get("async") {
@@ -1632,7 +1632,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                     if !demanded.is_empty() {
                         out.push(bad(
                             ASYNC_ARGUMENTS,
-                            format!("{at}: async.monitor {monitor} requires {}; a monitor is called with the work's id alone (core 9.1)", demanded.join(", ")),
+                            format!("{at}: async.monitor {monitor} requires {}; a monitor is called with the work's id alone (ATIP-0044 1.1)", demanded.join(", ")),
                         ));
                     }
                 }
@@ -1647,7 +1647,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         if effect == "destructive" && !(has_name("commit") && has_name("planDigest")) {
             out.push(bad(
                 COMMIT,
-                format!("{at}: a destructive operation takes commit and planDigest (core 7.5)"),
+                format!("{at}: a destructive operation takes commit and planDigest (ATIP-0041 1)"),
             ));
         }
         if has_name("commit") != has_name("planDigest") {

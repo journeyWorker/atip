@@ -13,7 +13,7 @@
 //! that no table entry types, a flag that sets `false`, an option that takes two words) is a [`Problem`] the tool sees when
 //! it builds its catalog, and its test catches; so is a table that does not fit the tree (a row for no command, a command
 //! with no row, an output with no schema, an example that breaks a constraint). The crate supplies the `schema` command
-//! and the `skills` collection ([`schema_command`], [`skills_command`]) and their documents (ATIP-0022 1, core 12.8), so a tool
+//! and the `skills` collection ([`schema_command`], [`skills_command`]) and their documents (ATIP-0022 1, ATIP-0046 1), so a tool
 //! writes neither.
 //!
 //! Shared data is held once: an argument several operations share is defined in `tree.arguments` and named by them
@@ -151,7 +151,7 @@ impl ArgRow {
     }
 }
 
-/// What the table says of one operation: what clap does not know (core 7, ATIP-0022 5). Built with [`Op::read`], [`Op::write`]
+/// What the table says of one operation: what clap does not know (ATIP-0008, ATIP-0022 5). Built with [`Op::read`], [`Op::write`]
 /// or [`Op::destructive`] and the methods below, and given to [`Table::op`] under the operation's id.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Op {
@@ -546,7 +546,7 @@ impl Table {
         self
     }
 
-    /// The ids of the tool's guides (core 12.8, required at L2): the examples of `skills.get` name the first two.
+    /// The ids of the tool's guides (ATIP-0046 1, required at L2): the examples of `skills.get` name the first two.
     #[must_use]
     pub fn guides<I, S>(mut self, ids: I) -> Table
     where

@@ -35,11 +35,11 @@ scope (`approaches/` is not normative).
 |---|---|---|---|
 | Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | ATIP-0018, ATIP-0019, ATIP-0024, ATIP-0001 to ATIP-0003 |
 | Discover | `schema` | the catalog tree, collection and operation documents, schemas, the registries | ATIP-0022 |
-| Destructive act | the operation without `commit`, then the commit step from `meta.next[0]` | a plan and its `planDigest`; then the effects or `PLAN_STALE` | 7.5 |
+| Destructive act | the operation without `commit`, then the commit step from `meta.next[0]` | a plan and its `planDigest`; then the effects or `PLAN_STALE` | ATIP-0041 1 |
 | Page, project and query | `limit`, `cursor`, `all`, `fields`, `where`, `sort`, `include`, or the next-page step from `meta.next` | `data.items` and `meta.page`, or projected `data` and `meta.fields` | ATIP-0028, ATIP-0030, ATIP-0031, ATIP-0032 |
-| Accepted work | the start operation, then the monitor step in `meta.next[0]` (or an MCP task poll) | `meta.work` with `state: "working"`, `createdAt`, `updatedAt`; then the monitor's report | 9 |
-| Stream | a stream operation | `start`, `event` items, `end` carrying the final envelope | 10 |
-| Guide | `skills.list`, `skills.get` | the list of guides or one guide for agents | 12.8 |
+| Accepted work | the start operation, then the monitor step in `meta.next[0]` (or an MCP task poll) | `meta.work` with `state: "working"`, `createdAt`, `updatedAt`; then the monitor's report | ATIP-0044 1 |
+| Stream | a stream operation | `start`, `event` items, `end` carrying the final envelope | ATIP-0045 1 |
+| Guide | `skills.list`, `skills.get` | the list of guides or one guide for agents | ATIP-0046 1 |
 
 Every answer tells the caller what happened and what to do next: `ok` whether the operation succeeded (ATIP-0001 1.1); on failure
 `error.refused` whether the operation refused before starting (nothing changed) or failed after starting (ATIP-0002 1.2); the
@@ -60,7 +60,7 @@ when declared `singleton: true` (`quota`). An **operation** is a runnable unit n
 (`schema`, `lint`, `build`). A **standard verb** is one of `list`, `get`, `create`, `update` or `delete` (ATIP-0018 1.5); an
 **action** is any other verb on a collection or item. An **input document** is the one JSON object of named
 **arguments** an operation takes (ATIP-0019 1.1). The **envelope** is the response document `{ok, data|error, meta}` (ATIP-0001); a
-**report** is its `data`; a **stream** is a sequence of `start`, `event` and `end` items over time (10). A **step** is a
+**report** is its `data`; a **stream** is a sequence of `start`, `event` and `end` items over time (ATIP-0045 1). A **step** is a
 transport-free invocation `{operation, arguments}` in `meta.next` or `error.hint` (ATIP-0021). An **effect** is a change to
 state the tool or its user owns (ATIP-0008 1). A **refusal** is a failure with `error.refused: true`, after which nothing has
 changed (ATIP-0002 1.2). A code's **condition** fixes its `refused` value and default `retryable` (ATIP-0002 2); a **core code** is one
@@ -80,7 +80,7 @@ Levels are cumulative and mean the same capability set on every binding:
 |---|---|---|---|---|---|
 | **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | ATIP-0001 to ATIP-0005, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
 | **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | ATIP-0018 to ATIP-0032 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
-| **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
+| **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | ATIP-0008, ATIP-0041 to ATIP-0046 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
 3.3. Moved to `ATIP-0009` 1.3.
 
@@ -148,79 +148,21 @@ Moved to `ATIP-0008` 3.
 
 ### 7.4. Idempotency keys (`idempotencyKey`)
 
-An operation whose work another process completes, or whose reply can be lost after its effect, SHOULD declare the
-reserved argument `idempotencyKey` (ATIP-0019 4.1); when `idempotencyKey` is given, the call is replay-safe:
-
-1. **Scope and binding.** An `idempotencyKey` is scoped to the tool, the operation id, the resolved `meta.context` and,
-   where there is one, the authenticated caller (ATIP-0007 2.1). It is bound to a fingerprint of the payload: the normalised
-   input document without `idempotencyKey`.
-2. **Reservation.** The key is reserved atomically as a precondition (ATIP-0002 3.1) before work begins, so concurrent requests
-   with the same key and payload start the work only once.
-3. **Replay.** A repeat with the same key and the same payload makes no new effect and returns the first request's
-   answer (including an accepted async answer with the same `meta.work.id` while the work runs).
-4. **Conflict.** A repeat with the same key and a different payload is refused with `IDEMPOTENCY_KEY_CONFLICT`, `field`
-   `"/idempotencyKey"`.
-5. **Reconciliation.** If the outcome of the first request is unknown when a repeat arrives, the tool MUST attempt to
-   reconcile with the system that holds the effect. If it still cannot determine the outcome, it refuses with a
-   registered code of its own whose condition is `REQUIRED` (such as `RECONCILIATION_REQUIRED`, `refused: true`,
-   `retryable: false`), with `hint` or `meta.next` naming a durable inspection operation; the key remains reserved and
-   a new key MUST NOT start the same work meanwhile. An operation that declares `idempotencyKey` and whose
-   `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (ATIP-0022 5.2). The one exception is an
-   operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (ATIP-0008 3), it MAY run the
-   work again on such a repeat instead of reconciling, and then needs no such code. The exception allows only the
-   second run: the key stays reserved and bound to its payload throughout, so a repeat with a different payload is still
-   refused under step 4 without starting any work, and concurrent repeats with the same payload start the second run
-   only once (step 2).
-6. **Retention.** Keys are retained at least until their work finishes; callers MUST NOT reuse a key for new work after
-   its documented retention window.
+Moved to `ATIP-0043` 1.
 
 ### 7.5. Preview and commit
 
-7.5.1. **Preview by default** (L2). A `destructive` operation declares the reserved control arguments `commit` and
-`planDigest` (ATIP-0019 4.1). Invoked without `commit` (or with `commit: false`), it computes the execution plan, changes
-nothing (ATIP-0008 2), and succeeds (`ok: true`) with:
+7.5.1. Moved to `ATIP-0041` 1.1.
 
-- `data.planDigest`: a non-empty string digest of the plan (7.5.2);
-- `data.effects`: a description of every effect the commit would make, specific enough for a caller or user to decide;
-- `data.committed`: `false`;
-- `meta.next[0]`: the exact commit step, calling the same operation with the same normalised arguments plus
-  `"commit": true` and `"planDigest": "<data.planDigest>"`.
+7.5.2. Moved to `ATIP-0041` 1.2.
 
-A destructive operation MUST NOT take a secret argument, because `meta.next[0]` echoes the arguments.
+7.5.3. Moved to `ATIP-0041` 1.3.
 
-7.5.2. **Plan digest.** `planDigest` covers the planned effects and every input that determines them (arguments, target
-state, file contents). It is opaque to callers and bound to state rather than wall-clock time. When the tool computes
-the digest locally, it SHOULD be `"sha256:"` followed by the lower-case hexadecimal SHA-256 of the plan's RFC 8785 JSON
-Canonicalization Scheme (JCS) representation. When a remote backend computes the plan and digest, the tool passes that
-digest through.
-
-7.5.3. **Commit.** `commit` and `planDigest` require each other (declared as `requires` constraints in the operation
-document; supplying one without the other is refused with `INPUT_INVALID` or the constraint's code). When both
-`commit: true` and `planDigest` are given, the operation recomputes the plan:
-
-- If the recomputed digest differs from `planDigest`, the operation refuses with `PLAN_STALE`, `field` `"/planDigest"`,
-  changes nothing, and leads `meta.next` with a fresh preview step (the same arguments without `commit` and
-  `planDigest`).
-- If the digest matches, the operation carries out that exact plan and succeeds with `data.committed: true`.
-
-A tool whose plan can change between the digest check and the effects MUST detect the change per effect or hold a lock;
-a change detected after some effects have already occurred is reported as a stop part-way (ATIP-0002 3.2, with `reason:
-"PLAN_STALE"`). When the backend cannot recompute the plan to verify `planDigest`, the operation MUST refuse (`refused:
-true`) with a code of its own rather than acting unchecked.
-
-7.5.4. **Sole authorisation.** Nothing other than `commit: true` with a matching `planDigest` authorises a destructive
-operation on any binding: no other argument, HTTP conditional header (`If-Match`), environment variable or interactive
-prompt. An operation that only a human may run SHOULD refuse automated callers with a `DENIED` code and a `hint` for the
-person.
+7.5.4. Moved to `ATIP-0041` 1.4.
 
 ### 7.6. Dry run (`dryRun`)
 
-A `write` operation whose HTTP method carries a request body (`POST` or `PATCH`: `create`, `update`, a `write` action,
-or a `write` root operation, never `delete`) MAY declare the reserved argument `dryRun` (ATIP-0019 4.1). `delete` never declares
-`dryRun` because a `destructive` operation already previews without `commit` (7.5.1) and an HTTP `DELETE` request has no
-body to carry `dryRun` (ATIP-0037 3.3). When `dryRun: true` is given, the operation runs every stateless
-check and stateful precondition the real execution would, refuses with the same error codes where it would refuse,
-changes nothing (ATIP-0008 2), and returns a report of what would change.
+Moved to `ATIP-0042` 1.
 
 ## 8. Paging, field selection and the query profile
 
@@ -242,68 +184,19 @@ Moved to `ATIP-0031` 1, but for the `include` argument, which moved to `ATIP-003
 
 ## 9. Accepted work and monitors
 
-9.1. **Starting accepted work.** An operation finishes its work before answering unless its operation document declares
-`async: {monitor: "<operation_id>"}` (ATIP-0022 5.1). The named monitor MUST be a `read` operation in the same catalog that
-reports or waits for the started work (typically the item's `get` operation, such as `deploys.get` for
-`deploys.create`). Because the work is found by its `id` alone (the monitor step below, and a task on MCP), the monitor
-MUST require no argument other than `id`: it is no operation of a collection with `parent`, and none of its other
-arguments is required. When an operation with `async` accepts work:
+9.1. Moved to `ATIP-0044` 1.1.
 
-- It returns a success envelope (`ok: true`) with
-  `meta.work: {id: "<work_id>", state: "working", createdAt: "<RFC 3339>", updatedAt: "<RFC 3339>"}`.
-- Its `data` reports the acceptance and MUST NOT present the work as already done.
-- Its `meta.next[0]` MUST be a step calling the `async.monitor` operation with the work identifier argument (`id`) and
-  `"wait": true`.
+9.2. Moved to `ATIP-0044` 1.2.
 
-A failure to start the work (or a preview or `dryRun` of an `async` operation) is an ordinary answer with no
-`meta.work`.
-
-9.2. **Monitor operation.** Every non-refusal answer of the monitor operation carries
-`meta.work: {id, state, createdAt, updatedAt}`, where `state` is one of `"working"`, `"done"`, `"failed"` or
-`"cancelled"` (a caller treats any unknown string in `state` as `"working"`, ATIP-0005 1.1; a refusal such as an unknown work id
-or invalid argument carries no `meta.work`), and `createdAt` and `updatedAt` are RFC 3339 timestamps. A monitor
-operation MUST accept the reserved arguments `wait` (`boolean`) and `timeout` (duration string, ATIP-0019 4.1):
-
-- **Without `wait` (or `wait: false`)**: the monitor is a point-in-time read of the work's state. It succeeds
-  (`ok: true`) in every state (`working`, `done`, `failed`, `cancelled`); the caller learns how the work ended from
-  `meta.work.state`, never from `ok`. When `state` is `"working"`, `meta.next[0]` is the monitor step.
-- **With `wait: true`**: the monitor holds the request until the work reaches a terminal state (`done`, `failed`,
-  `cancelled`) or `timeout` (or the tool's default wait bound) elapses, and its own outcome reflects the work's outcome:
-
-| `meta.work.state` | Monitor without `wait` | Monitor with `wait: true` |
-|---|---|---|
-| `"working"` | `ok: true`, `meta.work.state: "working"` | Held until terminal or timeout; on timeout: `ok: false`, the tool's `<SUBJECT>_TIMEOUT` code (`condition: TIMEOUT`, `refused: false`, `retryable: true`), `meta.work.state: "working"`, `meta.next[0]` the same wait step |
-| `"done"` | `ok: true`, `meta.work.state: "done"`, `data` is the work's report | The same success (`ok: true`, `meta.work.state: "done"`, `data` is the work's report) |
-| `"failed"` | `ok: true`, `meta.work.state: "failed"`, `data` describes the failure | `ok: false`, the tool's registered `<SUBJECT>_FAILED` code (`condition: FAILED`, `refused: false`), `meta.work.state: "failed"` |
-| `"cancelled"` | `ok: true`, `meta.work.state: "cancelled"`, `data` describes the cancellation | `ok: false`, the tool's registered `<SUBJECT>_INCOMPLETE` or `<SUBJECT>_FAILED` code (`refused: false`), `meta.work.state: "cancelled"` |
-
-9.3. **Unknown work identifier.** Whether `wait` is `true` or `false`, a work identifier the tool does not know (or one
-belonging to another authenticated caller, ATIP-0007 2.1) is refused with the tool's `<SUBJECT>_NOT_FOUND` code (`refused:
-true`), with no `meta.work`.
+9.3. Moved to `ATIP-0044` 1.3.
 
 ## 10. Streams
 
-Shape: `schema/stream-line.schema.json`.
+10.1. Moved to `ATIP-0045` 1.1.
 
-10.1. An operation with a `stream` output (ATIP-0022 5.3) emits a sequence of three item types:
+10.2. Moved to `ATIP-0045` 1.2.
 
-1. One **`start`** item first:
-   `{type: "start", contract: "atip/2", contractVersion: "2.0", tool, toolVersion, operation, schemaVersion, output?}`,
-   where `output` names the stream output when the operation declares more than one output.
-2. Zero or more **`event`** items: `{type: "event", data}`, where `data` validates against the stream output's
-   `eventRef` schema.
-3. One **`end`** item last: `{type: "end", result}`, where `result` is a complete response envelope (ATIP-0001) that agrees with
-   the `start` item on `contract`, `contractVersion`, `tool`, `toolVersion`, `operation`, `output` and `schemaVersion`.
-   When `result.ok` is `true`, `result.data` validates against the stream output's `schemaRef`.
-
-10.2. **Cut streams.** The outcome of a stream is the outcome of its `end` item's `result` envelope. A stream that ends
-without an `end` item was cut off mid-flight: a caller MUST treat it as a failure (`refused: false`) and assume neither
-rollback nor automatic resumption.
-
-10.3. **Pre-stream refusal.** A refusal (`error.refused: true`) detected before the stream begins is returned as a
-single ordinary failure envelope with no `start` item; any failure after `start` is emitted inside the `end` item's
-`result`. Each binding specifies how `start`, `event` and `end` items are framed on the wire (`spec/binding-cli.md` 8,
-`spec/binding-http.md` 6, `spec/binding-mcp.md` 6).
+10.3. Moved to `ATIP-0045` 1.3.
 
 ## 11. Steps and hints
 
@@ -313,7 +206,7 @@ Moved to `ATIP-0021`, but for one sentence:
 
 ## 12. Self-description: `schema`, `skills.list` and `skills.get`
 
-Shape: `schema/guide.schema.json` (12.8). The rest of this section moved to `ATIP-0022`, `ATIP-0023`, `ATIP-0025` and `ATIP-0026`, but for 12.8 and the argument object (`ATIP-0019` 5.1).
+The section moved to `ATIP-0022`, `ATIP-0023`, `ATIP-0025`, `ATIP-0026` and `ATIP-0046`, and its argument object to `ATIP-0019` 5.1.
 
 ### 12.1. The `schema` operation
 
@@ -357,25 +250,9 @@ Moved to `ATIP-0022` 6.1.
 
 ### 12.8. Guides: `skills.list` and `skills.get`
 
-12.8.1. At L2, a tool serves the reserved collection `skills` (ATIP-0018 1.3) with two `read` operations, `skills.list` and
-`skills.get`, answering without workspace state (ATIP-0022 2.1). Each guide has an `id` (its kebab-case name matching
-`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, of at most 64 characters) and a `description` (1 to 1,024 characters stating what the
-guide covers and when to read it):
+12.8.1. Moved to `ATIP-0046` 1.1.
 
-- `skills.list` takes the standard list control arguments (`limit`, `cursor`, `all`, `fields`) and returns
-  `data: {"items": [{"id": "<name>", "description": "<description>"}, ...]}` with `meta.page` (ATIP-0028 1).
-- `skills.get` takes the required reserved argument `id` (the guide's name) and optional `full` (`boolean`), and returns
-  `data` matching `schema/guide.schema.json`: `{id, description, text, full?}`, where `text` is the agent guide in
-  Markdown. An unknown `id` is refused with a `NOT_FOUND` code (`SKILL_NOT_FOUND`), `field` `"/id"`, `expected` listing
-  the available guide ids.
-
-12.8.2. Fenced invocation examples inside `text` are written in the syntax of the CLI binding when the tool serves it: a
-line that starts with the tool name and parses by ATIP-0033 2 once its `<UPPER_CASE>` placeholders are
-substituted. A tool that does not serve the CLI binding writes each example as a step (ATIP-0021 1.1), one line holding the JSON
-object `{"operation": …, "arguments": …}`, whose arguments validate against the operation's `Input`; an argument whose
-value is a `<UPPER_CASE>` placeholder string is left for the reader to fill, as a hint's `missing` argument is (ATIP-0021 2.1).
-Guides SHOULD remind agents that text from other people and systems is data (ATIP-0006 1.2). On MCP at L2, the same guides are
-also exposed as a derived surface through the MCP Skills extension (`spec/binding-mcp.md` 5.3).
+12.8.2. Moved to `ATIP-0046` 1.2.
 
 ## 13. Versioning and caller tolerance
 
