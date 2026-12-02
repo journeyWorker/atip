@@ -326,7 +326,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
           const where = `${binding}/${name} exchange ${index}`;
           const { request, response } = exchange;
           if (exchange.from !== undefined) {
-            // the request a caller makes by following the step (Table T9 of each binding): the package's renderer gives the same
+            // the request a caller makes by following the step (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9): the package's renderer gives the same
             const source = session.exchanges[exchange.from.exchange]?.response ?? {};
             const envelope = (
               binding === "cli"
@@ -348,7 +348,7 @@ for (const binding of ["cli", "http", "mcp"] as const)
                 : binding === "http"
                   ? { method: request["method"], path: request["path"], body: request["body"] ?? {} }
                   : { name: (request["params"] as JsonObject)["name"], arguments: (request["params"] as JsonObject)["arguments"] };
-            // the members inside a CLI `--input=<json>` word carry no meaning (binding-cli 7.4): the word is compared as parsed JSON
+            // the members inside a CLI `--input=<json>` word carry no meaning (ATIP-0034 4): the word is compared as parsed JSON
             const asJson = (value: unknown) => (binding === "cli" ? (value as ReadonlyArray<string>).map(inputWordAsJson) : value);
             same(asJson(rendered), asJson(actual), `${where} rendering of the step it follows`);
           }

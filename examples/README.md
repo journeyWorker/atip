@@ -74,7 +74,7 @@ with those documents replaced (`http/openapi-async-preview.json`: an async `depl
 `members.purge`; `mcp/tasks-lookup.json`: a `deploys.get` that can answer `STORE_UNAVAILABLE`, `DEPLOYMENT_DENIED` and
 `INPUT_INVALID` on `/id`; `http/relations-limits.json`: `users` with two `many` relations; `http/create-with-id.json`: a `create` that declares a client-chosen `id`, a member of the body). The replaced catalog is
 judged like any other. Each exchange has a `request` and a `response`, and optionally `scenario` (a document of `core/` the recorded envelope
-must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9 of each binding, of that `meta.next` step) and, on MCP,
+must equal), `from` (`{exchange, next}`: the request is the rendering, ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9, of that `meta.next` step) and, on MCP,
 `notifications`.
 
 The answer of a few operations is fixed by their arguments alone (`build` decides from `quiet` and `verbose`, and reads no

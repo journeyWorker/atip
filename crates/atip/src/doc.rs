@@ -119,7 +119,7 @@ impl ValueType {
     }
 }
 
-/// The CLI facts of an argument (CLI binding 2.3), in the CLI catalog only. A member at its default is left out, and
+/// The CLI facts of an argument (ATIP-0033 3), in the CLI catalog only. A member at its default is left out, and
 /// an empty `cli` is left out of the argument.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

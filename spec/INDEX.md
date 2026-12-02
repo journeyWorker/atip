@@ -37,3 +37,7 @@
 | ATIP-0030 | Field selection | draft | optional | tool | — | [ATIP-0030-field-selection.md](ATIP-0030-field-selection.md) |
 | ATIP-0031 | Query profile | draft | optional | tool | — | [ATIP-0031-query-profile.md](ATIP-0031-query-profile.md) |
 | ATIP-0032 | Included relations | draft | optional | tool, caller | — | [ATIP-0032-included-relations.md](ATIP-0032-included-relations.md) |
+| ATIP-0033 | CLI command line | draft | mandatory | tool, caller | — | [ATIP-0033-cli-command-line.md](ATIP-0033-cli-command-line.md) |
+| ATIP-0034 | CLI input document | draft | mandatory | tool, caller | — | [ATIP-0034-cli-input.md](ATIP-0034-cli-input.md) |
+| ATIP-0035 | CLI help and discovery | draft | mandatory | tool | — | [ATIP-0035-cli-help.md](ATIP-0035-cli-help.md) |
+| ATIP-0036 | CLI artifacts | draft | optional | tool | — | [ATIP-0036-cli-artifacts.md](ATIP-0036-cli-artifacts.md) |

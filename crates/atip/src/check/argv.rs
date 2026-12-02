@@ -1,5 +1,5 @@
-//! The CLI binding seen from the checker: the argv a step renders to (CLI binding Table T9) and the input document an argv gives
-//! (CLI binding 2.2, 7.3).
+//! The CLI binding seen from the checker: the argv a step renders to (ATIP-0034 Table T9) and the input document an argv gives
+//! (ATIP-0033 2, ATIP-0034 3).
 
 use serde_json::{Map, Value};
 
@@ -33,7 +33,7 @@ fn flag_text(value: &Value) -> String {
     }
 }
 
-/// T9 (CLI binding 7.4): the argv of a step in its two forms: `id` and `parent` as operand and flag, or left in
+/// T9 (ATIP-0034 4): the argv of a step in its two forms: `id` and `parent` as operand and flag, or left in
 /// `--input`.
 pub fn render_cli_forms(catalog: &Catalog, step: &Value) -> [Vec<String>; 2] {
     let empty = Map::new();
@@ -113,7 +113,7 @@ fn js_number(raw: &str) -> Option<Value> {
     serde_json::Number::from_f64(number).map(Value::Number)
 }
 
-/// The input document a CLI argv gives (CLI binding 2.2): the words of the id, flags by their kebab-case names, `-x`
+/// The input document a CLI argv gives (ATIP-0033 2): the words of the id, flags by their kebab-case names, `-x`
 /// shorts, operands by `cli.position`, comma lists, repeated flags, `--input` (merged; a conflict is `INPUT_CONFLICT`).
 /// A flag the operation does not know is kept under its name, so that the tool's refusal can point at it.
 #[expect(

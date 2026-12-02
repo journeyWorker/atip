@@ -132,7 +132,7 @@ request travels.
 
 ### 3.1 The CLI driver
 
-The CLI driver renders a request by CLI binding Table T9: the operation's words, then `--input=<document>` when the document is not
+The CLI driver renders a request by ATIP-0034 Table T9: the operation's words, then `--input=<document>` when the document is not
 empty, and `--json`. The flag and operand form is exercised separately, by `L1.flag-form`. How it runs the binary:
 
 - Every **sequence** gets a fresh copy of the fixture state as cwd, `HOME` pointing into that copy, an environment with
@@ -383,11 +383,11 @@ only".
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | ATIP-0002 1.2, 2.2, 5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | ATIP-0002 5, ATIP-0003 1, ATIP-0002 6 |
 | L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | ATIP-0024 1.1, ATIP-0008 2 |
-| L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected` the ids valid at that position, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | ATIP-0018 1.2; cli 2.1.1 |
-| L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` (not on MCP, which has no bare request: `L1.mcp-resolution`) | ATIP-0018 1.2; cli 2.1.1 |
+| L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected` the ids valid at that position, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | ATIP-0018 1.2; ATIP-0033 1.1 |
+| L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` (not on MCP, which has no bare request: `L1.mcp-resolution`) | ATIP-0018 1.2; ATIP-0033 1.1 |
 | L0.unknown-argument | M | I | CLI only | the probe with an unknown option is refused as an input problem of the probe's operation | ATIP-0024 1.1; cli 6.4 |
-| L0.version | M | I | CLI only | `--version` exits 0, prints on stdout, nothing on stderr | cli 5.1.1 |
-| L0.version-format | S | I | CLI only | `--version` prints one line `<tool> <version>` | cli 5.1.1 |
+| L0.version | M | I | CLI only | `--version` exits 0, prints on stdout, nothing on stderr | ATIP-0035 1.1 |
+| L0.version-format | S | I | CLI only | `--version` prints one line `<tool> <version>` | ATIP-0035 1.1 |
 | L0.text-refusal | M | I | CLI only | an unknown operation in text mode prints nothing on stdout, its error on stderr, and exits 2 | ATIP-0010 2.3 |
 | L0.json-mode | M | I | CLI only | `--json` before or after an unknown option still gives an envelope; after `--` it selects nothing; a JSON-mode request prints a document | ATIP-0010 1.4 |
 | L0.one-document | M | I | CLI only | stdout of a JSON-mode answer that is no stream is one document and one newline | ATIP-0010 2.1 |
@@ -415,7 +415,7 @@ only".
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
 | L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | ATIP-0022 1, 3.1, ATIP-0009 1.2 |
-| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (ATIP-0022 7, the derived `Input`, examples, schemas, registries, cli 9) | ATIP-0022 7; cli 9 |
+| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (ATIP-0022 7, the derived `Input`, examples, schemas, registries, ATIP-0033 5, cli 9.2 rule 5) | ATIP-0022 7; ATIP-0033 5; cli 9.2 rule 5 |
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | ATIP-0022 1, 1.3, 1.4 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | ATIP-0022 2.1, ATIP-0008 2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | ATIP-0022 2.1 |
@@ -435,13 +435,13 @@ only".
 | L1.steps | M | D | Steps | every `next` step of a `read` the run saw runs through the driver without a stateless refusal | ATIP-0021 1.1 |
 | L1.paging | M | D | Paging, fields | `limit: 1` gives one item and a next-page step to the next; the cursor with other arguments is `CURSOR_INVALID` at `/cursor` | ATIP-0028 1 |
 | L1.fields | M | D | Paging, fields | a selection keeps its paths and the `keep` paths, `meta.fields` says so, an unknown path is refused at `/fields` | ATIP-0030; ATIP-0029 1 |
-| L1.help-line | M | I | CLI only | the first line of the root `--help` names `<tool> schema --json` | cli 5.1.3 |
-| L1.help-json | M | I | CLI only | `--help --json` and `--version --json` are `INPUT_INVALID` at `""`; `--help` hints at `schema` for the node | cli 5.1.2 |
-| L1.flag-form | M | D | CLI only | every request answers the same in its T9 form and its flag and operand form | cli 7.1.1, 7.4 |
-| L1.input-conflict | M | D | CLI only | an argument on argv and in `--input` with different values is `INPUT_CONFLICT` at its pointer; the same value merges | cli 7.3.2 |
-| L1.control-in-document | M | D | CLI only | a control argument inside `--input` is `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT` | ATIP-0019 4.2; cli 7.3.1 |
-| L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.1, 7.2 |
-| L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | cli 2.2, 2.3.2 |
+| L1.help-line | M | I | CLI only | the first line of the root `--help` names `<tool> schema --json` | ATIP-0035 1.3 |
+| L1.help-json | M | I | CLI only | `--help --json` and `--version --json` are `INPUT_INVALID` at `""`; `--help` hints at `schema` for the node | ATIP-0035 1.2 |
+| L1.flag-form | M | D | CLI only | every request answers the same in its T9 form and its flag and operand form | ATIP-0034 1.1, 4 |
+| L1.input-conflict | M | D | CLI only | an argument on argv and in `--input` with different values is `INPUT_CONFLICT` at its pointer; the same value merges | ATIP-0034 3.2 |
+| L1.control-in-document | M | D | CLI only | a control argument inside `--input` is `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT` | ATIP-0019 4.2; ATIP-0034 3.1 |
+| L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.2.2; ATIP-0034 1, 2 |
+| L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | ATIP-0033 2, 3.2 |
 | L1.http-request | M | I | HTTP only | `QUERY /{surface}/schema` with an empty body or an empty chunked body of `application/json`, and with `application/json; charset=utf-8`, answers the tree its `GET` answers | http 2.2.1, 2.3.3 |
 | L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills.list` and `skills.get` | mcp 5.1.3, ATIP-0012 3.1 |
 | L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; ATIP-0024 1.1, ATIP-0019 6.1 |
@@ -453,7 +453,7 @@ only".
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L2.help-guide | M | I | CLI only | the first line of `--help` also names `<tool> skills list` and `<tool> skills get <ID>` | cli 5.1.3 |
+| L2.help-guide | M | I | CLI only | the first line of `--help` also names `<tool> skills list` and `<tool> skills get <ID>` | ATIP-0035 1.3 |
 | L2.destructive-preview | M | D | Destructive | a preview answers its plan and changes nothing | core 7.5.1, ATIP-0008 2 |
 | L2.destructive-stale | M | D | Destructive | the commit step with a digest changed by one character is `PLAN_STALE`, leading with the preview | core 7.5.3 |
 | L2.destructive-half | M | D | Destructive | half a commit (`commit` without `planDigest`, or the reverse) is refused | core 7.5.3 |
@@ -464,8 +464,8 @@ only".
 | L2.work | M | D | Work | accepted work leads with its monitor; driven to `done`, `failed` and the time limit, each ends as the core says; an unknown work id is a `NOT_FOUND` code | core 9; cli 6.2 |
 | L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | core 10; cli 8; mcp 6.1 |
 | L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | cli 7.5 |
-| L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | core 12.8; cli 5.3 |
-| L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
+| L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | core 12.8; ATIP-0035 3 |
+| L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; ATIP-0035 3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | ATIP-0026 1.1 |
 | L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | ATIP-0008 2 |
 | L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, with `Location` naming the monitor's `GET` route when the monitor step renders to a `GET` | http 7.1 |

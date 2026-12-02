@@ -1,4 +1,4 @@
-//! `atip skills list` and `atip skills get`: the guides for agents built into the binary (core 12.8, CLI binding 5.3),
+//! `atip skills list` and `atip skills get`: the guides for agents built into the binary (core 12.8, ATIP-0035 3),
 //! embedded at build time from `crates/atip-check/guides/`, so a guide always matches the binary it ships in and reads
 //! no state.
 

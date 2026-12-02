@@ -6,7 +6,7 @@
 //! copy of the fixture state (or continues the copy an earlier answer left), and judges its binding's outcome signal
 //! ([`Driver::outcome_problems`], ATIP-0011 Table T3, ATIP-0014 Table T3, ATIP-0013 Table T3).
 //!
-//! Three drivers exist. [`cli::CliDriver`]: argv by CLI binding Table T9, then stdout, stderr and the exit status.
+//! Three drivers exist. [`cli::CliDriver`]: argv by ATIP-0034 Table T9, then stdout, stderr and the exit status.
 //! [`http::HttpDriver`]: the tool started as a server per sequence, a request per step on the route the catalog folds it
 //! into (`{base}/{surface}/…`, HTTP binding 3.3, Table T9),
 //! then the status, the headers and the body (an event stream read event by event). [`mcp::McpDriver`]: the tool started

@@ -1,4 +1,4 @@
-//! The catalog of a clap 4 tree: the CLI binding's `schema` documents (ATIP-0022, CLI binding 2.3 and 9.2) projected from the
+//! The catalog of a clap 4 tree: the CLI binding's `schema` documents (ATIP-0022, ATIP-0033 3 and 5.2) projected from the
 //! tree and the tool's table, and a [`Catalog`] built from them.
 //!
 //! clap parses argv, so clap stays the one description of syntax: the collections and operation ids from the subcommand

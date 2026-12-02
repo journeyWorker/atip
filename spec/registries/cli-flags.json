@@ -2,8 +2,8 @@
   "registry": "cli-flags",
   "title": "Reserved CLI flags and operands",
   "source": {
-    "document": "binding-cli",
-    "anchor": "3.3",
+    "document": "ATIP-0033",
+    "anchor": "4",
     "form": "table"
   },
   "columns": [
@@ -26,11 +26,16 @@
   "rows": [
     {
       "key": "<ID>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: \"collection\"`",
         "role": "Reserved argument `id` (ATIP-0018 1.4, ATIP-0019 4.1)",
@@ -39,11 +44,16 @@
     },
     {
       "key": "--parent <ID>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--parent <ID>`",
         "role": "Reserved argument `parent` (ATIP-0018 1.2, ATIP-0019 4.1)",
@@ -52,11 +62,16 @@
     },
     {
       "key": "--where <JSON>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--where <JSON>`",
         "role": "Reserved argument `where` (ATIP-0031 1.1, 2–4)",
@@ -65,11 +80,16 @@
     },
     {
       "key": "--sort <PATHS>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--sort <PATHS>`",
         "role": "Reserved argument `sort` (ATIP-0031 1.1, 5), comma-separated outside bracketed keys",
@@ -78,11 +98,16 @@
     },
     {
       "key": "--include <JSON>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--include <JSON>`",
         "role": "Reserved argument `include` (ATIP-0032 1.1, 2)",
@@ -92,7 +117,7 @@
     {
       "key": "--json",
       "spec": "ATIP-0010",
-      "anchor": "spec/binding-cli.md 3.3",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
       "levels": {
@@ -109,50 +134,70 @@
     },
     {
       "key": "--input <JSON|FILE|->",
-      "spec": "cli-input",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0034",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--input <JSON|FILE|->`",
-        "role": "Transport input document framing (7.1)",
+        "role": "Transport input document framing (ATIP-0034 1)",
         "input": "Never (not an argument)"
       }
     },
     {
       "key": "--help",
-      "spec": "cli-help",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0035",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--help`, `-h`",
-        "role": "Human help text (5.1)",
+        "role": "Human help text (ATIP-0035 1)",
         "input": "Never (not an argument)"
       }
     },
     {
       "key": "--version",
-      "spec": "cli-help",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0035",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--version`, `-V`",
-        "role": "Human version text (5.1)",
+        "role": "Human version text (ATIP-0035 1)",
         "input": "Never (not an argument)"
       }
     },
     {
       "key": "--commit",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--commit`",
         "role": "Control argument `commit: true` (`spec/core.md` 7.5)",
@@ -161,11 +206,16 @@
     },
     {
       "key": "--plan-digest <DIGEST>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--plan-digest <DIGEST>`",
         "role": "Control argument `planDigest` (`spec/core.md` 7.5)",
@@ -174,11 +224,16 @@
     },
     {
       "key": "--limit <N>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--limit <N>`",
         "role": "Control argument `limit` (ATIP-0028 1)",
@@ -187,11 +242,16 @@
     },
     {
       "key": "--cursor <CURSOR>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--cursor <CURSOR>`",
         "role": "Control argument `cursor` (ATIP-0028 1)",
@@ -200,11 +260,16 @@
     },
     {
       "key": "--all",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--all`",
         "role": "Control argument `all: true` (ATIP-0028 1)",
@@ -213,11 +278,16 @@
     },
     {
       "key": "--fields <PATHS>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--fields <PATHS>`",
         "role": "Control argument `fields` (ATIP-0030 1.1), split on `,` outside bracketed keys (ATIP-0029 1)",
@@ -226,11 +296,16 @@
     },
     {
       "key": "--dry-run",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--dry-run`",
         "role": "Reserved argument `dryRun: true` (`spec/core.md` 7.6)",
@@ -239,11 +314,16 @@
     },
     {
       "key": "--idempotency-key <KEY>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--idempotency-key <KEY>`",
         "role": "Reserved argument `idempotencyKey` (`spec/core.md` 7.4)",
@@ -252,11 +332,16 @@
     },
     {
       "key": "--wait",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--wait`",
         "role": "Reserved argument `wait: true` (`spec/core.md` 9.2)",
@@ -265,11 +350,16 @@
     },
     {
       "key": "--timeout <DURATION>",
-      "spec": "cli-command-line",
-      "anchor": "spec/binding-cli.md 3.3",
+      "spec": "ATIP-0033",
+      "anchor": "ATIP-0033 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "operand": "`--timeout <DURATION>`",
         "role": "Reserved argument `timeout` (`spec/core.md` 9.2)",

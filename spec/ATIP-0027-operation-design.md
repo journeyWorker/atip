@@ -38,5 +38,5 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
    (ATIP-0022 3.1), whose name an argument of an operation's own keeps with its value type, and for a `boolean`
    argument (or one with `cli.count`); for any other argument it holds within a collection (or across root operations).
    Across collections a name MAY mean different things, and on the CLI the two sides then use different `cli.valueName`
-   placeholders (`spec/binding-cli.md` 9.1); the same name with the same `cli.valueName` (or default value name) means
+   placeholders (ATIP-0033 5.1); the same name with the same `cli.valueName` (or default value name) means
    one thing in every collection.

@@ -34,10 +34,10 @@ ATIP-0031 3). Every argument has a core `valueType`:
 | `path` | A JSON string naming a file-system path | Only where tool and caller share a file system (ATIP-0025 2.1) |
 | `json` | Any JSON value except a top-level `null` | Domain keywords in ATIP-0020 2 (or `Where` / `Include` schema for `where` / `include`, 3.1) |
 
-A repeatable argument (`repeatable: true`, including a CLI variadic operand, `spec/binding-cli.md` 2.3.1) takes a
+A repeatable argument (`repeatable: true`, including a CLI variadic operand, ATIP-0033 3.1) takes a
 JSON array of values of its `valueType`. The array is non-empty when the argument is `required` and may be empty
 otherwise; an empty array passes no values, as omitting the key does. An argument with `cli.count: true`
-(`spec/binding-cli.md` 2.3) has `valueType: "integer"`, a non-negative integer domain (`minimum: 0`), and default `0`.
+(ATIP-0033 3) has `valueType: "integer"`, a non-negative integer domain (`minimum: 0`), and default `0`.
 
 ## 2. Numbers
 
@@ -48,7 +48,7 @@ can exceed it is a `string` with a `pattern`. In an input document, `integer` an
 never numeric strings (1.1).
 
 `number` values, defaults and domain bounds are finite binary64 values; a number too large for binary64 is invalid
-(on argv in the CLI binding, a numeric word denotes the nearest binary64 value, `spec/binding-cli.md` 2.2). Numbers
+(on argv in the CLI binding, a numeric word denotes the nearest binary64 value, ATIP-0033 2). Numbers
 inside a `json` value are not normalised: they follow I-JSON (RFC 7493 §2.2), and a tool MAY refuse an integer beyond
 ±(2^53-1) or a number beyond binary64 inside one.
 
@@ -106,12 +106,12 @@ value is refused with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"`, 
 4.2. The six **control arguments** (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`) select a view of the
 output or authorise a destructive commit. Control arguments are never bound by a paging cursor (ATIP-0028 1.2), never appear in
 a CLI batch item, travel as URL query parameters on HTTP (`spec/binding-http.md` 2.3), and on the CLI are given only as
-command-line flags, never inside `--input` (`spec/binding-cli.md` 7.3; a control argument inside `--input` is refused
+command-line flags, never inside `--input` (ATIP-0034 3; a control argument inside `--input` is refused
 with `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT`). On MCP, control arguments are ordinary members of the operation's
 input document `arguments`.
 
 4.3. No operation defines an argument named `json`, `input`, `help` or `version`. Those four names are reserved for
-CLI transport flags (`spec/binding-cli.md` 3, 5, 7).
+CLI transport flags (ATIP-0010 1, ATIP-0033 4, ATIP-0034 1, ATIP-0035 1).
 
 ## 5. The argument object
 
@@ -136,7 +136,7 @@ argument defines the argument object in full. An argument object carries:
 - `defaultNote` (OPTIONAL): how a runtime-computed default is found when `default` is absent.
 - `domain` (OPTIONAL): value restriction in the JSON Schema subset of ATIP-0020.
 - `cli` (OPTIONAL, CLI catalog only): `{position?, variadic?, short?, valueName?, env?, commaList?, count?}` holding
-  command-line rendering and parsing facts (`spec/binding-cli.md` 2.3). Catalogs served on HTTP and MCP omit `cli`.
+  command-line rendering and parsing facts (ATIP-0033 3). Catalogs served on HTTP and MCP omit `cli`.
 
 ## 6. Input bounds
 

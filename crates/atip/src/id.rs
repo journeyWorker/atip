@@ -59,7 +59,7 @@ pub fn join(collection: Option<&str>, verb: &str) -> String {
     }
 }
 
-/// The CLI command words of an operation id (CLI binding 2.1.1): `members.get` → `members`, `get`.
+/// The CLI command words of an operation id (ATIP-0033 1.1): `members.get` → `members`, `get`.
 pub fn words(id: &str) -> impl Iterator<Item = &str> {
     id.split('.')
 }
@@ -71,7 +71,7 @@ pub fn is_argument_name(name: &str) -> bool {
 }
 
 /// The CLI long option of an argument, without the leading `--`: each capital becomes `-` and its lower-case letter
-/// (`forAgent` → `for-agent`, `planDigest` → `plan-digest`; CLI binding 2.1.2).
+/// (`forAgent` → `for-agent`, `planDigest` → `plan-digest`; ATIP-0033 1.2).
 pub fn flag_name(argument: &str) -> String {
     let mut flag = String::with_capacity(argument.len() + 4);
     for c in argument.chars() {

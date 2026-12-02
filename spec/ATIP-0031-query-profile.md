@@ -131,7 +131,7 @@ truncated or clamped:
    `defaultSort` does not end with `"id"` or `"-id"`).
 5. **Missing values.** In ascending order, items where the sort field is absent (or `null`) sort after every item that
    has a value; in descending order (`-`), they sort before every item that has a value.
-6. **CLI representation.** On the CLI (`spec/binding-cli.md` 3.3), `--sort` declares `cli.commaList: true` and accepts
+6. **CLI representation.** On the CLI (ATIP-0033 4), `--sort` declares `cli.commaList: true` and accepts
    comma-separated entries (`--sort=-joinedAt,name`, written joined with `=` when the first entry begins with `-`). A
    comma inside a bracketed field path key does not separate entries (ATIP-0029 1).
 

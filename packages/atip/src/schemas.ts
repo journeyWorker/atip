@@ -96,7 +96,7 @@ const NOT_DOMAIN = new Set(["$schema", "default", "title", "description", "examp
 /** Whether a key of an argument's JSON Schema is no domain keyword: an annotation, a metadata key or an `x-` member. */
 const notDomain = (key: string): boolean => NOT_DOMAIN.has(key) || key.startsWith("x-");
 
-/** `cli` with its default members left out (binding-cli 9.2 rule 4). */
+/** `cli` with its default members left out (ATIP-0033 5.2 rule 4). */
 const cliWithoutDefaults = (name: string, cli: CliFacts): CliFacts => {
   const upper = name.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
   return Object.fromEntries(

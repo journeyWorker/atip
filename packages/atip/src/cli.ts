@@ -55,7 +55,7 @@ class Refusal {
 }
 const syntax = (message: string): Refusal => new Refusal("INPUT_INVALID", { message, reason: "SYNTAX", field: "" });
 
-/** One argv word as the argument's value (binding-cli 2.2.3); an integer that does not parse stays a string for the core to refuse. */
+/** One argv word as the argument's value (ATIP-0033 2.3); an integer that does not parse stays a string for the core to refuse. */
 const convert = (argument: Argument, word: string, field: string): Json => {
   const type = argument.valueType ?? "string";
   if (type === "integer") return INTEGER.test(word) ? Number(word) : word;
@@ -73,7 +73,7 @@ const convert = (argument: Argument, word: string, field: string): Json => {
   return word;
 };
 
-/** Puts one argv or `env` value of `argument` into `document`: comma lists split, repeats appended (binding-cli 2.3.2). */
+/** Puts one argv or `env` value of `argument` into `document`: comma lists split, repeats appended (ATIP-0033 3.2). */
 const put = (document: Record<string, Json>, argument: Argument, word: string): void => {
   const name = argument.name;
   if (name === "fields") {
@@ -103,7 +103,7 @@ interface Parsed {
   readonly version: boolean;
 }
 
-/** The options and operands after the command words (binding-cli 2.2). */
+/** The options and operands after the command words (ATIP-0033 2). */
 const parseOptions = (id: string, args: ReadonlyArray<Argument>, argv: ReadonlyArray<string>): Parsed => {
   const document: Record<string, Json> = {};
   const operands: Array<string> = [];
@@ -176,7 +176,7 @@ const parseOptions = (id: string, args: ReadonlyArray<Argument>, argv: ReadonlyA
   return { document, ...(input === undefined ? {} : { input }), help, version };
 };
 
-/** The values of a `--input` source (binding-cli 7.1-7.2): one document, or a batch (an array or NDJSON). */
+/** The values of a `--input` source (ATIP-0034 1 and 2, binding-cli 7.2.2): one document, or a batch (an array or NDJSON). */
 const parseInput = (text: string): { readonly document: JsonObject } | { readonly batch: ReadonlyArray<Json> } => {
   if (text.trim() === "") throw new Refusal("INPUT_INVALID", { message: "the --input source is empty", reason: "EMPTY", field: "" });
   let whole: unknown;
@@ -199,7 +199,7 @@ const parseInput = (text: string): { readonly document: JsonObject } | { readonl
   return { document: whole };
 };
 
-/** A document's control arguments are refused: they are flags only (binding-cli 7.3.1). */
+/** A document's control arguments are refused: they are flags only (ATIP-0034 3.1). */
 const controlInDocument = (document: Json, prefix: string): void => {
   if (!isJsonObject(document)) return;
   const key = Object.keys(document).find((name) => (CONTROL_ARGUMENTS as ReadonlyArray<string>).includes(name));
@@ -211,7 +211,7 @@ const controlInDocument = (document: Json, prefix: string): void => {
     });
 };
 
-/** The help text of the root, a collection or an operation (binding-cli 5.1); its first line points agents to `schema`. */
+/** The help text of the root, a collection or an operation (ATIP-0035 1); its first line points agents to `schema`. */
 const helpText = (tool: Tool, id: string, operation: CatalogOperation | undefined): string => {
   const catalog = tool.catalog("cli");
   const pointer = `Agents: run \`${tool.name} schema --json\` for every operation, argument and error${

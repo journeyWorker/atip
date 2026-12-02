@@ -1,5 +1,5 @@
 //! What the crate supplies: the root operation `schema` (ATIP-0022 1) and, at L2, the collection `skills` with `skills.list`
-//! and `skills.get` (core 12.8), with their clap commands, and the line `--help` opens with (CLI binding 5.1.3).
+//! and `skills.get` (core 12.8), with their clap commands, and the line `--help` opens with (ATIP-0035 1.3).
 //!
 //! A tool adds [`schema_command`] (and, at L2, [`skills_command`]) to its root command and writes no document for them: the
 //! projection reads their arguments from the clap commands and takes their constraints, outputs, schemas and examples from
@@ -26,7 +26,7 @@ pub const SKILL_NOT_FOUND: CodeInfo = CodeInfo::of(
     &[],
 );
 
-/// The `schema` command (CLI binding 5.2): `schema [OPERATION] [--collection COLLECTION] [--schemas] [--errors]
+/// The `schema` command (ATIP-0035 2): `schema [OPERATION] [--collection COLLECTION] [--schemas] [--errors]
 /// [--error CODE] [--warnings] [--warning CODE] [--search TASK]`. The selectors exclude one another.
 pub fn schema_command() -> Command {
     let flag = |name: &'static str, help: &'static str| {
@@ -78,7 +78,7 @@ pub fn schema_command() -> Command {
         )
 }
 
-/// The `skills` collection (CLI binding 5.3), added at L2: `skills list [--limit N] [--cursor CURSOR] [--all] [--fields
+/// The `skills` collection (ATIP-0035 3), added at L2: `skills list [--limit N] [--cursor CURSOR] [--all] [--fields
 /// PATHS]` and `skills get <ID> [--full]`.
 pub fn skills_command() -> Command {
     Command::new("skills")
@@ -86,7 +86,7 @@ pub fn skills_command() -> Command {
         .subcommand(
             Command::new("get")
                 .about("Show one guide for agents")
-                // required by the table, not by clap: `id` may arrive in `--input` instead (CLI binding 7.4 step 2)
+                // required by the table, not by clap: `id` may arrive in `--input` instead (ATIP-0034 4 step 2)
                 .arg(Arg::new("id"))
                 .arg(
                     Arg::new("full")
@@ -181,7 +181,7 @@ pub fn skills_list_row() -> Op {
         .example(json!({ "limit": 1 }))
 }
 
-/// The first line of `--help` (CLI binding 5.1.3): it names `<tool> schema --json` and, at L2, `<tool> skills list` and
+/// The first line of `--help` (ATIP-0035 1.3): it names `<tool> schema --json` and, at L2, `<tool> skills list` and
 /// `<tool> skills get <ID>`.
 pub fn help_line(tool: &str, level: Level) -> String {
     match level {

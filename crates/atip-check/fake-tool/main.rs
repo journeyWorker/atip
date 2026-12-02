@@ -346,7 +346,7 @@ fn switch(name: &'static str, help: &'static str) -> Arg {
 fn reserved(name: &'static str) -> Arg {
     let flag = |long: &'static str| Arg::new(name).long(long);
     match name {
-        // required by the table: `id` may arrive in `--input` instead of as the operand (CLI binding 7.4 step 2)
+        // required by the table: `id` may arrive in `--input` instead of as the operand (ATIP-0034 4 step 2)
         "id" => Arg::new("id"),
         "all" | "commit" | "dry_run" | "wait" => flag(match name {
             "dry_run" => "dry-run",

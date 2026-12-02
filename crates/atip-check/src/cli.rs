@@ -1,8 +1,8 @@
-//! `atip`'s command line (CLI binding 2, 3, 7): the clap tree of `check`, `schema` and the `skills` collection, and the
+//! `atip`'s command line (ATIP-0033 1 to 4, ATIP-0034): the clap tree of `check`, `schema` and the `skills` collection, and the
 //! processing of one request into `{operation, arguments}`.
 //!
 //! clap is the one description of the syntax: `atip schema` projects the tree with the `atip` crate ([`crate::spec`]),
-//! and a request is read in the order CLI binding 7.3.2 gives: `--help` and `--version` with `--json` refused once the
+//! and a request is read in the order ATIP-0034 3.2 gives: `--help` and `--version` with `--json` refused once the
 //! path resolved, the command words resolved (`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`), argv parsed by clap, then
 //! `--input` framed, merged and validated by `atip::input::read` against the operation's full argument set. Every parse
 //! failure of clap is mapped once, here, onto `INPUT_INVALID` with its reason and the argument's pointer.
@@ -22,7 +22,7 @@ use crate::output::TOOL;
 use crate::spec::{described, LEVEL, MAX_JOBS};
 
 /// The clap tree of `atip`, with the first line of every `--help` pointing at `atip schema --json` and the guides
-/// (CLI binding 5.1.3).
+/// (ATIP-0035 1.3).
 pub fn command() -> Command {
     let check = Command::new("check")
         .about("Run the checks of a level against a built tool")
@@ -225,7 +225,7 @@ pub fn refusal_of(error: &clap::Error, args: &[String]) -> Refusal {
     Refusal::new(id, refused)
 }
 
-/// Reads the arguments after the program name into the request they make (CLI binding 7.3.2 steps 1 to 5).
+/// Reads the arguments after the program name into the request they make (ATIP-0034 3.2 steps 1 to 5).
 ///
 /// # Errors
 /// The refusal of the first failing step, with the operation it resolved to.

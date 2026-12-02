@@ -1,7 +1,7 @@
 //! The derived surfaces and the renderings of the runtime (`atip::catalog`, `atip::step`) against what the repository's
 //! examples record for the reference tool `acme` (`examples/README.md`): the derived schemas of every operation, the
 //! HTTP catalog and `GET {base}/v1/openapi.json`, and every CLI, HTTP and MCP request that follows a step of an earlier
-//! answer (Table T9 of each binding). `examples_verdict` holds the examples to the checker; this test holds the runtime to them.
+//! answer (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9). `examples_verdict` holds the examples to the checker; this test holds the runtime to them.
 //!
 //! The examples are read from the repository around the crate, so the test runs in a checkout.
 
@@ -134,7 +134,7 @@ fn envelope_of<'e>(binding: &str, exchange: &'e Value) -> Option<&'e Value> {
     }
 }
 
-/// An argv in the `--input` form of CLI binding 7.4: after the `words` of the id, an operand (`id`) and `--parent=<p>`
+/// An argv in the `--input` form of ATIP-0034 4: after the `words` of the id, an operand (`id`) and `--parent=<p>`
 /// move into the `--input` document, read as JSON so that member order carries no meaning; the flags keep their order.
 fn comparable(argv: &[Value], words: usize) -> (Vec<String>, serde_json::Map<String, Value>) {
     let mut flags = Vec::new();

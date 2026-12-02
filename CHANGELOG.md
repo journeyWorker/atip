@@ -138,7 +138,7 @@ checker builds on the workspace crate `atip` 0.4 with its feature `validate` and
 catalogs, envelopes, streams and input documents. `approaches/checker.md` describes it.
 
 - **Drivers.** The checks send requests `{operation, arguments}` to a driver and read answers: the JSON documents, the
-  measured changes and the transport facts. The CLI driver renders a request by CLI binding Table T9 as argv. The HTTP driver
+  measured changes and the transport facts. The CLI driver renders a request by ATIP-0034 Table T9 as argv. The HTTP driver
   (`--binding http`) starts the tool as a server once per sequence in that sequence's copy of the fixture state, renders
   each request from the catalog onto its route and method under `{base}/{surface}` (`GET`, `QUERY`, `POST`, `PATCH` or
   `DELETE`, with `id` and `parent` in the path, control arguments in the query string, `idempotencyKey` in
@@ -200,7 +200,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 |---|---|
 | `CliError`, `ErrorBody`, `field` an argv name or a pointer, `hint` a string | `Error` (`Error::new(&row, msg)`, `Error::core(code, msg)`) with `refused`, `retryAfter`, `field` a JSON Pointer (`.argument(name)`), `hint` a `Hint` (`{text?, operation?, arguments?, missing?}`); it serializes as the error object |
 | `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, verdict, … }` (`CodeInfo::of`, `of_retryable`, `of_verdict`, `core`), `condition::{Condition, CORE_CODES, condition_of, is_refusal, registration_problem}` (sixteen conditions, `Limited` included); `outcome::{Outcome, failure_status, code_statuses}` gives the exit, the HTTP status of ATIP-0014 Table T3 and MCP's `isError` |
-| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (Table T9 of each binding) |
+| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9) |
 | `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::{Table, Collection, Op, ArgRow}` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema`, `skills list` (`skills.list`) and `skills get` (`skills.get`) |
 | `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array and projects both top-level records and included relations (ATIP-0029 and ATIP-0030, ATIP-0032 2); `--fields` and `--sort` split outside bracketed keys |
 | `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` bound to the operation, its arguments, `meta.context` and the caller |

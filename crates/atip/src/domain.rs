@@ -8,8 +8,7 @@
 //! - [`profile_problems`] and [`pattern_problem`], the structural check of ATIP-0020 and ATIP-0019 2: the keywords
 //!   allowed for a `valueType` (ATIP-0020 2), safe-integer bounds (ATIP-0019 2), and a `pattern` that is `^`, a restricted I-Regexp
 //!   (RFC 9485) body, which may use `\p{White_Space}` and `\P{White_Space}`, and `$`, and that the Rust `regex` crate
-//!   compiles with its default limits (ATIP-0020 3); [`pattern_admits_comma`], the test a comma list's pattern passes (CLI
-//!   binding 9.2 rule 6);
+//!   compiles with its default limits (ATIP-0020 3); [`pattern_admits_comma`], the test a comma list's pattern passes (ATIP-0033 5.2 rule 6);
 //! - [`admits`], whether a value is inside a domain, judged by the crate itself without a JSON Schema validator, so a
 //!   tool that refuses an argument outside its domain links none; with the feature `validate`, [`compile`] is the
 //!   validator the judge is held to;
@@ -247,7 +246,7 @@ fn is_safe_integer(value: &Value) -> bool {
 }
 
 /// Whether `pattern` can match a value that contains `,`: some literal or class of its syntax tree holds the comma. A
-/// comma list's domain admits no such value (CLI binding 2.3.2, 9.2 rule 6). The answer errs only towards `true`, for a
+/// comma list's domain admits no such value (ATIP-0033 3.2, 5.2 rule 6). The answer errs only towards `true`, for a
 /// piece that can never take part in a match (`[,]{0}`); a pattern that does not parse is `true` too.
 pub fn pattern_admits_comma(pattern: &str) -> bool {
     use regex_syntax::hir::{Class, Hir, HirKind};

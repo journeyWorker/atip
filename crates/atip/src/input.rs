@@ -1,15 +1,15 @@
-//! The CLI processing of one request, steps 1–3 of ATIP-0024 1.1 as CLI binding 7.3.2 orders them, for one operation.
+//! The CLI processing of one request, steps 1–3 of ATIP-0024 1.1 as ATIP-0034 3.2 orders them, for one operation.
 //!
 //! [`read`] turns what a parse of the tool's clap command left (`ArgMatches`) and the process around it (the environment,
 //! stdin, files: [`Host`]) into the operation's input document, or into the refusal that stops the request:
 //!
-//! 1. **Read and frame** `--input <JSON|FILE|->` ([`frame`], CLI binding 7.1–7.2): `input.maxBytes` before parsing
+//! 1. **Read and frame** `--input <JSON|FILE|->` ([`frame`], ATIP-0034 1 and 2, CLI binding 7.2.2): `input.maxBytes` before parsing
 //!    (`INPUT_TOO_LARGE`, `TOO_MANY_BYTES`), then `EMPTY`, `UNREADABLE`, `STDIN_TTY`, `NOT_JSON`, `NOT_OBJECT`,
 //!    `BATCH_UNSUPPORTED` or `CONTROL_IN_DOCUMENT` (`INPUT_INVALID`), a batch over `input.maxItems` `TOO_MANY_ITEMS`,
 //!    all with `field` `""` except where a member or item is at fault (`/<key>`, `/<index>/…`). `--input` given twice is
 //!    `SYNTAX`.
 //! 2. **Parse argv** ([`argv_document`]): only the values the command line gave, each argument named with
-//!    [`id::clap_argument_name`] and typed by its `valueType` (CLI binding 2.2.3): an integer word is
+//!    [`id::clap_argument_name`] and typed by its `valueType` (ATIP-0033 2.3): an integer word is
 //!    `-?(0|[1-9][0-9]*)` within ±(2^53−1), a number is in JSON syntax, a `json` word is parsed (a top-level `null`
 //!    refused), a comma list is split with an empty piece refused, a count is the number of occurrences.
 //! 3. **Merge** ([`merge`]): the same value given on both sides merges, a different one is `INPUT_CONFLICT`, `field`
@@ -134,7 +134,7 @@ pub enum Received {
     Batch(Vec<Request>),
 }
 
-/// What `--input` held (CLI binding 7.2).
+/// What `--input` held (ATIP-0034 2.1, CLI binding 7.2.2).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Frame {
     One(Map<String, Value>),
@@ -253,7 +253,7 @@ fn too_many_bytes(limit: u64) -> Error {
     .field("")
 }
 
-/// Reads and frames the `--input` value `source` (CLI binding 7.1, 7.2, 7.3.1): inline JSON when it starts with `{` or
+/// Reads and frames the `--input` value `source` (ATIP-0034 1, 2 and 3.1, CLI binding 7.2.2): inline JSON when it starts with `{` or
 /// `[`, `-` for stdin, else a file; a batch is a JSON array of objects or NDJSON.
 ///
 /// # Errors
@@ -395,7 +395,7 @@ fn integer_word(word: &str) -> Option<i64> {
         .filter(|number| (-SAFE_INTEGER..=SAFE_INTEGER).contains(number))
 }
 
-/// The value of one argv or `cli.env` word of `argument` (CLI binding 2.2.3).
+/// The value of one argv or `cli.env` word of `argument` (ATIP-0033 2.3).
 fn word_value(argument: &Argument, word: &str, element: Option<usize>) -> Result<Value, Error> {
     let name = argument.name.as_str();
     let refuse = |why: &str| invalid_value(name, element, why).received(word);
@@ -776,8 +776,7 @@ fn element(argument: &Argument, value: &Value) -> Result<Value, (String, Vec<Str
     Ok(value)
 }
 
-/// Validates an input document against the `Input` the operation's arguments derive (step 2 of ATIP-0024 1.1, step 5 of CLI
-/// binding 7.3.2), without a JSON Schema validator: no unknown key, every required argument present, every value of its
+/// Validates an input document against the `Input` the operation's arguments derive (step 2 of ATIP-0024 1.1, step 5 of ATIP-0034 3.2), without a JSON Schema validator: no unknown key, every required argument present, every value of its
 /// type, in `possibleValues` and inside its domain; `null` is refused. Returns the document normalised: a whole number as an
 /// integer, and a `false` boolean left out unless its default is `true`.
 ///
@@ -1093,7 +1092,7 @@ pub fn document(spec: &Spec<'_>, document: &Map<String, Value>) -> Result<Reques
     request_of(spec, &NoProcess, &Map::new(), document)
 }
 
-/// The request a parse of the tool's command left (CLI binding 7.3.2 steps 1–5), for the operation `spec`. `command` is the
+/// The request a parse of the tool's command left (ATIP-0034 3.2 steps 1–5), for the operation `spec`. `command` is the
 /// leaf clap command and `matches` its matches ([`crate::help::leaf`]); the command declares `--input` as an argument with
 /// id `input`.
 ///

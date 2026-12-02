@@ -223,7 +223,7 @@ const input = Schema.Struct({
   caller could send: one that fails the argument's own value type and domain (a default transformed off the wire type,
   such as `.default("42").transform(Number)`) is refused, and so is one that differs between two decodings (computed at
   each call). Declare such a default as an optional argument with the metadata `defaultNote: "..."`.
-- **CLI metadata (`CliFacts`).** Pass `cli: { ... }` in the metadata for CLI-only facts (`binding-cli 2.3`): `position`
+- **CLI metadata (`CliFacts`).** Pass `cli: { ... }` in the metadata for CLI-only facts (`ATIP-0033 3`): `position`
   (0-based positional operand index; absent means a `--kebab-case` option flag), `variadic` (`true` on the last
   positional array operand), `short` (single ASCII letter), `valueName` (placeholder in `--help`; omitted when equal to
   the upper-case snake name), `env` (environment variable fallback), `commaList` (split argv and `env` values on `,`),

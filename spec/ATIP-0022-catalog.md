@@ -160,7 +160,7 @@ default is omitted: `required: false`, `repeatable: false`, `singleton: false`, 
   item `data`, and `schemaRef` is the JSON Schema of the `end` item's `result.data` (`spec/core.md` 10.1).
 - **Artifact output** (`kind: "artifact"`, REQUIRED, CLI catalog only): `{kind: "artifact", schemaRef, mediaType,
   schemaVersion?, when?}`. `mediaType` (`^[a-z]+/[a-zA-Z0-9.+-]+$`, REQUIRED) is the media type of the raw bytes printed
-  in CLI text mode, while `schemaRef` is the JSON Schema of `data` in JSON mode (`spec/binding-cli.md` 3.2).
+  in CLI text mode, while `schemaRef` is the JSON Schema of `data` in JSON mode (ATIP-0036 1).
 
 ## 6. `schemas`
 
@@ -185,7 +185,7 @@ shared tree arguments and reserved arguments it names by string, and the reserve
    answer holds exactly the schemas reachable from the operation's `outputs` and `Input` via `#/schemas/<Name>`, plus
    `Input` itself (which no `schemaRef` or `eventRef` takes) and `rejects` when the operation declares `validators`.
    Every member compiles under JSON Schema draft 2020-12; no two outputs share a `schemaRef`.
-7. **Outputs.** Outputs are told apart pairwise by `when` (or `batch` on the CLI, `spec/binding-cli.md` 9.2); at most
+7. **Outputs.** Outputs are told apart pairwise by `when` (or `batch` on the CLI, `spec/binding-cli.md` 9.2 rule 5); at most
    one has neither.
 11. **Examples.** Every entry of `examples` in an operation document is an input document that validates against the
     operation's derived `Input` schema (and any `Where`/`Include` schemas it references) and satisfies the dot-segment

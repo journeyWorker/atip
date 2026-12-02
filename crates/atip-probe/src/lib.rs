@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value};
 
-/// The argv words after the tool name that run `operation` with `arguments` (CLI binding 7.4, Table T9).
+/// The argv words after the tool name that run `operation` with `arguments` (ATIP-0034 4, Table T9).
 pub fn next_argv(operation: &str, arguments: Map<String, Value>) -> Vec<String> {
     atip::Step::new(operation, arguments).to_argv()
 }

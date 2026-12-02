@@ -151,7 +151,7 @@ export const effectAdapter: SchemaAdapter = {
 declare module "effect/Schema" {
   namespace Annotations {
     interface Augment {
-      /** The command-line facts of an argument (binding-cli 2.3): `position`, `short`, `env`, `valueName`, … */
+      /** The command-line facts of an argument (ATIP-0033 3): `position`, `short`, `env`, `valueName`, … */
       readonly cli?: CliFacts | undefined;
       /** What an argument's default means when its value alone does not say it (ATIP-0019 5.1). */
       readonly defaultNote?: string | undefined;

@@ -65,6 +65,6 @@ against the target operation's `Input` schema.
 
 3.1. **Transport neutrality.** Neither `meta.next` nor `error.hint` ever contains a shell command line, a URL or a
 transport-specific invocation string. Each binding defines the mechanical rule for rendering `{operation, arguments}`
-into a transport request from the catalog tree (`spec/binding-cli.md` 7.4, `spec/binding-http.md` 3.3,
+into a transport request from the catalog tree (ATIP-0034 4, `spec/binding-http.md` 3.3,
 `spec/binding-mcp.md` 3.3). A step or hint MUST NOT contain secrets or unvalidated text from other people or systems
 (ATIP-0006 1.1, 1.2).

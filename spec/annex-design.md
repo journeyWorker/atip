@@ -1,6 +1,6 @@
 # Annex S: operation design and self-description rules (`atip/2`, 2.0.0-draft)
 
-Moved to `ATIP-0027` (S1) and to the specifications named below (S2). Command-line design rules and CLI-specific catalog rules live in `spec/binding-cli.md` 9.
+Moved to `ATIP-0027` (S1) and to the specifications named below (S2). Command-line design rules and CLI-specific catalog rules are in `ATIP-0033` 5.
 
 ## S1. Operation and argument design
 

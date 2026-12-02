@@ -3155,7 +3155,7 @@ function streamProblems(lines: J[], ctx: Ctx): string[] {
 const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
 const camel = (name: string) => name.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase())
 
-/** T9 (CLI binding 7.4): the argv of a step in its two forms: `id` and `parent` as operand and flag, or left in `--input`. */
+/** T9 (ATIP-0034 4): the argv of a step in its two forms: `id` and `parent` as operand and flag, or left in `--input`. */
 function renderCliForms(cat: Catalog, step: JO): string[][] {
   const args = isObject(step.arguments) ? step.arguments : {}
   const op = cat.ops.get(String(step.operation))
