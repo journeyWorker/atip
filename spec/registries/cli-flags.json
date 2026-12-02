@@ -1,0 +1,259 @@
+{
+  "registry": "cli-flags",
+  "title": "Reserved CLI flags and operands",
+  "source": {
+    "document": "binding-cli",
+    "anchor": "3.3",
+    "form": "table",
+    "keys": "first"
+  },
+  "rows": [
+    {
+      "key": "<ID>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: \"collection\"`",
+        "Core argument or transport role": "Reserved argument `id` (`spec/core.md` 4.1.4, 4.3.1)",
+        "Allowed in `--input`": "Yes (`\"id\": \"…\"`)"
+      }
+    },
+    {
+      "key": "--parent <ID>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--parent <ID>`",
+        "Core argument or transport role": "Reserved argument `parent` (`spec/core.md` 4.1.2, 4.3.1)",
+        "Allowed in `--input`": "Yes (`\"parent\": \"…\"`)"
+      }
+    },
+    {
+      "key": "--where <JSON>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--where <JSON>`",
+        "Core argument or transport role": "Reserved argument `where` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3)",
+        "Allowed in `--input`": "Yes (`\"where\": {…}`)"
+      }
+    },
+    {
+      "key": "--sort <PATHS>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--sort <PATHS>`",
+        "Core argument or transport role": "Reserved argument `sort` (`spec/core.md` 8.3, `spec/annex-query.md` Q4), comma-separated outside bracketed keys",
+        "Allowed in `--input`": "Yes (`\"sort\": [\"…\"]`)"
+      }
+    },
+    {
+      "key": "--include <JSON>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--include <JSON>`",
+        "Core argument or transport role": "Reserved argument `include` (`spec/core.md` 8.3, `spec/annex-query.md` Q5)",
+        "Allowed in `--input`": "Yes (`\"include\": {…}`)"
+      }
+    },
+    {
+      "key": "--json",
+      "spec": "cli-json-mode",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--json`",
+        "Core argument or transport role": "Transport output selection (3.1)",
+        "Allowed in `--input`": "Never (not an argument)"
+      }
+    },
+    {
+      "key": "--input <JSON|FILE|->",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--input <JSON|FILE|->`",
+        "Core argument or transport role": "Transport input document framing (7.1)",
+        "Allowed in `--input`": "Never (not an argument)"
+      }
+    },
+    {
+      "key": "--help",
+      "spec": "cli-help",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--help`, `-h`",
+        "Core argument or transport role": "Human help text (5.1)",
+        "Allowed in `--input`": "Never (not an argument)"
+      }
+    },
+    {
+      "key": "--version",
+      "spec": "cli-help",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--version`, `-V`",
+        "Core argument or transport role": "Human version text (5.1)",
+        "Allowed in `--input`": "Never (not an argument)"
+      }
+    },
+    {
+      "key": "--commit",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--commit`",
+        "Core argument or transport role": "Control argument `commit: true` (`spec/core.md` 7.5)",
+        "Allowed in `--input`": "Never (control argument)"
+      }
+    },
+    {
+      "key": "--plan-digest <DIGEST>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--plan-digest <DIGEST>`",
+        "Core argument or transport role": "Control argument `planDigest` (`spec/core.md` 7.5)",
+        "Allowed in `--input`": "Never (control argument)"
+      }
+    },
+    {
+      "key": "--limit <N>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--limit <N>`",
+        "Core argument or transport role": "Control argument `limit` (`spec/core.md` 8.1)",
+        "Allowed in `--input`": "Never (control argument)"
+      }
+    },
+    {
+      "key": "--cursor <CURSOR>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--cursor <CURSOR>`",
+        "Core argument or transport role": "Control argument `cursor` (`spec/core.md` 8.1)",
+        "Allowed in `--input`": "Never (control argument)"
+      }
+    },
+    {
+      "key": "--all",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--all`",
+        "Core argument or transport role": "Control argument `all: true` (`spec/core.md` 8.1)",
+        "Allowed in `--input`": "Never (control argument)"
+      }
+    },
+    {
+      "key": "--fields <PATHS>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--fields <PATHS>`",
+        "Core argument or transport role": "Control argument `fields` (`spec/core.md` 8.2), split on `,` outside bracketed keys (`spec/annex-fields.md` F1)",
+        "Allowed in `--input`": "Never (control argument)"
+      }
+    },
+    {
+      "key": "--dry-run",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--dry-run`",
+        "Core argument or transport role": "Reserved argument `dryRun: true` (`spec/core.md` 7.6)",
+        "Allowed in `--input`": "Yes (`\"dryRun\": true`)"
+      }
+    },
+    {
+      "key": "--idempotency-key <KEY>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--idempotency-key <KEY>`",
+        "Core argument or transport role": "Reserved argument `idempotencyKey` (`spec/core.md` 7.4)",
+        "Allowed in `--input`": "Yes (`\"idempotencyKey\": \"…\"`)"
+      }
+    },
+    {
+      "key": "--wait",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--wait`",
+        "Core argument or transport role": "Reserved argument `wait: true` (`spec/core.md` 9.2)",
+        "Allowed in `--input`": "Yes (`\"wait\": true`)"
+      }
+    },
+    {
+      "key": "--timeout <DURATION>",
+      "spec": "cli-command-line",
+      "anchor": "spec/binding-cli.md 3.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "CLI operand or flag": "`--timeout <DURATION>`",
+        "Core argument or transport role": "Reserved argument `timeout` (`spec/core.md` 9.2)",
+        "Allowed in `--input`": "Yes (`\"timeout\": \"…\"`)"
+      }
+    }
+  ]
+}

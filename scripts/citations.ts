@@ -4,10 +4,13 @@
 //   bun run scripts/citations.ts [repo]            exits 1 on a citation that does not resolve or cannot be classified
 //   bun run scripts/citations.ts [repo] --forms    also lists each form of citation with its count
 //
-// The documents are the files of spec/*.md, by stem (`core`, `binding-http`, `ATIP-0000`); the letter of an annex is read from
-// its title (`# Annex S: …`). Anchors are read from them: numbered headings and annex headings (`7.4`, `S2`), numbered
+// The documents are the files of spec/*.md, by stem (`core`, `binding-http`, `ATIP-0000`), except that a numbered
+// specification's file may carry a slug (ATIP-0000 2.5): `ATIP-0001-envelope.md` is the document `ATIP-0001`, cited by its id
+// (`ATIP-0001 3.1`) or by its file (`spec/ATIP-0001-envelope.md 3.1`, `spec/ATIP-0001.md 3.1`). The letter of an annex is
+// read from its title (`# Annex S: …`). Anchors are read from them: numbered headings and annex headings (`7.4`, `S2`), numbered
 // paragraphs (`2.1.3`), numbered list items and table rows under an anchor (`7.4 step 5`, `S2 rule 13`, outside fenced code),
-// named items (`R2` of 4.1.3), and tables (`Table T10`), each defined where a heading, or the bold title of a paragraph or of
+// named items (`R2` of 4.1.3: a list item opening with its bold name, or a table row whose first cell is the name, as the
+// rules of ATIP-0000 11 are), and tables (`Table T10`), each defined where a heading, or the bold title of a paragraph or of
 // a list item, names it, and not where some other text mentions it. A step, a rule and an item of one section are one set,
 // because the documents number them alike and give no way to tell them apart: `step 3` and `rule 3` are the same anchor.
 // Citations are read from the files in SCANNED, in the forms of DOC_HEADS and the table, annex and section forms after
@@ -19,14 +22,19 @@ import { join } from "node:path"
 const repo = process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : join(import.meta.dir, "..")
 const showForms = process.argv.includes("--forms")
 
-const STEMS = readdirSync(join(repo, "spec")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort()
+const FILES = readdirSync(join(repo, "spec")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort()
+/** The document a file is: `ATIP-0001-envelope` is `ATIP-0001` (ATIP-0000 2.5); any other file is its stem. */
+const docOfFile = (file: string): string => /^([A-Z]{2,4}-\d{4})-[a-z0-9][a-z0-9-]*$/.exec(file)?.[1] ?? file
+const FILE_OF = new Map(FILES.map((f) => [docOfFile(f), f]))
+const STEMS = [...FILE_OF.keys()].sort()
+const pathOf = (doc: string) => `spec/${FILE_OF.get(doc) ?? doc}.md`
 const NUMBERED = STEMS.filter((s) => /^ATIP-\d+$/.test(s))
 const NAMED = STEMS.filter((s) => !NUMBERED.includes(s))
 const BINDINGS = STEMS.filter((s) => s.startsWith("binding-")).map((s) => s.slice("binding-".length))
 /** The annex a letter names, from the title of each annex: `# Annex S: …`. */
 const ANNEX: Record<string, string> = {}
 for (const stem of STEMS) {
-  const letter = /^# Annex ([A-Z]):/.exec(readFileSync(join(repo, "spec", `${stem}.md`), "utf8"))?.[1]
+  const letter = /^# Annex ([A-Z]):/.exec(readFileSync(join(repo, pathOf(stem)), "utf8"))?.[1]
   if (letter !== undefined) ANNEX[letter] = stem
 }
 const LETTERS = Object.keys(ANNEX).join("")
@@ -39,7 +47,7 @@ const anchors = new Map<string, Anchors>()
 const HEADING = new RegExp(String.raw`^#{1,6}\s+([${LETTERS}]?\d+(?:\.\d+)*)\.?\s`)
 const PARAGRAPH = /^\s*(?:[-*]\s+)?(\d+(?:\.\d+)+)\.\s/
 const ITEM = /^\s{0,4}(?:\|\s*)?(\d+)\.\s/
-const NAMED_ITEM = /^\s*[-*]\s+\*\*([A-Z]\d+)\.\*\*/
+const NAMED_ITEM = /^\s*(?:[-*]\s+\*\*([A-Z]\d+)\.\*\*|\|\s*([A-Z]\d+)\s*\|)/
 const TABLE_NAMES = /\bTables?\s+(T\d+[a-z]?(?:(?:,|\s+and|,\s+and|\s+to)\s+T\d+[a-z]?)*)/
 /** What a line defines a table by: a heading, or the bold title that opens a numbered paragraph or a list item. */
 const TITLE = /^\s*(?:[-*]\s+)?\d+(?:\.\d+)*\.\s+\*\*(.*?)\*\*/
@@ -48,7 +56,7 @@ for (const stem of STEMS) {
   const found: Anchors = { sections: new Set(), items: new Map(), named: new Map(), tables: new Map() }
   let current = ""
   let fenced = false
-  for (const line of readFileSync(join(repo, "spec", `${stem}.md`), "utf8").split("\n")) {
+  for (const line of readFileSync(join(repo, pathOf(stem)), "utf8").split("\n")) {
     if (/^\s*```/.test(line)) fenced = !fenced
     if (fenced) continue
     const heading = HEADING.exec(line)?.[1]
@@ -60,7 +68,7 @@ for (const stem of STEMS) {
     } else if (current !== "") {
       const item = ITEM.exec(line)?.[1]
       if (item !== undefined) found.items.get(current)?.add(Number(item))
-      const named = NAMED_ITEM.exec(line)?.[1]
+      const named = NAMED_ITEM.exec(line)?.slice(1).find((g) => g !== undefined)
       if (named !== undefined) found.named.set(current, (found.named.get(current) ?? new Set()).add(named))
     }
     const title = heading !== undefined ? line : TITLE.exec(line)?.[1]
@@ -107,7 +115,7 @@ const sourceOf = (path: string): Source => {
   }
   const code = /\.(rs|ts|mjs)$/.test(path)
   if (code) lines = lines.map((line) => line.replace(/^\s*(?:\/\/[/!]?|\*)\s?/, ""))
-  const doc = STEMS.find((d) => path === `spec/${d}.md`)
+  const doc = STEMS.find((d) => path === pathOf(d))
   return { path, lines, spec: doc !== undefined, ...(doc === undefined ? {} : { doc }) }
 }
 
@@ -127,7 +135,7 @@ const SEPARATOR = String.raw`(?:\s*,\s*|\s+and\s+|\s+or\s+|\s*[–-]\s*|\s+to\s+
 const LIST = new RegExp(String.raw`\`?\s*(${ANCHOR})${QUALIFIER}`, "y")
 const BINDING_WORDS = alt(BINDINGS)
 const DOC_HEADS: Array<{ form: string; re: RegExp; doc: (m: RegExpExecArray) => string | undefined }> = [
-  { form: "spec/<doc>.md N", re: new RegExp(String.raw`(?<![\w/.-])spec\/(${alt(STEMS)})\.md\`?\s+(?=[${LETTERS}]?\d)`, "g"), doc: (m) => m[1] },
+  { form: "spec/<doc>.md N", re: new RegExp(String.raw`(?<![\w/.-])spec\/(${alt([...FILES, ...STEMS])})\.md\`?\s+(?=[${LETTERS}]?\d)`, "g"), doc: (m) => docOfFile(m[1] ?? "") },
   { form: "ATIP-NNNN N", re: /(?<![\w/.-])(ATIP-\d+)(?:\.md)?`?\s+(?=\d)/g, doc: (m) => m[1] },
   { form: "<doc> N", re: new RegExp(String.raw`(?<![\w/.-])(${alt(NAMED)})(?:\.md)?\`?\s+(?=[${LETTERS}]?\d)`, "g"), doc: (m) => m[1] },
   { form: "<X> binding N", re: new RegExp(String.raw`(?<![\w/.-])(${alt(BINDINGS.map((b) => b.toUpperCase()))})\s+binding\`?\s+(?=\d)`, "g"), doc: (m) => `binding-${(m[1] ?? "").toLowerCase()}` },
@@ -313,7 +321,7 @@ for (const c of found) {
   }
   const doc = anchors.get(c.doc)
   if (doc === undefined) {
-    failures.push(`${where}: ${c.text}: there is no spec/${c.doc}.md`)
+    failures.push(`${where}: ${c.text}: there is no ${pathOf(c.doc)}`)
     continue
   }
   let anchor = c.anchor ?? ""
@@ -321,19 +329,19 @@ for (const c of found) {
   if (c.kind === "table") {
     const target = doc.tables.get(anchor)
     if (target === undefined) {
-      failures.push(`${where}: ${c.text}: spec/${c.doc}.md has no ${c.form.startsWith("Table") ? `Table ${anchor}` : anchor}`)
+      failures.push(`${where}: ${c.text}: ${pathOf(c.doc)} has no ${c.form.startsWith("Table") ? `Table ${anchor}` : anchor}`)
       continue
     }
     anchor = target
   } else if (!doc.sections.has(anchor)) {
-    failures.push(`${where}: ${c.text}: spec/${c.doc}.md has no section ${anchor}`)
+    failures.push(`${where}: ${c.text}: ${pathOf(c.doc)} has no section ${anchor}`)
     continue
   }
-  if (c.named !== undefined && !doc.named.get(anchor)?.has(c.named)) failures.push(`${where}: ${c.text}: ${anchor} of spec/${c.doc}.md has no ${c.named}`)
+  if (c.named !== undefined && !doc.named.get(anchor)?.has(c.named)) failures.push(`${where}: ${c.text}: ${anchor} of ${pathOf(c.doc)} has no ${c.named}`)
   const items = doc.items.get(anchor) ?? new Set<number>()
   for (const n of c.steps ?? []) {
     if (Number.isNaN(n)) failures.push(`${where}: ${c.text}: a range of steps that runs backwards`)
-    else if (!items.has(n)) failures.push(`${where}: ${c.text}: ${anchor} of spec/${c.doc}.md has no item ${n}`)
+    else if (!items.has(n)) failures.push(`${where}: ${c.text}: ${anchor} of ${pathOf(c.doc)} has no item ${n}`)
   }
 }
 

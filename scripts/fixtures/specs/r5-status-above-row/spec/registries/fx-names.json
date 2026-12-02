@@ -1,0 +1,47 @@
+{
+  "registry": "fx-names",
+  "title": "Fixture names",
+  "declared-in": {
+    "file": "impl/names.ts",
+    "export": "NAMES"
+  },
+  "rows": [
+    {
+      "key": "OLD",
+      "spec": "ATIP-0001",
+      "state": "retired",
+      "stability": "deprecated",
+      "levels": {
+        "alpha": {
+          "date": "2026-01-02",
+          "rev": "1.0"
+        },
+        "beta": {
+          "date": "2026-01-20",
+          "rev": "1.0"
+        },
+        "stable": {
+          "date": "2026-02-01",
+          "rev": "1.1"
+        }
+      },
+      "replaced-by": "NEW"
+    },
+    {
+      "key": "NEW",
+      "spec": "ATIP-0002",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {
+        "alpha": {
+          "date": "2026-01-02",
+          "rev": "1.0"
+        },
+        "beta": {
+          "date": "2026-03-01",
+          "rev": "1.1"
+        }
+      }
+    }
+  ]
+}

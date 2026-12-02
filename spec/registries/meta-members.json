@@ -1,0 +1,207 @@
+{
+  "registry": "meta-members",
+  "title": "Members of `meta`",
+  "source": {
+    "document": "core",
+    "anchor": "5.6",
+    "form": "table",
+    "keys": "all"
+  },
+  "rows": [
+    {
+      "key": "contract",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`contract`, `contractVersion`",
+        "Present": "Always",
+        "Meaning": "`\"atip/2\"` and the declared minor (`\"2.0\"`, 13.5)"
+      }
+    },
+    {
+      "key": "contractVersion",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`contract`, `contractVersion`",
+        "Present": "Always",
+        "Meaning": "`\"atip/2\"` and the declared minor (`\"2.0\"`, 13.5)"
+      }
+    },
+    {
+      "key": "schemaVersion",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`schemaVersion`",
+        "Present": "Always",
+        "Meaning": "Version `<major>.<minor>` of the output schema `data` follows (5.8); on a `schema` answer, the declared minor"
+      }
+    },
+    {
+      "key": "tool",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`tool`, `toolVersion`",
+        "Present": "Always",
+        "Meaning": "The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string"
+      }
+    },
+    {
+      "key": "toolVersion",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`tool`, `toolVersion`",
+        "Present": "Always",
+        "Meaning": "The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string"
+      }
+    },
+    {
+      "key": "operation",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`operation`",
+        "Present": "On every answer, success or failure, once the operation resolved: on a failure after the operation is known (`INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. On `OPERATION_REQUIRED` always the collection name the request named, because the request resolved to that collection; omitted only when it named none (the bare root). Omitted on a failure before the operation resolved: a framing failure of the binding, `OPERATION_NOT_FOUND`, and every `AUTHENTICATION_REQUIRED`, which tells a caller without a credential nothing about the route",
+        "Meaning": "The operation id (`members.get`), or the collection name of an `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` or `collection` argument"
+      }
+    },
+    {
+      "key": "output",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`output`",
+        "Present": "With `data`, when the operation declares more than one output",
+        "Meaning": "Which output schema in `schemas` `data` follows"
+      }
+    },
+    {
+      "key": "work",
+      "spec": "accepted-work",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`work`",
+        "Present": "On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`)",
+        "Meaning": "`{id, state, createdAt, updatedAt}` of the asynchronous work (9.1)"
+      }
+    },
+    {
+      "key": "context",
+      "spec": "envelope",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`context`",
+        "Present": "OPTIONAL",
+        "Meaning": "Resolved context arguments the operation used (5.7)"
+      }
+    },
+    {
+      "key": "next",
+      "spec": "steps",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`next`",
+        "Present": "OPTIONAL",
+        "Meaning": "Runnable follow-up steps (`schema/step.schema.json`), best first (11.1)"
+      }
+    },
+    {
+      "key": "warnings",
+      "spec": "warnings",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`warnings`",
+        "Present": "OPTIONAL",
+        "Meaning": "Non-fatal warning objects `{code, message, field?}` (6.6)"
+      }
+    },
+    {
+      "key": "coverage",
+      "spec": "errors",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`coverage`",
+        "Present": "OPTIONAL",
+        "Meaning": "What a check or listing examined (6.3.3)"
+      }
+    },
+    {
+      "key": "page",
+      "spec": "paging",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`page`",
+        "Present": "On a paged answer",
+        "Meaning": "`{returned, nextCursor?, total?}` (8.1)"
+      }
+    },
+    {
+      "key": "truncated",
+      "spec": "paging",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`truncated`",
+        "Present": "On an answer cut by size",
+        "Meaning": "`{path, kept, total?, bytes?, maxBytes?}` (8.1.3)"
+      }
+    },
+    {
+      "key": "fields",
+      "spec": "field-selection",
+      "anchor": "spec/core.md 5.6",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Member": "`fields`",
+        "Present": "On a field-projected answer",
+        "Meaning": "The kept field paths, including `keep` and `include` paths (8.2)"
+      }
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "registry": "core-codes",
+  "title": "The twelve core error codes",
+  "source": {
+    "document": "core",
+    "anchor": "6.4.1",
+    "form": "table",
+    "keys": "first"
+  },
+  "declared-in": {
+    "file": "packages/atip/src/codes.ts",
+    "export": "CORE_CODES"
+  },
+  "rows": [
+    {
+      "key": "INPUT_INVALID",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`INPUT_INVALID`",
+        "Condition": "`INVALID`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "The request frame cannot be decoded, or the input document breaks a type, requirement, constraint, domain, query rule or validator"
+      }
+    },
+    {
+      "key": "INPUT_CONFLICT",
+      "spec": "cli-input",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`INPUT_CONFLICT`",
+        "Condition": "`CONFLICT`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "One request supplies an argument twice with different values (such as CLI argv and `--input`)"
+      }
+    },
+    {
+      "key": "INPUT_TOO_LARGE",
+      "spec": "input-document",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`INPUT_TOO_LARGE`",
+        "Condition": "`TOO_LARGE`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "The request or input document exceeds `input.maxBytes`, `input.maxItems`, or `query.limits`"
+      }
+    },
+    {
+      "key": "OPERATION_NOT_FOUND",
+      "spec": "operations",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`OPERATION_NOT_FOUND`",
+        "Condition": "`NOT_FOUND`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "The requested operation id or collection is not in the catalog; `expected` lists valid ids"
+      }
+    },
+    {
+      "key": "OPERATION_REQUIRED",
+      "spec": "operations",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`OPERATION_REQUIRED`",
+        "Condition": "`REQUIRED`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "A collection without a verb or nothing was named instead of an operation; `expected` lists the operations"
+      }
+    },
+    {
+      "key": "AUTHENTICATION_REQUIRED",
+      "spec": "caller-identity",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`AUTHENTICATION_REQUIRED`",
+        "Condition": "`REQUIRED`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "No valid credential was supplied"
+      }
+    },
+    {
+      "key": "PLAN_STALE",
+      "spec": "preview-commit",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`PLAN_STALE`",
+        "Condition": "`STALE`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "The recomputed destructive plan has a digest different from `planDigest` (7.5)"
+      }
+    },
+    {
+      "key": "CURSOR_INVALID",
+      "spec": "paging",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`CURSOR_INVALID`",
+        "Condition": "`INVALID`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "A `cursor` was issued by another operation, for other arguments, or for another caller (8.1)"
+      }
+    },
+    {
+      "key": "IDEMPOTENCY_KEY_CONFLICT",
+      "spec": "idempotency-keys",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`IDEMPOTENCY_KEY_CONFLICT`",
+        "Condition": "`CONFLICT`",
+        "`refused`": "`true`",
+        "`retryable`": "`false`",
+        "When": "An `idempotencyKey` was reused with a different argument payload (7.4)"
+      }
+    },
+    {
+      "key": "BATCH_INCOMPLETE",
+      "spec": "cli-batches",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`BATCH_INCOMPLETE`",
+        "Condition": "`INCOMPLETE`",
+        "`refused`": "`false`",
+        "`retryable`": "`false`",
+        "When": "A CLI batch stopped during execution (`spec/binding-cli.md` 7.5)"
+      }
+    },
+    {
+      "key": "INTERNAL",
+      "spec": "errors",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`INTERNAL`",
+        "Condition": "—",
+        "`refused`": "`false`",
+        "`retryable`": "`false`",
+        "When": "An unexpected defect in the tool"
+      }
+    },
+    {
+      "key": "UNVERIFIABLE",
+      "spec": "errors",
+      "anchor": "spec/core.md 6.4.1",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {},
+      "data": {
+        "Code": "`UNVERIFIABLE`",
+        "Condition": "—",
+        "`refused`": "`false`",
+        "`retryable`": "`false`",
+        "When": "A check ran but could examine nothing in its scope (6.3.3; a verdict by definition, 6.5.1)"
+      }
+    }
+  ]
+}

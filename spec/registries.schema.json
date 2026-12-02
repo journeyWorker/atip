@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atip.chorok.dev/spec/registries.schema.json",
+  "title": "A registry of ATIP contracts (ATIP-0000, section 5)",
+  "description": "One file per registry in spec/registries/, named <registry>.json. A row has the members of ATIP-0000 5.3 (key, spec, state, stability, levels, replaced-by), and anchor and data besides. Until a specification has its number, spec holds the slug of the proposal that will own the row (proposals/spec-split.md section 3) and anchor the present place of the contract in spec/, as a citation; levels stays empty until the owning specification has a revision to record. source says which table, list or numbered rules of which file the rows were taken from, and scripts/specs.ts holds each row's data to it. declared-in says which declaration in the code carries the names, and scripts/specs.ts refuses a name there that has no row.",
+  "type": "object",
+  "required": ["registry", "title", "rows"],
+  "additionalProperties": false,
+  "properties": {
+    "registry": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "title": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "object",
+      "required": ["document", "anchor", "form"],
+      "additionalProperties": false,
+      "properties": {
+        "document": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "anchor": { "type": "string", "minLength": 1 },
+        "form": { "enum": ["table", "bullets", "numbered"] },
+        "keys": { "enum": ["first", "all", "cell"] }
+      }
+    },
+    "declared-in": {
+      "type": "object",
+      "required": ["file", "export"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "export": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+      }
+    },
+    "rows": { "type": "array", "items": { "$ref": "#/$defs/row" } }
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "required": ["key", "spec", "state", "stability", "levels"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "spec": { "type": "string", "pattern": "^([A-Z]{2,4}-[0-9]{4}|[a-z][a-z0-9-]*)$" },
+        "anchor": { "type": "string", "minLength": 1 },
+        "state": { "enum": ["active", "reserved", "retired"] },
+        "stability": { "enum": ["alpha", "beta", "stable", "deprecated", "removed"] },
+        "levels": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^(alpha|beta|stable|deprecated|removed)$": { "$ref": "#/$defs/level" } }
+        },
+        "replaced-by": { "type": "string", "minLength": 1 },
+        "data": { "type": "object", "patternProperties": { "^.+$": { "type": "string" } } }
+      }
+    },
+    "level": {
+      "type": "object",
+      "required": ["date", "rev"],
+      "additionalProperties": false,
+      "properties": {
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "rev": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" }
+      }
+    }
+  }
+}
