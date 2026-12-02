@@ -22,7 +22,7 @@
 | ATIP-0015 | HTTP problem details | draft | mandatory | tool, caller | — | [ATIP-0015-http-problem-details.md](ATIP-0015-http-problem-details.md) |
 | ATIP-0016 | HTTP caching | draft | mandatory | tool | — | [ATIP-0016-http-caching.md](ATIP-0016-http-caching.md) |
 | ATIP-0017 | HTTP authentication | draft | optional | tool, caller | — | [ATIP-0017-http-authentication.md](ATIP-0017-http-authentication.md) |
-| ATIP-0018 | Operations | draft | mandatory | tool | — | [ATIP-0018-operations.md](ATIP-0018-operations.md) |
+| ATIP-0018 | Operations | draft | mandatory | tool, caller | — | [ATIP-0018-operations.md](ATIP-0018-operations.md) |
 | ATIP-0019 | Input document | draft | mandatory | tool | — | [ATIP-0019-input-document.md](ATIP-0019-input-document.md) |
 | ATIP-0020 | Argument domains | draft | optional | tool | — | [ATIP-0020-argument-domains.md](ATIP-0020-argument-domains.md) |
 | ATIP-0021 | Steps | draft | mandatory | tool, caller | — | [ATIP-0021-steps.md](ATIP-0021-steps.md) |

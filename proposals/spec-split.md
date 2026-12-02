@@ -293,7 +293,9 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0020` 2 | `spec/core.md` 12.5.3, the validator that refuses a value outside a format | `argument-constraints` |
   | `ATIP-0021` 1.1 | `spec/annex-query.md`, the query profile rules a step validates against | `query-profile` |
   | `ATIP-0021` 2.1 | `spec/core.md` 11.2, the exception to the last paragraph for the hint of `WRONG_TOOL` | `mcp-tools` |
-  | `ATIP-0021` 3.1 | `spec/binding-cli.md` 7.4, `spec/binding-http.md` 3.3 and `spec/binding-mcp.md` 3.3, the rule each binding renders a step by | `cli-input`, `http-request`, `mcp-call` |
+  | `ATIP-0021` 3.1 | `spec/binding-cli.md` 7.4, `spec/binding-http.md` 3.3 and `spec/binding-mcp.md` 3.3, the rule each binding renders a step by | `cli-input`, `http-request`, `mcp-tools` |
+  | `ATIP-0019` 5.1 | `spec/core.md` 12.3, the tree's `arguments`; `spec/binding-cli.md` 2.3, the `cli` member of an argument | `catalog`, `cli-command-line` |
+  | `ATIP-0004` 1.1 | the list of annex files it names as normative by reference (`spec/annex-domains.md` holds only pointers since pull request 5) | the pull request that retires the last annex |
 - The eight files were never numbered, so no `replaces` is written for them.
 - The same pull request moves the citations of its sections in the code, the checker and the examples. Recommended
   form: `ATIP-NNNN <section>` in place of `core <section>`, in comments and in the citation lists of checker rules alike.

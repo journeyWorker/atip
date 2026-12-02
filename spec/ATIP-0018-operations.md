@@ -3,7 +3,7 @@ id: ATIP-0018
 title: Operations
 status: draft
 requirement: mandatory
-binds: [tool]
+binds: [tool, caller]
 wire: atip/2
 depends: [ATIP-0008@1.0]
 registers: [catalog-rules, core-codes, reserved-arguments]

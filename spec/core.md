@@ -61,7 +61,7 @@ when declared `singleton: true` (`quota`). An **operation** is a runnable unit n
 **action** is any other verb on a collection or item. An **input document** is the one JSON object of named
 **arguments** an operation takes (ATIP-0019 1.1). The **envelope** is the response document `{ok, data|error, meta}` (ATIP-0001); a
 **report** is its `data`; a **stream** is a sequence of `start`, `event` and `end` items over time (10). A **step** is a
-transport-free invocation `{operation, arguments}` in `meta.next` or `error.hint` (11). An **effect** is a change to
+transport-free invocation `{operation, arguments}` in `meta.next` or `error.hint` (ATIP-0021). An **effect** is a change to
 state the tool or its user owns (ATIP-0008 1). A **refusal** is a failure with `error.refused: true`, after which nothing has
 changed (ATIP-0002 1.2). A code's **condition** fixes its `refused` value and default `retryable` (ATIP-0002 2); a **core code** is one
 every tool shares (ATIP-0002 4). In `spec/binding-mcp.md`, **MCP tool** always means the MCP protocol object, while an ATIP tool

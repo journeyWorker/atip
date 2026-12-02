@@ -68,7 +68,7 @@ specification has its number, and the place of the contract in `spec/` today in 
 
 | Registry | Rows | Taken from |
 | --- | --- | --- |
-| `reserved-arguments` | 15 | ATIP-0019 4.1 |
+| `reserved-arguments` | 15 | `ATIP-0019` 4.1 |
 | `meta-members` | 15 | `ATIP-0001` 1.5 |
 | `conditions` | 16 | `ATIP-0002` 2.2 |
 | `core-codes` | 12 | `ATIP-0002` 4.1 |
