@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atip.chorok.dev/spec/ATIP-0000.header.schema.json",
+  "title": "Header of a numbered specification (ATIP-0000, sections 3 and 6.4)",
+  "type": "object",
+  "required": ["id", "title", "status", "requirement", "binds", "wire", "depends", "revisions"],
+  "additionalProperties": false,
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "id": { "$ref": "#/$defs/id" },
+    "title": { "type": "string", "pattern": "^[^\\n]+$" },
+    "status": { "enum": ["draft", "candidate", "stable", "deprecated", "withdrawn"] },
+    "requirement": { "enum": ["mandatory", "optional"] },
+    "binds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "wire": { "type": "string", "minLength": 1 },
+    "depends": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/pin" } },
+    "revisions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/revision" } },
+    "replaces": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+    "replaced-by": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+    "registers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "conformance": { "type": "string", "minLength": 1 },
+    "implemented-in": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "enum": ["candidate", "stable", "deprecated"] } }, "required": ["status"] },
+      "then": { "required": ["conformance", "implemented-in"] }
+    },
+    {
+      "if": { "required": ["replaced-by"] },
+      "then": { "properties": { "status": { "enum": ["deprecated", "withdrawn"] } } }
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{4}$" },
+    "pin": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{4}@(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+    "party": { "type": "string", "minLength": 1 },
+    "revision": {
+      "type": "object",
+      "required": ["rev", "date", "class", "summary", "author", "reviewer"],
+      "additionalProperties": false,
+      "properties": {
+        "rev": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "class": { "enum": ["minor", "major"] },
+        "summary": { "type": "string", "pattern": "^[^\\n]+$" },
+        "author": { "$ref": "#/$defs/party" },
+        "reviewer": {
+          "oneOf": [
+            { "$ref": "#/$defs/party" },
+            { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/party" } }
+          ]
+        },
+        "status": { "enum": ["draft", "candidate", "stable", "deprecated", "withdrawn"] },
+        "decision": { "type": "string", "minLength": 1 },
+        "acknowledged-by": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/party" } },
+        "pins": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": ["spec", "commit"],
+            "additionalProperties": false,
+            "properties": {
+              "spec": { "$ref": "#/$defs/pin" },
+              "commit": { "type": "string", "pattern": "^[0-9a-f]{7,64}$" }
+            }
+          }
+        },
+        "migration": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

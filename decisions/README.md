@@ -65,3 +65,4 @@ section number inside one is that of the release that took it; `approaches/migra
 | D54 | 2026-12-01 | 2.0 (draft) | [One declaration folded into three surfaces; existing tools follow](D54-one-declaration-three-surfaces.md) |
 | D55 | 2026-12-01 | 2.0 (draft) | [ATIP's URL is atip.chorok.dev](D55-atip-chorok-dev.md) |
 | D56 | 2026-12-02 | 2.0 (draft) | [Each MCP tool declares its operations in an enum](D56-mcp-operation-enum.md) |
+| D57 | 2026-12-02 | 2.0 (draft) | [Specifications are numbered, one protocol to a number](D57-numbered-specifications.md) |

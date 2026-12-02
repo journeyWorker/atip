@@ -3,7 +3,8 @@
 A static site, served as a Cloudflare Worker with static assets on the custom domain `atip.chorok.dev`:
 
 - `/2/<name>.schema.json`: the published JSON Schemas, at the path their `$id` names.
-- `/spec/<file>.md`: the specification.
+- `/spec/<file>.md`: the specification, and `/spec/<file>.schema.json`: a schema a specification publishes beside
+  itself (the header schema of `ATIP-0000`), at the path its `$id` names.
 
 `scripts/site.sh <directory>` builds it from `schema/` and `spec/` into a new or empty directory; it refuses any other, and deletes nothing itself. To deploy it, from `site/`:
 

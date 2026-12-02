@@ -11,13 +11,13 @@ if [ -e "$out" ] && { [ ! -d "$out" ] || [ -n "$(ls -A "$out")" ]; }; then
 fi
 mkdir -p "$out/2" "$out/spec"
 cp "$root"/schema/*.schema.json "$out/2/"
-cp "$root"/spec/*.md "$out/spec/"
+cp "$root"/spec/*.md "$root"/spec/*.schema.json "$out/spec/"
 cp "$root/site/_headers" "$out/_headers"
 {
   cat "$root/site/index.head.html"
   echo '<h2>Schemas</h2><ul>'
   for f in "$out"/2/*.schema.json; do n="$(basename "$f")"; echo "<li><a href=\"/2/$n\">/2/$n</a></li>"; done
   echo '</ul><h2>Specification</h2><ul>'
-  for f in "$out"/spec/*.md; do n="$(basename "$f")"; echo "<li><a href=\"/spec/$n\">/spec/$n</a></li>"; done
+  for f in "$out"/spec/*; do n="$(basename "$f")"; echo "<li><a href=\"/spec/$n\">/spec/$n</a></li>"; done
   echo '</ul></body></html>'
 } > "$out/index.html"
