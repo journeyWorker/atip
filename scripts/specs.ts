@@ -394,7 +394,7 @@ const generateMinors = (specs: Spec[]): string => {
     "",
     GENERATED,
     "",
-    "The working list of each wire contract's open minor, generated from the headers of the specifications. An open minor is not fixed and binds no one (`ATIP-0004` 5.2); the list of a closed minor is in `ATIP-0004` section 5.",
+    "The working list of each wire contract's open minor, generated from the headers of the specifications. An open minor is not fixed and binds no one (`ATIP-0004` 5.2); the list of a closed minor is in `ATIP-0004` 5.",
     "",
   ]
   for (const wire of wires) {
