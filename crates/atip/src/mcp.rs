@@ -211,15 +211,15 @@ pub const INTERNAL_ERROR: i64 = -32603;
 /// The JSON-RPC error code of a task method from a client that did not declare the Tasks extension (7.2.4).
 pub const MISSING_REQUIRED_CLIENT_CAPABILITY: i64 = -32021;
 
-/// The MCP revision the binding speaks, and the only one (MCP binding 1.2).
+/// The MCP revision the binding speaks, and the only one (ATIP-0012 1.1).
 pub const REVISION: &str = "2026-07-28";
-/// The `_meta` key of a request's protocol version (MCP binding 2.3.1).
+/// The `_meta` key of a request's protocol version (ATIP-0012 2.1).
 pub const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
-/// The `_meta` key of the client's capabilities, which MCP requires on every request (MCP binding 2.3.1).
+/// The `_meta` key of the client's capabilities, which MCP requires on every request (ATIP-0012 2.1).
 pub const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 /// The `_meta` key of the server's name and version on a result.
 pub const SERVER_INFO_KEY: &str = "io.modelcontextprotocol/serverInfo";
-/// The JSON-RPC error code of a request of another revision (MCP binding 2.3.2): `UnsupportedProtocolVersion`.
+/// The JSON-RPC error code of a request of another revision (ATIP-0012 2.2): `UnsupportedProtocolVersion`.
 pub const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
 /// The Tasks extension (MCP binding 7.2).
 pub const TASKS: &str = "io.modelcontextprotocol/tasks";
@@ -235,7 +235,7 @@ pub fn rpc_error(code: i64, message: &str, data: Option<Value>) -> Value {
     error
 }
 
-/// The JSON-RPC `error` a request with `params` gets before anything the binding defines (MCP binding 2.3): `-32602`
+/// The JSON-RPC `error` a request with `params` gets before anything the binding defines (ATIP-0012 2): `-32602`
 /// when `_meta` lacks the protocol version or the client's capabilities (an `initialize` among them), its `data`
 /// naming the supported revision; `-32022` with `{supported, requested}` for another revision. `None` for a request of
 /// [`REVISION`].
@@ -290,7 +290,7 @@ pub fn monitors(catalog: &Catalog) -> Vec<&str> {
     out
 }
 
-/// The capabilities of `server/discover` (MCP binding 5.1.4): `tools`; at L2 `resources` and the Skills extension, and
+/// The capabilities of `server/discover` (ATIP-0012 3.1): `tools`; at L2 `resources` and the Skills extension, and
 /// the Tasks extension when an operation accepts work.
 pub fn capabilities(catalog: &Catalog) -> Value {
     let mut capabilities = json!({"tools": {}});
@@ -305,7 +305,7 @@ pub fn capabilities(catalog: &Catalog) -> Value {
     capabilities
 }
 
-/// The result of `server/discover` (MCP binding 5.1.4), cached publicly for `ttl_ms`.
+/// The result of `server/discover` (ATIP-0012 3.1), cached publicly for `ttl_ms`.
 pub fn discover_result(catalog: &Catalog, ttl_ms: u64) -> Value {
     let level = if catalog.level() == "L2" {
         Level::L2
@@ -323,7 +323,7 @@ pub fn discover_result(catalog: &Catalog, ttl_ms: u64) -> Value {
     })
 }
 
-/// The `CallToolResult` of an envelope (MCP binding 3.1, 4.1): the envelope in `structuredContent` and as the text of
+/// The `CallToolResult` of an envelope (ATIP-0013 1, 3): the envelope in `structuredContent` and as the text of
 /// `content[0]`, `isError` exactly when `ok` is not `true`; `resultType: "complete"`.
 pub fn call_result(envelope: &Value) -> Value {
     let mut result = nested_result(envelope);

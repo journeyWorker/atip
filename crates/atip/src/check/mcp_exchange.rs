@@ -230,7 +230,7 @@ pub(crate) fn mcp_exchange(
         if rpc_code != Some(-32602) || has_result {
             out.push(bad(
                 PROTOCOL,
-                "a request without the protocol fields of MCP 2026-07-28 in _meta (an initialize among them) is the JSON-RPC error -32602, never a result (binding-mcp 2.3.1)",
+                "a request without the protocol fields of MCP 2026-07-28 in _meta (an initialize among them) is the JSON-RPC error -32602, never a result (ATIP-0012 2.1)",
             ));
         }
         return out;
@@ -238,7 +238,7 @@ pub(crate) fn mcp_exchange(
     let version = text(version).into_owned();
     if version != REVISION {
         if rpc_code != Some(-32022) || has_result {
-            out.push(bad(VERSION, format!("a request of revision {version} is the JSON-RPC error -32022, never a result (binding-mcp 2.3.2)")));
+            out.push(bad(VERSION, format!("a request of revision {version} is the JSON-RPC error -32022, never a result (ATIP-0012 2.2)")));
         } else {
             let data = rpc_error
                 .and_then(|error| error.get("data"))
@@ -263,14 +263,14 @@ pub(crate) fn mcp_exchange(
     {
         out.push(bad(
             RESULT_TYPE,
-            "every result has resultType \"complete\" (binding-mcp 3.1, 2.2.4)",
+            "every result has resultType \"complete\" (ATIP-0013 1, binding-mcp 2.2.4)",
         ));
     }
     if method == "server/discover" {
         if !result.is_object() {
             out.push(bad(
                 DISCOVER,
-                "server/discover answers a result (binding-mcp 5.1.4)",
+                "server/discover answers a result (ATIP-0012 3.1)",
             ));
             return out;
         }
@@ -298,7 +298,7 @@ pub(crate) fn mcp_exchange(
         if !same(capabilities, &wanted) {
             out.push(bad(
                 DISCOVER,
-                format!("server/discover declares the capabilities {wanted} (binding-mcp 5.1.4)"),
+                format!("server/discover declares the capabilities {wanted} (ATIP-0012 3.1)"),
             ));
         }
         if result["cacheScope"] != "public"
@@ -335,7 +335,10 @@ pub(crate) fn mcp_exchange(
     }
     if method == "tools/list" {
         if !result.is_object() {
-            out.push(bad(TOOLS_LIST, "tools/list answers a result: the server takes no initialize first (binding-mcp 2.3)"));
+            out.push(bad(
+                TOOLS_LIST,
+                "tools/list answers a result: the server takes no initialize first (ATIP-0012 2)",
+            ));
             return out;
         }
         let wanted = tools_list(catalog);
@@ -602,7 +605,7 @@ pub(crate) fn mcp_exchange(
         if rpc_code != Some(-32601) {
             out.push(bad(
                 METHOD,
-                format!("method {method} is none of server/discover, tools/list, tools/call or the extension methods: the JSON-RPC error -32601 (binding-mcp 2.3.3)"),
+                format!("method {method} is none of server/discover, tools/list, tools/call or the extension methods: the JSON-RPC error -32601 (ATIP-0012 2.3)"),
             ));
         }
         return out;

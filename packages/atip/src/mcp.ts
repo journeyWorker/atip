@@ -18,9 +18,9 @@ import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import { sha256Hex } from "./plan.ts";
 import type { Tool } from "./tool.ts";
 
-/** The MCP revision the binding speaks (binding-mcp 1.2). */
+/** The MCP revision the binding speaks (ATIP-0012 1.1). */
 const MCP_REVISION = "2026-07-28";
-/** The `_meta` keys MCP requires on every request (binding-mcp 2.3.1). */
+/** The `_meta` keys MCP requires on every request (ATIP-0012 2.1). */
 const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 /** The JSON-RPC error of a version the server does not speak (MCP: UnsupportedProtocolVersionError). */
@@ -110,7 +110,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       }),
     ),
   ];
-  /** What the server offers (binding-mcp 5.1.4): the three tools, which never change; at L2 the guides as skills and
+  /** What the server offers (ATIP-0012 3.1): the three tools, which never change; at L2 the guides as skills and
    * resources, and the Tasks extension when an operation accepts work. */
   const l2 = level === "L2";
   const tasksOffered = l2 && monitors.length > 0;
@@ -241,7 +241,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   const discover = { operation: "schema", arguments: {} };
   const refusal = (operation: string | undefined, schemaVersion: string, code: string, details: FailureDetails) =>
     failureEnvelope(tool.core, operation, schemaVersion, failureOf(code, details));
-  /** A result (binding-mcp 3.1): `resultType: "complete"`. */
+  /** A result (ATIP-0013 1): `resultType: "complete"`. */
   const answer = (id: Json, result: JsonObject): JsonRpcMessage => ({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result } });
   const result = (id: Json, envelope: JsonObject): JsonRpcMessage =>
     answer(id, { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true });
@@ -349,7 +349,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     const id = parsed["id"];
     if (id === undefined) return undefined; // a notification has no answer
     const params = isJsonObject(parsed["params"]) ? parsed["params"] : {};
-    // the protocol fields of every request (binding-mcp 2.3): nothing is kept from one request for the next
+    // the protocol fields of every request (ATIP-0012 2): nothing is kept from one request for the next
     const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
     const requested = meta[VERSION_KEY];
     if (typeof requested !== "string" || !isJsonObject(meta[CAPABILITIES_KEY]))

@@ -268,6 +268,10 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0009` 1.2 | `spec/core.md` 12.3, the tree's `binding`, `level` and `surface` | `catalog` |
   | `ATIP-0009` 1.2, 1.3, 2.1 to 2.3 | `spec/core.md` 3.2, what each level contains and that levels are cumulative | the table generated from `x-level` |
   | `ATIP-0009` 1.4 | `spec/core.md` 12.5 and 12.5.4, the output kind and `effectNote` | `catalog` |
+  | `ATIP-0010` 1.2 | `spec/core.md` 12.5.4, the output kinds `report`, `artifact` and `stream`; `spec/binding-cli.md` 8, the NDJSON lines of a stream | `catalog`, `cli-streams` |
+  | `ATIP-0012` 3.1 | `spec/binding-mcp.md` 5.1.3, the `instructions` the result carries; the L2 bullet of 5.1.4, the `capabilities` of the Skills and Tasks extensions | `mcp-tools`, `mcp-skills`, `mcp-tasks` |
+  | `ATIP-0013` 2 | `spec/core.md` 7.5 and 8, the preview and commit, the paging and the field selection that its two bullets restate for MCP | `preview-commit`, `paging`, `field-selection` |
+  | `ATIP-0013` 3.1 | `spec/binding-mcp.md` 2.1.2, the three tool names a `params.name` is judged against | `mcp-tools` |
 - The eight files were never numbered, so no `replaces` is written for them.
 - The same pull request moves the citations of its sections in the code, the checker and the examples. Recommended
   form: `ATIP-NNNN <section>` in place of `core <section>`, in comments and in the citation lists of checker rules alike.

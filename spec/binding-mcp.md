@@ -23,32 +23,23 @@ client declares it and the monitor operation otherwise. In this document, **MCP 
 entry in `tools/list` and `tools/call`, whereas **ATIP tool** (or **the server**) denotes the service claiming `atip/2`
 conformance.
 
-1.2. **MCP revision.** This binding is written against MCP `2026-07-28` and no other revision. There is no handshake:
-every request carries its protocol version and the client's capabilities in `params._meta` (2.3), `server/discover`
-describes the server (5.1.4), and a request of another revision is refused as `2026-07-28` defines (2.3.2). The binding
-uses `server/discover`, `tools/list`, `tools/call`, `notifications/progress` (with `progressToken`), `resultType`, the
-caching hints `ttlMs` and `cacheScope`, JSON-RPC 2.0 errors, and at L2 the MCP Tasks extension
-(`io.modelcontextprotocol/tasks`, 7.2) and the MCP Skills extension (`io.modelcontextprotocol/skills` with `resources`,
-5.3). Transport framing (stdio or Streamable HTTP) and HTTP transport headers belong to the MCP library the server uses.
-An ATIP MCP server keeps no protocol session state across requests: every context or resource handle is passed
-explicitly as a named argument in the input document. Results of `resultType: "input_required"` (multi round-trip
-requests), the MCP Events extension, prompts, and requests from the server to the client are not used (2.2.4, 5.3).
+1.2. Moved to `ATIP-0012` 1.1.
 
 1.3. **Summary of MCP mappings.**
 
 | Aspect | Core (`spec/core.md`) | MCP binding | Section |
 |---|---|---|---|
 | Operation `members.tag` (or root `schema`) | Operation id `[collection "."] verb` | The `operation` member of a call of the MCP tool `write` (the tool of its effect) | 2.1 |
-| Collection without verb, unknown operation or wrong effect | `OPERATION_REQUIRED`, `OPERATION_NOT_FOUND`; `INPUT_INVALID` | An ordinary failure result with `isError: true`; the wrong effect is `INPUT_INVALID`, reason `WRONG_TOOL` | 2.1, 4.1 |
-| Unknown MCP tool name | `OPERATION_NOT_FOUND` | JSON-RPC error `-32602`, `error.data` set to the ATIP failure envelope | 2.1.2, 4.1 |
+| Collection without verb, unknown operation or wrong effect | `OPERATION_REQUIRED`, `OPERATION_NOT_FOUND`; `INPUT_INVALID` | An ordinary failure result with `isError: true`; the wrong effect is `INPUT_INVALID`, reason `WRONG_TOOL` | 2.1, ATIP-0013 3 |
+| Unknown MCP tool name | `OPERATION_NOT_FOUND` | JSON-RPC error `-32602`, `error.data` set to the ATIP failure envelope | 2.1.2, ATIP-0013 3 |
 | Input document (including `id`, `parent`, query and control arguments) | One JSON object | `params.arguments.arguments` of `tools/call`, beside `params.arguments.operation` | 2.2 |
-| Envelope | `{ok, data\|error, meta}` | `result.structuredContent` (the envelope object) and `result.content[0]` (`{type: "text", text: "<compact JSON of the envelope>"}`) | 3.1 |
-| Outcome | `ok: true`; `ok: false` | `tools/call` result with `isError: false` (or omitted); `tools/call` result with `isError: true` | 4.1 |
+| Envelope | `{ok, data\|error, meta}` | `result.structuredContent` (the envelope object) and `result.content[0]` (`{type: "text", text: "<compact JSON of the envelope>"}`) | ATIP-0013 1 |
+| Outcome | `ok: true`; `ok: false` | `tools/call` result with `isError: false` (or omitted); `tools/call` result with `isError: true` | ATIP-0013 3 |
 | Stream | `start`, `event`, `end` items | `tools/call` result is the `end` item's `result` envelope; when `progressToken` was given, one `notifications/progress` per `event` item | 6 |
 | Accepted work | `async: {monitor}`, `meta.work: {id, state, createdAt, updatedAt}` | When client declares `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`) followed by `tasks/get`; otherwise: accepted envelope followed by monitor through `read` | 7 |
 | Step `{operation, arguments}` | Transport-free step in `meta.next` | `tools/call` with `name` the effect of the target operation and `arguments: {operation, arguments}` | 3.3 |
 | Discovery and guides | `schema`, `skills.list`, `skills.get` | `read` with `{operation: "schema"}` (and `skills.list` / `skills.get` at L2), `tools/list`, the first line of `instructions` in `server/discover`, and at L2 the derived Skills extension (`skills/list`, `skills/get`, `resources/list`, `resources/read`) | 5 |
-| Protocol version | — | `io.modelcontextprotocol/protocolVersion` `2026-07-28` in the `_meta` of every request; another version is JSON-RPC error `-32022` | 2.3 |
+| Protocol version | — | `io.modelcontextprotocol/protocolVersion` `2026-07-28` in the `_meta` of every request; another version is JSON-RPC error `-32022` | ATIP-0012 2 |
 
 ## 2. Umbrella tools and request framing
 
@@ -62,7 +53,7 @@ included (all three are `read`), is reachable through exactly one tool. A catalo
 three tool entries, each naming its operations once in an `enum` (5.2.1). One MCP tool per operation and per-domain
 wrappers are prohibited.
 
-2.1.2. A `tools/call` that carries the protocol fields of 2.3 is resolved in this order, and the first failure answers:
+2.1.2. A `tools/call` that carries the protocol fields of ATIP-0012 2 is resolved in this order, and the first failure answers:
 
 1. `params.name` is none of `read`, `write`, `destructive`: a JSON-RPC error of code `-32602` (`Invalid params`) whose
    `error.data` is the ATIP failure envelope with `error.code: "OPERATION_NOT_FOUND"`, `error.refused: true` and
@@ -109,7 +100,7 @@ it is `null`.
 control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`), and the other reserved arguments
 (`dryRun`, `idempotencyKey`, `wait`, `timeout`)—are passed as members of the input document, `params.arguments.arguments`.
 
-2.2.3. **`_meta` and credentials.** Besides the protocol fields of 2.3, the only field of `params._meta` this binding
+2.2.3. **`_meta` and credentials.** Besides the protocol fields of ATIP-0012 2, the only field of `params._meta` this binding
 uses is `progressToken` (when the caller requests progress notifications for a stream or a monitor wait through `read`,
 6.2, 7.1). Credentials arrive through the MCP transport's authorization mechanism (or the local process environment over
 stdio), never as members of `params.arguments` or of the input document (ATIP-0007 1.1).
@@ -121,61 +112,17 @@ tool result envelope (`spec/core.md` 4.4, 7.5).
 
 ### 2.3. Protocol fields of every request
 
-2.3.1. **Per-request fields.** Every request the server receives is read as MCP `2026-07-28` reads it, before anything
-this binding defines: `params._meta` carries `io.modelcontextprotocol/protocolVersion` and
-`io.modelcontextprotocol/clientCapabilities`, which MCP requires on every request, and
-`io.modelcontextprotocol/clientInfo`, which it recommends. A request that lacks a required field is malformed and is
-answered with the JSON-RPC error `-32602` (`Invalid params`). An `initialize` request, which carries none of them, is
-such a request; its error names the supported revision in `error.data` (`{"supported": ["2026-07-28"]}`), as MCP asks
-of a server that supports only per-request metadata. The server keeps nothing from one request for the next.
-
-2.3.2. **Another revision.** A request whose `io.modelcontextprotocol/protocolVersion` is not `2026-07-28` is answered
-with the JSON-RPC error `-32022` (`UnsupportedProtocolVersion`), `error.data` `{"supported": ["2026-07-28"],
-"requested": "<the version asked for>"}`, and is not processed further.
-
-2.3.3. **Methods.** At L0 and L1, the server answers `server/discover` (5.1.4), `tools/list` (5.2) and `tools/call`
-(2.1). At L2, the server also answers the methods of the Skills extension and resources (`skills/list`, `skills/get`,
-`resources/list`, `resources/templates/list`, `resources/read`, 5.3) and, when the server offers an `async` operation,
-the methods of the Tasks extension (`tasks/get`, `tasks/update`, `tasks/cancel`, `subscriptions/listen`, 7.2). Any other
-request method is answered with the JSON-RPC error `-32601` (`Method not found`). A notification from the client gets no
-answer.
+Moved to `ATIP-0012` 2.
 
 ## 3. Response framing, step rendering and exchanges
 
-### 3.1. Structured mode tool result (Table T4)
+### 3.1. Structured mode tool result
 
-Every `tools/call` response of an umbrella tool (other than a `CreateTaskResult` when an `async` operation accepts work
-for a task-capable client, 7.2) returns a JSON-RPC `result` object carrying the entire ATIP response envelope
-(`schema/envelope.schema.json`, ATIP-0001 1) in two places simultaneously:
+Moved to `ATIP-0013` 1.
 
-1. `result.structuredContent`: the ATIP response envelope as a parsed JSON object (`{ok, data|error, meta}`).
-2. `result.content`: an array containing a single text content block
-   `[{"type": "text", "text": "<compact UTF-8 JSON of the exact same envelope>"}]`, so that MCP hosts that forward only
-   `content` text blocks to the model deliver the full envelope unchanged.
+### 3.2. Preview, commit, paging, field selection and queries
 
-Every result of `tools/call` (except a `CreateTaskResult`, which has `resultType: "task"`, 7.2), `tools/list`,
-`server/discover`, `skills/list`, `skills/get`, `resources/list`, `resources/templates/list`, `resources/read`,
-`tasks/get`, `tasks/update` and `tasks/cancel` carries `resultType: "complete"`, which MCP `2026-07-28` requires; no
-result of this binding ever has `resultType: "input_required"` (2.2.4). `atip/2` defines no member of `result._meta`.
-MCP recommends `_meta["io.modelcontextprotocol/serverInfo"]` (the server's name and version) on every result; it is
-allowed and carries no `atip/2` meaning.
-
-### 3.2. Preview, commit, paging, field selection and queries (Tables T5, T6)
-
-- **Preview and commit (`spec/core.md` 7.5, Table T5)**: Calling the `destructive` MCP tool without `"commit": true`
-  in the input document computes the preview plan, changes nothing, and returns a tool result (`isError: false`,
-  `resultType: "complete"`) whose envelope carries `data.planDigest`, `data.effects`, `data.committed: false`, and the
-  commit step in `meta.next[0]`. Calling the tool with `"commit": true` and `"planDigest": "…"` in the input document
-  commits the plan (`isError: false`, `data.committed: true`) or, if the digest no longer matches, returns a tool result
-  with `isError: true` and a failure envelope carrying `PLAN_STALE`. (An MCP host may still ask its human user for
-  approval before invoking a tool marked with `annotations.destructiveHint: true`, which is every call of `destructive`,
-  the preview included.)
-- **Paging, field selection and queries (`spec/core.md` 8, Table T6)**: `"limit"`, `"cursor"`, `"all"`, `"fields"`
-  (`["a", "b.c"]`), `"where"`, `"sort"` and `"include"` are members of the input document `params.arguments.arguments`.
-  On a `list` operation, `data` is `{"items": [...]}` and the envelope in `structuredContent` carries `meta.page`,
-  `meta.fields` and the next-page step in `meta.next`. MCP's own top-level `result.nextCursor` belongs exclusively to
-  MCP list methods (`tools/list`, `resources/list`, `skills/list`) and is never set on a `tools/call` result. A bad
-  cursor (`CURSOR_INVALID`, `field` `"/cursor"`) returns a tool result with `isError: true`.
+Moved to `ATIP-0013` 2.
 
 ### 3.3. Rendering a step `{operation, arguments}` to an MCP call (Table T9)
 
@@ -190,33 +137,18 @@ The rendering of a `WRONG_TOOL` hint therefore goes through the right tool witho
 
 ## 4. Outcome, `isError` and framing failures
 
-### 4.1. Outcome mapping (Table T3)
+### 4.1. Outcome mapping
 
-For every call of an umbrella tool, the outcome is returned as a JSON-RPC `result` (never a JSON-RPC protocol `error`)
-so that the model receives the structured ATIP failure envelope and can self-correct using `error.code`, `error.field`,
-`error.expected`, `error.hint` and `meta.next`:
-
-| Outcome, condition or core code | `ok` | `error.refused` | MCP response |
-|---|---|---|---|
-| Success (`ok: true`, including preview, dry run, and monitor without `wait`) | `true` | — | JSON-RPC `result` (`resultType: "complete"`) with `isError: false` (or `isError` omitted), `structuredContent` and `content[0].text` holding the success envelope |
-| Accepted async start (`ok: true`, `async` operation, 7) | `true` | — | When client declared `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`, 7.2); otherwise: JSON-RPC `result` (`resultType: "complete"`) with `isError: false` and the accepted envelope |
-| Any failure of a call of an umbrella tool, a wrong tool (`WRONG_TOOL`) and an unknown or missing operation included (`INVALID`, `REQUIRED`, `NOT_FOUND`, `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED`, `DENIED`, `UNSUPPORTED`, `TOO_LARGE`, `LIMITED`, `CORRUPT`, `UNAVAILABLE`, `FAILED`, `INCOMPLETE`, `TIMEOUT`, `INTERNAL`, `UNVERIFIABLE`, `INPUT_TOO_LARGE`, `PLAN_STALE`, `CURSOR_INVALID`, `IDEMPOTENCY_KEY_CONFLICT`) | `false` | `true` or `false` (per condition) | JSON-RPC `result` (`resultType: "complete"`) with `isError: true`, `structuredContent` and `content[0].text` holding the failure envelope |
-| `AUTHENTICATION_REQUIRED` | `false` | `true` | Over stdio (or when handled inside `tools/call`): JSON-RPC `result` with `isError: true` and the failure envelope; over HTTP transport: as MCP HTTP authorization specifies (HTTP 401 with `WWW-Authenticate` and the failure envelope) |
-| `params.name` is none of the three tool names (2.1.2) | `false` | `true` | JSON-RPC `error` with `code: -32602` (`Invalid params`) and `error.data` set to the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
-
-`isError` is `true` if and only if `ok` is `false` (the `verdict` registry member does not change `isError`). Because
-`isError: true` is set for both refusals (`error.refused: true`) and failures after work started
-(`error.refused: false`), an MCP caller inspects `structuredContent.error.refused` to know whether state may have
-changed.
+Moved to `ATIP-0013` 3.
 
 ### 4.2. Framing failures (Table T10)
 
 | Situation | MCP response |
 |---|---|
 | Invalid JSON or malformed JSON-RPC frame | JSON-RPC `error` `-32700` (`Parse error`) or `-32600` (`Invalid Request`), from the MCP transport layer |
-| `params._meta` lacks `io.modelcontextprotocol/protocolVersion` or `io.modelcontextprotocol/clientCapabilities` (an `initialize` request among them) | JSON-RPC `error` `-32602` (`Invalid params`), 2.3.1 |
-| `io.modelcontextprotocol/protocolVersion` is not `2026-07-28` | JSON-RPC `error` `-32022`, `error.data` `{supported: ["2026-07-28"], requested}` (2.3.2) |
-| An unsupported JSON-RPC method (2.3.3) | JSON-RPC `error` `-32601` (`Method not found`) |
+| `params._meta` lacks `io.modelcontextprotocol/protocolVersion` or `io.modelcontextprotocol/clientCapabilities` (an `initialize` request among them) | JSON-RPC `error` `-32602` (`Invalid params`), ATIP-0012 2.1 |
+| `io.modelcontextprotocol/protocolVersion` is not `2026-07-28` | JSON-RPC `error` `-32022`, `error.data` `{supported: ["2026-07-28"], requested}` (ATIP-0012 2.2) |
+| An unsupported JSON-RPC method (ATIP-0012 2.3) | JSON-RPC `error` `-32601` (`Method not found`) |
 | A task method called by a client whose request capabilities do not declare `io.modelcontextprotocol/tasks` (7.2.4) | JSON-RPC `error` `-32021`, `error.data` `{"requiredCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}}}` |
 | `tasks/get`, `tasks/update` or `tasks/cancel` with an unknown, expired or foreign `taskId`; `skills/get` or `resources/read` with an unknown URI | JSON-RPC `error` `-32602` (`Invalid params`) |
 | `params.name` none of `read`, `write`, `destructive` in `tools/call` | JSON-RPC `error` `-32602` (`Invalid params`), `error.data` holding the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
@@ -246,18 +178,12 @@ In the MCP catalog:
 `{"operation": "skills.list", "arguments": {…}}` and `{"operation": "skills.get", "arguments": {"id": "<name>", …}}`.
 
 5.1.3. **Server `instructions` pointer.** At L1, the first line of the `instructions` the server answers to
-`server/discover` (5.1.4) MUST point at `read` with `{"operation":"schema"}` (and at L2 MUST also name `skills.list` and
+`server/discover` (ATIP-0012 3.1) MUST point at `read` with `{"operation":"schema"}` (and at L2 MUST also name `skills.list` and
 `skills.get`) so that an agent connected to the server knows to discover operations through `schema`, never through
 `tools/list`.
 
-5.1.4. **`server/discover`.** The server answers `server/discover` (a request with only the protocol fields of 2.3 in
-its params) with a result that has `resultType: "complete"`, `supportedVersions: ["2026-07-28"]`, `capabilities`, the
-`instructions` of 5.1.3, `_meta["io.modelcontextprotocol/serverInfo"]` (the tool's name and version), and the caching
-hints MCP requires of it (`cacheScope: "public"`, since the result names no caller, and `ttlMs`, an integer of at least
-`0` chosen by the deployment):
+5.1.4. **`server/discover`.** Moved to `ATIP-0012` 3.1, but for the capabilities at L2:
 
-- At L1, `capabilities` holds `tools: {}` (the list is that of the catalog the server serves, which does not change while
-  the server runs, so there is no `listChanged`).
 - At L2, `capabilities` also declares `resources: {}` and `extensions: {"io.modelcontextprotocol/skills": {}}` (5.3),
   and, when the catalog contains at least one `async` operation,
   `"io.modelcontextprotocol/tasks": {}` in `capabilities.extensions` (7.2).
@@ -297,7 +223,7 @@ has:
 The result of `tools/list` has `resultType: "complete"`, no `nextCursor` (the tools are one page), and the caching
 hints MCP requires of it: `cacheScope`, which is `"public"` when the server answers the same list to every caller and
 `"private"` when the list depends on the caller (the two values MCP `2026-07-28` allows), and `ttlMs`, an integer of at
-least `0` chosen by the deployment as for `server/discover` (5.1.4). A cached list must not outlive the catalog it was
+least `0` chosen by the deployment as for `server/discover` (ATIP-0012 3.1). A cached list must not outlive the catalog it was
 derived from, so a deployment that can change its catalog without restarting its clients picks a `ttlMs` no longer than
 it is willing to serve a stale `enum`.
 
@@ -406,7 +332,7 @@ request's `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions
 
 7.2.1. **Negotiation and when a task is returned.** An L2 server whose catalog includes at least one operation with
 `async` MUST advertise `"io.modelcontextprotocol/tasks": {}` under `capabilities.extensions` in `server/discover`
-(5.1.4), and MUST issue unguessable `meta.work.id` identifiers with high entropy. Because the Tasks extension forbids
+(ATIP-0012 3.1), and MUST issue unguessable `meta.work.id` identifiers with high entropy. Because the Tasks extension forbids
 returning a task to a client that did not declare the extension on that request, the response to a `tools/call` on an
 `async` operation depends on `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions`:
 
@@ -500,18 +426,18 @@ core checks (`spec/core.md` 3.6) through the MCP driver (rendering steps by 3.3)
   `write`, `destructive`, with their `description`, `inputSchema` (including `"x-mcp-header": "Operation"`), the minimal
   `outputSchema`, and Table T3b `annotations`, with no `openWorldHint`, `title` or `execution`, and each `operation`
   an `enum` of exactly the operation ids of that effect in the order of the catalog's `tree.operations`;
-- the `server/discover` result of 5.1.4 (including `resources` and `io.modelcontextprotocol/skills` at L2, and
+- the `server/discover` result of ATIP-0012 3.1 (including `resources` and `io.modelcontextprotocol/skills` at L2, and
   `io.modelcontextprotocol/tasks` when an `async` operation exists), and the first-line pointer to `read` with
   `{"operation":"schema"}` (and `skills.list` / `skills.get` at L2) in its `instructions` (5.1.3);
 - `-32022` with `{supported, requested}` for a request of another revision, and `-32602` (never a result) for an
-  `initialize` request or a request missing required `_meta` fields (2.3);
+  `initialize` request or a request missing required `_meta` fields (ATIP-0012 2);
 - `resultType: "complete"` on every non-task result, and the caching hints of `tools/list`, `server/discover`,
-  `skills/list` and `resources/list` (3.1, 5.2.1, 5.3);
+  `skills/list` and `resources/list` (ATIP-0013 1, `spec/binding-mcp.md` 5.2.1, 5.3);
 - that each operation of the catalog runs through the tool of its effect and is refused with `WRONG_TOOL` through the
   other two (2.1.3);
 - `structuredContent` equal to the ATIP envelope and `content` holding a single text block with the exact same JSON on
-  every `tools/call` `CallToolResult` (3.1);
-- `isError` false (or omitted) when `ok` is `true`, and `isError: true` when `ok` is `false` (4.1);
+  every `tools/call` `CallToolResult` (ATIP-0013 1);
+- `isError` false (or omitted) when `ok` is `true`, and `isError: true` when `ok` is `false` (ATIP-0013 3);
 - JSON-RPC error `-32602` with the ATIP failure envelope (`OPERATION_NOT_FOUND`) in `error.data` when `tools/call`
   names an unknown MCP tool, and an ordinary failure result for an unknown operation or a collection without a verb
   (2.1.2, 4.2);

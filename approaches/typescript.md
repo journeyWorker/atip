@@ -183,7 +183,7 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   true), refuses control arguments inside `--input` documents (`CONTROL_IN_DOCUMENT`, `binding-cli 7.3.1`), checks for
   conflicts between argv and `--input` (`INPUT_CONFLICT`), fills absent arguments from `cli.env` (recording them in
   `context.filled` so constraints only test caller-supplied arguments), and calls `tool.handle("cli", ...)` or
-  `tool.handleBatch(...)`. It maps `ok` and `error.refused` to exit codes `0`, `1` and `2` (`binding-cli 6.1`).
+  `tool.handleBatch(...)`. It maps `ok` and `error.refused` to exit codes `0`, `1` and `2` (`ATIP-0011 1.1`).
 - **HTTP (`fetchHandler` in `src/http.ts`).** Serves `GET /.well-known/api-catalog` (RFC 9727 linkset to
   `{base}/{surface}/openapi.json`), `GET {base}/{surface}/openapi.json`, and `GET {base}/{surface}/schema/errors/{CODE}`.
   For operation routes under `{base}/{surface}`, it processes requests in the order of `binding-http` Table T10 (`binding-http 4.3`):

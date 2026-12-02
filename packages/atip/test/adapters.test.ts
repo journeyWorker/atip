@@ -121,7 +121,7 @@ describe("HTTP", () => {
 
 describe("MCP", () => {
   const mcp = mcpHandler(acme(), { stdio: true });
-  /** The protocol fields MCP 2026-07-28 requires on every request (binding-mcp 2.3.1). */
+  /** The protocol fields MCP 2026-07-28 requires on every request (ATIP-0012 2.1). */
   const META = {
     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
     "io.modelcontextprotocol/clientCapabilities": {},

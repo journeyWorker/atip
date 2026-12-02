@@ -2,7 +2,7 @@
 
 Not normative, in its implementation or in its results. Conformance is defined by the spec alone: the checker drives a
 built tool and reports evidence for or against a claim, never the definition of one. Section numbers name the
-documents of `spec/`: "core 7.5" is `spec/core.md`, "cli 4.2" is `spec/binding-cli.md`, "Annex S2" is the annex of the
+documents of `spec/`: "core 7.5" is `spec/core.md`, "ATIP-0010 2.2" is `spec/binding-cli.md`, "Annex S2" is the annex of the
 core. The numbered tables (`T1`, `T2`, …) are those of the three binding documents. This page describes `atip-check` 0.5, the first checker of
 `atip/2`; a tool on `atip/1` stays on `atip-check` 0.4, whose page is this file at the tag `atip-check-v0.4.1`.
 
@@ -119,7 +119,7 @@ request travels.
   and requests the server sent while it was open.
 - The driver sends one request, many in fresh copies at once, one after another in a copy kept from an earlier answer
   (a preview and its commit, a page and the next page), and several at the same moment in one copy (two requests with
-  one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (Table T3 of each binding) for an answer.
+  one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3) for an answer.
 - The checks of one binding alone reach the driver of that binding directly (on the CLI: the terminal runs, the flag
   form, the text mode; on HTTP: another method, another media type, a query string, a body that is not JSON or too
   long, a missing or invalid credential; on MCP: another tool, a missing operation, `arguments` that is no object, a
@@ -146,7 +146,7 @@ empty, and `--json`. The flag and operand form is exercised separately, by `L1.f
 - Telemetry opt-outs are **not** set: a write the tool does on its own is what the effects check (§4) must see.
 - Accepted work is driven by the fixture's controllable worker (§5), never by wall-clock races.
 
-The exit is judged by CLI binding Table T3: 0 for `ok: true`, 2 for a refusal, 1 for a failure that ran.
+The exit is judged by CLI binding ATIP-0011 Table T3: 0 for `ok: true`, 2 for a refusal, 1 for a failure that ran.
 
 ### 3.2 Modes
 
@@ -227,7 +227,7 @@ copies of the state.
 
 ### 3.5 The MCP driver
 
-`--binding mcp` drives the tool as an MCP server over stdio (MCP binding 1.2). The fixture's `serve.mcp` entry (§5)
+`--binding mcp` drives the tool as an MCP server over stdio (ATIP-0012 1.1). The fixture's `serve.mcp` entry (§5)
 says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp.env`.
 
 - **Once per sequence**, as on HTTP (§3.4): a server of its own in each fresh copy, living as long as its sequence and
@@ -235,8 +235,7 @@ says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp
   before discovery the effects are unknown, so a setup request tries `read`, `write` and `destructive` until one is not
   `WRONG_TOOL`.
 - **MCP `2026-07-28` alone.** There is no handshake: every request carries `io.modelcontextprotocol/protocolVersion`
-  `2026-07-28`, `io.modelcontextprotocol/clientCapabilities` and `io.modelcontextprotocol/clientInfo` in `_meta` (MCP
-  binding 2.3). A server is ready once it answers `server/discover`, with a result or an error, within the fixture's
+  `2026-07-28`, `io.modelcontextprotocol/clientCapabilities` and `io.modelcontextprotocol/clientInfo` in `_meta` (ATIP-0012 2). A server is ready once it answers `server/discover`, with a result or an error, within the fixture's
   time limit; what it writes while it starts is so not taken for an effect of the first request.
 - **Requests.** A request renders by MCP binding Table T9: `tools/call` with `name` the effect of its operation (from the catalog;
   `read` before discovery and for an id the catalog does not hold) and `arguments` `{operation, arguments}`; a request
@@ -246,7 +245,7 @@ says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp
   request and its response belong to the call; a request of the server is answered at once with the JSON-RPC error
   `-32601`, so that a server waiting for an answer cannot hold the call. A line of stdout that is no JSON-RPC message is
   kept for `L0.mcp-result`.
-- **Outcome.** MCP binding Table T3: a call of an umbrella tool answers a result, `isError: true` exactly when `ok` is `false`
+- **Outcome.** MCP binding ATIP-0013 Table T3: a call of an umbrella tool answers a result, `isError: true` exactly when `ok` is `false`
   (`isError` omitted is `false`) (`L0.outcome`); the JSON-RPC error of an unknown tool is `L0.mcp-unknown-tool`'s.
 - **What MCP has not.** There is no bare request (a call without `operation` is `MISSING_ARGUMENT`, MCP binding 2.1.2),
   so `L0.bare` does not run on MCP and `L1.mcp-resolution` owns that call. There is no stream frame: a stream
@@ -378,7 +377,7 @@ only".
 | L0.no-null | M | I | Envelope | no `null` outside `data` | ATIP-0001 1.4 |
 | L0.compact | M | I | Envelope | every JSON document is one compact line | ATIP-0001 1 |
 | L0.contract | M | I | Envelope | every document declares `atip/2` and the minor `2.0` | ATIP-0001 1.5, ATIP-0004 2.4 |
-| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | ATIP-0001 1.2, ATIP-0002 1.3; cli 6.1; http 4.1; mcp 4.1 |
+| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | ATIP-0001 1.2, ATIP-0002 1.3; ATIP-0011 1.1; http 4.1; ATIP-0013 3 |
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | ATIP-0002 1.2, 2.2, 5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | ATIP-0002 5, ATIP-0003 1, ATIP-0002 6 |
 | L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, ATIP-0008 2 |
@@ -387,13 +386,13 @@ only".
 | L0.unknown-argument | M | I | CLI only | the probe with an unknown option is refused as an input problem of the probe's operation | core 4.4; cli 6.4 |
 | L0.version | M | I | CLI only | `--version` exits 0, prints on stdout, nothing on stderr | cli 5.1.1 |
 | L0.version-format | S | I | CLI only | `--version` prints one line `<tool> <version>` | cli 5.1.1 |
-| L0.text-refusal | M | I | CLI only | an unknown operation in text mode prints nothing on stdout, its error on stderr, and exits 2 | cli 4.3 |
-| L0.json-mode | M | I | CLI only | `--json` before or after an unknown option still gives an envelope; after `--` it selects nothing; a JSON-mode request prints a document | cli 3.1.4 |
-| L0.one-document | M | I | CLI only | stdout of a JSON-mode answer that is no stream is one document and one newline | cli 4.1 |
-| L0.stderr | M | I | CLI only | stderr of a JSON-mode answer carries neither the result nor the error | cli 4.2 |
-| L0.stderr-quiet | S | I | CLI only | stderr of a JSON-mode answer is empty | cli 4.2 |
-| L0.no-prompt | M | I | CLI only | a request leaving a required value out is refused at once with stdin at end of file, and (deep) on a terminal | cli 4.4 |
-| L0.no-env-switch | M | D | CLI only | the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`, `TERM` set and on a terminal, in JSON and text mode | cli 3.1.3 |
+| L0.text-refusal | M | I | CLI only | an unknown operation in text mode prints nothing on stdout, its error on stderr, and exits 2 | ATIP-0010 2.3 |
+| L0.json-mode | M | I | CLI only | `--json` before or after an unknown option still gives an envelope; after `--` it selects nothing; a JSON-mode request prints a document | ATIP-0010 1.4 |
+| L0.one-document | M | I | CLI only | stdout of a JSON-mode answer that is no stream is one document and one newline | ATIP-0010 2.1 |
+| L0.stderr | M | I | CLI only | stderr of a JSON-mode answer carries neither the result nor the error | ATIP-0010 2.2 |
+| L0.stderr-quiet | S | I | CLI only | stderr of a JSON-mode answer is empty | ATIP-0010 2.2 |
+| L0.no-prompt | M | I | CLI only | a request leaving a required value out is refused at once with stdin at end of file, and (deep) on a terminal | ATIP-0010 2.4 |
+| L0.no-env-switch | M | D | CLI only | the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`, `TERM` set and on a terminal, in JSON and text mode | ATIP-0010 1.3 |
 | L0.http-status | M | I | HTTP only | a success of an operation without `async` is `201` with `Location` on a non-dry-run `create` and `200` otherwise; a failure has the status of its code's condition in HTTP binding Table T3 (`400` or `422` for `INPUT_INVALID` by reason, `410` or `409` for `EXPIRED` by field, `422` for a `verdict` code, `429` for `LIMITED`) | http 4.1, 4.2 |
 | L0.http-content-type | M | I | HTTP only | a non-stream success is `application/json`; a failure is `application/problem+json` with RFC 9457 `type` (`{base}/{surface}/schema/errors/<CODE>`), `title`, `status` and `detail`; discovery answers carry `Cache-Control` with `max-age` and an `ETag`, and every other answer `Cache-Control: no-store` | http 3.1.1, 3.1.2, 3.5, 6.1 |
 | L0.http-method | M | I | HTTP only | a method no operation of the route takes is `405` with `Allow`, `INPUT_INVALID` `SYNTAX` at `""`; `OPTIONS` is `204` with `Allow`, `Accept-Query` where the route takes `QUERY`, and `Link: <{base}/{surface}/openapi.json>; rel="service-desc"`; every response on a route that takes `QUERY` (except a `401` `MISSING`) carries `Accept-Query: application/json`; from L1, `POST` to `/{surface}/openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` | http 2.2.1, 2.2.3, 4.3 step 4, 5.2 |
@@ -403,10 +402,10 @@ only".
 | L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes (with `Content-Length` or chunked) is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""` with `Connection: close`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 9, 4.4 |
 | L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.3.3, 4.3 step 10 |
 | L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each present only when the catalog has an operation of its effect, with the fixed description, the `inputSchema` whose `operation` is an `enum` of the ids of that effect in the catalog's order, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`); the result has `resultType` `"complete"`, no `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"` or `"private"` | mcp 5.2.1, 5.2.2 |
-| L0.mcp-result | M | I | MCP only | every call of an umbrella tool answers a result (`-32603` aside) of `resultType` `"complete"` whose `structuredContent` is the envelope and whose `content` is one text block holding the same JSON; no `nextCursor`; stdout holds JSON-RPC messages only | mcp 3.1, 3.2, 4.1, 2.2.4 |
-| L0.mcp-unknown-tool | M | I | MCP only | a call of a tool that is none of the three (an operation id among them) is the JSON-RPC error `-32602` whose `data` is a refusal `OPERATION_NOT_FOUND` with `expected` the three names | mcp 2.1.2 step 1, 4.1 |
+| L0.mcp-result | M | I | MCP only | every call of an umbrella tool answers a result (`-32603` aside) of `resultType` `"complete"` whose `structuredContent` is the envelope and whose `content` is one text block holding the same JSON; no `nextCursor`; stdout holds JSON-RPC messages only | ATIP-0013 1, 2, 3, mcp 2.2.4 |
+| L0.mcp-unknown-tool | M | I | MCP only | a call of a tool that is none of the three (an operation id among them) is the JSON-RPC error `-32602` whose `data` is a refusal `OPERATION_NOT_FOUND` with `expected` the three names | mcp 2.1.2 step 1, ATIP-0013 3 |
 | L0.mcp-no-prompt | M | I | MCP only | the server sends no request (`elicitation/create`, `sampling/createMessage`, any other) during a call | mcp 2.2.4 |
-| L0.mcp-revision | M | I | MCP only | `tools/list` of revision `2025-11-25` is the JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested: "2025-11-25"}`; an `initialize`, and a `tools/list` without `clientCapabilities`, are `-32602`; none answers a result | mcp 1.2, 2.3 |
+| L0.mcp-revision | M | I | MCP only | `tools/list` of revision `2025-11-25` is the JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested: "2025-11-25"}`; an `initialize`, and a `tools/list` without `clientCapabilities`, are `-32602`; none answers a result | ATIP-0012 1.1, 2 |
 | L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of HTTP binding Table T10: an invalid credential before the route, a missing caller before the method, the method before the media type, the media type before the query string, the query string before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
 
 ### L1
@@ -442,7 +441,7 @@ only".
 | L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.1, 7.2 |
 | L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | cli 2.2, 2.3.2 |
 | L1.http-request | M | I | HTTP only | `QUERY /{surface}/schema` with an empty body or an empty chunked body of `application/json`, and with `application/json; charset=utf-8`, answers the tree its `GET` answers | http 2.2.1, 2.3.3 |
-| L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills.list` and `skills.get` | mcp 5.1.3, 5.1.4 |
+| L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills.list` and `skills.get` | mcp 5.1.3, ATIP-0012 3.1 |
 | L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4, 14.5 |
 | L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made | core 3.5, 12.2.2 |
 | L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 3.5 |

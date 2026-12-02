@@ -217,6 +217,9 @@ const scan = (source: Source) => {
     let last: Citation | undefined
     for (const c of found) if (c.path === source.path && c.kind === "section" && c.end !== undefined && c.end <= at && (last?.end ?? -1) < c.end) last = c
     if (last?.doc !== undefined && last.doc.startsWith("binding-") && last.end !== undefined && /^[\s,;(`]*(?:and |or |of )?\s*$/.test(text.slice(last.end, at))) return last.doc
+    // the numbered specification named right before the table: `ATIP-0011 Table T3`
+    const numbered = /(?<![\w-])([A-Z]{2,4}-\d{4})`?\s+$/.exec(text.slice(Math.max(0, at - 24), at))?.[1]
+    if (numbered !== undefined && STEMS.includes(numbered)) return numbered
     // the binding named right before the table: `HTTP binding Table T2`, `binding-http Table T2`
     const named = new RegExp(String.raw`(?:(${alt(BINDINGS.map((b) => b.toUpperCase()))})\s+binding|binding-(${BINDING_WORDS})(?:\.md)?)\`?\s+$`).exec(text.slice(Math.max(0, at - 24), at))
     const b = (named?.[1] ?? named?.[2])?.toLowerCase()
@@ -246,8 +249,14 @@ const scan = (source: Source) => {
     const names = m[0].match(/T\d+[a-z]?/g) ?? []
     const steps = stepsOf(m[1])
     const every = m[2] !== undefined
-    const doc = nearestDocBefore(m.index) ?? (source.doc?.startsWith("binding-") ? source.doc : undefined) ?? (bindingOfPath(source.path) === undefined ? undefined : `binding-${bindingOfPath(source.path)}`)
+    const near = nearestDocBefore(m.index)
+    const doc = near ?? (source.doc?.startsWith("binding-") ? source.doc : undefined) ?? (bindingOfPath(source.path) === undefined ? undefined : `binding-${bindingOfPath(source.path)}`)
     for (const name of names) {
+      // a table named inside the specification that holds it is that specification's own
+      if (near === undefined && !every && source.doc !== undefined && NUMBERED.includes(source.doc) && anchors.get(source.doc)?.tables.has(name) === true) {
+        add(m.index, m.index + m[0].length, { form: "Table T<n> (own specification)", doc: source.doc, anchor: name, steps, kind: "table" })
+        continue
+      }
       // a table that only one binding has needs no more to say which
       const only = BINDINGS.filter((b) => anchors.get(`binding-${b}`)?.tables.has(name))
       if (doc === undefined && !every && only.length === 1) add(m.index, m.index + m[0].length, { form: "Table T<n> (one binding has it)", doc: `binding-${only[0]}`, anchor: name, steps, kind: "table" })

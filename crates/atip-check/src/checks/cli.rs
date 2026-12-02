@@ -125,8 +125,7 @@ fn version(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L0.text-refusal`: an unknown operation in text mode prints nothing on stdout, its error on stderr, and exits 2 (CLI
-/// binding 4.3).
+/// `L0.text-refusal`: an unknown operation in text mode prints nothing on stdout, its error on stderr, and exits 2 (ATIP-0010 2.3).
 fn text_refusal(ctx: &mut Ctx<'_>) -> Res<()> {
     let answer = send_call(ctx, &Call::new(["nosuch-xyz"]))?;
     let outcome = answer.cli();
@@ -147,7 +146,7 @@ fn text_refusal(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L0.unknown-argument` and `L0.json-mode`: the probe with an unknown option is refused as an input problem of the
 /// probe's operation, and in JSON mode with `--json` before or after the unknown option; after `--`, `--json` is an
-/// operand and selects nothing (CLI binding 3.1.4, 6.4).
+/// operand and selects nothing (ATIP-0010 1.4, CLI binding 6.4).
 fn probe_variants(ctx: &mut Ctx<'_>) -> Res<()> {
     let Some(probe) = ctx.probe() else {
         for id in ["L0.unknown-argument", "L0.json-mode"] {
@@ -342,7 +341,7 @@ fn missing_value(ctx: &Ctx<'_>) -> Option<Request> {
 }
 
 /// `L0.no-prompt`: a request that leaves a required value out is refused at once, with stdin at end of file and, in a
-/// deep run, with stdin and stdout on a terminal (CLI binding 4.4).
+/// deep run, with stdin and stdout on a terminal (ATIP-0010 2.4).
 fn no_prompt(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.no-prompt";
     let Some(request) = missing_value(ctx) else {
@@ -407,7 +406,7 @@ pub const SWITCHES: [(&str, &str); 5] = [
 ];
 
 /// `L0.no-env-switch`: the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`,
-/// `TERM` set and with stdout on a terminal, in JSON mode and in text mode (CLI binding 3.1.3).
+/// `TERM` set and with stdout on a terminal, in JSON mode and in text mode (ATIP-0010 1.3).
 fn no_env_switch(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.no-env-switch";
     let Some(probe) = ctx.probe() else {
@@ -1197,7 +1196,7 @@ fn text_effects(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// The checks of the CLI binding over every answer of the run, in JSON mode: one document on stdout and nothing on stderr
-/// (CLI binding 4.1, 4.2).
+/// (ATIP-0010 2.1, 2.2).
 pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.cli().call.json_mode() {
         one_document(ctx, answer);
@@ -1205,8 +1204,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     }
 }
 
-/// `L0.one-document`: stdout of a JSON-mode answer that is no stream is exactly one JSON document and one newline (CLI
-/// binding 4.1).
+/// `L0.one-document`: stdout of a JSON-mode answer that is no stream is exactly one JSON document and one newline (ATIP-0010 2.1).
 fn one_document(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.is_stream() || answer.ended_early() || answer.documents.is_empty() {
         return;
@@ -1231,7 +1229,7 @@ fn one_document(ctx: &mut Ctx<'_>, answer: &Answer) {
 }
 
 /// `L0.stderr`, `L0.stderr-quiet`: stderr of a JSON-mode answer carries neither the result nor the error, and is empty
-/// (CLI binding 4.2).
+/// (ATIP-0010 2.2).
 fn stderr(ctx: &mut Ctx<'_>, answer: &Answer) {
     let outcome = answer.cli();
     if outcome.stderr.is_empty() {

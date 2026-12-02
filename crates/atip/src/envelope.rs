@@ -289,12 +289,12 @@ impl<T> Envelope<T> {
         }
     }
 
-    /// The CLI exit status of this answer (CLI binding 6.1).
+    /// The CLI exit status of this answer (ATIP-0011 1.1).
     pub fn exit(&self) -> u8 {
         self.outcome().exit()
     }
 
-    /// The MCP `isError` of this answer (MCP binding 4.1).
+    /// The MCP `isError` of this answer (ATIP-0013 3).
     pub fn is_error(&self) -> bool {
         self.outcome().is_error()
     }
@@ -412,7 +412,7 @@ pub fn line<T: Serialize + ?Sized>(document: &T) -> String {
     serde_json::to_string(document).expect("a protocol document serializes to JSON")
 }
 
-/// Prints `line` on stdout, ended by one newline (CLI binding 4.1).
+/// Prints `line` on stdout, ended by one newline (ATIP-0010 2.1).
 pub fn print_line(line: &str) {
     println!("{line}");
 }

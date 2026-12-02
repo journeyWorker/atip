@@ -131,7 +131,7 @@ pub struct Check {
     pub id: &'static str,
     pub strength: Strength,
     pub result: CheckResult,
-    /// The sections of the contract the check enforces (`ATIP-0001 1.4`, `cli 4.1`).
+    /// The sections of the contract the check enforces (`ATIP-0001 1.4`, `ATIP-0010 2.1`).
     pub rules: Vec<&'static str>,
     /// Why the check failed, or which fixture entry it lacks: the first three findings.
     #[serde(default, skip_serializing_if = "Option::is_none")]

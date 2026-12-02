@@ -1,4 +1,4 @@
-//! One run of `atip`: read the request, run its operation, print, exit (CLI binding 4, 6).
+//! One run of `atip`: read the request, run its operation, print, exit (ATIP-0010 2, ATIP-0011 1).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ pub fn main(args: &[OsString]) -> ExitCode {
     std::panic::set_hook(Box::new(|_| {}));
     let outcome = std::panic::catch_unwind(|| execute(args))
         .unwrap_or_else(|payload| Outcome::Answer(Box::new(internal(&payload))));
-    // Every request of the run is over: only now does a closed stdout end the process by signal (CLI binding 6.3).
+    // Every request of the run is over: only now does a closed stdout end the process by signal (ATIP-0011 1.2).
     platform::restore_sigpipe();
     match outcome {
         Outcome::Text(text) => {
@@ -43,7 +43,7 @@ enum Outcome {
 }
 
 /// Prints `answer`: the envelope in JSON mode; in text mode the text or `data` of a success on stdout, a failure's report
-/// on stdout and its error on stderr (a refusal prints nothing on stdout, CLI binding 4.3).
+/// on stdout and its error on stderr (a refusal prints nothing on stdout, ATIP-0010 2.3).
 fn print(answer: &Answer, json: bool) {
     if json {
         atip::print_line(&atip::line(&answer.envelope));

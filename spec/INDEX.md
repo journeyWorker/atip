@@ -14,3 +14,7 @@
 | ATIP-0007 | Caller identity | draft | mandatory | tool | — | [ATIP-0007-caller-identity.md](ATIP-0007-caller-identity.md) |
 | ATIP-0008 | Effects | draft | mandatory | tool | — | [ATIP-0008-effects.md](ATIP-0008-effects.md) |
 | ATIP-0009 | Conformance | draft | mandatory | tool, caller | — | [ATIP-0009-conformance.md](ATIP-0009-conformance.md) |
+| ATIP-0010 | CLI JSON mode | draft | mandatory | tool, caller | — | [ATIP-0010-cli-json-mode.md](ATIP-0010-cli-json-mode.md) |
+| ATIP-0011 | CLI exit status | draft | mandatory | tool | — | [ATIP-0011-cli-exit-status.md](ATIP-0011-cli-exit-status.md) |
+| ATIP-0012 | MCP revision | draft | mandatory | tool | — | [ATIP-0012-mcp-revision.md](ATIP-0012-mcp-revision.md) |
+| ATIP-0013 | MCP result | draft | mandatory | tool, caller | — | [ATIP-0013-mcp-result.md](ATIP-0013-mcp-result.md) |
