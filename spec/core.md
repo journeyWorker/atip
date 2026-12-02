@@ -91,7 +91,7 @@ same operation document on both once the removals of 12.2.2 are made (an argumen
 `input.maxItems`, batch and artifact outputs). The same request (`{operation, arguments}`) in the same state MUST
 answer the same envelope on both bindings, apart from the values that differ between two runs of that request on one
 binding (an id or a time the tool makes). A binding's own framing of the answer (an exit status, an HTTP status and the
- four top-level RFC 9457 problem members of `spec/binding-http.md` 3.1.2, an MCP task wrapper, a stream frame) is not
+ four top-level RFC 9457 problem members of ATIP-0015 1.1, an MCP task wrapper, a stream frame) is not
 part of the envelope.
 
 3.6. **Testing** (informative). Conformance is defined by the specification alone. `approaches/checker.md` describes

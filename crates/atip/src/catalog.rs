@@ -1261,7 +1261,7 @@ impl Catalog {
         }]
     }
 
-    /// The HTTP statuses an operation's failures map to (HTTP binding 5.2.1, Table T3): those of its declared codes and
+    /// The HTTP statuses an operation's failures map to (HTTP binding 5.2.1, ATIP-0014 Table T3): those of its declared codes and
     /// its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, and `415` for a method with a
     /// body, ascending.
     pub fn failure_statuses(&self, operation: &Value, has_body: bool) -> Vec<u16> {

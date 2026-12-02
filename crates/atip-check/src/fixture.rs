@@ -168,7 +168,7 @@ pub struct HttpServe {
     /// The headers of a valid credential, sent with every request but the ones that check authentication.
     #[serde(default)]
     pub credentials: BTreeMap<String, String>,
-    /// The operations that answer a request without a caller: the deployment's choice (HTTP binding 4.3.3).
+    /// The operations that answer a request without a caller: the deployment's choice (ATIP-0017 2.1).
     #[serde(default)]
     pub open: Vec<String>,
 }

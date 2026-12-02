@@ -1,4 +1,4 @@
-//! Each binding's outcome signal (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3): the CLI exit status, the HTTP status, MCP's `isError`.
+//! Each binding's outcome signal (ATIP-0011 Table T3, ATIP-0014 Table T3, ATIP-0013 Table T3): the CLI exit status, the HTTP status, MCP's `isError`.
 //!
 //! Every answer has one [`Outcome`] (success, a failure after the operation ran, or a refusal), read from `ok` and
 //! `error.refused`; the CLI maps it to an exit status ([`Outcome::exit`]) and MCP to `isError`
@@ -54,10 +54,10 @@ impl Outcome {
 }
 
 /// The reasons of `INPUT_INVALID` that say the HTTP request frame itself is malformed: `400`, every other is `422`
-/// (HTTP binding 4.2 note 1).
+/// (ATIP-0014 4 note 1).
 pub const FRAMING_REASONS: [&str; 3] = ["SYNTAX", "NOT_JSON", "NOT_OBJECT"];
 
-/// The HTTP status of a condition with no other fact to read (HTTP binding 4.1, Table T3); `FAILED` is `500` here, `422`
+/// The HTTP status of a condition with no other fact to read (ATIP-0014 3, Table T3); `FAILED` is `500` here, `422`
 /// for a verdict.
 pub const fn condition_status(condition: Condition) -> u16 {
     match condition {
@@ -75,7 +75,7 @@ pub const fn condition_status(condition: Condition) -> u16 {
     }
 }
 
-/// The HTTP status of a failure (HTTP binding 4.1, Table T3, and 4.2 note 1): `401` for `AUTHENTICATION_REQUIRED`;
+/// The HTTP status of a failure (ATIP-0014 3, Table T3, and ATIP-0014 4 note 1): `401` for `AUTHENTICATION_REQUIRED`;
 /// `400` for `INPUT_INVALID` with a framing reason (`SYNTAX`, `NOT_JSON`, `NOT_OBJECT`) and `422` for any other;
 /// `410` for an `EXPIRED` code on `/id` and `409` on anything else; `422` for a `FAILED` verdict and `UNVERIFIABLE`;
 /// else the status of the code's condition; `500` for `INTERNAL` and a code no condition reads. A `405` or `415` of the
@@ -105,7 +105,7 @@ pub fn failure_status(error: &Error) -> u16 {
     }
 }
 
-/// Every HTTP status a failure with `code` can map to, ascending (HTTP binding Table T3), for the responses of a derived OpenAPI
+/// Every HTTP status a failure with `code` can map to, ascending (ATIP-0014 Table T3), for the responses of a derived OpenAPI
 /// document (HTTP binding 5.2.1): `INPUT_INVALID` is `400` or `422`; an `EXPIRED` code is `409`, or `410` as well on an
 /// operation that takes an item `id` (`item`); a `FAILED` code registered as a `verdict` is `422`.
 pub fn code_statuses(code: &str, verdict: bool, item: bool) -> Vec<u16> {

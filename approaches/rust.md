@@ -82,7 +82,7 @@ code's name: in a `const` table that is a compile error. A reason is registered 
 serializes as the `errors` answer (`doc::errors_doc`), the warning table as `warnings` (`doc::warnings_doc`).
 
 `refused` travels inside the error on every binding; each binding maps the outcome itself:
-`Envelope::exit()` (CLI 0, 1, 2), `atip::failure_status(&error)` (HTTP binding Table T3), `Envelope::is_error()` (MCP). A stop
+`Envelope::exit()` (CLI 0, 1, 2), `atip::failure_status(&error)` (ATIP-0014 Table T3), `Envelope::is_error()` (MCP). A stop
 part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` (`plan::stopped_part_way`); the reasons of
 such a row are `refusal_reasons(rows)` (ATIP-0002 3.2).
 

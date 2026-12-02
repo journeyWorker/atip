@@ -1,6 +1,6 @@
 //! The fake tool's HTTP binding: `fake serve` listens on the loopback interface under the base `/fake` and serves the
 //! same operations, on the same state (the working directory), with the `atip` crate's HTTP adapter (`atip::http`): the
-//! routes the catalog folds under `/fake/v1`, the order of Table T10, the statuses and headers of Table T3, problem
+//! routes the catalog folds under `/fake/v1`, the order of Table T10, the statuses and headers of ATIP-0014 Table T3, problem
 //! details, event streams, and the discovery routes. `FAKE_TOKEN` in the environment makes it take
 //! `Authorization: Bearer <token>` on every route; `schema`, `skills.list`, `skills.get` and the discovery routes answer
 //! without one. Each seed named `http…` breaks one rule of the binding.

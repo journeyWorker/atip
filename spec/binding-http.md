@@ -29,8 +29,8 @@ Events (SSE), and how an OpenAPI 3.2.1 document is derived mechanically from the
 | Control arguments | `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters (`?limit=50&fields=name,profile.name`) | 2.3 |
 | `idempotencyKey` | Reserved argument `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (`"k-7"`) | 2.3, 3.4 |
 | All other arguments (`where`, `sort`, `include`, operation arguments, `create` `id`) | Members of the input document | UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | 2.3 |
-| Success response | `{ok: true, data, meta}` | `200 OK` (`201 Created` with `Location` on `create`; `202 Accepted` with `Location` on `async` start), `Content-Type: application/json`, compact envelope body | 3.1, 4.1 |
-| Failure response | `{ok: false, error, data?, meta}` | Deterministic 4xx/5xx status (Table T3), `Content-Type: application/problem+json`, RFC 9457 object (`type`, `title`, `status`, `detail`) carrying `ok`, `error`, `data?`, `meta` | 3.1.2, 4.1 |
+| Success response | `{ok: true, data, meta}` | `200 OK` (`201 Created` with `Location` on `create`; `202 Accepted` with `Location` on `async` start), `Content-Type: application/json`, compact envelope body | ATIP-0014 1.1, ATIP-0014 3 |
+| Failure response | `{ok: false, error, data?, meta}` | Deterministic 4xx/5xx status (ATIP-0014 Table T3), `Content-Type: application/problem+json`, RFC 9457 object (`type`, `title`, `status`, `detail`) carrying `ok`, `error`, `data?`, `meta` | ATIP-0015 1.1, ATIP-0014 3 |
 | Stream | `start`, `event`, `end` items | HTTP `200 OK`, `Content-Type: text/event-stream` (`event: start\|event\|end`, `data: <JSON>`) | 6 |
 | Step `{operation, arguments}` | Transport-free step in `meta.next` | Folded from the catalog tree into method, path, URL query parameters, `Idempotency-Key` and JSON body | 3.3 |
 | Discovery | `schema`, `skills.list`, `skills.get` | `GET`/`QUERY /{surface}/schema`, `GET /{surface}/schema/errors/{CODE}`, `GET /{surface}/skills`, `GET`/`QUERY /{surface}/skills/{id}`, derived `GET /{surface}/openapi.json`, and `/.well-known/api-catalog` (SHOULD) | 5 |
@@ -111,7 +111,7 @@ the segments from left to right against the HTTP catalog using the collision rul
 `required: true` body argument, and accepts `QUERY` unless the operation declares no body arguments at all (an operation
 that takes only `id`, `parent` and control arguments, such as a `get` on a collection without `query.relations`, takes
 only `GET`, `HEAD` and `OPTIONS`). Every response (2xx, 304, 4xx or 5xx, `OPTIONS` included) from a route that accepts
-`QUERY`—except a `401 Unauthorized` response with `reason: "MISSING"` (4.3.3)—MUST carry the header
+`QUERY`—except a `401 Unauthorized` response with `reason: "MISSING"` (ATIP-0017 2.1)—MUST carry the header
 `Accept-Query: application/json` (an RFC 9651 Structured Field List, RFC 10008 §3).
 
 2.2.3. **`OPTIONS`.** Every route that serves one or more operations (and every discovery route of 5.2) accepts
@@ -173,86 +173,19 @@ unknown body property with HTTP `422 Unprocessable Content`, `INPUT_INVALID`, re
 - `Accept` request headers are not negotiated: the server always responds with `application/json` (on 2xx),
   `application/problem+json` (on 4xx/5xx), or `text/event-stream` (on a started stream).
 
-2.3.4. **Credentials.** Credentials arrive through HTTP authentication headers (such as `Authorization: Bearer <token>`,
-RFC 9110) and never as members of the JSON request body (ATIP-0007 1.1). A request that presents a valid
-credential has a **caller**; a request that presents none has no caller and proceeds to route, method and caller checks
-(steps 2 to 5 of Table T10); a request that presents an invalid or expired credential is refused at step 1 (`401`).
-Which operations answer a request without a caller (typically `schema`, `skills.list` and `skills.get`) is the
-deployment's choice; the catalog does not record it.
+2.3.4. Moved to `ATIP-0017` 1.1.
 
 ## 3. Response framing, step rendering, caching and exchanges
 
-### 3.1. Success and failure response bodies (Table T4)
+### 3.1. Success and failure response bodies
 
-3.1.1. **Success body (`application/json`).** Every non-stream 2xx response (`200 OK`, `201 Created`, `202 Accepted`)
-has `Content-Type: application/json` and a body consisting of one compact UTF-8 JSON success envelope
-(`schema/envelope.schema.json`, ATIP-0001 1): `{ok: true, data, meta}`.
+3.1.1. Moved to `ATIP-0014` 1.1.
 
-3.1.2. **Failure body (`application/problem+json`, RFC 9457).** Every 4xx or 5xx response handled by the tool has
-`Content-Type: application/problem+json` and a body consisting of one compact UTF-8 JSON object that combines the four
-standard RFC 9457 problem details members with the entire `atip/2` failure envelope (`ok`, `error`, optional partial
-`data`, `meta`) at the top level:
+3.1.2. Moved to `ATIP-0015` 1.1.
 
-```json
-{
-  "type": "/v1/schema/errors/MEMBER_NOT_FOUND",
-  "title": "No member has this identifier",
-  "status": 404,
-  "detail": "no member has id 41",
-  "ok": false,
-  "error": {
-    "code": "MEMBER_NOT_FOUND",
-    "reason": "NEVER_EXISTED",
-    "message": "no member has id 41",
-    "retryable": false,
-    "refused": true,
-    "field": "/id",
-    "hint": {
-      "text": "list the members",
-      "operation": "members.list",
-      "arguments": {}
-    }
-  },
-  "meta": {
-    "operation": "members.get",
-    "contract": "atip/2",
-    "contractVersion": "2.0",
-    "schemaVersion": "1.0",
-    "tool": "acme",
-    "toolVersion": "1.0.0"
-  }
-}
-```
+### 3.2. Standard verbs, preview and commit, paging and field selection
 
-| Member | Value | Rule |
-|---|---|---|
-| `type` | `"{base}/{surface}/schema/errors/<error.code>"` | Relative URI path to the code's registry entry on this deployment (`GET /{surface}/schema/errors/<CODE>`, 5.1.3). |
-| `title` | The code's registered `meaning` from the error registry | Constant across occurrences of `<error.code>` (RFC 9457 §3.1.3). |
-| `status` | The HTTP status code integer (`400`, `404`, `422`, …) | MUST equal the HTTP response status code (RFC 9457 §3.1.2). |
-| `detail` | `error.message` | Equal to `error.message` (RFC 9457 §3.1.4). |
-| `instance` | OPTIONAL URI reference identifying this occurrence | Omitted unless the deployment assigns one (RFC 9457 §3.1.5). |
-| `ok`, `error`, `data` (optional), `meta` | The exact `atip/2` failure envelope members (ATIP-0001, ATIP-0002) | RFC 9457 §3.2 extension members. Stripping `type`, `title`, `status`, `detail` and `instance` yields the exact `schema/envelope.schema.json` failure envelope for parity checks (`spec/core.md` 3.5). |
-
-### 3.2. Standard verbs, preview and commit, paging and field selection (Tables T5, T6)
-
-- **Creating an item (`create`, `POST /{surface}/c`)**: When a `create` operation creates its item (`ok: true`, and not a
-  `dryRun`), it responds with HTTP `201 Created` and sets `Location: {base}/{surface}[/{parent_collection}/{parent}]/c/{data.id}`.
-  When invoked with `"dryRun": true` in the body, it creates nothing and responds with HTTP `200 OK` and no `Location`
-  header.
-- **Preview and commit (`spec/core.md` 7.5, Table T5)**: Invoking a `destructive` operation (`DELETE /{surface}/c/{id}`,
-  `PATCH /{surface}/c/{id}`, or `POST /{surface}/c/.../{verb}`) without `commit=true` in the URL query string computes
-  the preview plan, changes nothing, and responds with HTTP `200 OK` (`data.planDigest`, `data.effects`,
-  `data.committed: false`, and the commit step in `meta.next[0]`). Invoking the same route with
-  `?commit=true&planDigest=<percent-encoded digest>` commits the plan (`200 OK`, `data.committed: true`) or, if the
-  recomputed digest differs, refuses with HTTP `409 Conflict` and `PLAN_STALE`. HTTP `If-Match` is neither required nor
-  read for plan digests.
-- **Paging, field selection and queries (`spec/core.md` 8, Table T6)**: `limit`, `cursor`, `all` and `fields` travel in
-  the URL query string (`?limit=50&fields=name,profile.name`); `where`, `sort` and `include` travel in the `QUERY` JSON
-  request body (`spec/annex-query.md`). A `list` response carries `data.items` and `meta.page`. When a `list` request was
-  made with `GET` (or `HEAD`) and `meta.page.nextCursor` is present, the response MUST also carry
-  `Link: <{same path and query with cursor replaced by nextCursor}>; rel="next"` (RFC 8288). When the `list` request was
-  made with `QUERY`, the response MUST NOT carry a `rel="next"` `Link` header, because following a link with `GET` would
-  drop the `QUERY` body. A bad cursor (`CURSOR_INVALID`, `field` `"/cursor"`) returns HTTP `422 Unprocessable Content`.
+Moved to `ATIP-0014` 2.
 
 ### 3.3. Rendering a step `{operation, arguments}` to an HTTP request (Table T9)
 
@@ -313,82 +246,30 @@ framing with `400`, reason `SYNTAX`).
 
 ### 3.5. Caching (`Cache-Control`, `ETag`, `304 Not Modified`)
 
-Because `GET` and `QUERY` responses and `404`, `405`, `410` and `501` status codes are cacheable by default under RFC
-9110 and RFC 10008, every HTTP response from an ATIP server MUST carry an explicit `Cache-Control` header (RFC 9111):
-
-| Response | Required caching headers and behaviour |
-|---|---|
-| Every operation response (2xx, 4xx or 5xx), except `schema`, `skills.list` and `skills.get` on success | `Cache-Control: no-store` |
-| Successful (`200 OK`) response of `schema`, `skills.list`, `skills.get`, `GET /{surface}/openapi.json`, `GET /{surface}/schema/errors/{CODE}`, and `GET /.well-known/api-catalog` | `Cache-Control: public, max-age=<n>` (when the catalog is identical for all callers) or `Cache-Control: private, max-age=<n>` (when filtered by caller authorisation), where `<n>` is a non-negative integer chosen by the deployment, together with `ETag` computed over the response `data` (weak `W/"..."` when `meta` varies per request) |
-| Any of the cacheable discovery/guide routes above when the request carries a matching `If-None-Match` header (`GET`, `HEAD` or `QUERY`) | HTTP `304 Not Modified` with the same `Cache-Control` and `ETag` headers and an empty body (weak comparison per RFC 9110 §13.1.2) |
+Moved to `ATIP-0016` 1.
 
 ## 4. Outcome, HTTP status mapping and request processing order
 
-### 4.1. Condition-to-status mapping (Table T3)
+### 4.1. Condition-to-status mapping
 
-`ok` is `true` if and only if the HTTP status code is `2xx` (`200`, `201`, `202`). On failure (`ok: false`), the HTTP
-status code is determined strictly by the framing failure rule of 4.3 (Table T10) or by `error.code`, its condition and
-its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a call site:
-
-| Outcome, condition or core code | `error.refused` | HTTP status | Required response headers |
-|---|---|---|---|
-| Success (`ok: true`, general, including preview of a `destructive` operation and `dryRun: true`) | — | `200 OK` | `Content-Type: application/json` (or `text/event-stream` for a stream, 6.1), `Cache-Control` (3.5); `Link: <...>; rel="next"` on a `GET` `list` with `meta.page.nextCursor` (3.2) |
-| Success (`ok: true`) on `create` that created an item (not `dryRun`) | — | `201 Created` | `Content-Type: application/json`, `Location: {base}/{surface}[/{parent_collection}/{parent}]/c/{data.id}`, `Cache-Control: no-store` |
-| Accepted async start (`ok: true`, `async` operation, 7.1) | — | `202 Accepted` | `Content-Type: application/json`, `Cache-Control: no-store`; `Location` when the monitor step without `wait`/`timeout` renders to a `GET` (7.1) |
-| Unchanged discovery or guide on `If-None-Match` (3.5) | — | `304 Not Modified` | `Cache-Control`, `ETag` (no body) |
-| Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (4.3) | `true` | `400 Bad Request` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `REQUIRED` (except `AUTHENTICATION_REQUIRED`), including `OPERATION_REQUIRED` | `true` | `400 Bad Request` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `AUTHENTICATION_REQUIRED` | `true` | `401 Unauthorized` | `Content-Type: application/problem+json`, `WWW-Authenticate` (4.3.4), `Cache-Control: no-store` |
-| `DENIED` | `true` | `403 Forbidden` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `NOT_FOUND` (`OPERATION_NOT_FOUND`, `<SUBJECT>_NOT_FOUND`, etc.) | `true` | `404 Not Found` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| Framing failure: method not allowed on route (4.3) | `true` | `405 Method Not Allowed` | `Content-Type: application/problem+json`, `Allow`, `Cache-Control: no-store` |
-| `EXISTS`, `CONFLICT`, `STALE` (`INPUT_CONFLICT`, `PLAN_STALE`, `IDEMPOTENCY_KEY_CONFLICT`, etc.) | `true` | `409 Conflict` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `EXPIRED` when `error.field` is `"/id"` (the target item itself has expired) | `true` | `410 Gone` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `EXPIRED` when `error.field` is not `"/id"` (an expired lease, token or argument in the request) | `true` | `409 Conflict` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `TOO_LARGE` (`INPUT_TOO_LARGE` with `TOO_MANY_BYTES` or `TOO_COMPLEX`, etc.) | `true` | `413 Content Too Large` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| Framing failure: unsupported media type (4.3) | `true` | `415 Unsupported Media Type` | `Content-Type: application/problem+json`, `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`, `Cache-Control: no-store` |
-| `INVALID`: input document or argument validation failure (`INPUT_INVALID` with `UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`, `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`; `CURSOR_INVALID`; tool `<SUBJECT>_INVALID`) | `true` | `422 Unprocessable Content` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (ATIP-0002 5.1) | `false` | `422 Unprocessable Content` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `LIMITED` (rate, quota or concurrency allowance exhausted) | `true` | `429 Too Many Requests` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
-| `CORRUPT` | `true` | `500 Internal Server Error` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `FAILED` (without `verdict: true`), `INCOMPLETE`, `INTERNAL` | `false` | `500 Internal Server Error` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `UNSUPPORTED` | `true` | `501 Not Implemented` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `UNAVAILABLE` (temporary overload, maintenance, held lock, unreachable backend) | `true` | `503 Service Unavailable` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
-| `TIMEOUT` (monitor with `wait: true` whose wait timed out, 7.2) | `false` | `504 Gateway Timeout` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
-
-Every response from a route that accepts `QUERY`, except a `401 Unauthorized` response with `reason: "MISSING"` (4.3.3),
-also includes `Accept-Query: application/json` (2.2.2).
+Moved to `ATIP-0014` 3.
 
 ### 4.2. Status and header semantics notes
 
-1. **`400` vs. `422` on `INPUT_INVALID`.** `400 Bad Request` is returned only when the HTTP request frame itself is
-   malformed (`reason: "SYNTAX"`, `"NOT_JSON"`, or `"NOT_OBJECT"`). Once the request frame is decoded into an input
-   document, any validation, domain, query, constraint or validator refusal (`INVALID`, including `CURSOR_INVALID`)
-   returns `422 Unprocessable Content` (RFC 9110 §15.5.21, RFC 10008 §2.1).
-2. **`error.refused` is authoritative over 4xx vs. 5xx.** Because `FAILED` with `verdict: true` and `UNVERIFIABLE` map
-   to `422` (`error.refused: false`), while `UNSUPPORTED` (`501`), `CORRUPT` (`500`) and `UNAVAILABLE` (`503`) map to
-   5xx (`error.refused: true`), a caller MUST inspect `error.refused` in the envelope—never the 4xx/5xx class alone—to
-   know whether the operation refused before starting.
-3. **`Retry-After` and rate-limit headers.** On a `429`, `503` or `504` response, the server MUST emit
-   `Retry-After: <error.retryAfter>` in the integer `delay-seconds` form (RFC 9110 §10.2.3) exactly when
-   `error.retryAfter` (ATIP-0002 1.1) is present, with the same value. A deployment MAY also emit `RateLimit` and
-   `RateLimit-Policy` headers; `atip/2` defines no core
-   fields for them, and `Retry-After` takes precedence when both are present.
-4. **Unused HTTP status codes.** `412 Precondition Failed` and `428 Precondition Required` are never used: plan digests
-   travel as the `planDigest` control argument, not in `If-Match` (3.2).
+Moved to `ATIP-0014` 4.
 
 ### 4.3. Request processing order (Table T10)
 
 A server evaluates an incoming HTTP request in the order of Table T10. The first step that fails answers immediately with
-`Content-Type: application/problem+json` (3.1.2), and no later step is evaluated:
+`Content-Type: application/problem+json` (ATIP-0015 1.1), and no later step is evaluated:
 
 | Step | Fails when | HTTP status | `error.code` and `reason` | Additional headers / `error.field` |
 |---|---|---|---|---|
 | 1. Credential | A credential is presented and is invalid or expired, on any route, the discovery routes (5.2.2) included. A request that presents none proceeds with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate`, `field` omitted |
-| 2. Route | The URL path matches no operation or discovery route: bare `{base}` or `{base}/{surface}` (`OPERATION_REQUIRED`), or an unknown path or empty segment (`OPERATION_NOT_FOUND`, 2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead (4.3.3) | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller on a closed deployment | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND` (with `expected`); or `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401`; `field` omitted |
-| 3. Caller | The matched route (or every operation on that path) requires a caller and the request has none (2.3.4). The answer is identical to step 2's `401` for an unknown route (4.3.3) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
+| 2. Route | The URL path matches no operation or discovery route: bare `{base}` or `{base}/{surface}` (`OPERATION_REQUIRED`), or an unknown path or empty segment (`OPERATION_NOT_FOUND`, 2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead (ATIP-0017 2.1) | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller on a closed deployment | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND` (with `expected`); or `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401`; `field` omitted |
+| 3. Caller | The matched route (or every operation on that path) requires a caller and the request has none (ATIP-0017 1.1). The answer is identical to step 2's `401` for an unknown route (ATIP-0017 2.1) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
 | 4. Method | The HTTP method is not accepted by any operation on the matched route (or `OPTIONS`, 2.2.3). If the method is `OPTIONS`, the server answers `204 No Content` with `Allow`, `Accept-Query` (if `QUERY` is accepted) and `Link` (2.2.3) and stops | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX` | `Allow: <methods>`, `field` `""` |
-| 5. Operation caller | When a path serves both a public operation (e.g. `GET`) and a restricted operation (e.g. `POST`) and the selected method's operation requires a caller while the request has none (4.3.3) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
+| 5. Operation caller | When a path serves both a public operation (e.g. `GET`) and a restricted operation (e.g. `POST`) and the selected method's operation requires a caller while the request has none (ATIP-0017 2.1) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
 | 6. Body presence and media type | On `GET`, `HEAD`, `DELETE`: the request has a body (2.3.3). On `QUERY`: `Content-Type` is missing (`400`) or not `application/json` (`415`). On `POST`, `PATCH`: the request has a body and `Content-Type` is missing (`400`) or not `application/json` (`415`) | `400 Bad Request` or `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX` | On `415`: `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`; `field` `""` |
 | 7. URL query parameters | A query parameter is not a control argument of the operation, is given twice, or its text value is not in the syntax of 2.3.1 | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/<control>"` when the key is one of the six control arguments, else `""` |
 | 8. `Idempotency-Key` syntax | An `Idempotency-Key` header is present and is not a valid RFC 9651 Structured Field String (3.4.2) | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/idempotencyKey"` |
@@ -404,18 +285,9 @@ that operation's id and `meta.schemaVersion` set to the version of the output th
 
 4.3.2. An unhandled crash before a problem envelope can be constructed answers `500 Internal Server Error`.
 
-4.3.3. **The `401 MISSING` answers are one answer.** A request without a credential that names an unknown route (step 2)
-and a request without a credential that names a known route or operation the deployment keeps closed (steps 3 and 5)
-MUST be answered with the exact same status (`401`), the same headers (`Content-Type: application/problem+json`,
-`Cache-Control: no-store`, and the same `WWW-Authenticate` challenge; never `Accept-Query`, which would reveal that the
-route exists and accepts `QUERY`, 2.2.2) and the same problem envelope (`AUTHENTICATION_REQUIRED`, reason `MISSING`, the
-same `message`/`detail`, no `hint`, no `field`, no `expected`, and no `meta.operation`; only `meta` members matching
-`^x-` may differ). Any difference would let an unauthenticated caller enumerate routes.
+4.3.3. Moved to `ATIP-0017` 2.1.
 
-4.3.4. **The `WWW-Authenticate` challenge.** When the deployment's authentication scheme is `Bearer`, the challenge on
-every `401` follows RFC 6750 §3: it is never a bare `Bearer` and carries at least `realm` or another auth-param
-(`Bearer realm="acme"`); it carries no `error` attribute when no bearer credential was presented (`reason: "MISSING"`);
-and it carries `error="invalid_token"` when the credential was invalid or expired (`reason: "INVALID"` or `"EXPIRED"`).
+4.3.4. Moved to `ATIP-0017` 2.2.
 
 ### 4.4. Bodies without a declared length
 
@@ -442,16 +314,12 @@ arrived. In the second case the server stops reading, refuses with step 9 (`413`
 `GET {base}/{surface}/skills/{id}` (or `QUERY {base}/{surface}/skills/{id}` with `{"full": true}`) serves `skills.get`
 (`spec/core.md` 12.8).
 
-5.1.3. **Error registry entry URIs (`GET {base}/{surface}/schema/errors/{CODE}`).** Because every RFC 9457 problem body
-sets `type` to `"{base}/{surface}/schema/errors/<CODE>"` (3.1.2), the server MUST serve
-`GET {base}/{surface}/schema/errors/{CODE}` (and `HEAD`), returning the exact same response envelope as `QUERY
-{base}/{surface}/schema` with `{"error": "<CODE>"}` (`200 OK` with `data.kind: "error"`, or `422 Unprocessable Content`
-with `INPUT_INVALID` and `field: "/error"` when `<CODE>` is not in the error registry), with the caching headers of 3.5.
+5.1.3. Moved to `ATIP-0015` 2.1.
 
 ### 5.2. Derived OpenAPI 3.2.1 document (`GET {base}/{surface}/openapi.json`, Table T11)
 
 5.2.1. At L1, the server MUST serve `GET {base}/{surface}/openapi.json` returning an OpenAPI 3.2.1
-(`"openapi": "3.2.1"`) JSON document with `Content-Type: application/json` and the caching headers of 3.5. The OpenAPI
+(`"openapi": "3.2.1"`) JSON document with `Content-Type: application/json` and the caching headers of ATIP-0016 1. The OpenAPI
 document is a pure deterministic function of the HTTP `schema` catalog and error registry, in catalog order, and is
 never hand-written:
 
@@ -495,10 +363,10 @@ never hand-written:
      `"#/components/schemas/<operation>.<X>"`.
 3. **Responses (`responses`)**:
    - **Success response**: status `"202"` when the operation declares `async` (7.1), `"201"` when the operation is
-     `c.create` without `async` (3.2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
+     `c.create` without `async` (ATIP-0014 2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
      and that can answer without doing its work, because it declares `dryRun` or its `effect` is `"destructive"` (a
      preview), lists `"200"` as well: a preview or a dry run accepts no work and creates nothing, so it answers `200`
-     (Table T3). The members of `responses` have no order. Each success response carries the fixed `description` of Table T12:
+     (ATIP-0014 Table T3). The members of `responses` have no order. Each success response carries the fixed `description` of Table T12:
      - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
        "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
        `<dataSchema>` is `{"$ref": "#/components/schemas/<operation>.<Name>"}` for a single report output or
@@ -512,7 +380,7 @@ never hand-written:
        `spec/core.md` 12.5.4).
    - **Error responses**: one response entry for each HTTP status code that the operation's
      declared `errors` plus its implied core codes (`spec/core.md` 12.5.2, excluding the CLI-only `INPUT_CONFLICT` and
-     `BATCH_INCOMPLETE`) map to under Table T3 (4.1)—including `400` (framing and `OPERATION_REQUIRED`), `401`
+     `BATCH_INCOMPLETE`) map to under ATIP-0014 Table T3 (ATIP-0014 3)—including `400` (framing and `OPERATION_REQUIRED`), `401`
      (`AUTHENTICATION_REQUIRED`), `404` (`OPERATION_NOT_FOUND`), `410` (when the operation has an `EXPIRED` code and item
      `id`), `413` (`INPUT_TOO_LARGE`), `415` (on `query`, `post` and `patch` methods), `422` (`INPUT_INVALID`, and any
      `FAILED` code with `verdict: true` or `UNVERIFIABLE`), `429` (when the operation has a `LIMITED` code), `500`
@@ -579,7 +447,7 @@ disconnects before the `end` event is treated as a cut stream (`spec/core.md` 10
 is already fixed at `200`; the operation's final outcome (`ok: true` or `ok: false`) is carried by the `result` envelope
 inside the `end` event. If the operation refuses before the stream begins (`error.refused: true`), the server MUST NOT
 open an SSE stream: it returns a normal `Content-Type: application/problem+json` failure response with the HTTP status
-code from Table T3 (4.1).
+code from ATIP-0014 Table T3 (ATIP-0014 3).
 
 ## 7. Accepted work and monitors
 
@@ -615,19 +483,19 @@ additionally verifies:
 
 - route and method folding (2.1, 2.2), `Accept-Query: application/json` on every response of a route that accepts
   `QUERY`, and `OPTIONS` returning `204` with `Allow`, `Accept-Query` and `Link` (2.2.3);
-- every Table T3 status code mapping against `ok`, `error.refused`, the error code's condition and `verdict` (`200`,
+- every ATIP-0014 Table T3 status code mapping against `ok`, `error.refused`, the error code's condition and `verdict` (`200`,
   `201` with `Location` on `create`, `202` with `Location` on `async` start, `304` on `If-None-Match`, `400`, `401` with
   `WWW-Authenticate`, `403`, `404`, `405` with `Allow`, `409`, `410` on expired item `id`, `413`, `415`, `422` on value
   refusals and negative verdicts, `429` with `Retry-After` on `LIMITED`, `500`, `501`, `503` with `Retry-After`, `504`),
   `Content-Type: application/json` on 2xx responses, and RFC 9457 `Content-Type: application/problem+json` carrying
-  `type`, `title`, `status`, `detail` and the failure envelope on 4xx/5xx responses (3.1, 4.1);
-- `GET {base}/{surface}/schema/errors/{CODE}` matching the `schema` entry for every registered error code (5.1.3);
+  `type`, `title`, `status`, `detail` and the failure envelope on 4xx/5xx responses (ATIP-0015 1.1, ATIP-0014 3);
+- `GET {base}/{surface}/schema/errors/{CODE}` matching the `schema` entry for every registered error code (ATIP-0015 2.1);
 - `Cache-Control: no-store` on operation responses, `Cache-Control` with `max-age` and `ETag` on `schema`, `skills.list`,
-  `skills.get` and discovery routes, and `304 Not Modified` on `If-None-Match` (3.5);
+  `skills.get` and discovery routes, and `304 Not Modified` on `If-None-Match` (ATIP-0016 1);
 - `Link: <...>; rel="next"` on `GET` `list` responses with `meta.page.nextCursor`, and its absence on `QUERY` `list`
-  responses (3.2);
+  responses (ATIP-0014 2);
 - each step of Table T10 in order: invalid credentials (`401`), unknown routes and unauthenticated route-enumeration
-  protection (4.3.3), disallowed methods (`405`), body on `GET`/`DELETE` (`400`), missing or wrong `Content-Type`
+  protection (ATIP-0017 2.1), disallowed methods (`405`), body on `GET`/`DELETE` (`400`), missing or wrong `Content-Type`
   (`400`/`415`), malformed or duplicate URL query parameters (`400`), malformed `Idempotency-Key` Structured Field String
   syntax (`400`), oversized body (`413`), malformed JSON (`400`), and argument / carrier validation (`422`);
 - `200 OK` with `Content-Type: text/event-stream` and `start`/`event`/`end` SSE events on stream operations, plus

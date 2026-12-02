@@ -333,7 +333,7 @@ export const MemberArchived = defineWarning({
   suggestions?, details?, data?, next?, warnings?, work?, retryAfter? })` to return a typed `Effect` failure. If the
   error declares `reasons`, TypeScript restricts `reason` to its keys. On a refusal (`refused: true`), `data` and
   `meta.work` are never emitted (`ATIP-0002 1.3`, `9.3`). On a retryable code, `retryAfter` is `error.retryAfter`, the
-  seconds after which a repeat may succeed, and over HTTP also the `Retry-After` header (`binding-http 4.1`). A
+  seconds after which a repeat may succeed, and over HTTP also the `Retry-After` header (`ATIP-0014 3`). A
   `FAILED` code that reports a negative verdict of an operation that ran to completion declares `verdict: true`
   (`ATIP-0002 5.1`).
 - **Core codes (`CoreErrors`).** Every handler's error channel also accepts `CoreErrors.<CODE>.fail(...)` (such as

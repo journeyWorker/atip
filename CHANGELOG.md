@@ -80,7 +80,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   an `async` start whose monitor renders to a `GET`, and `Link: rel="next"` on a paged `GET`. Failure responses carry
   `Content-Type: application/problem+json` (RFC 9457 `type` `{base}/{surface}/schema/errors/<CODE>`, `title`, `status`,
   `detail` with the failure envelope's `ok`, `error`, `data?` and `meta` as extension members) and map deterministically
-  to HTTP statuses (HTTP binding Table T3: `400` for framing `INPUT_INVALID`, `OPERATION_REQUIRED` and `REQUIRED`, `401` with
+  to HTTP statuses (ATIP-0014 Table T3: `400` for framing `INPUT_INVALID`, `OPERATION_REQUIRED` and `REQUIRED`, `401` with
   `WWW-Authenticate` for `AUTHENTICATION_REQUIRED`, `403` for `DENIED`, `404` for `NOT_FOUND`, `405` with `Allow`,
   `409` for `EXISTS`, `CONFLICT`, `STALE` and non-`/id` `EXPIRED`, `410` for `EXPIRED` on `/id`, `413` with
   `Connection: close` for `TOO_LARGE`, `415` with `Accept-Query` or `Accept`, `422` for argument/query `INVALID`,
@@ -169,7 +169,7 @@ catalogs, envelopes, streams and input documents. `approaches/checker.md` descri
   paging and fields at L1; the destructive exchange, dry run, idempotency and keys, accepted work, streams, batches and
   the guides (`L2.skills` on `skills.list` and `skills.get`, `L2.guide-commands`) at L2; the CLI's argv grammar, JSON
   mode, stdout and stderr, terminal and environment runs, the help line (`schema --json`, `skills list`,
-  `skills get <ID>`) and `--input` framing; HTTP's statuses of HTTP binding Table T3 (`201` with `Location` on `create`, `422`,
+  `skills get <ID>`) and `--input` framing; HTTP's statuses of ATIP-0014 Table T3 (`201` with `Location` on `create`, `422`,
   `429`, `410`), `application/json` and RFC 9457 `application/problem+json` with `Cache-Control` and `ETag`
   (`L0.http-content-type`), each step of HTTP binding Table T10 (`405` with `Allow`, `204` on `OPTIONS` with `Allow`, `Accept-Query`
   and `Link: rel="service-desc"`, `415` with `Accept-Query`/`Accept`, `400` on `GET` with a body or an unknown query
@@ -199,7 +199,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 | 0.3 (`atip/1`) | 0.4 (`atip/2`) |
 |---|---|
 | `CliError`, `ErrorBody`, `field` an argv name or a pointer, `hint` a string | `Error` (`Error::new(&row, msg)`, `Error::core(code, msg)`) with `refused`, `retryAfter`, `field` a JSON Pointer (`.argument(name)`), `hint` a `Hint` (`{text?, operation?, arguments?, missing?}`); it serializes as the error object |
-| `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, verdict, … }` (`CodeInfo::of`, `of_retryable`, `of_verdict`, `core`), `condition::{Condition, CORE_CODES, condition_of, is_refusal, registration_problem}` (sixteen conditions, `Limited` included); `outcome::{Outcome, failure_status, code_statuses}` gives the exit, the HTTP status of HTTP binding Table T3 and MCP's `isError` |
+| `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, verdict, … }` (`CodeInfo::of`, `of_retryable`, `of_verdict`, `core`), `condition::{Condition, CORE_CODES, condition_of, is_refusal, registration_problem}` (sixteen conditions, `Limited` included); `outcome::{Outcome, failure_status, code_statuses}` gives the exit, the HTTP status of ATIP-0014 Table T3 and MCP's `isError` |
 | `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (Table T9 of each binding) |
 | `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::{Table, Collection, Op, ArgRow}` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema`, `skills list` (`skills.list`) and `skills get` (`skills.get`) |
 | `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array and projects both top-level records and included relations (Annex F, Annex Q5); `--fields` and `--sort` split outside bracketed keys |
@@ -225,7 +225,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
   (`schema_answer`), the folded HTTP routes and methods, and the OpenAPI 3.2.1 document of HTTP (`openapi`).
 - **HTTP and MCP.** `http` resolves routes under `{base}/{surface}`, frames requests in the order of HTTP binding Table T10
   (`frame`), assembles path, query, `Idempotency-Key` and body arguments into one input document (`Call::assemble`),
-  and frames responses (`respond`, `discovery`, `sse_event`) with HTTP binding Table T3 statuses, `Cache-Control`, `ETag`,
+  and frames responses (`respond`, `discovery`, `sse_event`) with ATIP-0014 Table T3 statuses, `Cache-Control`, `ETag`,
   `Location`, `Retry-After` and RFC 9457 `application/problem+json` failure bodies. `mcp` speaks MCP `2026-07-28` alone
   (`REVISION`, `protocol_error`, `discover_result`, `tools_list_result`, `resolve`, `wrong_tool`) and provides the
   Skills extension (`Skills`) and the Tasks extension (`find_task`, `task_result`, `subscription_acknowledged`,
@@ -295,7 +295,7 @@ umbrella tools named by effect, `read`, `write` and `destructive`, plus the Task
   (`GET`, `HEAD`, `QUERY`, `POST`, `PATCH`, `DELETE`, `OPTIONS`), reassembles the input document from path (`id`,
   `parent`), URL query string (the six control arguments), `Idempotency-Key` Structured Field String header and JSON
   body, enforces the processing order of HTTP binding Table T10, returns `200`, `201` with `Location`, or `202` with `Location` on
-  success and RFC 9457 `application/problem+json` with HTTP binding Table T3 statuses and `Retry-After` on failure, sets
+  success and RFC 9457 `application/problem+json` with ATIP-0014 Table T3 statuses and `Retry-After` on failure, sets
   `Cache-Control` and `ETag` (answering `304` on `If-None-Match` for discovery), and serves
   `GET {base}/{surface}/openapi.json` (OpenAPI 3.2.1), `GET {base}/{surface}/schema/errors/{CODE}` and
   `GET /.well-known/api-catalog`.

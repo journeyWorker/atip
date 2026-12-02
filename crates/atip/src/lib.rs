@@ -11,7 +11,7 @@
 //!   flags.
 //! - [`condition`]: the sixteen conditions, the core codes, a code's condition and `refused`, the registration rule of a
 //!   registry row, and [`CodeInfo::of`], which builds a tool's own row from its condition.
-//! - [`outcome`]: each binding's outcome signal (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3): the CLI exit status, the HTTP status of a condition and of a
+//! - [`outcome`]: each binding's outcome signal (ATIP-0011 Table T3, ATIP-0014 Table T3, ATIP-0013 Table T3): the CLI exit status, the HTTP status of a condition and of a
 //!   failure (Table T12), MCP's `isError`.
 //! - [`error`]: the error object [`Error`] with `refused`, a JSON Pointer `field`, a [`Hint`] and `retryAfter`; the
 //!   registry rows [`CodeInfo`], [`ReasonInfo`] and [`WarningInfo`]; [`redact`].

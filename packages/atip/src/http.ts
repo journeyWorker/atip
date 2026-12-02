@@ -2,7 +2,7 @@
  * The HTTP binding (binding-http): a fetch handler `(Request) => Promise<Response>`. Each operation has the route and
  * methods its declaration folds to (2.1, 2.2); its input document is reassembled from the path, the query string's
  * control arguments, the `Idempotency-Key` header and the JSON body (2.3). A request is judged in the order of Table T10;
- * a success is the envelope, a failure an RFC 9457 problem around it with the status of Table T3, a stream Server-Sent
+ * a success is the envelope, a failure an RFC 9457 problem around it with the status of ATIP-0014 Table T3, a stream Server-Sent
  * Events; `openapi.json`, `/schema/errors/{CODE}` and the RFC 9727 api-catalog are the discovery routes (5).
  */
 import type { CatalogOperation } from "./catalog.ts";
@@ -27,7 +27,7 @@ export type Authentication =
   | { readonly refused: FailureDetails }
   | { readonly missing: FailureDetails };
 
-/** The caching of the discovery answers (binding-http 3.5): `schema`, `skills.list`, `skills.get` and the discovery routes. */
+/** The caching of the discovery answers (ATIP-0016 1): `schema`, `skills.list`, `skills.get` and the discovery routes. */
 export interface DiscoveryCache {
   /** `max-age` in seconds; default 60. */
   readonly maxAge?: number;
@@ -140,7 +140,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     };
     return new Response(compact(problem), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...headers } });
   };
-  /** A failure the binding raises: its status from Table T3, or the framing status given. */
+  /** A failure the binding raises: its status from ATIP-0014 Table T3, or the framing status given. */
   const fail = (failure: ReturnType<typeof failureOf>, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status?: number) => {
     const envelope = failureEnvelope(
       core,
@@ -153,11 +153,11 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
   const syntax = (message: string, field: string, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status = 400) =>
     fail(failureOf("INPUT_INVALID", { message, reason: "SYNTAX", field }), operation, headers, status);
 
-  /** The one `401` of a request without a credential (4.3.3): the same wherever it is given. */
+  /** The one `401` of a request without a credential (ATIP-0017 2.1): the same wherever it is given. */
   const missingCaller = (details: FailureDetails) => fail(failureOf("AUTHENTICATION_REQUIRED", details), undefined, { "www-authenticate": challenge });
   const isOpen = (missing: FailureDetails | undefined, operation: string) => missing === undefined || openList.includes(operation);
 
-  /** A cacheable discovery answer (3.5): `Cache-Control`, `ETag`, and `304` on a matching `If-None-Match`. */
+  /** A cacheable discovery answer (ATIP-0016 1): `Cache-Control`, `ETag`, and `304` on a matching `If-None-Match`. */
   const cached = (request: Request, body: string, data: Json, contentType: string, headers: Record<string, string>): Response => {
     const etag = etagOf(data);
     const caching = { "cache-control": cacheControl, etag };

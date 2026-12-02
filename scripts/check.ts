@@ -841,7 +841,7 @@ function relaxedSchemas(cat: Catalog, op: JO, answer: JO): JO {
   return schemas
 }
 
-// ---- HTTP: routes, methods, statuses (binding-http 2.1, 2.2, 4.1) ----
+// ---- HTTP: routes, methods, statuses (binding-http 2.1, 2.2, ATIP-0014 3) ----
 const CONTROL_ORDER = ["commit", "planDigest", "limit", "cursor", "all", "fields"]
 type RouteSeg = { lit: string } | { param: "id" | "parent" }
 type Route = { op: JO; segs: RouteSeg[]; methods: string[] }
@@ -959,7 +959,7 @@ function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
   return base + routeSegments(cat, op).map((s) => `/${encodeURIComponent("lit" in s ? s.lit : String(args[s.param]))}`).join("")
 }
 
-/** The HTTP statuses an error code maps to (binding-http Table T3), over the instances that can differ (`hasItemId`: `EXPIRED` on `/id` is 410). */
+/** The HTTP statuses an error code maps to (ATIP-0014 Table T3), over the instances that can differ (`hasItemId`: `EXPIRED` on `/id` is 410). */
 function codeStatuses(cat: Catalog, code: string, hasItemId: boolean): number[] {
   if (code === "AUTHENTICATION_REQUIRED") return [401]
   if (code === "INPUT_INVALID") return [400, 422]
@@ -983,7 +983,7 @@ function codeStatuses(cat: Catalog, code: string, hasItemId: boolean): number[] 
     default: return [500]
   }
 }
-/** The status of a failure envelope (binding-http Table T3). */
+/** The status of a failure envelope (ATIP-0014 Table T3). */
 function failureStatus(cat: Catalog, env: JO): number {
   const e = env.error as JO
   const code = String(e.code)
@@ -3421,7 +3421,7 @@ function exchangeProblems(file: ExchangeFile, ref: Reference): string[] {
       const body = clone(ex.response.body) as JO
       if (isObject(body.meta)) for (const k of Object.keys(body.meta)) if (/^x-/.test(k)) delete body.meta[k]
       const key = canonical([ex.response.status, ex.response.headers ?? {}, body])
-      if (missing401 !== undefined && missing401 !== key) out.push(bad(HTP.enumeration, `${where}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (HTTP binding 4.3.3)`))
+      if (missing401 !== undefined && missing401 !== key) out.push(bad(HTP.enumeration, `${where}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (ATIP-0017 2.1)`))
       missing401 ??= key
     }
     const asked = requestedOperation(file, ex, cat, base)
@@ -3482,16 +3482,16 @@ const HTP = {
   schemaWarnings: rule("schema.empty-registry-expected"),
 }
 
-/** The `WWW-Authenticate` challenge of a 401 (HTTP binding 4.3.4): a Bearer one follows RFC 6750 section 3; another scheme is the deployment's. */
+/** The `WWW-Authenticate` challenge of a 401 (ATIP-0017 2.2): a Bearer one follows RFC 6750 section 3; another scheme is the deployment's. */
 function challengeProblems(value: string | undefined, reason: J | undefined): string[] {
   if (value === undefined) return [bad(HTP.challenge, "401 carries WWW-Authenticate")]
   const m = /^\s*bearer\b\s*(.*)$/is.exec(value)
   if (!m) return []
   const params = m[1].trim()
-  if (params === "") return [bad(HTP.challengeBare, `the Bearer challenge ${JSON.stringify(value)} is bare: it carries at least a realm (RFC 6750 3, HTTP binding 4.3.4)`)]
+  if (params === "") return [bad(HTP.challengeBare, `the Bearer challenge ${JSON.stringify(value)} is bare: it carries at least a realm (RFC 6750 3, ATIP-0017 2.2)`)]
   const hasError = /(^|[\s,])error\s*=/i.test(params)
-  if (reason === "MISSING" && hasError) return [bad(HTP.challengeError, `the challenge ${JSON.stringify(value)} carries an error attribute although the request presented no credential (RFC 6750 3.1, HTTP binding 4.3.4)`)]
-  if ((reason === "INVALID" || reason === "EXPIRED") && !/(^|[\s,])error\s*=\s*"invalid_token"/i.test(params)) return [bad(HTP.challengeError, `the challenge ${JSON.stringify(value)} for an invalid or expired credential carries error="invalid_token" (RFC 6750 3.1, HTTP binding 4.3.4)`)]
+  if (reason === "MISSING" && hasError) return [bad(HTP.challengeError, `the challenge ${JSON.stringify(value)} carries an error attribute although the request presented no credential (RFC 6750 3.1, ATIP-0017 2.2)`)]
+  if ((reason === "INVALID" || reason === "EXPIRED") && !/(^|[\s,])error\s*=\s*"invalid_token"/i.test(params)) return [bad(HTP.challengeError, `the challenge ${JSON.stringify(value)} for an invalid or expired credential carries error="invalid_token" (RFC 6750 3.1, ATIP-0017 2.2)`)]
   return []
 }
 
@@ -3722,7 +3722,7 @@ const SF_STRING = /^"(?:[ !#-\[\]-~]|\\["\\])*"$/
 const parseSfString = (s: string): string => s.slice(1, -1).replace(/\\(["\\])/g, "$1")
 const CACHE_PUBLIC = /^(public|private), max-age=[0-9]+$/
 
-/** One request and response of the HTTP binding: authentication and the routes (T10 steps 1 to 5), framing (steps 6 to 11), then the outcome of binding-http Table T3 and its headers. */
+/** One request and response of the HTTP binding: authentication and the routes (T10 steps 1 to 5), framing (steps 6 to 11), then the outcome of ATIP-0014 Table T3 and its headers. */
 function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentication | undefined): string[] {
   const out: string[] = []
   const req = ex.request
@@ -3883,7 +3883,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   if (env.ok === true === failure) out.push(bad(HTP.status, `status ${String(res.status)} does not fit ok ${String(env.ok)} (T3)`))
   if (failure) {
     const code = String(prop(env.error, "code"))
-    // the problem details members (binding-http 3.1.2)
+    // the problem details members (ATIP-0015 1.1)
     for (const k of ["type", "title", "status", "detail"]) if (!Object.hasOwn(recorded, k)) out.push(bad(HTP.problemMembers, `a failure body carries ${k} (RFC 9457)`))
     if (Object.hasOwn(recorded, "type") && recorded.type !== `${base}/${surface}/schema/errors/${code}`) out.push(bad(HTP.problemType, `type is ${base}/${surface}/schema/errors/${code}`))
     const entry = codeEntry(cat, code)
@@ -3943,8 +3943,8 @@ function expectProblems(e: { status: number; code: string; reasons: string[]; fi
   for (const [k, v] of Object.entries(e.headers ?? {})) if (sh[k] !== v) out.push(bad(k === "allow" ? HTP.allow : HTP.acceptQuery, `${e.status} carries ${k}: ${v}`))
   if (e.status === 401) {
     out.push(...challengeProblems(sh["www-authenticate"], err.reason))
-    if (err.reason === "MISSING") for (const m of ["hint", "field", "expected"]) if (Object.hasOwn(err, m)) out.push(bad(HTP.enumeration, `a 401 MISSING tells a caller without a credential nothing: no error.${m} (HTTP binding 4.3.3)`))
-    if (sh["accept-query"] !== undefined) out.push(bad(HTP.enumeration, "an unauthenticated 401 carries no Accept-Query (HTTP binding 4.3.3)"))
+    if (err.reason === "MISSING") for (const m of ["hint", "field", "expected"]) if (Object.hasOwn(err, m)) out.push(bad(HTP.enumeration, `a 401 MISSING tells a caller without a credential nothing: no error.${m} (ATIP-0017 2.1)`))
+    if (sh["accept-query"] !== undefined) out.push(bad(HTP.enumeration, "an unauthenticated 401 carries no Accept-Query (ATIP-0017 2.1)"))
   }
   if (e.status === 413 && sh.connection !== "close") out.push(bad(HTP.t10, "a 413 carries Connection: close"))
   if (sh["cache-control"] !== "no-store") out.push(bad(HTP.cache, "a failure carries Cache-Control: no-store"))
@@ -3952,7 +3952,7 @@ function expectProblems(e: { status: number; code: string; reasons: string[]; fi
   void op
   return out
 }
-/** The status of an outcome and the headers it needs (binding-http Table T3, 3.2, 3.5, 7.1). */
+/** The status of an outcome and the headers it needs (ATIP-0014 Table T3, 3.2, 3.5, 7.1). */
 function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<string, string>, recorded: J | undefined, request: Request | undefined, method: string, path: string, base: string): string[] {
   const out: string[] = []
   const surface = String(cat.tree.surface)
@@ -4016,7 +4016,7 @@ function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<strin
       const wantLink = `<${pathOnly}?${[...params, `cursor=${encodeURIComponent(page.nextCursor)}`].join("&")}>; rel="next"`
       if (sh.link !== wantLink) out.push(bad(HTP.link, `a GET list with nextCursor carries Link: ${wantLink}`))
     } else if (sh.link !== undefined) out.push(bad(HTP.link, "Link rel=next only with nextCursor"))
-  } else if (sh.link !== undefined && /rel="next"/.test(sh.link)) out.push(bad(HTP.link, "a QUERY list answer carries no rel=next Link (3.2)"))
+  } else if (sh.link !== undefined && /rel="next"/.test(sh.link)) out.push(bad(HTP.link, "a QUERY list answer carries no rel=next Link (ATIP-0014 2)"))
   void recorded
   return out
 }

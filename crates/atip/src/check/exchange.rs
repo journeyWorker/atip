@@ -327,7 +327,7 @@ pub fn exchange_problems(file: &Value, reference: &Reference) -> Vec<String> {
             match &missing_401 {
                 Some(first) if !same(first, &key) => out.push(bad(
                     ENUMERATION,
-                    format!("{at}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (HTTP binding 4.3.3)"),
+                    format!("{at}: the 401 MISSING answer differs from an earlier one of the session; a caller without a credential could tell which routes exist (ATIP-0017 2.1)"),
                 )),
                 Some(_) => {}
                 None => missing_401 = Some(key),

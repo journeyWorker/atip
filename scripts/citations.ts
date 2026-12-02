@@ -216,7 +216,7 @@ const scan = (source: Source) => {
   const nearestDocBefore = (at: number): string | undefined => {
     let last: Citation | undefined
     for (const c of found) if (c.path === source.path && c.kind === "section" && c.end !== undefined && c.end <= at && (last?.end ?? -1) < c.end) last = c
-    if (last?.doc !== undefined && last.doc.startsWith("binding-") && last.end !== undefined && /^[\s,;(`]*(?:and |or |of )?\s*$/.test(text.slice(last.end, at))) return last.doc
+    if (last?.doc !== undefined && (last.doc.startsWith("binding-") || NUMBERED.includes(last.doc)) && last.end !== undefined && /^[\s,;(`]*(?:and |or |of )?\s*$/.test(text.slice(last.end, at))) return last.doc
     // the numbered specification named right before the table: `ATIP-0011 Table T3`
     const numbered = /(?<![\w-])([A-Z]{2,4}-\d{4})`?\s+$/.exec(text.slice(Math.max(0, at - 24), at))?.[1]
     if (numbered !== undefined) return numbered

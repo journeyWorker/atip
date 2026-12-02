@@ -201,7 +201,7 @@ describe("paths are taken as the Request holds them (binding-http 2.1.3)", () =>
   });
 });
 
-describe("a dry run of an operation that accepts work accepts none: 200, not 202 (binding-http Table T3)", () => {
+describe("a dry run of an operation that accepts work accepts none: 200, not 202 (ATIP-0014 Table T3)", () => {
   const WORK = { createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
   const jobs = defineTool({
     name: "jobs",

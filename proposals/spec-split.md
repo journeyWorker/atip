@@ -86,6 +86,12 @@ first subsection.
 
 The 55 rows take 3,177 lines. Section 7 lists the other 315.
 
+Rows of Table T10 of `spec/binding-mcp.md` 4.2 (the JSON-RPC errors) that stayed there when `ATIP-0012` took five of them
+belong to specifications of this list: the `-32021` row to `mcp-tasks`; the row for an unknown `taskId` or an unknown URI
+to `mcp-tasks` and `mcp-skills`; and the five rows about `params.name`, `params.arguments.operation`, `input.maxBytes`, a
+non-object `params.arguments.arguments` and the input failures to `mcp-call`. The plan had assigned these five to no
+specification.
+
 ### 3.1. Schema files
 
 Each normative JSON Schema of `schema/` gets one owner. Three are closed schemas that hold members of several
@@ -273,6 +279,10 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0012` 3.1 | `spec/binding-mcp.md` 5.1.3, the `instructions` the result carries; the L2 bullet of 5.1.4, the `capabilities` of the Skills and Tasks extensions | `mcp-tools`, `mcp-skills`, `mcp-tasks` |
   | `ATIP-0013` 2 | `spec/core.md` 7.5 and 8, the preview and commit, the paging, the field selection and the query profile (`where`, `sort`, `include`) that its two bullets restate for MCP | `preview-commit`, `paging`, `field-selection`, `query-profile`, `included-relations` |
   | `ATIP-0013` 3.1 | `spec/binding-mcp.md` 2.1.2, the three tool names a `params.name` is judged against | `mcp-tools`, `mcp-call` |
+  | `ATIP-0014` 2 | `spec/core.md` 7.5 and 8, the preview and commit, the paging and the field selection its bullets state for HTTP | `preview-commit`, `paging`, `field-selection` |
+  | `ATIP-0014` 3 | `spec/binding-http.md` 4.3 (Table T10), the framing failure rule its rows name; 6.1, 7.1 and 7.2, the stream, the accepted work and the monitor wait; 2.2.2, `Accept-Query` | `http-request-order`, `http-streams`, `http-accepted-work`, `http-request` |
+  | `ATIP-0015` 1.1 | `spec/core.md` 3.5, the parity check that strips the problem members | `binding-projection` |
+  | `ATIP-0017` 1.1, 2.1 | `spec/binding-http.md` 4.3 (Table T10), the steps 1 to 5 the answers are given at; 2.2.2, `Accept-Query` | `http-request-order`, `http-request` |
 - The eight files were never numbered, so no `replaces` is written for them.
 - The same pull request moves the citations of its sections in the code, the checker and the examples. Recommended
   form: `ATIP-NNNN <section>` in place of `core <section>`, in comments and in the citation lists of checker rules alike.
