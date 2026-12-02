@@ -20,7 +20,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export BUN_INSTALL_CACHE_DIR="${BUN_INSTALL_CACHE_DIR:-$work/bun-cache}"
 
-if [ ! -d "$repo/packages/atip/node_modules/zod" ]; then
+if [ ! -d "$repo/packages/atip/node_modules/zod" ] || [ ! -x "$repo/packages/atip/node_modules/.bin/tsc" ]; then
   (cd "$repo/packages/atip" && bun install --frozen-lockfile >/dev/null)
 fi
 # bun runs the scripts without checking their types; scripts/tsconfig.json does, with the tsc packages/atip installs
