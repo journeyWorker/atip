@@ -1,4 +1,4 @@
-//! One envelope (ATIP-0001 to ATIP-0003, ATIP-0021, ATIP-0041 to ATIP-0045) or stream (ATIP-0045 1) in the context of its tool's catalog and, when known, of the request
+//! One envelope (ATIP-0001 to ATIP-0003, ATIP-0008, ATIP-0021, ATIP-0028 to ATIP-0032, ATIP-0041 to ATIP-0045) or stream (ATIP-0045 1) in the context of its tool's catalog and, when known, of the request
 //! it answers: the contract's shapes, `meta`, the error and its registry entry, steps and hints, `data` and its
 //! projection, preview and commit, paging, accepted work, CLI batches.
 

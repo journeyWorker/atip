@@ -5,7 +5,7 @@
 //! A run discovers what the tool says of itself (the level its tree declares, its registries, and from L1 its catalog),
 //! then runs the checks of the claimed level in the order of [`CHECKS`], then the checks that judge every document the
 //! run saw. Each check owns its pass conditions (approaches/checker.md 2): a finding is reported once, by its owner. The
-//! document rules of `atip::check` (ATIP-0001 to ATIP-0003, ATIP-0021, ATIP-0041 to ATIP-0045) are reused, not restated: [`documents::route`] gives each of their
+//! document rules of `atip::check` (ATIP-0001 to ATIP-0003, ATIP-0008, ATIP-0021, ATIP-0028 to ATIP-0032, ATIP-0041 to ATIP-0045) are reused, not restated: [`documents::route`] gives each of their
 //! findings to the check that owns its rule.
 
 mod catalog;

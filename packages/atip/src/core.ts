@@ -226,7 +226,7 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
   };
 };
 
-/** A failure envelope (ATIP-0001 1.1): a refusal carries no `data` and no `meta.work` (5.4, ATIP-0044 1.3). */
+/** A failure envelope (ATIP-0001 1.1): a refusal carries no `data` and no `meta.work` (ATIP-0002 1.3, ATIP-0044 1.3). */
 export const failureEnvelope = (
   core: Core,
   operation: string | undefined,
