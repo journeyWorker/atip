@@ -48,7 +48,7 @@ Nothing else filters a catalog.
 
 ## 3. Discovery on HTTP and MCP
 
-The path `{base}/{surface}/schema` and the tool `read` named below are those of the binding documents (`spec/binding-http.md` 2.1, `spec/binding-mcp.md` 2.1).
+The path `{base}/{surface}/schema` and the tool `read` named below are those of the binding documents (ATIP-0037 1, `spec/binding-mcp.md` 2.1).
 
 3.1. At L1, `{base}/{surface}/schema` serves the root `schema` operation (ATIP-0022 1) with
 `data.binding: "http"` in its `tree` answer: `GET {base}/{surface}/schema` returns the `tree` document (`{}`), and

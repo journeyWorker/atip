@@ -41,3 +41,5 @@
 | ATIP-0034 | CLI input document | draft | mandatory | tool, caller | — | [ATIP-0034-cli-input.md](ATIP-0034-cli-input.md) |
 | ATIP-0035 | CLI help and discovery | draft | mandatory | tool | — | [ATIP-0035-cli-help.md](ATIP-0035-cli-help.md) |
 | ATIP-0036 | CLI artifacts | draft | optional | tool | — | [ATIP-0036-cli-artifacts.md](ATIP-0036-cli-artifacts.md) |
+| ATIP-0037 | HTTP request | draft | mandatory | tool, caller | — | [ATIP-0037-http-request.md](ATIP-0037-http-request.md) |
+| ATIP-0038 | HTTP request order | draft | mandatory | tool | — | [ATIP-0038-http-request-order.md](ATIP-0038-http-request-order.md) |

@@ -1,7 +1,7 @@
 /**
  * The HTTP binding (binding-http): a fetch handler `(Request) => Promise<Response>`. Each operation has the route and
  * methods its declaration folds to (2.1, 2.2); its input document is reassembled from the path, the query string's
- * control arguments, the `Idempotency-Key` header and the JSON body (2.3). A request is judged in the order of Table T10;
+ * control arguments, the `Idempotency-Key` header and the JSON body (2.3). A request is judged in the order of ATIP-0038 Table T10;
  * a success is the envelope, a failure an RFC 9457 problem around it with the status of ATIP-0014 Table T3, a stream Server-Sent
  * Events; `openapi.json`, `/schema/errors/{CODE}` and the RFC 9727 api-catalog are the discovery routes (5).
  */
@@ -18,7 +18,7 @@ import { renderHttpStep } from "./steps.ts";
 import type { Tool } from "./tool.ts";
 
 /**
- * Who sent a request (Table T10 step 1): a caller id; the details of `AUTHENTICATION_REQUIRED` for a credential presented
+ * Who sent a request (ATIP-0038 Table T10 step 1): a caller id; the details of `AUTHENTICATION_REQUIRED` for a credential presented
  * and not valid (reason `INVALID` or `EXPIRED`); or, for a request that presents none, the details (reason `MISSING`)
  * it is answered with where a caller is required.
  */
@@ -405,7 +405,7 @@ const decodeSegmentOrUndefined = (segment: string | undefined): string | undefin
 /** A query value percent-decoded once (RFC 3986: `+` is a plus sign); `undefined` when the encoding is invalid. */
 const decodeQueryValue = (text: string): string | undefined => decodeSegmentOrUndefined(text);
 
-/** A control argument's value from its URL text form (binding-http 2.3.1); `undefined` for a syntax error. */
+/** A control argument's value from its URL text form (ATIP-0037 3.1); `undefined` for a syntax error. */
 const controlValue = (name: string, text: string): Json | undefined => {
   if (name === "limit") {
     if (!/^(0|[1-9][0-9]*)$/u.test(text)) return undefined;

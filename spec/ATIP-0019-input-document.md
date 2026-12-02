@@ -105,7 +105,7 @@ value is refused with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"`, 
 
 4.2. The six **control arguments** (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`) select a view of the
 output or authorise a destructive commit. Control arguments are never bound by a paging cursor (ATIP-0028 1.2), never appear in
-a CLI batch item, travel as URL query parameters on HTTP (`spec/binding-http.md` 2.3), and on the CLI are given only as
+a CLI batch item, travel as URL query parameters on HTTP (ATIP-0037 3), and on the CLI are given only as
 command-line flags, never inside `--input` (ATIP-0034 3; a control argument inside `--input` is refused
 with `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT`). On MCP, control arguments are ordinary members of the operation's
 input document `arguments`.

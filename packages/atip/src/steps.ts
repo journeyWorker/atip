@@ -1,6 +1,6 @@
 /**
- * Rendering a step `{operation, arguments}` of `meta.next` or `error.hint` into a request of each binding (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9),
- * for a caller or a test that follows a step: CLI argv (ATIP-0034 4), an HTTP request (binding-http 3.3), and an MCP
+ * Rendering a step `{operation, arguments}` of `meta.next` or `error.hint` into a request of each binding (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9),
+ * for a caller or a test that follows a step: CLI argv (ATIP-0034 4), an HTTP request (ATIP-0037 4), and an MCP
  * `tools/call` through the tool of the operation's effect (binding-mcp). Each takes the catalog of its binding and
  * throws for an operation the catalog does not have.
  */
@@ -48,7 +48,7 @@ export const renderCliStep = (catalog: Catalog, step: StepLike): ReadonlyArray<s
   return argv;
 };
 
-/** A rendered HTTP request (binding-http 3.3): no `body` on `GET` and `DELETE`. */
+/** A rendered HTTP request (ATIP-0037 4): no `body` on `GET` and `DELETE`. */
 export interface HttpStep {
   readonly method: "GET" | "QUERY" | "POST" | "PATCH" | "DELETE";
   readonly path: string;
@@ -56,7 +56,7 @@ export interface HttpStep {
   readonly body?: JsonObject;
 }
 
-/** The query string of the control arguments of `args`, in their order (binding-http 2.3.1, 3.3 step 3). */
+/** The query string of the control arguments of `args`, in their order (ATIP-0037 3.1, 4 step 3). */
 const controlQuery = (args: JsonObject): string =>
   CONTROL_ORDER.filter((name) => Object.hasOwn(args, name))
     .map((name) => {
@@ -66,12 +66,12 @@ const controlQuery = (args: JsonObject): string =>
     })
     .join("&");
 
-/** The HTTP request of a step on the HTTP catalog, under `base` (binding-http 3.3). */
+/** The HTTP request of a step on the HTTP catalog, under `base` (ATIP-0037 4). */
 export const renderHttpStep = (catalog: Catalog, step: StepLike, base = ""): HttpStep => {
   const operation = operationOf(catalog, step);
   const args = step.arguments ?? {};
   const why = pathParamFailure(catalog, operation, args);
-  if (why !== undefined) throw new Error(`${step.operation}: ${why} (binding-http 3.3 step 1)`);
+  if (why !== undefined) throw new Error(`${step.operation}: ${why} (ATIP-0037 4 step 1)`);
   const outside = bodyless(catalog, operation);
   const body = Object.fromEntries(Object.entries(args).filter(([name]) => !outside.includes(name)));
   const query = controlQuery(args);

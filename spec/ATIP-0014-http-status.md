@@ -48,7 +48,7 @@ has `Content-Type: application/json` and a body consisting of one compact UTF-8 
 ## 3. Condition-to-status mapping (Table T3)
 
 3.1. `ok` is `true` if and only if the HTTP status code is `2xx` (`200`, `201`, `202`). On failure (`ok: false`), the HTTP
-status code is determined strictly by the framing failure rule of `spec/binding-http.md` 4.3 (Table T10) or by `error.code`, its condition and
+status code is determined strictly by the framing failure rule of ATIP-0038 1 (Table T10) or by `error.code`, its condition and
 its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a call site:
 
 | Outcome, condition or core code | `error.refused` | HTTP status | Required response headers |
@@ -57,17 +57,17 @@ its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a ca
 | Success (`ok: true`) on `create` that created an item (not `dryRun`) | — | `201 Created` | `Content-Type: application/json`, `Location: {base}/{surface}[/{parent_collection}/{parent}]/c/{data.id}`, `Cache-Control: no-store` |
 | Accepted async start (`ok: true`, `async` operation, `spec/binding-http.md` 7.1) | — | `202 Accepted` | `Content-Type: application/json`, `Cache-Control: no-store`; `Location` when the monitor step without `wait`/`timeout` renders to a `GET` (`spec/binding-http.md` 7.1) |
 | Unchanged discovery or guide on `If-None-Match` (ATIP-0016 1) | — | `304 Not Modified` | `Cache-Control`, `ETag` (no body) |
-| Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (`spec/binding-http.md` 4.3) | `true` | `400 Bad Request` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
+| Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (ATIP-0038 1) | `true` | `400 Bad Request` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `REQUIRED` (except `AUTHENTICATION_REQUIRED`), including `OPERATION_REQUIRED` | `true` | `400 Bad Request` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `AUTHENTICATION_REQUIRED` | `true` | `401 Unauthorized` | `Content-Type: application/problem+json`, `WWW-Authenticate` (ATIP-0017 2.2), `Cache-Control: no-store` |
 | `DENIED` | `true` | `403 Forbidden` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `NOT_FOUND` (`OPERATION_NOT_FOUND`, `<SUBJECT>_NOT_FOUND`, etc.) | `true` | `404 Not Found` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| Framing failure: method not allowed on route (`spec/binding-http.md` 4.3) | `true` | `405 Method Not Allowed` | `Content-Type: application/problem+json`, `Allow`, `Cache-Control: no-store` |
+| Framing failure: method not allowed on route (ATIP-0038 1) | `true` | `405 Method Not Allowed` | `Content-Type: application/problem+json`, `Allow`, `Cache-Control: no-store` |
 | `EXISTS`, `CONFLICT`, `STALE` (`INPUT_CONFLICT`, `PLAN_STALE`, `IDEMPOTENCY_KEY_CONFLICT`, etc.) | `true` | `409 Conflict` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `EXPIRED` when `error.field` is `"/id"` (the target item itself has expired) | `true` | `410 Gone` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `EXPIRED` when `error.field` is not `"/id"` (an expired lease, token or argument in the request) | `true` | `409 Conflict` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `TOO_LARGE` (`INPUT_TOO_LARGE` with `TOO_MANY_BYTES` or `TOO_COMPLEX`, etc.) | `true` | `413 Content Too Large` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| Framing failure: unsupported media type (`spec/binding-http.md` 4.3) | `true` | `415 Unsupported Media Type` | `Content-Type: application/problem+json`, `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`, `Cache-Control: no-store` |
+| Framing failure: unsupported media type (ATIP-0038 1) | `true` | `415 Unsupported Media Type` | `Content-Type: application/problem+json`, `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`, `Cache-Control: no-store` |
 | `INVALID`: input document or argument validation failure (`INPUT_INVALID` with `UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`, `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`; `CURSOR_INVALID`; tool `<SUBJECT>_INVALID`) | `true` | `422 Unprocessable Content` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (ATIP-0002 5.1) | `false` | `422 Unprocessable Content` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `LIMITED` (rate, quota or concurrency allowance exhausted) | `true` | `429 Too Many Requests` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
@@ -78,7 +78,7 @@ its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a ca
 | `TIMEOUT` (monitor with `wait: true` whose wait timed out, `spec/binding-http.md` 7.2) | `false` | `504 Gateway Timeout` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
 
 3.2. Every response from a route that accepts `QUERY`, except a `401 Unauthorized` response with `reason: "MISSING"` (ATIP-0017 2.1),
-also includes `Accept-Query: application/json` (`spec/binding-http.md` 2.2.2).
+also includes `Accept-Query: application/json` (ATIP-0037 2.2).
 
 ## 4. Status and header semantics notes
 

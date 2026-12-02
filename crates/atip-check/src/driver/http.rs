@@ -1,6 +1,6 @@
-//! The HTTP driver (HTTP binding 2 to 7; approaches/checker.md 3.4): the tool runs as a server, started by the fixture's
+//! The HTTP driver (ATIP-0037, ATIP-0038, HTTP binding 3 to 7; approaches/checker.md 3.4): the tool runs as a server, started by the fixture's
 //! `serve` entry once per sequence in its copy of the fixture state and stopped with its process group when the
-//! sequence is over; a request becomes the HTTP request Table T9 folds it into (its route under `/{surface}`, its
+//! sequence is over; a request becomes the HTTP request ATIP-0037 Table T9 folds it into (its route under `/{surface}`, its
 //! method, its query string, its `Idempotency-Key` and its JSON body), rendered from the catalog, with the credential
 //! headers the fixture gives; the answer is the status, the headers and the body, an event stream read event by event,
 //! with the paths the request changed as on the CLI.
@@ -43,7 +43,7 @@ pub struct Exchange {
     pub error: Option<String>,
     /// Whether the time limit ended the reading.
     pub timed_out: bool,
-    /// Whether the request is the rendering of a request by Table T9 (`false` for the raw requests of the HTTP checks).
+    /// Whether the request is the rendering of a request by ATIP-0037 Table T9 (`false` for the raw requests of the HTTP checks).
     pub rendered: bool,
     pub elapsed: Duration,
 }
@@ -114,7 +114,7 @@ pub enum Credential {
     Invalid,
 }
 
-/// A request the rendering of Table T9 never makes, for the checks of the HTTP binding alone.
+/// A request the rendering of ATIP-0037 Table T9 never makes, for the checks of the HTTP binding alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Raw {
     pub method: String,
@@ -162,7 +162,7 @@ impl Raw {
 }
 
 /// How the driver renders a request: the surface every route starts with, and the catalog that folds an operation into
-/// its route (Table T9), once discovery has one.
+/// its route (ATIP-0037 Table T9), once discovery has one.
 #[derive(Debug, Clone, Default)]
 struct Routes {
     surface: String,
@@ -203,13 +203,13 @@ impl Routes {
         routing
     }
 
-    /// The rendering of `request` by Table T9 under `base`: its method, its target, its body and the
+    /// The rendering of `request` by ATIP-0037 Table T9 under `base`: its method, its target, its body and the
     /// `Idempotency-Key` header. An operation the catalog does not have (an unknown id, or one asked before discovery)
     /// goes to its words under `/{surface}`, by `GET` without arguments and `QUERY` with them; a request that names no
     /// operation goes to `/{surface}`.
     ///
     /// # Errors
-    /// A step whose `id` or `parent` cannot be a path segment, which no client renders (HTTP binding 3.3 step 1).
+    /// A step whose `id` or `parent` cannot be a path segment, which no client renders (ATIP-0037 4 step 1).
     fn render(&self, base: &str, request: &Request) -> Result<Rendered, String> {
         let surface = &self.surface;
         if request.operation.is_empty() {
@@ -236,7 +236,7 @@ impl Routes {
         };
         let step = atip::Step::new(request.operation.clone(), request.arguments.clone());
         let rendered = step.to_http(catalog, base).map_err(|error| {
-            format!("the request does not render to HTTP (HTTP binding 3.3 step 1): {error}")
+            format!("the request does not render to HTTP (ATIP-0037 4 step 1): {error}")
         })?;
         Ok(Rendered {
             method: rendered.method,
@@ -246,7 +246,7 @@ impl Routes {
         })
     }
 
-    /// Whether HTTP can carry `request` to its operation: it renders (HTTP binding 3.3 step 1), its route takes the
+    /// Whether HTTP can carry `request` to its operation: it renders (ATIP-0037 4 step 1), its route takes the
     /// method it renders to (2.2.2: a route whose operation has no body argument takes no `QUERY`), and its
     /// `idempotencyKey`, which travels in a header, is a string (3.4).
     ///
@@ -272,7 +272,7 @@ impl Routes {
             let methods = route.methods(catalog);
             if !methods.contains(&rendered.method) {
                 return Err(format!(
-                    "it renders to {} {path}, whose route takes {} (HTTP binding 2.2.2)",
+                    "it renders to {} {path}, whose route takes {} (ATIP-0037 2.2)",
                     rendered.method,
                     methods.join(", ")
                 ));
@@ -282,7 +282,7 @@ impl Routes {
     }
 }
 
-/// A request as Table T9 renders it.
+/// A request as ATIP-0037 Table T9 renders it.
 #[derive(Debug, Clone)]
 struct Rendered {
     method: &'static str,
@@ -485,7 +485,7 @@ impl Context<'_> {
         }
     }
 
-    /// The rendering of `request` by Table T9 under `origin`, with the valid credential.
+    /// The rendering of `request` by ATIP-0037 Table T9 under `origin`, with the valid credential.
     ///
     /// # Errors
     /// Why the request does not render ([`Routes::render`]).
@@ -695,7 +695,7 @@ impl HttpDriver {
                 probe: None,
             };
             let server = context.start(&template, &[], false)?;
-            // The routes of the setup requests fold from the tree the server answers (HTTP binding 3.3).
+            // The routes of the setup requests fold from the tree the server answers (ATIP-0037 4).
             let tree = Context::answer(
                 None,
                 Map::new(),
@@ -756,7 +756,7 @@ impl HttpDriver {
         &self.routes.surface
     }
 
-    /// The method and the path under the base (with its query string) `request` renders to by Table T9.
+    /// The method and the path under the base (with its query string) `request` renders to by ATIP-0037 Table T9.
     ///
     /// # Errors
     /// Why the request does not render.

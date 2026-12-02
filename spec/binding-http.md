@@ -22,155 +22,32 @@ Events (SSE), and how an OpenAPI 3.2.1 document is derived mechanically from the
 
 | Aspect | Core (`spec/core.md`) | HTTP binding | Section |
 |---|---|---|---|
-| Surface prefix | `tree.surface` (`"v1"`) | `{base}/{surface}` (`/v1`); `meta.contract` and `meta.contractVersion` never appear in the URL | 2.1 |
-| Standard verbs on collection `c` | `c.list`, `c.get`, `c.create`, `c.update`, `c.delete` | `GET` or `QUERY /{surface}/c`; `GET` or `QUERY /{surface}/c/{id}`; `POST /{surface}/c`; `PATCH /{surface}/c/{id}`; `DELETE /{surface}/c/{id}` | 2.1, 2.2 |
-| Action `c.verb`; root `verb` | `on: "collection"` or `"item"`, `effect`; root `verb` | `GET`/`QUERY` (`read`) or `POST` (`write`/`destructive`) on `/{surface}/c/{verb}`, `/{surface}/c/{id}/{verb}`, or `/{surface}/{verb}` | 2.1, 2.2 |
-| Target `id` (`on: "item"`) and `parent` | Reserved arguments `id`, `parent` | URL path segments (`/{surface}/{parent_collection}/{parent}/c/{id}`) | 2.1, 2.3 |
-| Control arguments | `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters (`?limit=50&fields=name,profile.name`) | 2.3 |
-| `idempotencyKey` | Reserved argument `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (`"k-7"`) | 2.3, 3.4 |
-| All other arguments (`where`, `sort`, `include`, operation arguments, `create` `id`) | Members of the input document | UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | 2.3 |
+| Surface prefix | `tree.surface` (`"v1"`) | `{base}/{surface}` (`/v1`); `meta.contract` and `meta.contractVersion` never appear in the URL | ATIP-0037 1 |
+| Standard verbs on collection `c` | `c.list`, `c.get`, `c.create`, `c.update`, `c.delete` | `GET` or `QUERY /{surface}/c`; `GET` or `QUERY /{surface}/c/{id}`; `POST /{surface}/c`; `PATCH /{surface}/c/{id}`; `DELETE /{surface}/c/{id}` | ATIP-0037 1, 2 |
+| Action `c.verb`; root `verb` | `on: "collection"` or `"item"`, `effect`; root `verb` | `GET`/`QUERY` (`read`) or `POST` (`write`/`destructive`) on `/{surface}/c/{verb}`, `/{surface}/c/{id}/{verb}`, or `/{surface}/{verb}` | ATIP-0037 1, 2 |
+| Target `id` (`on: "item"`) and `parent` | Reserved arguments `id`, `parent` | URL path segments (`/{surface}/{parent_collection}/{parent}/c/{id}`) | ATIP-0037 1, 3 |
+| Control arguments | `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters (`?limit=50&fields=name,profile.name`) | ATIP-0037 3 |
+| `idempotencyKey` | Reserved argument `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (`"k-7"`) | ATIP-0037 3; 3.4 |
+| All other arguments (`where`, `sort`, `include`, operation arguments, `create` `id`) | Members of the input document | UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | ATIP-0037 3 |
 | Success response | `{ok: true, data, meta}` | `200 OK` (`201 Created` with `Location` on `create`; `202 Accepted` with `Location` on `async` start), `Content-Type: application/json`, compact envelope body | ATIP-0014 1.1, 3 |
 | Failure response | `{ok: false, error, data?, meta}` | Deterministic 4xx/5xx status (ATIP-0014 Table T3), `Content-Type: application/problem+json`, RFC 9457 object (`type`, `title`, `status`, `detail`) carrying `ok`, `error`, `data?`, `meta` | ATIP-0015 1.1, ATIP-0014 3 |
 | Stream | `start`, `event`, `end` items | HTTP `200 OK`, `Content-Type: text/event-stream` (`event: start\|event\|end`, `data: <JSON>`) | 6 |
-| Step `{operation, arguments}` | Transport-free step in `meta.next` | Folded from the catalog tree into method, path, URL query parameters, `Idempotency-Key` and JSON body | 3.3 |
+| Step `{operation, arguments}` | Transport-free step in `meta.next` | Folded from the catalog tree into method, path, URL query parameters, `Idempotency-Key` and JSON body | ATIP-0037 4 |
 | Discovery | `schema`, `skills.list`, `skills.get` | `GET`/`QUERY /{surface}/schema`, `GET /{surface}/schema/errors/{CODE}`, `GET /{surface}/skills`, `GET`/`QUERY /{surface}/skills/{id}`, derived `GET /{surface}/openapi.json`, and `/.well-known/api-catalog` (SHOULD) | 5 |
 
 ## 2. Routes, methods and request framing
 
-### 2.1. Surface prefix, routes and path resolution (Table T1)
+### 2.1. Surface prefix, routes and path resolution
 
-2.1.1. **`{base}` and `{surface}`.** `{base}` is the optional deployment URL prefix under which the tool is mounted
-(such as `""` at `https://api.example.com` or `"/acme"` at `https://api.example.com/acme`). `{surface}` is the tool's
-surface version segment declared in `tree.surface` (`"v1"`, ATIP-0022 3.1), which is always the first segment
-under `{base}` (`{base}/v1/...`). The protocol contract version (`atip/2`, `2.0`) travels in `meta.contract` and
-`meta.contractVersion` inside the envelope and MUST NOT appear as a URL segment.
-
-2.1.2. **Route folding from the operation declaration.** Every operation's HTTP path and method follow mechanically from
-its `{collection}.{verb}` name, its `effect`, its `on` scope (`"collection"` or `"item"`), and its collection's
-`parent` and `singleton` properties (ATIP-0018 1.2); nothing is chosen per route:
-
-| Operation declaration | HTTP method(s) | Route under `{base}` |
-|---|---|---|
-| `c.list` | `GET`, `HEAD`, `QUERY` | `/{surface}/c` |
-| `c.get` (non-singleton) | `GET`, `HEAD`, `QUERY` (when `c` has `include` or other body arguments) | `/{surface}/c/{id}` |
-| `c.create` | `POST` | `/{surface}/c` |
-| `c.update` (non-singleton) | `PATCH` | `/{surface}/c/{id}` |
-| `c.delete` | `DELETE` | `/{surface}/c/{id}` |
-| Action `c.verb`, `on: "collection"`, `effect: "read"` | `GET`, `HEAD`, `QUERY` | `/{surface}/c/{verb}` |
-| Action `c.verb`, `on: "collection"`, `effect: "write"` or `"destructive"` | `POST` | `/{surface}/c/{verb}` |
-| Action `c.verb`, `on: "item"`, `effect: "read"` | `GET`, `HEAD`, `QUERY` | `/{surface}/c/{id}/{verb}` |
-| Action `c.verb`, `on: "item"`, `effect: "write"` or `"destructive"` | `POST` | `/{surface}/c/{id}/{verb}` |
-| Singleton `s.get` | `GET`, `HEAD`, `QUERY` | `/{surface}/s` |
-| Singleton `s.update` | `PATCH` | `/{surface}/s` |
-| Singleton action `s.verb` (`on: "collection"`) | `GET`/`HEAD`/`QUERY` (`read`) or `POST` (`write`/`destructive`) | `/{surface}/s/{verb}` |
-| Root operation `verb` (`schema`, `lint`, `build`) | `GET`/`HEAD`/`QUERY` (`read`) or `POST` (`write`/`destructive`) | `/{surface}/{verb}` |
-| Any operation on a collection `c` with `parent: "p"` | Same method as above | `/{surface}/p/{parent}/c...` (e.g. `GET /{surface}/plans/{parent}/plan-items/{id}`) |
-
-2.1.3. **Path resolution and collision rules.** The server resolves the path its HTTP stack delivers, and
-percent-decodes each segment once. A path with dot-segments (`.`, `..`, or their percent-encoded forms) is equivalent to
-the path RFC 3986 §5.2.4 reduces it to, and many stacks deliver only the reduced path (the Fetch `Request` of Bun,
-Deno and Workers does); the server then answers the reduced path. The server applies no reduction of its own: a `.` or
-`..` segment that does reach it in the position of an `id` or `parent` is that value, and is refused under
-ATIP-0018 1.4. What keeps a dot-segment from selecting another resource is the caller's side of that rule: a
-tool issues no such `id`, and a client refuses to render one into a path (3.3). The server then matches
-the segments from left to right against the HTTP catalog using the collision rules R1–R5 of ATIP-0018 1.3:
-
-- After `/{surface}`, a segment matches either a root operation `verb` or a `collection` (disjoint by R1).
-- After `/{surface}/{collection}`, a segment that equals the `verb` of an action with `on: "collection"` on that
-  collection resolves to that action (R2: the action verb wins over an item `id`); otherwise, if the collection is not a
-  singleton, the segment is taken as the item's `id`.
-- After `/{surface}/{collection}/{id}`, a segment matches either the `verb` of an action with `on: "item"` on that
-  collection or a child collection whose `parent` is `{collection}` (disjoint by R3).
-- A request to bare `{base}` or `{base}/{surface}` (or `{base}/{surface}/`) names no operation and is refused with HTTP
-  `400 Bad Request` and `OPERATION_REQUIRED`, `expected` listing the root operations and collections (ATIP-0018 1.2). Because on HTTP the method is the verb, no other path returns `OPERATION_REQUIRED`.
-- Any other path that matches no operation route in the HTTP catalog is a missing resource (RFC 9110) and is refused
-  with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`. That includes a path that names a known collection which has no
-  collection-scoped route (such as `/{surface}/c` when `c` offers only item-scoped operations), a path with an empty
-  segment (`/{surface}/members/`, `/{surface}/pages//comments`, or a trailing slash on an operation route), and a path
-  with a segment whose percent-decoded bytes are not UTF-8 (`/{surface}/members/%FF`): an empty or undecodable segment
-  matches nothing, an item `id` or `parent` included. This rule covers requests that reach the tool's router. A request
-  target that is not valid URI syntax (`%ZZ`) may be refused earlier by the HTTP server with `400 Bad Request` (RFC
-  9112 §3.2), in a response this binding does not define; one that does reach the router matches nothing likewise. The
-  `expected` of the `404` lists the operation ids of
-  the deepest collection the path resolved before the segment that matched nothing (`/{surface}/members/7/nope` lists
-  the `members.*` operation ids; `/{surface}/pages/3/comments/9/nope` lists `comments.*`), or the root list of
-  ATIP-0018 1.2 when no collection resolved (`/{surface}/nope`) (subject to the authentication ordering of Table
-  T10 in 4.3, so unauthenticated requests to a closed deployment receive `401` instead).
+Moved to `ATIP-0037` 1.
 
 ### 2.2. `GET` or `QUERY` for `read` operations
 
-2.2.1. **Selection per request.** A `read` operation (`list`, `get`, a `read` action, or a `read` root operation such as
-`schema`) is invoked with `GET` (or `HEAD`) when, after the path segments (`id`, `parent`) and the URL query parameters
-(the control arguments of 2.3) are extracted, no argument remains for the request body. It is invoked with `QUERY` (RFC
-10008) and a JSON object body (`Content-Type: application/json`) when one or more non-control arguments (`where`, `sort`,
-`include`, or the operation's own arguments) are passed. A `QUERY` request whose JSON body is `{}` (or zero bytes with
-`Content-Type: application/json`) is also accepted and answered identically to the `GET`.
+Moved to `ATIP-0037` 2.
 
-2.2.2. **Allowed methods on a `read` route.** A `read` route accepts `GET` and `HEAD` unless the operation has a
-`required: true` body argument, and accepts `QUERY` unless the operation declares no body arguments at all (an operation
-that takes only `id`, `parent` and control arguments, such as a `get` on a collection without `query.relations`, takes
-only `GET`, `HEAD` and `OPTIONS`). Every response (2xx, 304, 4xx or 5xx, `OPTIONS` included) from a route that accepts
-`QUERY`—except a `401 Unauthorized` response with `reason: "MISSING"` (ATIP-0017 2.1)—MUST carry the header
-`Accept-Query: application/json` (an RFC 9651 Structured Field List, RFC 10008 §3).
+### 2.3. Where each argument travels
 
-2.2.3. **`OPTIONS`.** Every route that serves one or more operations (and every discovery route of 5.2) accepts
-`OPTIONS` in the order of Table T10 (4.3) and responds with HTTP `204 No Content`, `Allow` listing every method that
-route accepts (`GET, HEAD, QUERY, POST, OPTIONS`), `Accept-Query: application/json` when `QUERY` is among them, and
-`Link: <{base}/{surface}/openapi.json>; rel="service-desc"`.
-
-### 2.3. Where each argument travels (Table T2)
-
-The HTTP binding extracts the operation's input document from four places and reassembles them into one JSON input
-document before running `Input` validation (ATIP-0024 1.1 step 2). Each argument has exactly one carrier on HTTP:
-
-| Argument | HTTP carrier | Reassembled key in input document | `error.field` on fault |
-|---|---|---|---|
-| `id` of an operation on an item (`get`, `update`, `delete`, `on: "item"`); `parent` | URL path segment, unencoded (`^[A-Za-z0-9._~-]+$`, neither `.` nor `..`, not a collection action verb by R2) | `"id"`, `"parent"` | `"/id"`, `"/parent"` |
-| `id` of `create` or an `on: "collection"` action (where declared) | Member of the JSON request body | `"id"` | `"/id"` |
-| The six control arguments: `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters, at most one occurrence each, in the text form of 2.3.1 | `"limit"`, `"cursor"`, `"all"`, `"fields"`, `"commit"`, `"planDigest"` | `"/limit"`, `"/cursor"`, `"/all"`, `"/fields"`, `"/commit"`, `"/planDigest"` |
-| `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (3.4), on `POST`, `PATCH` or `DELETE` | `"idempotencyKey"` | `"/idempotencyKey"` |
-| Credentials | `Authorization` header (never in the input document) | — | — |
-| All other arguments (`where`, `sort`, `include`, `dryRun`, `wait`, `timeout`, and operation arguments) | Members of the UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | Their camelCase argument names | `"/<name>"` (`"/where"`, `"/tag"`, etc.) |
-
-2.3.1. **Text form of control arguments in the URL query string.** Only the six control arguments (and only those
-accepted by the operation) may appear in the URL query string on an operation route. Each parameter value is
-percent-decoded once by RFC 3986 (a raw `+` is U+002B PLUS SIGN, never a space) and parsed according to this table:
-
-| Control argument | Valid URL text form | Malformed syntax (`400`, `SYNTAX`) | Invalid domain value (`422`, `INVALID_VALUE`) |
-|---|---|---|---|
-| `limit` | Base-10 digits `^(0\|[1-9][0-9]*)$` within ±(2^53−1) (e.g. `limit=50`) | Non-digits, sign, leading zero (`?limit=abc`, `?limit=05`, `?limit=`) | `limit=0`, or above `query.limits.maxLimit` |
-| `all`, `commit` | Exact lowercase `"true"` or `"false"` (`commit=true`) | `"1"`, `"yes"`, `"TRUE"`, empty `?all=` or bare `?all` | — |
-| `cursor`, `planDigest` | Percent-encoded string (`planDigest=sha256%3A9f2c...`) | Invalid percent-encoding (`%ZZ`) | Empty string (`?cursor=`), or rejected by `CURSOR_INVALID` / `PLAN_STALE` |
-| `fields` | Comma-separated ATIP-0029 1 field paths, percent-encoded (`fields=name,profile.name`); commas inside bracketed keys `["..."]` do not split | Invalid percent-encoding | Empty piece (`?fields=a,,b` or `?fields=`), or path not in `outputs[].fields.paths` |
-
-A query parameter that is not one of the six control arguments, a control argument not accepted by the operation, a
-control argument given more than once (`?limit=10&limit=20`), or a control argument whose text fails the syntax column
-above is a framing error: HTTP `400 Bad Request`, `INPUT_INVALID`, reason `SYNTAX`, with `error.field` set to the
-control argument's pointer (`"/limit"`) when the parameter name is one of the six control arguments and `""` otherwise.
-
-2.3.2. **One carrier per argument.** An argument that belongs to the URL path (`id` on an item operation, `parent`), the
-URL query string (the six control arguments), or the `Idempotency-Key` header (`idempotencyKey`) MUST NOT appear inside
-the JSON request body. If the JSON request body contains any of those keys, it is refused during `Input` validation as an
-unknown body property with HTTP `422 Unprocessable Content`, `INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`, `field`
-`"/<key>"`.
-
-2.3.3. **Request body rules by method.**
-
-- A request **has a body** when it carries `Content-Length` above `0` or any `Transfer-Encoding` header (RFC 9112 §6.3).
-- On `GET`, `HEAD`, `DELETE` and `OPTIONS`, the request MUST NOT have a body. A `GET`, `HEAD`, `DELETE` or `OPTIONS`
-  request that has a body is refused with HTTP `400 Bad Request`, `INPUT_INVALID`, reason `SYNTAX`, `field` `""`.
-- On `QUERY`, the request MUST carry `Content-Type: application/json` (parameters such as `charset=utf-8` allowed), even
-  when the body is zero bytes (RFC 10008 §2). A `QUERY` without `Content-Type` is refused with `400 Bad Request`
-  (`INPUT_INVALID`, reason `SYNTAX`); a `QUERY` with any other media type is refused with `415 Unsupported Media Type`
-  and `Accept-Query: application/json`. A zero-byte body (or empty chunked body) with `Content-Type: application/json` is
-  parsed as `{}`.
-- On `POST` and `PATCH`, a request without a body (`Content-Length: 0` or no body headers) is accepted as `{}` with or
-  without `Content-Type`. A `POST` or `PATCH` that has a body and lacks `Content-Type` is refused with `400 Bad Request`
-  (`INPUT_INVALID`, reason `SYNTAX`); one whose `Content-Type` is not `application/json` is refused with `415
-  Unsupported Media Type` and `Accept: application/json` (plus `Accept-Query: application/json` if the path also accepts
-  `QUERY`).
-- `Accept` request headers are not negotiated: the server always responds with `application/json` (on 2xx),
-  `application/problem+json` (on 4xx/5xx), or `text/event-stream` (on a started stream).
+Moved to `ATIP-0037` 3.
 
 2.3.4. Moved to `ATIP-0017` 1.1.
 
@@ -186,38 +63,9 @@ unknown body property with HTTP `422 Unprocessable Content`, `INPUT_INVALID`, re
 
 Moved to `ATIP-0014` 2.
 
-### 3.3. Rendering a step `{operation, arguments}` to an HTTP request (Table T9)
+### 3.3. Rendering a step `{operation, arguments}` to an HTTP request
 
-A caller renders a core step `{operation, arguments}` into an HTTP request using the catalog's `tree` (`surface`,
-`collections`, `operations`):
-
-1. **Validate path arguments locally.** If `arguments` holds `parent`, or holds `id` for an operation on an item (`get`,
-   `update`, `delete`, or an action with `on: "item"` on a non-singleton collection), verify that each value matches
-   `^[A-Za-z0-9._~-]+$`, is neither `"."` nor `".."`, for `id` does not equal the verb of any `on: "collection"` action
-   on that collection, and for `parent` does not equal the verb of any `on: "collection"` action on the parent
-   collection (ATIP-0018 1.3 R2, 1.4). Refuse to render if any check fails.
-2. **Build the URL path:**
-   - For a root operation (`operation` has no `.`): `{base}/{surface}/{operation}`.
-   - For a collection operation `c.verb`: start with `{base}/{surface}` (if `c` declares `parent: "p"`, append
-     `/{p}/{arguments.parent}`), then append `/{c}`. If the operation is on an item (`get`, `update`, `delete`, or an
-     action with `on: "item"`) and `c` is not `singleton: true`, append `/{arguments.id}`. If `verb` is not one of the
-     five standard verbs (`list`, `get`, `create`, `update`, `delete`), append `/{verb}`.
-3. **Extract URL query parameters:** For each of the six control arguments (`commit`, `planDigest`, `limit`, `cursor`,
-   `all`, `fields`) present in `arguments`, format its value according to 2.3.1 (`fields` joined by `,`, each value
-   percent-encoded by RFC 3986) and append it to the URL query string.
-4. **Extract `Idempotency-Key`:** If `idempotencyKey` is present in `arguments`, set the request header
-   `Idempotency-Key` to the RFC 9651 Structured Field String serialisation of `arguments.idempotencyKey` (enclosed in
-   `"..."` with `\` and `"` escaped).
-5. **Build the body and select the HTTP method:** Let `bodyArgs` be `arguments` with `parent`, the six control
-   arguments, `idempotencyKey`, and (for an operation on an item) `id` removed:
-   - If the operation's `effect` is `"read"`: if `bodyArgs` has no keys, the method is `GET` with no request body; if
-     `bodyArgs` has at least one key, the method is `QUERY` with `Content-Type: application/json` and `bodyArgs`
-     serialised as compact UTF-8 JSON.
-   - If the verb is `create` (or any `write`/`destructive` action or root operation): the method is `POST`, with
-     `Content-Type: application/json` and `bodyArgs` (`{}` when empty) as the JSON body.
-   - If the verb is `update`: the method is `PATCH`, with `Content-Type: application/json` and `bodyArgs` (`{}` when
-     empty) as the JSON body.
-   - If the verb is `delete`: the method is `DELETE` with no request body.
+Moved to `ATIP-0037` 4.
 
 ### 3.4. Idempotency keys (`Idempotency-Key` header)
 
@@ -228,7 +76,7 @@ A caller renders a core step `{operation, arguments}` into an HTTP request using
 3.4.2. If `Idempotency-Key` is present on a `POST`, `PATCH` or `DELETE` request:
 
 - If the header field value is not a valid RFC 9651 Structured Field String (for example, unquoted text, a list, or
-  invalid escaping), the server refuses at framing (Table T10 step 8) with HTTP `400 Bad Request`, `INPUT_INVALID`,
+  invalid escaping), the server refuses at framing (ATIP-0038 Table T10 step 8) with HTTP `400 Bad Request`, `INPUT_INVALID`,
   reason `SYNTAX`, `field` `"/idempotencyKey"`.
 - Once parsed to its string value, the value is placed into the input document as `"idempotencyKey"`. If the operation
   does not declare `idempotencyKey`, it is refused at `Input` validation with HTTP `422 Unprocessable Content`,
@@ -257,32 +105,13 @@ Moved to `ATIP-0014` 3.
 
 Moved to `ATIP-0014` 4.
 
-### 4.3. Request processing order (Table T10)
+### 4.3. Request processing order
 
-A server evaluates an incoming HTTP request in the order of Table T10. The first step that fails answers immediately with
-`Content-Type: application/problem+json` (ATIP-0015 1.1), and no later step is evaluated:
+Moved to `ATIP-0038` 1, but for step 8 of its table, which stays here until its own specification takes it:
 
 | Step | Fails when | HTTP status | `error.code` and `reason` | Additional headers / `error.field` |
 |---|---|---|---|---|
-| 1. Credential | A credential is presented and is invalid or expired, on any route, the discovery routes (5.2.2) included. A request that presents none proceeds with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate`, `field` omitted |
-| 2. Route | The URL path matches no operation or discovery route: bare `{base}` or `{base}/{surface}` (`OPERATION_REQUIRED`), or an unknown path or empty segment (`OPERATION_NOT_FOUND`, 2.1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead (ATIP-0017 2.1) | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller on a closed deployment | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND` (with `expected`); or `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401`; `field` omitted |
-| 3. Caller | The matched route (or every operation on that path) requires a caller and the request has none (ATIP-0017 1.1). The answer is identical to step 2's `401` for an unknown route (ATIP-0017 2.1) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
-| 4. Method | The HTTP method is not accepted by any operation on the matched route (or `OPTIONS`, 2.2.3). If the method is `OPTIONS`, the server answers `204 No Content` with `Allow`, `Accept-Query` (if `QUERY` is accepted) and `Link` (2.2.3) and stops | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX` | `Allow: <methods>`, `field` `""` |
-| 5. Operation caller | When a path serves both a public operation (e.g. `GET`) and a restricted operation (e.g. `POST`) and the selected method's operation requires a caller while the request has none (ATIP-0017 2.1) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
-| 6. Body presence and media type | On `GET`, `HEAD`, `DELETE`: the request has a body (2.3.3). On `QUERY`: `Content-Type` is missing (`400`) or not `application/json` (`415`). On `POST`, `PATCH`: the request has a body and `Content-Type` is missing (`400`) or not `application/json` (`415`) | `400 Bad Request` or `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX` | On `415`: `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`; `field` `""` |
-| 7. URL query parameters | A query parameter is not a control argument of the operation, is given twice, or its text value is not in the syntax of 2.3.1 | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/<control>"` when the key is one of the six control arguments, else `""` |
 | 8. `Idempotency-Key` syntax | An `Idempotency-Key` header is present and is not a valid RFC 9651 Structured Field String (3.4.2) | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/idempotencyKey"` |
-| 9. Body size | On `QUERY`, `POST`, `PATCH`: the body exceeds the operation's `input.maxBytes`, judged on `Content-Length` before reading when declared, else by reading at most `input.maxBytes + 1` bytes (4.4) | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES` | `Connection: close` (4.4), `field` `""` |
-| 10. Body JSON | On `QUERY`, `POST`, `PATCH` with a non-empty body: the body is not valid UTF-8 JSON (`NOT_JSON`), or is valid JSON but not a JSON object (`NOT_OBJECT`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON` or `NOT_OBJECT` | `field` `""` |
-| 11. Reassembly and input validation | Path arguments (`id`, `parent`), URL control arguments, `Idempotency-Key` and body members are reassembled into one input document (refusing any path/query/header argument key found inside the body with `UNKNOWN_ARGUMENT`, 2.3.2) and checked against `query.limits` (`INPUT_TOO_LARGE` `TOO_COMPLEX`), `Input`, the dot-segment and R2 rules on `id`/`parent`, the query profile (ATIP-0031, ATIP-0032), `constraints` and `validators` (ATIP-0024 1.1 steps 2–3) | `422 Unprocessable Content` (or `413` for `INPUT_TOO_LARGE` `TOO_COMPLEX`, or the status of a validator/constraint's declared code) | `INPUT_INVALID` (or declared code / `INPUT_TOO_LARGE`) with its reason | `error.field` set to the RFC 6901 JSON Pointer; `expected` listing all declared arguments on `UNKNOWN_ARGUMENT` / `MISSING_ARGUMENT` |
-
-4.3.1. **`meta.operation` on failures.** `meta.operation` is omitted on steps 1–5 (no `AUTHENTICATION_REQUIRED`,
-`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED` at the root, or `405` carries `meta.operation`). Once the method, route and
-caller check select a specific operation (from step 6 onward), every failure envelope carries `meta.operation` set to
-that operation's id and `meta.schemaVersion` set to the version of the output the request would have produced
-(ATIP-0001 1.7).
-
-4.3.2. An unhandled crash before a problem envelope can be constructed answers `500 Internal Server Error`.
 
 4.3.3. Moved to `ATIP-0017` 2.1.
 
@@ -290,9 +119,7 @@ that operation's id and `meta.schemaVersion` set to the version of the output th
 
 ### 4.4. Bodies without a declared length
 
-A body that declares no `Content-Length` (a chunked body) is read until it ends or until `input.maxBytes + 1` bytes have
-arrived. In the second case the server stops reading, refuses with step 9 (`413`) and SHOULD close the connection
-(`Connection: close`), as it should after a `413` given on a declared `Content-Length` without reading the body.
+Moved to `ATIP-0038` 2.
 
 ## 5. Discovery and derived OpenAPI 3.2.1
 
@@ -324,7 +151,7 @@ never hand-written:
    - `info.x-atip`: `{"contract": "atip/2", "contractVersion": "<declared minor>", "surface": "<tree.surface>", "level":
      "<L1|L2>"}`.
 2. **Paths (`paths`)**: For each operation in `tree.operations` in catalog order, fold its route `/{surface}/...` and
-   method (`get`, `query`, `post`, `patch`, `delete`) by 2.1.2 and 2.2.2:
+   method (`get`, `query`, `post`, `patch`, `delete`) by ATIP-0037 1.2 and 2.2:
    - A `read` operation that takes no body arguments (only `id`, `parent` and control arguments) emits a `get` operation
      object on its path item (`operationId: "<operation>"`).
    - A `read` operation that has a `required: true` body argument emits a `query` operation object on its path item
@@ -411,7 +238,7 @@ never hand-written:
 
 5.2.2. **Discovery routes.** `GET {base}/{surface}/openapi.json`, `GET {base}/{surface}/schema/errors/{CODE}` and
 `GET /.well-known/api-catalog` answer `GET`, `HEAD` and `OPTIONS`; every other method answers `405` with
-`Allow: GET, HEAD, OPTIONS`. Table T10 step 1 applies to the discovery routes as to every route (an invalid or expired
+`Allow: GET, HEAD, OPTIONS`. ATIP-0038 Table T10 step 1 applies to the discovery routes as to every route (an invalid or expired
 credential answers `401`), and step 3 applies where the deployment requires a caller for `schema`.
 
 5.2.3. **Well-known API catalog (RFC 9727).** A deployment SHOULD serve `/.well-known/api-catalog` (RFC 9727) containing
@@ -444,7 +271,7 @@ code from ATIP-0014 Table T3 (ATIP-0014 3).
 (`spec/core.md` 9.1) accepts work, it responds with HTTP `202 Accepted`, `Content-Type: application/json`,
 `Cache-Control: no-store`, and the accepted response envelope (`ok: true`, `meta.work: {id, state: "working", createdAt,
 updatedAt}`, and `meta.next[0]` pointing to the monitor operation with `"wait": true`). When the monitor step in
-`meta.next[0]`, taken without `wait` and `timeout`, renders to a `GET` request (3.3, such as `deploys.get` rendering to
+`meta.next[0]`, taken without `wait` and `timeout`, renders to a `GET` request (ATIP-0037 4, such as `deploys.get` rendering to
 `GET {base}/{surface}/deploys/{id}`), the `202 Accepted` response MUST also carry `Location` set to that `GET` URL. HTTP
 `Prefer` headers (`respond-async`, `wait=N`, RFC 7240) are not read.
 
@@ -467,11 +294,11 @@ updatedAt}`, and `meta.next[0]` pointing to the monitor operation with `"wait": 
 
 8.2. **What the checker verifies on HTTP** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding http`, the checker starts the server using the fixture's `serve` entry, runs the
-core checks (`spec/core.md` 3.6) through the HTTP driver (rendering steps by 3.3 using the catalog tree), and
+core checks (`spec/core.md` 3.6) through the HTTP driver (rendering steps by ATIP-0037 4 using the catalog tree), and
 additionally verifies:
 
-- route and method folding (2.1, 2.2), `Accept-Query: application/json` on every response of a route that accepts
-  `QUERY`, and `OPTIONS` returning `204` with `Allow`, `Accept-Query` and `Link` (2.2.3);
+- route and method folding (ATIP-0037 1, 2), `Accept-Query: application/json` on every response of a route that accepts
+  `QUERY`, and `OPTIONS` returning `204` with `Allow`, `Accept-Query` and `Link` (ATIP-0037 2.3);
 - every ATIP-0014 Table T3 status code mapping against `ok`, `error.refused`, the error code's condition and `verdict` (`200`,
   `201` with `Location` on `create`, `202` with `Location` on `async` start, `304` on `If-None-Match`, `400`, `401` with
   `WWW-Authenticate`, `403`, `404`, `405` with `Allow`, `409`, `410` on expired item `id`, `413`, `415`, `422` on value
@@ -483,7 +310,7 @@ additionally verifies:
   `skills.get` and discovery routes, and `304 Not Modified` on `If-None-Match` (ATIP-0016 1);
 - `Link: <...>; rel="next"` on `GET` `list` responses with `meta.page.nextCursor`, and its absence on `QUERY` `list`
   responses (ATIP-0014 2);
-- each step of Table T10 in order: invalid credentials (`401`), unknown routes and unauthenticated route-enumeration
+- each step of ATIP-0038 Table T10 in order: invalid credentials (`401`), unknown routes and unauthenticated route-enumeration
   protection (ATIP-0017 2.1), disallowed methods (`405`), body on `GET`/`DELETE` (`400`), missing or wrong `Content-Type`
   (`400`/`415`), malformed or duplicate URL query parameters (`400`), malformed `Idempotency-Key` Structured Field String
   syntax (`400`), oversized body (`413`), malformed JSON (`400`), and argument / carrier validation (`422`);

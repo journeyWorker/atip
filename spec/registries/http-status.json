@@ -117,7 +117,7 @@
         }
       },
       "data": {
-        "outcome": "Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (`spec/binding-http.md` 4.3)",
+        "outcome": "Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (ATIP-0038 1)",
         "refused": true,
         "status": 400,
         "phrase": "Bad Request",
@@ -217,7 +217,7 @@
         }
       },
       "data": {
-        "outcome": "Framing failure: method not allowed on route (`spec/binding-http.md` 4.3)",
+        "outcome": "Framing failure: method not allowed on route (ATIP-0038 1)",
         "refused": true,
         "status": 405,
         "phrase": "Method Not Allowed",
@@ -317,7 +317,7 @@
         }
       },
       "data": {
-        "outcome": "Framing failure: unsupported media type (`spec/binding-http.md` 4.3)",
+        "outcome": "Framing failure: unsupported media type (ATIP-0038 1)",
         "refused": true,
         "status": 415,
         "phrase": "Unsupported Media Type",

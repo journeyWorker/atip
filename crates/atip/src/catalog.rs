@@ -1,5 +1,5 @@
 //! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, ATIP-0025 2.1, ATIP-0022 6.1;
-//! ATIP-0031 6 and ATIP-0032 3; HTTP binding 2.1, 5.2).
+//! ATIP-0031 6 and ATIP-0032 3; ATIP-0037 1, HTTP binding 5.2).
 //!
 //! [`Catalog`] holds the `data` of the tree, collection, operation, `schemas`, `errors` and `warnings` answers as JSON,
 //! the form every binding serves them in, so one value serves a tool that builds its documents ([`crate::doc`]) and a
@@ -560,7 +560,7 @@ pub fn project_operation(operation: &Value) -> Value {
     out
 }
 
-/// The arguments that never travel in an HTTP body (HTTP binding Table T2): the six control arguments, `id`, `parent`
+/// The arguments that never travel in an HTTP body (ATIP-0037 Table T2): the six control arguments, `id`, `parent`
 /// and `idempotencyKey`. On `create` and a collection action `id` is a body argument ([`Catalog::body_arguments`]).
 pub const BODYLESS: [&str; 9] = [
     "commit",
@@ -574,7 +574,7 @@ pub const BODYLESS: [&str; 9] = [
     "idempotencyKey",
 ];
 
-/// One segment of an HTTP route (HTTP binding 2.1.2): a literal word, or the place of `id` or `parent`.
+/// One segment of an HTTP route (ATIP-0037 1.2): a literal word, or the place of `id` or `parent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteSegment<'c> {
     Literal(&'c str),
@@ -1186,7 +1186,7 @@ impl Catalog {
         Ok(self.tree.clone())
     }
 
-    /// The URL path segments of an operation's route after `{base}` (HTTP binding 2.1.2, 3.3 step 2): the surface, then
+    /// The URL path segments of an operation's route after `{base}` (ATIP-0037 1.2, 4 step 2): the surface, then
     /// a root verb, or `[{parent collection}/{parent}/]{collection}[/{id}][/{verb}]`.
     pub fn route<'c>(&'c self, operation: &'c Value) -> Vec<RouteSegment<'c>> {
         let id = operation["operation"].as_str().unwrap_or_default();
@@ -1222,7 +1222,7 @@ impl Catalog {
             .collect()
     }
 
-    /// The arguments of an operation that travel in the JSON body on HTTP (HTTP binding Table T2): every argument but the control
+    /// The arguments of an operation that travel in the JSON body on HTTP (ATIP-0037 Table T2): every argument but the control
     /// arguments, `parent`, `idempotencyKey`, and `id` on an operation on an item.
     pub fn body_arguments(&self, operation: &Value) -> Vec<Value> {
         let item = self.is_item_operation(operation);
@@ -1238,7 +1238,7 @@ impl Catalog {
             .collect()
     }
 
-    /// The HTTP methods an operation's route takes (HTTP binding 2.1.2, 2.2.2), in the order of `Allow`: a `read`
+    /// The HTTP methods an operation's route takes (ATIP-0037 1.2, 2.2), in the order of `Allow`: a `read`
     /// operation takes `GET` and `HEAD` unless a body argument is required and `QUERY` when it has a body argument;
     /// `update` is `PATCH`, `delete` is `DELETE`, any other `write` or `destructive` operation `POST`.
     pub fn methods(&self, operation: &Value) -> Vec<&'static str> {

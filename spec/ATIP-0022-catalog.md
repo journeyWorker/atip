@@ -72,7 +72,7 @@ such as a request identifier.
 - `binding` (REQUIRED): `"cli"`, `"http"` or `"mcp"`.
 - `level` (REQUIRED): `"L1"` or `"L2"`.
 - `surface` (REQUIRED): the tool's surface version segment (`"v1"`, matching `^v[1-9][0-9]*$`), used as the first path
-  segment on HTTP (`spec/binding-http.md` 2.1).
+  segment on HTTP (ATIP-0037 1).
 - `arguments` (OPTIONAL): non-empty array of argument objects (ATIP-0019 5.1) shared across operations, defined once here and
   referenced by name in operation documents.
 - `collections` (OPTIONAL; required when any operation belongs to a collection): non-empty array of collection summaries

@@ -1,5 +1,5 @@
 /**
- * HTTP routes (binding-http 2.1, 2.2): the path of every operation under the surface segment, its methods, and the
+ * HTTP routes (ATIP-0037 1, 2): the path of every operation under the surface segment, its methods, and the
  * resolution of a request path to the operations of one route. The OpenAPI document, the adapter and the step renderer
  * all read routes from here.
  */
@@ -11,9 +11,9 @@ import { STANDARD_VERBS, splitId } from "./operation.ts";
 /** A path segment: a literal, or the `id` or `parent` argument. */
 export type RouteSegment = { readonly literal: string } | { readonly param: "id" | "parent" };
 
-/** The control arguments that travel in the query string, in their order (binding-http Table T2). */
+/** The control arguments that travel in the query string, in their order (ATIP-0037 Table T2). */
 export const CONTROL_ORDER: ReadonlyArray<string> = ["commit", "planDigest", "limit", "cursor", "all", "fields"];
-/** The order of `Allow` (binding-http 2.2.2). */
+/** The order of `Allow` (ATIP-0037 2.2). */
 export const METHOD_ORDER: ReadonlyArray<string> = ["GET", "HEAD", "QUERY", "POST", "PATCH", "DELETE", "OPTIONS"];
 
 const collectionOf = (catalog: Catalog, name: string | undefined): CollectionSpec | undefined => {
@@ -27,7 +27,7 @@ export const onItem = (catalog: Catalog, operation: CatalogOperation): boolean =
   return isItemOperation(id, operation.document["on"] as string | undefined, collectionOf(catalog, splitId(id).collection));
 };
 
-/** The segments after the base of an operation's path (binding-http 2.1.2): surface, parent, collection, id, verb. */
+/** The segments after the base of an operation's path (ATIP-0037 1.2): surface, parent, collection, id, verb. */
 export const routeSegments = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<RouteSegment> => {
   const { collection, verb } = splitId(operation.document["operation"] as string);
   const segments: Array<RouteSegment> = [{ literal: catalog.surface }];
@@ -45,7 +45,7 @@ export const routeTemplate = (segments: ReadonlyArray<RouteSegment>): string =>
   `/${segments.map((segment) => ("literal" in segment ? segment.literal : `{${segment.param}}`)).join("/")}`;
 
 /**
- * The arguments that never travel in an operation's body (binding-http Table T2): the controls, the idempotency key,
+ * The arguments that never travel in an operation's body (ATIP-0037 Table T2): the controls, the idempotency key,
  * and its path parameters: `parent` of a nested collection, `id` only on an item (on `create` or a collection action
  * a client-chosen `id` is an ordinary body argument, ATIP-0018 1.5).
  */
@@ -55,13 +55,13 @@ export const bodyless = (catalog: Catalog, operation: CatalogOperation): Readonl
   ...routeSegments(catalog, operation).flatMap((segment) => ("param" in segment ? [segment.param] : [])),
 ];
 
-/** The arguments of an operation that travel in the JSON body (binding-http Table T2). */
+/** The arguments of an operation that travel in the JSON body (ATIP-0037 Table T2). */
 const bodyArguments = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<CatalogOperation["arguments"][number]> => {
   const outside = bodyless(catalog, operation);
   return operation.arguments.filter((argument) => !outside.includes(argument.name));
 };
 
-/** The methods of an operation, in the order of `Allow` (binding-http 2.2.1). */
+/** The methods of an operation, in the order of `Allow` (ATIP-0037 2.1). */
 export const operationMethods = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<string> => {
   const verb = splitId(operation.document["operation"] as string).verb;
   if (operation.document["effect"] === "read") {
@@ -113,7 +113,7 @@ export type Resolved =
   | { readonly kind: "api-catalog" }
   | { readonly kind: "error-entry"; readonly code: string };
 
-/** Resolves a request path to one route (binding-http 2.1.3): a literal segment wins over an `id` or `parent`. */
+/** Resolves a request path to one route (ATIP-0037 1.3): a literal segment wins over an `id` or `parent`. */
 export const resolveRoute = (catalog: Catalog, base: string, path: string): Resolved => {
   if (path === "/.well-known/api-catalog") return { kind: "api-catalog" };
   if (!(path === base || path.startsWith(`${base}/`))) return { kind: "not-found" };
@@ -150,7 +150,7 @@ export const resolveRoute = (catalog: Catalog, base: string, path: string): Reso
   return best === undefined ? { kind: "not-found" } : { kind: "route", route: best.route, params: best.params };
 };
 
-/** Where a path that matches no route stopped resolving (binding-http 2.1.3). */
+/** Where a path that matches no route stopped resolving (ATIP-0037 1.3). */
 export interface Unresolved {
   /** The deepest collection it resolved: a collection, then after an item `id` a child collection of it. */
   readonly collection?: string;
@@ -181,14 +181,14 @@ export const unresolvedPrefix = (catalog: Catalog, base: string, path: string): 
   return { ...(deepest === undefined ? {} : { collection: deepest }), clean: decodable };
 };
 
-/** The path of a step's request (binding-http 3.3 step 2), after the base. */
+/** The path of a step's request (ATIP-0037 4 step 2), after the base. */
 export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: JsonObject): string =>
   routeSegments(catalog, operation)
     .map((segment) => `/${encodeURIComponent("literal" in segment ? segment.literal : String(args[segment.param]))}`)
     .join("");
 
 /**
- * Why a step's `id` or `parent` cannot travel in its operation's path (binding-http 3.3 step 1), or `undefined`: a
+ * Why a step's `id` or `parent` cannot travel in its operation's path (ATIP-0037 4 step 1), or `undefined`: a
  * parameter the path needs and the step lacks, a value outside `^[A-Za-z0-9._~-]+$`, a dot-segment, or the verb of an
  * `on: "collection"` action on the collection the segment follows, which the server would resolve to that action
  * (ATIP-0018 1.3 R2).

@@ -385,7 +385,7 @@ pub(crate) fn js_text(value: Option<&Value>) -> String {
     value.map_or_else(|| "undefined".to_string(), |value| text(value).into_owned())
 }
 
-/// The path of a step's request (HTTP binding 3.3 step 2).
+/// The path of a step's request (ATIP-0037 4 step 2).
 pub(crate) fn render_path(
     catalog: &Catalog,
     base: &str,
@@ -405,7 +405,7 @@ pub(crate) fn render_path(
     path
 }
 
-/// T9 (HTTP binding 3.3): the request a step renders to.
+/// T9 (ATIP-0037 4): the request a step renders to.
 pub(crate) fn render_http(catalog: &Catalog, base: &str, step: &Value) -> Value {
     let empty = Map::new();
     let arguments = step["arguments"].as_object().unwrap_or(&empty);

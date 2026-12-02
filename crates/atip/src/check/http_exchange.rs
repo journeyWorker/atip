@@ -1,5 +1,4 @@
-//! One request and response of the HTTP binding (HTTP binding 2 to 7): authentication and the routes (Table T10 steps 1
-//! to 5), the framing (steps 6 to 11), then the outcome of ATIP-0014 Table T3 and its headers, and the derived OpenAPI document.
+//! One request and response of the HTTP binding (ATIP-0037, ATIP-0038, HTTP binding 3 to 7): authentication and the routes (ATIP-0038 Table T10 steps 1 to 5), the framing (steps 6 to 11), then the outcome of ATIP-0014 Table T3 and its headers, and the derived OpenAPI document.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -168,7 +167,7 @@ fn is_schema(operation: &Value) -> bool {
     operation["operation"] == "schema"
 }
 
-/// The failure a step of Table T10 expects.
+/// The failure a step of ATIP-0038 Table T10 expects.
 struct Expect {
     status: u16,
     code: &'static str,
@@ -205,7 +204,7 @@ impl Expect {
 
 const MISSING: &[&str] = &["MISSING"];
 
-/// The control arguments of a query string (HTTP binding 2.3.1): the arguments, or the pointer of the first that is not
+/// The control arguments of a query string (ATIP-0037 3.1): the arguments, or the pointer of the first that is not
 /// one (`""` for a key that is no control argument).
 fn query_arguments(query: Option<&str>, names: &[String]) -> (Map<String, Value>, Option<String>) {
     let mut parsed = Map::new();
@@ -277,7 +276,7 @@ fn query_arguments(query: Option<&str>, names: &[String]) -> (Map<String, Value>
 /// 11), then the outcome of ATIP-0014 Table T3 and its headers.
 #[expect(
     clippy::too_many_lines,
-    reason = "Table T10 in order, as check.ts walks it"
+    reason = "ATIP-0038 Table T10 in order, as check.ts walks it"
 )]
 pub(crate) fn http_exchange(
     exchange: &Value,
@@ -390,7 +389,7 @@ pub(crate) fn http_exchange(
             expect = Some(Expect::new(401, "AUTHENTICATION_REQUIRED", MISSING, 5));
         }
     }
-    // OPTIONS: 204 with the methods of the route (HTTP binding 2.2.3)
+    // OPTIONS: 204 with the methods of the route (ATIP-0037 2.3)
     if expect.is_none() && method == "OPTIONS" {
         if response["status"] != 204 {
             out.push(bad(

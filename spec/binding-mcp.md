@@ -68,8 +68,7 @@ wrappers are prohibited.
 4. The operation's `effect` is not the tool's name: the refusal of 2.1.3.
 5. `params.arguments.arguments`, serialised as compact UTF-8 JSON (`{}` when it is omitted), is longer than the
    operation's `input.maxBytes`: a tool result with `isError: true` and a failure envelope `INPUT_TOO_LARGE`, reason
-   `TOO_MANY_BYTES`, `field` `""`, `meta.operation` the operation (ATIP-0019 6.1). As on HTTP (`spec/binding-http.md`
-   Table T10 step 9), the size is judged once the operation resolved and before the input document is read.
+   `TOO_MANY_BYTES`, `field` `""`, `meta.operation` the operation (ATIP-0019 6.1). As on HTTP (ATIP-0038 Table T10 step 9), the size is judged once the operation resolved and before the input document is read.
 6. `arguments` that is present and not an object is refused with `NOT_OBJECT` (2.2.1).
 7. The operation runs: the input document is validated against the operation's `Input` schema, the dot-segment and R2
    rules on `id` and `parent`, the query profile rules of ATIP-0031 and ATIP-0032, and the rules of ATIP-0024 1.1,

@@ -171,7 +171,7 @@ catalogs, envelopes, streams and input documents. `approaches/checker.md` descri
   mode, stdout and stderr, terminal and environment runs, the help line (`schema --json`, `skills list`,
   `skills get <ID>`) and `--input` framing; HTTP's statuses of ATIP-0014 Table T3 (`201` with `Location` on `create`, `422`,
   `429`, `410`), `application/json` and RFC 9457 `application/problem+json` with `Cache-Control` and `ETag`
-  (`L0.http-content-type`), each step of HTTP binding Table T10 (`405` with `Allow`, `204` on `OPTIONS` with `Allow`, `Accept-Query`
+  (`L0.http-content-type`), each step of ATIP-0038 Table T10 (`405` with `Allow`, `204` on `OPTIONS` with `Allow`, `Accept-Query`
   and `Link: rel="service-desc"`, `415` with `Accept-Query`/`Accept`, `400` on `GET` with a body or an unknown query
   parameter, `401` with `WWW-Authenticate` for an invalid or missing credential, `413` with `Connection: close` on
   `Content-Length` before the body and on a chunked body, `NOT_JSON` and `NOT_OBJECT`) and its order with two faults in
@@ -200,7 +200,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 |---|---|
 | `CliError`, `ErrorBody`, `field` an argv name or a pointer, `hint` a string | `Error` (`Error::new(&row, msg)`, `Error::core(code, msg)`) with `refused`, `retryAfter`, `field` a JSON Pointer (`.argument(name)`), `hint` a `Hint` (`{text?, operation?, arguments?, missing?}`); it serializes as the error object |
 | `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, verdict, … }` (`CodeInfo::of`, `of_retryable`, `of_verdict`, `core`), `condition::{Condition, CORE_CODES, condition_of, is_refusal, registration_problem}` (sixteen conditions, `Limited` included); `outcome::{Outcome, failure_status, code_statuses}` gives the exit, the HTTP status of ATIP-0014 Table T3 and MCP's `isError` |
-| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9) |
+| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9) |
 | `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::{Table, Collection, Op, ArgRow}` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema`, `skills list` (`skills.list`) and `skills get` (`skills.get`) |
 | `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array and projects both top-level records and included relations (ATIP-0029 and ATIP-0030, ATIP-0032 2); `--fields` and `--sort` split outside bracketed keys |
 | `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` bound to the operation, its arguments, `meta.context` and the caller |
@@ -208,7 +208,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 | `help::refuse_help` with a `schema …` hint string | `help::{refuse_help, refuse_version, resolve, require_operation}`, the hint a step on `schema` |
 | — | `input::{read, document}` and `query`: `--input` framing, the argv document, the merge (`INPUT_CONFLICT`), env and default fill, and validation in the five classes of ATIP-0024 1.1 step 2 (`query.limits`, `id`/`parent`, the query profile, `maxLimit`, `Input`) and constraints without a JSON Schema validator |
 | — | `idempotency::{Store, MemoryStore}`: key scope (`[tool, operation, context, caller, key]`), payload fingerprint, atomic reservation and replay |
-| — | `http` and `mcp`: server-free HTTP route folding, HTTP binding Table T10 request framing, input reassembly, RFC 9457 problem details and discovery; MCP `2026-07-28` umbrella tools, `server/discover`, and the Tasks and Skills extensions |
+| — | `http` and `mcp`: server-free HTTP route folding, ATIP-0038 Table T10 request framing, input reassembly, RFC 9457 problem details and discovery; MCP `2026-07-28` umbrella tools, `server/discover`, and the Tasks and Skills extensions |
 | `schema::envelope_problems` and the other `*_problems` | `schema::{problems, def_problems, compile}` over `schema/` (feature `validate`) and `check`, the rules of `scripts/check.ts` |
 
 - **Operations, collections and words.** `id` splits and joins `[collection.]verb` operation ids, recognises the five
@@ -223,7 +223,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
   argument set, `Input` and the layered `Where` and `Include` query schemas (`derive_input`), each binding's catalog
   (`Catalog::project`: no `cli`, no batch, no `path` operation without a shared file system), every `schema` answer
   (`schema_answer`), the folded HTTP routes and methods, and the OpenAPI 3.2.1 document of HTTP (`openapi`).
-- **HTTP and MCP.** `http` resolves routes under `{base}/{surface}`, frames requests in the order of HTTP binding Table T10
+- **HTTP and MCP.** `http` resolves routes under `{base}/{surface}`, frames requests in the order of ATIP-0038 Table T10
   (`frame`), assembles path, query, `Idempotency-Key` and body arguments into one input document (`Call::assemble`),
   and frames responses (`respond`, `discovery`, `sse_event`) with ATIP-0014 Table T3 statuses, `Cache-Control`, `ETag`,
   `Location`, `Retry-After` and RFC 9457 `application/problem+json` failure bodies. `mcp` speaks MCP `2026-07-28` alone
@@ -294,7 +294,7 @@ umbrella tools named by effect, `read`, `write` and `destructive`, plus the Task
 - **HTTP (`fetchHandler`).** Folds `{collection}.{verb}` declarations into routes and methods under `{base}/{surface}`
   (`GET`, `HEAD`, `QUERY`, `POST`, `PATCH`, `DELETE`, `OPTIONS`), reassembles the input document from path (`id`,
   `parent`), URL query string (the six control arguments), `Idempotency-Key` Structured Field String header and JSON
-  body, enforces the processing order of HTTP binding Table T10, returns `200`, `201` with `Location`, or `202` with `Location` on
+  body, enforces the processing order of ATIP-0038 Table T10, returns `200`, `201` with `Location`, or `202` with `Location` on
   success and RFC 9457 `application/problem+json` with ATIP-0014 Table T3 statuses and `Retry-After` on failure, sets
   `Cache-Control` and `ETag` (answering `304` on `If-None-Match` for discovery), and serves
   `GET {base}/{surface}/openapi.json` (OpenAPI 3.2.1), `GET {base}/{surface}/schema/errors/{CODE}` and

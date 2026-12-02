@@ -1,4 +1,4 @@
-//! Steps (ATIP-0021 1.1) and their rendering on each binding (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9).
+//! Steps (ATIP-0021 1.1) and their rendering on each binding (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9).
 //!
 //! A [`Step`] is a transport-free invocation `{operation, arguments, reason?}`: what `meta.next` lists and what an
 //! `error.hint` names. It never holds a command line, a URL or another binding's syntax (ATIP-0021 3.1); a caller renders it
@@ -6,7 +6,7 @@
 //!
 //! - CLI ([`Step::to_argv`], ATIP-0034 4): the words of the id, each control argument as its flag in a fixed order,
 //!   the other arguments as `--input=<compact JSON>`, then `--json`; no catalog needed;
-//! - HTTP ([`Step::to_http`], HTTP binding 3.3): from the catalog tree, the route with `parent` and an item's `id` as
+//! - HTTP ([`Step::to_http`], ATIP-0037 4): from the catalog tree, the route with `parent` and an item's `id` as
 //!   path segments, the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, the rest
 //!   as the JSON body of `GET`/`QUERY` (a read), `POST`, `PATCH` (`update`) or `DELETE` (`delete`, no body); a `parent` or
 //!   an item `id` that the path cannot carry is refused before anything is sent;
@@ -22,7 +22,7 @@ use crate::catalog::{Catalog, RouteSegment};
 use crate::id;
 
 /// The six control arguments (ATIP-0019 4.2), in the order a CLI rendering gives their flags (ATIP-0034 4) and an HTTP
-/// rendering their query parameters (HTTP binding 3.3).
+/// rendering their query parameters (ATIP-0037 4).
 pub const CONTROL_ARGUMENTS: [&str; 6] =
     ["commit", "planDigest", "limit", "cursor", "all", "fields"];
 
@@ -46,7 +46,7 @@ pub struct Step {
     pub extensions: BTreeMap<String, Value>,
 }
 
-/// An HTTP request a step renders to (HTTP binding 3.3).
+/// An HTTP request a step renders to (ATIP-0037 4).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpRequest {
     /// `GET`, `QUERY`, `POST`, `PATCH` or `DELETE`.
@@ -60,7 +60,7 @@ pub struct HttpRequest {
     pub body: Option<Value>,
 }
 
-/// Why a step does not render to an HTTP request (HTTP binding 3.3 step 1).
+/// Why a step does not render to an HTTP request (ATIP-0037 4 step 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RenderError {
     /// The operation is not in the catalog.
@@ -187,7 +187,7 @@ impl Step {
         argv
     }
 
-    /// The HTTP request under the deployment prefix `base` (HTTP binding 3.3, Table T9), folded from the catalog tree.
+    /// The HTTP request under the deployment prefix `base` (ATIP-0037 4, Table T9), folded from the catalog tree.
     ///
     /// # Errors
     /// [`RenderError`] when the operation is unknown or an `id` or `parent` the path carries breaks ATIP-0018 1.4 or R2:

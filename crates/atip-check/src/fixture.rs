@@ -161,7 +161,7 @@ pub struct HttpServe {
     /// derived OpenAPI document, `/{surface}/openapi.json`.
     #[serde(default)]
     pub ready: Option<String>,
-    /// The tool's surface version segment, the first path segment under the base (`tree.surface`, HTTP binding 2.1.1):
+    /// The tool's surface version segment, the first path segment under the base (`tree.surface`, ATIP-0037 1.1):
     /// `v1` by default. The routes of every request start with it, `schema` included.
     #[serde(default = "default_surface")]
     pub surface: String,

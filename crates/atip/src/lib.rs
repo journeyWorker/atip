@@ -15,11 +15,11 @@
 //!   failure (Table T12), MCP's `isError`.
 //! - [`error`]: the error object [`Error`] with `refused`, a JSON Pointer `field`, a [`Hint`] and `retryAfter`; the
 //!   registry rows [`CodeInfo`], [`ReasonInfo`] and [`WarningInfo`]; [`redact`].
-//! - [`step`]: [`Step`] `{operation, arguments}` and its three renderings (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9): argv, an HTTP request folded from
+//! - [`step`]: [`Step`] `{operation, arguments}` and its three renderings (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9): argv, an HTTP request folded from
 //!   the catalog, a `tools/call` of the tool of its operation's effect.
 //! - [`mcp`]: the MCP binding's three tools `read`, `write` and `destructive`, their fixed `tools/list`, the refusal of an
 //!   operation called through another tool, `server/discover`, and the Tasks and Skills extensions.
-//! - [`http`]: the HTTP binding's route resolution (HTTP binding 2.1), the request frame in the order of HTTP binding Table T10, the
+//! - [`http`]: the HTTP binding's route resolution (ATIP-0037 1), the request frame in the order of ATIP-0038 Table T10, the
 //!   body read against `input.maxBytes`, and the answer framing: status, headers and problem details; free of any server.
 //! - [`envelope`]: [`Envelope`], [`Meta`] with `operation`, `work` and `next`, the stream lines, one compact line.
 //! - [`project`]: the catalog of a clap tree: [`Table`] holds what clap does not say (the collections among it),

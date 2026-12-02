@@ -33,7 +33,7 @@ atip
 ├── condition    the sixteen conditions, the twelve core codes, a code's condition and refused, CodeInfo::{of, core}
 ├── outcome      Outcome (exit, isError), failure_status, code_statuses, the OpenAPI status texts (Table T12)
 ├── error        Error (refused, JSON Pointer field, Hint, retryAfter), CodeInfo, ReasonInfo, WarningInfo, redact
-├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9)
+├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9)
 ├── envelope     Envelope, Meta (operation, work, next, page, fields, context, …), StreamLine, line, print_line
 ├── doc          the typed catalog documents a tool builds (tree, collection, operation, argument and cli, schemas)
 ├── catalog      Catalog: full argument set, derive_input, query schemas, project(binding), schema_answer, HTTP routes, openapi
@@ -49,7 +49,7 @@ atip
 ├── jcs          RFC 8785 canonical JSON, the text a plan digest hashes
 ├── fields       field paths, projection, meta.fields, the declaration checks (ATIP-0029 and ATIP-0030, ATIP-0032 2)
 ├── domain       the domain profile and patterns (ATIP-0020); admits without a validator
-├── http         route resolution, request frame in the order of HTTP binding Table T10, body assembly, status/headers/problem details, discovery
+├── http         route resolution, request frame in the order of ATIP-0038 Table T10, body assembly, status/headers/problem details, discovery
 ├── mcp          the tools read, write, destructive; tools/list, server/discover, instructions, resolve, WRONG_TOOL, Tasks and Skills
 ├── schema       schema embedded; with `validate`: problems, def_problems, compile
 └── check        with `validate`: the rules of scripts/check.ts over catalogs, envelopes, streams, exchanges
@@ -202,7 +202,7 @@ the `fields` argument and writes `meta.fields`.
 
 The same catalog serves the other bindings through `Catalog::project`: on HTTP no operation with a `path` argument, no
 `cli` member, no batch; over MCP on stdio the `path` operations stay. An HTTP server frames a request in the order of
-HTTP binding Table T10 with `http::frame` (resolving the route under `{base}/{surface}` with `http::resolve`, checking the caller,
+ATIP-0038 Table T10 with `http::frame` (resolving the route under `{base}/{surface}` with `http::resolve`, checking the caller,
 the method, `OPTIONS`, the media type, the control query parameters, `Idempotency-Key` and `Content-Length`), assembles
 the path, query, header and body arguments into one input document with `http::Call::assemble`, validates it with
 `input::document`, and frames the answer (status, headers, RFC 9457 `application/problem+json` failure body) with

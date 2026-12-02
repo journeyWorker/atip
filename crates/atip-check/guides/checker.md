@@ -25,7 +25,7 @@ atip schema --error FIXTURE_INVALID --json
 the tool claims: `L0`, `L1` or `L2`, cumulative. Without `--level`, the level the tool's own `schema` tree declares is
 checked (`L0` when it answers none). `--binding` is `cli` (the default), `http` or `mcp`: on HTTP the fixture's
 `serve.http` entry starts `--bin` as a server once per copy of the state, and every request goes to the route the
-catalog folds its operation into, `{base}/{surface}/<collection>[/<id>]…` with the method of its verb (HTTP binding 3.3);
+catalog folds its operation into, `{base}/{surface}/<collection>[/<id>]…` with the method of its verb (ATIP-0037 4);
 on MCP the `serve.mcp` entry starts it as an MCP server over stdio, and every request is a
 `tools/call` of the tool of its operation's effect. Two bindings, comma-separated (`cli,http`), run the parity checks of
 the pair: the same operation documents and the same answers to the fixture's requests on both.
