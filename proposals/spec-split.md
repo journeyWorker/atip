@@ -95,8 +95,8 @@ specification.
 `spec/binding-cli.md` 6.2 (Table T7, accepted work) and 6.4 (Table T10, framing failures) belong to `cli-exit-status`
 as examples, by its row above. `ATIP-0011` revision 1.0 took 6.1 and 6.3 and left the two tables in the old file. They
 enter `ATIP-0011` as informative examples by a revision of it when the last of `spec/binding-cli.md` is numbered
-(PR 13), so that the file can retire; `ATIP-0010` 1 and the checker rule `L1.input-framing` cite Table T10 there until
-then.
+(PR 13), so that the file can retire; `ATIP-0010` 2.5 and the checker rules `L0.unknown-argument` and `L1.input-framing`
+cite Table T10 there until then.
 
 ### 3.1. Schema files
 

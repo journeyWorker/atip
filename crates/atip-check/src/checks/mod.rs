@@ -212,7 +212,12 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         false,
-        &["ATIP-0022 7", "ATIP-0033 5.2", "ATIP-0036 2", "cli 9.2 rule 5"],
+        &[
+            "ATIP-0022 7",
+            "ATIP-0033 5.2",
+            "ATIP-0036 2",
+            "cli 9.2 rule 5",
+        ],
     ),
     def(
         "L1.schema-answers",
