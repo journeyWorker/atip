@@ -7,12 +7,12 @@
 //! `scripts/check.ts`.
 //!
 //! - [`catalog_problems`]: Annex S2 and the rules of each binding's catalog (core 12.2), the domains (Annex V), the
-//!   `fields` of an output (Annex F), the `schemas` answers and the registries (core 6).
+//!   `fields` of an output (Annex F), the `schemas` answers and the registries (ATIP-0002, ATIP-0003).
 //! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive, the
 //!   relations of the operation, the identifiers and the query profile (core 4, Annex Q); a value of the CLI's `--input`
 //!   (CLI binding 7).
 //! - [`envelope_problems`], [`stream_problems`]: one envelope or stream in the context of the catalog and the request it
-//!   answers (core 5 to 11); [`contract_problem`] is the shape check they share.
+//!   answers (ATIP-0001 to ATIP-0003, core 7 to 11); [`contract_problem`] is the shape check they share.
 //! - [`parse_argv`], [`render_cli_forms`]: the input document a CLI argv gives, and the argv a step renders to (CLI
 //!   binding 4, T9).
 //! - [`exchange_problems`]: a recorded session of the CLI, HTTP or MCP binding against its tables (T1 to T11), with a

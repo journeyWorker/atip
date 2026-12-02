@@ -257,7 +257,7 @@ pub fn check_binary(args: &CheckArgs) -> Result<Report, Error> {
 }
 
 /// Where a run was when it stopped: building the fixture state, before any check ran, or later, while the checks ran (a
-/// failure after the work started is not a refusal, core 6.3.1).
+/// failure after the work started is not a refusal, ATIP-0002 3.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     Preparing,

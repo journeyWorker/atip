@@ -2,8 +2,8 @@
   "registry": "unknown-values",
   "title": "What a caller does with an unknown string",
   "source": {
-    "document": "core",
-    "anchor": "13.4",
+    "document": "ATIP-0005-caller-tolerance",
+    "anchor": "1.1",
     "form": "table"
   },
   "columns": [
@@ -21,11 +21,16 @@
   "rows": [
     {
       "key": "meta.contract",
-      "spec": "versions",
-      "anchor": "spec/core.md 13.4",
+      "spec": "ATIP-0004",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "`meta.contract`",
         "caller": "Refuses the document (another major contract)"
@@ -34,19 +39,19 @@
     {
       "key": "meta.work.state",
       "spec": "accepted-work",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "in": "`meta.work.state`",
-        "caller": "Treats the work as `\"working\"` (9.2)"
+        "caller": "Treats the work as `\"working\"` (`spec/core.md` 9.2)"
       }
     },
     {
       "key": "schema.data.kind",
       "spec": "catalog",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -58,7 +63,7 @@
     {
       "key": "tree.binding-level",
       "spec": "binding-projection",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -70,7 +75,7 @@
     {
       "key": "output-kind",
       "spec": "catalog",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -82,7 +87,7 @@
     {
       "key": "effect",
       "spec": "effects",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -94,7 +99,7 @@
     {
       "key": "valueType",
       "spec": "input-document",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -106,7 +111,7 @@
     {
       "key": "constraint-rule",
       "spec": "argument-constraints",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -118,7 +123,7 @@
     {
       "key": "batch-item-status",
       "spec": "cli-batches",
-      "anchor": "spec/core.md 13.4",
+      "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},

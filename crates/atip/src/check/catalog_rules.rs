@@ -1,5 +1,5 @@
 //! The catalog a tool serves: Annex S2, the collections and R1–R5 (core 4.1), the query registries (Annex Q), the domains
-//! (Annex V), the `fields` of an output (Annex F), the `schemas` answers (core 12.6) and the registries (core 6).
+//! (Annex V), the `fields` of an output (Annex F), the `schemas` answers (core 12.6) and the registries (ATIP-0002, ATIP-0003).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -2019,7 +2019,7 @@ fn schemas_problems(
     }
 }
 
-/// Annex S2 rule 13 and the presence of the core codes: the error and warning registries.
+/// ATIP-0002 7 rule 13 and the presence of the core codes: the error and warning registries.
 fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for entry in &catalog.errors {
@@ -2027,14 +2027,16 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
         if seen.contains(&code) {
             out.push(bad(
                 REGISTRY_TWICE,
-                format!("registry: {code} appears twice (Annex S2 rule 13)"),
+                format!("registry: {code} appears twice (ATIP-0002 7 rule 13)"),
             ));
         }
         seen.insert(code.clone());
         if RETIRED_CODES.contains(&code.as_str()) {
             out.push(bad(
                 REGISTRY_RETIRED,
-                format!("registry: {code} is a code name of atip/1 and no atip/2 code (core 6.4)"),
+                format!(
+                    "registry: {code} is a code name of atip/1 and no atip/2 code (ATIP-0002 4)"
+                ),
             ));
         }
         if let Some(core) = core_code(&code) {
@@ -2042,7 +2044,7 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
                 out.push(bad(
                     REGISTRY_CORE,
                     format!(
-                        "registry: {code} is registered refused {}, retryable {}; the core code is refused {}, retryable {} (Annex S2 rule 13)",
+                        "registry: {code} is registered refused {}, retryable {}; the core code is refused {}, retryable {} (ATIP-0002 7 rule 13)",
                         text(&entry["refused"]),
                         text(&entry["retryable"]),
                         core.refused,
@@ -2058,7 +2060,7 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
             }
         } else {
             match Condition::of_code(&code) {
-                None => out.push(bad(REGISTRY_GRAMMAR, format!("registry: code {code} is neither a core code nor <SUBJECT>_<CONDITION> (Annex S2 rule 13)"))),
+                None => out.push(bad(REGISTRY_GRAMMAR, format!("registry: code {code} is neither a core code nor <SUBJECT>_<CONDITION> (ATIP-0002 7 rule 13)"))),
                 Some((_, condition)) => {
                     if code.len() > 63 {
                         out.push(bad(REGISTRY_GRAMMAR, format!("registry: {code} is over 63 characters")));
@@ -2068,7 +2070,7 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
                         out.push(bad(
                             REGISTRY_REFUSED,
                             format!(
-                                "registry: {code} is registered refused {}, but its condition {} fixes {refused} (Annex S2 rule 13)",
+                                "registry: {code} is registered refused {}, but its condition {} fixes {refused} (ATIP-0002 7 rule 13)",
                                 text(&entry["refused"]),
                                 condition.suffix()
                             ),
@@ -2079,14 +2081,14 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
                         out.push(bad(
                             REGISTRY_RETRYABLE,
                             format!(
-                                "registry: {code} is registered retryable {}, but its condition {} fixes {fixed} (Annex S2 rule 13)",
+                                "registry: {code} is registered retryable {}, but its condition {} fixes {fixed} (ATIP-0002 7 rule 13)",
                                 text(&entry["retryable"]),
                                 condition.suffix()
                             ),
                         ));
                     }
                     if entry["verdict"] == true && condition != Condition::Failed {
-                        out.push(bad(REGISTRY_VERDICT, format!("registry: {code} has verdict true and is not a FAILED code (core 6.5.1)")));
+                        out.push(bad(REGISTRY_VERDICT, format!("registry: {code} has verdict true and is not a FAILED code (ATIP-0002 5.1)")));
                     }
                 }
             }
@@ -2105,7 +2107,7 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
         if distinct.len() != reasons.len() {
             out.push(bad(
                 REGISTRY_REASON,
-                format!("registry: a reason appears twice under {code} (Annex S2 rule 13)"),
+                format!("registry: a reason appears twice under {code} (ATIP-0002 7 rule 13)"),
             ));
         }
     }
@@ -2126,7 +2128,7 @@ fn registry_problems(catalog: &Catalog, out: &mut Vec<String>) {
     if distinct.len() != warnings.len() {
         out.push(bad(
             WARNING_TWICE,
-            "warnings: a code appears twice (Annex S2 rule 13)",
+            "warnings: a code appears twice (ATIP-0002 7 rule 13)",
         ));
     }
 }

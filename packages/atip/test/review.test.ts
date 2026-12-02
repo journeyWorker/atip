@@ -84,7 +84,7 @@ describe("OPERATION_REQUIRED names the collection it resolved to", () => {
     return isJsonObject(meta) ? meta : {};
   };
 
-  test("meta.operation is the collection (core 5.6); the bare root has none", async () => {
+  test("meta.operation is the collection (ATIP-0001 1.5); the bare root has none", async () => {
     const tool = acme();
     const collection = await tool.handle("http", { operation: "members", arguments: {} });
     const root = await tool.handle("http", { operation: "", arguments: {} });

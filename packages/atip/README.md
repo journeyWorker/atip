@@ -37,7 +37,7 @@ import { z } from "zod";
 import { defineCollection, defineError, defineOperation, defineTool, fetchHandler, mcpHandler, report, runCli } from "@journeykit/atip";
 import { reserved } from "@journeykit/atip/zod";
 
-// <SUBJECT>_<CONDITION>: NOT_FOUND fixes refused: true, retryable: false (core 6.2)
+// <SUBJECT>_<CONDITION>: NOT_FOUND fixes refused: true, retryable: false (ATIP-0002 2)
 const MemberNotFound = defineError({
   code: "MEMBER_NOT_FOUND",
   meaning: "No member has this id",
@@ -304,9 +304,9 @@ const bundleOutput = artifact("Bundle", "application/gzip", z.object({ sha256: z
 
 ## Errors and warnings
 
-A tool-defined error code follows `<SUBJECT>_<CONDITION>` (`core 6.2.1`), where the condition is one of the fifteen
+A tool-defined error code follows `<SUBJECT>_<CONDITION>` (`ATIP-0002 2.1`), where the condition is one of the fifteen
 condition words in `CONDITIONS`. The condition fixes `refused` (`true` for precondition refusals, `false` for
-`FAILED`, `INCOMPLETE` and `TIMEOUT`) and the default `retryable` (`core 6.2.2`). Only `FAILED`, `INCOMPLETE` and
+`FAILED`, `INCOMPLETE` and `TIMEOUT`) and the default `retryable` (`ATIP-0002 2.2`). Only `FAILED`, `INCOMPLETE` and
 `TIMEOUT` codes may set `retryable` in `defineError`.
 
 ```ts
@@ -332,10 +332,10 @@ export const MemberArchived = defineWarning({
 - **Failing in a handler.** Call `MemberNotFound.fail({ message, reason?, field?, hint?, expected?, received?,
   suggestions?, details?, data?, next?, warnings?, work?, retryAfter? })` to return a typed `Effect` failure. If the
   error declares `reasons`, TypeScript restricts `reason` to its keys. On a refusal (`refused: true`), `data` and
-  `meta.work` are never emitted (`core 5.4`, `9.3`). On a retryable code, `retryAfter` is `error.retryAfter`, the
+  `meta.work` are never emitted (`ATIP-0002 1.3`, `9.3`). On a retryable code, `retryAfter` is `error.retryAfter`, the
   seconds after which a repeat may succeed, and over HTTP also the `Retry-After` header (`binding-http 4.1`). A
   `FAILED` code that reports a negative verdict of an operation that ran to completion declares `verdict: true`
-  (`core 6.5.1`).
+  (`ATIP-0002 5.1`).
 - **Core codes (`CoreErrors`).** Every handler's error channel also accepts `CoreErrors.<CODE>.fail(...)` (such as
   `CoreErrors.CURSOR_INVALID` or `CoreErrors.UNVERIFIABLE`, also exported as `Unverifiable` and `SkillNotFound`). To
   customise a core code's registry `meaning` or `fix`, pass your own `defineError({ code: "CURSOR_INVALID", ... })` in
@@ -346,7 +346,7 @@ export const MemberArchived = defineWarning({
 
 ## Answers, paging and next steps
 
-A handler can return plain output `data` or wrap it in `answer(data, extras)` (`core 5.6`) to populate `meta`:
+A handler can return plain output `data` or wrap it in `answer(data, extras)` (`ATIP-0001 1.5`) to populate `meta`:
 
 ```ts
 import { Effect } from "effect";
@@ -370,7 +370,7 @@ nextCursor }, reason: "the next page" }` to `meta.next` (`core 8.1`). `AnswerExt
 `coverage`, `output` (required when an operation declares more than one non-batch report output) and `unchanged` (marks
 a CLI batch item as `status: "unchanged"`).
 
-`meta.context` (`core 5.7`) comes only from the operation's `context` resolver: the values of the context arguments it
+`meta.context` (`ATIP-0001 1.6`) comes only from the operation's `context` resolver: the values of the context arguments it
 uses (a workspace, an account), given or resolved from the environment. It runs after validation and before an
 idempotency key is reserved; its result is `meta.context` on every answer from then on, `context.context` in the
 handler, and part of a key's scope, so one key in two contexts is two keys. A failure it answers refuses the request

@@ -1,6 +1,6 @@
 /**
  * JSON values as the protocol's documents hold them, and the few operations on them every module needs: equality
- * independent of member order, RFC 6901 pointers, and the compact text every binding prints (core 5).
+ * independent of member order, RFC 6901 pointers, and the compact text every binding prints (ATIP-0001 1).
  */
 
 /** A JSON value. */
@@ -70,7 +70,7 @@ export const sortedJson = (value: unknown): string => writeSorted(value, (scalar
 /** Whether two JSON values are equal, member order aside. */
 export const sameJson = (a: unknown, b: unknown): boolean => sortedJson(a) === sortedJson(b);
 
-/** The compact text of a document (core 5: no white space outside strings). */
+/** The compact text of a document (ATIP-0001 1: no white space outside strings). */
 export const compact = (value: unknown): string => JSON.stringify(value);
 
 /** One RFC 6901 reference token, escaped. */

@@ -123,7 +123,7 @@ At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `core 4.4`
    relation's `limit` in declared order; (e) the `Input` schema: every missing required argument (`MISSING_ARGUMENT`),
    every unknown key (`UNKNOWN_ARGUMENT`, with `expected` and a `schema` hint), and every type or domain violation
    (`INVALID_VALUE`, checked by `checkValue` in `src/schema-check.ts` against the derived property schema). When an
-   input has two or more class-(e) problems, all of them are returned together in `error.details` (`core 6.1.1`).
+   input has two or more class-(e) problems, all of them are returned together in `error.details` (`ATIP-0002 1.1`).
 2. **Step 3 (constraints, decoding, validators, field paths).**
    - Stateless constraints (`atLeastOne`, `exactlyOne`, `atMostOne`, `requires`, `forbids`, plus the implied mutual
      `requires` between `commit` and `planDigest`) are checked against the explicitly given arguments (excluding arguments
@@ -306,7 +306,7 @@ returns a `BATCH_INCOMPLETE` failure envelope carrying `{ items }` in `data` and
 ### 3.6 Idempotency store
 
 `executeOnce` (`src/core.ts`, `core 7.4`) runs when the request carries a string `idempotencyKey` and the tool has an
-`IdempotencyStore`. First, `resolveContext` runs the operation's `context` resolver (`core 5.7`, `4.4` step 4) to produce
+`IdempotencyStore`. First, `resolveContext` runs the operation's `context` resolver (`ATIP-0001 1.6`, `4.4` step 4) to produce
 `meta.context`. `executeOnce` then scopes the key to
 `JSON.stringify([tool, operationId, context.caller ?? null, context.context === undefined ? null : sortedJson(context.context), key])`
 (`core 7.4` step 1, `14.4`) and computes a canonical fingerprint (`sortedJson`) of the validated arguments with
@@ -344,9 +344,9 @@ The package fails fast when modules load (`defineError`, `defineOperation`, `def
 reach production:
 
 - **`defineError` (`src/codes.ts`):** checks that `code` is either a core code or matches `<SUBJECT>_<CONDITION>`
-  (`core 6.2.1` across the sixteen conditions, `LIMITED` included), rejects `retryable` when specified on a core code or
-  on any condition other than `FAILED`, `INCOMPLETE` or `TIMEOUT` (`core 6.2.3`), and allows `verdict: true` only on a
-  `FAILED` code (`core 6.5.1`).
+  (`ATIP-0002 2.1` across the sixteen conditions, `LIMITED` included), rejects `retryable` when specified on a core code or
+  on any condition other than `FAILED`, `INCOMPLETE` or `TIMEOUT` (`ATIP-0002 2.3`), and allows `verdict: true` only on a
+  `FAILED` code (`ATIP-0002 5.1`).
 - **`argumentEntries` (`src/schemas.ts`):** checks lower camelCase argument names not ending in `Id` (`core 4.1.4`),
   rejects reserved CLI flag names (`json`, `input`, `help`, `version`, `core 4.3.3`), requires non-empty `description`
   (`help`), checks `cli.count` (only on a non-repeatable `integer`) and `boolean` defaults (must not default to `true`),
@@ -365,7 +365,7 @@ reach production:
   at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on `destructive` operations
   (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is `REQUIRED`, of an operation that
   takes `idempotencyKey` and is neither `read` nor `replay-safe` (`core 7.4` step 5).
-- **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`core 5.6`) and
+- **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`ATIP-0001 1.5`) and
   `surface` (`^v[1-9][0-9]*$`, `core 12.3`), requires at least one guide at `level: "L2"` (`core 12.8`), enforces the
   collision and shape rules R1 to R5 and parent-before-child collection order (`core 4.1`, `12.3`), requires
   `reserved.id` on item operations and `reserved.parent` on operations of a child collection, checks that `where`,

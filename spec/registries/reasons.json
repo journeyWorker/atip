@@ -2,15 +2,15 @@
   "registry": "reasons",
   "title": "Reserved reasons of the core codes",
   "source": {
-    "document": "core",
-    "anchor": "6.4.3",
+    "document": "ATIP-0002-errors",
+    "anchor": "4.3",
     "form": "bullets"
   },
   "rows": [
     {
       "key": "INPUT_INVALID/SYNTAX",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -23,7 +23,7 @@
     {
       "key": "INPUT_INVALID/NOT_JSON",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -36,7 +36,7 @@
     {
       "key": "INPUT_INVALID/NOT_OBJECT",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -49,7 +49,7 @@
     {
       "key": "INPUT_INVALID/EMPTY",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -62,7 +62,7 @@
     {
       "key": "INPUT_INVALID/UNKNOWN_ARGUMENT",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -75,7 +75,7 @@
     {
       "key": "INPUT_INVALID/MISSING_ARGUMENT",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -88,7 +88,7 @@
     {
       "key": "INPUT_INVALID/INVALID_VALUE",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -101,7 +101,7 @@
     {
       "key": "INPUT_INVALID/UNKNOWN_FIELD",
       "spec": "query-profile",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -114,7 +114,7 @@
     {
       "key": "INPUT_INVALID/OPERATOR_NOT_ALLOWED",
       "spec": "query-profile",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -127,7 +127,7 @@
     {
       "key": "INPUT_INVALID/SORT_NOT_ALLOWED",
       "spec": "query-profile",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -140,7 +140,7 @@
     {
       "key": "INPUT_INVALID/RELATION_NOT_ALLOWED",
       "spec": "included-relations",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -153,7 +153,7 @@
     {
       "key": "INPUT_INVALID/CONSTRAINT",
       "spec": "argument-constraints",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -166,20 +166,20 @@
     {
       "key": "INPUT_INVALID/CONTROL_IN_DOCUMENT",
       "spec": "cli-input",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "a control argument (4.3.2) appeared inside a CLI `--input` document or batch item."
+        "text": "a control argument (`spec/core.md` 4.3.2) appeared inside a CLI `--input` document or batch item."
       }
     },
     {
       "key": "INPUT_INVALID/UNREADABLE",
       "spec": "cli-input",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -192,7 +192,7 @@
     {
       "key": "INPUT_INVALID/STDIN_TTY",
       "spec": "cli-input",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -205,7 +205,7 @@
     {
       "key": "INPUT_INVALID/BATCH_UNSUPPORTED",
       "spec": "cli-batches",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -218,7 +218,7 @@
     {
       "key": "INPUT_INVALID/WRONG_TOOL",
       "spec": "mcp-tools",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -231,7 +231,7 @@
     {
       "key": "AUTHENTICATION_REQUIRED/MISSING",
       "spec": "caller-identity",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -244,7 +244,7 @@
     {
       "key": "AUTHENTICATION_REQUIRED/INVALID",
       "spec": "caller-identity",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -257,7 +257,7 @@
     {
       "key": "AUTHENTICATION_REQUIRED/EXPIRED",
       "spec": "caller-identity",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -270,7 +270,7 @@
     {
       "key": "INPUT_TOO_LARGE/TOO_MANY_BYTES",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -283,7 +283,7 @@
     {
       "key": "INPUT_TOO_LARGE/TOO_MANY_ITEMS",
       "spec": "cli-batches",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -296,7 +296,7 @@
     {
       "key": "INPUT_TOO_LARGE/TOO_COMPLEX",
       "spec": "query-profile",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -309,7 +309,7 @@
     {
       "key": "CURSOR_INVALID/FOREIGN",
       "spec": "paging",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -322,7 +322,7 @@
     {
       "key": "CURSOR_INVALID/ARGUMENTS_CHANGED",
       "spec": "paging",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -335,7 +335,7 @@
     {
       "key": "CURSOR_INVALID/EXPIRED",
       "spec": "paging",
-      "anchor": "spec/core.md 6.4.3",
+      "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
       "levels": {},

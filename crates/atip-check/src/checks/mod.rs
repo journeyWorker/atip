@@ -5,7 +5,7 @@
 //! A run discovers what the tool says of itself (the level its tree declares, its registries, and from L1 its catalog),
 //! then runs the checks of the claimed level in the order of [`CHECKS`], then the checks that judge every document the
 //! run saw. Each check owns its pass conditions (approaches/checker.md 2): a finding is reported once, by its owner. The
-//! document rules of `atip::check` (core 5 to 11) are reused, not restated: [`documents::route`] gives each of their
+//! document rules of `atip::check` (ATIP-0001 to ATIP-0003, core 7 to 11) are reused, not restated: [`documents::route`] gives each of their
 //! findings to the check that owns its rule.
 
 mod catalog;
@@ -131,30 +131,42 @@ const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
 pub const CHECKS: [Def; 88] = [
-    def("L0.envelope", 0, M, true, &["core 5", "core 10.1"]),
-    def("L0.no-null", 0, M, true, &["core 5.5"]),
-    def("L0.compact", 0, M, true, &["core 5"]),
-    def("L0.contract", 0, M, true, &["core 5.6", "core 13.5"]),
+    def("L0.envelope", 0, M, true, &["ATIP-0001 1", "core 10.1"]),
+    def("L0.no-null", 0, M, true, &["ATIP-0001 1.4"]),
+    def("L0.compact", 0, M, true, &["ATIP-0001 1"]),
+    def(
+        "L0.contract",
+        0,
+        M,
+        true,
+        &["ATIP-0001 1.5", "ATIP-0004 2.4"],
+    ),
     def(
         "L0.outcome",
         0,
         M,
         true,
-        &["core 5.2", "core 5.4", "cli 6.1", "http 4.1", "mcp 4.1"],
+        &[
+            "ATIP-0001 1.2",
+            "ATIP-0002 1.3",
+            "cli 6.1",
+            "http 4.1",
+            "mcp 4.1",
+        ],
     ),
     def(
         "L0.error-class",
         0,
         M,
         true,
-        &["core 6.1.2", "core 6.2.2", "core 6.5.2"],
+        &["ATIP-0002 1.2", "ATIP-0002 2.2", "ATIP-0002 5.2"],
     ),
     def(
         "L0.registry",
         0,
         M,
         true,
-        &["core 6.5", "core 6.6", "core 6.7"],
+        &["ATIP-0002 5", "ATIP-0003 1", "ATIP-0002 6"],
     ),
     def("L0.refusal-effects", 0, M, false, &["core 4.4", "core 7.2"]),
     def(
@@ -192,10 +204,29 @@ pub const CHECKS: [Def; 88] = [
     ),
     def("L1.no-state", 1, M, false, &["core 12.2.1", "core 7.2"]),
     def("L1.deterministic", 1, S, false, &["core 12.2.1"]),
-    def("L1.collections", 1, M, false, &["core 4.1.2", "core 5.6"]).except(HTTP),
-    def("L1.answers", 1, M, false, &["core 5", "core 6", "core 11"]),
-    def("L1.error-field", 1, M, false, &["core 6.1.1"]),
-    def("L1.output-data", 1, M, false, &["core 5.8", "core 12.5.4"]),
+    def(
+        "L1.collections",
+        1,
+        M,
+        false,
+        &["core 4.1.2", "ATIP-0001 1.5"],
+    )
+    .except(HTTP),
+    def(
+        "L1.answers",
+        1,
+        M,
+        false,
+        &["ATIP-0001 1", "ATIP-0002", "core 11"],
+    ),
+    def("L1.error-field", 1, M, false, &["ATIP-0002 1.1"]),
+    def(
+        "L1.output-data",
+        1,
+        M,
+        false,
+        &["ATIP-0001 1.7", "core 12.5.4"],
+    ),
     def("L1.examples", 1, M, false, &["core 12.5"]),
     def("L1.not-run", 1, M, false, &["core 3.4", "core 12.5"]),
     def("L1.input-unknown", 1, M, false, &["core 4.4"]),

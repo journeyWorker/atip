@@ -179,7 +179,7 @@
                 "$ref": "#/schemas/CheckResult"
               },
               "rules": {
-                "description": "The sections of the contract the check enforces (`core 5.5`, `cli 4.1`).",
+                "description": "The sections of the contract the check enforces (`ATIP-0001 1.4`, `cli 4.1`).",
                 "items": {
                   "type": "string"
                 },

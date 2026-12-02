@@ -58,7 +58,7 @@ atip
 ### 2.1 Errors and codes
 
 A tool keeps one sorted table of `CodeInfo` rows. A row of its own code is built from the code and its condition, so
-`refused` and `retryable` cannot disagree with the name (core 6.2.3); a core code takes `CodeInfo::core`:
+`refused` and `retryable` cannot disagree with the name (ATIP-0002 2.3); a core code takes `CodeInfo::core`:
 
 ```rust
 use atip::{CodeInfo, Condition, Error, Hint};
@@ -84,7 +84,7 @@ serializes as the `errors` answer (`doc::errors_doc`), the warning table as `war
 `refused` travels inside the error on every binding; each binding maps the outcome itself:
 `Envelope::exit()` (CLI 0, 1, 2), `atip::failure_status(&error)` (HTTP binding Table T3), `Envelope::is_error()` (MCP). A stop
 part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` (`plan::stopped_part_way`); the reasons of
-such a row are `refusal_reasons(rows)` (core 6.3.2).
+such a row are `refusal_reasons(rows)` (ATIP-0002 3.2).
 
 ### 2.2 Envelopes and steps
 
@@ -150,7 +150,7 @@ checked-in catalog with the projection, as canon's `cli_spec.rs` does.
 | a parser of the tool's own | `ArgRow::value_type` (a JSON value → `json`); without one, `Problem::UnknownParser` |
 
 Refused as `Problem::Unsupported`: `SetFalse` (a boolean is `true` when its flag is given), aliases (an argument has one
-name, Annex S1 item 5), hidden arguments, a value delimiter other than `,`, an option of more than one word. `repeatable`
+name, ATIP-0004 4.1), hidden arguments, a value delimiter other than `,`, an option of more than one word. `repeatable`
 is `ArgAction::Append` or a variadic operand; `required` is `is_required_set()`; `cli.commaList` is
 `value_delimiter(',')`; positionals take `cli.position` in order. A default is parsed with the argument's type and
 refused when it does not parse; a default computed at run time is no clap default but `ArgRow::default_note`. The name is
@@ -231,7 +231,7 @@ signal or exits 128+n.
 A write operation has two codes for a failure that can happen before or during its work (`STORE_UNAVAILABLE`, refused;
 `STORE_FAILED`, ran). Where the handler can mark the start of its work cheaply, a failure before the mark takes the
 refusal and one after it the `_FAILED` code; where it cannot, every failure after the arguments and objects resolved is
-the `_FAILED` code (core 6.3.1). The reverse, a refusal after something changed, is never done.
+the `_FAILED` code (ATIP-0002 3.1). The reverse, a refusal after something changed, is never done.
 
 ## 8. canon and lute
 

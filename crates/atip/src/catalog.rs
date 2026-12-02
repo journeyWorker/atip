@@ -820,7 +820,7 @@ impl Catalog {
             })
     }
 
-    /// The `meta.schemaVersion` of an answer of `operation` (core 5.8): the contract minor for `schema`, else the
+    /// The `meta.schemaVersion` of an answer of `operation` (ATIP-0001 1.7): the contract minor for `schema`, else the
     /// `schemaVersion` of the operation's first non-batch output (`1.0` when it has none or the operation is unknown, as
     /// before an operation resolves).
     pub fn schema_version(&self, operation: &str) -> &str {

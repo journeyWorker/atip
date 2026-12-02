@@ -779,7 +779,7 @@ pub(crate) fn http_exchange(
                 out.push(bad(
                     T10,
                     format!(
-                        "meta.schemaVersion is {}, the version of the output the request would have produced is {version} (core 5.8)",
+                        "meta.schemaVersion is {}, the version of the output the request would have produced is {version} (ATIP-0001 1.7)",
                         js_text(envelope["meta"].get("schemaVersion"))
                     ),
                 ));

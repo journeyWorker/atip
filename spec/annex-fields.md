@@ -75,7 +75,7 @@ For each record:
      given) and the catalog (`fields.default` declared). A path under a relation's path scopes that relation. A caller
      that validates `data` builds the projected schema from those two top-level facts and the effective relation
      selections, never from the shape of `meta.fields`.
-6. An unknown path is refused with `INPUT_INVALID` (or the tool's registered finer code, `spec/core.md` 6.4.2),
+6. An unknown path is refused with `INPUT_INVALID` (or the tool's registered finer code, ATIP-0002 4.2),
    `field` `/fields` (or `/fields/<index>` for the offending element), `expected` the selectable paths.
 
 ## F5. The projected schema

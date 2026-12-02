@@ -56,7 +56,7 @@ export interface RequestContext {
   readonly progress?: (message: string) => void;
 }
 
-/** The envelope (core 5). */
+/** The envelope (ATIP-0001 1). */
 export type Envelope = JsonObject;
 
 /** The answer of `handle`: one envelope, or a stream of lines (core 10) whose last line holds the envelope. */
@@ -185,7 +185,7 @@ export const failureOf = <Code extends string>(code: Code, details: FailureDetai
   new ToolFailure({ code, details });
 
 /**
- * The `error` object of a failure (core 6.1): `refused` and `retryable` from the registry, `reason` only when
+ * The `error` object of a failure (ATIP-0002 1): `refused` and `retryable` from the registry, `reason` only when
  * registered, `retryAfter` only on a retryable code.
  */
 const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
@@ -226,7 +226,7 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
   };
 };
 
-/** A failure envelope (core 5.1): a refusal carries no `data` and no `meta.work` (5.4, 9.3). */
+/** A failure envelope (ATIP-0001 1.1): a refusal carries no `data` and no `meta.work` (5.4, 9.3). */
 export const failureEnvelope = (
   core: Core,
   operation: string | undefined,
@@ -258,7 +258,7 @@ export const failureEnvelope = (
 /** One envelope as the answer of `handle`. */
 const single = (envelope: Envelope): Answer_ => ({ kind: "envelope", envelope });
 
-/** `envelope` with `meta.context` (core 5.7) when the operation's resolver gave one. */
+/** `envelope` with `meta.context` (ATIP-0001 1.6) when the operation's resolver gave one. */
 const withContext = (envelope: Envelope, context: JsonObject | undefined): Envelope =>
   context === undefined ? envelope : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), context } };
 
@@ -322,7 +322,7 @@ export interface Validated {
 const outputsOf = (operation: CatalogOperation): ReadonlyArray<JsonObject> =>
   operation.document["outputs"] as ReadonlyArray<JsonObject>;
 
-/** The version of the output a request answers with (core 5.8): the batch output's, else the first other one's. */
+/** The version of the output a request answers with (ATIP-0001 1.7): the batch output's, else the first other one's. */
 export const schemaVersionOf = (operation: CatalogOperation, batch = false): string => {
   if (operation.document["operation"] === "schema") return CONTRACT_VERSION;
   const output = outputsOf(operation).find((candidate) => (candidate["batch"] === true) === batch);
@@ -434,7 +434,7 @@ const relationsOf = (operation: CatalogOperation, include: Json | undefined): Re
  * answer is the first class that fails: (a) `query.limits` on `where` and `include`; (b) on `id`, then `parent`, the
  * pattern, the dot-segment rule, then R2; (c) the query profile on `where`, `sort`, then `include`; (d) `maxLimit` on
  * `limit`, then on each relation's `limit` in declared order; (e) the `Input` schema: required arguments, unknown keys,
- * then values, its problems listed together in `details` (core 6.1.1) under the first one's code and field. Then step
+ * then values, its problems listed together in `details` (ATIP-0002 1.1) under the first one's code and field. Then step
  * 3, the constraints and validators.
  */
 export const validate = (
@@ -596,7 +596,7 @@ const run = async <D>(code: () => Effect.Effect<D, unknown>): Promise<Outcome<D>
 };
 
 /**
- * The request's context from the operation's resolver (core 5.7, 4.4 step 4): `undefined` without one, the failure it
+ * The request's context from the operation's resolver (ATIP-0001 1.6, core 4.4 step 4): `undefined` without one, the failure it
  * answered, or `INTERNAL` for a defect. It runs before a key is reserved, so nothing has happened when it fails.
  */
 const resolveContext = async (
@@ -612,7 +612,7 @@ const resolveContext = async (
   return outcome.value;
 };
 
-/** The success envelope of a handler's value (core 5): projection, page step, work and monitor steps. */
+/** The success envelope of a handler's value (ATIP-0001 1): projection, page step, work and monitor steps. */
 const successEnvelope = (
   catalog: Catalog,
   operation: CatalogOperation,
@@ -1224,7 +1224,7 @@ export const handleBatch = async (
 };
 
 /**
- * The one context of a batch's items (core 5.7), or `undefined` when an item resolved none or another one. binding-cli
+ * The one context of a batch's items (ATIP-0001 1.6), or `undefined` when an item resolved none or another one. binding-cli
  * 7.5 says nothing of `meta.context` on a batch report, and one `meta` cannot hold several contexts.
  */
 const shared = (contexts: ReadonlyArray<JsonObject | undefined>): JsonObject | undefined => {

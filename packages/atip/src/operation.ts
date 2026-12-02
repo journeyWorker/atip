@@ -234,7 +234,7 @@ export interface Validator<Args> {
 
 // ---------------------------------------------------------------------------------------------------- answers
 
-/** What an answer says besides `data` (core 5.6), for `answer(data, extras)`. */
+/** What an answer says besides `data` (ATIP-0001 1.5), for `answer(data, extras)`. */
 export interface AnswerExtras {
   readonly next?: ReadonlyArray<Step>;
   readonly warnings?: ReadonlyArray<Warning>;
@@ -247,7 +247,7 @@ export interface AnswerExtras {
   readonly work?: { readonly id: string; readonly state?: WorkState; readonly createdAt: string; readonly updatedAt: string };
   readonly truncated?: { readonly path: string; readonly kept: number; readonly total?: number; readonly bytes?: number; readonly maxBytes?: number };
   readonly coverage?: Json;
-  /** The output `data` follows when the operation declares several (core 5.6 `output`). */
+  /** The output `data` follows when the operation declares several (ATIP-0001 1.5 `output`). */
   readonly output?: string;
   /** In a CLI batch: the item changed nothing (`status: "unchanged"`). */
   readonly unchanged?: boolean;
@@ -274,7 +274,7 @@ export interface OperationContext<Event = never> {
   readonly caller?: string;
   /** The arguments as the request gave them (no defaults filled): what a step that repeats the request carries. */
   readonly request: JsonObject;
-  /** What the operation's `context` resolver returned for this request (core 5.7): the answer's `meta.context`. */
+  /** What the operation's `context` resolver returned for this request (ATIP-0001 1.6): the answer's `meta.context`. */
   readonly context?: JsonObject;
   /**
    * Reports how a wait on accepted work goes, such as the work's state each time it changes (binding-mcp 7.1): MCP
@@ -382,12 +382,12 @@ export interface OperationSpec<
   /** `input.maxBytes` (core 12.5), default 65536. */
   readonly maxBytes?: number;
   readonly examples: ReadonlyArray<JsonObject>;
-  /** `x-` members of the operation document (core 12.7.2). */
+  /** `x-` members of the operation document (ATIP-0004 3.1). */
   readonly extensions?: Readonly<Record<`x-${string}`, Json>>;
   /** CLI text mode (binding-cli 3.1): `data` for a person; default indented JSON. An artifact returns its bytes. */
   readonly text?: (data: OutputData<O>) => string | Uint8Array;
   /**
-   * The request's context (core 5.7): the values of the context arguments the operation uses, given or resolved from
+   * The request's context (ATIP-0001 1.6): the values of the context arguments the operation uses, given or resolved from
    * the environment or the workspace, under their camelCase names. It runs after validation and before an
    * `idempotencyKey` is reserved (core 4.4 step 4). Its result is `meta.context` on every answer of the operation and
    * `context.context` in the handler, and is part of a key's scope (core 7.4 step 1): one key in two contexts is two

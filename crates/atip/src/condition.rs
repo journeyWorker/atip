@@ -1,14 +1,14 @@
-//! Codes and conditions (core 6.2, 6.4): the condition of a code fixes `refused` and the default `retryable`.
+//! Codes and conditions (ATIP-0002 2, 4): the condition of a code fixes `refused` and the default `retryable`.
 //!
 //! [`Condition`] is the sixteen conditions with their `refused` and default retryability; [`CORE_CODES`] the twelve
 //! codes every tool shares; [`condition_of`] reads a code's condition (a core code's, else the `<SUBJECT>_<CONDITION>`
-//! suffix); [`registration_problem`] is the rule over one registry row (core 6.2.3, 6.5.1, Annex S2 rule 13); and
+//! suffix); [`registration_problem`] is the rule over one registry row (ATIP-0002 2.3, 5.1, ATIP-0002 7 rule 13); and
 //! [`CodeInfo::of`] builds a tool's own row from its code and condition, so that `refused` and `retryable` are the
 //! condition's and never a call site's. Whether a subject is a noun and not a verb is the author's judgement.
 
 use crate::error::{CodeInfo, ReasonInfo};
 
-/// One of the sixteen conditions of core 6.2.2.
+/// One of the sixteen conditions of ATIP-0002 2.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Condition {
     Invalid,
@@ -30,7 +30,7 @@ pub enum Condition {
 }
 
 impl Condition {
-    /// Every condition, in the order of core 6.2.2.
+    /// Every condition, in the order of ATIP-0002 2.2.
     pub const ALL: [Condition; 16] = [
         Condition::Invalid,
         Condition::Required,
@@ -89,7 +89,7 @@ impl Condition {
         )
     }
 
-    /// Whether a code of this condition MAY be registered with either retryability (core 6.2.3): `FAILED`, `INCOMPLETE`
+    /// Whether a code of this condition MAY be registered with either retryability (ATIP-0002 2.3): `FAILED`, `INCOMPLETE`
     /// and `TIMEOUT`, retryable exactly when repeating the same request is safe.
     pub const fn retryable_either_way(self) -> bool {
         !self.refused()
@@ -102,7 +102,7 @@ impl Condition {
             .find(|condition| condition.suffix() == word)
     }
 
-    /// The subject and the condition of `code`, or `None` when the name does not follow the grammar of core 6.2.1: a
+    /// The subject and the condition of `code`, or `None` when the name does not follow the grammar of ATIP-0002 2.1: a
     /// non-empty subject (`UPPER *( UPPER / DIGIT ) *( "_" 1*( UPPER / DIGIT ) )`), an underscore and one of the
     /// sixteen conditions. A core code's name is read like any other here; [`condition_of`] gives a core code's own.
     pub fn of_code(code: &str) -> Option<(&str, Condition)> {
@@ -113,7 +113,7 @@ impl Condition {
     }
 }
 
-/// One of the twelve core codes of core 6.4.1.
+/// One of the twelve core codes of ATIP-0002 4.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CoreCode {
     pub code: &'static str,
@@ -132,7 +132,7 @@ const fn core(code: &'static str, condition: Condition) -> CoreCode {
     }
 }
 
-/// The core codes every tool uses for their situations and registers when it can emit them (core 6.4.1), in the
+/// The core codes every tool uses for their situations and registers when it can emit them (ATIP-0002 4.1), in the
 /// order of the spec's table.
 pub const CORE_CODES: [CoreCode; 12] = [
     core("INPUT_INVALID", Condition::Invalid),
@@ -159,7 +159,7 @@ pub const CORE_CODES: [CoreCode; 12] = [
     },
 ];
 
-/// The core codes every error registry holds, whatever the tool offers (core 6.5.1).
+/// The core codes every error registry holds, whatever the tool offers (ATIP-0002 5.1).
 pub const UNIVERSAL_CODES: [&str; 6] = [
     "INPUT_INVALID",
     "INPUT_TOO_LARGE",
@@ -175,7 +175,7 @@ pub fn core_code(code: &str) -> Option<&'static CoreCode> {
 }
 
 /// The condition of `code`: a core code's own (none for `INTERNAL` and `UNVERIFIABLE`), else the suffix of a name that
-/// follows the grammar of core 6.2.1. `None` also for a name that follows neither.
+/// follows the grammar of ATIP-0002 2.1. `None` also for a name that follows neither.
 pub fn condition_of(code: &str) -> Option<Condition> {
     match core_code(code) {
         Some(core) => core.condition,
@@ -192,7 +192,7 @@ pub fn is_refusal(code: &str) -> Option<bool> {
     }
 }
 
-/// What is wrong with one row of the error registry (core 6.2.3, 6.4.1, 6.5.2; Annex S2 rule 13): a core code
+/// What is wrong with one row of the error registry (ATIP-0002 2.3, 4.1, 5.2; ATIP-0002 7 rule 13): a core code
 /// registered with another `refused` or `retryable` than the core table's; a tool's own code that is not
 /// `<SUBJECT>_<CONDITION>`; or one whose `refused` is not its condition's, or whose `retryable` is not the condition's
 /// default (a `FAILED`, `INCOMPLETE` or `TIMEOUT` code is registered either way). `None` when the row is right.
@@ -227,7 +227,7 @@ pub fn registration_problem(code: &str, refused: bool, retryable: bool) -> Optio
     })
 }
 
-/// Whether `subject` is a subject of core 6.2.1: non-empty, starts with `A-Z`, then `A-Z`, `0-9` and single `_` between
+/// Whether `subject` is a subject of ATIP-0002 2.1: non-empty, starts with `A-Z`, then `A-Z`, `0-9` and single `_` between
 /// words, no `_` at either end. A `const fn`, so that [`CodeInfo::of`] checks a static table at compile time.
 const fn is_subject(subject: &[u8]) -> bool {
     if subject.is_empty() || !subject[0].is_ascii_uppercase() || subject[subject.len() - 1] == b'_'
@@ -260,7 +260,7 @@ const fn bytes_equal(a: &[u8], b: &[u8]) -> bool {
     true
 }
 
-/// Whether `code` is `<subject>_<suffix of condition>` with a subject of core 6.2.1.
+/// Whether `code` is `<subject>_<suffix of condition>` with a subject of ATIP-0002 2.1.
 const fn names_condition(code: &str, condition: Condition) -> bool {
     let (code, suffix) = (code.as_bytes(), condition.suffix().as_bytes());
     if code.len() <= suffix.len() + 1 || code[code.len() - suffix.len() - 1] != b'_' {
@@ -284,8 +284,8 @@ const fn core_index(code: &str) -> Option<usize> {
 }
 
 impl CodeInfo {
-    /// The row of a tool's own error code `code`, which is `<SUBJECT>_<CONDITION>` (core 6.2.1): its `refused` and its
-    /// `retryable` are the condition's (core 6.2.2), never a call site's. A code that is not `<subject>_<suffix of
+    /// The row of a tool's own error code `code`, which is `<SUBJECT>_<CONDITION>` (ATIP-0002 2.1): its `refused` and its
+    /// `retryable` are the condition's (ATIP-0002 2.2), never a call site's. A code that is not `<subject>_<suffix of
     /// condition>`, whose subject breaks the grammar, or that takes a core code's name does not build: in a `const` or
     /// `static` initializer that is a compile error, so a table of rows cannot hold one. A `FAILED`, `INCOMPLETE` or
     /// `TIMEOUT` code registered with the other retryability takes [`CodeInfo::of_retryable`].
@@ -304,11 +304,11 @@ impl CodeInfo {
     ) -> CodeInfo {
         assert!(
             names_condition(code, condition),
-            "the code is not <SUBJECT>_<CONDITION> with the condition given (core 6.2.1)"
+            "the code is not <SUBJECT>_<CONDITION> with the condition given (ATIP-0002 2.1)"
         );
         assert!(
             core_index(code).is_none(),
-            "a tool's own code never takes a core code's name (core 6.2.3)"
+            "a tool's own code never takes a core code's name (ATIP-0002 2.3)"
         );
         CodeInfo {
             code,
@@ -322,8 +322,7 @@ impl CodeInfo {
     }
 
     /// [`CodeInfo::of`] for a `FAILED`, `INCOMPLETE` or `TIMEOUT` code with the retryability the tool registers: `true`
-    /// when repeating the same request is safe (it resumes, or an idempotency key reconciles it), else `false` (core
-    /// 6.2.3). Any other condition has one retryability, so another value does not build.
+    /// when repeating the same request is safe (it resumes, or an idempotency key reconciles it), else `false` (ATIP-0002 2.3). Any other condition has one retryability, so another value does not build.
     ///
     /// # Panics
     /// As [`CodeInfo::of`], and when the condition is a refusal and `retryable` is not its default.
@@ -337,14 +336,14 @@ impl CodeInfo {
     ) -> CodeInfo {
         assert!(
             condition.retryable_either_way() || retryable == condition.retryable(),
-            "only a FAILED, INCOMPLETE or TIMEOUT code may differ from the default retryability of its condition (core 6.2.3)"
+            "only a FAILED, INCOMPLETE or TIMEOUT code may differ from the default retryability of its condition (ATIP-0002 2.3)"
         );
         let mut row = CodeInfo::of(code, condition, meaning, fix, reasons);
         row.retryable = retryable;
         row
     }
 
-    /// The same row of a `FAILED` code registered with `verdict: true` (core 6.5.1): the operation ran to completion and
+    /// The same row of a `FAILED` code registered with `verdict: true` (ATIP-0002 5.1): the operation ran to completion and
     /// the code reports a negative domain verdict (a check that found problems, a monitor wait whose work failed), which
     /// HTTP answers with `422` rather than `500`.
     ///
@@ -354,14 +353,14 @@ impl CodeInfo {
     pub const fn verdict(mut self) -> CodeInfo {
         assert!(
             names_condition(self.code, Condition::Failed),
-            "verdict is allowed only on a FAILED code (core 6.5.1)"
+            "verdict is allowed only on a FAILED code (ATIP-0002 5.1)"
         );
         self.verdict = true;
         self
     }
 
-    /// The row of the core code `code` (core 6.4.1), with the tool's own `meaning`, `fix` and reasons (the reserved
-    /// reasons of core 6.4.3 where the tool emits them). `refused` and `retryable` are the core table's.
+    /// The row of the core code `code` (ATIP-0002 4.1), with the tool's own `meaning`, `fix` and reasons (the reserved
+    /// reasons of ATIP-0002 4.3 where the tool emits them). `refused` and `retryable` are the core table's.
     ///
     /// # Panics
     /// When `code` is not a core code (a compile error in a `const` context).
@@ -372,7 +371,7 @@ impl CodeInfo {
         reasons: &'static [ReasonInfo],
     ) -> CodeInfo {
         let Some(at) = core_index(code) else {
-            panic!("the code is not a core code (core 6.4.1)")
+            panic!("the code is not a core code (ATIP-0002 4.1)")
         };
         CodeInfo {
             code: CORE_CODES[at].code,

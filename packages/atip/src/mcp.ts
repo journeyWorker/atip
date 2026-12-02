@@ -245,7 +245,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   const answer = (id: Json, result: JsonObject): JsonRpcMessage => ({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result } });
   const result = (id: Json, envelope: JsonObject): JsonRpcMessage =>
     answer(id, { content: [{ type: "text", text: compact(envelope) }], structuredContent: envelope, isError: envelope["ok"] !== true });
-  /** The version of the output a request of `operation` answers with (core 5.8): its first output's. */
+  /** The version of the output a request of `operation` answers with (ATIP-0001 1.7): its first output's. */
   const versionOf = (operation: CatalogOperation): string => {
     const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
     return typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0";

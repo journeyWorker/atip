@@ -1,11 +1,11 @@
-//! The error object (core 6.1) and the registry rows a tool keeps (core 6.5–6.7).
+//! The error object (ATIP-0002 1) and the registry rows a tool keeps (ATIP-0002 5 and 6, ATIP-0003 1).
 //!
 //! A failure is an [`Error`]: a stable `code` (what a caller branches on), `refused` (whether the operation started),
-//! `retryable`, a `message`, and the optional members of core 6.1.1: `reason`, `field` (an RFC 6901 JSON Pointer into
+//! `retryable`, a `message`, and the optional members of ATIP-0002 1.1: `reason`, `field` (an RFC 6901 JSON Pointer into
 //! the input document), `hint` ([`Hint`], prose or a recovery step), `expected`, `received`, `suggestions` and
 //! `details`. `refused` and `retryable` are never chosen where the error is built: they come from the code's row in the
 //! tool's table of [`CodeInfo`] rows ([`Error::new`]) or, for a core code, from the core table ([`Error::core`]), so one
-//! code has one outcome on every binding (core 6.5.2).
+//! code has one outcome on every binding (ATIP-0002 5.2).
 //!
 //! The crate owns the shapes and the tool owns the table: which codes exist, what they mean and fix, and their reasons.
 //! A row of a tool's own code is built with [`CodeInfo::of`], which takes `refused` and `retryable` from the code's
@@ -22,7 +22,7 @@ use crate::condition::core_code;
 use crate::outcome::Outcome;
 use crate::step::Step;
 
-/// One reason registered under an error code (core 6.7): a situation under the code that needs another recovery. It
+/// One reason registered under an error code (ATIP-0002 6): a situation under the code that needs another recovery. It
 /// shares its code's `refused` and `retryable`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ReasonInfo {
@@ -33,7 +33,7 @@ pub struct ReasonInfo {
     pub fix: &'static str,
 }
 
-/// One row of a tool's error registry (core 6.5.1): `{code, refused, retryable, verdict?, meaning, fix, reasons?}`,
+/// One row of a tool's error registry (ATIP-0002 5.1): `{code, refused, retryable, verdict?, meaning, fix, reasons?}`,
 /// serialized as `schema/registry-entry.schema.json`. Build a tool's own row with [`CodeInfo::of`] and a core code's with
 /// [`CodeInfo::core`], so that `refused` and `retryable` are the condition's; [`CodeInfo::verdict`] marks a `FAILED` code
 /// that reports a negative domain verdict.
@@ -44,7 +44,7 @@ pub struct CodeInfo {
     pub refused: bool,
     /// True only where repeating the same request unchanged can succeed.
     pub retryable: bool,
-    /// A `FAILED` code whose operation ran to completion and reports a negative domain verdict (core 6.5.1): HTTP 422,
+    /// A `FAILED` code whose operation ran to completion and reports a negative domain verdict (ATIP-0002 5.1): HTTP 422,
     /// not 500. Left out at its default `false`.
     #[serde(skip_serializing_if = "is_false")]
     pub verdict: bool,
@@ -61,7 +61,7 @@ fn is_false(flag: &bool) -> bool {
     !*flag
 }
 
-/// One row of a tool's warning registry (core 6.6): no `refused` and no retryability.
+/// One row of a tool's warning registry (ATIP-0003 1): no `refused` and no retryability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct WarningInfo {
     pub code: &'static str,
@@ -95,7 +95,7 @@ impl CodeInfo {
 
 impl ReasonInfo {
     /// The reason that stands for the code of `row`: an operation stopped part-way reports the code it would have
-    /// refused with as the `reason` of its `<SUBJECT>_INCOMPLETE` code (core 6.3.2). The name is the code; the meaning and
+    /// refused with as the `reason` of its `<SUBJECT>_INCOMPLETE` code (ATIP-0002 3.2). The name is the code; the meaning and
     /// the fix are the row's. A `const fn`, so a static table can build it from another row.
     pub const fn from_code(row: &CodeInfo) -> ReasonInfo {
         ReasonInfo {
@@ -134,7 +134,7 @@ pub const fn count_refusals(rows: &[CodeInfo]) -> usize {
 
 /// The reasons that stand for every refusal of `rows`, sorted by name whatever the order of `rows`: the reasons of a
 /// `<SUBJECT>_INCOMPLETE` code, whose `reason` names the code the operation would have refused with before its work
-/// (core 6.3.2). `N` is [`count_refusals`]`(rows)`; any other length stops the evaluation, so the table does not compile.
+/// (ATIP-0002 3.2). `N` is [`count_refusals`]`(rows)`; any other length stops the evaluation, so the table does not compile.
 ///
 /// `rows` is the table of the codes the reasons come from, without the row that holds them (a row cannot read the table
 /// that contains it). [`with_row`] then puts that row into the table.
@@ -328,7 +328,7 @@ impl From<Step> for Hint {
     }
 }
 
-/// One refusal or failure (core 6.1.1).
+/// One refusal or failure (ATIP-0002 1.1).
 ///
 /// The members every error has stay inline; the optional ones most errors leave empty live in one boxed detail, so the
 /// `Err` side of a `Result<_, Error>` stays small.
@@ -338,7 +338,7 @@ pub struct Error {
     message: String,
     refused: bool,
     retryable: bool,
-    /// The code's row registers `verdict: true` (core 6.5.1); `UNVERIFIABLE` is one by definition.
+    /// The code's row registers `verdict: true` (ATIP-0002 5.1); `UNVERIFIABLE` is one by definition.
     verdict: bool,
     detail: Option<Box<Detail>>,
 }
@@ -370,12 +370,12 @@ impl Error {
         }
     }
 
-    /// An error with the core code `code` (core 6.4.1), its `refused` and `retryable` from the core table.
+    /// An error with the core code `code` (ATIP-0002 4.1), its `refused` and `retryable` from the core table.
     ///
     /// # Panics
     /// When `code` is not a core code: the caller names a code, so this is a bug.
     pub fn core(code: &'static str, message: impl Into<String>) -> Error {
-        let core = core_code(code).expect("Error::core names a core code (core 6.4.1)");
+        let core = core_code(code).expect("Error::core names a core code (ATIP-0002 4.1)");
         Error {
             code: core.code,
             message: message.into(),
@@ -398,7 +398,7 @@ impl Error {
         &self.message
     }
 
-    /// Whether the operation refused before starting (core 6.1.2).
+    /// Whether the operation refused before starting (ATIP-0002 1.2).
     pub fn refused(&self) -> bool {
         self.refused
     }
@@ -407,17 +407,17 @@ impl Error {
         self.retryable
     }
 
-    /// Whether the code reports a negative verdict of an operation that ran (core 6.5.1).
+    /// Whether the code reports a negative verdict of an operation that ran (ATIP-0002 5.1).
     pub fn verdict(&self) -> bool {
         self.verdict
     }
 
-    /// The seconds after which the caller may repeat the request, when the error says (core 6.1.1).
+    /// The seconds after which the caller may repeat the request, when the error says (ATIP-0002 1.1).
     pub fn retry_after_seconds(&self) -> Option<u64> {
         self.detail.as_deref()?.retry_after
     }
 
-    /// When the caller may repeat the request: `error.retryAfter`, mirrored in HTTP's `Retry-After` (core 6.1.1). Only a
+    /// When the caller may repeat the request: `error.retryAfter`, mirrored in HTTP's `Retry-After` (ATIP-0002 1.1). Only a
     /// retryable code carries it.
     ///
     /// # Panics
@@ -425,7 +425,7 @@ impl Error {
     pub fn retry_after(mut self, seconds: u64) -> Error {
         assert!(
             self.retryable,
-            "retryAfter is allowed only on a retryable code (core 6.1.1)"
+            "retryAfter is allowed only on a retryable code (ATIP-0002 1.1)"
         );
         self.detail_mut().retry_after = Some(seconds);
         self
@@ -485,7 +485,7 @@ impl Error {
             .filter(|extensions| !extensions.is_empty())
     }
 
-    /// Which of the situations registered under the code this is (core 6.7). The reason MUST be registered under the
+    /// Which of the situations registered under the code this is (ATIP-0002 6). The reason MUST be registered under the
     /// code: [`CodeInfo::find_reason`] is the check a tool's tests run.
     pub fn reason(mut self, reason: &'static str) -> Error {
         self.detail_mut().reason = Some(reason);
@@ -537,14 +537,14 @@ impl Error {
         self
     }
 
-    /// Lists every error of an input that yields several (core 6.1.1), the error itself first. The object carries them
+    /// Lists every error of an input that yields several (ATIP-0002 1.1), the error itself first. The object carries them
     /// as `details` when there are two or more.
     pub fn details(mut self, errors: Vec<Error>) -> Error {
         self.detail_mut().details = errors;
         self
     }
 
-    /// Sets the tool extension member `name` (`x-<tool>`, core 12.7.2) of the error object to `value`.
+    /// Sets the tool extension member `name` (`x-<tool>`, ATIP-0004 3.1) of the error object to `value`.
     pub fn extension(mut self, name: impl Into<String>, value: Value) -> Error {
         self.detail_mut().extensions.insert(name.into(), value);
         self

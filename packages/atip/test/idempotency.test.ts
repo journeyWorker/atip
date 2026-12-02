@@ -165,7 +165,7 @@ describe("a replay-safe operation", () => {
   });
 });
 
-describe("a key is scoped to the resolved context (core 7.4 step 1, 5.7)", () => {
+describe("a key is scoped to the resolved context (core 7.4 step 1, ATIP-0001 1.6)", () => {
   /** A replay-safe `start` whose context, the account, comes from `environment`; each answer names its run. */
   const contextual = (environment: { account: string }, entered: { count: number }) =>
     defineTool({

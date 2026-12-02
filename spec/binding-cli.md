@@ -125,7 +125,7 @@ split on commas: an array element in `--input` that contains `,` fails the argum
 
 2.3.3. **Context precedence (`meta.context`).** For any argument that declares `cli.env`, an explicit value on argv or
 in `--input` takes precedence over the environment variable, which takes precedence over discovery or `default`
-(`spec/core.md` 5.7).
+(ATIP-0001 1.6).
 
 ## 3. Output selection, reserved flags and text mode
 

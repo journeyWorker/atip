@@ -238,7 +238,7 @@ const readSource = (text: string, source: JO): Source => {
   } else if (form === "numbered") {
     for (const line of lines.slice(1)) {
       const m = /^(\d+)\. \*\*(.*?)\*\*/.exec(line)
-      if (m !== null) keyed.set(`${anchor} rule ${m[1]}`, { number: Number(m[1]), title: m[2] ?? "" })
+      if (m !== null) keyed.set(`${asString(source["label"]) || anchor} rule ${m[1]}`, { number: Number(m[1]), title: m[2] ?? "" })
     }
   } else return `unknown form ${form}`
   return { keyed }
@@ -519,26 +519,36 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
   // X1: each registry against the table, list or rules it was taken from. A table is compared as the registry renders it with its
   // `columns`, row by row on the first cell; a list or numbered rules are compared by key and data.
   for (const r of registries) {
-    const source = isObject(r.doc["source"]) ? r.doc["source"] : undefined
-    if (source === undefined) continue
-    const document = asString(source["document"])
+    const sources = (Array.isArray(r.doc["source"]) ? r.doc["source"] : [r.doc["source"]]).filter(isObject)
+    if (sources.length === 0) continue
     const where = `spec/registries/${r.file}`
-    const place = `spec/${document}.md ${asString(source["anchor"])}`
-    const text = head.read(`spec/${document}.md`)
-    if (text === undefined) {
-      bad("X1", where, `source names spec/${document}.md, which does not exist`)
-      continue
+    const shown = (c: string | undefined) => JSON.stringify((c ?? "").length > 60 ? `${(c ?? "").slice(0, 57)}...` : (c ?? ""))
+    const rendered = renderTable(r)
+    const tables: string[][] = []
+    const keyed = new Map<string, JO>()
+    let isTable = false
+    for (const source of sources) {
+      const place = `spec/${asString(source["document"])}.md ${asString(source["anchor"])}`
+      const text = head.read(`spec/${asString(source["document"])}.md`)
+      if (text === undefined) {
+        bad("X1", where, `source names spec/${asString(source["document"])}.md, which does not exist`)
+        continue
+      }
+      const read = readSource(text, source)
+      if (typeof read === "string") {
+        bad("X1", where, `${read} in spec/${asString(source["document"])}.md`)
+        continue
+      }
+      if ("table" in read) {
+        isTable = true
+        if (!same(rendered.header, read.table.header)) bad("X1", where, `the columns render the header ${JSON.stringify(rendered.header)} and ${place} has ${JSON.stringify(read.table.header)}`)
+        tables.push(...read.table.rows)
+      } else for (const [key, data] of read.keyed) keyed.set(key, data)
     }
-    const read = readSource(text, source)
-    if (typeof read === "string") {
-      bad("X1", where, `${read} in spec/${document}.md`)
-      continue
-    }
-    if ("table" in read) {
-      const rendered = renderTable(r)
-      if (!same(rendered.header, read.table.header)) bad("X1", where, `the columns render the header ${JSON.stringify(rendered.header)} and ${place} has ${JSON.stringify(read.table.header)}`)
-      const shown = (c: string | undefined) => JSON.stringify((c ?? "").length > 60 ? `${(c ?? "").slice(0, 57)}...` : (c ?? ""))
-      const wanted = new Map(read.table.rows.map((cells) => [cells[0] ?? "", cells]))
+    // a registry taken from tables is compared as the registry renders it with its `columns`, row by row on the first cell; one taken from a list or numbered rules is compared by key and data. The place named is the first source.
+    const place = `spec/${asString(sources[0]?.["document"])}.md ${asString(sources[0]?.["anchor"])}${sources.length > 1 ? " and the others named in source" : ""}`
+    if (isTable) {
+      const wanted = new Map(tables.map((cells) => [cells[0] ?? "", cells]))
       for (const row of rendered.rows) {
         const cells = wanted.get(row.cells[0] ?? "")
         if (cells === undefined) bad("X1", where, `the row ${row.key} renders as ${shown(row.cells[0])}, which is the first cell of no row of ${place}`)
@@ -548,14 +558,14 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
         }
       }
       const rendering = new Set(rendered.rows.map((row) => row.cells[0]))
-      for (const cells of read.table.rows) if (!rendering.has(cells[0] ?? "")) bad("X1", where, `${place} has the row ${shown(cells[0])} and the registry has none`)
+      for (const cells of tables) if (!rendering.has(cells[0] ?? "")) bad("X1", where, `${place} has the row ${shown(cells[0])} and the registry has none`)
     } else {
-      for (const [key, data] of read.keyed) {
+      for (const [key, data] of keyed) {
         const have = r.rows.find((row) => row.key === key)
         if (have === undefined) bad("X1", where, `${place} has the row ${key} and the registry has none`)
         else if (!same(have.data, data)) bad("X1", where, `the row ${key} disagrees with ${place} in ${Object.keys(data).filter((c) => !same(have.data?.[c], data[c])).join(", ") || "its members"}`)
       }
-      for (const row of r.rows) if (!read.keyed.has(row.key)) bad("X1", where, `the row ${row.key} is in no row of ${place}`)
+      for (const row of r.rows) if (!keyed.has(row.key)) bad("X1", where, `the row ${row.key} is in no row of ${place}`)
     }
   }
 

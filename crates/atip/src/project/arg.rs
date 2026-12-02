@@ -400,7 +400,7 @@ pub fn project(
     }
     if arg.get_all_aliases().is_some() || arg.get_all_short_aliases().is_some() {
         return Err(unsupported(
-            "the argument has an alias: an argument has one name (Annex S1 item 5)".to_string(),
+            "the argument has an alias: an argument has one name (ATIP-0004 4.1)".to_string(),
         ));
     }
     if arg.is_exclusive_set()

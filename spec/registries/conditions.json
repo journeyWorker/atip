@@ -2,8 +2,8 @@
   "registry": "conditions",
   "title": "The sixteen error conditions",
   "source": {
-    "document": "core",
-    "anchor": "6.2.2",
+    "document": "ATIP-0002-errors",
+    "anchor": "2.2",
     "form": "table"
   },
   "columns": [
@@ -40,11 +40,16 @@
   "rows": [
     {
       "key": "INVALID",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -54,25 +59,35 @@
     },
     {
       "key": "REQUIRED",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
-        "operation": "Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, 7.4)",
+        "operation": "Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, `spec/core.md` 7.4)",
         "caller": "Supplies it, as `hint` or `next` says"
       }
     },
     {
       "key": "NOT_FOUND",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -82,11 +97,16 @@
     },
     {
       "key": "EXISTS",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -96,11 +116,16 @@
     },
     {
       "key": "CONFLICT",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -110,11 +135,16 @@
     },
     {
       "key": "STALE",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -124,11 +154,16 @@
     },
     {
       "key": "EXPIRED",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -138,11 +173,16 @@
     },
     {
       "key": "DENIED",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -152,11 +192,16 @@
     },
     {
       "key": "UNSUPPORTED",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -166,11 +211,16 @@
     },
     {
       "key": "TOO_LARGE",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -180,11 +230,16 @@
     },
     {
       "key": "LIMITED",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": true,
@@ -194,11 +249,16 @@
     },
     {
       "key": "CORRUPT",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": false,
@@ -208,11 +268,16 @@
     },
     {
       "key": "UNAVAILABLE",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": true,
         "retryable": true,
@@ -222,11 +287,16 @@
     },
     {
       "key": "FAILED",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": false,
         "retryable": false,
@@ -236,29 +306,39 @@
     },
     {
       "key": "INCOMPLETE",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": false,
         "retryable": false,
-        "operation": "Ran and stopped with work left undone (a batch item or a later step stopped it, 6.3.2; a scope it could not reach whole); what was done stays done",
+        "operation": "Ran and stopped with work left undone (a batch item or a later step stopped it, 3.2; a scope it could not reach whole); what was done stays done",
         "caller": "Reads what was done first"
       }
     },
     {
       "key": "TIMEOUT",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.2.2",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 2.2",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "refused": false,
         "retryable": true,
-        "operation": "Waited on accepted work (9.2) and ran out of time; the work may still finish",
+        "operation": "Waited on accepted work (`spec/core.md` 9.2) and ran out of time; the work may still finish",
         "caller": "Repeats the wait (`next`)"
       }
     }

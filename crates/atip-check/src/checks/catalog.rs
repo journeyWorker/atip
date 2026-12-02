@@ -154,7 +154,7 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
 const UNKNOWN: &str = "nosuch-xyz";
 
 /// `L0.unknown-operation`: an id outside the catalog is refused with `OPERATION_NOT_FOUND`, `expected` listing the root
-/// ids, no `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (core 4.1.2, 5.6, 5.8, 6.1.1).
+/// ids, no `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (core 4.1.2, ATIP-0001 1.5, 1.7, ATIP-0002 1.1).
 fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.unknown-operation";
     let answer = ctx.send(&plain(ctx, Request::new(UNKNOWN, Map::new())))?;
@@ -486,7 +486,7 @@ fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.collections`: each collection named without a verb is refused with `OPERATION_REQUIRED` and `expected` its
-/// operations in tree order; `meta.operation` is the collection (core 4.1.2, 5.6). On HTTP the method is the verb, so
+/// operations in tree order; `meta.operation` is the collection (core 4.1.2, ATIP-0001 1.5). On HTTP the method is the verb, so
 /// the check has no request there.
 fn collections(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.collections";

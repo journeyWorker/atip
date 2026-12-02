@@ -45,7 +45,7 @@
 //! - [`cursor`]: paging cursors bound to the operation, its arguments, the resolved context and the caller, and the
 //!   next-page step (core 8.1).
 //! - [`plan`]: the plan of a destructive operation, its digest, the preview and commit steps, the gate and the stop
-//!   part-way (core 7.5, 6.3.2).
+//!   part-way (core 7.5, ATIP-0002 3.2).
 //! - [`idempotency`]: idempotency keys (core 7.4): the scope, the payload fingerprint, the atomic claim of a [`Store`],
 //!   replay and conflict.
 //! - [`fields`]: field selection and the two scopes of projection, and the checks of a `fields` declaration (core 8.2,

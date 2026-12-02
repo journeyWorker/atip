@@ -374,13 +374,13 @@ only".
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L0.envelope | M | I | Envelope | every document of a JSON-mode answer is a valid envelope or stream line | core 5, 10.1 |
-| L0.no-null | M | I | Envelope | no `null` outside `data` | core 5.5 |
-| L0.compact | M | I | Envelope | every JSON document is one compact line | core 5 |
-| L0.contract | M | I | Envelope | every document declares `atip/2` and the minor `2.0` | core 5.6, 13.5 |
-| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | core 5.2, 5.4; cli 6.1; http 4.1; mcp 4.1 |
-| L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | core 6.1.2, 6.2.2, 6.5.2 |
-| L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | core 6.5, 6.6, 6.7 |
+| L0.envelope | M | I | Envelope | every document of a JSON-mode answer is a valid envelope or stream line | ATIP-0001 1, core 10.1 |
+| L0.no-null | M | I | Envelope | no `null` outside `data` | ATIP-0001 1.4 |
+| L0.compact | M | I | Envelope | every JSON document is one compact line | ATIP-0001 1 |
+| L0.contract | M | I | Envelope | every document declares `atip/2` and the minor `2.0` | ATIP-0001 1.5, ATIP-0004 2.4 |
+| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | ATIP-0001 1.2, ATIP-0002 1.3; cli 6.1; http 4.1; mcp 4.1 |
+| L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | ATIP-0002 1.2, 2.2, 5.2 |
+| L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | ATIP-0002 5, ATIP-0003 1, ATIP-0002 6 |
 | L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, 7.2 |
 | L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected` the ids valid at that position, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | core 4.1.2; cli 2.1.1 |
 | L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` (not on MCP, which has no bare request: `L1.mcp-resolution`) | core 4.1.2; cli 2.1.1 |
@@ -418,10 +418,10 @@ only".
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | core 12.1, 6.5.3, 6.6.2 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, 7.2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | core 12.2.1 |
-| L1.collections | M | D | Catalog | each collection named without a verb is `OPERATION_REQUIRED` with `expected` its operations in tree order and `meta.operation` the collection (not on HTTP, where the method is the verb) | core 4.1.2, 5.6 |
-| L1.answers | M | D | Steps | every answer keeps the rules of `envelope_problems` that no other check owns: `meta.operation`, `expected` only where allowed, hint shape, no step with `missing` in `next`, every step resolves and validates against `Input` | core 5, 6, 11 |
-| L1.error-field | M | D | Input | `error.field` resolves in the input document, or names an argument to add on a constraint refusal | core 6.1.1 |
-| L1.output-data | M | D | Catalog | the `data` of a success validates against its operation's declared output | core 5.8, 12.5.4 |
+| L1.collections | M | D | Catalog | each collection named without a verb is `OPERATION_REQUIRED` with `expected` its operations in tree order and `meta.operation` the collection (not on HTTP, where the method is the verb) | core 4.1.2, ATIP-0001 1.5 |
+| L1.answers | M | D | Steps | every answer keeps the rules of `envelope_problems` that no other check owns: `meta.operation`, `expected` only where allowed, hint shape, no step with `missing` in `next`, every step resolves and validates against `Input` | ATIP-0001, ATIP-0002, core 11 |
+| L1.error-field | M | D | Input | `error.field` resolves in the input document, or names an argument to add on a constraint refusal | ATIP-0002 1.1 |
+| L1.output-data | M | D | Catalog | the `data` of a success validates against its operation's declared output | ATIP-0001 1.7, core 12.5.4 |
 | L1.examples | M | D | Catalog | every example of a `read` operation runs without a refusal of the stateless checks | core 12.5 |
 | L1.not-run | M | D | Catalog | each `notRun` operation answers an envelope as its first document | core 3.4, 12.5 |
 | L1.input-unknown | M | D | Input | a key that is no argument is `INPUT_INVALID` at its pointer | core 4.4 |

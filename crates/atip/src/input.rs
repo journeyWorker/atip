@@ -472,7 +472,7 @@ fn words_value(argument: &Argument, words: &[String]) -> Result<Value, Vec<Error
     }
 }
 
-/// Several errors of one class as one (core 6.1.1, 4.4 step 2): the one error when there is one, else the first one's
+/// Several errors of one class as one (ATIP-0002 1.1, core 4.4 step 2): the one error when there is one, else the first one's
 /// code, reason and field with every error in `details`. `None` for none.
 fn combine(mut errors: Vec<Error>) -> Option<Error> {
     match errors.len() {

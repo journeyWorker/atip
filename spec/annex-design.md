@@ -32,12 +32,10 @@ tool exposes on any binding; S2 lists the core rules every `schema` answer satis
    one thing in every collection.
 4. **No silent coercion or ignored arguments.** An unknown operation, argument, query field, operator, sort field,
    relation or enum value is refused before any effect, with `expected` and `suggestions` (and for an unknown or missing
-   argument, `expected` lists every declared argument name of the operation, `spec/core.md` 6.1.1); nothing is
+   argument, `expected` lists every declared argument name of the operation, ATIP-0002 1.1); nothing is
    auto-corrected. An argument an operation cannot honour with the others is refused by pointer rather than being
    ignored.
-5. **Clean cutovers.** A renamed or removed collection, operation or argument is not kept as an alias; a removed
-   spelling MAY be recognised only to refuse it (`OPERATION_NOT_FOUND` or `INPUT_INVALID`) with the replacement as
-   `hint`.
+5. Moved to `ATIP-0004` 4.
 6. **Times and durations.** Times are RFC 3339 (a bare `YYYY-MM-DD` MAY mean UTC midnight). A duration string is one or
    more `<integer><unit>` pairs, units `ms`, `s`, `m`, `h`, `d` in decreasing order (`90s`, `1h30m`); a bare integer in
    a duration string means seconds.
@@ -126,15 +124,10 @@ shared tree arguments and reserved arguments it names by string, and the reserve
     with `refused: true` in the error registry; each entry of `rejects` in the `schemas` answer is a non-empty list of
     input documents (one list per validator, in the operation document's order) where every document validates against
     `Input`, satisfies every declared constraint, and is not in `examples`.
-13. **Registries.** In an `errors` answer a code appears once and is at most 63 characters (`spec/core.md` 6.2.1), a
-    core code has its fixed `refused`, `retryable` and `verdict` (`spec/core.md` 6.4.1), a reason appears once within
-    its code, every non-core code follows the code grammar and matches its condition's `refused` and default `retryable`
-    (`spec/core.md` 6.2), and `verdict: true` appears only on a `FAILED` code (`UNVERIFIABLE` is a verdict by
-    definition, `spec/core.md` 6.5.1); in a `warnings` answer a code appears once.
+13. Moved to `ATIP-0002` 7.
 14. **Field path spelling.** A field path writes a member in brackets exactly when its name is not an identifier; a
     map-key path extends a declared map path by one key (`spec/annex-fields.md` F1, F3).
-15. **Omitted defaults and shared arguments.** A document carries only what its declared minor defines (`spec/core.md`
-    13.5), and no member has its default value (`spec/core.md` 12.5.2). Every string entry in an operation's `arguments`
+15. **Omitted defaults and shared arguments.** A document carries only what its declared minor defines (ATIP-0004 2.4), and no member has its default value (`spec/core.md` 12.5.2). Every string entry in an operation's `arguments`
     names a shared argument in `tree.arguments` or a reserved argument the document does not imply; every shared
     argument in `tree.arguments` is named by at least one operation; and a string reference and an object never give
     the same argument twice.
