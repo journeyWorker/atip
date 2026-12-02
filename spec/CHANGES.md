@@ -37,6 +37,10 @@
 - 2026-12-03 · ATIP-0030@1.0 · first numbered draft: how a caller selects the members of `data` it wants and how the tool projects them, moved from the core and Annexes F and S without a change of rule; the clauses on relations of F4 rules 1 and 5, which `ATIP-0032` 2 states in its rules 1, 3 and 6, are dropped, and the two of F5 are in `ATIP-0032` 4 (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0031@1.0 · first numbered draft: how a caller filters and sorts a collection, moved from the core and Annexes Q and S without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0032@1.0 · first numbered draft: how a caller asks for related items inside each item, moved from the core and Annex Q without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0033@1.0 · first numbered draft: how argv names an operation and its arguments, the reserved flags and the rules a CLI catalog keeps, moved from the CLI binding and the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0034@1.0 · first numbered draft: how one JSON document gives an operation's arguments on the command line, how it merges with argv, and how a caller renders a step into argv, moved from the CLI binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0035@1.0 · first numbered draft: what `--help` and `--version` do and how the command line points an agent at `schema` and at the guides, moved from the CLI binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0036@1.0 · first numbered draft: how an operation prints raw bytes in text mode and an envelope in JSON mode, moved from the CLI binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

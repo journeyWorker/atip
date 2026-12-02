@@ -965,7 +965,7 @@ fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L2.skills` and `L2.guide-commands`: `skills.list` answers without state and changes nothing, `skills.get` answers
 /// each guide it lists, an unknown id is refused at `/id` with `expected`, and every fenced line of a guide that starts
-/// with the tool name parses as a request of the catalog once its placeholders are filled (core 12.8, CLI binding 5.3).
+/// with the tool name parses as a request of the catalog once its placeholders are filled (core 12.8, ATIP-0035 3).
 fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.skills";
     let listed = ctx.send(&Request::new("skills.list", Map::new()).in_state(State::Empty))?;

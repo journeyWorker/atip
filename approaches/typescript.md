@@ -82,9 +82,9 @@ thing publish the same catalog.
      of 50 or `timeout` with `"10m"`), it declares a regular field under that name; `argumentEntries` verifies that its
      derived `valueType` still matches the reserved definition.
 5. **CLI metadata in `cli`.** Command-line facts (`position`, `variadic`, `short`, `valueName`, `env`, `commaList`,
-   `count`, `binding-cli 2.3`) live in the `cli` metadata key. `cliWithoutDefaults` strips default values
+   `count`, `ATIP-0033 3`) live in the `cli` metadata key. `cliWithoutDefaults` strips default values
    (`variadic: false`, `commaList: false`, `count: false`, and `valueName` when equal to the argument's `UPPER_SNAKE`
-   name) before emitting the CLI catalog (`binding-cli 9.2` rule 4).
+   name) before emitting the CLI catalog (`ATIP-0033 5.2` rule 4).
 
 An argument check its JSON Schema leaves out is refused: a zod `.refine()` anywhere, including before a `.transform()`,
 a check after a `.transform()` or on the `out` side of a `.pipe()`, an Effect filter without a JSON Schema, a pattern
@@ -178,9 +178,9 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
 
 - **CLI (`runCli` in `src/cli.ts`).** Resolves leading command words to an operation or collection id (`members get` →
   `members.get`, with `id` as positional operand 0 on item operations), handles `--help`/`-h` and `--version`/`-V`
-  (refusing them in `--json` mode with a hint pointing to `schema`, `binding-cli 5.2`), parses flags and positional
-  operands (`binding-cli 2.2`), reads `--input` from inline JSON, a file or `-` (stdin, refused when `stdinIsTty` is
-  true), refuses control arguments inside `--input` documents (`CONTROL_IN_DOCUMENT`, `binding-cli 7.3.1`), checks for
+  (refusing them in `--json` mode with a hint pointing to `schema`, `ATIP-0035 1.2`), parses flags and positional
+  operands (`ATIP-0033 2`), reads `--input` from inline JSON, a file or `-` (stdin, refused when `stdinIsTty` is
+  true), refuses control arguments inside `--input` documents (`CONTROL_IN_DOCUMENT`, `ATIP-0034 3.1`), checks for
   conflicts between argv and `--input` (`INPUT_CONFLICT`), fills absent arguments from `cli.env` (recording them in
   `context.filled` so constraints only test caller-supplied arguments), and calls `tool.handle("cli", ...)` or
   `tool.handleBatch(...)`. It maps `ok` and `error.refused` to exit codes `0`, `1` and `2` (`ATIP-0011 1.1`).

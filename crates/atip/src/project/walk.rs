@@ -1,4 +1,4 @@
-//! The operations of a clap command (ATIP-0018 1, CLI binding 2.1): a top-level subcommand is a root operation, or a
+//! The operations of a clap command (ATIP-0018 1, ATIP-0033 1): a top-level subcommand is a root operation, or a
 //! collection whose subcommands are its verbs; the id is `verb` or `collection.verb`.
 
 use clap::Command;

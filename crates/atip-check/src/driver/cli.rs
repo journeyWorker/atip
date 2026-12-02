@@ -1,4 +1,4 @@
-//! The CLI driver (CLI binding 7.4, ATIP-0011 1.1): a request becomes argv by Table T9, the tool runs as a process in a copy of the
+//! The CLI driver (ATIP-0034 4, ATIP-0011 1.1): a request becomes argv by ATIP-0034 Table T9, the tool runs as a process in a copy of the
 //! fixture state ([`crate::exec::Runner`]), and the answer is what stdout holds, with the exit status, stderr and the
 //! paths the run changed as the transport's facts.
 //!
@@ -18,7 +18,7 @@ use super::{Answer, Driver, Request, State, Transport};
 use crate::exec::{Call, Exit, Outcome, RunError, Runner, Setting};
 use crate::fixture::Fixture;
 
-/// The words after the tool name a request renders to (Table T9). A request that names no operation renders no words.
+/// The words after the tool name a request renders to (ATIP-0034 Table T9). A request that names no operation renders no words.
 pub fn render(operation: &str, arguments: &Map<String, Value>) -> Vec<String> {
     if operation.is_empty() {
         let mut argv: Vec<String> = Vec::new();

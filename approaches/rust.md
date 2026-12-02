@@ -33,7 +33,7 @@ atip
 ├── condition    the sixteen conditions, the twelve core codes, a code's condition and refused, CodeInfo::{of, core}
 ├── outcome      Outcome (exit, isError), failure_status, code_statuses, the OpenAPI status texts (Table T12)
 ├── error        Error (refused, JSON Pointer field, Hint, retryAfter), CodeInfo, ReasonInfo, WarningInfo, redact
-├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (Table T9 of each binding)
+├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9)
 ├── envelope     Envelope, Meta (operation, work, next, page, fields, context, …), StreamLine, line, print_line
 ├── doc          the typed catalog documents a tool builds (tree, collection, operation, argument and cli, schemas)
 ├── catalog      Catalog: full argument set, derive_input, query schemas, project(binding), schema_answer, HTTP routes, openapi
@@ -178,7 +178,7 @@ schema of an output with `fields` must be projectable (ATIP-0030 5): `Option<T>`
 
 ## 4. A request on the CLI
 
-`input::read(&spec, &leaf, &matches, &Process)` is the whole of CLI binding 7.3.2 steps 1–5 for one operation: it frames
+`input::read(&spec, &leaf, &matches, &Process)` is the whole of ATIP-0034 3.2 steps 1–5 for one operation: it frames
 `--input` (inline, a file or `-`, the size bound before parsing, a batch), reads the values the command line gave from
 `ArgMatches` (`ValueSource::CommandLine` only), merges the two (`INPUT_CONFLICT` at `/<name>`), fills `cli.env` then
 `default`, and validates against the operation's `Input` and constraints, with the pointers of the input document. It

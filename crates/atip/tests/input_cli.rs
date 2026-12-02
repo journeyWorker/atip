@@ -1,5 +1,5 @@
-//! The request processing of the CLI binding (CLI binding 7.3.2) driven end to end: a clap command, the catalog arguments
-//! of its operation, `atip::input::read` over what clap parsed, and the steps the answer renders back to argv (Table T9)
+//! The request processing of the CLI binding (ATIP-0034 3.2) driven end to end: a clap command, the catalog arguments
+//! of its operation, `atip::input::read` over what clap parsed, and the steps the answer renders back to argv (ATIP-0034 Table T9)
 //! read again by the same command.
 
 use atip::catalog::{derive_input, Catalog};

@@ -22,7 +22,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 1.1. An operation whose output declares `fields` (`{records, paths, keep?, default?}`, ATIP-0022 5.3; on a `list` output, `records`
 is `"/items"`) accepts the reserved control argument `fields` (an array of field path strings; on the CLI
-`--fields a,b.c`, `spec/binding-cli.md` 3.3; on HTTP `?fields=a,b.c`, `spec/binding-http.md` 2.3). The response keeps
+`--fields a,b.c`, ATIP-0033 4; on HTTP `?fields=a,b.c`, `spec/binding-http.md` 2.3). The response keeps
 the selected paths and the declaration's `keep` paths (or `default` and `keep` when `fields` is not given and `default`
 is declared), together with any paths from relations named in `include` (ATIP-0032 2), lists the kept paths
 in `meta.fields`, and validates against the projected schema. Field path syntax is defined in `ATIP-0029` 1; record pointers, map-key selection, projection rules and the projectable cut-node schema profile are defined in sections 2 to 5.

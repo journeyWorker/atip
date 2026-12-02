@@ -1,10 +1,10 @@
-//! Steps (ATIP-0021 1.1) and their rendering on each binding (Table T9 of each binding).
+//! Steps (ATIP-0021 1.1) and their rendering on each binding (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9).
 //!
 //! A [`Step`] is a transport-free invocation `{operation, arguments, reason?}`: what `meta.next` lists and what an
 //! `error.hint` names. It never holds a command line, a URL or another binding's syntax (ATIP-0021 3.1); a caller renders it
 //! with the binding's rule:
 //!
-//! - CLI ([`Step::to_argv`], CLI binding 7.4): the words of the id, each control argument as its flag in a fixed order,
+//! - CLI ([`Step::to_argv`], ATIP-0034 4): the words of the id, each control argument as its flag in a fixed order,
 //!   the other arguments as `--input=<compact JSON>`, then `--json`; no catalog needed;
 //! - HTTP ([`Step::to_http`], HTTP binding 3.3): from the catalog tree, the route with `parent` and an item's `id` as
 //!   path segments, the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, the rest
@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 use crate::catalog::{Catalog, RouteSegment};
 use crate::id;
 
-/// The six control arguments (ATIP-0019 4.2), in the order a CLI rendering gives their flags (CLI binding 7.4) and an HTTP
+/// The six control arguments (ATIP-0019 4.2), in the order a CLI rendering gives their flags (ATIP-0034 4) and an HTTP
 /// rendering their query parameters (HTTP binding 3.3).
 pub const CONTROL_ARGUMENTS: [&str; 6] =
     ["commit", "planDigest", "limit", "cursor", "all", "fields"];
@@ -152,7 +152,7 @@ impl Step {
         self
     }
 
-    /// The argv words after the tool name (CLI binding 7.4, Table T9): the words of the id; `commit: true` as
+    /// The argv words after the tool name (ATIP-0034 4, Table T9): the words of the id; `commit: true` as
     /// `--commit`, `planDigest` as `--plan-digest=<v>`, `limit` as `--limit=<n>`, `cursor` as `--cursor=<v>`,
     /// `all: true` as `--all` and `fields` as `--fields=<a>,<b>`, in that order; the other arguments (`id` and `parent`
     /// among them), when there are any, as `--input=<compact JSON>`; then `--json`. A control argument that is `false`

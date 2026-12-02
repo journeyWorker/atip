@@ -1,5 +1,5 @@
-//! The checks of the CLI binding alone (CLI binding 2 to 9): what a command line, a terminal and the process's channels
-//! add to the core. They send argv the rendering of Table T9 never makes, through [`crate::driver::CliDriver`].
+//! The checks of the CLI binding alone (ATIP-0010, ATIP-0011 and ATIP-0033 to ATIP-0035): what a command line, a terminal and the process's channels
+//! add to the core. They send argv the rendering of ATIP-0034 Table T9 never makes, through [`crate::driver::CliDriver`].
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -90,8 +90,7 @@ pub fn run_after(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L0.version`, `L0.version-format`: `--version` exits 0 and prints `<tool> <version>` on stdout, nothing on stderr (CLI
-/// binding 5.1.1).
+/// `L0.version`, `L0.version-format`: `--version` exits 0 and prints `<tool> <version>` on stdout, nothing on stderr (ATIP-0035 1.1).
 fn version(ctx: &mut Ctx<'_>) -> Res<()> {
     let answer = send_call(ctx, &Call::new(["--version"]))?;
     let text = stdout(&answer);
@@ -207,7 +206,7 @@ fn probe_variants(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.help-line`, `L2.help-guide`: the first line of the root `--help` names `<tool> schema --json` and, at L2,
-/// `<tool> skills list` and `<tool> skills get <ID>` (CLI binding 5.1.3).
+/// `<tool> skills list` and `<tool> skills get <ID>` (ATIP-0035 1.3).
 fn help_line(ctx: &mut Ctx<'_>) -> Res<()> {
     let answer = send_call(ctx, &Call::new(["--help"]))?;
     let text = stdout(&answer);
@@ -250,7 +249,7 @@ fn help_line(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.help-json`: `--help` and `--version` with `--json` are refused with `INPUT_INVALID`, `field` `""`, after the path
-/// resolved; `--help` hints at `schema` for the node (CLI binding 5.1.2).
+/// resolved; `--help` hints at `schema` for the node (ATIP-0035 1.2).
 fn help_json(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.help-json";
     let operation = ctx
@@ -460,7 +459,7 @@ fn no_env_switch(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// The flag and operand form of `arguments` for `operation` (CLI binding 2.2): operands by `cli.position`, each other
+/// The flag and operand form of `arguments` for `operation` (ATIP-0033 2): operands by `cli.position`, each other
 /// argument as `--name=value` (a repeatable one once per value, a count once per step, a switch as `--name`), then
 /// `--json`. `None` when an argument is no argument of the operation.
 pub fn flag_form(
@@ -593,8 +592,7 @@ fn compared(ctx: &Ctx<'_>) -> Vec<(String, Map<String, Value>)> {
     out
 }
 
-/// `L1.flag-form`: every request answers the same in its T9 form (`--input`) and its flag and operand form (CLI binding
-/// 7.1.1, 7.4). What differs between two runs of the T9 form is left out.
+/// `L1.flag-form`: every request answers the same in its T9 form (`--input`) and its flag and operand form (ATIP-0034 1.1, 4). What differs between two runs of the T9 form is left out.
 fn flag_form_check(ctx: &mut Ctx<'_>, requests: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.flag-form";
     for (id, arguments) in requests {
@@ -660,7 +658,7 @@ fn other_value(argument: &Value, value: &Value) -> Option<Value> {
 }
 
 /// `L1.input-conflict`: an argument given on argv and in `--input` with different values is `INPUT_CONFLICT` at its
-/// pointer, and with the same value it merges (CLI binding 7.3.2).
+/// pointer, and with the same value it merges (ATIP-0034 3.2).
 fn input_conflict(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.input-conflict";
     for (id, arguments) in compared(ctx) {
@@ -726,7 +724,7 @@ fn input_conflict(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.control-in-document`: each control argument an operation takes, inside `--input`, is refused with `INPUT_INVALID`,
-/// reason `CONTROL_IN_DOCUMENT`, at its pointer (ATIP-0019 4.2, CLI binding 7.3.1).
+/// reason `CONTROL_IN_DOCUMENT`, at its pointer (ATIP-0019 4.2, ATIP-0034 3.1).
 fn control_in_document(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.control-in-document";
     let samples: [(&str, Value); 6] = [
@@ -786,7 +784,7 @@ fn control_in_document(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.input-framing`: each framing failure of `--input` is refused at `""` with its code and, when the tool gives one,
-/// its reserved reason (CLI binding 6.4, 7.1, 7.2).
+/// its reserved reason (ATIP-0034 1 and 2, CLI binding 6.4 and 7.2.2).
 fn input_framing(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.input-framing";
     let Some((id, _)) = ctx
@@ -881,7 +879,7 @@ fn input_framing(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L1.argv-grammar`: a valued option answers the same joined (`--name=value`) and separate (`--name value`), operands
 /// answer the same after `--`, and a comma list answers the same split on `,` and repeated, and refuses an empty piece
-/// (CLI binding 2.2, 2.3.2).
+/// (ATIP-0033 2, 3.2).
 fn argv_grammar(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.argv-grammar";
     let requests = compared(ctx);

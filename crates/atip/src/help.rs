@@ -1,5 +1,4 @@
-//! The command words of a request over the CLI catalog, and `--help --json` and `--version --json`, refused (CLI
-//! binding 2.1, 5.1.2).
+//! The command words of a request over the CLI catalog, and `--help --json` and `--version --json`, refused (ATIP-0033 1, ATIP-0035 1.2).
 //!
 //! The machine-readable self-description is `schema`, never `--help`: with `--json`, `--help` and `--version` first
 //! resolve the command words (so a word that is no command still answers `OPERATION_NOT_FOUND`) and then refuse with
@@ -113,7 +112,7 @@ fn schema_hint(resolved: &Resolved, text: &str) -> Hint {
     Hint::operation("schema", resolved.schema_arguments()).with_text(text)
 }
 
-/// Resolves the command words `words` over the CLI catalog (CLI binding 2.1, ATIP-0018 1.2): the first word is a root
+/// Resolves the command words `words` over the CLI catalog (ATIP-0033 1, ATIP-0018 1.2): the first word is a root
 /// operation or a collection, the second the verb of a collection's operation. There are no aliases and no
 /// abbreviations (ATIP-0024 2.1, ATIP-0004 4).
 ///
@@ -221,7 +220,7 @@ pub fn leaf<'a>(root: &'a Command, matches: &'a ArgMatches) -> Leaf<'a> {
     }
 }
 
-/// `--help --json` over the path `words` (CLI binding 5.1.2): `OPERATION_NOT_FOUND` when a word is no command, else
+/// `--help --json` over the path `words` (ATIP-0035 1.2): `OPERATION_NOT_FOUND` when a word is no command, else
 /// `INPUT_INVALID` with `field` `""` and the hint to `schema` with the arguments that describe what the words resolved
 /// to (`{operation}`, `{collection}`, or `{}` at the root).
 pub fn refuse_help(catalog: &Catalog, words: &[String]) -> Error {
@@ -239,7 +238,7 @@ pub fn refuse_help(catalog: &Catalog, words: &[String]) -> Error {
     }
 }
 
-/// `--version --json` over the path `words` (CLI binding 5.1.2): `OPERATION_NOT_FOUND` when a word is no command, else
+/// `--version --json` over the path `words` (ATIP-0035 1.2): `OPERATION_NOT_FOUND` when a word is no command, else
 /// `INPUT_INVALID` with `field` `""` and a hint whose text names `<tool> --version` and `meta.toolVersion`.
 pub fn refuse_version(catalog: &Catalog, tool: &str, words: &[String]) -> Error {
     match resolve(catalog, words) {

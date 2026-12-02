@@ -10,10 +10,10 @@
 //!   `fields` of an output (ATIP-0029 and ATIP-0030), the `schemas` answers and the registries (ATIP-0002, ATIP-0003).
 //! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive, the
 //!   relations of the operation, the identifiers and the query profile (ATIP-0018 1.4, ATIP-0019 4, ATIP-0031 and ATIP-0032); a value of the CLI's `--input`
-//!   (CLI binding 7).
+//!   (ATIP-0034, CLI binding 7.2.2 and 7.5).
 //! - [`envelope_problems`], [`stream_problems`]: one envelope or stream in the context of the catalog and the request it
 //!   answers (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10); [`contract_problem`] is the shape check they share.
-//! - [`parse_argv`], [`render_cli_forms`]: the input document a CLI argv gives, and the argv a step renders to (CLI binding 2.2, 7.3, 7.4, Table T9).
+//! - [`parse_argv`], [`render_cli_forms`]: the input document a CLI argv gives, and the argv a step renders to (ATIP-0033 2, ATIP-0034 3, 4, Table T9).
 //! - [`exchange_problems`]: a recorded session of the CLI, HTTP or MCP binding against its tables (T1 to T11), with a
 //!   [`Reference`] of the core documents; [`schema_answer_problems`] judges an answer of `schema`.
 //! - [`core_file_problems`], [`exchange_file_problems`]: one file of an example tree, as `scripts/check.ts` judges it;

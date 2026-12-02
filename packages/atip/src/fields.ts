@@ -81,7 +81,7 @@ export const parseFieldPath = (path: string): ReadonlyArray<FieldStep> | string 
   return steps;
 };
 
-/** The paths of a CLI `--fields` value: split at commas outside bracketed keys (binding-cli 3.3); `undefined` when a key is not closed. */
+/** The paths of a CLI `--fields` value: split at commas outside bracketed keys (ATIP-0033 4); `undefined` when a key is not closed. */
 export const splitFieldList = (value: string): ReadonlyArray<string> | undefined => {
   const paths: Array<string> = [];
   let current = "";

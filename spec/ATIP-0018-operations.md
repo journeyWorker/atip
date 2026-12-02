@@ -65,7 +65,7 @@ Neither `.` nor `_` occurs inside a `word`, so `{collection}.{verb}` splits unam
   known collection prefix lists that collection's operation ids in `tree.operations` order.
 
 1.3. **Catalog collision and reservation rules (R1–R5).** To ensure that every operation folds unambiguously into
-HTTP routes (`spec/binding-http.md` 2.1) and CLI words (`spec/binding-cli.md` 2.1), every catalog MUST satisfy these
+HTTP routes (`spec/binding-http.md` 2.1) and CLI words (ATIP-0033 1), every catalog MUST satisfy these
 five rules (section 2):
 
 - **R1.** No root operation id equals the name of any collection in the catalog.

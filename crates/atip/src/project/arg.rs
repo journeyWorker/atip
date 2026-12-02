@@ -1,4 +1,4 @@
-//! One clap argument as an argument object (ATIP-0019 5.1, CLI binding 2.3 and 9.2).
+//! One clap argument as an argument object (ATIP-0019 5.1, ATIP-0033 3 and 5.2).
 //!
 //! The name is [`id::clap_argument_name`], the one rule the runtime reads argv with. Everything else is read from clap's
 //! getters: the action (`SetTrue` is a `boolean`, `Count` an `integer` with `cli.count`), the possible values (`enum`), the
@@ -76,7 +76,7 @@ pub struct Projected {
 }
 
 /// Whether `arg` is no argument of an operation: clap's own `--help` and `--version`, and the transport flags `--json` and
-/// `--input` (CLI binding 3.3), which every operation accepts and no catalog lists.
+/// `--input` (ATIP-0033 4), which every operation accepts and no catalog lists.
 pub fn is_transport(arg: &Arg) -> bool {
     matches!(
         arg.get_action(),
@@ -192,7 +192,7 @@ fn possible_values(arg: &Arg) -> Result<Vec<String>, String> {
     Ok(members)
 }
 
-/// `forAgent` as the `--help` placeholder it has by default, `FOR_AGENT` (CLI binding 2.3.1).
+/// `forAgent` as the `--help` placeholder it has by default, `FOR_AGENT` (ATIP-0033 3.1).
 fn upper_snake(name: &str) -> String {
     let mut out = String::with_capacity(name.len() + 4);
     for c in name.chars() {
@@ -204,14 +204,14 @@ fn upper_snake(name: &str) -> String {
     out
 }
 
-/// `^[A-Z0-9_|:=@.-]*[A-Z][A-Z0-9_|:=@.-]*$` (CLI binding 2.3.1).
+/// `^[A-Z0-9_|:=@.-]*[A-Z][A-Z0-9_|:=@.-]*$` (ATIP-0033 3.1).
 fn is_value_name(name: &str) -> bool {
     name.chars()
         .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || "_|:=@.-".contains(c))
         && name.chars().any(|c| c.is_ascii_uppercase())
 }
 
-/// `^[A-Z][A-Z0-9_]*$` (CLI binding 2.3.1).
+/// `^[A-Z][A-Z0-9_]*$` (ATIP-0033 3.1).
 fn is_env_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_uppercase())
@@ -295,7 +295,7 @@ fn parse_default(
 
 /// The typed `default` of `arg` (ATIP-0019 5.1): the clap default parsed with the argument's type (`"100"` is `100`); a
 /// repeatable argument's default is an array of its element type; a comma list's default strings are split on `,` first,
-/// as clap splits them (`default_values(["x,y"])` is `["x", "y"]`, CLI binding 2.3.2). `None` for no default.
+/// as clap splits them (`default_values(["x,y"])` is `["x", "y"]`, ATIP-0033 3.2). `None` for no default.
 fn typed_default(
     operation: &str,
     arg: &Arg,
@@ -386,8 +386,8 @@ pub fn project(
     }
     if !positional {
         match arg.get_long() {
-            None => return Err(unsupported("an option has a long name: every non-positional argument is `--name` (CLI binding 2.1.2)".to_string())),
-            Some(long) if id::flag_name(&name) != long => return Err(unsupported(format!("the long option is not the one the name `{name}` derives, `--{}` (CLI binding 2.1.2)", id::flag_name(&name)))),
+            None => return Err(unsupported("an option has a long name: every non-positional argument is `--name` (ATIP-0033 1.2)".to_string())),
+            Some(long) if id::flag_name(&name) != long => return Err(unsupported(format!("the long option is not the one the name `{name}` derives, `--{}` (ATIP-0033 1.2)", id::flag_name(&name)))),
             Some(_) => {}
         }
     }
@@ -408,7 +408,7 @@ pub fn project(
         || arg.is_require_equals_set()
         || arg.get_value_terminator().is_some()
     {
-        return Err(unsupported("exclusive, last, trailing_var_arg, require_equals and value_terminator have no place in the catalog's argv grammar (CLI binding 2.2)".to_string()));
+        return Err(unsupported("exclusive, last, trailing_var_arg, require_equals and value_terminator have no place in the catalog's argv grammar (ATIP-0033 2)".to_string()));
     }
     let kind = match arg.get_action() {
         ArgAction::SetTrue => Kind::Switch,
@@ -419,7 +419,7 @@ pub fn project(
     };
     if positional && kind != Kind::Valued {
         return Err(unsupported(
-            "an operand is never a boolean or a count (CLI binding 9.2 rule 1)".to_string(),
+            "an operand is never a boolean or a count (ATIP-0033 5.2 rule 1)".to_string(),
         ));
     }
     let (min, max) = arg
@@ -428,13 +428,13 @@ pub fn project(
     let repeatable = match kind {
         Kind::Valued if positional => {
             if max > 1 && (min > 1 || max != usize::MAX) {
-                return Err(unsupported("an operand takes one word, or one or more (`num_args(1..)`): the catalog has no fixed or bounded number of words (CLI binding 2.3.1)".to_string()));
+                return Err(unsupported("an operand takes one word, or one or more (`num_args(1..)`): the catalog has no fixed or bounded number of words (ATIP-0033 3.1)".to_string()));
             }
             max > 1
         }
         Kind::Valued => {
             if (min, max) != (1, 1) {
-                return Err(unsupported("an option takes exactly one value (`--name VALUE`) and is repeated for several: give `num_args(1)` (CLI binding 2.2)".to_string()));
+                return Err(unsupported("an option takes exactly one value (`--name VALUE`) and is repeated for several: give `num_args(1)` (ATIP-0033 2)".to_string()));
             }
             matches!(arg.get_action(), ArgAction::Append)
         }
@@ -443,15 +443,15 @@ pub fn project(
     if let Some((_, last)) = position {
         if repeatable && !last {
             return Err(unsupported(
-                "only the last operand takes several words (CLI binding 9.2 rule 1)".to_string(),
+                "only the last operand takes several words (ATIP-0033 5.2 rule 1)".to_string(),
             ));
         }
     }
     let comma_list = match arg.get_value_delimiter() {
         None => false,
         Some(',') if kind == Kind::Valued && repeatable && !positional => true,
-        Some(',') => return Err(unsupported("a comma list is a repeatable option (`ArgAction::Append`, not an operand) (CLI binding 2.3.2)".to_string())),
-        Some(other) => return Err(unsupported(format!("the value delimiter `{other}`: a comma list splits on `,` only (CLI binding 2.3.2)"))),
+        Some(',') => return Err(unsupported("a comma list is a repeatable option (`ArgAction::Append`, not an operand) (ATIP-0033 3.2)".to_string())),
+        Some(other) => return Err(unsupported(format!("the value delimiter `{other}`: a comma list splits on `,` only (ATIP-0033 3.2)"))),
     };
     let members = if kind == Kind::Valued {
         possible_values(arg).map_err(&unsupported)?
@@ -511,7 +511,7 @@ pub fn project(
         };
         if !placed || value_type != reserved.value_type || repeatable != reserved.repeatable {
             return Err(unsupported(format!(
-                "`{name}` is a reserved argument: {}{}, given {} (ATIP-0019 4.1, CLI binding 2.1)",
+                "`{name}` is a reserved argument: {}{}, given {} (ATIP-0019 4.1, ATIP-0033 1)",
                 if reserved.repeatable {
                     "a repeatable "
                 } else {
@@ -570,7 +570,7 @@ pub fn project(
             Some([shown]) => {
                 let shown = shown.as_str();
                 if !is_value_name(shown) {
-                    return Err(unsupported(format!("the value name `{shown}` is not upper case (`^[A-Z0-9_|:=@.-]*[A-Z][A-Z0-9_|:=@.-]*$`, CLI binding 2.3.1)")));
+                    return Err(unsupported(format!("the value name `{shown}` is not upper case (`^[A-Z0-9_|:=@.-]*[A-Z][A-Z0-9_|:=@.-]*$`, ATIP-0033 3.1)")));
                 }
                 (shown != upper_snake(&name)).then(|| shown.to_string())
             }
@@ -582,22 +582,22 @@ pub fn project(
     let short = arg.get_short();
     if matches!(short, Some('h' | 'V')) {
         return Err(unsupported(
-            "`-h` and `-V` are help and version (CLI binding 3.3)".to_string(),
+            "`-h` and `-V` are help and version (ATIP-0033 4)".to_string(),
         ));
     }
     let env = match arg.get_env() {
         None => None,
         Some(_) if positional => {
             return Err(unsupported(
-                "an operand reads no environment variable (CLI binding 9.2 rule 1)".to_string(),
+                "an operand reads no environment variable (ATIP-0033 5.2 rule 1)".to_string(),
             ))
         }
         Some(variable) => match variable.to_str() {
             Some(variable) if is_env_name(variable) => Some(variable.to_string()),
             _ => {
                 return Err(unsupported(format!(
-                    "the environment variable {variable:?} is not `^[A-Z][A-Z0-9_]*$` (CLI binding 2.3.1)"
-                )))
+                "the environment variable {variable:?} is not `^[A-Z][A-Z0-9_]*$` (ATIP-0033 3.1)"
+            )))
             }
         },
     };

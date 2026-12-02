@@ -74,7 +74,7 @@ specification has its number, and the place of the contract in `spec/` today in 
 | `core-codes` | 12 | `ATIP-0002` 4.1 |
 | `reasons` | 26 | `ATIP-0002` 4.3 |
 | `unknown-values` | 9 | `ATIP-0005` 1.1 |
-| `cli-flags` | 19 | `spec/binding-cli.md` 3.3 |
+| `cli-flags` | 19 | `ATIP-0033` 4 |
 | `http-status` | 23 | `ATIP-0014` 3 |
 | `catalog-rules` | 17 | `ATIP-0002` 7, `ATIP-0008` 4, `ATIP-0018` 2, `ATIP-0019` 8, `ATIP-0022` 7, `ATIP-0023` 2, `ATIP-0025` 4, `ATIP-0029` 2, `ATIP-0030` 7 and `ATIP-0031` 7 |
 

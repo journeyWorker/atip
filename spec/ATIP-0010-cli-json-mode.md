@@ -48,7 +48,7 @@ human progress diagnostics; callers MUST NOT parse stderr.
 2.3. **Text mode channels.** In text mode, errors and progress diagnostics go to stderr; a refusal (`error.refused:
 true`, exit 2) prints nothing on stdout, while an operation that ran and failed (`error.refused: false`, exit 1) MAY
 print its human-readable findings on stdout. In text mode, a tool MAY print `meta.next` steps as human command lines
-using the rendering rule of `spec/binding-cli.md` 7.4; that text is outside the protocol.
+using the rendering rule of ATIP-0034 4; that text is outside the protocol.
 
 2.4. **No interactive prompts.** A tool MUST NOT prompt for missing input, confirmation or credentials on a terminal or
 stdin; a missing required value or missing `--commit --plan-digest` is refused immediately. Only `--input -` and an

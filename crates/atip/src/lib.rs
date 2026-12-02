@@ -15,7 +15,7 @@
 //!   failure (Table T12), MCP's `isError`.
 //! - [`error`]: the error object [`Error`] with `refused`, a JSON Pointer `field`, a [`Hint`] and `retryAfter`; the
 //!   registry rows [`CodeInfo`], [`ReasonInfo`] and [`WarningInfo`]; [`redact`].
-//! - [`step`]: [`Step`] `{operation, arguments}` and its three renderings (Table T9 of each binding): argv, an HTTP request folded from
+//! - [`step`]: [`Step`] `{operation, arguments}` and its three renderings (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9): argv, an HTTP request folded from
 //!   the catalog, a `tools/call` of the tool of its operation's effect.
 //! - [`mcp`]: the MCP binding's three tools `read`, `write` and `destructive`, their fixed `tools/list`, the refusal of an
 //!   operation called through another tool, `server/discover`, and the Tasks and Skills extensions.
@@ -36,9 +36,9 @@
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
 //! - [`argv`]: JSON mode, `--json` anywhere before the first `--` (ATIP-0010 1.4).
 //! - [`help`]: the command words over the clap tree (`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`) and `--help --json`
-//!   and `--version --json`, refused (CLI binding 5.1.2).
+//!   and `--version --json`, refused (ATIP-0035 1.2).
 //! - [`input`]: the CLI processing of a request, framing `--input`, the argv document, the merge, the fill and the
-//!   validation in the classes of ATIP-0024 1.1 step 2 (CLI binding 7.3.2), without a JSON Schema validator; and the same
+//!   validation in the classes of ATIP-0024 1.1 step 2 (ATIP-0034 3.2), without a JSON Schema validator; and the same
 //!   validation of an HTTP or MCP body.
 //! - [`domain`]: argument domains and their judge (ATIP-0020).
 //! - [`cursor`]: paging cursors bound to the operation, its arguments, the resolved context and the caller, and the

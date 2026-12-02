@@ -40,3 +40,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0030` | 1.0 | draft | Field selection |
 | `ATIP-0031` | 1.0 | draft | Query profile |
 | `ATIP-0032` | 1.0 | draft | Included relations |
+| `ATIP-0033` | 1.0 | draft | CLI command line |
+| `ATIP-0034` | 1.0 | draft | CLI input document |
+| `ATIP-0035` | 1.0 | draft | CLI help and discovery |
+| `ATIP-0036` | 1.0 | draft | CLI artifacts |

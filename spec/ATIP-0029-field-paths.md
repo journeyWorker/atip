@@ -28,7 +28,7 @@ A member whose name is not an identifier (`[A-Za-z_][A-Za-z0-9_]*`) is written a
 `.name`: `attributes["http.status-code"]`, `["x.y"].value`. Inside the quotes only `\"` and `\\` are escapes; every
 other character except U+0000 stands for itself, and the quotes may enclose nothing (`attributes[""]`). A member
 whose name is an identifier is always written with a dot, so each member has exactly one spelling and `meta.fields`
-compares as text. On the CLI (`spec/binding-cli.md` 3.3), commas inside a bracketed key in a `--fields` value do
+compares as text. On the CLI (ATIP-0033 4), commas inside a bracketed key in a `--fields` value do
 not separate paths.
 
 ## 2. Field path spelling in the catalog

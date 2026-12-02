@@ -41,7 +41,7 @@ export type Effect_ = "read" | "write" | "destructive";
 export type Idempotency = "replay-safe" | "content-keyed" | "appends" | "once";
 export type ValueType = "boolean" | "integer" | "number" | "string" | "enum" | "path" | "json";
 
-/** The `cli` member of an argument (binding-cli 2.3). */
+/** The `cli` member of an argument (ATIP-0033 3). */
 export interface CliFacts {
   readonly position?: number;
   readonly variadic?: boolean;

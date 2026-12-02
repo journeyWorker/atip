@@ -1,6 +1,6 @@
 /**
- * Rendering a step `{operation, arguments}` of `meta.next` or `error.hint` into a request of each binding (Table T9 of each binding),
- * for a caller or a test that follows a step: CLI argv (binding-cli 7.4), an HTTP request (binding-http 3.3), and an MCP
+ * Rendering a step `{operation, arguments}` of `meta.next` or `error.hint` into a request of each binding (ATIP-0034 Table T9, `spec/binding-http.md` Table T9, `spec/binding-mcp.md` Table T9),
+ * for a caller or a test that follows a step: CLI argv (ATIP-0034 4), an HTTP request (binding-http 3.3), and an MCP
  * `tools/call` through the tool of the operation's effect (binding-mcp). Each takes the catalog of its binding and
  * throws for an operation the catalog does not have.
  */
@@ -24,7 +24,7 @@ const operationOf = (catalog: Catalog, step: StepLike): CatalogOperation => {
 };
 
 /**
- * The argv after the tool name (binding-cli 7.4): the id's words; the item's `id` as the operand (and `--parent`) when
+ * The argv after the tool name (ATIP-0034 4): the id's words; the item's `id` as the operand (and `--parent`) when
  * nothing else is left for `--input`; the control arguments as flags; the rest as `--input`; then `--json`.
  */
 export const renderCliStep = (catalog: Catalog, step: StepLike): ReadonlyArray<string> => {
