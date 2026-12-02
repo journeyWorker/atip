@@ -260,7 +260,7 @@ fn compact(ctx: &mut Ctx<'_>, answer: &Answer) {
     }
 }
 
-/// `L0.outcome`: the binding's outcome signal agrees with `ok` and `error.refused` (Table T3), and a refusal carries no
+/// `L0.outcome`: the binding's outcome signal agrees with `ok` and `error.refused` (Table T3 of each binding), and a refusal carries no
 /// `data` (core 5.4).
 fn outcome(ctx: &mut Ctx<'_>, answer: &Answer) {
     for problem in ctx.outcome_problems(answer) {

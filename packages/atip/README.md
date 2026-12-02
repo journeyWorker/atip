@@ -256,7 +256,7 @@ zod schema, an Effect schema, or a plain JSON Schema object (`JsonSchema`). The 
 as JSON Schema: zod's `$defs` entries and Effect's schemas with an `identifier` annotation are lifted into the
 operation's `schemas` map and referred to as `#/schemas/<Name>`. When you pass JSON Schema objects that reference helper
 definitions under `#/schemas/<Name>`, pass those helper schemas in the operation's `schemas` map. Every published
-schema keeps to the JSON Schema subset of Annex S2 rule 18: `defineTool` refuses `if`, `then`, `else`,
+schema keeps to the JSON Schema subset of Annex S2 rule 17: `defineTool` refuses `if`, `then`, `else`,
 `unevaluatedProperties`, `unevaluatedItems`, `dependentRequired`, `dependentSchemas` and `dependencies`.
 
 ```ts

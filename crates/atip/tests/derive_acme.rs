@@ -1,7 +1,7 @@
 //! The derived surfaces and the renderings of the runtime (`atip::catalog`, `atip::step`) against what the repository's
 //! examples record for the reference tool `acme` (`examples/README.md`): the derived schemas of every operation, the
 //! HTTP catalog and `GET {base}/v1/openapi.json`, and every CLI, HTTP and MCP request that follows a step of an earlier
-//! answer (Table T9). `examples_verdict` holds the examples to the checker; this test holds the runtime to them.
+//! answer (Table T9 of each binding). `examples_verdict` holds the examples to the checker; this test holds the runtime to them.
 //!
 //! The examples are read from the repository around the crate, so the test runs in a checkout.
 

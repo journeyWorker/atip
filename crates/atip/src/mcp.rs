@@ -596,7 +596,7 @@ impl Skills {
         result
     }
 
-    /// The result of a method of the Skills extension or of resources (MCP binding 5.3.4, 5.3.5), or the JSON-RPC
+    /// The result of a method of the Skills extension or of resources (MCP binding 5.3 steps 4 and 5), or the JSON-RPC
     /// error of an unknown URI (`-32602`); `None` for another method.
     ///
     /// # Errors

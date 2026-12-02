@@ -1,7 +1,7 @@
 /**
  * The schemas `defineTool` refuses, whatever their library (D51): an argument check its JSON Schema leaves out (before
  * or after a transformation), an argument that is no value type, a default a caller could not send or that changes
- * from one decoding to the next, a domain outside Annex V, a published schema outside the subset of Annex S2 rule 18,
+ * from one decoding to the next, a domain outside Annex V, a published schema outside the subset of Annex S2 rule 17,
  * and a shared argument declared two ways. Each refusal names the operation, the argument or schema, and the rule.
  */
 import { describe, expect, test } from "bun:test";
@@ -206,12 +206,12 @@ describe("defaults", () => {
   });
 });
 
-describe("published schemas (Annex S2 rule 18)", () => {
+describe("published schemas (Annex S2 rule 17)", () => {
   const input = Schema.Struct({});
 
   test("an output JSON Schema with if/then is refused", () => {
     expect(() => tool(input, { type: "object", if: { required: ["a"] }, then: { required: ["b"] } })).toThrow(
-      /probe: output schema ProbeReport: its JSON Schema uses if, outside the subset a catalog publishes \(Annex S2 rule 18\)/,
+      /probe: output schema ProbeReport: its JSON Schema uses if, outside the subset a catalog publishes \(Annex S2 rule 17\)/,
     );
   });
 

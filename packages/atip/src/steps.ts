@@ -1,5 +1,5 @@
 /**
- * Rendering a step `{operation, arguments}` of `meta.next` or `error.hint` into a request of each binding (Table T9),
+ * Rendering a step `{operation, arguments}` of `meta.next` or `error.hint` into a request of each binding (Table T9 of each binding),
  * for a caller or a test that follows a step: CLI argv (binding-cli 7.4), an HTTP request (binding-http 3.3), and an MCP
  * `tools/call` through the tool of the operation's effect (binding-mcp). Each takes the catalog of its binding and
  * throws for an operation the catalog does not have.

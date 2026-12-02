@@ -74,7 +74,7 @@ with those documents replaced (`http/openapi-async-preview.json`: an async `depl
 `members.purge`; `mcp/tasks-lookup.json`: a `deploys.get` that can answer `STORE_UNAVAILABLE`, `DEPLOYMENT_DENIED` and
 `INPUT_INVALID` on `/id`; `http/relations-limits.json`: `users` with two `many` relations; `http/create-with-id.json`: a `create` that declares a client-chosen `id`, a member of the body). The replaced catalog is
 judged like any other. Each exchange has a `request` and a `response`, and optionally `scenario` (a document of `core/` the recorded envelope
-must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9, of that `meta.next` step) and, on MCP,
+must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9 of each binding, of that `meta.next` step) and, on MCP,
 `notifications`.
 
 The answer of a few operations is fixed by their arguments alone (`build` decides from `quiet` and `verbose`, and reads no
@@ -89,14 +89,14 @@ person can read it and a diff shows what changed; the checker fails on any other
 exchange under test and the exchanges it depends on (the `from` predecessor of a step, an earlier exchange whose state the
 check reads), no more.
 
-**CLI.** `request.argv`, `response` `{exit, stdout}`. The exit follows Table T3; flags and `--input` must give one answer.
+**CLI.** `request.argv`, `response` `{exit, stdout}`. The exit follows CLI binding Table T3; flags and `--input` must give one answer.
 `input-acme.members.tag.*.json` hold values of `--input`.
 
 **HTTP.** `request` `{method, path, headers, body}`, `response` `{status, headers, body}`; header names are lower case. A
 failure body is a `application/problem+json` object (`type`, `title`, `status`, `detail`) around the envelope. Routes and
 methods follow binding-http 2.1 and 2.2 (`GET`/`HEAD` when no body argument is required, `QUERY` otherwise, `OPTIONS` with
 `Allow`, `Accept-Query` and `Link: rel="service-desc"`); statuses, `Location`, `Retry-After`, `Link: rel="next"`,
-`Cache-Control` and `ETag` follow Table T3 and 3.2. `precedence.json` records Table T10; `openapi.json` the OpenAPI
+`Cache-Control` and `ETag` follow HTTP binding Table T3 and 3.2. `precedence.json` records HTTP binding Table T10; `openapi.json` the OpenAPI
 document, the api-catalog and the discovery methods; `routes.json` the methods of one path.
 
 **MCP.** JSON-RPC of MCP `2026-07-28`: `_meta` carries the protocol version and client capabilities, every result has

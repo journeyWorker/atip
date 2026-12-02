@@ -33,7 +33,7 @@ atip
 ├── condition    the sixteen conditions, the twelve core codes, a code's condition and refused, CodeInfo::{of, core}
 ├── outcome      Outcome (exit, isError), failure_status, code_statuses, the OpenAPI status texts (Table T12)
 ├── error        Error (refused, JSON Pointer field, Hint, retryAfter), CodeInfo, ReasonInfo, WarningInfo, redact
-├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (Table T9)
+├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (Table T9 of each binding)
 ├── envelope     Envelope, Meta (operation, work, next, page, fields, context, …), StreamLine, line, print_line
 ├── doc          the typed catalog documents a tool builds (tree, collection, operation, argument and cli, schemas)
 ├── catalog      Catalog: full argument set, derive_input, query schemas, project(binding), schema_answer, HTTP routes, openapi
@@ -49,7 +49,7 @@ atip
 ├── jcs          RFC 8785 canonical JSON, the text a plan digest hashes
 ├── fields       field paths, projection, meta.fields, the declaration checks (Annex F, Annex Q5)
 ├── domain       the domain profile and patterns (Annex V); admits without a validator
-├── http         route resolution, request frame in the order of Table T10, body assembly, status/headers/problem details, discovery
+├── http         route resolution, request frame in the order of HTTP binding Table T10, body assembly, status/headers/problem details, discovery
 ├── mcp          the tools read, write, destructive; tools/list, server/discover, instructions, resolve, WRONG_TOOL, Tasks and Skills
 ├── schema       schema embedded; with `validate`: problems, def_problems, compile
 └── check        with `validate`: the rules of scripts/check.ts over catalogs, envelopes, streams, exchanges
@@ -82,7 +82,7 @@ code's name: in a `const` table that is a compile error. A reason is registered 
 serializes as the `errors` answer (`doc::errors_doc`), the warning table as `warnings` (`doc::warnings_doc`).
 
 `refused` travels inside the error on every binding; each binding maps the outcome itself:
-`Envelope::exit()` (CLI 0, 1, 2), `atip::failure_status(&error)` (HTTP Table T3), `Envelope::is_error()` (MCP). A stop
+`Envelope::exit()` (CLI 0, 1, 2), `atip::failure_status(&error)` (HTTP binding Table T3), `Envelope::is_error()` (MCP). A stop
 part-way is the tool's `<SUBJECT>_INCOMPLETE` with the refused code as `reason` (`plan::stopped_part_way`); the reasons of
 such a row are `refusal_reasons(rows)` (core 6.3.2).
 
@@ -202,7 +202,7 @@ the `fields` argument and writes `meta.fields`.
 
 The same catalog serves the other bindings through `Catalog::project`: on HTTP no operation with a `path` argument, no
 `cli` member, no batch; over MCP on stdio the `path` operations stay. An HTTP server frames a request in the order of
-Table T10 with `http::frame` (resolving the route under `{base}/{surface}` with `http::resolve`, checking the caller,
+HTTP binding Table T10 with `http::frame` (resolving the route under `{base}/{surface}` with `http::resolve`, checking the caller,
 the method, `OPTIONS`, the media type, the control query parameters, `Idempotency-Key` and `Content-Length`), assembles
 the path, query, header and body arguments into one input document with `http::Call::assemble`, validates it with
 `input::document`, and frames the answer (status, headers, RFC 9457 `application/problem+json` failure body) with

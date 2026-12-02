@@ -105,7 +105,7 @@ pub fn failure_status(error: &Error) -> u16 {
     }
 }
 
-/// Every HTTP status a failure with `code` can map to, ascending (Table T3), for the responses of a derived OpenAPI
+/// Every HTTP status a failure with `code` can map to, ascending (HTTP binding Table T3), for the responses of a derived OpenAPI
 /// document (HTTP binding 5.2.1): `INPUT_INVALID` is `400` or `422`; an `EXPIRED` code is `409`, or `410` as well on an
 /// operation that takes an item `id` (`item`); a `FAILED` code registered as a `verdict` is `422`.
 pub fn code_statuses(code: &str, verdict: bool, item: bool) -> Vec<u16> {

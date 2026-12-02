@@ -264,7 +264,7 @@ describe("constraints and registries", () => {
   });
 });
 
-describe("a path outside the base tells no more than an unknown route (Table T10)", () => {
+describe("a path outside the base tells no more than an unknown route (binding-http Table T10)", () => {
   const send = (fetch: (request: Request) => Promise<Response>, headers: Record<string, string> = {}) =>
     fetch(new Request("https://acme.example/other", { method: "POST", headers }));
   const authenticated = fetchHandler(acme(), {
@@ -292,7 +292,7 @@ describe("a path outside the base tells no more than an unknown route (Table T10
     }
   });
 
-  test("its method is not judged: the route is (Table T10 step 2), so any method is the same 401", async () => {
+  test("its method is not judged: the route is (binding-http Table T10 step 2), so any method is the same 401", async () => {
     const posted = await send(authenticated);
     const got = await authenticated(new Request("https://acme.example/other"));
     expect(got.status).toBe(401);

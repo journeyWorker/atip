@@ -4,8 +4,8 @@ A decision record keeps one decision the owner took about ATIP, in the words it 
 of the spec it went into and the spec sections it touched. The spec and its annexes carry none of this: they say what a
 tool and a caller must do, and a record here says why. Ids never change. A reason to change a decision goes through
 `spec/core.md` 13: a change that breaks a conforming tool or caller is `atip/2`. The text of D1 to D44 is kept as taken, so a
-section number inside one is that of the release that took it; `approaches/migration.md` (From 1.2 to 1.3) maps the
-1.2 sections to the current ones. Non-normative documents cite a record as `decisions/D<n>` (D48).
+section number inside one is that of the release that took it; the `atip/1` spec is at the tag `v1.6.2`, and the guide
+that mapped the 1.2 sections to the 1.3 ones went with it. Non-normative documents cite a record as `decisions/D<n>` (D48).
 
 | ID | Date | Version | Decision |
 |---|---|---|---|
