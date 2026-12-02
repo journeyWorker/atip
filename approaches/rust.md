@@ -220,7 +220,7 @@ serves the Skills extension (`mcp::Skills`) and the Tasks extension (`mcp::find_
   succeed, each `rejects` document is refused with its validator's code and nothing else fails first.
 - The flag form and the `--input` form of every example give the same document; one value changed against argv gives
   `INPUT_CONFLICT`.
-- Refusals and previews change nothing (core 7.2), telemetry and logs included.
+- Refusals and previews change nothing (ATIP-0008 2), telemetry and logs included.
 
 ## 7. Signals and staging
 

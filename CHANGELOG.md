@@ -54,7 +54,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   when it reports a negative domain verdict of an operation that ran to completion (`LINT_FAILED`); `UNVERIFIABLE` is a
   verdict by definition. On `UNKNOWN_ARGUMENT` and `MISSING_ARGUMENT`, `error.expected` lists every declared argument
   name of the operation.
-- **Idempotency, `meta.context` and unknown outcomes (ATIP-0001 1.6, `spec/core.md` 7.3, 7.4).** Every `write` and `destructive`
+- **Idempotency, `meta.context` and unknown outcomes (ATIP-0001 1.6, ATIP-0008 3, `spec/core.md` 7.4).** Every `write` and `destructive`
   operation declares `idempotency` (`replay-safe`, `content-keyed`, `appends`, `once`; `delete` is never `appends`). An
   `idempotencyKey` (`^[!-~]{1,255}$`) is scoped to `[tool, operation, meta.context, caller, idempotencyKey]` and bound
   to the normalised argument payload without `idempotencyKey`; a repeat with the same payload replays the first answer,

@@ -1574,14 +1574,14 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         if effect == "read" && has(operation, "idempotency") {
             out.push(bad(
                 IDEMPOTENCY,
-                format!("{at}: a read operation has no idempotency (Annex S2 rule 6)"),
+                format!("{at}: a read operation has no idempotency (ATIP-0008 4 rule 6)"),
             ));
         }
         if effect != "read" && !has(operation, "idempotency") {
             out.push(bad(
                 IDEMPOTENCY,
                 format!(
-                    "{at}: a {} operation declares idempotency (Annex S2 rule 6)",
+                    "{at}: a {} operation declares idempotency (ATIP-0008 4 rule 6)",
                     text(effect)
                 ),
             ));
@@ -1608,7 +1608,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                 String::new()
             };
             match catalog.operations.get(&monitor) {
-                None => out.push(bad(ASYNC, format!("{at}: async.monitor {monitor} is not an operation of the catalog (Annex S2 rule 6)"))),
+                None => out.push(bad(ASYNC, format!("{at}: async.monitor {monitor} is not an operation of the catalog (ATIP-0008 4 rule 6)"))),
                 Some(target) => {
                     if target["effect"] != "read" {
                         out.push(bad(ASYNC, format!("{at}: async.monitor {monitor} is not a read operation")));

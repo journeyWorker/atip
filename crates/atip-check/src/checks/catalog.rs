@@ -422,7 +422,7 @@ fn schema_answers(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.no-state`: `schema` answers the tree in an empty directory with no fixture variables and writes nothing (core
-/// 12.2.1, 7.2).
+/// 12.2.1, ATIP-0008 2).
 fn no_state(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.no-state";
     let answer = ctx.send(&Request::new("schema", Map::new()).in_state(State::Empty))?;
@@ -600,7 +600,7 @@ fn examples(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.not-run`: each `notRun` operation runs once, up to its first JSON document, which is an envelope; the request is
-/// then ended: on the CLI by the checker's signal, on HTTP by closing the connection (core 3.4). Its document joins the
+/// then ended: on the CLI by the checker's signal, on HTTP by closing the connection (ATIP-0009 1.4). Its document joins the
 /// checks of every envelope.
 fn not_run(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.not-run";

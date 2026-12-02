@@ -1,7 +1,7 @@
 //! Paging cursors bound to the request that issued them (core 8.1).
 //!
 //! A cursor is one opaque ASCII string. It carries the operation that issued it, the caller it was issued to (when the
-//! tool has authenticated callers, core 14.4), a binding to every argument that decides the result set, and the tool's
+//! tool has authenticated callers, ATIP-0007 2.1), a binding to every argument that decides the result set, and the tool's
 //! own *position* in the result. It refuses to be resumed by another operation, for other arguments, or for another
 //! caller: `CURSOR_INVALID`, `field` `/cursor`, with the reason `FOREIGN` (another operation, another caller, or not a
 //! cursor this crate wrote) or `ARGUMENTS_CHANGED`, so changing a filter can never skip or repeat a record without saying

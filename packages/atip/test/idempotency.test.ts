@@ -358,7 +358,7 @@ describe("an unknown outcome keeps the key (core 7.4 step 5)", () => {
   });
 });
 
-describe("a destructive operation's plan makes no effect (core 7.2)", () => {
+describe("a destructive operation's plan makes no effect (ATIP-0008 2)", () => {
   test("a defect in plan() frees the key: the retry with the same key commits", async () => {
     let broken = false;
     let deleted = 0;

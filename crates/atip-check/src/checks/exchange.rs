@@ -543,7 +543,7 @@ fn destructive(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L2.dry-run`: a request with `dryRun: true` succeeds and changes nothing (core 7.6, 7.2).
+/// `L2.dry-run`: a request with `dryRun: true` succeeds and changes nothing (core 7.6, ATIP-0008 2).
 fn dry_run(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.dry-run";
     let ops = operations_where(ctx, |_, arguments| takes(arguments, "dryRun"));
@@ -594,7 +594,7 @@ fn unexplained(ctx: &Ctx<'_>, op: &str, answer: &Answer) -> Vec<String> {
 }
 
 /// `L2.idempotency`: each `ok` request of a `write` operation repeated in the state it left: `replay-safe` and
-/// `content-keyed` change nothing more, `once` is refused and changes nothing (core 7.3).
+/// `content-keyed` change nothing more, `once` is refused and changes nothing (ATIP-0008 3).
 fn idempotency(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.idempotency";
     let writes = operations_where(ctx, |op, _| {
@@ -1222,7 +1222,7 @@ fn search(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L2.effects`, for the requests: a successful `read` of the fixture changes nothing but the paths its `allowedEffects`
-/// lists, when its document notes them (core 7.2).
+/// lists, when its document notes them (ATIP-0008 2).
 fn effects(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.effects";
     let mut requests = Vec::new();

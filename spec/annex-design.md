@@ -100,9 +100,7 @@ shared tree arguments and reserved arguments it names by string, and the reserve
 5. **Constraints and implied members.** Every argument name and `code` of a constraint resolves (`code` in `errors` or
    implied); no relation is stated twice; an operation document lists neither an implied code nor an implied argument
    (`spec/core.md` 12.5.1, 12.5.2).
-6. **Effect, `idempotency` and `async`.** `idempotency` is present exactly for `write` and `destructive` operations (and
-   for `delete` is never `"appends"`); `async` is present only on an operation whose `async.monitor` names a `read`
-   operation in the same catalog, one that requires no argument other than `id` (`spec/core.md` 9.1).
+6. Moved to `ATIP-0008` 4.
 7. **Outputs.** Outputs are told apart pairwise by `when` (or `batch` on the CLI, `spec/binding-cli.md` 9.2); at most
    one has neither.
 8. **Reserved arguments.** A listed reserved argument (`spec/core.md` 4.3.1) has its fixed shape (`id` and `parent` are

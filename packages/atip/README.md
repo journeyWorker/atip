@@ -520,7 +520,7 @@ key and normalized arguments replays the settled envelope; reusing the key with 
 requests waiting on it learn which (none waits forever):
 
 - **Settled:** the operation answered (a success, or a failure that ran). A repeat gets that answer.
-- **Released:** nothing happened: the operation refused (`error.refused: true`, `core 7.2`), or a destructive
+- **Released:** nothing happened: the operation refused (`error.refused: true`, `ATIP-0008 2`), or a destructive
   operation's `plan` broke, which makes no effect. A repeat runs again.
 - **Unknown:** the handler (or a destructive operation's `commit`) broke, with a throw or a defect, after the package
   entered it, so the work may have started (`core 7.4` step 5). A handler that knows nothing happened says so with a
@@ -529,7 +529,7 @@ requests waiting on it learn which (none waits forever):
 An unknown key stays reserved and bound to its payload, whatever the operation: a repeat with other arguments is
 refused with `IDEMPOTENCY_KEY_CONFLICT` and starts nothing. One repeat with the same arguments at a time claims the key
 back to in-flight; repeats that arrive meanwhile wait for it as for any key in flight. A `replay-safe` operation
-without `reconciliation` runs again under the claim, since running it again makes no further effect (`core 7.3`).
+without `reconciliation` runs again under the claim, since running it again makes no further effect (`ATIP-0008 3`).
 An operation with `reconciliation` calls `reconcile` (optional), which asks the system that holds the effect:
 `{ outcome: "done", data }` settles the key with that answer, and `{ outcome: "not-started" }` runs the work under
 the claim. `{ outcome: "unknown" }`, or no `reconcile`, puts the key back to unknown and refuses the repeat with the

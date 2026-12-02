@@ -653,7 +653,7 @@ impl std::error::Error for Error {}
 
 const REDACTED: &str = "<redacted>";
 
-/// What a `received` value may keep (core 14.1): an argument named for a secret (the last token of `field` holds
+/// What a `received` value may keep (ATIP-0006 1.1): an argument named for a secret (the last token of `field` holds
 /// `token`, `secret`, `password`, `key`, … and does not end in `file`) loses its whole value; in a string, a
 /// `NAME=value` environment assignment keeps only the name, and a token-shaped word (a well-known prefix, a bearer
 /// credential, or 24 or more mixed-case letters and digits) is replaced; a string over 200 characters is cut. Arrays

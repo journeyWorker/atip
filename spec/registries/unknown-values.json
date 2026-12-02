@@ -86,11 +86,16 @@
     },
     {
       "key": "effect",
-      "spec": "effects",
+      "spec": "ATIP-0008",
       "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "`effect`; `idempotency` (or absent with an unknown `effect`)",
         "caller": "Treats the operation as `\"destructive\"`; as `\"once\"`"

@@ -270,7 +270,7 @@ respectively. Every fenced code line in a guide's Markdown `text` that starts wi
 | Refusal: `INVALID`, `REQUIRED`, `NOT_FOUND`, `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED`, `DENIED`, `UNSUPPORTED`, `TOO_LARGE`, `LIMITED`, `CORRUPT`, `UNAVAILABLE` (including all other core codes) | `false` | `true` | `2` | The operation refused to run before starting work; nothing changed |
 
 No other exit status is emitted by the tool's own code (except for a passthrough command that declares its exit behaviour
-in `effectNote`, `spec/core.md` 3.4).
+in `effectNote`, ATIP-0009 1.4).
 
 6.2. **Accepted work on the CLI (Table T7).** Starting an `async` operation exits `0` with `meta.work: {id, state:
 "working", createdAt, updatedAt}`. Running the monitor operation without `--wait` exits `0` in every state (`working`,
@@ -480,8 +480,7 @@ In addition to `spec/annex-design.md` S2, every `schema` catalog with `binding: 
 
 ## 10. Conformance and checker verification
 
-10.1. **Levels on the CLI.** A CLI tool claims `"ATIP 2.0 CLI L0"`, `"ATIP 2.0 CLI L1"` or `"ATIP 2.0 CLI L2"` as
-defined in `spec/core.md` 3.2.
+10.1. Moved to `ATIP-0009` 2.1.
 
 10.2. **What the checker verifies on the CLI** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding cli`, the checker exercises the core checks (`spec/core.md` 3.6) by rendering

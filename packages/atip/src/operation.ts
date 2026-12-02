@@ -365,7 +365,7 @@ export interface OperationSpec<
   readonly effect: Effect_;
   /** What an action acts on (core 4.1.5): required on an action of a collection, absent on a standard verb or a root operation. */
   readonly on?: "collection" | "item";
-  /** Required for `write` and `destructive` (core 7.3). */
+  /** Required for `write` and `destructive` (ATIP-0008 3). */
   readonly idempotency?: Idempotency;
   readonly effectNote?: string;
   /** Accepted work (core 9.1): the monitor and the reason of the step that waits on it. */
@@ -469,10 +469,10 @@ export function defineOperation<
     };
     if (!(allowed[verb] ?? []).includes(spec.effect))
       throw new Error(`${id}: ${verb} is ${(allowed[verb] ?? []).join(" or ")} (core 4.1.5)`);
-    if (verb === "delete" && spec.idempotency === "appends") throw new Error(`${id}: a delete is never appends (core 7.3)`);
+    if (verb === "delete" && spec.idempotency === "appends") throw new Error(`${id}: a delete is never appends (ATIP-0008 3)`);
   }
   if ((spec.effect === "read") !== (spec.idempotency === undefined))
-    throw new Error(`${id}: idempotency is declared exactly by write and destructive operations (core 7.3)`);
+    throw new Error(`${id}: idempotency is declared exactly by write and destructive operations (ATIP-0008 3)`);
   if ((spec.effect === "destructive") !== (typeof handler === "object"))
     throw new Error(`${id}: a destructive operation takes { plan, commit }, any other one handler`);
   const names = inputNames(spec.input);

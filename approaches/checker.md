@@ -283,7 +283,7 @@ the template's size and modification time and neither it nor a directory above i
 Snapshots count files only. An `allowedEffects` pattern is a path relative to the directory (a leading `./` allowed) or,
 written `~/…`, to `HOME`; `*` matches within one segment, `**` across segments, `?` one character other than `/`.
 
-- A **refusal** changes nothing: `L0.refusal-effects`, from L0 (core 4.4, 7.2).
+- A **refusal** changes nothing: `L0.refusal-effects`, from L0 (core 4.4, ATIP-0008 2).
 - `schema` changes nothing: `L1.no-state`. `skills.list` and `skills.get` change nothing: `L2.skills`.
 - A **preview** changes nothing: `L2.destructive-preview`. A `dryRun` changes nothing: `L2.dry-run`. `--help` and
   `--version` change nothing, and a successful `read` changes only what its `allowedEffects` lists when its document
@@ -381,7 +381,7 @@ only".
 | L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | ATIP-0001 1.2, ATIP-0002 1.3; cli 6.1; http 4.1; mcp 4.1 |
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | ATIP-0002 1.2, 2.2, 5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | ATIP-0002 5, ATIP-0003 1, ATIP-0002 6 |
-| L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, 7.2 |
+| L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, ATIP-0008 2 |
 | L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected` the ids valid at that position, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | core 4.1.2; cli 2.1.1 |
 | L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` (not on MCP, which has no bare request: `L1.mcp-resolution`) | core 4.1.2; cli 2.1.1 |
 | L0.unknown-argument | M | I | CLI only | the probe with an unknown option is refused as an input problem of the probe's operation | core 4.4; cli 6.4 |
@@ -413,17 +413,17 @@ only".
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | core 12.1, 12.3, 3.2 |
+| L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | core 12.1, 12.3, ATIP-0009 1.2 |
 | L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (Annex S2, the derived `Input`, examples, schemas, registries, cli 9) | core 12; Annex S2; cli 9 |
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | core 12.1, 6.5.3, 6.6.2 |
-| L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, 7.2 |
+| L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, ATIP-0008 2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | core 12.2.1 |
 | L1.collections | M | D | Catalog | each collection named without a verb is `OPERATION_REQUIRED` with `expected` its operations in tree order and `meta.operation` the collection (not on HTTP, where the method is the verb) | core 4.1.2, ATIP-0001 1.5 |
 | L1.answers | M | D | Steps | every answer keeps the rules of `envelope_problems` that no other check owns: `meta.operation`, `expected` only where allowed, hint shape, no step with `missing` in `next`, every step resolves and validates against `Input` | ATIP-0001, ATIP-0002, core 11 |
 | L1.error-field | M | D | Input | `error.field` resolves in the input document, or names an argument to add on a constraint refusal | ATIP-0002 1.1 |
 | L1.output-data | M | D | Catalog | the `data` of a success validates against its operation's declared output | ATIP-0001 1.7, core 12.5.4 |
 | L1.examples | M | D | Catalog | every example of a `read` operation runs without a refusal of the stateless checks | core 12.5 |
-| L1.not-run | M | D | Catalog | each `notRun` operation answers an envelope as its first document | core 3.4, 12.5 |
+| L1.not-run | M | D | Catalog | each `notRun` operation answers an envelope as its first document | ATIP-0009 1.4, core 12.5 |
 | L1.input-unknown | M | D | Input | a key that is no argument is `INPUT_INVALID` at its pointer | core 4.4 |
 | L1.input-type | M | D | Input | a value of another JSON type is refused at its pointer | core 4.2.1, 4.4 |
 | L1.input-missing | M | D | Input | each required argument left out is refused at its pointer | core 4.4 |
@@ -453,12 +453,12 @@ only".
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
 | L2.help-guide | M | I | CLI only | the first line of `--help` also names `<tool> skills list` and `<tool> skills get <ID>` | cli 5.1.3 |
-| L2.destructive-preview | M | D | Destructive | a preview answers its plan and changes nothing | core 7.5.1, 7.2 |
+| L2.destructive-preview | M | D | Destructive | a preview answers its plan and changes nothing | core 7.5.1, ATIP-0008 2 |
 | L2.destructive-stale | M | D | Destructive | the commit step with a digest changed by one character is `PLAN_STALE`, leading with the preview | core 7.5.3 |
 | L2.destructive-half | M | D | Destructive | half a commit (`commit` without `planDigest`, or the reverse) is refused | core 7.5.3 |
 | L2.destructive-commit | M | D | Destructive | the commit step commits and its effects happen: files change, or the same preview after it answers another plan | core 7.5.3 |
-| L2.dry-run | M | D | Destructive | `dryRun: true` succeeds and changes nothing | core 7.6, 7.2 |
-| L2.idempotency | M | D | Idempotency | a repeated `ok` write: `replay-safe` and `content-keyed` change nothing more, `once` is refused | core 7.3 |
+| L2.dry-run | M | D | Destructive | `dryRun: true` succeeds and changes nothing | core 7.6, ATIP-0008 2 |
+| L2.idempotency | M | D | Idempotency | a repeated `ok` write: `replay-safe` and `content-keyed` change nothing more, `once` is refused | ATIP-0008 3 |
 | L2.idempotency-key | M | D | Idempotency | a repeated key answers the first answer; a concurrent pair answers one result; another payload is `IDEMPOTENCY_KEY_CONFLICT` | core 7.4 |
 | L2.work | M | D | Work | accepted work leads with its monitor; driven to `done`, `failed` and the time limit, each ends as the core says; an unknown work id is a `NOT_FOUND` code | core 9; cli 6.2 |
 | L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | core 10; cli 8; mcp 6.1 |
@@ -466,7 +466,7 @@ only".
 | L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | core 12.8; cli 5.3 |
 | L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | core 12.7.1 |
-| L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | core 7.2 |
+| L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | ATIP-0008 2 |
 | L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, with `Location` naming the monitor's `GET` route when the monitor step renders to a `GET` | http 7.1 |
 | L2.mcp-progress | M | D | MCP only | a stream operation called with a `progressToken` sends one `notifications/progress` per event with that token, `progress` 1, 2, … and `message` the event's data as compact JSON; no call without a token gets one | mcp 6.2 |
 | L2.mcp-tasks | M | D | MCP only | when an operation has `async`, `server/discover` declares `io.modelcontextprotocol/tasks`; a client declaring it gets a `CreateTaskResult` (`resultType: "task"`, `status: "working"`) for accepted work and a `complete` result for a refusal before it; `tasks/get` drives the task to `"completed"` (with `isError` matching the outcome) or leaves it `"working"`, `tasks/cancel` acknowledges, and `subscriptions/listen` acknowledges and closes gracefully; an unknown `taskId` is `-32602`, and a task method without the capability is `-32021` | mcp 7.1, 7.2 |

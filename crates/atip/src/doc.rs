@@ -41,14 +41,14 @@ impl Binding {
     }
 }
 
-/// The level a tree declares (core 3.2).
+/// The level a tree declares (ATIP-0009 1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub enum Level {
     L1,
     L2,
 }
 
-/// An operation's effect (core 7.1).
+/// An operation's effect (ATIP-0008 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {
@@ -67,7 +67,7 @@ impl Effect {
     }
 }
 
-/// The idempotency class of a `write` or `destructive` operation (core 7.3).
+/// The idempotency class of a `write` or `destructive` operation (ATIP-0008 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Idempotency {
