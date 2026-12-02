@@ -1,5 +1,5 @@
 /**
- * Collections (ATIP-0018 1.2, core 12.4) and their query registry (Annex Q). A collection is declared once with
+ * Collections (ATIP-0018 1.2, ATIP-0022 4.1) and their query registry (Annex Q). A collection is declared once with
  * `defineCollection`; `defineTool` takes the collections in the order its catalog lists them, each parent before its
  * children, and `builtin.skills` where the package's guide collection stands (last when the tool does not place it).
  */
@@ -40,7 +40,7 @@ export interface QueryLimits {
   readonly maxLimit: number;
 }
 
-/** A collection's query registry (core 12.4 `query`, Annex Q). */
+/** A collection's query registry (ATIP-0022 4.1 `query`, Annex Q). */
 export interface QueryRegistry {
   readonly defaultSort?: ReadonlyArray<string>;
   readonly fields: ReadonlyArray<QueryField>;
@@ -95,20 +95,20 @@ export const allowedOperators = (field: Pick<QueryField, "valueType" | "repeatab
 
 const positive = (value: number): boolean => Number.isSafeInteger(value) && value > 0;
 
-/** One collection (ATIP-0018 1.2, core 12.4); throws on what its document or query registry cannot say. */
+/** One collection (ATIP-0018 1.2, ATIP-0022 4.1); throws on what its document or query registry cannot say. */
 export const defineCollection = (spec: CollectionSpec): Collection => {
   const name = spec.collection;
   if (!WORD.test(name) || name.length > 64) throw new Error(`${name}: a collection name is a kebab-case noun (ATIP-0018 1.1)`);
   if (name === "schema" || name === "skills") throw new Error(`${name}: the name is reserved (ATIP-0018 1.3 R5)`);
-  if (spec.summary === "") throw new Error(`${name}: a collection has a summary (core 12.4)`);
-  if (spec.item !== undefined && !/^[A-Za-z][A-Za-z0-9]*$/.test(spec.item)) throw new Error(`${name}: item names a schema (core 12.4)`);
+  if (spec.summary === "") throw new Error(`${name}: a collection has a summary (ATIP-0022 4.1)`);
+  if (spec.item !== undefined && !/^[A-Za-z][A-Za-z0-9]*$/.test(spec.item)) throw new Error(`${name}: item names a schema (ATIP-0022 4.1)`);
   const query = spec.query;
   if (query !== undefined) {
     const where = `${name}: query`;
     const { limits } = query;
     if (![limits.depth, limits.conditions, limits.listItems, limits.maxLimit].every(positive))
       throw new Error(`${where}: limits are positive integers (Annex Q3)`);
-    if (query.fields.length === 0) throw new Error(`${where}: a query registry has a field (core 12.4)`);
+    if (query.fields.length === 0) throw new Error(`${where}: a query registry has a field (ATIP-0022 4.1)`);
     const names = new Set<string>();
     for (const field of query.fields) {
       const label = `${where} field ${field.name}`;
@@ -148,7 +148,7 @@ export const defineCollection = (spec: CollectionSpec): Collection => {
   return { kind: "collection", spec };
 };
 
-/** The collection document a collection summary of the tree holds (core 12.3, 12.4), members at their default omitted. */
+/** The collection document a collection summary of the tree holds (ATIP-0022 3.1, 4.1), members at their default omitted. */
 export const collectionSummary = (spec: CollectionSpec): JsonObject => ({
   collection: spec.collection,
   summary: spec.summary,

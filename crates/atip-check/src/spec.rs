@@ -1,5 +1,5 @@
-//! `atip schema`: the self-description of `atip` itself (core 12), projected from its clap tree ([`crate::cli::command`])
-//! and the table below by `atip::project`, and the input processing each of its operations runs (core 4.4).
+//! `atip schema`: the self-description of `atip` itself (ATIP-0022), projected from its clap tree ([`crate::cli::command`])
+//! and the table below by `atip::project`, and the input processing each of its operations runs (ATIP-0024 1.1).
 //!
 //! The table holds what clap cannot say: the effect and note of `check`, its codes, its output (the report's JSON Schema,
 //! written by schemars), its example, which arguments are required, and the bounds of `jobs`. The crate adds `schema`
@@ -154,7 +154,7 @@ pub fn described() -> &'static Described {
     &DESCRIBED
 }
 
-/// The answer of `schema` for the validated `arguments` (core 12.1): the `data` of the answer, or its refusal.
+/// The answer of `schema` for the validated `arguments` (ATIP-0022 1): the `data` of the answer, or its refusal.
 ///
 /// # Errors
 /// `OPERATION_NOT_FOUND` for an id or collection the catalog lacks (`field` `/operation` or `/collection`),

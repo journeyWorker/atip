@@ -116,7 +116,7 @@ the reserved argument `id`); any other verb of a collection is a custom action a
 from them (`GET /v1/members`, `POST /v1/members/purge`, `POST /v1/members/{id}/tag`), and MCP takes the id as
 `operation`.
 
-`defineCollection({ collection, summary, parent?, singleton?, item?, query? })` declares a collection (`core 12.4`): a
+`defineCollection({ collection, summary, parent?, singleton?, item?, query? })` declares a collection (`ATIP-0022 4.1`): a
 plural noun, its summary, the parent of a nested collection (whose operations take `parent`, as in
 `/v1/pages/{parent}/comments`), `singleton: true` for one resource (`quota.get` is `GET /v1/quota`), the name of its
 item schema, and its query registry (Annex Q): the fields `where` and `sort` may name with their operators, the
@@ -236,7 +236,7 @@ const input = Schema.Struct({
   repeatable argument's list (`.max(3)` on the array). It also refuses a domain outside the profile of ATIP-0020, such as
   a pattern with `.` or a `|` outside parentheses. Declare such a check as a validator.
 - **Shared arguments.** `sharedArgument(name, schema)` tags a schema so every operation using it under `name` lists
-  `"name"` by string in `operation.arguments` and shares one definition in `tree.arguments` (`core 12.3`). An operation
+  `"name"` by string in `operation.arguments` and shares one definition in `tree.arguments` (`ATIP-0022 3.1`). An operation
   that uses it otherwise (optional where the others require it) is refused; declare its own argument instead.
 - **Reserved arguments.** `reserved` provides the fixed-shape reserved arguments (`ATIP-0019 4.1`), listed by name in the
   operation document: `reserved.id`, `reserved.parent`, `reserved.where`, `reserved.sort`, `reserved.include`,
@@ -247,16 +247,16 @@ const input = Schema.Struct({
   added automatically when an output declares `fields` (`ATIP-0019 5.1`).
 - **Constraints and validators.** Pass stateless relations in `constraints` (`atLeastOne`, `exactlyOne`, `atMostOne`,
   `requires(name, require, values?)`, `forbids(name, forbid, values?)`) and custom stateless checks in `validators`
-  (`{ arguments, error, description, rejects, check }`, `core 12.5.3`).
+  (`{ arguments, error, description, rejects, check }`, `ATIP-0023 1.1`).
 
 ## Outputs, field selection and CLI batches
 
-Every operation declares at least one output in `outputs` (`core 12.5.4`). An output's schema (`OutputSchema`) can be a
+Every operation declares at least one output in `outputs` (`ATIP-0022 5.3`). An output's schema (`OutputSchema`) can be a
 zod schema, an Effect schema, or a plain JSON Schema object (`JsonSchema`). The package publishes a zod or Effect schema
 as JSON Schema: zod's `$defs` entries and Effect's schemas with an `identifier` annotation are lifted into the
 operation's `schemas` map and referred to as `#/schemas/<Name>`. When you pass JSON Schema objects that reference helper
 definitions under `#/schemas/<Name>`, pass those helper schemas in the operation's `schemas` map. Every published
-schema keeps to the JSON Schema subset of Annex S2 rule 17: `defineTool` refuses `if`, `then`, `else`,
+schema keeps to the JSON Schema subset of ATIP-0022 7 rule 17: `defineTool` refuses `if`, `then`, `else`,
 `unevaluatedProperties`, `unevaluatedItems`, `dependentRequired`, `dependentSchemas` and `dependencies`.
 
 ```ts
@@ -289,7 +289,7 @@ const buildOutput = stream(
   z.object({ step: z.string(), status: z.enum(["started", "done"]) }),
 );
 
-// A CLI-only artifact output: raw bytes in text mode, structured JSON in --json mode (core 12.5.4)
+// A CLI-only artifact output: raw bytes in text mode, structured JSON in --json mode (ATIP-0022 5.3)
 const bundleOutput = artifact("Bundle", "application/gzip", z.object({ sha256: z.string(), bytes: z.int() }));
 ```
 
@@ -571,7 +571,7 @@ A key is 1 to 255 printable ASCII characters (no space, no control character; `^
 ## Adapters and derived surfaces
 
 `defineTool` builds the full CLI catalog first and projects it per binding (`tool.catalog(binding, stdio?)`,
-`core 12.2.2`). Every binding serves the built-in `schema` operation (`core 12.1`) and, at `level: "L2"`, `skills.list`
+`core 12.2.2`). Every binding serves the built-in `schema` operation (`ATIP-0022 1`) and, at `level: "L2"`, `skills.list`
 and `skills.get` from `defineTool({ guides })` (`core 12.8`), each guide `{ id, description, text, full? }`.
 
 | Binding | Adapter & options | What the binding projects and derives |

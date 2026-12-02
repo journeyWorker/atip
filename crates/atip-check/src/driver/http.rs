@@ -605,7 +605,7 @@ impl Context<'_> {
         let operation = (!request.operation.is_empty()).then(|| request.operation.clone());
         let mut answer = Self::answer(operation, request.arguments.clone(), exchange, number);
         if let Some(before) = before {
-            // The empty state is measured whatever the answer, as on the CLI: `schema` writes nothing (core 12.2.1).
+            // The empty state is measured whatever the answer, as on the CLI: `schema` writes nothing (ATIP-0022 2.1).
             if answer.refused() || request.measure || request.state == State::Empty {
                 answer.changes = changed(&before, &self.runner.snapshot(number)?);
             }

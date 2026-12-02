@@ -13,7 +13,7 @@ export interface FieldStep {
   readonly list: boolean;
 }
 
-/** What an output declares of its field selection (core 12.5.4 `fields`). */
+/** What an output declares of its field selection (ATIP-0022 5.3 `fields`). */
 export interface FieldsDeclaration {
   /** RFC 6901 pointer of the records in `data`, through object members; `""` is `data` itself. */
   readonly records: string;

@@ -187,11 +187,16 @@
     },
     {
       "key": "INPUT_INVALID/CONSTRAINT",
-      "spec": "argument-constraints",
+      "spec": "ATIP-0023",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",

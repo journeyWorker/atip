@@ -394,7 +394,7 @@ impl Fixture {
                 && !serve.surface[1..].starts_with('0'))
             {
                 return Err(shape(
-                    "serve.http.surface is the tool's surface segment, ^v[1-9][0-9]*$ (core 12.3)"
+                    "serve.http.surface is the tool's surface segment, ^v[1-9][0-9]*$ (ATIP-0022 3.1)"
                         .to_string(),
                 ));
             }

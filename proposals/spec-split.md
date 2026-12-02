@@ -266,14 +266,9 @@ rules R1 to R7 was found by `git grep`).
 
   | Specification | Rests on | Until |
   |---|---|---|
-  | `ATIP-0002` 3.1 | `spec/core.md` 4.4 steps 1 to 3, the precondition checks | `request-processing` |
-  | `ATIP-0004` 2.2 | `spec/core.md` 12.3, `tree.surface` | `catalog` |
-  | `ATIP-0004` 2.5.1 | `spec/core.md` 12.6, the schemas a `schemas` answer embeds | `catalog` |
   | `ATIP-0008` 3.1 | `spec/core.md` 7.4, the key of `content-keyed` | `idempotency-keys` |
-  | `ATIP-0009` 1.2 | `spec/core.md` 12.3, the tree's `binding`, `level` and `surface` | `catalog` |
   | `ATIP-0009` 1.2, 1.3, 2.1 to 2.3 | `spec/core.md` 3.2, what each level contains and that levels are cumulative | the table generated from `x-level` |
-  | `ATIP-0009` 1.4 | `spec/core.md` 12.5 and 12.5.4, the output kind and `effectNote` | `catalog` |
-  | `ATIP-0010` 1.2, 2.1 | `spec/core.md` 12.5.4, the output kinds `report`, `artifact` and `stream`; `spec/binding-cli.md` 8 and 8.1, the NDJSON lines of a stream | `catalog`, `cli-streams` |
+  | `ATIP-0010` 1.2, 2.1 | `spec/binding-cli.md` 8 and 8.1, the NDJSON lines of a stream | `cli-streams` |
   | `ATIP-0012` 2.3 | `spec/binding-mcp.md` 2.1 and 5.2, the methods `tools/call` and `tools/list` the server answers | `mcp-call`, `mcp-tools` |
   | `ATIP-0012` 3.1 | `spec/binding-mcp.md` 5.1.3, the `instructions` the result carries; the L2 bullet of 5.1.4, the `capabilities` of the Skills and Tasks extensions | `mcp-tools`, `mcp-skills`, `mcp-tasks` |
   | `ATIP-0013` 2 | `spec/core.md` 7.5 and 8, the preview and commit, the paging, the field selection and the query profile (`where`, `sort`, `include`) that its two bullets restate for MCP | `preview-commit`, `paging`, `field-selection`, `query-profile`, `included-relations` |
@@ -282,19 +277,25 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0014` 3 | `spec/binding-http.md` 4.3 (Table T10), the framing failure rule its rows name; 6.1, 7.1 and 7.2, the stream, the accepted work and the monitor wait; 2.2.2, `Accept-Query` | `http-request-order`, `http-streams`, `http-accepted-work`, `http-request` |
   | `ATIP-0015` 1.1 | `spec/core.md` 3.5, the parity check that strips the problem members | `binding-projection` |
   | `ATIP-0017` 1.1, 2.1 | `spec/binding-http.md` 4.3 (Table T10), the steps 1 to 5 the answers are given at; 2.2.2, `Accept-Query` | `http-request-order`, `http-request` |
-  | `ATIP-0018` 1.2 | `spec/core.md` 12.3 and 12.4, the `tree.collections` entry and the collection document; `spec/binding-http.md` 2.1.3, the `404` of a path with no collection route | `catalog`, `http-request` |
-  | `ATIP-0018` 1.3 | `spec/core.md` 12.1 and 12.8, the operation `schema` and the collection `skills` that R5 reserves | `catalog`, `guides` |
-  | `ATIP-0018` 1.4 | `spec/core.md` 4.4 step 2 (e), the failure of the `Input` schema | `request-processing` |
-  | `ATIP-0018` 1.5, 2 | `spec/core.md` 7.5, 7.6, 8.1 and 8.3, the preview, the dry run, `meta.page` and the query a verb offers; 12.4 and 12.5, the collection and operation documents that declare `on` and `item` | `preview-commit`, `dry-run`, `paging`, `query-profile`, `catalog` |
+  | `ATIP-0018` 1.2 | `spec/binding-http.md` 2.1.3, the `404` of a path with no collection route | `http-request` |
+  | `ATIP-0018` 1.3, 2 | `spec/core.md` 12.8, the collection `skills` that R5 reserves | `guides` |
+  | `ATIP-0018` 1.5, 2 | `spec/core.md` 7.5, 7.6, 8.1 and 8.3, the preview, the dry run, `meta.page` and the query a verb offers | `preview-commit`, `dry-run`, `paging`, `query-profile` |
   | `ATIP-0019` 1.1 | `spec/core.md` 12.2.2, where tool and caller share a file system | `binding-projection` |
-  | `ATIP-0019` 3.1 | `spec/annex-design.md` S2 intro, the full argument set; `spec/core.md` 12.5.3, constraints and validators; `spec/annex-query.md` Q3 and Q6, the `Where` and `Include` schemas | `catalog`, `argument-constraints`, `query-profile`, `included-relations` |
+  | `ATIP-0019` 3.1 | `spec/annex-query.md` Q3 and Q6, the `Where` and `Include` schemas | `query-profile`, `included-relations` |
   | `ATIP-0019` 4.1 | `spec/core.md` 7.4 to 7.6, 8.1 to 8.3 and 9.2, and `spec/annex-fields.md` F1, what each reserved argument means | `idempotency-keys`, `preview-commit`, `dry-run`, `paging`, `field-selection`, `query-profile`, `included-relations`, `accepted-work` |
-  | `ATIP-0019` 8 | `spec/annex-design.md` S2 intro, the full argument set; `spec/core.md` 12.6, the `schemas` answer | `catalog` |
-  | `ATIP-0020` 2 | `spec/core.md` 12.5.3, the validator that refuses a value outside a format | `argument-constraints` |
   | `ATIP-0021` 1.1 | `spec/annex-query.md`, the query profile rules a step validates against | `query-profile` |
   | `ATIP-0021` 2.1 | `spec/core.md` 11.2, the exception to the last paragraph for the hint of `WRONG_TOOL` | `mcp-tools` |
   | `ATIP-0021` 3.1 | `spec/binding-cli.md` 7.4, `spec/binding-http.md` 3.3 and `spec/binding-mcp.md` 3.3, the rule each binding renders a step by | `cli-input`, `http-request`, `mcp-tools` |
-  | `ATIP-0019` 5.1 | `spec/core.md` 12.3, the tree's `arguments`; `spec/binding-cli.md` 2.3, the `cli` member of an argument | `catalog`, `cli-command-line` |
+  | `ATIP-0022` 1.1, 3.1 | `spec/core.md` 12.7.1, the `search` selector and the tree it returns | `catalog-search` |
+  | `ATIP-0022` 3.1 | `spec/binding-http.md` 2.1, the `surface` path segment | `http-request` |
+  | `ATIP-0022` 4.1 | `spec/core.md` 12.8, the guide collection `skills` that declares no `item`; `spec/annex-query.md` Q1 to Q5, the `query` member | `guides`, `query-profile`, `included-relations` |
+  | `ATIP-0022` 5.1 | `spec/core.md` 9.1, the `async` member; `spec/binding-cli.md` 7.5, the `input.batch` member | `accepted-work`, `cli-batches` |
+  | `ATIP-0022` 5.3 | `spec/core.md` 8.2 and 10.1, `spec/annex-fields.md` and `spec/annex-query.md` Q5, the `fields` member and the `end` item of a stream; `spec/binding-cli.md` 3.2 and 7.5, the artifact and the batch report | `field-selection`, `field-paths`, `included-relations`, `streams`, `cli-artifacts`, `cli-batches` |
+  | `ATIP-0022` 6.1 | `spec/annex-query.md` Q6, the `Where` and `Include` schemas a `schemas` answer holds | `query-profile`, `included-relations` |
+  | `ATIP-0022` 7 | `spec/annex-design.md` S2 rules 4, 10, 14 and 16, which its introduction says every `schema` answer satisfies; `spec/binding-cli.md` 9.2, the `batch` of an output | `query-profile`, `field-selection`, `field-paths`, `binding-projection`, `cli-command-line` |
+  | `ATIP-0023` 1.1 | `spec/core.md` 7.5.3, the pairing of `commit` and `planDigest` | `preview-commit` |
+  | `ATIP-0024` 1.1 | `spec/core.md` 7.4, the key reserved at step 4; `spec/annex-query.md` Q3 and the query profile rules step 2 names | `idempotency-keys`, `query-profile`, `included-relations` |
+  | `ATIP-0019` 5.1 | `spec/binding-cli.md` 2.3, the `cli` member of an argument | `cli-command-line` |
   | `ATIP-0004` 1.1 | the list of annex files it names as normative by reference (`spec/annex-domains.md` holds only pointers since pull request 5) | the pull request that retires the last annex |
 - The eight files were never numbered, so no `replaces` is written for them.
 - The same pull request moves the citations of its sections in the code, the checker and the examples. Recommended

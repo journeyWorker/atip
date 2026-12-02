@@ -26,6 +26,9 @@
 - 2026-12-03 · ATIP-0019@1.0 · first numbered draft: the input document, the value types, the derived `Input` schema, the reserved arguments, the argument object and the size bound, moved from the core and Annexes S and V without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0020@1.0 · first numbered draft: the keywords and patterns a tool may declare as the domain of an argument, moved from Annexes V and S without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0021@1.0 · first numbered draft: steps in `meta.next` and hints in `error.hint`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0022@1.0 · first numbered draft: the documents a tool describes itself with and the `schema` operation that serves them, moved from the core and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0023@1.0 · first numbered draft: constraints, validators and `rejects`, moved from the core and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0024@1.0 · first numbered draft: the order in which a request is judged, moved from the core and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

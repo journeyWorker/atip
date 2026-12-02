@@ -376,7 +376,7 @@ describe("a cursor is bound to the caller and the context it was issued for (cor
   });
 });
 
-describe("a document that breaks two validation classes is answered by the first (core 4.4 step 2)", () => {
+describe("a document that breaks two validation classes is answered by the first (ATIP-0024 1.1 step 2)", () => {
   // examples/core/invalid/input-acme.*-before-*.json: one document per adjacent pair of classes
   const INVALID = new URL("../../../examples/core/invalid/", import.meta.url);
   const expected: Readonly<Record<string, JsonObject>> = {

@@ -41,7 +41,7 @@ Events (SSE), and how an OpenAPI 3.2.1 document is derived mechanically from the
 
 2.1.1. **`{base}` and `{surface}`.** `{base}` is the optional deployment URL prefix under which the tool is mounted
 (such as `""` at `https://api.example.com` or `"/acme"` at `https://api.example.com/acme`). `{surface}` is the tool's
-surface version segment declared in `tree.surface` (`"v1"`, `spec/core.md` 12.3), which is always the first segment
+surface version segment declared in `tree.surface` (`"v1"`, ATIP-0022 3.1), which is always the first segment
 under `{base}` (`{base}/v1/...`). The protocol contract version (`atip/2`, `2.0`) travels in `meta.contract` and
 `meta.contractVersion` inside the envelope and MUST NOT appear as a URL segment.
 
@@ -121,7 +121,7 @@ route accepts (`GET, HEAD, QUERY, POST, OPTIONS`), `Accept-Query: application/js
 ### 2.3. Where each argument travels (Table T2)
 
 The HTTP binding extracts the operation's input document from four places and reassembles them into one JSON input
-document before running `Input` validation (`spec/core.md` 4.4 step 2). Each argument has exactly one carrier on HTTP:
+document before running `Input` validation (ATIP-0024 1.1 step 2). Each argument has exactly one carrier on HTTP:
 
 | Argument | HTTP carrier | Reassembled key in input document | `error.field` on fault |
 |---|---|---|---|
@@ -274,7 +274,7 @@ A server evaluates an incoming HTTP request in the order of Table T10. The first
 | 8. `Idempotency-Key` syntax | An `Idempotency-Key` header is present and is not a valid RFC 9651 Structured Field String (3.4.2) | `400 Bad Request` | `INPUT_INVALID`, reason `SYNTAX` | `field` `"/idempotencyKey"` |
 | 9. Body size | On `QUERY`, `POST`, `PATCH`: the body exceeds the operation's `input.maxBytes`, judged on `Content-Length` before reading when declared, else by reading at most `input.maxBytes + 1` bytes (4.4) | `413 Content Too Large` | `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES` | `Connection: close` (4.4), `field` `""` |
 | 10. Body JSON | On `QUERY`, `POST`, `PATCH` with a non-empty body: the body is not valid UTF-8 JSON (`NOT_JSON`), or is valid JSON but not a JSON object (`NOT_OBJECT`) | `400 Bad Request` | `INPUT_INVALID`, reason `NOT_JSON` or `NOT_OBJECT` | `field` `""` |
-| 11. Reassembly and input validation | Path arguments (`id`, `parent`), URL control arguments, `Idempotency-Key` and body members are reassembled into one input document (refusing any path/query/header argument key found inside the body with `UNKNOWN_ARGUMENT`, 2.3.2) and checked against `query.limits` (`INPUT_TOO_LARGE` `TOO_COMPLEX`), `Input`, the dot-segment and R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` and `validators` (`spec/core.md` 4.4 steps 2–3) | `422 Unprocessable Content` (or `413` for `INPUT_TOO_LARGE` `TOO_COMPLEX`, or the status of a validator/constraint's declared code) | `INPUT_INVALID` (or declared code / `INPUT_TOO_LARGE`) with its reason | `error.field` set to the RFC 6901 JSON Pointer; `expected` listing all declared arguments on `UNKNOWN_ARGUMENT` / `MISSING_ARGUMENT` |
+| 11. Reassembly and input validation | Path arguments (`id`, `parent`), URL control arguments, `Idempotency-Key` and body members are reassembled into one input document (refusing any path/query/header argument key found inside the body with `UNKNOWN_ARGUMENT`, 2.3.2) and checked against `query.limits` (`INPUT_TOO_LARGE` `TOO_COMPLEX`), `Input`, the dot-segment and R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` and `validators` (ATIP-0024 1.1 steps 2–3) | `422 Unprocessable Content` (or `413` for `INPUT_TOO_LARGE` `TOO_COMPLEX`, or the status of a validator/constraint's declared code) | `INPUT_INVALID` (or declared code / `INPUT_TOO_LARGE`) with its reason | `error.field` set to the RFC 6901 JSON Pointer; `expected` listing all declared arguments on `UNKNOWN_ARGUMENT` / `MISSING_ARGUMENT` |
 
 4.3.1. **`meta.operation` on failures.** `meta.operation` is omitted on steps 1–5 (no `AUTHENTICATION_REQUIRED`,
 `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED` at the root, or `405` carries `meta.operation`). Once the method, route and
@@ -298,7 +298,7 @@ arrived. In the second case the server stops reading, refuses with step 9 (`413`
 
 ### 5.1. Authoritative discovery (`schema`, `/schema/errors/{CODE}`, `skills.list`, `skills.get`, Table T11)
 
-5.1.1. At L1, `{base}/{surface}/schema` serves the root `schema` operation (`spec/core.md` 12.1) with
+5.1.1. At L1, `{base}/{surface}/schema` serves the root `schema` operation (ATIP-0022 1) with
 `data.binding: "http"` in its `tree` answer: `GET {base}/{surface}/schema` returns the `tree` document (`{}`), and
 `QUERY {base}/{surface}/schema` with a JSON body (`{"operation": "members.get"}`, `{"collection": "members"}`,
 `{"errors": true}`, etc.) returns the selected catalog or registry document. In the HTTP catalog:
@@ -375,9 +375,9 @@ never hand-written:
        `#/components/schemas/<operation>.<EventName>`, and `end` referencing
        `#/components/schemas/<operation>.<ResultName>`, with `<EventName>` and `<ResultName>` taken from the stream
        output's `eventRef` `"#/schemas/<EventName>"` and `schemaRef` `"#/schemas/<ResultName>"` in `operation.outputs`,
-       `spec/core.md` 12.5.4).
+       ATIP-0022 5.3).
    - **Error responses**: one response entry for each HTTP status code that the operation's
-     declared `errors` plus its implied core codes (`spec/core.md` 12.5.2, excluding the CLI-only `INPUT_CONFLICT` and
+     declared `errors` plus its implied core codes (ATIP-0022 5.2, excluding the CLI-only `INPUT_CONFLICT` and
      `BATCH_INCOMPLETE`) map to under ATIP-0014 Table T3 (ATIP-0014 3)—including `400` (framing and `OPERATION_REQUIRED`), `401`
      (`AUTHENTICATION_REQUIRED`), `404` (`OPERATION_NOT_FOUND`), `410` (when the operation has an `EXPIRED` code and item
      `id`), `413` (`INPUT_TOO_LARGE`), `415` (on `query`, `post` and `patch` methods), `422` (`INPUT_INVALID`, and any

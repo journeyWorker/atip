@@ -1,5 +1,5 @@
 //! The validators the rules compile, cached as `scripts/check.ts` caches them: a bare value schema (an argument's
-//! element, a derived `Input`) and a named schema of an operation's `schemas` answer (Annex S2 rule 2), whose
+//! element, a derived `Input`) and a named schema of an operation's `schemas` answer (ATIP-0022 7 rule 2), whose
 //! `#/schemas/X` references resolve in the answer and whose `https://atip.chorok.dev/2/…` references in the contract.
 
 use std::cmp::Reverse;
@@ -72,7 +72,7 @@ pub(crate) fn rejection(schema: &Value, value: &Value) -> Option<String> {
     }
 }
 
-/// The class of a failure of a derived `Input`, in the order core 4.4 step 2 (e) reports them.
+/// The class of a failure of a derived `Input`, in the order ATIP-0024 1.1 step 2 (e) reports them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Class {
     /// A required argument is absent; the pointer names it.
@@ -161,7 +161,7 @@ fn rewritten(schema: &Value, schemas: &Map<String, Value>) -> Result<Value, Stri
     let mut failure = None;
     walk_schemas_mut(&mut copy, &mut |node| {
         // The profile of the checker (scripts/check.ts reads schemas with zod): no conditional schemas. Draft 2020-12
-        // allows them, so this is stricter than core 12.6.
+        // allows them, so this is stricter than ATIP-0022 6.1.
         if ["if", "then", "else"]
             .iter()
             .any(|keyword| node.contains_key(*keyword))

@@ -72,7 +72,7 @@ wrappers are prohibited.
    Table T10 step 9), the size is judged once the operation resolved and before the input document is read.
 6. `arguments` that is present and not an object is refused with `NOT_OBJECT` (2.2.1).
 7. The operation runs: the input document is validated against the operation's `Input` schema, the dot-segment and R2
-   rules on `id` and `parent`, the query profile rules of `spec/annex-query.md`, and the rules of `spec/core.md` 4.4,
+   rules on `id` and `parent`, the query profile rules of `spec/annex-query.md`, and the rules of ATIP-0024 1.1,
    with the pointers of the input document.
 
 2.1.3. **Wrong tool.** An operation called through the tool of another effect is refused before any other check with
@@ -108,7 +108,7 @@ stdio), never as members of `params.arguments` or of the input document (ATIP-00
 2.2.4. **No mid-call prompts or input-required results.** An ATIP MCP server MUST NOT answer any request with a result
 of `resultType: "input_required"`, and MUST NOT send the client a request of its own (such as `elicitation/create`,
 `sampling/createMessage` or `roots/list`); missing arguments or uncommitted destructive calls are returned at once in the
-tool result envelope (`spec/core.md` 4.4, 7.5).
+tool result envelope (ATIP-0024 1.1, `spec/core.md` 7.5).
 
 ### 2.3. Protocol fields of every request
 
@@ -159,7 +159,7 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
 
 ### 5.1. Authoritative discovery (`read` with `schema`, `skills.list` and `skills.get`, Table T11)
 
-5.1.1. At L1, the server serves the `schema` operation (`spec/core.md` 12.1) through `read`: `tools/call` with
+5.1.1. At L1, the server serves the `schema` operation (ATIP-0022 1) through `read`: `tools/call` with
 `name: "read"` and `arguments: {"operation": "schema", "arguments": {…}}`. Its `tree` answer has `data.binding: "mcp"`.
 In the MCP catalog:
 
@@ -187,8 +187,8 @@ In the MCP catalog:
 
 ### 5.2. `tools/list` and tool annotations (Table T11)
 
-5.2.1. `tools/list` is derived from the tree that `schema` answers to the caller of `tools/list` (`spec/core.md` 12.2.1,
-12.2.2). It holds one entry for each of `read`, `write` and `destructive` that has at least one operation in that
+5.2.1. `tools/list` is derived from the tree that `schema` answers to the caller of `tools/list` (ATIP-0022 2.1,
+`spec/core.md` 12.2.2). It holds one entry for each of `read`, `write` and `destructive` that has at least one operation in that
 tree's `operations` whose `effect` is its name, in the order `read`, `write`, `destructive`; a tool with no operation of
 its effect is not listed, because an `enum` is never empty. A deployment that omits operations from `schema` for a
 caller omits them from the `enum` of that caller too, so that the list never names an id `schema` hides. Every entry

@@ -112,8 +112,8 @@ request travels.
 - A **request** is an operation id and its input document (`{operation, arguments}`, the shape of a step, ATIP-0021 1.1),
   the state it runs in, variables added to the environment (a worker's outcome) and whether to measure what it
   changed. The states are a fresh copy of the fixture state (the default), the one shared copy of an interface run, an
-  empty directory with no fixture variables (`schema` answers without state, core 12.2.1) and an empty directory with
-  them (the state before `setup`: the stateless checks of core 4.4 read no state).
+  empty directory with no fixture variables (`schema` answers without state, ATIP-0022 2.1) and an empty directory with
+  them (the state before `setup`: the stateless checks of ATIP-0024 1.1 read no state).
 - An **answer** is the request, the JSON documents the tool answered (one envelope, or the lines of a stream), the
   changes measured in the directory and `HOME`, the probe's report of remote state after it, and the **transport**
   facts: on the CLI the argv, the exit status or signal, stdout, stderr and how the run ended; on HTTP the request as
@@ -284,7 +284,7 @@ the template's size and modification time and neither it nor a directory above i
 Snapshots count files only. An `allowedEffects` pattern is a path relative to the directory (a leading `./` allowed) or,
 written `~/…`, to `HOME`; `*` matches within one segment, `**` across segments, `?` one character other than `/`.
 
-- A **refusal** changes nothing: `L0.refusal-effects`, from L0 (core 4.4, ATIP-0008 2).
+- A **refusal** changes nothing: `L0.refusal-effects`, from L0 (ATIP-0024 1.1, ATIP-0008 2).
 - `schema` changes nothing: `L1.no-state`. `skills.list` and `skills.get` change nothing: `L2.skills`.
 - A **preview** changes nothing: `L2.destructive-preview`. A `dryRun` changes nothing: `L2.dry-run`. `--help` and
   `--version` change nothing, and a successful `read` changes only what its `allowedEffects` lists when its document
@@ -382,10 +382,10 @@ only".
 | L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | ATIP-0001 1.2, ATIP-0002 1.3; ATIP-0011 1.1; ATIP-0014 3; ATIP-0013 3 |
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | ATIP-0002 1.2, 2.2, 5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | ATIP-0002 5, ATIP-0003 1, ATIP-0002 6 |
-| L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, ATIP-0008 2 |
+| L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | ATIP-0024 1.1, ATIP-0008 2 |
 | L0.unknown-operation | M | I | Outcome | an unknown id is `OPERATION_NOT_FOUND` with `expected` the ids valid at that position, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0` | ATIP-0018 1.2; cli 2.1.1 |
 | L0.bare | M | I | Outcome | a request naming no operation is `OPERATION_REQUIRED` with `expected` (not on MCP, which has no bare request: `L1.mcp-resolution`) | ATIP-0018 1.2; cli 2.1.1 |
-| L0.unknown-argument | M | I | CLI only | the probe with an unknown option is refused as an input problem of the probe's operation | core 4.4; cli 6.4 |
+| L0.unknown-argument | M | I | CLI only | the probe with an unknown option is refused as an input problem of the probe's operation | ATIP-0024 1.1; cli 6.4 |
 | L0.version | M | I | CLI only | `--version` exits 0, prints on stdout, nothing on stderr | cli 5.1.1 |
 | L0.version-format | S | I | CLI only | `--version` prints one line `<tool> <version>` | cli 5.1.1 |
 | L0.text-refusal | M | I | CLI only | an unknown operation in text mode prints nothing on stdout, its error on stderr, and exits 2 | ATIP-0010 2.3 |
@@ -400,7 +400,7 @@ only".
 | L0.http-method | M | I | HTTP only | a method no operation of the route takes is `405` with `Allow`, `INPUT_INVALID` `SYNTAX` at `""`; `OPTIONS` is `204` with `Allow`, `Accept-Query` where the route takes `QUERY`, and `Link: <{base}/{surface}/openapi.json>; rel="service-desc"`; every response on a route that takes `QUERY` (except a `401` `MISSING`) carries `Accept-Query: application/json`; from L1, `POST` to `/{surface}/openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` | http 2.2.1, 2.2.3, 4.3 step 4, 5.2 |
 | L0.http-media-type | M | I | HTTP only | a body of `text/plain` is `415` with `Accept-Query: application/json` (on `QUERY`) or `Accept: application/json`, a body without `Content-Type` is `400`, and a `GET` with a body is `400`, each `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 2.3.3, 4.3 step 6 |
 | L0.http-query | M | I | HTTP only | a query parameter that is no control argument is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.3.1, 4.3 step 7 |
-| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET /{surface}/openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | ATIP-0017 1.1, 2.1, 2.2, http 4.3 steps 1-5, 5.2.2; core 4.4 |
+| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET /{surface}/openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | ATIP-0017 1.1, 2.1, 2.2, http 4.3 steps 1-5, 5.2.2; ATIP-0024 1.1 |
 | L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes (with `Content-Length` or chunked) is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""` with `Connection: close`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | ATIP-0019 6.1; http 4.3 step 9, 4.4 |
 | L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.3.3, 4.3 step 10 |
 | L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each present only when the catalog has an operation of its effect, with the fixed description, the `inputSchema` whose `operation` is an `enum` of the ids of that effect in the catalog's order, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`); the result has `resultType` `"complete"`, no `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"` or `"private"` | mcp 5.2.1, 5.2.2 |
@@ -408,30 +408,30 @@ only".
 | L0.mcp-unknown-tool | M | I | MCP only | a call of a tool that is none of the three (an operation id among them) is the JSON-RPC error `-32602` whose `data` is a refusal `OPERATION_NOT_FOUND` with `expected` the three names | mcp 2.1.2 step 1, ATIP-0013 3 |
 | L0.mcp-no-prompt | M | I | MCP only | the server sends no request (`elicitation/create`, `sampling/createMessage`, any other) during a call | mcp 2.2.4 |
 | L0.mcp-revision | M | I | MCP only | `tools/list` of revision `2025-11-25` is the JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested: "2025-11-25"}`; an `initialize`, and a `tools/list` without `clientCapabilities`, are `-32602`; none answers a result | ATIP-0012 1.1, 2 |
-| L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of HTTP binding Table T10: an invalid credential before the route, a missing caller before the method, the method before the media type, the media type before the query string, the query string before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; core 4.4 |
+| L0.http-order | M | D | HTTP only | a request with two faults is answered for the earlier step of HTTP binding Table T10: an invalid credential before the route, a missing caller before the method, the method before the media type, the media type before the query string, the query string before the size, the size before the body; a pair is judged where each fault alone was answered right | http 4.3; ATIP-0024 1.1 |
 
 ### L1
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | core 12.1, 12.3, ATIP-0009 1.2 |
-| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (Annex S2, the derived `Input`, examples, schemas, registries, cli 9) | core 12; Annex S2; cli 9 |
-| L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | core 12.1, 6.5.3, 6.6.2 |
-| L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | core 12.2.1, ATIP-0008 2 |
-| L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | core 12.2.1 |
+| L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | ATIP-0022 1, 3.1, ATIP-0009 1.2 |
+| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (Annex S2, the derived `Input`, examples, schemas, registries, cli 9) | ATIP-0022; Annex S2; cli 9 |
+| L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | ATIP-0022 1, 1.3, 1.4 |
+| L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | ATIP-0022 2.1, ATIP-0008 2 |
+| L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | ATIP-0022 2.1 |
 | L1.collections | M | D | Catalog | each collection named without a verb is `OPERATION_REQUIRED` with `expected` its operations in tree order and `meta.operation` the collection (not on HTTP, where the method is the verb) | ATIP-0018 1.2, ATIP-0001 1.5 |
 | L1.answers | M | D | Steps | every answer keeps the rules of `envelope_problems` that no other check owns: `meta.operation`, `expected` only where allowed, hint shape, no step with `missing` in `next`, every step resolves and validates against `Input` | ATIP-0001, ATIP-0002, ATIP-0021 1.1, 2.1 |
 | L1.error-field | M | D | Input | `error.field` resolves in the input document, or names an argument to add on a constraint refusal | ATIP-0002 1.1 |
-| L1.output-data | M | D | Catalog | the `data` of a success validates against its operation's declared output | ATIP-0001 1.7, core 12.5.4 |
-| L1.examples | M | D | Catalog | every example of a `read` operation runs without a refusal of the stateless checks | core 12.5 |
-| L1.not-run | M | D | Catalog | each `notRun` operation answers an envelope as its first document | ATIP-0009 1.4, core 12.5 |
-| L1.input-unknown | M | D | Input | a key that is no argument is `INPUT_INVALID` at its pointer | core 4.4 |
-| L1.input-type | M | D | Input | a value of another JSON type is refused at its pointer | ATIP-0019 1.1, core 4.4 |
-| L1.input-missing | M | D | Input | each required argument left out is refused at its pointer | core 4.4 |
-| L1.domains | M | D | Input | each value just outside a domain (and each `domainRejects`) is refused at its pointer; the bounds are accepted | core 4.4; ATIP-0020, ATIP-0019 2 |
-| L1.constraints | M | D | Input | a request breaking one constraint alone is refused with its code at one of its arguments; else `entailed` | core 12.5.3 |
-| L1.validators | M | D | Input | every `rejects` document of every validator, in the state before `setup`, is refused with its code | core 12.5.3, 4.4 |
-| L1.check-order | M | D | Input | an unknown argument is refused the same before `setup` as in the fixture state | core 4.4 |
+| L1.output-data | M | D | Catalog | the `data` of a success validates against its operation's declared output | ATIP-0001 1.7, ATIP-0022 5.3 |
+| L1.examples | M | D | Catalog | every example of a `read` operation runs without a refusal of the stateless checks | ATIP-0022 5.1 |
+| L1.not-run | M | D | Catalog | each `notRun` operation answers an envelope as its first document | ATIP-0009 1.4, ATIP-0022 5.1 |
+| L1.input-unknown | M | D | Input | a key that is no argument is `INPUT_INVALID` at its pointer | ATIP-0024 1.1 |
+| L1.input-type | M | D | Input | a value of another JSON type is refused at its pointer | ATIP-0019 1.1, ATIP-0024 1.1 |
+| L1.input-missing | M | D | Input | each required argument left out is refused at its pointer | ATIP-0024 1.1 |
+| L1.domains | M | D | Input | each value just outside a domain (and each `domainRejects`) is refused at its pointer; the bounds are accepted | ATIP-0024 1.1; ATIP-0020, ATIP-0019 2 |
+| L1.constraints | M | D | Input | a request breaking one constraint alone is refused with its code at one of its arguments; else `entailed` | ATIP-0023 1.1 |
+| L1.validators | M | D | Input | every `rejects` document of every validator, in the state before `setup`, is refused with its code | ATIP-0023 1.1, ATIP-0024 1.1 |
+| L1.check-order | M | D | Input | an unknown argument is refused the same before `setup` as in the fixture state | ATIP-0024 1.1 |
 | L1.steps | M | D | Steps | every `next` step of a `read` the run saw runs through the driver without a stateless refusal | ATIP-0021 1.1 |
 | L1.paging | M | D | Paging, fields | `limit: 1` gives one item and a next-page step to the next; the cursor with other arguments is `CURSOR_INVALID` at `/cursor` | core 8.1 |
 | L1.fields | M | D | Paging, fields | a selection keeps its paths and the `keep` paths, `meta.fields` says so, an unknown path is refused at `/fields` | core 8.2; Annex F |
@@ -444,7 +444,7 @@ only".
 | L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | cli 2.2, 2.3.2 |
 | L1.http-request | M | I | HTTP only | `QUERY /{surface}/schema` with an empty body or an empty chunked body of `application/json`, and with `application/json; charset=utf-8`, answers the tree its `GET` answers | http 2.2.1, 2.3.3 |
 | L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills.list` and `skills.get` | mcp 5.1.3, ATIP-0012 3.1 |
-| L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; core 4.4, ATIP-0019 6.1 |
+| L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; ATIP-0024 1.1, ATIP-0019 6.1 |
 | L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made | core 3.5, 12.2.2 |
 | L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 3.5 |
 | L1.http-openapi | M | D | HTTP only | `GET {base}/{surface}/openapi.json` (with or without a query string) is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make; `HEAD` answers the same status and headers with no body | http 5.2 |

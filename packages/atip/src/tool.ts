@@ -20,7 +20,7 @@ export interface Tool {
   readonly core: Core;
   /** The catalog a binding serves (core 12.2.2); an MCP server over stdio shares the caller's files. */
   catalog(binding: Binding, stdio?: boolean): Catalog;
-  /** One request on a binding (core 4.4): one envelope, or a stream of lines. */
+  /** One request on a binding (ATIP-0024 1.1): one envelope, or a stream of lines. */
   handle(binding: Binding, request: Request, context?: RequestContext & { readonly stdio?: boolean }): Promise<Answer_>;
   /** A CLI batch (binding-cli 7.5). */
   handleBatch(operation: string, items: ReadonlyArray<unknown>, context?: RequestContext): Promise<JsonObject>;
@@ -45,7 +45,7 @@ export const defineTool = (options: ToolOptions): Tool => {
     for (const [index, example] of definition.spec.examples.entries()) {
       const checked = validate(catalog, operation, example);
       if (checked instanceof ToolFailure)
-        throw new Error(`${id}: example ${index} is not a valid input: ${checked.details.message} (Annex S2 rule 11)`);
+        throw new Error(`${id}: example ${index} is not a valid input: ${checked.details.message} (ATIP-0022 7 rule 11)`);
     }
     const monitor = definition.spec.async?.monitor;
     if (monitor !== undefined) {

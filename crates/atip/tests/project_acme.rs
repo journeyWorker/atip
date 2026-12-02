@@ -435,7 +435,7 @@ fn warnings() -> Vec<WarningInfo> {
         .collect()
 }
 
-/// Whether the projection derives a schema of this name from the arguments and the collection (core 12.6).
+/// Whether the projection derives a schema of this name from the arguments and the collection (ATIP-0022 6.1).
 fn derived(name: &str) -> bool {
     name == "Input" || name == "Include" || name.starts_with("Where")
 }

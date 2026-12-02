@@ -1,13 +1,13 @@
 # Annex Q: query profile (`atip/2`, 2.0.0-draft)
 
-Normative where ATIP-0019 4.1, `spec/core.md` 8.3, 12.4 and 12.6 refer to it. This annex defines the reserved arguments
+Normative where ATIP-0019 4.1, `spec/core.md` 8.3, ATIP-0022 4.1 and 6.1 refer to it. This annex defines the reserved arguments
 `where`, `sort` and `include` (ATIP-0019 4.1, `spec/core.md` 8.3), the `query` registry a collection declares in its collection
-document (`spec/core.md` 12.4), and the layered `Where` and `Include` JSON Schemas in an operation's `schemas` answer
-(`spec/core.md` 12.6).
+document (ATIP-0022 4.1), and the layered `Where` and `Include` JSON Schemas in an operation's `schemas` answer
+(ATIP-0022 6.1).
 
 ## Q1. Operators by value type
 
-1. A collection that is queried declares `query` in its collection document (`spec/core.md` 12.4):
+1. A collection that is queried declares `query` in its collection document (ATIP-0022 4.1):
    `{defaultSort?, fields, relations?, limits}`. Each entry in `query.fields` declares a queryable field with `name` (an
    Annex F1 field path into the collection's item), `valueType` (default `"string"`), `possibleValues` (for `"enum"`),
    `domain` (ATIP-0020), `repeatable` (default `false`), `operators` (a non-empty subset of the eleven
@@ -177,7 +177,7 @@ collection's item) narrows the selectable paths on that relation and serves as t
 ## Q6. Layered `Where` and `Include` schemas in `schemas`
 
 1. To avoid exponential schema size and recursive `$ref`s, an operation that accepts `where` publishes its `where`
-   schema in the `schemas` answer (`spec/core.md` 12.6) as layered definitions in the `schemas` map, using only
+   schema in the `schemas` answer (ATIP-0022 6.1) as layered definitions in the `schemas` map, using only
    `#/schemas/<Name>` references:
    - `WhereField<k>` (for each field at zero-based index `k` in `query.fields`): let $V$ be the field's value schema,
      built from its `valueType`, `possibleValues` and `domain` exactly as ATIP-0019 3.1 builds an argument's

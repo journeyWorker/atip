@@ -63,7 +63,7 @@ export const zodAdapter: SchemaAdapter = {
 const tagged = <S extends z.ZodType>(schema: S, tag: Tag): S => schema.meta({ [TAG_KEY]: tag as unknown as Json }) as S;
 
 /**
- * An argument shared by several operations (core 12.3 `tree.arguments`): every operation that uses it refers to it by
+ * An argument shared by several operations (ATIP-0022 3.1 `tree.arguments`): every operation that uses it refers to it by
  * name. An operation that changes it (`.optional()`, another default) declares a schema of its own instead.
  */
 export const sharedArgument = <S extends z.ZodType>(name: string, schema: S): S => tagged(schema, { kind: "shared", name });

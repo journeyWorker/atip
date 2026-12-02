@@ -1,4 +1,4 @@
-//! The relations clap states, as the `constraints` of an operation (core 12.5.3, approaches/rust.md 4.2).
+//! The relations clap states, as the `constraints` of an operation (ATIP-0023 1.1, approaches/rust.md 4.2).
 //!
 //! What clap says through its public getters is read here: `conflicts_with` (an `atMostOne`) and `ArgGroup`s (a required
 //! group that takes one member is an `exactlyOne`, one that takes several an `atLeastOne`, an optional one that takes one
@@ -82,7 +82,7 @@ pub fn clap_constraints(
         }
     }
     // Arguments that conflict with each other all the way round are one `atMostOne` (`schema`'s six selectors); a pair that
-    // does not extend is an `atMostOne` of two (core 12.5.3).
+    // does not extend is an `atMostOne` of two (ATIP-0023 1.1).
     for clique in maximal_cliques(args.len(), &pairs) {
         let names = clique
             .iter()

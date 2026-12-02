@@ -33,8 +33,8 @@ scope (`approaches/` is not normative).
 
 | Exchange | The caller sends | The tool answers | Sections |
 |---|---|---|---|
-| Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | 4, ATIP-0001 to ATIP-0003 |
-| Discover | `schema` | the catalog tree, collection and operation documents, schemas, the registries | 12 |
+| Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | ATIP-0018, ATIP-0019, ATIP-0024, ATIP-0001 to ATIP-0003 |
+| Discover | `schema` | the catalog tree, collection and operation documents, schemas, the registries | ATIP-0022 |
 | Destructive act | the operation without `commit`, then the commit step from `meta.next[0]` | a plan and its `planDigest`; then the effects or `PLAN_STALE` | 7.5 |
 | Page, project and query | `limit`, `cursor`, `all`, `fields`, `where`, `sort`, `include`, or the next-page step from `meta.next` | `data.items` and `meta.page`, or projected `data` and `meta.fields` | 8 |
 | Accepted work | the start operation, then the monitor step in `meta.next[0]` (or an MCP task poll) | `meta.work` with `state: "working"`, `createdAt`, `updatedAt`; then the monitor's report | 9 |
@@ -79,7 +79,7 @@ Levels are cumulative and mean the same capability set on every binding:
 | Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
 |---|---|---|---|---|---|
 | **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | ATIP-0001 to ATIP-0005, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
-| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | 4, 8, 11, 12.1–12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
+| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | ATIP-0018 to ATIP-0024, 4.5, 8, 12.2.2, 12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
 | **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
 3.3. Moved to `ATIP-0009` 1.3.
@@ -119,47 +119,7 @@ Moved to `ATIP-0019` 4.
 
 ### 4.4. Processing order
 
-On every binding, a request is processed in this order, and steps 1–3 read no state:
-
-1. **Decode and frame** the transport request into `{operation, arguments}`, in this order:
-   1. on a binding that carries a credential with the request, the credential: one presented and invalid or expired is
-      refused with `AUTHENTICATION_REQUIRED` (reason `INVALID` or `EXPIRED`), and a request that presents none goes on
-      with no caller;
-   2. the operation (or route and method): a collection without a verb or no operation is `OPERATION_REQUIRED`, an id
-      outside the catalog `OPERATION_NOT_FOUND` (a binding MAY answer both with `AUTHENTICATION_REQUIRED`, reason
-      `MISSING`, when the request has no caller and the deployment requires one for any operation, so that a caller
-      without a credential cannot enumerate the catalog), followed by any method check of the binding;
-   3. a caller, when the resolved operation requires one and the request has none (`AUTHENTICATION_REQUIRED`, reason
-      `MISSING`);
-   4. the binding's body presence, media type, URL parameter, header syntax, and `input.maxBytes` checks
-      (`INPUT_INVALID` with a framing reason, or `INPUT_TOO_LARGE` before parsing where declared), then assembling the
-      input document from the transport places.
-2. **Validate against `query.limits`, `Input` and argument rules**: when `where` or `include` is present, check
-   `query.limits` (`depth`, `listItems`, `conditions`, `spec/annex-query.md` Q3) before reporting any `Input` schema
-   failure on `where`, refusing a limit violation with `INPUT_TOO_LARGE` (reason `TOO_COMPLEX`) so that an overly deep
-   or overly long `where` never answers `INPUT_INVALID`; check unknown argument keys (`INPUT_INVALID`, reason
-   `UNKNOWN_ARGUMENT`, with `expected` listing every declared argument name of the operation), argument types,
-   `possibleValues`, `domain` and the dot-segment and R2 rules on `id` and `parent` (`INVALID_VALUE`), `required`
-   arguments (`MISSING_ARGUMENT`, with `expected` listing every declared argument name of the operation), and the query
-   profile rules of `spec/annex-query.md` (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`,
-   `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), after filling any absent arguments from declared CLI `env` variables or
-   defaults where applicable. When one input document has several validation errors, the tool MAY list all of them in
-   `error.details` (ATIP-0002 1.1). The checks of this step run in a fixed order, so that every implementation reports the same
-   error for a document that breaks several rules: (a) `query.limits` on `where` and `include`; (b) on `id` and then
-   on `parent`, the pattern, then the dot-segment rule, then R2; (c) the query profile rules on `where`, then `sort`,
-   then `include`, where everything about a relation's options except the upper bound of its `limit` belongs here; (d)
-   `maxLimit` on `limit`, then on `include.<relation>.limit` in the order `query.relations` declares the relations; (e)
-   the `Input` schema: required arguments, then unknown argument keys, then values. The code and `error.field` of the
-   answer are those of the first class that fails. Which of several failures inside one class is reported first is
-   fixed only as far as this list says.
-3. **Check `constraints` and `validators`** (12.5.3) on the complete argument set, refusing violations with the
-   declared error code (or `INPUT_INVALID`, reason `CONSTRAINT` when a constraint declares no code).
-4. **Resolve context and objects, check preconditions** (ATIP-0002 3), reserve `idempotencyKey` when given (7.4), and execute
-   the operation. A tool that reads its credential from its own state (a CLI login) authenticates here.
-
-The first failure stops processing and returns a failure envelope. Because steps 1–3 precede any state read or mutation,
-every failure in steps 1–3 is a refusal (`error.refused: true`) and leaves state unchanged. Which operations require a
-caller is a deployment's choice and not part of the catalog.
+Moved to `ATIP-0024` 1.1.
 
 ### 4.5. Operation and argument design
 
@@ -175,22 +135,15 @@ Moved to `ATIP-0001` and `ATIP-0002` 1.3.
 
 ## 6. Errors, conditions and registries
 
-Moved to `ATIP-0002` and `ATIP-0003`, but for 6.5.3 and 6.6.2.
+Moved to `ATIP-0002` and `ATIP-0003`, and to `ATIP-0022` 1.3 and 1.4 for the `schema` selectors of the two registries.
 
 ### 6.5. The error registry
 
-6.5.3. At L1, calling `schema` with `errors: true` returns the full error registry, and with `error: "<CODE>"` returns
-that code's entry (12.1). An unknown code, or a code present only in the warning registry (with `hint` pointing to
-`schema` with `warning: "<CODE>"`), is refused with `INPUT_INVALID`, `field` `"/error"`. An L0 tool SHOULD offer both.
+6.5.3. Moved to `ATIP-0022` 1.3.
 
 ### 6.6. Warnings
 
-6.6.2. Calling `schema` with `warnings: true` returns the warning registry, and with `warning: "<CODE>"` returns one
-entry. A tool that registers no warning code answers `warnings: true` with an empty `warnings` array; a `warning` code
-the registry does not hold, as when it is empty, is refused with `INPUT_INVALID`, `field` `"/warning"`, and carries
-`expected` only when the registry is not empty (an `expected` is never empty). A tool MUST register every warning code
-in the warning registry, and in the error registry only a code that can also be emitted as an error, with the same
-meaning.
+6.6.2. Moved to `ATIP-0022` 1.4.
 
 ## 7. Effects, idempotency, preview and commit
 
@@ -225,7 +178,7 @@ reserved argument `idempotencyKey` (ATIP-0019 4.1); when `idempotencyKey` is giv
    registered code of its own whose condition is `REQUIRED` (such as `RECONCILIATION_REQUIRED`, `refused: true`,
    `retryable: false`), with `hint` or `meta.next` naming a durable inspection operation; the key remains reserved and
    a new key MUST NOT start the same work meanwhile. An operation that declares `idempotencyKey` and whose
-   `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (12.5.2). The one exception is an
+   `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (ATIP-0022 5.2). The one exception is an
    operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (ATIP-0008 3), it MAY run the
    work again on such a repeat instead of reconciling, and then needs no such code. The exception allows only the
    second run: the key stays reserved and bound to its payload throughout, so a repeat with a different payload is still
@@ -313,7 +266,7 @@ number of items or bytes retained, together with a step in `meta.next` that reac
 
 ### 8.2. Field selection
 
-An operation whose output declares `fields` (`{records, paths, keep?, default?}`, 12.5.4; on a `list` output, `records`
+An operation whose output declares `fields` (`{records, paths, keep?, default?}`, ATIP-0022 5.3; on a `list` output, `records`
 is `"/items"`) accepts the reserved control argument `fields` (an array of field path strings; on the CLI
 `--fields a,b.c`, `spec/binding-cli.md` 3.3; on HTTP `?fields=a,b.c`, `spec/binding-http.md` 2.3). The response keeps
 the selected paths and the declaration's `keep` paths (or `default` and `keep` when `fields` is not given and `default`
@@ -326,7 +279,7 @@ selectable paths.
 ### 8.3. The query profile (`where`, `sort`, `include`)
 
 A `list` operation (or any other `read` operation on a collection that declares `query` in its collection document,
-12.4) accepts the reserved arguments `where`, `sort`, and, when `query.relations` is declared, `include` (`get` also
+ATIP-0022 4.1) accepts the reserved arguments `where`, `sort`, and, when `query.relations` is declared, `include` (`get` also
 accepts `include` when `query.relations` is declared):
 
 - `where`: a Mongo-style JSON filter object over the collection's declared `query.fields` using the eleven comparison
@@ -344,7 +297,7 @@ The allowed operators by value type, `null` and absence semantics, limit countin
 ## 9. Accepted work and monitors
 
 9.1. **Starting accepted work.** An operation finishes its work before answering unless its operation document declares
-`async: {monitor: "<operation_id>"}` (12.5). The named monitor MUST be a `read` operation in the same catalog that
+`async: {monitor: "<operation_id>"}` (ATIP-0022 5.1). The named monitor MUST be a `read` operation in the same catalog that
 reports or waits for the started work (typically the item's `get` operation, such as `deploys.get` for
 `deploys.create`). Because the work is found by its `id` alone (the monitor step below, and a task on MCP), the monitor
 MUST require no argument other than `id`: it is no operation of a collection with `parent`, and none of its other
@@ -386,7 +339,7 @@ true`), with no `meta.work`.
 
 Shape: `schema/stream-line.schema.json`.
 
-10.1. An operation with a `stream` output (12.5.4) emits a sequence of three item types:
+10.1. An operation with a `stream` output (ATIP-0022 5.3) emits a sequence of three item types:
 
 1. One **`start`** item first:
    `{type: "start", contract: "atip/2", contractVersion: "2.0", tool, toolVersion, operation, schemaVersion, output?}`,
@@ -417,42 +370,15 @@ them as given, without `missing`, and the right tool validates them when the cal
 
 ## 12. Self-description: `schema`, `skills.list` and `skills.get`
 
-Shapes: `schema/catalog.schema.json`, `schema/guide.schema.json`; rules beyond the schemas:
-`spec/annex-design.md` S2 (normative).
+Shape: `schema/guide.schema.json` (12.8). The rest of this section moved to `ATIP-0022` and `ATIP-0023`, but for 12.2.2, 12.7.1 and 12.8 and the argument object (`ATIP-0019` 5.1).
 
 ### 12.1. The `schema` operation
 
-12.1.1. At L1 every tool serves the root `read` operation `schema` on every binding it claims. Its answer envelope has
-`meta.operation: "schema"` and `meta.schemaVersion` set to the declared minor (`"2.0"`). Its arguments select one of
-eight `data.kind` documents:
-
-| `schema` arguments | `data.kind` | Contents |
-|---|---|---|
-| `{}` (no arguments) | `"tree"` | The catalog tree (12.3) |
-| `{"operation": "<id>"}` (an operation id) | `"operation"` | One operation document (12.5) |
-| `{"collection": "<name>"}` (or `{"operation": "<collection>"}`) | `"collection"` | One collection document, its `query` registry, and its operations (12.4) |
-| `{"operation": "<id>", "schemas": true}` | `"schemas"` | JSON Schemas for the operation's outputs, `Input` (and `Where`/`Include`), and `rejects` (12.6) |
-| `{"errors": true}` | `"errors"` | The error registry (ATIP-0002 5) |
-| `{"error": "<CODE>"}` | `"error"` | One error registry entry (ATIP-0002 5) |
-| `{"warnings": true}` | `"warnings"` | The warning registry (ATIP-0003 1) |
-| `{"warning": "<CODE>"}` | `"warning"` | One warning registry entry (ATIP-0003 1) |
-| `{"search": "<TASK>"}` (OPTIONAL) | `"tree"` | The tree with `query` and matching operations ranked best first (12.7.1) |
-
-12.1.2. The selectors `operation`, `collection`, `errors`, `error`, `warnings`, `warning` and `search` exclude one
-another (`exactlyOne` when any is given; a selector at its default, such as `errors: false`, is not given, 12.5.3;
-except that `schemas: true` requires `operation` naming an operation and forbids the rest). Calling `schema` with
-`operation` naming a collection (or with `collection`) and `schemas: true` is refused with `INPUT_INVALID`, `field`
-`"/schemas"`. Calling `schema` with an unknown `operation` or `collection` is refused with `OPERATION_NOT_FOUND`,
-`field` `"/operation"` or `"/collection"`, `expected` the valid ids.
+Moved to `ATIP-0022` 1.
 
 ### 12.2. Statelessness and catalog filtering
 
-12.2.1. `schema` MUST answer without a local repository, workspace state, database, or environment variable, MUST NOT
-refuse for missing context, and writes nothing (ATIP-0008 2). On a deployed HTTP or MCP server, a deployment MAY require
-transport authentication before answering `schema` (refusing unauthenticated requests with `AUTHENTICATION_REQUIRED`)
-and MAY omit operations the authenticated caller is not authorised to see. For one build and caller authorisation scope,
-the `data` of `schema` answers SHOULD be byte-identical across runs; `meta` MAY differ by its `x-` members (ATIP-0004 3.1),
-such as a request identifier.
+12.2.1. Moved to `ATIP-0022` 2.1.
 
 12.2.2. **Binding catalog accuracy.** The catalog a binding serves describes the operations reachable through that
 binding:
@@ -472,139 +398,27 @@ Nothing else filters a catalog.
 
 ### 12.3. `tree`
 
-A `tree` document (`data.kind: "tree"`) carries:
-
-- `binding` (REQUIRED): `"cli"`, `"http"` or `"mcp"`.
-- `level` (REQUIRED): `"L1"` or `"L2"`.
-- `surface` (REQUIRED): the tool's surface version segment (`"v1"`, matching `^v[1-9][0-9]*$`), used as the first path
-  segment on HTTP (`spec/binding-http.md` 2.1).
-- `arguments` (OPTIONAL): non-empty array of argument objects (ATIP-0019 5.1) shared across operations, defined once here and
-  referenced by name in operation documents.
-- `collections` (OPTIONAL; required when any operation belongs to a collection): non-empty array of collection summaries
-  `{collection, summary, parent?, singleton?, item?, query?}` in the order the tool declares them, the same in every
-  answer, each parent collection before its child collections. The tool places the reserved collection `skills` in that
-  order like any other.
-- `query` (OPTIONAL): the search query string, present only on a `search` answer (12.7.1).
-- `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in the order the tool declares
-  them, the same in every answer that is not a `search` answer; a `search` answer ranks them best first (12.7.1).
-  `effect` (`"read"`, `"write"`, `"destructive"`) is required on every entry. `on` (`"collection"` or `"item"`) is
-  required on every custom action of a collection (ATIP-0018 1.5) and omitted on the five standard verbs and on root operations.
+Moved to `ATIP-0022` 3.1.
 
 ### 12.4. `collection`
 
-A `collection` document (`data.kind: "collection"`) describes one stored collection:
-
-- `collection` (REQUIRED): the collection name (ATIP-0018 1.1).
-- `summary` (REQUIRED): non-empty description of the collection.
-- `parent` (OPTIONAL): name of the parent collection (ATIP-0018 1.2).
-- `singleton` (OPTIONAL, boolean, default `false` omitted): `true` when the collection is a singleton (ATIP-0018 1.2).
-- `item` (OPTIONAL): `"#/schemas/<Name>"`, naming the collection's item JSON Schema in the `schemas` answers of the
-  collection's operations (ATIP-0018 1.5, `spec/core.md` 12.6; omitted on `skills`, 12.8).
-- `query` (OPTIONAL): `{defaultSort?, fields, relations?, limits}` declaring the collection's queryable fields, allowed
-  comparison operators, sortability, includable relations (where each relation in `relations` is `{name, collection,
-  many?, maxLimit?, fields?}`, with `maxLimit` REQUIRED when `many: true` and forbidden when `many` is `false` or
-  omitted) and query complexity limits (`spec/annex-query.md` Q1–Q5).
-- `operations` (REQUIRED): non-empty array of the collection's operation entries `{operation, summary, effect, on?}` as
-  in `tree.operations` (12.3).
+Moved to `ATIP-0022` 4.1.
 
 ### 12.5. `operation`
 
-An `operation` document (`data.kind: "operation"`) describes the call surface of one operation:
-
-- `operation` (REQUIRED): the operation id (ATIP-0018 1.1).
-- `summary` (REQUIRED): non-empty description of what the operation does.
-- `effect` (REQUIRED): `"read"`, `"write"` or `"destructive"` (ATIP-0008 1).
-- `on` (REQUIRED when `operation` is a custom action on a collection; omitted for the five standard verbs and root
-  operations): `"collection"` or `"item"` (ATIP-0018 1.5).
-- `idempotency` (REQUIRED for `write` and `destructive`, omitted for `read`): `"replay-safe"`, `"content-keyed"`,
-  `"appends"` or `"once"` (ATIP-0008 3).
-- `effectNote` (OPTIONAL): effects of a successful run that `effect` does not state (such as writing an audit line,
-  updating a local cache, or a CLI passthrough exit).
-- `async` (OPTIONAL): `{monitor: "<operation_id>"}` when the operation starts accepted work (9.1).
-- `arguments` (OPTIONAL): array of argument definitions or shared/reserved argument names (ATIP-0019 5.1).
-- `constraints` (OPTIONAL): array of stateless multi-argument rules (12.5.3).
-- `validators` (OPTIONAL): array of stateless checks outside the domain profile and constraint vocabulary (12.5.3).
-- `errors` (OPTIONAL): array of non-implied error codes the operation can emit (12.5.2).
-- `outputs` (REQUIRED): non-empty array of output declarations (12.5.4).
-- `input` (REQUIRED): `{maxBytes, batch?, maxItems?}` bounding input size (and declaring CLI batch support where offered,
-  `spec/binding-cli.md` 7.5).
-- `examples` (REQUIRED): non-empty array of complete valid input documents (`{...}`) that satisfy the operation's
-  `Input` schema, the dot-segment and R2 rules on `id` and `parent`, the query profile rules, `constraints` and
-  `validators`.
+Moved to `ATIP-0022` 5.1.
 
 12.5.1. Moved to `ATIP-0019` 5.1.
 
-12.5.2. **Implied error codes and omitted defaults.** `operation.errors` lists every error code the operation can emit
-except the implied core codes, which MUST NOT be listed:
+12.5.2. Moved to `ATIP-0022` 5.2.
 
-- Always implied: `INPUT_INVALID` (and any registered finer replacements, ATIP-0002 4.2), `INPUT_CONFLICT` (on the CLI),
-  `INPUT_TOO_LARGE` (since `input.maxBytes` is required), `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`,
-  `AUTHENTICATION_REQUIRED`, `INTERNAL`.
-- Implied when the feature is declared: `BATCH_INCOMPLETE` when `input.batch` is `true`; `PLAN_STALE` when `commit` is
-  in `arguments`; `IDEMPOTENCY_KEY_CONFLICT` when `idempotencyKey` is in `arguments`; `CURSOR_INVALID` when `cursor` is
-  in `arguments`.
+12.5.3. Moved to `ATIP-0023` 1.1.
 
-In every `schema` document (`tree`, `collection`, `operation`, and registry entries), any member whose value equals its
-default is omitted: `required: false`, `repeatable: false`, `singleton: false`, `many: false`, `sortable: false`,
-`verdict: false`, `default: null` (or `false` for `boolean`, `0` for `cli.count`), `valueType: "string"`, output
-`kind: "report"`, output `schemaVersion: "1.0"`, `input.batch: false`, and any empty array (`arguments: []`,
-`errors: []`).
-
-12.5.3. **Constraints and validators.** Every stateless relation between two or more arguments MUST be declared in
-`constraints`:
-
-| `rule` | Members | Holds when |
-|---|---|---|
-| `atLeastOne`, `exactlyOne`, `atMostOne` | `names` (array of ≥ 2 argument names) | At least one, exactly one, or at most one of `names` is given in the input document |
-| `requires` | `if: {name, in?}`, `require` (array of ≥ 1 argument names) | When `if` holds (the argument `name` is given, or given with a value in `in`), every argument in `require` is given |
-| `forbids` | `if: {name, in?}`, `forbid` (array of ≥ 1 argument names) | When `if` holds (as for `requires`), no argument in `forbid` is given |
-
-An argument is **given**, for these rules and for the pairing of `commit` and `planDigest` (7.5.3), when the input
-document holds it with a value other than the argument's default: `false` for a `boolean` (ATIP-0019 1.1), the declared
-`default` for any other argument. An argument at its default counts as absent, so `{"errors": false}` gives nothing and
-a `limit` equal to its default `50` is not given against an `atMostOne` of `limit` and `all`. The value `in` compares is
-the value in the document.
-
-Each constraint MAY carry `code` (a registered refusal code, defaulting to `INPUT_INVALID` with reason `CONSTRAINT`) and
-`help`. When a constraint fails, `error.field` is the JSON Pointer to an argument the caller can add or remove to
-satisfy the rule.
-
-**Validators** declare any other stateless check on one or more arguments that lies outside the domain profile of `ATIP-0020`
-and `constraints`: `{arguments, code, description}`, where `arguments` lists the argument names inspected, `code` is a
-registered refusal code (`refused: true`), and `description` states the rule clearly enough for a caller to construct a
-valid value. The `schemas` answer for the operation (12.6) carries `rejects`: one non-empty array of input documents per
-validator, in the same order, where each document passes `Input` and `constraints` and is refused by that validator.
-
-12.5.4. **Outputs.** `outputs` lists every output shape the operation produces, as one of three closed branches
-(`schema/catalog.schema.json`):
-
-- **Report output** (`kind: "report"`, the default, omitted): `{kind?, schemaRef, schemaVersion?, batch?, when?,
-  fields?}`. `schemaRef` (`"#/schemas/<Name>"`, REQUIRED) resolves in the operation's `schemas` answer (12.6) to the
-  JSON Schema of `data` (on a `list` operation, an object schema with `required: ["items"]` where `items` is an array of
-  the collection's item schema; or `items[].data` of a CLI batch report when `batch: true`). `schemaVersion` defaults to
-  `"1.0"` (omitted at default). `when` (OPTIONAL) states in words which request arguments select this output when an
-  operation has more than one output. `fields` (OPTIONAL, `{records, paths, keep?, default?}`) declares field selection
-  (8.2, `spec/annex-fields.md`; when the collection declares `query.relations`, the output's selectable paths and cut
-  nodes include each relation's target selectable paths, `spec/annex-query.md` Q5). `batch: true` (OPTIONAL, CLI catalog
-  only) marks a CLI batch report output (`spec/binding-cli.md` 7.5).
-- **Stream output** (`kind: "stream"`, REQUIRED; at most one stream output per operation): `{kind: "stream", schemaRef,
-  eventRef, schemaVersion?, when?}`. `eventRef` (`"#/schemas/<Name>"`, REQUIRED) is the JSON Schema of stream `event`
-  item `data`, and `schemaRef` is the JSON Schema of the `end` item's `result.data` (10.1).
-- **Artifact output** (`kind: "artifact"`, REQUIRED, CLI catalog only): `{kind: "artifact", schemaRef, mediaType,
-  schemaVersion?, when?}`. `mediaType` (`^[a-z]+/[a-zA-Z0-9.+-]+$`, REQUIRED) is the media type of the raw bytes printed
-  in CLI text mode, while `schemaRef` is the JSON Schema of `data` in JSON mode (`spec/binding-cli.md` 3.2).
+12.5.4. Moved to `ATIP-0022` 5.3.
 
 ### 12.6. `schemas`
 
-Calling `schema` with `{"operation": "<id>", "schemas": true}` returns `data.kind: "schemas"`, `operation: "<id>"`,
-`schemas: {"<Name>": <JSON Schema>, ..., "Input": <derived Input schema>}`, and `rejects` (when the operation has
-`validators`). `schemas` holds:
-
-1. Every JSON Schema named by `schemaRef` or `eventRef` in `operation.outputs`, every JSON Schema referenced from
-   `Input` via `#/schemas/<Name>` (namely `Where`, `Where0`…`Where<limits.depth>`, `WhereField<k>`, `Include`,
-   `WhereRelation<m>Level<d>`, and `WhereRelation<m>Field<k>`, `spec/annex-query.md` Q6), and any schema reachable from
-   them via `#/schemas/<Name>`, each compiling under JSON Schema draft 2020-12.
-2. The operation's derived `Input` schema (ATIP-0019 3.1) under the reserved key `"Input"`.
+Moved to `ATIP-0022` 6.1.
 
 ### 12.7. Search and extensions
 
@@ -618,7 +432,7 @@ Tools with more than about fifty operations SHOULD support `search`.
 ### 12.8. Guides: `skills.list` and `skills.get`
 
 12.8.1. At L2, a tool serves the reserved collection `skills` (ATIP-0018 1.3) with two `read` operations, `skills.list` and
-`skills.get`, answering without workspace state (12.2.1). Each guide has an `id` (its kebab-case name matching
+`skills.get`, answering without workspace state (ATIP-0022 2.1). Each guide has an `id` (its kebab-case name matching
 `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, of at most 64 characters) and a `description` (1 to 1,024 characters stating what the
 guide covers and when to read it):
 

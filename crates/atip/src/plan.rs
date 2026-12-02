@@ -266,7 +266,7 @@ pub struct Unpaired {
 
 impl Unpaired {
     /// The refusal: `INPUT_INVALID` with reason `CONSTRAINT`, or the code of the row when the tool registered a finer
-    /// one, or the `code` of the `requires` constraint that says the relation (ATIP-0002 4.2, core 12.5.3). `field` is the
+    /// one, or the `code` of the `requires` constraint that says the relation (ATIP-0002 4.2, ATIP-0023 1.1). `field` is the
     /// missing argument, which the caller can add (or remove the one it gave).
     pub fn error(self, finer: Option<&CodeInfo>) -> Error {
         let given = if self.missing == "commit" {

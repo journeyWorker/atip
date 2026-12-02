@@ -194,7 +194,7 @@ implement it. At L2, that first line of the root `--help` output MUST also name 
 
 ### 5.2. Invoking `schema` on the CLI
 
-On the CLI, `schema` (`spec/core.md` 12.1) is invoked as:
+On the CLI, `schema` (ATIP-0022 1) is invoked as:
 
 ```
 <tool> schema --json                                  tree (data.kind: "tree")
@@ -303,13 +303,13 @@ nothing changed:
    members), refuse with `INPUT_CONFLICT`, `field` `"/<name>"` (`"/id"`, `"/round"`). If both give the exact same
    value, merge them.
 4. **Fill absent arguments** from declared `cli.env` environment variables, then from declared `default` values. Values
-   from `cli.env` or `default` are not considered explicitly given for `constraints` (`spec/core.md` 12.5.3).
+   from `cli.env` or `default` are not considered explicitly given for `constraints` (ATIP-0023 1.1).
 5. **Validate the merged input document** against the operation's derived `Input` schema (`UNKNOWN_ARGUMENT`,
    `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment and R2 rules on `id` and `parent` (`INVALID_VALUE`), the query
    profile rules (`spec/annex-query.md`), `constraints` (`CONSTRAINT` or the constraint's `code`), and `validators`
    (the validator's `code`). Every argument error sets `error.field` to the argument's RFC 6901 JSON Pointer (`"/id"`,
    `"/tags/0"`, `"/where/role/$in"`), regardless of whether the value came from argv, `cli.env` or `--input`.
-6. **Execute** the operation (`spec/core.md` 4.4 step 4).
+6. **Execute** the operation (ATIP-0024 1.1 step 4).
 
 When `--input` is not used, steps 2, 4, 5 and 6 run identically on the input document assembled from argv, reporting the
 same error codes and JSON Pointers in `error.field`.
@@ -352,7 +352,7 @@ caller or human user may equally pass `id` as the positional operand and other a
 ### 7.5. Batches
 
 7.5.1. An operation that is not `destructive` MAY accept batch input on the CLI by declaring `input: {maxBytes, batch:
-true, maxItems}` and an output with `batch: true` in its CLI operation document (`spec/core.md` 12.5.4). A batch is
+true, maxItems}` and an output with `batch: true` in its CLI operation document (ATIP-0022 5.3). A batch is
 submitted via `--input` as a JSON array of at least one input document or as NDJSON (7.2.2). A batch with more than
 `input.maxItems` items is refused before execution with `INPUT_TOO_LARGE`, reason `TOO_MANY_ITEMS`, `field` `""`.
 
@@ -424,8 +424,7 @@ In addition to `spec/annex-design.md` S2, every `schema` catalog with `binding: 
    false`, `repeatable: false`, and `cli.position` absent. Neither a `boolean` argument nor an argument with
    `cli.count: true` declares `cli.valueName` or `possibleValues`.
 4. **Default values in `cli`.** Default-valued members of `cli` (`variadic: false`, `commaList: false`, `count: false`,
-   and `valueName` when equal to the argument name converted to `UPPER_SNAKE_CASE`) are omitted (`spec/core.md`
-   12.5.2).
+   and `valueName` when equal to the argument name converted to `UPPER_SNAKE_CASE`) are omitted (ATIP-0022 5.2).
 5. **Batches and artifacts.** An operation has an output with `batch: true` if and only if `input.batch` is `true`, and
    `input.maxItems` is present if and only if `input.batch` is `true`; a `destructive` operation never has
    `input.batch: true`. An output has `mediaType` if and only if its `kind` is `"artifact"`.

@@ -387,7 +387,7 @@ impl Refusal {
         Refusal::unauthenticated("MISSING", "the request has no credential")
     }
 
-    /// A refusal of the operation's own validation (core 4.4 steps 2 and 3): the status of its error (ATIP-0014 Table T3).
+    /// A refusal of the operation's own validation (ATIP-0024 1.1 steps 2 and 3): the status of its error (ATIP-0014 Table T3).
     pub fn of_error(error: Error) -> Refusal {
         Refusal::new(failure_status(&error), error)
     }

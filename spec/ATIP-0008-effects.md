@@ -28,7 +28,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 2. Operations that make no effect
 
-2.1. A refusal (`error.refused: true`), a destructive preview (`spec/core.md` 7.5.1), a call with `dryRun: true` (`spec/core.md` 7.6), `schema` (`spec/core.md` 12),
+2.1. A refusal (`error.refused: true`), a destructive preview (`spec/core.md` 7.5.1), a call with `dryRun: true` (`spec/core.md` 7.6), `schema` (ATIP-0022 1),
 `skills.list` and `skills.get` (`spec/core.md` 12.8), and CLI `--help` or `--version` MUST NOT make any effect (no file, record, cache,
 audit log, telemetry or remote state change), whatever `effectNote` says. Emitting the response on the transport is not
 an effect.

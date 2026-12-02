@@ -1,4 +1,4 @@
-//! Discovery and the checks of what a tool says of itself (ATIP-0018 1, core 12): unknown and missing operations, the tree, the
+//! Discovery and the checks of what a tool says of itself (ATIP-0018 1, ATIP-0022): unknown and missing operations, the tree, the
 //! catalog against the rules of `atip::check`, the `schema` answers, statelessness, collections, examples, and the
 //! `notRun` operations.
 
@@ -243,7 +243,7 @@ fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.tree`: `schema` with no arguments answers a valid `tree` of the run's binding at the claimed level or above, as
-/// the operation `schema` with `meta.schemaVersion` the declared minor (core 12.1, 12.3, ATIP-0009 1.2).
+/// the operation `schema` with `meta.schemaVersion` the declared minor (ATIP-0022 1, 3.1, ATIP-0009 1.2).
 fn tree(ctx: &mut Ctx<'_>) {
     const ID: &str = "L1.tree";
     let Some((_, answer)) = ctx.schema_answers.first().cloned() else {
@@ -346,7 +346,7 @@ fn catalog(ctx: &mut Ctx<'_>) {
 }
 
 /// `L1.schema-answers`: every `schema` answer is what the catalog says for its arguments, the registries answer each of
-/// their entries, and what names nothing is refused with the pointer of its argument (core 12.1, 6.5.3, 6.6.2).
+/// their entries, and what names nothing is refused with the pointer of its argument (ATIP-0022 1, 1.3, 1.4).
 fn schema_answers(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.schema-answers";
     let Some(catalog) = ctx.catalog.clone() else {
@@ -421,8 +421,7 @@ fn schema_answers(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.no-state`: `schema` answers the tree in an empty directory with no fixture variables and writes nothing (core
-/// 12.2.1, ATIP-0008 2).
+/// `L1.no-state`: `schema` answers the tree in an empty directory with no fixture variables and writes nothing (ATIP-0022 2.1, ATIP-0008 2).
 fn no_state(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.no-state";
     let answer = ctx.send(&Request::new("schema", Map::new()).in_state(State::Empty))?;
@@ -453,7 +452,7 @@ fn no_state(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.deterministic`: the tree and each operation document are the same bytes twice (core 12.2.1): stdout on the CLI,
+/// `L1.deterministic`: the tree and each operation document are the same bytes twice (ATIP-0022 2.1): stdout on the CLI,
 /// the body on HTTP.
 fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.deterministic";
@@ -546,7 +545,7 @@ fn collections(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.examples`: every example of a `read` operation runs in the fixture state without a refusal of the stateless steps;
-/// another refusal is for state the checker did not set up, and is a note (core 12.5).
+/// another refusal is for state the checker did not set up, and is a note (ATIP-0022 5.1).
 fn examples(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.examples";
     let mut requests = Vec::new();

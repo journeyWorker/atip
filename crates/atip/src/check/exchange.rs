@@ -155,7 +155,7 @@ fn rendered_step(binding: &str, exchange: &Value, all: &[Value]) -> Option<Value
         .cloned()
 }
 
-/// Whether an answer is a refusal before the operation ran (core 4.4 step 1), which no argument of the operation decides.
+/// Whether an answer is a refusal before the operation ran (ATIP-0024 1.1 step 1), which no argument of the operation decides.
 fn refused_before_the_operation(envelope: Option<&Value>) -> bool {
     let Some(error) = envelope
         .map(|envelope| &envelope["error"])
@@ -642,8 +642,8 @@ fn scenario_problems(
     }
 }
 
-/// The `schema` operation answers the catalog's own documents (core 12), in the binding's projection; arguments that
-/// break its input rules are refused as input before any lookup (core 4.4).
+/// The `schema` operation answers the catalog's own documents (ATIP-0022), in the binding's projection; arguments that
+/// break its input rules are refused as input before any lookup (ATIP-0024 1.1).
 pub fn schema_answer_problems(
     catalog: &Catalog,
     envelope: &Value,
@@ -730,7 +730,7 @@ pub fn schema_answer_problems(
     if bare {
         vec![bad(
             SCHEMA_WARNINGS,
-            "an unknown warning on an empty warning registry carries no expected (core 6.6.2)",
+            "an unknown warning on an empty warning registry carries no expected (ATIP-0022 1.4)",
         )]
     } else {
         Vec::new()
@@ -929,7 +929,7 @@ pub(crate) fn request_answer_problems(
             vec![bad(
                 REQ_FIELD,
                 format!(
-                    "the request is refused at {pointer}, the first check that fails; the answer names {} (core 4.4 step 2)",
+                    "the request is refused at {pointer}, the first check that fails; the answer names {} (ATIP-0024 1.1 step 2)",
                     error.get("field").map_or_else(|| "undefined".to_string(), Value::to_string)
                 ),
             )]

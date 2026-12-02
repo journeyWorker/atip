@@ -42,7 +42,7 @@ fn unsupported(operation: &str, shape: String) -> Problem {
 }
 
 /// What the catalog cannot say of one command of the tree: a word outside the grammar, an alias (nothing is auto-corrected
-/// or kept under another name, Annex S1 items 4 and 5), a hidden command (the catalog would not list what the parser
+/// or kept under another name, ATIP-0024 2.1, ATIP-0004 4), a hidden command (the catalog would not list what the parser
 /// runs), external subcommands.
 fn check(cmd: &Command, id: &str) -> Result<(), Problem> {
     let word = cmd.get_name();

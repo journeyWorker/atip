@@ -1,4 +1,4 @@
-//! The catalog of a clap 4 tree: the CLI binding's `schema` documents (core 12, CLI binding 2.3 and 9.2) projected from the
+//! The catalog of a clap 4 tree: the CLI binding's `schema` documents (ATIP-0022, CLI binding 2.3 and 9.2) projected from the
 //! tree and the tool's table, and a [`Catalog`] built from them.
 //!
 //! clap parses argv, so clap stays the one description of syntax: the collections and operation ids from the subcommand
@@ -13,11 +13,11 @@
 //! that no table entry types, a flag that sets `false`, an option that takes two words) is a [`Problem`] the tool sees when
 //! it builds its catalog, and its test catches; so is a table that does not fit the tree (a row for no command, a command
 //! with no row, an output with no schema, an example that breaks a constraint). The crate supplies the `schema` command
-//! and the `skills` collection ([`schema_command`], [`skills_command`]) and their documents (core 12.1, 12.8), so a tool
+//! and the `skills` collection ([`schema_command`], [`skills_command`]) and their documents (ATIP-0022 1, core 12.8), so a tool
 //! writes neither.
 //!
 //! Shared data is held once: an argument several operations share is defined in `tree.arguments` and named by them
-//! (core 12.3), and a schema several operations share is in the table once ([`Table::schema`]); an operation's `schemas`
+//! (ATIP-0022 3.1), and a schema several operations share is in the table once ([`Table::schema`]); an operation's `schemas`
 //! answer carries a copy only of the schemas its outputs reach.
 
 mod arg;
@@ -151,7 +151,7 @@ impl ArgRow {
     }
 }
 
-/// What the table says of one operation: what clap does not know (core 7, 12.5). Built with [`Op::read`], [`Op::write`]
+/// What the table says of one operation: what clap does not know (core 7, ATIP-0022 5). Built with [`Op::read`], [`Op::write`]
 /// or [`Op::destructive`] and the methods below, and given to [`Table::op`] under the operation's id.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Op {
@@ -172,7 +172,7 @@ pub struct Op {
     pub examples: Vec<Value>,
     /// `input.maxBytes`.
     pub max_bytes: u64,
-    /// `input.maxItems` of an operation that accepts a CLI batch (core 12.5, CLI binding 7.5).
+    /// `input.maxItems` of an operation that accepts a CLI batch (ATIP-0022 5.1, CLI binding 7.5).
     pub batch: Option<u64>,
     /// The rows of its arguments, by argument name.
     pub arguments: BTreeMap<String, ArgRow>,
@@ -359,7 +359,7 @@ impl Op {
     }
 }
 
-/// What the table says of one collection (ATIP-0018 1.2, core 12.3): what clap does not know. Its summary is the `about` of its
+/// What the table says of one collection (ATIP-0018 1.2, ATIP-0022 3.1): what clap does not know. Its summary is the `about` of its
 /// command.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Collection {
@@ -457,14 +457,14 @@ impl Table {
         }
     }
 
-    /// `tree.surface` (core 12.3): `v1`, `v2`, …
+    /// `tree.surface` (ATIP-0022 3.1): `v1`, `v2`, …
     #[must_use]
     pub fn surface(mut self, surface: impl Into<String>) -> Table {
         self.surface = surface.into();
         self
     }
 
-    /// The collection `name`, in declared order: a parent before its children (core 12.3). Every collection of the tree
+    /// The collection `name`, in declared order: a parent before its children (ATIP-0022 3.1). Every collection of the tree
     /// has one; at L2 the crate's `skills` may be named with [`Collection::new`] to place it, and is last otherwise.
     #[must_use]
     pub fn collection(mut self, name: impl Into<String>, collection: Collection) -> Table {
@@ -478,7 +478,7 @@ impl Table {
         self
     }
 
-    /// An argument several operations share, by argument name (core 12.3): it is defined once in `tree.arguments` by the
+    /// An argument several operations share, by argument name (ATIP-0022 3.1): it is defined once in `tree.arguments` by the
     /// first operation (in tree order) that has it, and an operation whose own differs defines it in full. The arguments
     /// that are `global` on the root command are shared without being named here.
     #[must_use]

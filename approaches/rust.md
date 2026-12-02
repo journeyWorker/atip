@@ -164,7 +164,7 @@ refused when it does not parse; a default computed at run time is no clap defaul
 A domain (ATIP-0020) comes from the table: clap's ranged parsers keep their bounds private. `domain::profile_problems`
 checks it, including the restricted I-Regexp form of a `pattern` and its compilation by the `regex` crate, and
 `domain::admits` judges a value without a JSON Schema validator. Checks outside the profile are validators with their
-`rejects` (core 12.5.3).
+`rejects` (ATIP-0023 1.1).
 
 ### 3.3 Output schemas
 

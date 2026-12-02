@@ -37,10 +37,10 @@ pub enum State {
     /// The one copy every shared request of the run uses (the interface mode, whose requests write nothing by contract).
     Shared,
     /// An empty directory and `HOME` and a minimal environment: no fixture state and no fixture variables
-    /// (`schema` answers without state, core 12.2.1).
+    /// (`schema` answers without state, ATIP-0022 2.1).
     Empty,
     /// An empty directory and `HOME` with the fixture's variables: the state before `setup` (the stateless checks of
-    /// core 4.4 read no state).
+    /// ATIP-0024 1.1 read no state).
     WithoutSetup,
 }
 

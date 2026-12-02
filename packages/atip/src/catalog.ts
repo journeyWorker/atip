@@ -1,8 +1,8 @@
 /**
- * The catalog (core 12): one declaration per operation and per collection becomes the CLI catalog, the full one (core
+ * The catalog (ATIP-0022): one declaration per operation and per collection becomes the CLI catalog, the full one (core
  * 12.2.2); `projectCatalog` gives the catalog another binding serves (no `cli`, no batch, no artifact, no `path` argument
  * without a shared file system). The tree lists the collections and the operations in the order the tool declares them
- * (core 12.3), the package's own `schema`, `skills.list`, `skills.get` and `skills` where the tool places them with
+ * (ATIP-0022 3.1), the package's own `schema`, `skills.list`, `skills.get` and `skills` where the tool places them with
  * `builtin`, else last. R1 to R5 and the shape rules of the standard verbs (ATIP-0018 1) are checked here, when the tool is
  * defined.
  */
@@ -40,7 +40,7 @@ export interface GuideSpec {
 }
 
 /**
- * Where the package's own operations and collection stand in the tool's declared order (core 12.3): `schema`,
+ * Where the package's own operations and collection stand in the tool's declared order (ATIP-0022 3.1): `schema`,
  * `skills.list` and `skills.get` in `operations`, `skills` in `collections`. One the tool does not place comes last.
  */
 export const builtin = {
@@ -59,7 +59,7 @@ export interface ToolSpec {
   readonly name: string;
   readonly version: string;
   readonly level: Level;
-  /** The surface version segment (core 12.3, `v1`): the first path segment on HTTP. */
+  /** The surface version segment (ATIP-0022 3.1, `v1`): the first path segment on HTTP. */
   readonly surface: string;
   /** The collections in catalog order, each parent before its children; `builtin.skills` places the guide collection. */
   readonly collections?: ReadonlyArray<Collection | typeof builtin.skills>;
@@ -78,7 +78,7 @@ export interface ToolSpec {
 export interface CatalogOperation {
   readonly document: JsonObject;
   readonly schemas: JsonObject;
-  /** The full argument set (Annex S2): own, shared and reserved ones, `fields` when implied. */
+  /** The full argument set (ATIP-0022 7): own, shared and reserved ones, `fields` when implied. */
   readonly arguments: ReadonlyArray<AnyArgument>;
   /** The defined operation; absent for `schema`, `skills.list` and `skills.get`. */
   readonly definition?: AnyOperation;
@@ -94,7 +94,7 @@ export interface Catalog {
   readonly stdio: boolean;
   readonly surface: string;
   readonly tree: JsonObject;
-  /** The collection documents (core 12.4), in tree order. */
+  /** The collection documents (ATIP-0022 4.1), in tree order. */
   readonly collections: ReadonlyMap<string, JsonObject>;
   /** The operations, in tree order. */
   readonly operations: ReadonlyMap<string, CatalogOperation>;
@@ -209,7 +209,7 @@ const skillsGet = (guides: ReadonlyArray<GuideSpec>): CatalogOperation => {
 
 // ---------------------------------------------------------------------------------------------------- operations
 
-/** The codes an operation document leaves implied (core 12.5.2), CLI-only ones included. */
+/** The codes an operation document leaves implied (ATIP-0022 5.2), CLI-only ones included. */
 export const impliedCodes = (document: JsonObject, args: ReadonlyArray<AnyArgument>): ReadonlyArray<string> => {
   const names = new Set(args.map((argument) => argument.name));
   const input = isJsonObject(document["input"]) ? document["input"] : {};
@@ -425,14 +425,14 @@ const treeEntry = (document: JsonObject): JsonObject => ({
 /** The CLI catalog of a tool: every operation and collection in declared order, `cli` members included. */
 export const buildCatalog = (spec: ToolSpec): Catalog => {
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(spec.name)) throw new Error(`${spec.name}: a tool name is kebab-case (ATIP-0001 1.5)`);
-  if (!/^v[1-9][0-9]*$/.test(spec.surface)) throw new Error(`${spec.surface}: the surface is v1, v2, … (core 12.3)`);
+  if (!/^v[1-9][0-9]*$/.test(spec.surface)) throw new Error(`${spec.surface}: the surface is v1, v2, … (ATIP-0022 3.1)`);
   const l2 = spec.level === "L2";
   const guides = spec.guides ?? [];
   if (l2 && guides.length === 0) throw new Error(`${spec.name}: an L2 tool serves skills.list and skills.get and has a guide (core 12.8)`);
   for (const guide of guides)
     if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(guide.id) || guide.id.length > 64 || guide.description.length < 1 || guide.description.length > 1024)
       throw new Error(`guide ${guide.id}: an id is kebab-case, at most 64 characters, and a description 1 to 1,024 characters (core 12.8.1)`);
-  // the collections, in declared order: each parent before its children (core 12.3)
+  // the collections, in declared order: each parent before its children (ATIP-0022 3.1)
   const collectionOrder: Array<CollectionSpec> = [];
   for (const entry of spec.collections ?? []) {
     if (isBuiltin(entry)) {
@@ -445,7 +445,7 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
     if (collectionOrder.some((seen) => seen.collection === name)) throw new Error(`collection ${name} is declared twice (ATIP-0018 1.3 R4)`);
     if (collection.parent !== undefined) {
       const parent = collectionOrder.find((seen) => seen.collection === collection.parent);
-      if (parent === undefined) throw new Error(`collection ${name}: its parent ${collection.parent} is declared before it (core 12.3)`);
+      if (parent === undefined) throw new Error(`collection ${name}: its parent ${collection.parent} is declared before it (ATIP-0022 3.1)`);
       if (parent.parent !== undefined || parent.singleton === true || parent.collection === "skills")
         throw new Error(`collection ${name}: its parent ${parent.collection} has no parent, is no singleton and is not skills (ATIP-0018 1.2)`);
     }
@@ -503,13 +503,13 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
   const collectionDocuments = new Map<string, JsonObject>();
   for (const collection of collectionOrder) {
     const own = entries.filter((entry) => splitId(entry["operation"] as string).collection === collection.collection);
-    if (own.length === 0) throw new Error(`collection ${collection.collection} has no operation (core 12.4)`);
+    if (own.length === 0) throw new Error(`collection ${collection.collection} has no operation (ATIP-0022 4.1)`);
     if (collection.item !== undefined) {
       const name = collection.item;
       const holds = [...operations.entries()].some(
         ([id, operation]) => splitId(id).collection === collection.collection && Object.hasOwn(operation.schemas["schemas"] as JsonObject, name),
       );
-      if (!holds) throw new Error(`collection ${collection.collection}: item ${name} is in the schemas of none of its operations (core 12.4)`);
+      if (!holds) throw new Error(`collection ${collection.collection}: item ${name} is in the schemas of none of its operations (ATIP-0022 4.1)`);
     }
     collectionDocuments.set(collection.collection, { kind: "collection", ...collectionSummary(collection), operations: own });
   }

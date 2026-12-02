@@ -6,7 +6,7 @@
 //! the first line is the one to show. A line is `<rule id>: <text>` ([`rule_of`] reads the id), the rule ids of
 //! `scripts/check.ts`.
 //!
-//! - [`catalog_problems`]: Annex S2 and the rules of each binding's catalog (core 12.2), the domains (ATIP-0020), the
+//! - [`catalog_problems`]: Annex S2 and the rules of each binding's catalog (core 12.2.2), the domains (ATIP-0020), the
 //!   `fields` of an output (Annex F), the `schemas` answers and the registries (ATIP-0002, ATIP-0003).
 //! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive, the
 //!   relations of the operation, the identifiers and the query profile (ATIP-0018 1.4, ATIP-0019 4, Annex Q); a value of the CLI's `--input`

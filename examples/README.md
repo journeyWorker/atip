@@ -60,7 +60,7 @@ rule (agreement between the tree and the documents is what the `schema-tree-*` c
 `"mcp"` is judged in the catalog that binding serves (the full catalog less what it omits, core 12.2.2), so the
 `schema-tree-acme.http-*` cases break the rules of Annex S2 rule 16 and nothing else.
 
-The invalid `input-acme.*-before-*.json` documents break two classes of core 4.4 step 2 at once, one pair per adjacent
+The invalid `input-acme.*-before-*.json` documents break two classes of ATIP-0024 1.1 step 2 at once, one pair per adjacent
 boundary (limits, `id`/`parent`, the query profile, `maxLimit`, `Input`: required, then unknown keys, then values); the
 manifest line names the class that is reported. A `search` answer lists entries of the tree unchanged, in the tool's own
 order (`schema-tree-acme.search-ranked.json`).
@@ -80,7 +80,7 @@ must equal), `from` (`{exchange, next}`: the request is the rendering, Table T9 
 The answer of a few operations is fixed by their arguments alone (`build` decides from `quiet` and `verbose`, and reads no
 store): within one session, equal arguments get equal answers anywhere, whatever happens between. Left out of the comparison
 are the requests refused before the operation runs, for a reason that is no argument of it: no credential or an invalid one,
-a framing failure, `WRONG_TOOL` (core 4.4 step 1). No such rule holds for the other operations (a monitor answers `working`,
+a framing failure, `WRONG_TOOL` (ATIP-0024 1.1 step 1). No such rule holds for the other operations (a monitor answers `working`,
 then `completed`). `mcp/invalid/stream-equal-arguments-other-answer.json` and
 `http/invalid/build-answer-changes-after-unrelated-write.json` are the two witnesses.
 

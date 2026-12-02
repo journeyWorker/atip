@@ -115,7 +115,7 @@ fn schema_hint(resolved: &Resolved, text: &str) -> Hint {
 
 /// Resolves the command words `words` over the CLI catalog (CLI binding 2.1, ATIP-0018 1.2): the first word is a root
 /// operation or a collection, the second the verb of a collection's operation. There are no aliases and no
-/// abbreviations (Annex S1 items 4 and 5).
+/// abbreviations (ATIP-0024 2.1, ATIP-0004 4).
 ///
 /// # Errors
 /// `OPERATION_NOT_FOUND` for a word that names nothing, with `received` the word, `expected` the ids valid at that

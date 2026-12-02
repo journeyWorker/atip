@@ -1,4 +1,4 @@
-//! The CLI processing of one request, steps 1–3 of core 4.4 as CLI binding 7.3.2 orders them, for one operation.
+//! The CLI processing of one request, steps 1–3 of ATIP-0024 1.1 as CLI binding 7.3.2 orders them, for one operation.
 //!
 //! [`read`] turns what a parse of the tool's clap command left (`ArgMatches`) and the process around it (the environment,
 //! stdin, files: [`Host`]) into the operation's input document, or into the refusal that stops the request:
@@ -55,7 +55,7 @@ pub struct Spec<'a> {
     /// The operation id.
     pub operation: &'a str,
     /// The full argument set: its own, the shared and reserved ones it names, and `fields` when an output declares it
-    /// (ATIP-0019 5.1, Annex S2).
+    /// (ATIP-0019 5.1, ATIP-0022 7).
     pub arguments: &'a [Argument],
     pub constraints: &'a [Constraint],
     pub input: InputDoc,
@@ -472,7 +472,7 @@ fn words_value(argument: &Argument, words: &[String]) -> Result<Value, Vec<Error
     }
 }
 
-/// Several errors of one class as one (ATIP-0002 1.1, core 4.4 step 2): the one error when there is one, else the first one's
+/// Several errors of one class as one (ATIP-0002 1.1, ATIP-0024 1.1 step 2): the one error when there is one, else the first one's
 /// code, reason and field with every error in `details`. `None` for none.
 fn combine(mut errors: Vec<Error>) -> Option<Error> {
     match errors.len() {
@@ -776,7 +776,7 @@ fn element(argument: &Argument, value: &Value) -> Result<Value, (String, Vec<Str
     Ok(value)
 }
 
-/// Validates an input document against the `Input` the operation's arguments derive (step 2 of core 4.4, step 5 of CLI
+/// Validates an input document against the `Input` the operation's arguments derive (step 2 of ATIP-0024 1.1, step 5 of CLI
 /// binding 7.3.2), without a JSON Schema validator: no unknown key, every required argument present, every value of its
 /// type, in `possibleValues` and inside its domain; `null` is refused. Returns the document normalised: a whole number as an
 /// integer, and a `false` boolean left out unless its default is `true`.
@@ -786,7 +786,7 @@ fn element(argument: &Argument, value: &Value) -> Result<Value, (String, Vec<Str
 /// argument or element (`/tags/0`), `expected` and `suggestions` where a closed set applies; several errors of one class
 /// are the first's code, reason and field with all of them in `details`.
 ///
-/// The checks run in the classes of core 4.4 step 2, and the first class that fails is the answer: (a) `query.limits` on
+/// The checks run in the classes of ATIP-0024 1.1 step 2, and the first class that fails is the answer: (a) `query.limits` on
 /// `where` and `include` ([`query::limits`], `INPUT_TOO_LARGE`); (b) `id`, then `parent` ([`query::identifiers`]); (c)
 /// the query profile ([`query::profile`]); (d) `maxLimit` ([`query::max_limits`]); (e) the `Input` schema: required
 /// arguments, then unknown keys, then values.
@@ -1010,7 +1010,7 @@ fn constraint_error(spec: &Spec<'_>, constraint: &Constraint, given: &Map<String
     }
 }
 
-/// Checks the `constraints` (step 3 of core 4.4) on the arguments the caller gave: an argument filled from a default or an
+/// Checks the `constraints` (step 3 of ATIP-0024 1.1) on the arguments the caller gave: an argument filled from a default or an
 /// environment variable is not given.
 ///
 /// # Errors
@@ -1083,7 +1083,7 @@ impl Host for NoProcess {
     }
 }
 
-/// The request an HTTP or MCP body gives once it is framed (core 4.4 steps 2–3): the defaults filled (no `cli.env`, which
+/// The request an HTTP or MCP body gives once it is framed (ATIP-0024 1.1 steps 2–3): the defaults filled (no `cli.env`, which
 /// is a CLI source), the document validated against `Input`, the constraints and the pairing of `commit` and
 /// `planDigest` checked.
 ///

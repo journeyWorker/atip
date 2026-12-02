@@ -1,5 +1,5 @@
 /**
- * Declaring an operation (ATIP-0018 1, ATIP-0019 1, core 12.5): `defineOperation` takes the operation id, the input (one member per named
+ * Declaring an operation (ATIP-0018 1, ATIP-0019 1, ATIP-0022 5): `defineOperation` takes the operation id, the input (one member per named
  * argument, a zod object or an Effect Schema struct, D51), the effect and idempotency, the outputs and the errors, and
  * the handler. The argument objects of the catalog are derived from the input's members in `schemas.ts`; the helpers
  * for reserved, shared, `path` and `json` arguments are in `zod.ts` and `effect.ts`.
@@ -108,7 +108,7 @@ export const reservedDocument = (name: string): Omit<ArgumentDocument, "help"> =
 
 // ---------------------------------------------------------------------------------------------------- outputs
 
-/** A report output (core 12.5.4). */
+/** A report output (ATIP-0022 5.3). */
 export interface ReportOutput<S extends OutputSchema = OutputSchema> {
   readonly kind: "report";
   readonly name: string;
@@ -129,7 +129,7 @@ export interface StreamOutput<S extends OutputSchema = OutputSchema, V extends O
   readonly when?: string;
 }
 
-/** An artifact output (core 12.5.4): raw bytes of `mediaType` in CLI text mode, `data` of `schema` in JSON mode. */
+/** An artifact output (ATIP-0022 5.3): raw bytes of `mediaType` in CLI text mode, `data` of `schema` in JSON mode. */
 export interface ArtifactOutput<S extends OutputSchema = OutputSchema> {
   readonly kind: "artifact";
   readonly name: string;
@@ -179,7 +179,7 @@ export type EventData<O extends ReadonlyArray<AnyOutput>> = Extract<O[number], S
 
 // ---------------------------------------------------------------------------------------------------- constraints
 
-/** A stateless relation between arguments (core 12.5.3). */
+/** A stateless relation between arguments (ATIP-0023 1.1). */
 export type Constraint =
   | {
       readonly rule: "atLeastOne" | "exactlyOne" | "atMostOne";
@@ -220,7 +220,7 @@ export const forbids = (name: string, forbid: ReadonlyArray<string>, values?: Re
 });
 
 /**
- * A validator (core 12.5.3): a stateless check outside domains and constraints, with its registered refusal code.
+ * A validator (ATIP-0023 1.1): a stateless check outside domains and constraints, with its registered refusal code.
  * `check` returns nothing for a valid document, or the refusal's reason, message and field (default the first named
  * argument). `rejects` are input documents it refuses, for the `schemas` answer.
  */
@@ -379,7 +379,7 @@ export interface OperationSpec<
   readonly schemas?: Readonly<Record<string, JsonSchema>>;
   /** A CLI batch (binding-cli 7.5): its report output and the most items one batch takes. */
   readonly batch?: { readonly name: string; readonly schema: OutputSchema; readonly when?: string; readonly maxItems: number };
-  /** `input.maxBytes` (core 12.5), default 65536. */
+  /** `input.maxBytes` (ATIP-0022 5.1), default 65536. */
   readonly maxBytes?: number;
   readonly examples: ReadonlyArray<JsonObject>;
   /** `x-` members of the operation document (ATIP-0004 3.1). */
@@ -389,7 +389,7 @@ export interface OperationSpec<
   /**
    * The request's context (ATIP-0001 1.6): the values of the context arguments the operation uses, given or resolved from
    * the environment or the workspace, under their camelCase names. It runs after validation and before an
-   * `idempotencyKey` is reserved (core 4.4 step 4). Its result is `meta.context` on every answer of the operation and
+   * `idempotencyKey` is reserved (ATIP-0024 1.1 step 4). Its result is `meta.context` on every answer of the operation and
    * `context.context` in the handler, and is part of a key's scope (core 7.4 step 1): one key in two contexts is two
    * keys. A failure refuses the request before the handler runs. Only a resolver gives an answer `meta.context`.
    */
@@ -419,7 +419,7 @@ export interface Operation<
 export type AnyOperation = Operation<any, any, any>;
 
 /**
- * One operation (ATIP-0018 1, ATIP-0019 1, core 12.5). A `destructive` operation takes `{ plan, commit }`; any other takes one handler.
+ * One operation (ATIP-0018 1, ATIP-0019 1, ATIP-0022 5). A `destructive` operation takes `{ plan, commit }`; any other takes one handler.
  * The handler's error channel is the declared errors' failures and the core codes' (`CoreErrors`).
  */
 export function defineOperation<
@@ -485,9 +485,9 @@ export function defineOperation<
     if (extra !== undefined) throw new Error(`${id}: delete takes no argument ${extra} (ATIP-0018 1.5)`);
   }
   if (spec.outputs.length === 0) throw new Error(`${spec.operation}: an operation has at least one output`);
-  if (spec.examples.length === 0) throw new Error(`${spec.operation}: an operation has at least one example (core 12.5)`);
+  if (spec.examples.length === 0) throw new Error(`${spec.operation}: an operation has at least one example (ATIP-0022 5.1)`);
   if (spec.outputs.filter((output) => output.kind === "stream").length > 1)
-    throw new Error(`${spec.operation}: at most one stream output (core 12.5.4)`);
+    throw new Error(`${spec.operation}: at most one stream output (ATIP-0022 5.3)`);
   if (spec.outputs.some((output) => output.kind === "stream") && names.includes("idempotencyKey"))
     throw new Error(`${spec.operation}: this package replays no stream; a stream operation takes no idempotencyKey`);
   if (spec.batch !== undefined && spec.effect === "destructive")

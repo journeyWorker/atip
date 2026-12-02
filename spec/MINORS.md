@@ -29,3 +29,6 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0019` | 1.0 | draft | Input document |
 | `ATIP-0020` | 1.0 | draft | Argument domains |
 | `ATIP-0021` | 1.0 | draft | Steps |
+| `ATIP-0022` | 1.0 | draft | Catalog |
+| `ATIP-0023` | 1.0 | draft | Argument constraints |
+| `ATIP-0024` | 1.0 | draft | Request processing |

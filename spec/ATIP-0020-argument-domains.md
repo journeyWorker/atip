@@ -20,7 +20,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 1. Domains
 
-1.1. A `domain` (`spec/core.md` 12.5) states every restriction
+1.1. A `domain` (ATIP-0019 5.1) states every restriction
 of an argument's own value, beyond its `valueType`, that the operation enforces without reading state. It is a subset
 of JSON Schema draft 2020-12 that tools and callers can check locally across engines. Why each restriction exists, and
 the cross-engine evidence: `scripts/regex-cases.json`.
@@ -39,7 +39,7 @@ Besides these, a domain MAY carry the annotations `title`, `description`, `$comm
 tool, alongside standard JSON Schema formats such as `"date"` and `"date-time"`). No other keyword is allowed (no
 `$ref`, `anyOf`, `oneOf`, `allOf`, `not`, `if`). The check is structural: a `properties` member *named* `$ref` is
 allowed. `format` asserts nothing; an operation that refuses values not in a format (such as an invalid CEL expression)
-declares a validator (`spec/core.md` 12.5.3). A stateless check outside this profile is a validator, never a
+declares a validator (ATIP-0023 1.1). A stateless check outside this profile is a validator, never a
 precondition.
 
 ## 3. Patterns

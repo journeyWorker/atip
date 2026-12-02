@@ -1,5 +1,5 @@
 /**
- * The transport-free core (core 4.4): `handle({operation, arguments})` resolves the operation in the catalog of a
+ * The transport-free core (ATIP-0024 1.1): `handle({operation, arguments})` resolves the operation in the catalog of a
  * binding, validates the input document against the derived `Input`, the constraints and the validators, reserves an
  * idempotency key, runs the handler, and answers one envelope or a stream of lines ending in one. Preview and commit
  * (7.5), paging and field selection (8), accepted work and monitors (9), steps and hints (11) are built here, so every
@@ -309,7 +309,7 @@ export const unresolved = (core: Core, catalog: Catalog, id: string): Envelope =
 
 // ---------------------------------------------------------------------------------------------------- validating
 
-/** A document that passed steps 1-3 of core 4.4. */
+/** A document that passed steps 1-3 of ATIP-0024 1.1. */
 export interface Validated {
   /** The handler's arguments: the input schema's decoded document, with its defaults. */
   readonly values: unknown;
@@ -333,7 +333,7 @@ export const schemaVersionOf = (operation: CatalogOperation, batch = false): str
 const given = (document: JsonObject, name: string, defaults: ReadonlyMap<string, Json>): boolean =>
   Object.hasOwn(document, name) && !(defaults.has(name) && sortedJson(document[name] as Json) === sortedJson(defaults.get(name) as Json));
 
-/** The first constraint of an operation the explicit arguments break (core 12.5.3), with the pointer to fix it. */
+/** The first constraint of an operation the explicit arguments break (ATIP-0023 1.1), with the pointer to fix it. */
 const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): ToolFailure | undefined => {
   const constraints = (operation.document["constraints"] as ReadonlyArray<JsonObject> | undefined) ?? [];
   const names = new Set(operation.arguments.map((argument) => argument.name));
@@ -430,7 +430,7 @@ const relationsOf = (operation: CatalogOperation, include: Json | undefined): Re
 };
 
 /**
- * Steps 2 and 3 of core 4.4 for one input document. Step 2 runs its classes in the fixed order of the spec, and the
+ * Steps 2 and 3 of ATIP-0024 1.1 for one input document. Step 2 runs its classes in the fixed order of the spec, and the
  * answer is the first class that fails: (a) `query.limits` on `where` and `include`; (b) on `id`, then `parent`, the
  * pattern, the dot-segment rule, then R2; (c) the query profile on `where`, `sort`, then `include`; (d) `maxLimit` on
  * `limit`, then on each relation's `limit` in declared order; (e) the `Input` schema: required arguments, unknown keys,
@@ -596,7 +596,7 @@ const run = async <D>(code: () => Effect.Effect<D, unknown>): Promise<Outcome<D>
 };
 
 /**
- * The request's context from the operation's resolver (ATIP-0001 1.6, core 4.4 step 4): `undefined` without one, the failure it
+ * The request's context from the operation's resolver (ATIP-0001 1.6, ATIP-0024 1.1 step 4): `undefined` without one, the failure it
  * answered, or `INTERNAL` for a defect. It runs before a key is reserved, so nothing has happened when it fails.
  */
 const resolveContext = async (
@@ -700,7 +700,7 @@ const refusal = (envelope: Envelope): boolean => {
   return isJsonObject(error) && error["refused"] === true;
 };
 
-/** Runs a validated request: preview and commit, the handler (core 4.4 step 4). */
+/** Runs a validated request: preview and commit, the handler (ATIP-0024 1.1 step 4). */
 const execute = async (
   core: Core,
   catalog: Catalog,
@@ -886,7 +886,7 @@ const schemaFailure = (core: Core, failure: ToolFailure): Answer_ =>
 const refusedSelector = (field: string): ToolFailure =>
   failureOf("INPUT_INVALID", { message: "the schema operation refuses this selector", reason: "INVALID_VALUE", field });
 
-/** The `schema` operation (core 12.1) over a binding's catalog. */
+/** The `schema` operation (ATIP-0022 1) over a binding's catalog. */
 const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ => {
   const answer = (data: JsonObject): Answer_ => ({ kind: "envelope", envelope: { ok: true, data, meta: baseMeta(catalog, "schema", CONTRACT_VERSION) } });
   if (args["errors"] === true) return answer({ kind: "errors", errors: catalog.errors as unknown as Json });
@@ -1038,7 +1038,7 @@ export const tooLarge = (core: Core, operation: CatalogOperation, bytes: number)
   );
 };
 
-/** One request on a binding's catalog (core 4.4), to one envelope or a stream. */
+/** One request on a binding's catalog (ATIP-0024 1.1), to one envelope or a stream. */
 export const handle = async (
   core: Core,
   catalog: Catalog,
@@ -1087,7 +1087,7 @@ export const handle = async (
   };
   const definition = operation.definition as AnyOperation;
   const request_ = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: validated.echo };
-  // the context, before a key is reserved (core 4.4 step 4); every answer from here on carries it (5.7)
+  // the context, before a key is reserved (ATIP-0024 1.1 step 4); every answer from here on carries it (5.7)
   const resolved = await resolveContext(definition, validated, request_);
   if (resolved instanceof ToolFailure) return single(operationFailure(core, operation, validated, resolved));
   let started = false;

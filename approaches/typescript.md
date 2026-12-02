@@ -72,7 +72,7 @@ thing publish the same catalog.
 4. **Tags for value types and sharing.** Each library's helpers put an `x-atip` tag in the schema's metadata:
    - `pathArgument()` tags a string as `valueType: "path"`.
    - `jsonArgument(domain)` tags a non-null JSON schema with `valueType: "json"` and its catalog `domain` object.
-   - `sharedArgument(name, schema)` tags an argument shared across operations (`core 12.3`): the operation document
+   - `sharedArgument(name, schema)` tags an argument shared across operations (`ATIP-0022 3.1`): the operation document
      lists `"name"` as a string reference, and `buildCatalog` lifts the derived argument object into `tree.arguments`.
      An operation that uses it otherwise (optional where the others require it) is refused, naming the operation.
   - `reserved.<name>` tags one of the fixed-shape reserved arguments (`id`, `parent`, `where`, `sort`, `include`,
@@ -90,7 +90,7 @@ An argument check its JSON Schema leaves out is refused: a zod `.refine()` anywh
 a check after a `.transform()` or on the `out` side of a `.pipe()`, an Effect filter without a JSON Schema, a pattern
 without the `u` flag, and an Effect filter on the decoded side of a transformation (`Schema.NumberFromString.check(...)`;
 Effect publishes the encoded side). A domain states every restriction of the argument's value (ATIP-0020), so such a
-check is a validator (`core 12.5.3`). One looser fragment is accepted: a length bound counts UTF-16 code units in
+check is a validator (`ATIP-0023 1.1`). One looser fragment is accepted: a length bound counts UTF-16 code units in
 JavaScript and code points in JSON Schema, in both libraries.
 
 ### 1.3 Publishing output schemas
@@ -98,7 +98,7 @@ JavaScript and code points in JSON Schema, in both libraries.
 `outputJson` (`src/schemas.ts`) publishes an output schema through its adapter, or as it stands for a JSON Schema. The
 named schemas (zod's `$defs`, Effect's schemas with an `identifier` annotation) go to the operation's `schemas` under
 `#/schemas/<Name>`. Every published schema, the operation's own `schemas` included, must keep to the JSON Schema subset
-of Annex S2 rule 17 (no `if`/`then`/`else`, `unevaluated*`, `dependentRequired`, `dependentSchemas` or
+of ATIP-0022 7 rule 17 (no `if`/`then`/`else`, `unevaluated*`, `dependentRequired`, `dependentSchemas` or
 `dependencies`); `defineTool` refuses one that does not, naming the operation and the schema.
 
 The two libraries write the same output in different words: Effect states the safe-integer bounds of `Schema.Int`,
@@ -114,10 +114,10 @@ builds that exact draft 2020-12 object schema (`type: "object"`, `additionalProp
 implied when an output declares field selection, `$ref`s to `#/schemas/Where` and `#/schemas/Include` (Annex Q6), and
 `limit.maximum` from the collection's `query.limits.maxLimit`.
 
-At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `core 4.4` in order:
+At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `ATIP-0024 1.1` in order:
 
 1. **Step 2 (input document against `query.limits`, `id`/`parent`, the query profile, `maxLimit` and `Input`).** It
-   checks that the input is a JSON object, then checks its classes in the fixed order of `core 4.4` step 2 (`src/query.ts`,
+   checks that the input is a JSON object, then checks its classes in the fixed order of ATIP-0024 1.1` step 2 (`src/query.ts`,
    `src/core.ts`): (a) `query.limits` on `where` and `include`; (b) the pattern, dot-segment and R2 rules on `id`, then
    `parent`; (c) the query profile on `where`, `sort`, then `include`; (d) `maxLimit` on `limit`, then on each
    relation's `limit` in declared order; (e) the `Input` schema: every missing required argument (`MISSING_ARGUMENT`),
@@ -354,24 +354,24 @@ reach production:
   type, a check its JSON Schema leaves out, a restriction of a repeatable argument's list, and a domain outside ATIP-0020
   (`src/domain.ts`). Each refusal names the operation, the argument and the rule.
 - **`outputJson` and `assertPublishable` (`src/schemas.ts`):** refuse a published schema (an output, an event, a batch
-  report or a named schema) outside the subset of Annex S2 rule 17.
+  report or a named schema) outside the subset of ATIP-0022 7 rule 17.
 - **`defineCollection` (`src/collection.ts`) and `defineOperation` (`src/operation.ts`):** checks the collection and
   operation id grammar (`[collection "."] verb`, kebab-case words, at most 64 characters, `ATIP-0018 1.1`), rejects the
   reserved names `schema` and `skills` (ATIP-0018 1.3` R5), checks the five standard verbs (`list`, `get`, `create`,
   `update`, `delete`) and requires `on: "collection"` or `on: "item"` on custom collection actions (`ATIP-0018 1.5`),
   checks the collection's query registry (Annex Q), enforces that `idempotency` is declared if and only if `effect` is
   `"write"` or `"destructive"` (`ATIP-0008 3`), requires `{ plan, commit }` plus `commit` and `planDigest` inputs on
-  `destructive` operations (`core 7.5.1`), requires at least one output and at least one example (`core 12.5`), allows
+  `destructive` operations (`core 7.5.1`), requires at least one output and at least one example (`ATIP-0022 5.1`), allows
   at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on `destructive` operations
   (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is `REQUIRED`, of an operation that
   takes `idempotencyKey` and is neither `read` nor `replay-safe` (`core 7.4` step 5).
 - **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`ATIP-0001 1.5`) and
-  `surface` (`^v[1-9][0-9]*$`, `core 12.3`), requires at least one guide at `level: "L2"` (`core 12.8`), enforces the
-  collision and shape rules R1 to R5 and parent-before-child collection order (`ATIP-0018 1`, `core 12.3`), requires
+  `surface` (`^v[1-9][0-9]*$`, `ATIP-0022 3.1`), requires at least one guide at `level: "L2"` (`core 12.8`), enforces the
+  collision and shape rules R1 to R5 and parent-before-child collection order (`ATIP-0018 1`, `ATIP-0022 3.1`), requires
   `reserved.id` on item operations and `reserved.parent` on operations of a child collection, checks that `where`,
   `sort` and `include` appear only on `read` operations of a collection with a query registry (`core 8.3`), rejects a
   `sharedArgument` one operation declares otherwise, rejects an explicit `fields` argument when an output already
-  implies it (`ATIP-0019 5.1`), validates every operation's `examples` through `validate` (Annex S2 rule 11), verifies
+  implies it (`ATIP-0019 5.1`), validates every operation's `examples` through `validate` (ATIP-0022 7 rule 11), verifies
   that every `async.monitor` is a `read` operation of the tool taking `id`, `wait` and `timeout` (`core 9.1`), requires
   an `idempotency` store on `defineTool` when any operation takes `idempotencyKey` (`core 7.4`), checks that every error
   code listed on an operation is in the error registry, and checks on each example that `reconciliation.inspect` names a
@@ -406,8 +406,7 @@ its world and idempotency keys as files in the working directory) and `test/serv
    `bun run smoke` runs the built `dist/` package on both Node and Bun.
 6. **Schema refusals (`test/schemas.test.ts`).** Each refusal of section 4 that depends on a schema library, for zod
    and Effect Schema: a check without a JSON Schema, a pattern without the `u` flag, `Schema.optional`, `Schema.Number`,
-   a pattern outside I-Regexp, a list restriction, a shared argument declared twice, and published schemas outside Annex
-   S2 rule 17.
+   a pattern outside I-Regexp, a list restriction, a shared argument declared twice, and published schemas outside ATIP-0022 7 rule 17.
 7. **Idempotency keys (`test/idempotency.test.ts`).** A refusal frees a key and a waiter runs; a replay-safe
    operation's throw frees it too; a handler that broke after its effect leaves the key unknown, so a repeat is the
    `REQUIRED` refusal and the effect ran once; requests waiting on that key are answered; a reconciler that finds the
