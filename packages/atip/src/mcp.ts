@@ -25,7 +25,7 @@ const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 /** The JSON-RPC error of a version the server does not speak (MCP: UnsupportedProtocolVersionError). */
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
-/** How long a client may keep `tools/list`: a minute, as for discovery, because the list follows the catalog (binding-mcp 5.2.1). */
+/** How long a client may keep `tools/list`: a minute, as for discovery, because the list follows the catalog (ATIP-0040 4.1). */
 const TOOLS_LIST_TTL_MS = 60_000;
 /** How long a client may keep the `server/discover` result: a minute, as long as HTTP discovery by default. */
 const DISCOVER_TTL_MS = 60_000;
@@ -250,7 +250,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     const output = (operation.document["outputs"] as ReadonlyArray<JsonObject>)[0];
     return typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0";
   };
-  /** A `tools/call`, resolved in the order of binding-mcp 2.1.2: the tool, the operation, its effect, the size, the document. */
+  /** A `tools/call`, resolved in the order of ATIP-0039 1.1: the tool, the operation, its effect, the size, the document. */
   const call = async (id: Json, params: JsonObject, notify: (notification: JsonRpcMessage) => void, tasksOn: boolean): Promise<JsonRpcMessage> => {
     const name = params["name"];
     if (typeof name !== "string" || !(MCP_TOOLS as ReadonlyArray<string>).includes(name))
@@ -281,7 +281,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     const operation = catalog.operations.get(operationId);
     if (operation === undefined) return result(id, unresolved(tool.core, catalog, operationId));
     const given = input["arguments"];
-    // the wrong tool is refused before the arguments are read: the hint repeats them as given (2.1.3)
+    // the wrong tool is refused before the arguments are read: the hint repeats them as given (ATIP-0040 1.4)
     const effect = operation.document["effect"] as McpTool;
     if (effect !== name)
       return result(
@@ -293,14 +293,14 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           hint: { text: `call it through the ${effect} tool`, operation: operationId, arguments: isJsonObject(given) ? given : {} },
         }),
       );
-    // the size, once the operation resolved and before the input document is read (2.1.2 step 5)
+    // the size, once the operation resolved and before the input document is read (ATIP-0039 1.1 step 5)
     const large = tooLarge(tool.core, operation, new TextEncoder().encode(compact(given ?? {})).length);
     if (large !== undefined)
       return result(
         id,
         refusal(operationId, versionOf(operation), "INPUT_TOO_LARGE", { message: "the arguments are over input.maxBytes", reason: "TOO_MANY_BYTES", field: "" }),
       );
-    // only an omitted `arguments` is the empty input document (2.2.1); any other value that is not an object is refused
+    // only an omitted `arguments` is the empty input document (ATIP-0039 2.1); any other value that is not an object is refused
     if (given !== undefined && !isJsonObject(given))
       return result(
         id,

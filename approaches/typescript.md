@@ -208,7 +208,7 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   `resources/templates/list`, `resources/read`) and, when an operation declares `async`, the Tasks extension
   (`CreateTaskResult` with `resultType: "task"`, `tasks/get`, `tasks/cancel`, `subscriptions/listen`). There are three
   MCP tools, named by effect: `read`, `write` and `destructive`, each taking `{operation, arguments}`. A call is resolved
-  in the order of `binding-mcp 2.1.2`: an unknown tool name is JSON-RPC error `-32602` with an `OPERATION_NOT_FOUND`
+  in the order of `ATIP-0039 1.1`: an unknown tool name is JSON-RPC error `-32602` with an `OPERATION_NOT_FOUND`
   envelope as `data` (`expected` the three tool names); a missing or non-string `operation` is `INPUT_INVALID`
   (`MISSING_ARGUMENT` or `INVALID_VALUE`, `field` `/operation`); an operation id the catalog lacks, or a collection
   without a verb, is the ordinary `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope; an operation called through

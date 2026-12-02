@@ -654,7 +654,7 @@ export const search = (catalog: Catalog, query: string): ReadonlyArray<JsonObjec
 
 // ---------------------------------------------------------------------------------------------------- MCP tools
 
-/** The three MCP tools (binding-mcp 2.1): one per effect, each serving the operations of its effect. */
+/** The three MCP tools (ATIP-0040 1.1): one per effect, each serving the operations of its effect. */
 export const MCP_TOOLS = ["read", "write", "destructive"] as const;
 export type McpTool = (typeof MCP_TOOLS)[number];
 
@@ -666,7 +666,7 @@ const MCP_DESCRIPTIONS: Readonly<Record<McpTool, string>> = {
 };
 
 /**
- * The MCP `tools/list` entries of a catalog (binding-mcp 5.2.1): the tools `read`, `write` and `destructive` that have an
+ * The MCP `tools/list` entries of a catalog (ATIP-0040 4.1): the tools `read`, `write` and `destructive` that have an
  * operation, each taking `{operation, arguments}` with `operation` an `enum` of the ids of its effect in the order of
  * the tree, and answering the envelope; the catalog is reached through `read` with `{"operation": "schema"}`.
  */

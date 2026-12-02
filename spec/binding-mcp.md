@@ -29,85 +29,39 @@ conformance.
 
 | Aspect | Core (`spec/core.md`) | MCP binding | Section |
 |---|---|---|---|
-| Operation `members.tag` (or root `schema`) | Operation id `[collection "."] verb` | The `operation` member of a call of the MCP tool `write` (the tool of its effect) | 2.1 |
-| Collection without verb, unknown operation or wrong effect | `OPERATION_REQUIRED`, `OPERATION_NOT_FOUND`; `INPUT_INVALID` | An ordinary failure result with `isError: true`; the wrong effect is `INPUT_INVALID`, reason `WRONG_TOOL` | 2.1, ATIP-0013 3 |
-| Unknown MCP tool name | `OPERATION_NOT_FOUND` | JSON-RPC error `-32602`, `error.data` set to the ATIP failure envelope | 2.1.2, ATIP-0013 3 |
-| Input document (including `id`, `parent`, query and control arguments) | One JSON object | `params.arguments.arguments` of `tools/call`, beside `params.arguments.operation` | 2.2 |
+| Operation `members.tag` (or root `schema`) | Operation id `[collection "."] verb` | The `operation` member of a call of the MCP tool `write` (the tool of its effect) | ATIP-0040 1 |
+| Collection without verb, unknown operation or wrong effect | `OPERATION_REQUIRED`, `OPERATION_NOT_FOUND`; `INPUT_INVALID` | An ordinary failure result with `isError: true`; the wrong effect is `INPUT_INVALID`, reason `WRONG_TOOL` | ATIP-0039 1.1, ATIP-0040 1.4, ATIP-0013 3 |
+| Unknown MCP tool name | `OPERATION_NOT_FOUND` | JSON-RPC error `-32602`, `error.data` set to the ATIP failure envelope | ATIP-0039 1.1, ATIP-0013 3 |
+| Input document (including `id`, `parent`, query and control arguments) | One JSON object | `params.arguments.arguments` of `tools/call`, beside `params.arguments.operation` | ATIP-0039 2 |
 | Envelope | `{ok, data\|error, meta}` | `result.structuredContent` (the envelope object) and `result.content[0]` (`{type: "text", text: "<compact JSON of the envelope>"}`) | ATIP-0013 1 |
 | Outcome | `ok: true`; `ok: false` | `tools/call` result with `isError: false` (or omitted); `tools/call` result with `isError: true` | ATIP-0013 3 |
 | Stream | `start`, `event`, `end` items | `tools/call` result is the `end` item's `result` envelope; when `progressToken` was given, one `notifications/progress` per `event` item | 6 |
 | Accepted work | `async: {monitor}`, `meta.work: {id, state, createdAt, updatedAt}` | When client declares `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`) followed by `tasks/get`; otherwise: accepted envelope followed by monitor through `read` | 7 |
-| Step `{operation, arguments}` | Transport-free step in `meta.next` | `tools/call` with `name` the effect of the target operation and `arguments: {operation, arguments}` | 3.3 |
+| Step `{operation, arguments}` | Transport-free step in `meta.next` | `tools/call` with `name` the effect of the target operation and `arguments: {operation, arguments}` | ATIP-0040 2 |
 | Discovery and guides | `schema`, `skills.list`, `skills.get` | `read` with `{operation: "schema"}` (and `skills.list` / `skills.get` at L2), `tools/list`, the first line of `instructions` in `server/discover`, and at L2 the derived Skills extension (`skills/list`, `skills/get`, `resources/list`, `resources/read`) | 5 |
 | Protocol version | — | `io.modelcontextprotocol/protocolVersion` `2026-07-28` in the `_meta` of every request; another version is JSON-RPC error `-32022` | ATIP-0012 2 |
 
 ## 2. Umbrella tools and request framing
 
-### 2.1. Three tools by effect (Table T1)
+### 2.1. Three tools by effect
 
-2.1.1. The server exposes at most three MCP tools, `read`, `write` and `destructive`, whatever the catalog holds. Each
-takes `{operation, arguments}`: `operation` is the operation id of ATIP-0018 1.1 (`[collection "."] verb`, the
-same string the CLI and HTTP bindings use), and `arguments` is the operation's input document. A tool serves the
-operations whose `effect` equals its name; every operation of the MCP catalog, `schema`, `skills.list` and `skills.get`
-included (all three are `read`), is reachable through exactly one tool. A catalog of any size costs a host at most the
-three tool entries, each naming its operations once in an `enum` (5.2.1). One MCP tool per operation and per-domain
-wrappers are prohibited.
+2.1.1. Moved to `ATIP-0040` 1.1.
 
-2.1.2. A `tools/call` that carries the protocol fields of ATIP-0012 2 is resolved in this order, and the first failure answers:
+2.1.2. Moved to `ATIP-0039` 1.1, but for steps 1 and 4, which are in `ATIP-0040` 1.2 and 1.3.
 
-1. `params.name` is none of `read`, `write`, `destructive`: a JSON-RPC error of code `-32602` (`Invalid params`) whose
-   `error.data` is the ATIP failure envelope with `error.code: "OPERATION_NOT_FOUND"`, `error.refused: true` and
-   `error.expected` listing the three tool names. A collection name or an operation id given as the tool name is such a
-   name.
-2. `params.arguments.operation` is missing or is not a string: a tool result with `isError: true` and a failure
-   envelope `INPUT_INVALID`, reason `MISSING_ARGUMENT` or `INVALID_VALUE`, `field` `"/operation"`.
-3. `operation` is not in the MCP catalog, or names a collection without a verb: a tool result with `isError: true` and
-   an ordinary failure envelope, `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED`, `error.refused: true`, `error.expected`
-   listing the ids valid at that position (ATIP-0018 1.2). `meta.operation` is omitted on `OPERATION_NOT_FOUND`;
-   on `OPERATION_REQUIRED` it is the name of the collection (ATIP-0001 1.5).
-4. The operation's `effect` is not the tool's name: the refusal of 2.1.3.
-5. `params.arguments.arguments`, serialised as compact UTF-8 JSON (`{}` when it is omitted), is longer than the
-   operation's `input.maxBytes`: a tool result with `isError: true` and a failure envelope `INPUT_TOO_LARGE`, reason
-   `TOO_MANY_BYTES`, `field` `""`, `meta.operation` the operation (ATIP-0019 6.1). As on HTTP (ATIP-0038 Table T10 step 9), the size is judged once the operation resolved and before the input document is read.
-6. `arguments` that is present and not an object is refused with `NOT_OBJECT` (2.2.1).
-7. The operation runs: the input document is validated against the operation's `Input` schema, the dot-segment and R2
-   rules on `id` and `parent`, the query profile rules of ATIP-0031 and ATIP-0032, and the rules of ATIP-0024 1.1,
-   with the pointers of the input document.
+2.1.3. Moved to `ATIP-0040` 1.4.
 
-2.1.3. **Wrong tool.** An operation called through the tool of another effect is refused before any other check with
-`INPUT_INVALID`, reason `WRONG_TOOL`, `error.refused: true`, `field` `"/operation"`, and `meta.operation` the
-operation. This pointer, and the pointers of 2.1.2 step 2, point into the arguments of the tool call and not into the
-operation's input document. `error.hint` is the step `{operation, arguments}` of the same operation with the same
-`arguments` as given, so that its rendering (3.3) goes through the tool of the right effect, and `hint.text` names that
-tool. The arguments are not read before this refusal: the hint repeats them even when they would not validate, has no
-`missing`, and the right tool refuses what is wrong in them once the caller follows it (ATIP-0021 2.1, `spec/core.md` 11.2). Nothing
-is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (ATIP-0002 4.3).
+2.1.4. Moved to `ATIP-0040` 1.6.
 
-2.1.4. The split keeps what a host needs to decide a call before it is made: it may allow `read` without asking and ask
-its user per call of `destructive`.
+### 2.2. `tools/call` request parts
 
-### 2.2. `tools/call` request parts (Table T2)
+2.2.1. Moved to `ATIP-0039` 2.1.
 
-2.2.1. **Arguments.** A caller invokes an operation by sending a JSON-RPC `tools/call` request with `params.name` set to
-the tool of the operation's effect and `params.arguments` set to `{operation, arguments}`, where `arguments` is the input
-document (ATIP-0019 1.1). An omitted `arguments` member MUST be accepted as the empty input document `{}`. Any other
-value that is not a JSON object (an array, a string, a number, `null`) is refused with `INPUT_INVALID`, reason
-`NOT_OBJECT`, `field` `"/arguments"` (a pointer into the tool call's arguments, 2.1.3), and `received` the value unless
-it is `null`.
+2.2.2. Moved to `ATIP-0039` 2.2.
 
-2.2.2. **Reserved and control arguments.** All arguments—including `id`, `parent`, `where`, `sort`, `include`, the six
-control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`), and the other reserved arguments
-(`dryRun`, `idempotencyKey`, `wait`, `timeout`)—are passed as members of the input document, `params.arguments.arguments`.
+2.2.3. Moved to `ATIP-0039` 2.3.
 
-2.2.3. **`_meta` and credentials.** Besides the protocol fields of ATIP-0012 2, the only field of `params._meta` this binding
-uses is `progressToken` (when the caller requests progress notifications for a stream or a monitor wait through `read`,
-6.2, 7.1). Credentials arrive through the MCP transport's authorization mechanism (or the local process environment over
-stdio), never as members of `params.arguments` or of the input document (ATIP-0007 1.1).
-
-2.2.4. **No mid-call prompts or input-required results.** An ATIP MCP server MUST NOT answer any request with a result
-of `resultType: "input_required"`, and MUST NOT send the client a request of its own (such as `elicitation/create`,
-`sampling/createMessage` or `roots/list`); missing arguments or uncommitted destructive calls are returned at once in the
-tool result envelope (ATIP-0024 1.1, `spec/core.md` 7.5).
+2.2.4. Moved to `ATIP-0039` 2.4.
 
 ### 2.3. Protocol fields of every request
 
@@ -123,16 +77,9 @@ Moved to `ATIP-0013` 1.
 
 Moved to `ATIP-0013` 2.
 
-### 3.3. Rendering a step `{operation, arguments}` to an MCP call (Table T9)
+### 3.3. Rendering a step `{operation, arguments}` to an MCP call
 
-A caller renders a core step `{operation, arguments}` into an MCP `tools/call` request by setting:
-
-- `params.name`: the `effect` of the target operation (`read`, `write` or `destructive`, from the catalog tree or from
-  the tool of the call that produced the step);
-- `params.arguments`: `{"operation": <operation>, "arguments": <arguments>}`, with `arguments` `{}` when the step has
-  none.
-
-The rendering of a `WRONG_TOOL` hint therefore goes through the right tool without a second lookup.
+Moved to `ATIP-0040` 2.
 
 ## 4. Outcome, `isError` and framing failures
 
@@ -142,17 +89,12 @@ Moved to `ATIP-0013` 3.
 
 ### 4.2. Framing failures (Table T10)
 
-The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-32602` for missing protocol fields, `-32022`, `-32601`, `-32603`) moved to `ATIP-0012` 2.4; the other rows stay here.
+The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-32602` for missing protocol fields, `-32022`, `-32601`, `-32603`) moved to `ATIP-0012` 2.4, and the five rows that answer a `tools/call` (`params.name`, `params.arguments.operation`, `input.maxBytes`, `params.arguments.arguments` that is not an object, the input document that fails) to `ATIP-0039` 3; the other rows stay here.
 
 | Situation | MCP response |
 |---|---|
 | A task method called by a client whose request capabilities do not declare `io.modelcontextprotocol/tasks` (7.2.4) | JSON-RPC `error` `-32021`, `error.data` `{"requiredCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}}}` |
 | `tasks/get`, `tasks/update` or `tasks/cancel` with an unknown, expired or foreign `taskId`; `skills/get` or `resources/read` with an unknown URI | JSON-RPC `error` `-32602` (`Invalid params`) |
-| `params.name` none of `read`, `write`, `destructive` in `tools/call` | JSON-RPC `error` `-32602` (`Invalid params`), `error.data` holding the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
-| `params.arguments.operation` missing or not a string; an unknown operation or a collection without a verb; the tool of another effect | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID` with `MISSING_ARGUMENT` or `INVALID_VALUE`; `OPERATION_NOT_FOUND`; `OPERATION_REQUIRED`; `INPUT_INVALID` with `WRONG_TOOL`, 2.1) |
-| The serialised input document exceeds `input.maxBytes` | `tools/call` result with `isError: true` and failure envelope (`INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""`) |
-| `params.arguments.arguments` is present and is not a JSON object | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/arguments"`, `received` unless the value is `null`) |
-| The input document fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment / R2 rules on `id`/`parent`, the query profile (ATIP-0031, ATIP-0032), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, `INPUT_TOO_LARGE` `TOO_COMPLEX`, or declared code, with JSON Pointer in `error.field`) |
 
 ## 5. Discovery, `tools/list`, annotations and the Skills extension
 
@@ -163,10 +105,7 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
 5.1.2. At L2, the guide operations `skills.list` and `skills.get` (`spec/core.md` 12.8) are served through `read` as
 `{"operation": "skills.list", "arguments": {…}}` and `{"operation": "skills.get", "arguments": {"id": "<name>", …}}`.
 
-5.1.3. **Server `instructions` pointer.** At L1, the first line of the `instructions` the server answers to
-`server/discover` (ATIP-0012 3.1) MUST point at `read` with `{"operation":"schema"}` (and at L2 MUST also name `skills.list` and
-`skills.get`) so that an agent connected to the server knows to discover operations through `schema`, never through
-`tools/list`.
+5.1.3. Moved to `ATIP-0040` 3.1.
 
 5.1.4. **`server/discover`.** Moved to `ATIP-0012` 3.1, but for the capabilities at L2:
 
@@ -174,56 +113,11 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
   and, when the catalog contains at least one `async` operation,
   `"io.modelcontextprotocol/tasks": {}` in `capabilities.extensions` (7.2).
 
-### 5.2. `tools/list` and tool annotations (Table T11)
+### 5.2. `tools/list` and tool annotations
 
-5.2.1. `tools/list` is derived from the tree that `schema` answers to the caller of `tools/list` (ATIP-0022 2.1,
-ATIP-0025 2.1). It holds one entry for each of `read`, `write` and `destructive` that has at least one operation in that
-tree's `operations` whose `effect` is its name, in the order `read`, `write`, `destructive`; a tool with no operation of
-its effect is not listed, because an `enum` is never empty. A deployment that omits operations from `schema` for a
-caller omits them from the `enum` of that caller too, so that the list never names an id `schema` hides. Every entry
-has:
+5.2.1. Moved to `ATIP-0040` 4.1.
 
-1. `name`: `read`, `write` or `destructive`.
-2. `description`: one or two lines that name the tool, say which operations it runs and tell the caller to call `read`
-   with `{"operation":"schema"}` to discover the operations: `read: run an operation that only reads. Call read with
-   {"operation":"schema"} to discover the operations.` (`write`: `run an operation that writes`; `destructive`: `run an
-   operation that deletes or rewrites data; without commit it only previews`). The description does not list the
-   operations: the `enum` of `inputSchema` does.
-3. `inputSchema`, the same for all listed tools but for the `enum`:
-   `{"type": "object", "required": ["operation"], "additionalProperties": false, "properties": {"operation": {"type":
-   "string", "enum": [<ids>], "x-mcp-header": "Operation"}, "arguments": {"type": "object"}}}`. `<ids>` are the
-   operation ids, in the order of `tree.operations`, of the entries whose `effect` is the tool's name (`schema`,
-   `skills.list` and `skills.get` among the `read` ones); the `enum` is the only statement of the valid values, so
-   `operation` has neither `maxLength` nor `pattern`. The `"x-mcp-header": "Operation"` annotation causes Streamable
-   HTTP clients to mirror `operation` into the HTTP request header `Mcp-Param-Operation` so that HTTP intermediaries and
-   gateways can inspect or route by operation name without parsing the JSON-RPC body. The `enum` does not change what a
-   tool answers: an `operation` outside it, or one of another effect, is refused as 2.1.2 says (`OPERATION_NOT_FOUND`,
-   `OPERATION_REQUIRED`, `WRONG_TOOL`), and `params.name` is resolved among the three names whether the tool is listed
-   or not.
-4. `outputSchema`, the same for all listed tools, the minimal envelope shape:
-   `{"type": "object", "required": ["ok", "meta"], "properties": {"ok": {"type": "boolean"}}}`. Every success and
-   failure envelope conforms to it, while the detailed output schemas are discovered via `schema` (`schemas: true`).
-5. `annotations`, by Table T3b.
-6. Neither `title` nor `execution`.
-
-The result of `tools/list` has `resultType: "complete"`, no `nextCursor` (the tools are one page), and the caching
-hints MCP requires of it: `cacheScope`, which is `"public"` when the server answers the same list to every caller and
-`"private"` when the list depends on the caller (the two values MCP `2026-07-28` allows), and `ttlMs`, an integer of at
-least `0` chosen by the deployment as for `server/discover` (ATIP-0012 3.1). A cached list must not outlive the catalog it was
-derived from, so a deployment that can change its catalog without restarting its clients picks a `ttlMs` no longer than
-it is willing to serve a stale `enum`.
-
-5.2.2. **Annotations (Table T3b).**
-
-| Tool | `readOnlyHint` | `destructiveHint` | `idempotentHint` |
-|---|---|---|---|
-| `read` | `true` | Omitted | Omitted |
-| `write` | `false` | `false` | `false` |
-| `destructive` | `false` | `true` | `false` |
-
-`idempotentHint` is `false` because one tool carries operations of every idempotency class (ATIP-0008 3); the
-class of an operation is in its operation document. `openWorldHint` is never emitted: MCP's default (`true`) is the
-conservative assumption.
+5.2.2. Moved to `ATIP-0040` 4.2.
 
 ### 5.3. Guides through the MCP Skills extension (`io.modelcontextprotocol/skills`)
 
@@ -358,7 +252,7 @@ carry these members derived from `meta.work` (`spec/core.md` 9.1, 9.2):
 | `"cancelled"` | `"cancelled"` | Neither `result` nor `error` |
 | Unhandled crash where no envelope can be built | `"failed"` | `error`: JSON-RPC error `-32603` |
 
-A task's `status` is never `"input_required"` (2.2.4). Progress notifications (`notifications/progress`) are not sent
+A task's `status` is never `"input_required"` (ATIP-0039 2.4). Progress notifications (`notifications/progress`) are not sent
 on tasks.
 
 The nested `result` has the members of the monitor operation's `CallToolResult` (`content`, `structuredContent`,
@@ -406,27 +300,27 @@ inside the nested `result`.
 
 8.2. **What the checker verifies on MCP** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding mcp`, the checker starts the MCP server using the fixture's `serve` entry, runs the
-core checks (`spec/core.md` 3.6) through the MCP driver (rendering steps by 3.3), and additionally verifies:
+core checks (`spec/core.md` 3.6) through the MCP driver (rendering steps by ATIP-0040 2), and additionally verifies:
 
-- equality of `tools/list` with the list of 5.2: the entries of the effects that have an operation, in the order `read`,
+- equality of `tools/list` with the list of ATIP-0040 4: the entries of the effects that have an operation, in the order `read`,
   `write`, `destructive`, with their `description`, `inputSchema` (including `"x-mcp-header": "Operation"`), the minimal
-  `outputSchema`, and Table T3b `annotations`, with no `openWorldHint`, `title` or `execution`, and each `operation`
+  `outputSchema`, and ATIP-0040 Table T3b `annotations`, with no `openWorldHint`, `title` or `execution`, and each `operation`
   an `enum` of exactly the operation ids of that effect in the order of the catalog's `tree.operations`;
 - the `server/discover` result of ATIP-0012 3.1 and `spec/binding-mcp.md` 5.1.4 (including `resources` and `io.modelcontextprotocol/skills` at L2, and
   `io.modelcontextprotocol/tasks` when an `async` operation exists), and the first-line pointer to `read` with
-  `{"operation":"schema"}` (and `skills.list` / `skills.get` at L2) in its `instructions` (5.1.3);
+  `{"operation":"schema"}` (and `skills.list` / `skills.get` at L2) in its `instructions` (ATIP-0040 3.1);
 - `-32022` with `{supported, requested}` for a request of another revision, and `-32602` (never a result) for an
   `initialize` request or a request missing required `_meta` fields (ATIP-0012 2);
 - `resultType: "complete"` on every non-task result, and the caching hints of `tools/list`, `server/discover`,
-  `skills/list` and `resources/list` (ATIP-0013 1, `spec/binding-mcp.md` 5.2.1, 5.3);
+  `skills/list` and `resources/list` (ATIP-0013 1, ATIP-0040 4.1, `spec/binding-mcp.md` 5.3);
 - that each operation of the catalog runs through the tool of its effect and is refused with `WRONG_TOOL` through the
-  other two (2.1.3);
+  other two (ATIP-0040 1.4);
 - `structuredContent` equal to the ATIP envelope and `content` holding a single text block with the exact same JSON on
   every `tools/call` `CallToolResult` (ATIP-0013 1);
 - `isError` false (or omitted) when `ok` is `true`, and `isError: true` when `ok` is `false` (ATIP-0013 3);
 - JSON-RPC error `-32602` with the ATIP failure envelope (`OPERATION_NOT_FOUND`) in `error.data` when `tools/call`
   names an unknown MCP tool, and an ordinary failure result for an unknown operation or a collection without a verb
-  (2.1.2, 4.2);
+  (ATIP-0039 1.1, 3);
 - at L2 for an `async` operation: when the driver declares `io.modelcontextprotocol/tasks`, `CreateTaskResult`
   (`resultType: "task"`) on accepted start, plain `CallToolResult` on pre-start refusal or preview/dry-run, `tasks/get`
   driving to `"completed"` (with `isError: false` on `"done"` and `isError: true` on `"failed"`) and `"cancelled"`,
@@ -437,7 +331,7 @@ core checks (`spec/core.md` 3.6) through the MCP driver (rendering steps by 3.3)
   with `skills.list` and `skills.get` through `read` (5.3);
 - `notifications/progress` emitted only when `progressToken` was sent, with strictly increasing `progress` on stream
   operations and compact JSON event data in `message` (6.2);
-- absence of `resultType: "input_required"` and server-initiated requests during any call (2.2.4);
+- absence of `resultType: "input_required"` and server-initiated requests during any call (ATIP-0039 2.4);
 - when checked together with the CLI or HTTP binding of the same tool (`--binding cli,mcp`), the parity of
   ATIP-0025 1.1: equal operation documents for every operation reachable on both once the removals of
   ATIP-0025 2.1 are made, and the same envelope to the same request apart from the values that differ between

@@ -30,7 +30,7 @@ for a task-capable client, `spec/binding-mcp.md` 7.2) returns a JSON-RPC `result
 
 1.2. Every result of `tools/call` (except a `CreateTaskResult`, which has `resultType: "task"`, `spec/binding-mcp.md` 7.2), `tools/list`,
 `server/discover`, `skills/list`, `skills/get`, `resources/list`, `resources/templates/list`, `resources/read`,
-`tasks/get`, `tasks/update` and `tasks/cancel` carries `resultType: "complete"`, which MCP `2026-07-28` requires; no result of the MCP binding ever has `resultType: "input_required"` (`spec/binding-mcp.md` 2.2.4). `atip/2` defines no member of `result._meta`.
+`tasks/get`, `tasks/update` and `tasks/cancel` carries `resultType: "complete"`, which MCP `2026-07-28` requires; no result of the MCP binding ever has `resultType: "input_required"` (ATIP-0039 2.4). `atip/2` defines no member of `result._meta`.
 MCP recommends `_meta["io.modelcontextprotocol/serverInfo"]` (the server's name and version) on every result; it is
 allowed and carries no `atip/2` meaning.
 
@@ -63,7 +63,7 @@ so that the model receives the structured ATIP failure envelope and can self-cor
 | Accepted async start (`ok: true`, `async` operation, `spec/binding-mcp.md` 7) | `true` | — | When client declared `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`, `spec/binding-mcp.md` 7.2); otherwise: JSON-RPC `result` (`resultType: "complete"`) with `isError: false` and the accepted envelope |
 | Any failure of a call of an umbrella tool, a wrong tool (`WRONG_TOOL`) and an unknown or missing operation included (`INVALID`, `REQUIRED`, `NOT_FOUND`, `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED`, `DENIED`, `UNSUPPORTED`, `TOO_LARGE`, `LIMITED`, `CORRUPT`, `UNAVAILABLE`, `FAILED`, `INCOMPLETE`, `TIMEOUT`, `INTERNAL`, `UNVERIFIABLE`, `INPUT_TOO_LARGE`, `PLAN_STALE`, `CURSOR_INVALID`, `IDEMPOTENCY_KEY_CONFLICT`) | `false` | `true` or `false` (per condition) | JSON-RPC `result` (`resultType: "complete"`) with `isError: true`, `structuredContent` and `content[0].text` holding the failure envelope |
 | `AUTHENTICATION_REQUIRED` | `false` | `true` | Over stdio (or when handled inside `tools/call`): JSON-RPC `result` with `isError: true` and the failure envelope; over HTTP transport: as MCP HTTP authorization specifies (HTTP 401 with `WWW-Authenticate` and the failure envelope) |
-| `params.name` is none of the three tool names (`spec/binding-mcp.md` 2.1.2) | `false` | `true` | JSON-RPC `error` with `code: -32602` (`Invalid params`) and `error.data` set to the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
+| `params.name` is none of the three tool names (ATIP-0040 1.2) | `false` | `true` | JSON-RPC `error` with `code: -32602` (`Invalid params`) and `error.data` set to the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
 
 3.2. `isError` is `true` if and only if `ok` is `false` (the `verdict` registry member does not change `isError`). Because
 `isError: true` is set for both refusals (`error.refused: true`) and failures after work started

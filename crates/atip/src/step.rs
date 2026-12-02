@@ -1,4 +1,4 @@
-//! Steps (ATIP-0021 1.1) and their rendering on each binding (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9).
+//! Steps (ATIP-0021 1.1) and their rendering on each binding (ATIP-0034 Table T9, ATIP-0037 Table T9, ATIP-0040 Table T9).
 //!
 //! A [`Step`] is a transport-free invocation `{operation, arguments, reason?}`: what `meta.next` lists and what an
 //! `error.hint` names. It never holds a command line, a URL or another binding's syntax (ATIP-0021 3.1); a caller renders it

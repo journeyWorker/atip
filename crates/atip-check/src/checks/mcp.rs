@@ -1,6 +1,6 @@
-//! The checks of the MCP binding alone (MCP binding 2 to 7): what the three umbrella tools, the tool result, the
+//! The checks of the MCP binding alone (ATIP-0039, ATIP-0040, MCP binding 4 to 7): what the three umbrella tools, the tool result, the
 //! JSON-RPC framing, `server/discover` and its instructions, progress notifications, the Skills and Tasks extensions and
-//! MCP `2026-07-28` alone add to the core. The calls the rendering of Table T9 never makes (another tool, a missing
+//! MCP `2026-07-28` alone add to the core. The calls the rendering of ATIP-0040 Table T9 never makes (another tool, a missing
 //! operation, an operation through the tool of another effect, `arguments` that is no object or too long, a
 //! `progressToken`, `tools/list`, a request of another revision or without the protocol fields, the methods of the
 //! extensions) go through [`McpDriver`]'s raw calls; the tool result, the requests the server sent and the
@@ -110,7 +110,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
             "L0.mcp-no-prompt",
             answer,
             format!(
-                "the server sent {} during the call: an ATIP MCP server asks nothing mid-call (MCP binding 2.2.4)",
+                "the server sent {} during the call: an ATIP MCP server asks nothing mid-call (ATIP-0039 2.4)",
                 methods.join(", ")
             ),
         );
@@ -160,7 +160,7 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     };
     if result["resultType"] != "complete" {
         out.push(format!(
-            "the result has resultType {}, not \"complete\" (ATIP-0013 1, MCP binding 2.2.4)",
+            "the result has resultType {}, not \"complete\" (ATIP-0013 1, ATIP-0039 2.4)",
             result
                 .get("resultType")
                 .map_or_else(|| "absent".to_string(), Value::to_string)
@@ -195,9 +195,9 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     out
 }
 
-/// `L0.mcp-tools-list`: `tools/list` is the list of MCP binding 5.2: `read`, `write`, `destructive` in that order, those
+/// `L0.mcp-tools-list`: `tools/list` is the list of ATIP-0040 4: `read`, `write`, `destructive` in that order, those
 /// with an operation in the catalog, each with its description, its `inputSchema` whose `operation` is an `enum` of the
-/// ids of its effect in the order of the catalog, the shared `outputSchema` and the annotations of Table T3b, nothing
+/// ids of its effect in the order of the catalog, the shared `outputSchema` and the annotations of ATIP-0040 Table T3b, nothing
 /// else (no `title`, no `execution`, no `openWorldHint`); the result of `resultType` `"complete"`, with no
 /// `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"` or `"private"`. The catalog it compares
 /// with is the one `catalog::discover` read through `schema`: the driver starts every server of a run with the fixture's
@@ -251,7 +251,7 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
         for member in ["description", "inputSchema", "outputSchema", "annotations"] {
             if let Some(at) = differences(&tool[member], &expected[member]).first() {
                 problems.push(format!(
-                    "{name}.{member} is not the one binding 5.2.1 gives ({})",
+                    "{name}.{member} is not the one ATIP-0040 4.1 gives ({})",
                     show(&tool[member], &expected[member], at)
                 ));
             }
@@ -262,7 +262,7 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
                 .cloned()
         }) {
             problems.push(format!(
-                "{name} has the member {extra}, which binding 5.2.1 does not give a tool"
+                "{name} has the member {extra}, which ATIP-0040 4.1 does not give a tool"
             ));
         }
     }
@@ -279,7 +279,7 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
         || !["public", "private"].contains(&result["cacheScope"].as_str().unwrap_or_default())
     {
         problems.push(format!(
-            "tools/list has ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\" or \"private\" (MCP binding 5.2.1)",
+            "tools/list has ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\" or \"private\" (ATIP-0040 4.1)",
             result["ttlMs"], result["cacheScope"]
         ));
     }
@@ -292,7 +292,7 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L0.mcp-unknown-tool`: a `tools/call` of a name that is none of the three tools, an operation id among them, is the
 /// JSON-RPC error `-32602` whose `data` is the failure envelope `OPERATION_NOT_FOUND`, refused, `expected` the three
-/// names, and no result (MCP binding 2.1.2 step 1, ATIP-0013 Table T3).
+/// names, and no result (ATIP-0040 1.2, ATIP-0013 Table T3).
 fn unknown_tool(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.mcp-unknown-tool";
     for name in ["nosuch_tool", "schema"] {
@@ -406,7 +406,7 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
 /// `L1.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
 /// `supportedVersions`, the `tools` capability and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`), and
 /// the first line of its `instructions` points at `read` with `{"operation":"schema"}`, at L2 naming `skills.list` and
-/// `skills.get` too (MCP binding 5.1.3, ATIP-0012 3.1).
+/// `skills.get` too (ATIP-0040 3.1, ATIP-0012 3.1).
 fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.mcp-discover";
     let state = state(ctx);
@@ -501,12 +501,12 @@ fn refusal_problems(
     out
 }
 
-/// `L1.mcp-resolution`: a `tools/call` is resolved in the order of MCP binding 2.1.2. A missing `operation` is
+/// `L1.mcp-resolution`: a `tools/call` is resolved in the order of ATIP-0039 1.1. A missing `operation` is
 /// `MISSING_ARGUMENT` and one that is no string `INVALID_VALUE`, at `/operation`; every operation called through either
 /// tool of another effect is refused with `WRONG_TOOL` at `/operation`, `meta.operation` the operation and the hint the
-/// same step (2.1.3); `arguments` that is present and no object is `NOT_OBJECT` at `/arguments` with `received` unless it
-/// is `null`, and an omitted one is `{}` (2.2.1); `arguments` longer than `input.maxBytes` is `INPUT_TOO_LARGE` at
-/// `""`, also when it is no object (step 5). Two faults at once are answered for the earlier step. The unknown
+/// same step (ATIP-0040 1.4); `arguments` that is present and no object is `NOT_OBJECT` at `/arguments` with `received` unless it
+/// is `null`, and an omitted one is `{}` (ATIP-0039 2.1); `arguments` longer than `input.maxBytes` is `INPUT_TOO_LARGE` at
+/// `""`, also when it is no object (ATIP-0039 1.1 step 5). Two faults at once are answered for the earlier step. The unknown
 /// operation and the collection are `L0.unknown-operation`'s and `L1.collections`'.
 fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.mcp-resolution";
@@ -659,10 +659,10 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
                 ctx,
                 &answer,
                 vec![format!(
-                "{what} answered {}, not {code}{}: the earlier step of MCP binding 2.1.2 answers",
-                answer.outcome_words(),
-                reason.map_or_else(String::new, |reason| format!(" ({reason})"))
-            )],
+                    "{what} answered {}, not {code}{}: the earlier step of ATIP-0039 1.1 answers",
+                    answer.outcome_words(),
+                    reason.map_or_else(String::new, |reason| format!(" ({reason})"))
+                )],
             );
         }
     }
@@ -670,7 +670,7 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// What keeps a `WRONG_TOOL` refusal of `id` (effect `effect`) called with `base` from MCP binding 2.1.3:
+/// What keeps a `WRONG_TOOL` refusal of `id` (effect `effect`) called with `base` from ATIP-0040 1.4:
 /// `meta.operation` the operation, the hint the same step, its text naming the tool of the effect.
 fn wrong_tool_problems(
     answer: &Answer,

@@ -11,7 +11,7 @@
 //! into (`{base}/{surface}/…`, ATIP-0037 4, Table T9),
 //! then the status, the headers and the body (an event stream read event by event). [`mcp::McpDriver`]: the tool started
 //! as an MCP server over stdio per sequence, a `tools/call` of the umbrella tool of the operation's effect per request by
-//! MCP binding Table T9, then `structuredContent`, the text block, `isError` and the notifications. The checks of a binding alone
+//! ATIP-0040 Table T9, then `structuredContent`, the text block, `isError` and the notifications. The checks of a binding alone
 //! reach its driver through [`Driver::cli`], [`Driver::http`] or [`Driver::mcp`].
 
 pub mod cli;

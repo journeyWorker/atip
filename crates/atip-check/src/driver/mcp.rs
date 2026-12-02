@@ -1,11 +1,10 @@
-//! The MCP driver (MCP binding 2 to 7; approaches/checker.md 3.5): the tool runs as an MCP server over stdio, started by
+//! The MCP driver (ATIP-0039, ATIP-0040, MCP binding 4 to 7; approaches/checker.md 3.5): the tool runs as an MCP server over stdio, started by
 //! the fixture's `serve.mcp` entry once per sequence in its copy of the fixture state and stopped with its process group
 //! when the sequence is over. The driver speaks MCP `2026-07-28` alone (ATIP-0012 1.1): there is no handshake, every
 //! request carries the protocol version, the client's capabilities and its info in `_meta`, and a server is ready once
 //! it answers `server/discover`.
 //!
-//! A request becomes a `tools/call` of the umbrella tool of its operation's effect with `{operation, arguments}` (Table
-//! T9); the answer is the envelope in `structuredContent` (or in the `data` of a JSON-RPC error), with the JSON-RPC
+//! A request becomes a `tools/call` of the umbrella tool of its operation's effect with `{operation, arguments}` (ATIP-0040 Table T9); the answer is the envelope in `structuredContent` (or in the `data` of a JSON-RPC error), with the JSON-RPC
 //! response, the notifications and any request the server sent while the call was open. A server-to-client request is
 //! answered with a JSON-RPC error at once, so that a server waiting for it cannot hold the call. The checks of the MCP
 //! binding alone send what the rendering never makes (another tool, a missing operation, `arguments` that is no object,
@@ -39,7 +38,7 @@ pub struct Exchange {
     pub response: Option<Value>,
     /// The notifications the server sent while the request was open.
     pub notifications: Vec<Value>,
-    /// The requests the server sent while the request was open (an elicitation, a sampling request, MCP binding 2.2.4).
+    /// The requests the server sent while the request was open (an elicitation, a sampling request, ATIP-0039 2.4).
     pub server_requests: Vec<Value>,
     /// Lines of stdout that are no JSON-RPC message.
     pub stray: Vec<String>,
@@ -47,7 +46,7 @@ pub struct Exchange {
     pub error: Option<String>,
     /// Whether the time limit ended the waiting.
     pub timed_out: bool,
-    /// Whether the request is the rendering of a request by Table T9 (`false` for the raw calls of the MCP checks).
+    /// Whether the request is the rendering of a request by ATIP-0040 Table T9 (`false` for the raw calls of the MCP checks).
     pub rendered: bool,
     pub elapsed: Duration,
 }
@@ -131,7 +130,7 @@ pub fn documents(exchange: &Exchange) -> Vec<Value> {
     }
 }
 
-/// A `tools/call` the rendering of Table T9 never makes, or another method, for the checks of the MCP binding alone.
+/// A `tools/call` the rendering of ATIP-0040 Table T9 never makes, or another method, for the checks of the MCP binding alone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Raw {
     pub method: String,
@@ -275,7 +274,7 @@ fn write_line(stdin: &Mutex<Option<ChildStdin>>, message: &Value) -> Result<(), 
 }
 
 /// Reads the server's stdout line by line into `inbox`; a request of the server is answered with a JSON-RPC error at
-/// once (the checker grants no elicitation, sampling or roots, MCP binding 2.2.4) and kept for the checks.
+/// once (the checker grants no elicitation, sampling or roots, ATIP-0039 2.4) and kept for the checks.
 fn read_stdout(
     stdout: impl Read + Send + 'static,
     inbox: Arc<(Mutex<Inbox>, Condvar)>,
@@ -511,7 +510,7 @@ impl Context<'_> {
         Ok(server)
     }
 
-    /// The `tools/call` of `request` by Table T9: the tool of its operation's effect (`read` for an id the catalog does
+    /// The `tools/call` of `request` by ATIP-0040 Table T9: the tool of its operation's effect (`read` for an id the catalog does
     /// not hold), `{operation, arguments}`; a request that names no operation leaves `operation` out.
     fn params(&self, request: &Request) -> Map<String, Value> {
         let tool = self
@@ -606,8 +605,7 @@ impl Context<'_> {
     }
 }
 
-/// The request the document rules judge a raw `tools/call` with `params` against, by the resolution order of MCP
-/// binding 2.1.2: none before an operation is named; the id written, to judge `expected` at, for one the catalog does not
+/// The request the document rules judge a raw `tools/call` with `params` against, by the resolution order of ATIP-0039 1.1: none before an operation is named; the id written, to judge `expected` at, for one the catalog does not
 /// hold; the operation and its input document once it resolved, the operation alone when `arguments` is no object.
 fn context_of(
     catalog: Option<&atip::Catalog>,

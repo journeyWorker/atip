@@ -1,6 +1,6 @@
 //! The fake tool's MCP binding: `fake serve` with `FAKE_MCP` in its environment serves the same operations, on the same
 //! state (the working directory), as an MCP server over stdio, with the `atip` crate's MCP adapter (`atip::mcp`): the
-//! three umbrella tools by effect, the order of MCP binding 2.1.2, the envelope in `structuredContent` and as text,
+//! three umbrella tools by effect, the order of ATIP-0039 1.1, the envelope in `structuredContent` and as text,
 //! `isError`, one progress notification per stream event when the caller gives a token, the Skills extension over the
 //! guide, and the Tasks extension over `jobs.create` and its monitor `jobs.get`. It speaks MCP `2026-07-28` alone: every
 //! request carries the protocol fields in `_meta` ([`atip::mcp::protocol_error`] refuses the others), there is no
@@ -151,7 +151,7 @@ fn discover() -> Value {
     result
 }
 
-/// A `tools/call`, resolved in the order of MCP binding 2.1.2: its result, or the JSON-RPC error of an unknown tool.
+/// A `tools/call`, resolved in the order of ATIP-0039 1.1: its result, or the JSON-RPC error of an unknown tool.
 fn call(params: &Value) -> Result<Value, Value> {
     let name = params["name"].as_str().unwrap_or_default();
     let tool_arguments = params["arguments"].as_object().cloned().unwrap_or_default();

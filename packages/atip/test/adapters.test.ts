@@ -191,7 +191,7 @@ describe("MCP", () => {
     ]);
   });
 
-  test("operation is an enum of the operations of the tool's effect, in the order of the catalog (binding-mcp 5.2.1)", async () => {
+  test("operation is an enum of the operations of the tool's effect, in the order of the catalog (ATIP-0040 4.1)", async () => {
     const listed = (await request(1, "tools/list")) as { result: { tools: ReadonlyArray<{ name: string; inputSchema: { properties: { operation: unknown } } }> } };
     const catalog = acme().catalog("mcp", true);
     for (const tool of listed.result.tools) {
@@ -271,7 +271,7 @@ describe("preview and commit", () => {
   );
   const tool = defineTool({ name: "logs", version: "0.1.0", level: "L1", surface: "v1", operations: [purge] });
 
-  test("a tool with no operation of an effect does not list that tool (binding-mcp 5.2.1)", () => {
+  test("a tool with no operation of an effect does not list that tool (ATIP-0040 4.1)", () => {
     const listed = tool.toolsList();
     expect(listed.map((entry) => entry["name"])).toEqual(["read", "destructive"]);
     const operations = listed.map((entry) => ((entry["inputSchema"] as { properties: { operation: { enum: string[] } } }).properties.operation.enum));

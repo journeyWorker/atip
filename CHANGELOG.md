@@ -115,7 +115,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
 `atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (spec 1.6.2) and in the published crate
 `atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.1; a tool on `atip/1` stays on those.
 
-- **MCP tools name their operations (`spec/binding-mcp.md` 5.2.1).** In `tools/list`, `operation` of `read`, `write` and
+- **MCP tools name their operations (ATIP-0040 4.1).** In `tools/list`, `operation` of `read`, `write` and
   `destructive` is an `enum` of the operation ids of that tool, in the catalog's order, so a client or model host
   catches a wrong id before the call; a tool with no operation is not listed, and `ttlMs` is the deployment's choice
   ([D56](decisions/D56-mcp-operation-enum.md)). `atip-check` checks the list against the catalog (`L0.mcp-tools-list`),
@@ -200,7 +200,7 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
 |---|---|
 | `CliError`, `ErrorBody`, `field` an argv name or a pointer, `hint` a string | `Error` (`Error::new(&row, msg)`, `Error::core(code, msg)`) with `refused`, `retryAfter`, `field` a JSON Pointer (`.argument(name)`), `hint` a `Hint` (`{text?, operation?, arguments?, missing?}`); it serializes as the error object |
 | `CodeInfo { exit, … }`, `EXIT_FAILED`, `EXIT_REFUSED`, `reserved_code`, `Minor` | `CodeInfo { refused, retryable, verdict, … }` (`CodeInfo::of`, `of_retryable`, `of_verdict`, `core`), `condition::{Condition, CORE_CODES, condition_of, is_refusal, registration_problem}` (sixteen conditions, `Limited` included); `outcome::{Outcome, failure_status, code_statuses}` gives the exit, the HTTP status of ATIP-0014 Table T3 and MCP's `isError` |
-| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9) |
+| `meta.command`, `next` `{command, argv}`, `shell::{quote, split_argv}` | `Meta` with `operation`, `work` (`createdAt`, `updatedAt`), `context`, `next: Vec<Step>`; `Envelope`, `StreamLine`; `Step::{to_argv, to_http, to_mcp}` render a step on each binding (ATIP-0034 Table T9, ATIP-0037 Table T9, ATIP-0040 Table T9) |
 | `describe::Described`, `project`, `doc::CommandDoc`, `fragment` | `project::{Table, Collection, Op, ArgRow}` + `Table::project(&clap::Command)` → `Projection` (typed `doc` documents and a `Catalog`); the crate supplies `schema`, `skills list` (`skills.list`) and `skills get` (`skills.get`) |
 | `fields::Declared::select(Option<&str>)` | `fields` takes the `fields` argument as an array and projects both top-level records and included relations (ATIP-0029 and ATIP-0030, ATIP-0032 2); `--fields` and `--sort` split outside bracketed keys |
 | `cursor::Cursors`, `next_page_argv` | `cursor::{issue, resume, next_page}` bound to the operation, its arguments, `meta.context` and the caller |

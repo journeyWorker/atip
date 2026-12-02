@@ -1,10 +1,10 @@
 //! The MCP binding (MCP `2026-07-28`), as pure functions a server calls: the three tools, the resolution of a
 //! `tools/call`, `server/discover`, the Skills extension and the Tasks extension.
 //!
-//! - **Tools** (MCP binding 2.1, 5.2): `read`, `write` and `destructive`, each taking `{operation, arguments}` and serving
+//! - **Tools** (ATIP-0040 1, 4): `read`, `write` and `destructive`, each taking `{operation, arguments}` and serving
 //!   the operations whose `effect` is its name; `tools/list` follows the catalog ([`tools_list_result`]); a step renders to a
 //!   `tools/call` of the tool of its operation's effect ([`tool_name`], [`crate::Step::to_mcp`]).
-//! - **Resolution** ([`resolve`], 2.1.2): an unknown tool name is a JSON-RPC error; a missing operation, an unknown one,
+//! - **Resolution** ([`resolve`], ATIP-0039 1.1): an unknown tool name is a JSON-RPC error; a missing operation, an unknown one,
 //!   a collection without a verb, the wrong tool ([`wrong_tool`]), arguments over `input.maxBytes` and arguments that
 //!   are no object are refusals in the tool result, in that order.
 //! - **Protocol fields** ([`protocol_error`], ATIP-0012 2): every request carries the revision and the client's capabilities in
@@ -42,7 +42,7 @@ pub fn tool_effect(name: &str) -> Option<Effect> {
 }
 
 /// The ids of the operations of `effect` in the order of `tree.operations`: what the tool of that effect serves, and
-/// the `enum` of its `operation` (MCP binding 5.2.1).
+/// the `enum` of its `operation` (ATIP-0040 4.1).
 pub fn operations_of(catalog: &Catalog, effect: Effect) -> Vec<&str> {
     catalog
         .entries()
@@ -52,7 +52,7 @@ pub fn operations_of(catalog: &Catalog, effect: Effect) -> Vec<&str> {
         .collect()
 }
 
-/// The `inputSchema` of a tool serving `operations` (MCP binding 5.2.1): `{operation, arguments?}`, `operation` one of
+/// The `inputSchema` of a tool serving `operations` (ATIP-0040 4.1): `{operation, arguments?}`, `operation` one of
 /// the operation ids, which Streamable HTTP clients mirror into `Mcp-Param-Operation`.
 pub fn input_schema(operations: &[&str]) -> Value {
     json!({
@@ -70,12 +70,12 @@ pub fn input_schema(operations: &[&str]) -> Value {
     })
 }
 
-/// The `outputSchema` every tool shares (MCP binding 5.2.1): the minimal envelope.
+/// The `outputSchema` every tool shares (ATIP-0040 4.1): the minimal envelope.
 pub fn output_schema() -> Value {
     json!({"type": "object", "required": ["ok", "meta"], "properties": {"ok": {"type": "boolean"}}})
 }
 
-/// The annotations of the tool of `effect` (MCP binding 5.2.2, Table T3b): `read` is read-only and says nothing else;
+/// The annotations of the tool of `effect` (ATIP-0040 4.2, Table T3b): `read` is read-only and says nothing else;
 /// `write` and `destructive` are not read-only, only `destructive` is destructive, and neither is idempotent as a tool.
 pub fn annotations(effect: Effect) -> Value {
     match effect {
@@ -102,7 +102,7 @@ fn description(effect: Effect) -> String {
     )
 }
 
-/// The `tools` of `tools/list` (MCP binding 5.2.1): the tools `read`, `write` and `destructive`, in that order, that
+/// The `tools` of `tools/list` (ATIP-0040 4.1): the tools `read`, `write` and `destructive`, in that order, that
 /// have at least one operation in `catalog`; a tool with none is not listed, because an `enum` is never empty.
 pub fn tools_list(catalog: &Catalog) -> Vec<Value> {
     TOOLS
@@ -122,7 +122,7 @@ pub fn tools_list(catalog: &Catalog) -> Vec<Value> {
         .collect()
 }
 
-/// The result of `tools/list` (MCP binding 5.2.1): the tools of `catalog`, one page, cached publicly for `ttl_ms`. For a
+/// The result of `tools/list` (ATIP-0040 4.1): the tools of `catalog`, one page, cached publicly for `ttl_ms`. For a
 /// server that answers every caller the same tree; a deployment that filters `schema` per caller passes the tree of
 /// that caller to [`tools_list`] and says `"private"` itself.
 pub fn tools_list_result(catalog: &Catalog, ttl_ms: u64) -> Value {
@@ -134,7 +134,7 @@ pub fn tools_list_result(catalog: &Catalog, ttl_ms: u64) -> Value {
     })
 }
 
-/// The server's `instructions` (MCP binding 5.1.3): the first line points at `read` with `{"operation":"schema"}`, and
+/// The server's `instructions` (ATIP-0040 3.1): the first line points at `read` with `{"operation":"schema"}`, and
 /// at L2 names `skills.list` and `skills.get`.
 pub fn instructions(tool: &str, level: Level) -> String {
     let guides = if level == Level::L2 {
@@ -147,7 +147,7 @@ pub fn instructions(tool: &str, level: Level) -> String {
     )
 }
 
-/// What keeps the server's `instructions` from pointing at discovery (MCP binding 5.1.3): its first line names the tool
+/// What keeps the server's `instructions` from pointing at discovery (ATIP-0040 3.1): its first line names the tool
 /// `read` with `{"operation":"schema"}`, and at L2 (`guides`) names `skills.list` and `skills.get`. `None` when it does.
 pub fn instructions_problem(instructions: &str, guides: bool) -> Option<String> {
     let first = instructions.split('\n').next().unwrap_or_default();
@@ -161,7 +161,7 @@ pub fn instructions_problem(instructions: &str, guides: bool) -> Option<String> 
     })
 }
 
-/// The refusal of `operation` called through the tool of `called` although its effect is `effect` (MCP binding 2.1.3):
+/// The refusal of `operation` called through the tool of `called` although its effect is `effect` (ATIP-0040 1.4):
 /// `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation` (a pointer into the tool's arguments), and a hint that is
 /// the same step, the operation with the `arguments` given, whose text names the right tool.
 pub fn wrong_tool(
@@ -187,7 +187,7 @@ pub fn wrong_tool(
     )))
 }
 
-/// Why a `tools/call` is not run (MCP binding 2.1.2, 4.2).
+/// Why a `tools/call` is not run (ATIP-0039 1.1, 3).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Refusal {
     /// `params.name` is none of the three tools: a JSON-RPC error `-32602` whose `data` is the failure envelope of this
@@ -364,7 +364,7 @@ pub fn progress(token: &Value, count: u64, data: &Value) -> Value {
 }
 
 /// A `tools/call` of `tool` with the tool arguments `{operation, arguments}`, resolved against `catalog` in the order of
-/// MCP binding 2.1.2: the tool name; `operation` present and a string; the operation in the catalog (a collection is
+/// ATIP-0039 1.1: the tool name; `operation` present and a string; the operation in the catalog (a collection is
 /// `OPERATION_REQUIRED` with its operations and `meta.operation` the collection, anything else `OPERATION_NOT_FOUND`
 /// with the ids valid at that position, [`Catalog::expected_at`]); the tool of its effect ([`wrong_tool`]), before the
 /// arguments are read; the size of `arguments` serialised as compact JSON against `input.maxBytes` (`INPUT_TOO_LARGE`,

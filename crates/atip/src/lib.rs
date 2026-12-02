@@ -15,7 +15,7 @@
 //!   failure (Table T12), MCP's `isError`.
 //! - [`error`]: the error object [`Error`] with `refused`, a JSON Pointer `field`, a [`Hint`] and `retryAfter`; the
 //!   registry rows [`CodeInfo`], [`ReasonInfo`] and [`WarningInfo`]; [`redact`].
-//! - [`step`]: [`Step`] `{operation, arguments}` and its three renderings (ATIP-0034 Table T9, ATIP-0037 Table T9, `spec/binding-mcp.md` Table T9): argv, an HTTP request folded from
+//! - [`step`]: [`Step`] `{operation, arguments}` and its three renderings (ATIP-0034 Table T9, ATIP-0037 Table T9, ATIP-0040 Table T9): argv, an HTTP request folded from
 //!   the catalog, a `tools/call` of the tool of its operation's effect.
 //! - [`mcp`]: the MCP binding's three tools `read`, `write` and `destructive`, their fixed `tools/list`, the refusal of an
 //!   operation called through another tool, `server/discover`, and the Tasks and Skills extensions.
