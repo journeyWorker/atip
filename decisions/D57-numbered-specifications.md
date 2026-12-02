@@ -48,7 +48,7 @@ now follows protocol by protocol, each taking its number when it merges.
 
 - The test for single responsibility is replacement: a part that could be revised, proposed, made stable or replaced
   without the rest is a specification of its own (`spec/ATIP-0000.md` 1.1).
-- A `stable` specification depends only on `stable` ones (rule R3). The agreed text named drafts only; the owners of
-  effectrum and pelago asked for the stricter rule.
+- A `stable` specification does not depend on a draft or a candidate (rule R3). The agreed text named drafts only;
+  the owners of effectrum and pelago asked for the stricter rule.
 - atip's own parameters (editor, number of implementations, registries, deprecation windows) are not in `ATIP-0000`.
   They come in a document of their own with the first numbered specification of the protocol.

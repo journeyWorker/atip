@@ -21,8 +21,16 @@
     "conformance": { "type": "string", "minLength": 1 },
     "implemented-in": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
   },
-  "if": { "properties": { "status": { "enum": ["candidate", "stable", "deprecated"] } }, "required": ["status"] },
-  "then": { "required": ["conformance", "implemented-in"] },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "enum": ["candidate", "stable", "deprecated"] } }, "required": ["status"] },
+      "then": { "required": ["conformance", "implemented-in"] }
+    },
+    {
+      "if": { "required": ["replaced-by"] },
+      "then": { "properties": { "status": { "enum": ["deprecated", "withdrawn"] } } }
+    }
+  ],
   "$defs": {
     "id": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{4}$" },
     "pin": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{4}@(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
@@ -31,7 +39,6 @@
       "type": "object",
       "required": ["rev", "date", "class", "summary", "author", "reviewer"],
       "additionalProperties": false,
-      "patternProperties": { "^x-": {} },
       "properties": {
         "rev": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
         "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
@@ -50,13 +57,14 @@
         "pins": {
           "type": "array",
           "minItems": 1,
+          "uniqueItems": true,
           "items": {
             "type": "object",
             "required": ["spec", "commit"],
             "additionalProperties": false,
             "properties": {
               "spec": { "$ref": "#/$defs/pin" },
-              "commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" }
+              "commit": { "type": "string", "pattern": "^[0-9a-f]{7,64}$" }
             }
           }
         },
