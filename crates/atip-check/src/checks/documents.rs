@@ -1,4 +1,4 @@
-//! The checks of every document the run saw (ATIP-0001, ATIP-0002), and the document rules of `atip::check` (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10) given to
+//! The checks of every document the run saw (ATIP-0001, ATIP-0002), and the document rules of `atip::check` (ATIP-0001 to ATIP-0003, ATIP-0008, ATIP-0021, ATIP-0028 to ATIP-0032, ATIP-0041 to ATIP-0045) given to
 //! the checks that own them. What a binding alone adds to every answer (ATIP-0010 2; ATIP-0014 1.1, 2, 3, ATIP-0015 1, ATIP-0016 1, ATIP-0017 2, ATIP-0038 1, HTTP binding 6; ATIP-0039 2.4, ATIP-0013 1, MCP binding 6) is judged by that binding's module, [`super::cli::judge`], [`super::http::judge`] and
 //! [`super::mcp::judge`].
 

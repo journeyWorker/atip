@@ -1,16 +1,16 @@
-//! The plan of a destructive operation, its digest, and the commit gate (core 7.5, ATIP-0002 3.2).
+//! The plan of a destructive operation, its digest, and the commit gate (ATIP-0041 1, ATIP-0002 3.2).
 //!
 //! A destructive operation run without `commit` is a **preview**: it computes the [`Plan`], makes no effect, and
 //! answers with a [`Preview`] (`planDigest`, `effects`, `committed: false`) whose first `meta.next` step is the exact
-//! commit step ([`commit_step`]: the request's arguments plus `commit: true` and `planDigest`, core 7.5.1). Run with
+//! commit step ([`commit_step`]: the request's arguments plus `commit: true` and `planDigest`, ATIP-0041 1.1). Run with
 //! `commit: true` and a `planDigest` it recomputes the plan and goes through [`gate`]: the same digest passes, another
 //! is `PLAN_STALE` (`field` `/planDigest`, nothing changed, `meta.next[0]` the fresh preview step: the arguments without
-//! `commit` and `planDigest`, core 7.5.3), and one of the two arguments without the other is refused by [`mode`]
+//! `commit` and `planDigest`, ATIP-0041 1.3), and one of the two arguments without the other is refused by [`mode`]
 //! (`INPUT_INVALID`, reason `CONSTRAINT`, or the tool's finer code, or the code of the `requires` constraints
 //! [`commit_constraints`] declare).
 //!
 //! The digest is `sha256:` and the lower-case hex SHA-256 of the RFC 8785 canonical JSON ([`crate::jcs`]) of
-//! `{"effects": [...], "inputs": {...}}` (core 7.5.2). The effects are in the order the tool lists them; `inputs` is what
+//! `{"effects": [...], "inputs": {...}}` (ATIP-0041 1.2). The effects are in the order the tool lists them; `inputs` is what
 //! the tool says determines them: the normalised arguments and a digest of every state and file content the plan read.
 //! The crate does not look inside `inputs`, so the same plan has the same digest in every tool that agrees on its
 //! `inputs`, and a plan that left something out of it would not be refused when that changes. When a remote backend
@@ -37,7 +37,7 @@ use crate::step::Step;
 /// The prefix of every digest the crate computes.
 pub const DIGEST_PREFIX: &str = "sha256:";
 
-/// `commit` and `planDigest` require each other (core 7.5.3): the two `requires` constraints an operation document lists
+/// `commit` and `planDigest` require each other (ATIP-0041 1.3): the two `requires` constraints an operation document lists
 /// for them. A tool adds its own `code` to a rule ([`Constraint::code`]) when it registers a finer code than
 /// `INPUT_INVALID` for it.
 pub fn commit_constraints() -> [Constraint; 2] {
@@ -47,7 +47,7 @@ pub fn commit_constraints() -> [Constraint; 2] {
     ]
 }
 
-/// One thing a commit would do (core 7.5.1): the `action` and its target, precise enough that a caller can decide from
+/// One thing a commit would do (ATIP-0041 1.1): the `action` and its target, precise enough that a caller can decide from
 /// the effects alone. `path` is a file (relative to the tool's root), `record` a record that is not a file, `detail`
 /// where it goes or why. A tool may add members of its own ([`Effect::with`], such as a `target`); they are part of the
 /// digest.
@@ -115,7 +115,7 @@ impl Effect {
     }
 }
 
-/// What a commit would do and what it rests on: the thing the digest covers (core 7.5.2).
+/// What a commit would do and what it rests on: the thing the digest covers (ATIP-0041 1.2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Plan {
     /// Every effect the commit would make, in the order it makes them (the order is part of the digest).
@@ -145,8 +145,7 @@ impl Plan {
     }
 }
 
-/// The digest of a plan written as a JSON document: `sha256:` and the lower-case hex SHA-256 of its RFC 8785 text (core
-/// 7.5.2). For a plan whose shape is the tool's own (the digest covers whatever document a tool builds), and what
+/// The digest of a plan written as a JSON document: `sha256:` and the lower-case hex SHA-256 of its RFC 8785 text (ATIP-0041 1.2). For a plan whose shape is the tool's own (the digest covers whatever document a tool builds), and what
 /// [`Plan::digest`] is made of. The document holds only what JCS writes the same everywhere: an integer beyond
 /// ±(2^53-1) goes in as a string (a [`jcs::Error`] otherwise), and a string holds valid Unicode, which a Rust `str` is.
 pub fn digest_of(plan: &Value) -> Result<PlanDigest, jcs::Error> {
@@ -172,7 +171,7 @@ impl fmt::Display for PlanDigest {
     }
 }
 
-/// The `data` of a destructive operation's answer (core 7.5.1): `planDigest`, `effects`, `committed`. A tool's report
+/// The `data` of a destructive operation's answer (ATIP-0041 1.1): `planDigest`, `effects`, `committed`. A tool's report
 /// schema ([`preview_schema`]) adds members of its own beside these.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -234,7 +233,7 @@ fn without_commit(arguments: &Map<String, Value>) -> Map<String, Value> {
         .collect()
 }
 
-/// The step that commits `digest` (core 7.5.1): `operation` with the request's `arguments` plus `"commit": true` and
+/// The step that commits `digest` (ATIP-0041 1.1): `operation` with the request's `arguments` plus `"commit": true` and
 /// `"planDigest": digest`. A destructive operation takes no secret argument, so `arguments` echo nothing to hide.
 pub fn commit_step(operation: &str, arguments: &Map<String, Value>, digest: &PlanDigest) -> Step {
     Step::new(operation, without_commit(arguments))
@@ -243,7 +242,7 @@ pub fn commit_step(operation: &str, arguments: &Map<String, Value>, digest: &Pla
         .reason("carry out exactly the previewed plan")
 }
 
-/// The preview step that goes with `arguments` (core 7.5.3): the same arguments without `commit` and `planDigest`.
+/// The preview step that goes with `arguments` (ATIP-0041 1.3): the same arguments without `commit` and `planDigest`.
 pub fn preview_step(operation: &str, arguments: &Map<String, Value>) -> Step {
     Step::new(operation, without_commit(arguments)).reason("preview again for a new digest")
 }
@@ -257,7 +256,7 @@ pub enum Mode {
     Commit(String),
 }
 
-/// One of `commit` and `planDigest` given without the other (core 7.5.3).
+/// One of `commit` and `planDigest` given without the other (ATIP-0041 1.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unpaired {
     /// The argument that is missing: `planDigest` or `commit`.
@@ -309,7 +308,7 @@ pub fn mode(arguments: &Map<String, Value>) -> Result<Mode, Unpaired> {
 }
 
 /// Whether a request acts: `Ok(false)` for a preview, `Ok(true)` for a commit of exactly the plan whose digest is
-/// `current`, and `PLAN_STALE` for a commit of another (core 7.5.3). `current` is the digest of the plan the tool has
+/// `current`, and `PLAN_STALE` for a commit of another (ATIP-0041 1.3). `current` is the digest of the plan the tool has
 /// just recomputed ([`Plan::digest`]), or the one the system that makes the effects computed. The comparison is exact: a
 /// digest that differs in one character, or one written without the `sha256:` prefix, is another digest. `operation` and
 /// `arguments` are the request's, for the preview step that leads `meta.next`.
@@ -385,7 +384,7 @@ pub fn stopped_part_way(
 }
 
 /// The stop of a commit that met a changed plan after `done` effects of `of` were made: [`stopped_part_way`] with the core
-/// code `PLAN_STALE` as the reason (core 7.5.3).
+/// code `PLAN_STALE` as the reason (ATIP-0041 1.3).
 ///
 /// # Panics
 /// As [`stopped_part_way`]: `incomplete` must list `PLAN_STALE` among its reasons.

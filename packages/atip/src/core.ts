@@ -2,7 +2,7 @@
  * The transport-free core (ATIP-0024 1.1): `handle({operation, arguments})` resolves the operation in the catalog of a
  * binding, validates the input document against the derived `Input`, the constraints and the validators, reserves an
  * idempotency key, runs the handler, and answers one envelope or a stream of lines ending in one. Preview and commit
- * (7.5), paging and field selection (8), accepted work and monitors (9), steps and hints (11) are built here, so every
+ * (ATIP-0041 1), paging and field selection (ATIP-0028 to ATIP-0032), accepted work and monitors (ATIP-0044 1), steps and hints (ATIP-0021) are built here, so every
  * binding answers the same envelope; a binding adds only its framing.
  */
 import { Cause, Effect, Exit, Option } from "effect";
@@ -59,13 +59,13 @@ export interface RequestContext {
 /** The envelope (ATIP-0001 1). */
 export type Envelope = JsonObject;
 
-/** The answer of `handle`: one envelope, or a stream of lines (core 10) whose last line holds the envelope. */
+/** The answer of `handle`: one envelope, or a stream of lines (ATIP-0045 1) whose last line holds the envelope. */
 export type Answer_ =
   | { readonly kind: "envelope"; readonly envelope: Envelope }
   | { readonly kind: "stream"; readonly lines: AsyncIterable<JsonObject> };
 
 /**
- * The row a store keeps for one key (core 7.4). `scope` is the key in its scope (tool, operation, caller, key: step 1),
+ * The row a store keeps for one key (ATIP-0043 1). `scope` is the key in its scope (tool, operation, caller, key: step 1),
  * `fingerprint` the payload the key is bound to, `state` where its first request is, and `answer` the envelope of a
  * settled key. A released key has no row.
  *
@@ -88,7 +88,7 @@ export type HeldOutcome =
   | { readonly state: "unknown" };
 
 /**
- * Where idempotency keys are kept (core 7.4), one `IdempotencyRow` per key. A request reserves its key, runs, then
+ * Where idempotency keys are kept (ATIP-0043 1), one `IdempotencyRow` per key. A request reserves its key, runs, then
  * finishes it one of three ways: `settle` (a terminal answer), `release` (a refusal: nothing happened, ATIP-0008 2) or
  * `markUnknown` (it broke after its work may have started). Every way out of `in-flight` gives the requests waiting
  * on the key their `HeldOutcome`: none waits forever. A repeat of an `unknown` key `claim`s it back to `in-flight`
@@ -226,7 +226,7 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
   };
 };
 
-/** A failure envelope (ATIP-0001 1.1): a refusal carries no `data` and no `meta.work` (5.4, 9.3). */
+/** A failure envelope (ATIP-0001 1.1): a refusal carries no `data` and no `meta.work` (ATIP-0002 1.3, ATIP-0044 1.3). */
 export const failureEnvelope = (
   core: Core,
   operation: string | undefined,
@@ -571,7 +571,7 @@ export const validate = (
 const startOf = (catalog: Catalog, monitor: string): AnyOperation | undefined =>
   [...catalog.operations.values()].find((operation) => operation.definition?.spec.async?.monitor === monitor)?.definition;
 
-/** The step that waits on accepted work (core 9.1): the monitor with the work's `id` and `wait`. */
+/** The step that waits on accepted work (ATIP-0044 1.1): the monitor with the work's `id` and `wait`. */
 const waitStep = (catalog: Catalog, monitor: string, id: string): Step => {
   const reason = startOf(catalog, monitor)?.spec.async?.reason ?? "wait for the work to end";
   return { operation: monitor, arguments: { id, wait: true }, reason };
@@ -627,7 +627,7 @@ const successEnvelope = (
   const next: Array<Step> = [...(extras.next ?? [])];
   let work: Required<NonNullable<AnswerExtras["work"]>> | undefined;
   const values = validated.values as Record<string, unknown>;
-  // a dry run or a preview makes no effect (core 7.5, 7.6), so it accepts no work, even of an operation that does
+  // a dry run or a preview makes no effect (ATIP-0041 1, ATIP-0042 1), so it accepts no work, even of an operation that does
   const previewing = values["dryRun"] === true || (definition?.spec.effect === "destructive" && values["commit"] !== true);
   if (definition?.spec.async !== undefined && !previewing) {
     if (extras.work === undefined) return failureOf("INTERNAL", { message: `${id} accepted work without answering its id` });
@@ -682,7 +682,7 @@ const answerOf = (core: Core, catalog: Catalog, operation: CatalogOperation, val
 };
 
 /**
- * How a run leaves its idempotency key (core 7.4): `settle` (an answer: a success, or a failure that ran), `release`
+ * How a run leaves its idempotency key (ATIP-0043 1): `settle` (an answer: a success, or a failure that ran), `release`
  * (nothing happened: a refusal, ATIP-0008 2, or a defect before the code that makes the effect was entered) or `unknown`
  * (the code that makes the effect, the handler or a destructive operation's `commit`, broke after it was entered, so
  * the work may have started: step 5).
@@ -761,7 +761,7 @@ const committedReport = (planned: unknown, value: unknown): Answer<unknown> => {
 /**
  * Runs a request whose key it holds `in-flight`, then finishes the key, whatever happens, so that no request waiting
  * on it waits forever. A refusal frees the key: nothing happened. An unknown outcome keeps the key reserved and bound
- * to its payload (core 7.4 steps 4 and 5): a repeat with another payload is refused, and one with the same payload
+ * to its payload (ATIP-0043 1 steps 4 and 5): a repeat with another payload is refused, and one with the same payload
  * reconciles, or runs again once when the operation is `replay-safe` without a reconciliation.
  */
 const executeHeld = async (
@@ -788,7 +788,7 @@ const executeHeld = async (
 };
 
 /**
- * An answer with idempotency (core 7.4): a repeat returns the first answer, another payload under the key is refused,
+ * An answer with idempotency (ATIP-0043 1): a repeat returns the first answer, another payload under the key is refused,
  * and a repeat of a key whose first outcome is unknown reconciles or is refused.
  */
 const executeOnce = async (
@@ -802,7 +802,7 @@ const executeOnce = async (
   const store = core.idempotency;
   if (typeof key !== "string" || store === undefined) return (await execute(core, catalog, operation, validated, context)).envelope;
   const id = operation.document["operation"] as string;
-  // the context joins the scope in its canonical form: one key in two contexts is two keys (core 7.4 step 1)
+  // the context joins the scope in its canonical form: one key in two contexts is two keys (ATIP-0043 1 step 1)
   const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, context.context === undefined ? null : sortedJson(context.context), key]);
   const payload = Object.fromEntries(Object.entries(validated.values as Record<string, unknown>).filter(([name]) => name !== "idempotencyKey"));
   const fingerprint = sortedJson(payload);
@@ -824,14 +824,14 @@ const executeOnce = async (
   // the key's request refused, so nothing happened: this request reserves the key anew and runs. An unknown key is
   // taken by the one repeat that claims it, and the others wait on that one as on any key in flight: it reconciles, or,
   // for a `replay-safe` operation without a reconciliation (`defineOperation` allows no other keyed operation without
-  // one), runs the work again (core 7.4 step 5)
+  // one), runs the work again (ATIP-0043 1 step 5)
   if (held.state === "released" || !(await store.claim(scope))) return executeOnce(core, catalog, operation, validated, context);
   if (operation.definition?.spec.reconciliation === undefined) return executeHeld(core, catalog, operation, validated, context, scope);
   return reconcile(core, catalog, operation, validated, context, scope);
 };
 
 /**
- * A repeat that claimed a key whose first outcome is unknown (core 7.4 step 5): the operation's reconciler asks the
+ * A repeat that claimed a key whose first outcome is unknown (ATIP-0043 1 step 5): the operation's reconciler asks the
  * system that holds the effect. Work found done settles the key with its answer; work that never started runs now,
  * under the claim; otherwise the key goes back to unknown and the repeat is refused with the operation's `REQUIRED`
  * code, naming the inspection step.
@@ -930,7 +930,7 @@ const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ =
 /** The cursor of `skills.list` at `offset`: base64url of `skill:<offset>`, without padding. */
 const skillCursor = (offset: number): string => Buffer.from(`skill:${offset}`).toString("base64url");
 
-/** The guide list `skills.list` (core 12.8.1), a page at a time. */
+/** The guide list `skills.list` (ATIP-0046 1.1), a page at a time. */
 const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperation, validated: Validated): Envelope => {
   const args = validated.echo;
   const guides = catalog.guides;
@@ -970,7 +970,7 @@ const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperat
   return answerOf(core, catalog, operation, validated, { kind: "data", value: result });
 };
 
-/** The guide `skills.get` (core 12.8.1): the guide's text, or its full material with `full`. */
+/** The guide `skills.get` (ATIP-0046 1.1): the guide's text, or its full material with `full`. */
 const skillsGetAnswer = (core: Core, catalog: Catalog, operation: CatalogOperation, validated: Validated): Envelope => {
   const args = validated.echo;
   const ids = catalog.guides.map((guide) => guide.id);
@@ -1115,7 +1115,7 @@ export const handle = async (
   };
   const running = executeOnce(core, catalog, operation, validated, handlerContext).then((envelope) => withContext(envelope, resolved));
   if (streamOutput === undefined) return single(await running);
-  // a stream starts at its first event, or at the end of a run that did not refuse (core 10.3)
+  // a stream starts at its first event, or at the end of a run that did not refuse (ATIP-0045 1.3)
   const first = await Promise.race([running.then(() => "done" as const), firstEvent.promise]);
   if (first === "done" && !started) {
     const envelope = await running;

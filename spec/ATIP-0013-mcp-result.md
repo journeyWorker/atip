@@ -36,7 +36,7 @@ allowed and carries no `atip/2` meaning.
 
 ## 2. Preview, commit, paging, field selection and queries (Tables T5, T6)
 
-- **Preview and commit (`spec/core.md` 7.5, Table T5)**: Calling the `destructive` MCP tool without `"commit": true`
+- **Preview and commit (Table T5, ATIP-0041 1)**: Calling the `destructive` MCP tool without `"commit": true`
   in the input document computes the preview plan, changes nothing, and returns a tool result (`isError: false`,
   `resultType: "complete"`) whose envelope carries `data.planDigest`, `data.effects`, `data.committed: false`, and the
   commit step in `meta.next[0]`. Calling the tool with `"commit": true` and `"planDigest": "…"` in the input document

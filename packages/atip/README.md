@@ -281,7 +281,7 @@ const listOutput = report(
   },
 );
 
-// A stream output: the end result schema and the event schema (core 10)
+// A stream output: the end result schema and the event schema (ATIP-0045 1)
 const buildOutput = stream(
   "BuildResult",
   z.object({ artifacts: z.int() }),
@@ -391,7 +391,7 @@ defineOperation(
 ## Preview and commit for destructive operations
 
 An operation with `effect: "destructive"` must include `commit: reserved.commit` and `planDigest: reserved.planDigest`
-in its `input` and pass a two-part `{ plan, commit }` handler (`DestructiveHandler`, `core 7.5`):
+in its `input` and pass a two-part `{ plan, commit }` handler (`DestructiveHandler`, `ATIP-0041 1`):
 
 ```ts
 const memberPurge = defineOperation(
@@ -448,7 +448,7 @@ const memberPurge = defineOperation(
 
 ## Accepted work and monitors
 
-A long-running start operation declares `async: { monitor, reason? }` (`core 9.1`), where `monitor` names a `read`
+A long-running start operation declares `async: { monitor, reason? }` (`ATIP-0044 1.1`), where `monitor` names a `read`
 operation in the same tool that takes `wait` (`reserved.wait`) and `timeout` (`reserved.timeout` or a custom string
 argument named `timeout`):
 
@@ -467,7 +467,7 @@ The core sets `meta.work` to `{ id: "d-7f3a", state: "working", createdAt, updat
 returns status `202 Accepted` with `Location` naming the monitor's route. When the monitor operation answers with
 `work: { id, state: "working", … }` and `wait` was not `true`, the core also prepends the `wait: true` step to
 `meta.next`; when the monitor fails with a `TIMEOUT` code and includes `work`, the core appends a `"wait again"` step
-(`core 9.2`).
+(`ATIP-0044 1.2`).
 
 While it waits, a monitor reports how the wait goes with `context.progress(message)`, such as the work's state each
 time it changes. MCP sends each report as a `notifications/progress` when the caller gave a `progressToken`
@@ -477,7 +477,7 @@ throws to the handler.
 ## Streams
 
 An operation with a `stream(name, resultSchema, eventName, eventSchema)` output receives `context.emit(event)` in the
-second parameter of its handler (`OperationContext`, `core 10`):
+second parameter of its handler (`OperationContext`, `ATIP-0045 1`):
 
 ```ts
 (args, context) =>
@@ -500,7 +500,7 @@ item, and an `end` item whose `result` is the final success or failure envelope:
 ## Idempotency keys
 
 Operations that take `idempotencyKey: reserved.idempotencyKey` require an `idempotency` store on `defineTool`
-(`core 7.4`). The package ships `memoryIdempotencyStore()` for single-process tools and exports the `IdempotencyStore`
+(`ATIP-0043 1`). The package ships `memoryIdempotencyStore()` for single-process tools and exports the `IdempotencyStore`
 interface (`reserve`, `claim`, `settle`, `release`, `markUnknown`) for persistent or multi-process backends:
 
 ```ts
@@ -513,7 +513,7 @@ const tool = defineTool({
 });
 ```
 
-Keys are scoped to `[tool, operation, caller, context, idempotencyKey]` (`core 7.4`, `14.4`), the context being what
+Keys are scoped to `[tool, operation, caller, context, idempotencyKey]` (`ATIP-0043 1`, `ATIP-0007 2.1`), the context being what
 the operation's `context` resolver returned (see Answers, paging and next steps). Repeating a request with the same
 key and normalized arguments replays the settled envelope; reusing the key with different arguments is refused with
 `IDEMPOTENCY_KEY_CONFLICT`. When the first request ends, its key leaves the in-flight state one of three ways, and the
@@ -523,7 +523,7 @@ requests waiting on it learn which (none waits forever):
 - **Released:** nothing happened: the operation refused (`error.refused: true`, `ATIP-0008 2`), or a destructive
   operation's `plan` broke, which makes no effect. A repeat runs again.
 - **Unknown:** the handler (or a destructive operation's `commit`) broke, with a throw or a defect, after the package
-  entered it, so the work may have started (`core 7.4` step 5). A handler that knows nothing happened says so with a
+  entered it, so the work may have started (`ATIP-0043 1` step 5). A handler that knows nothing happened says so with a
   refusal.
 
 An unknown key stays reserved and bound to its payload, whatever the operation: a repeat with other arguments is
@@ -558,7 +558,7 @@ reconciliation: {
 `defineOperation` requires `reconciliation` of an operation that takes `idempotencyKey` and is not `replay-safe`; a
 `replay-safe` operation may leave it out. `defineTool` checks that `inspect` names a `read`
 operation of the tool. The package cannot tell whether a request under another key is the same work: the handler
-checks the system that holds the effect before it starts work under a new key (`core 7.4` step 5).
+checks the system that holds the effect before it starts work under a new key (`ATIP-0043 1` step 5).
 
 A store shared by processes keeps one row per key, `{ scope, fingerprint, state: "in-flight" | "settled" | "unknown",
 answer? }` (`IdempotencyRow`), reserves a key and claims an unknown one atomically (`claim` turns an `unknown` row
@@ -572,7 +572,7 @@ A key is 1 to 255 printable ASCII characters (no space, no control character; `^
 
 `defineTool` builds the full CLI catalog first and projects it per binding (`tool.catalog(binding, stdio?)`,
 `ATIP-0025 2.1`). Every binding serves the built-in `schema` operation (`ATIP-0022 1`) and, at `level: "L2"`, `skills.list`
-and `skills.get` from `defineTool({ guides })` (`core 12.8`), each guide `{ id, description, text, full? }`.
+and `skills.get` from `defineTool({ guides })` (`ATIP-0046 1`), each guide `{ id, description, text, full? }`.
 
 | Binding | Adapter & options | What the binding projects and derives |
 |---|---|---|

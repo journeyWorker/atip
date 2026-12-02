@@ -121,27 +121,37 @@
     },
     {
       "key": "commit",
-      "spec": "preview-commit",
+      "spec": "ATIP-0041",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`boolean`",
-        "meaning": "Carry out the previewed destructive plan (`spec/core.md` 7.5)",
+        "meaning": "Carry out the previewed destructive plan (ATIP-0041 1)",
         "control": true
       }
     },
     {
       "key": "planDigest",
-      "spec": "preview-commit",
+      "spec": "ATIP-0041",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`string`",
-        "meaning": "Digest of the previewed plan to commit (`spec/core.md` 7.5)",
+        "meaning": "Digest of the previewed plan to commit (ATIP-0041 1)",
         "control": true
       }
     },
@@ -219,53 +229,73 @@
     },
     {
       "key": "dryRun",
-      "spec": "dry-run",
+      "spec": "ATIP-0042",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`boolean`",
-        "meaning": "Run every check and precondition and change nothing (`spec/core.md` 7.6)",
+        "meaning": "Run every check and precondition and change nothing (ATIP-0042 1)",
         "control": false
       }
     },
     {
       "key": "idempotencyKey",
-      "spec": "idempotency-keys",
+      "spec": "ATIP-0043",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`string`, `domain.pattern` `^[!-~]{1,255}$`",
-        "meaning": "Caller-chosen retry identity (`spec/core.md` 7.4): 1 to 255 printable ASCII characters, no space and no control character",
+        "meaning": "Caller-chosen retry identity (ATIP-0043 1): 1 to 255 printable ASCII characters, no space and no control character",
         "control": false
       }
     },
     {
       "key": "wait",
-      "spec": "accepted-work",
+      "spec": "ATIP-0044",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`boolean`",
-        "meaning": "Wait for accepted work on a monitor operation (`spec/core.md` 9.2)",
+        "meaning": "Wait for accepted work on a monitor operation (ATIP-0044 1.2)",
         "control": false
       }
     },
     {
       "key": "timeout",
-      "spec": "accepted-work",
+      "spec": "ATIP-0044",
       "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`string` (duration, 7.1)",
-        "meaning": "Maximum time a monitor with `wait: true` waits (`spec/core.md` 9.2)",
+        "meaning": "Maximum time a monitor with `wait: true` waits (ATIP-0044 1.2)",
         "control": false
       }
     }

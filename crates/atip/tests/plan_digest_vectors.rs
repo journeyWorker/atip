@@ -1,8 +1,8 @@
-//! The plan digest test vectors of the contract repository (`examples/plan-digest/`, core 7.5.2), run against
+//! The plan digest test vectors of the contract repository (`examples/plan-digest/`, ATIP-0041 1.2), run against
 //! `atip::jcs` and `atip::plan`: the RFC 8785 text of each plan and its `sha256:` digest.
 //!
 //! The vectors are read from the repository's own directory, the one copy `scripts/plan-digest.ts` recomputes too. They bind no tool
-//! that computes its digest another way (7.5.2 is a SHOULD); they bind this crate, which says it follows the recommendation.
+//! that computes its digest another way (ATIP-0041 1.2 is a SHOULD); they bind this crate, which says it follows the recommendation.
 
 use std::path::Path;
 

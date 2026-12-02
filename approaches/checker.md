@@ -375,7 +375,7 @@ only".
 
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
-| L0.envelope | M | I | Envelope | every document of a JSON-mode answer is a valid envelope or stream line | ATIP-0001 1, core 10.1 |
+| L0.envelope | M | I | Envelope | every document of a JSON-mode answer is a valid envelope or stream line | ATIP-0001 1, ATIP-0045 1.1 |
 | L0.no-null | M | I | Envelope | no `null` outside `data` | ATIP-0001 1.4 |
 | L0.compact | M | I | Envelope | every JSON document is one compact line | ATIP-0001 1 |
 | L0.contract | M | I | Envelope | every document declares `atip/2` and the minor `2.0` | ATIP-0001 1.5, ATIP-0004 2.4 |
@@ -454,18 +454,18 @@ only".
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
 | L2.help-guide | M | I | CLI only | the first line of `--help` also names `<tool> skills list` and `<tool> skills get <ID>` | ATIP-0035 1.3 |
-| L2.destructive-preview | M | D | Destructive | a preview answers its plan and changes nothing | core 7.5.1, ATIP-0008 2 |
-| L2.destructive-stale | M | D | Destructive | the commit step with a digest changed by one character is `PLAN_STALE`, leading with the preview | core 7.5.3 |
-| L2.destructive-half | M | D | Destructive | half a commit (`commit` without `planDigest`, or the reverse) is refused | core 7.5.3 |
-| L2.destructive-commit | M | D | Destructive | the commit step commits and its effects happen: files change, or the same preview after it answers another plan | core 7.5.3 |
-| L2.dry-run | M | D | Destructive | `dryRun: true` succeeds and changes nothing | core 7.6, ATIP-0008 2 |
+| L2.destructive-preview | M | D | Destructive | a preview answers its plan and changes nothing | ATIP-0041 1.1, ATIP-0008 2 |
+| L2.destructive-stale | M | D | Destructive | the commit step with a digest changed by one character is `PLAN_STALE`, leading with the preview | ATIP-0041 1.3 |
+| L2.destructive-half | M | D | Destructive | half a commit (`commit` without `planDigest`, or the reverse) is refused | ATIP-0041 1.3 |
+| L2.destructive-commit | M | D | Destructive | the commit step commits and its effects happen: files change, or the same preview after it answers another plan | ATIP-0041 1.3 |
+| L2.dry-run | M | D | Destructive | `dryRun: true` succeeds and changes nothing | ATIP-0042 1, ATIP-0008 2 |
 | L2.idempotency | M | D | Idempotency | a repeated `ok` write: `replay-safe` and `content-keyed` change nothing more, `once` is refused | ATIP-0008 3 |
-| L2.idempotency-key | M | D | Idempotency | a repeated key answers the first answer; a concurrent pair answers one result; another payload is `IDEMPOTENCY_KEY_CONFLICT` | core 7.4 |
-| L2.work | M | D | Work | accepted work leads with its monitor; driven to `done`, `failed` and the time limit, each ends as the core says; an unknown work id is a `NOT_FOUND` code | core 9; cli 6.2 |
-| L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | core 10; cli 8; mcp 6.1 |
+| L2.idempotency-key | M | D | Idempotency | a repeated key answers the first answer; a concurrent pair answers one result; another payload is `IDEMPOTENCY_KEY_CONFLICT` | ATIP-0043 1 |
+| L2.work | M | D | Work | accepted work leads with its monitor; driven to `done`, `failed` and the time limit, each ends as the core says; an unknown work id is a `NOT_FOUND` code | ATIP-0044 1; cli 6.2 |
+| L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | ATIP-0045 1; cli 8; mcp 6.1 |
 | L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | cli 7.5 |
-| L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | core 12.8; ATIP-0035 3 |
-| L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; ATIP-0035 3 |
+| L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | ATIP-0046 1; ATIP-0035 3 |
+| L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | ATIP-0046 1.2; ATIP-0035 3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | ATIP-0026 1.1 |
 | L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | ATIP-0008 2 |
 | L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, with `Location` naming the monitor's `GET` route when the monitor step renders to a `GET` | http 7.1 |
@@ -483,8 +483,7 @@ binding's outcome signal as the status is on HTTP.
 
 ### 7.1 Invocations in guides
 
-A guide writes its examples in the CLI syntax when the tool serves the CLI binding, and as steps when it does not (core
-12.8.2). A fenced line that is a JSON object is a step: its operation must be one of the catalog and its arguments must
+A guide writes its examples in the CLI syntax when the tool serves the CLI binding, and as steps when it does not (ATIP-0046 1.2). A fenced line that is a JSON object is a step: its operation must be one of the catalog and its arguments must
 validate against the operation's `Input` and constraints, on every binding; an argument whose value is a
 `<PLACEHOLDER>` is left out and not required, as a hint's `missing` argument is. A fenced line that starts with the
 tool name is split into words by `atip::check::parse_argv` and read as a request of the catalog by the CLI grammar, a

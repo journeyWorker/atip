@@ -28,8 +28,8 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 2. Operations that make no effect
 
-2.1. A refusal (`error.refused: true`), a destructive preview (`spec/core.md` 7.5.1), a call with `dryRun: true` (`spec/core.md` 7.6), `schema` (ATIP-0022 1),
-`skills.list` and `skills.get` (`spec/core.md` 12.8), and CLI `--help` or `--version` MUST NOT make any effect (no file, record, cache,
+2.1. A refusal (`error.refused: true`), a destructive preview (ATIP-0041 1.1), a call with `dryRun: true` (ATIP-0042 1), `schema` (ATIP-0022 1),
+`skills.list` and `skills.get` (ATIP-0046 1), and CLI `--help` or `--version` MUST NOT make any effect (no file, record, cache,
 audit log, telemetry or remote state change), whatever `effectNote` says. Emitting the response on the transport is not
 an effect.
 
@@ -50,4 +50,4 @@ with the same arguments:
 
 6. **Effect, `idempotency` and `async`.** `idempotency` is present exactly for `write` and `destructive` operations (and
    for `delete` is never `"appends"`); `async` is present only on an operation whose `async.monitor` names a `read`
-   operation in the same catalog, one that requires no argument other than `id` (`spec/core.md` 9.1).
+   operation in the same catalog, one that requires no argument other than `id` (ATIP-0044 1.1).

@@ -255,7 +255,7 @@ describe("a dry run of an operation that accepts work accepts none: 200, not 202
   });
 });
 
-describe("a monitor requires no argument but id (core 9.1)", () => {
+describe("a monitor requires no argument but id (ATIP-0044 1.1)", () => {
   const WORK = { createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
   const tool = (monitorInput: z.ZodObject, example: JsonObject) =>
     defineTool({

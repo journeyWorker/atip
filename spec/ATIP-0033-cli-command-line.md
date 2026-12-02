@@ -128,16 +128,16 @@ Every tool uses these reserved names when it offers the corresponding capability
 | `--input <JSON\|FILE\|->` | Transport input document framing (ATIP-0034 1) | Never (not an argument) |
 | `--help`, `-h` | Human help text (ATIP-0035 1) | Never (not an argument) |
 | `--version`, `-V` | Human version text (ATIP-0035 1) | Never (not an argument) |
-| `--commit` | Control argument `commit: true` (`spec/core.md` 7.5) | Never (control argument) |
-| `--plan-digest <DIGEST>` | Control argument `planDigest` (`spec/core.md` 7.5) | Never (control argument) |
+| `--commit` | Control argument `commit: true` (ATIP-0041 1) | Never (control argument) |
+| `--plan-digest <DIGEST>` | Control argument `planDigest` (ATIP-0041 1) | Never (control argument) |
 | `--limit <N>` | Control argument `limit` (ATIP-0028 1) | Never (control argument) |
 | `--cursor <CURSOR>` | Control argument `cursor` (ATIP-0028 1) | Never (control argument) |
 | `--all` | Control argument `all: true` (ATIP-0028 1) | Never (control argument) |
 | `--fields <PATHS>` | Control argument `fields` (ATIP-0030 1.1), split on `,` outside bracketed keys (ATIP-0029 1) | Never (control argument) |
-| `--dry-run` | Reserved argument `dryRun: true` (`spec/core.md` 7.6) | Yes (`"dryRun": true`) |
-| `--idempotency-key <KEY>` | Reserved argument `idempotencyKey` (`spec/core.md` 7.4) | Yes (`"idempotencyKey": "…"`) |
-| `--wait` | Reserved argument `wait: true` (`spec/core.md` 9.2) | Yes (`"wait": true`) |
-| `--timeout <DURATION>` | Reserved argument `timeout` (`spec/core.md` 9.2) | Yes (`"timeout": "…"`) |
+| `--dry-run` | Reserved argument `dryRun: true` (ATIP-0042 1) | Yes (`"dryRun": true`) |
+| `--idempotency-key <KEY>` | Reserved argument `idempotencyKey` (ATIP-0043 1) | Yes (`"idempotencyKey": "…"`) |
+| `--wait` | Reserved argument `wait: true` (ATIP-0044 1.2) | Yes (`"wait": true`) |
+| `--timeout <DURATION>` | Reserved argument `timeout` (ATIP-0044 1.2) | Yes (`"timeout": "…"`) |
 
 `--fields` and `--sort` are accepted with the same comma-separated path syntax in both JSON mode and text mode.
 

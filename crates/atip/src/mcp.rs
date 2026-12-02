@@ -486,7 +486,7 @@ pub fn resolve(
     }
 }
 
-/// One guide as `skills.get` answers it (core 12.8): its id, description, text and full material.
+/// One guide as `skills.get` answers it (ATIP-0046 1): its id, description, text and full material.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guide {
     pub id: String,

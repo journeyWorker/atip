@@ -26,7 +26,7 @@ import { type ArgumentEntry, argumentEntries, assertPublishable, outputJson } fr
 export type Binding = "cli" | "http" | "mcp";
 export type Level = "L1" | "L2";
 
-/** A guide of `skills.list` and `skills.get` (core 12.8). */
+/** A guide of `skills.list` and `skills.get` (ATIP-0046 1). */
 export interface GuideSpec {
   /** Its kebab-case name, at most 64 characters. */
   readonly id: string;
@@ -427,10 +427,10 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
   if (!/^v[1-9][0-9]*$/.test(spec.surface)) throw new Error(`${spec.surface}: the surface is v1, v2, … (ATIP-0022 3.1)`);
   const l2 = spec.level === "L2";
   const guides = spec.guides ?? [];
-  if (l2 && guides.length === 0) throw new Error(`${spec.name}: an L2 tool serves skills.list and skills.get and has a guide (core 12.8)`);
+  if (l2 && guides.length === 0) throw new Error(`${spec.name}: an L2 tool serves skills.list and skills.get and has a guide (ATIP-0046 1)`);
   for (const guide of guides)
     if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(guide.id) || guide.id.length > 64 || guide.description.length < 1 || guide.description.length > 1024)
-      throw new Error(`guide ${guide.id}: an id is kebab-case, at most 64 characters, and a description 1 to 1,024 characters (core 12.8.1)`);
+      throw new Error(`guide ${guide.id}: an id is kebab-case, at most 64 characters, and a description 1 to 1,024 characters (ATIP-0046 1.1)`);
   // the collections, in declared order: each parent before its children (ATIP-0022 3.1)
   const collectionOrder: Array<CollectionSpec> = [];
   for (const entry of spec.collections ?? []) {
@@ -478,7 +478,7 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
   };
   const placeBuiltin = (name: string) => {
     if (name === "schema") add("schema", schemaOperation(exampleId, exampleCollection));
-    else if (!l2) throw new Error(`${spec.name}: ${name} is an operation of an L2 tool (core 12.8)`);
+    else if (!l2) throw new Error(`${spec.name}: ${name} is an operation of an L2 tool (ATIP-0046 1)`);
     else if (name === "skills.list") add(name, skillsList());
     else add(name, skillsGet(guides));
   };

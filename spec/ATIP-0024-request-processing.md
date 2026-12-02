@@ -54,7 +54,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
    fixed only as far as this list says.
 3. **Check `constraints` and `validators`** (ATIP-0023 1.1) on the complete argument set, refusing violations with the
    declared error code (or `INPUT_INVALID`, reason `CONSTRAINT` when a constraint declares no code).
-4. **Resolve context and objects, check preconditions** (ATIP-0002 3), reserve `idempotencyKey` when given (`spec/core.md` 7.4), and execute
+4. **Resolve context and objects, check preconditions** (ATIP-0002 3), reserve `idempotencyKey` when given (ATIP-0043 1), and execute
    the operation. A tool that reads its credential from its own state (a CLI login) authenticates here.
 
 The first failure stops processing and returns a failure envelope. Because steps 1–3 precede any state read or mutation,

@@ -1,4 +1,4 @@
-//! One envelope (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10) or stream (core 10) in the context of its tool's catalog and, when known, of the request
+//! One envelope (ATIP-0001 to ATIP-0003, ATIP-0008, ATIP-0021, ATIP-0028 to ATIP-0032, ATIP-0041 to ATIP-0045) or stream (ATIP-0045 1) in the context of its tool's catalog and, when known, of the request
 //! it answers: the contract's shapes, `meta`, the error and its registry entry, steps and hints, `data` and its
 //! projection, preview and commit, paging, accepted work, CLI batches.
 
@@ -1318,7 +1318,7 @@ fn projection_problems(
     problems
 }
 
-/// Core 7.5: preview and commit.
+/// ATIP-0041 1: preview and commit.
 fn preview_problems(operation: &Value, envelope: &Value, request: Option<&Request>) -> Vec<String> {
     let meta = &envelope["meta"];
     let mut out = Vec::new();
@@ -1539,7 +1539,7 @@ pub(crate) fn epoch_millis(stamp: &str) -> Option<i128> {
     Some(((days * 86_400 + hour * 3600 + minute * 60 + second - offset * 60) * 1000) + millis)
 }
 
-/// Core 9: accepted work and its monitor.
+/// ATIP-0044 1: accepted work and its monitor.
 fn work_problems(
     catalog: &Catalog,
     operation: &Value,
@@ -1821,7 +1821,7 @@ fn batch_problems(
     out
 }
 
-/// A stream (core 10): `start`, events that follow `eventRef`, `end` with an envelope that agrees with the start line.
+/// A stream (ATIP-0045 1): `start`, events that follow `eventRef`, `end` with an envelope that agrees with the start line.
 pub fn stream_problems(
     catalog: &Catalog,
     lines: &[Value],

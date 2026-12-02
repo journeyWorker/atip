@@ -101,7 +101,7 @@ export interface ErrorDetail {
   readonly suggestions?: ReadonlyArray<string>;
 }
 
-/** The state of accepted work (core 9.2); a caller reads an unknown state as `working`. */
+/** The state of accepted work (ATIP-0044 1.2); a caller reads an unknown state as `working`. */
 export type WorkState = "working" | "done" | "failed" | "cancelled";
 
 /** What a failure says besides its code: the error object's members and what goes with it in the envelope. */
@@ -122,7 +122,7 @@ export interface FailureDetails<Reason extends string = string> {
   readonly data?: unknown;
   readonly next?: ReadonlyArray<Step>;
   readonly warnings?: ReadonlyArray<Warning>;
-  /** On a monitor's failure: the work, the state it reached and its times (core 9.2). */
+  /** On a monitor's failure: the work, the state it reached and its times (ATIP-0044 1.2). */
   readonly work?: { readonly id: string; readonly state: WorkState; readonly createdAt: string; readonly updatedAt: string };
   /**
    * Seconds after which the caller may repeat (ATIP-0002 1.1 `error.retryAfter`): only on a code whose registered
@@ -371,7 +371,7 @@ export const coreErrors = (tool: string) => ({
   UNVERIFIABLE: Unverifiable,
 });
 
-/** `SKILL_NOT_FOUND`, the refusal of `skills.get` for an unknown guide (core 12.8.1), with the package's wording. */
+/** `SKILL_NOT_FOUND`, the refusal of `skills.get` for an unknown guide (ATIP-0046 1.1), with the package's wording. */
 export const SkillNotFound = defineError({
   code: "SKILL_NOT_FOUND",
   meaning: "No guide has this id",

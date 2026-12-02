@@ -24,7 +24,7 @@ path = "src/lib.rs"
 clap = { workspace = true }
 serde = { workspace = true }
 # `float_roundtrip`: a number written with digits is read as the nearest double, so a digest of it is the same as every other
-# implementation's (core 7.5.2, the plan digest vectors). The feature is additive and applies to every crate of the workspace.
+# implementation's (ATIP-0041 1.2, the plan digest vectors). The feature is additive and applies to every crate of the workspace.
 # Not `preserve_order`: an object's member order carries no meaning anywhere in the contract.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 # A JSON Schema validator, only with the feature `validate`: the contract's schemas (`schema::problems`), the rules of

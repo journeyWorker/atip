@@ -51,7 +51,7 @@ pub struct Request {
     pub operation: String,
     pub arguments: Map<String, Value>,
     pub state: State,
-    /// Variables added to the environment (a worker's outcome, core 9).
+    /// Variables added to the environment (a worker's outcome, ATIP-0044 1).
     pub env: Vec<(String, String)>,
     /// Measure what the request changed whatever its outcome; a refusal is always measured.
     pub measure: bool,

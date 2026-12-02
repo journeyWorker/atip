@@ -577,7 +577,7 @@ fn declared_collections(table: &Table) -> Result<Vec<(&str, &Collection)>, Probl
             if table.level == Level::L1 {
                 return Err(table_problem(
                     name,
-                    "`skills` is the guide collection of an L2 tool (ATIP-0018 1.3 R5, core 12.8)",
+                    "`skills` is the guide collection of an L2 tool (ATIP-0018 1.3 R5, ATIP-0046 1)",
                 ));
             }
             if *collection != SKILLS {
@@ -710,11 +710,11 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         Level::L1 if !skills_ops.is_empty() => {
             return Err(unsupported(
                 "skills",
-                "`skills` is the guide collection of an L2 tool (ATIP-0018 1.3 R5, core 12.8)",
+                "`skills` is the guide collection of an L2 tool (ATIP-0018 1.3 R5, ATIP-0046 1)",
             ));
         }
         Level::L2 if skills_ops != ["skills.get", "skills.list"] => {
-            return Err(table_problem("skills", "an L2 tree has the collection `skills` with `get` and `list` and nothing else: add `project::skills_command()` (ATIP-0018 1.3 R5, core 12.8)"));
+            return Err(table_problem("skills", "an L2 tree has the collection `skills` with `get` and `list` and nothing else: add `project::skills_command()` (ATIP-0018 1.3 R5, ATIP-0046 1)"));
         }
         _ => {}
     }
@@ -722,7 +722,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         if table.operations.contains_key(reserved) {
             return Err(table_problem(
                 reserved,
-                "the crate supplies this operation: the table has no row for it (ATIP-0022 1, core 12.8)",
+                "the crate supplies this operation: the table has no row for it (ATIP-0022 1, ATIP-0046 1)",
             ));
         }
     }
@@ -798,7 +798,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
     let schema_op = schema_row(example, example_collection);
     let skills_ops = if table.level == Level::L2 {
         let Some(first) = table.guides.first() else {
-            return Err(table_problem("skills.get", "`Table::guides` names the tool's guides, for the examples of `skills.get` (core 12.8)"));
+            return Err(table_problem("skills.get", "`Table::guides` names the tool's guides, for the examples of `skills.get` (ATIP-0046 1)"));
         };
         if let Some(bad) = table
             .guides
@@ -808,7 +808,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
             return Err(table_problem(
                 "skills.get",
                 format!(
-                    "the guide id `{bad}` is not kebab-case of at most 64 characters (core 12.8.1)"
+                    "the guide id `{bad}` is not kebab-case of at most 64 characters (ATIP-0046 1.1)"
                 ),
             ));
         }

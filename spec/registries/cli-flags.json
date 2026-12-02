@@ -200,7 +200,7 @@
       },
       "data": {
         "operand": "`--commit`",
-        "role": "Control argument `commit: true` (`spec/core.md` 7.5)",
+        "role": "Control argument `commit: true` (ATIP-0041 1)",
         "input": "Never (control argument)"
       }
     },
@@ -218,7 +218,7 @@
       },
       "data": {
         "operand": "`--plan-digest <DIGEST>`",
-        "role": "Control argument `planDigest` (`spec/core.md` 7.5)",
+        "role": "Control argument `planDigest` (ATIP-0041 1)",
         "input": "Never (control argument)"
       }
     },
@@ -308,7 +308,7 @@
       },
       "data": {
         "operand": "`--dry-run`",
-        "role": "Reserved argument `dryRun: true` (`spec/core.md` 7.6)",
+        "role": "Reserved argument `dryRun: true` (ATIP-0042 1)",
         "input": "Yes (`\"dryRun\": true`)"
       }
     },
@@ -326,7 +326,7 @@
       },
       "data": {
         "operand": "`--idempotency-key <KEY>`",
-        "role": "Reserved argument `idempotencyKey` (`spec/core.md` 7.4)",
+        "role": "Reserved argument `idempotencyKey` (ATIP-0043 1)",
         "input": "Yes (`\"idempotencyKey\": \"…\"`)"
       }
     },
@@ -344,7 +344,7 @@
       },
       "data": {
         "operand": "`--wait`",
-        "role": "Reserved argument `wait: true` (`spec/core.md` 9.2)",
+        "role": "Reserved argument `wait: true` (ATIP-0044 1.2)",
         "input": "Yes (`\"wait\": true`)"
       }
     },
@@ -362,7 +362,7 @@
       },
       "data": {
         "operand": "`--timeout <DURATION>`",
-        "role": "Reserved argument `timeout` (`spec/core.md` 9.2)",
+        "role": "Reserved argument `timeout` (ATIP-0044 1.2)",
         "input": "Yes (`\"timeout\": \"…\"`)"
       }
     }

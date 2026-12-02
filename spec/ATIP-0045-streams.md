@@ -1,0 +1,42 @@
+---
+id: ATIP-0045
+title: Streams
+status: draft
+requirement: optional
+binds: [tool, caller]
+wire: atip/2
+depends: [ATIP-0022@1.0]
+x-level: L2
+revisions:
+  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation answers with a sequence of items that ends in one envelope, moved from the core without a change of rule"}
+---
+
+# ATIP-0045: Streams
+
+This specification defines, in the `atip/2` contract, how an operation answers with a sequence of items that ends in one envelope.
+
+The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+
+Shape: `schema/stream-line.schema.json`.
+
+## 1. Stream items
+
+1.1. An operation with a `stream` output (ATIP-0022 5.3) emits a sequence of three item types:
+
+1. One **`start`** item first:
+   `{type: "start", contract: "atip/2", contractVersion: "2.0", tool, toolVersion, operation, schemaVersion, output?}`,
+   where `output` names the stream output when the operation declares more than one output.
+2. Zero or more **`event`** items: `{type: "event", data}`, where `data` validates against the stream output's
+   `eventRef` schema.
+3. One **`end`** item last: `{type: "end", result}`, where `result` is a complete response envelope (ATIP-0001) that agrees with
+   the `start` item on `contract`, `contractVersion`, `tool`, `toolVersion`, `operation`, `output` and `schemaVersion`.
+   When `result.ok` is `true`, `result.data` validates against the stream output's `schemaRef`.
+
+1.2. **Cut streams.** The outcome of a stream is the outcome of its `end` item's `result` envelope. A stream that ends
+without an `end` item was cut off mid-flight: a caller MUST treat it as a failure (`refused: false`) and assume neither
+rollback nor automatic resumption.
+
+1.3. **Pre-stream refusal.** A refusal (`error.refused: true`) detected before the stream begins is returned as a
+single ordinary failure envelope with no `start` item; any failure after `start` is emitted inside the `end` item's
+`result`. Each binding specifies how `start`, `event` and `end` items are framed on the wire (`spec/binding-cli.md` 8,
+`spec/binding-http.md` 6, `spec/binding-mcp.md` 6).

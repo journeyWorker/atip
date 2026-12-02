@@ -84,7 +84,7 @@ limit, the recommended code name is `RATE_LIMITED` (subject `RATE`, condition `L
 | Condition | `refused` | Default `retryable` | The operation | The caller |
 |---|---|---|---|---|
 | `INVALID` | `true` | `false` | Refused a value the caller or its user supplied (an argument, a document, a query condition, a file it named, a configuration the user edits) | Changes the value `field` names (with no `field`, as `hint` says) |
-| `REQUIRED` | `true` | `false` | Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, `spec/core.md` 7.4) | Supplies it, as `hint` or `next` says |
+| `REQUIRED` | `true` | `false` | Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, ATIP-0043 1) | Supplies it, as `hint` or `next` says |
 | `NOT_FOUND` | `true` | `false` | Was named an object, collection or operation that does not exist | Checks the identifier, or runs a list step |
 | `EXISTS` | `true` | `false` | Would create an object that already exists | Uses the existing object or another identifier |
 | `CONFLICT` | `true` | `false` | Met a request that contradicts itself or its target's current state | Reads the state and changes the request |
@@ -98,7 +98,7 @@ limit, the recommended code name is `RATE_LIMITED` (subject `RATE`, condition `L
 | `UNAVAILABLE` | `true` | `true` | Lacks a dependency right now due to temporary overload, maintenance, a held lock or an unreachable backend | Repeats after `error.retryAfter` seconds (or later) |
 | `FAILED` | `false` | `false` | Ran, and the outcome is negative (a check found problems, an execution step failed) | Reads `data` and `next` |
 | `INCOMPLETE` | `false` | `false` | Ran and stopped with work left undone (a batch item or a later step stopped it, 3.2; a scope it could not reach whole); what was done stays done | Reads what was done first |
-| `TIMEOUT` | `false` | `true` | Waited on accepted work (`spec/core.md` 9.2) and ran out of time; the work may still finish | Repeats the wait (`next`) |
+| `TIMEOUT` | `false` | `true` | Waited on accepted work (ATIP-0044 1.2) and ran out of time; the work may still finish | Repeats the wait (`next`) |
 
 When two conditions seem to fit, the one whose caller action resolves the situation is right. A rate, quota or
 concurrency allowance that clears with time is `LIMITED`, whereas a backend that is down, overloaded or in maintenance
@@ -114,7 +114,7 @@ ordinary result MAY report that verdict in `data` with `ok: true` or fail with a
 code's name. Its registered `refused` MUST equal its condition's `refused`, and its registered `retryable` MUST equal
 its condition's default `retryable`, except that a `FAILED`, `INCOMPLETE` or `TIMEOUT` code MAY be registered with
 `retryable: true` or `false` (`true` when repeating the same request is safe because it resumes or an idempotency key
-reconciles it, `spec/core.md` 7.4; `false` otherwise). An operation that does not wait on accepted work and runs out of time during
+reconciles it, ATIP-0043 1; `false` otherwise). An operation that does not wait on accepted work and runs out of time during
 its own work uses a `FAILED` or `INCOMPLETE` code, not `TIMEOUT`; when a remote outcome is unknown after the work began,
 `meta.next` leads with an operation that reads the state. Situations under one subject and condition whose next steps
 differ are reasons of one code (section 6); because a reason changes neither `refused` nor `retryable` (5.2), situations
@@ -155,9 +155,9 @@ a scope that was read and contains zero findings is a success (`ok: true`).
 | `OPERATION_NOT_FOUND` | `NOT_FOUND` | `true` | `false` | The requested operation id or collection is not in the catalog; `expected` lists valid ids |
 | `OPERATION_REQUIRED` | `REQUIRED` | `true` | `false` | A collection without a verb or nothing was named instead of an operation; `expected` lists the operations |
 | `AUTHENTICATION_REQUIRED` | `REQUIRED` | `true` | `false` | No valid credential was supplied |
-| `PLAN_STALE` | `STALE` | `true` | `false` | The recomputed destructive plan has a digest different from `planDigest` (`spec/core.md` 7.5) |
+| `PLAN_STALE` | `STALE` | `true` | `false` | The recomputed destructive plan has a digest different from `planDigest` (ATIP-0041 1) |
 | `CURSOR_INVALID` | `INVALID` | `true` | `false` | A `cursor` was issued by another operation, for other arguments, or for another caller (ATIP-0028 1) |
-| `IDEMPOTENCY_KEY_CONFLICT` | `CONFLICT` | `true` | `false` | An `idempotencyKey` was reused with a different argument payload (`spec/core.md` 7.4) |
+| `IDEMPOTENCY_KEY_CONFLICT` | `CONFLICT` | `true` | `false` | An `idempotencyKey` was reused with a different argument payload (ATIP-0043 1) |
 | `BATCH_INCOMPLETE` | `INCOMPLETE` | `false` | `false` | A CLI batch stopped during execution (`spec/binding-cli.md` 7.5) |
 | `INTERNAL` | — | `false` | `false` | An unexpected defect in the tool |
 | `UNVERIFIABLE` | — | `false` | `false` | A check ran but could examine nothing in its scope (3.3; a verdict by definition, 5.1) |

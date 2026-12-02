@@ -88,16 +88,16 @@ declares them by name in `arguments` (or implies `fields` when an output declare
 | `where` | `json` (schema `#/schemas/Where`, ATIP-0031 6) | Filter conditions on a collection with `query` (ATIP-0031 1.1, 2–4) | No |
 | `sort` | repeatable `string` | Sort order field paths (`-field` for descending) on a collection with `query` (ATIP-0031 1.1, 5) | No |
 | `include` | `json` (schema `#/schemas/Include`, ATIP-0032 3) | Related items to embed per item on a collection with `query.relations` (ATIP-0032 1.1, 2) | No |
-| `commit` | `boolean` | Carry out the previewed destructive plan (`spec/core.md` 7.5) | Yes |
-| `planDigest` | `string` | Digest of the previewed plan to commit (`spec/core.md` 7.5) | Yes |
+| `commit` | `boolean` | Carry out the previewed destructive plan (ATIP-0041 1) | Yes |
+| `planDigest` | `string` | Digest of the previewed plan to commit (ATIP-0041 1) | Yes |
 | `limit` | `integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared) | Maximum number of items to return in one page (ATIP-0028 1) | Yes |
 | `cursor` | `string` | Opaque continuation token from `meta.page.nextCursor` (ATIP-0028 1) | Yes |
 | `all` | `boolean` | Return all items without a page bound (ATIP-0028 1) | Yes |
 | `fields` | repeatable `string` (`fieldPath`, ATIP-0029 1) | Project `data` to the listed field paths (ATIP-0030 1.1) | Yes |
-| `dryRun` | `boolean` | Run every check and precondition and change nothing (`spec/core.md` 7.6) | No |
-| `idempotencyKey` | `string`, `domain.pattern` `^[!-~]{1,255}$` | Caller-chosen retry identity (`spec/core.md` 7.4): 1 to 255 printable ASCII characters, no space and no control character | No |
-| `wait` | `boolean` | Wait for accepted work on a monitor operation (`spec/core.md` 9.2) | No |
-| `timeout` | `string` (duration, 7.1) | Maximum time a monitor with `wait: true` waits (`spec/core.md` 9.2) | No |
+| `dryRun` | `boolean` | Run every check and precondition and change nothing (ATIP-0042 1) | No |
+| `idempotencyKey` | `string`, `domain.pattern` `^[!-~]{1,255}$` | Caller-chosen retry identity (ATIP-0043 1): 1 to 255 printable ASCII characters, no space and no control character | No |
+| `wait` | `boolean` | Wait for accepted work on a monitor operation (ATIP-0044 1.2) | No |
+| `timeout` | `string` (duration, 7.1) | Maximum time a monitor with `wait: true` waits (ATIP-0044 1.2) | No |
 
 An empty `planDigest` or `cursor` is refused by the codes that already govern them (`PLAN_STALE`, `CURSOR_INVALID`).
 `id`, `parent` and `idempotencyKey` are bounded by their domains in `Input` (3.1) and the rules of ATIP-0018 1.4: an invalid

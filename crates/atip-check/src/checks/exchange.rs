@@ -1,4 +1,4 @@
-//! The checks of the exchanges built on the envelope (core 7 to 12.8): steps, paging, field selection, preview and
+//! The checks of the exchanges built on the envelope (ATIP-0008, ATIP-0021, ATIP-0026, ATIP-0028 to ATIP-0032, ATIP-0041 to ATIP-0046): steps, paging, field selection, preview and
 //! commit, dry run, idempotency, accepted work, streams, the guide, search and the effects of what changes nothing.
 
 use std::collections::BTreeSet;
@@ -400,7 +400,7 @@ fn fields(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L2.destructive-*`: each preview of a destructive operation answers its plan and changes nothing; its commit step with
 /// a digest changed by one character is `PLAN_STALE` leading with the preview; half a commit is refused; the commit step
-/// commits and the effects happen (core 7.5).
+/// commits and the effects happen (ATIP-0041 1).
 fn destructive(ctx: &mut Ctx<'_>) -> Res<()> {
     const IDS: [&str; 4] = [
         "L2.destructive-preview",
@@ -543,7 +543,7 @@ fn destructive(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L2.dry-run`: a request with `dryRun: true` succeeds and changes nothing (core 7.6, ATIP-0008 2).
+/// `L2.dry-run`: a request with `dryRun: true` succeeds and changes nothing (ATIP-0042 1, ATIP-0008 2).
 fn dry_run(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.dry-run";
     let ops = operations_where(ctx, |_, arguments| takes(arguments, "dryRun"));
@@ -673,7 +673,7 @@ fn identity(answer: &Answer) -> Value {
 
 /// `L2.idempotency-key`: a repeated key with the same payload answers the first answer and changes nothing, a pair sent
 /// at once with a fresh key answers one result, and the key with another payload is `IDEMPOTENCY_KEY_CONFLICT` at
-/// `/idempotencyKey` (core 7.4).
+/// `/idempotencyKey` (ATIP-0043 1).
 fn idempotency_key(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.idempotency-key";
     let ops = operations_where(ctx, |_, arguments| takes(arguments, "idempotencyKey"));
@@ -767,7 +767,7 @@ fn idempotency_key(ctx: &mut Ctx<'_>) -> Res<()> {
 /// `L2.work`: accepted work answers `working` and leads with the monitor step with `wait`; that step, the worker driven to
 /// each outcome, ends `done` (a success), `failed` (a failure that ran) or by the time limit (a retryable failure that
 /// ran, `working`, the same step next); the monitor without `wait` succeeds; an unknown work id is refused with a
-/// `NOT_FOUND` code and no `meta.work` (core 9, CLI binding 6.2).
+/// `NOT_FOUND` code and no `meta.work` (ATIP-0044 1, CLI binding 6.2).
 fn work(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.work";
     let ops = operations_where(ctx, |op, _| op["async"]["monitor"].is_string());
@@ -901,7 +901,7 @@ fn work(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L2.stream`: each request of a stream operation answers `start`, events and `end` by the rules of
 /// `atip::check::stream_problems` (on MCP, which has no stream frame, the `end` line's envelope), and a refusal before
-/// the stream is one plain failure envelope (core 10, CLI binding 8, MCP binding 6.1).
+/// the stream is one plain failure envelope (ATIP-0045 1, CLI binding 8, MCP binding 6.1).
 fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.stream";
     let ops = operations_where(ctx, |op, _| {
@@ -965,7 +965,7 @@ fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L2.skills` and `L2.guide-commands`: `skills.list` answers without state and changes nothing, `skills.get` answers
 /// each guide it lists, an unknown id is refused at `/id` with `expected`, and every fenced line of a guide that starts
-/// with the tool name parses as a request of the catalog once its placeholders are filled (core 12.8, ATIP-0035 3).
+/// with the tool name parses as a request of the catalog once its placeholders are filled (ATIP-0046 1, ATIP-0035 3).
 fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.skills";
     let listed = ctx.send(&Request::new("skills.list", Map::new()).in_state(State::Empty))?;
@@ -1069,8 +1069,7 @@ fn filled(line: &str) -> Vec<String> {
     out.split_whitespace().map(str::to_string).collect()
 }
 
-/// What keeps a guide line that is a step, `{"operation": …, "arguments": …}`, from being a request of `catalog` (core
-/// 12.8.2, ATIP-0021 1.1): the operation is one of the catalog, and the arguments validate against its `Input` and constraints. An
+/// What keeps a guide line that is a step, `{"operation": …, "arguments": …}`, from being a request of `catalog` (ATIP-0046 1.2, ATIP-0021 1.1): the operation is one of the catalog, and the arguments validate against its `Input` and constraints. An
 /// argument whose value is a `<UPPER_CASE>` placeholder is the reader's to fill: it is left out and not required, and
 /// the constraints are then not judged, as for a hint's `missing` (ATIP-0021 2.1). `None` for a line that is no JSON object.
 fn step_problems(catalog: &atip::Catalog, line: &str) -> Option<Vec<String>> {
@@ -1119,7 +1118,7 @@ fn step_problems(catalog: &atip::Catalog, line: &str) -> Option<Vec<String>> {
     ))
 }
 
-/// `L2.guide-commands`: every fenced invocation of a guide is a request of the catalog (core 12.8.2). A line that is a
+/// `L2.guide-commands`: every fenced invocation of a guide is a request of the catalog (ATIP-0046 1.2). A line that is a
 /// step is validated against its operation's `Input` on every binding. A line that starts with the tool name is the CLI
 /// form: on the CLI it parses by the argv grammar once its placeholders are filled; on another binding it is judged by
 /// the run on the CLI, whose catalog this one does not hold.

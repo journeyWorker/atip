@@ -80,7 +80,7 @@ five rules (section 2):
   `parent` is that collection.
 - **R4.** Every collection's name is unique across the tool, regardless of whether it has a `parent`.
 - **R5.** The names `schema` and `skills` are reserved: `schema` is the root self-description operation (ATIP-0022 1) and
-  `skills` is the collection of agent guides (`skills.list` and `skills.get`, `spec/core.md` 12.8). A tool MUST NOT define any other
+  `skills` is the collection of agent guides (`skills.list` and `skills.get`, ATIP-0046 1). A tool MUST NOT define any other
   operation or collection named `schema` or `skills`, MUST NOT define any operation in the collection `skills` other
   than `skills.list` and `skills.get`, and MUST NOT define a child collection of `skills`.
 
@@ -110,7 +110,7 @@ binding:
 | `get` | item (or singleton) | `"read"` | `id` (unless singleton), `parent` (if nested); `fields`; `include` when the collection declares `query.relations` | The item object |
 | `create` | collection | `"write"` | `parent` (if nested); the arguments for a new item (including an optional or required `id` only if the tool lets the caller choose the new item's id); `dryRun`, `idempotencyKey` where offered | The created item object (carrying `id`) |
 | `update` | item (or singleton) | `"write"` or `"destructive"` | `id` (unless singleton), `parent` (if nested); the members to change; control/reserved arguments where offered | The updated item object (or preview/commit report when `destructive`) |
-| `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` (never `dryRun`, `spec/core.md` 7.6) | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, `spec/core.md` 7.5) |
+| `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` (never `dryRun`, ATIP-0042 1) | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, ATIP-0041 1) |
 
 An **action** is used only when none of the five standard verbs fits (`members.tag`, `members.purge`,
 `deploys.cancel`). Every action on a collection declares `on: "collection"` or `on: "item"` in its tree entry (ATIP-0022 3.1) and
@@ -122,7 +122,7 @@ unimplemented verbs are omitted from the catalog.
 
 The **item object** of a collection is the value that the collection's `item` schema (ATIP-0022 4.1) describes when `item` is
 declared; otherwise it is the value that the collection's `get` operation's output schema describes. The reserved guide
-collection `skills` declares no `item`, because `spec/core.md` 12.8 fixes its documents.
+collection `skills` declares no `item`, because ATIP-0046 1 fixes its documents.
 
 ## 2. Collections, collision rules, nesting and standard verbs in the catalog
 
@@ -137,10 +137,10 @@ collection `skills` declares no `item`, because `spec/core.md` 12.8 fixes its do
      `on: "item"` on a non-singleton collection include `"id"` (required) in their full argument set; `delete` takes no
      arguments other than `id` (and `parent` when the collection has a parent), control arguments (`commit`,
      `planDigest`) and `idempotencyKey` (never `dryRun`); `dryRun` is declared only on `write` operations whose HTTP
-     method carries a body (`create`, `update`, a `write` action or a `write` root operation, `spec/core.md` 7.6); a
+     method carries a body (`create`, `update`, a `write` action or a `write` root operation, ATIP-0042 1); a
      `list` output's schema is an object requiring `items` (an array of the collection's item schema, where a
      collection's item object is described by its declared `item` schema or otherwise by its `get` operation's output
-     schema, and `skills` declares no `item`, 1.5, ATIP-0022 4.1, `spec/core.md` 12.8); every action on a collection declares
+     schema, and `skills` declares no `item`, 1.5, ATIP-0022 4.1, ATIP-0046 1); every action on a collection declares
      `on` (`"collection"` or `"item"`) in both its tree entry and its operation document, and standard verbs and root
      operations omit `on`.
    - **R2:** No example or default `id` equals the verb of an action with `on: "collection"` on that collection, and no
@@ -148,4 +148,4 @@ collection `skills` declares no `item`, because `spec/core.md` 12.8 fixes its do
    - **R5:** `schema` is the sole root self-description operation (no collection is named `schema` and no other
      operation starts with `schema.`), and `skills` is the reserved guide collection: a tool defines no other operation
      or collection named `skills`, defines no operation in `skills` other than `skills.list` and `skills.get` at L2, and
-     defines no child collection with `parent: "skills"` (1.3, `spec/core.md` 12.8).
+     defines no child collection with `parent: "skills"` (1.3, ATIP-0046 1).

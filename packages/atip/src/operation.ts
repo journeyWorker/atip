@@ -118,7 +118,7 @@ export interface ReportOutput<S extends OutputSchema = OutputSchema> {
   readonly fields?: FieldsDeclaration;
 }
 
-/** A stream output (core 10): the `end` result's schema and the schema of each event. */
+/** A stream output (ATIP-0045 1): the `end` result's schema and the schema of each event. */
 export interface StreamOutput<S extends OutputSchema = OutputSchema, V extends OutputSchema = OutputSchema> {
   readonly kind: "stream";
   readonly name: string;
@@ -241,7 +241,7 @@ export interface AnswerExtras {
   /** A paged answer (ATIP-0028 1): the step to the next page is added from `nextCursor`. */
   readonly page?: { readonly returned: number; readonly nextCursor?: string; readonly total?: number };
   /**
-   * Accepted work (core 9.1) or a monitor's work (9.2), with its RFC 3339 `createdAt` and `updatedAt`; a start answer's
+   * Accepted work (ATIP-0044 1.1) or a monitor's work (ATIP-0044 1.2), with its RFC 3339 `createdAt` and `updatedAt`; a start answer's
    * state is always `working`.
    */
   readonly work?: { readonly id: string; readonly state?: WorkState; readonly createdAt: string; readonly updatedAt: string };
@@ -281,7 +281,7 @@ export interface OperationContext<Event = never> {
    * sends each report as a `notifications/progress` when the caller gave a `progressToken`; the CLI and HTTP drop it.
    */
   readonly progress: (message: string) => void;
-  /** Emits one stream `event` (core 10); only on an operation with a stream output. */
+  /** Emits one stream `event` (ATIP-0045 1); only on an operation with a stream output. */
   readonly emit: (event: Event) => Promise<void>;
 }
 
@@ -296,7 +296,7 @@ export type Handler<Args, D, F, Event = never> = (
 /** A destructive report without the members the package sets: `committed`, `planDigest` and, in a plan, `effects`. */
 type Unset<D, K extends string> = D extends object ? Omit<D, K> : D;
 
-/** A destructive operation's plan (core 7.5): what a commit would do, computed without any effect. */
+/** A destructive operation's plan (ATIP-0041 1): what a commit would do, computed without any effect. */
 export interface Plan<D> {
   /** The report of the preview without `committed`, `planDigest` and `effects`, which the package adds. */
   readonly data: Unset<D, "committed" | "planDigest" | "effects">;
@@ -321,7 +321,7 @@ export interface DestructiveHandler<Args, D, F> {
 }
 
 /**
- * What a reconciler finds out about a request whose outcome is unknown (core 7.4 step 5), from the system that holds
+ * What a reconciler finds out about a request whose outcome is unknown (ATIP-0043 1 step 5), from the system that holds
  * the effect: the work was `done` (its data, as the handler would have answered it), it did `not-started`, or it is
  * still `unknown`.
  */
@@ -332,7 +332,7 @@ export type Reconciled<D> =
 
 /**
  * How an operation that takes `idempotencyKey` answers a repeat of a key whose first request ended with an unknown
- * outcome (core 7.4 step 5): the handler broke after it was entered, so the work may have started.
+ * outcome (ATIP-0043 1 step 5): the handler broke after it was entered, so the work may have started.
  *
  * - `reconcile` asks the system that holds the effect. `done` settles the key with that answer; `not-started` frees the
  *   key and the repeat runs the work; `unknown`, a defect, or no `reconcile` refuses with `error`. A failure that ran
@@ -343,7 +343,7 @@ export type Reconciled<D> =
  *   tool where a caller or a person sees whether the work happened.
  *
  * The package keeps the key reserved, so no repeat of it starts the work again. Whether a request under another key is
- * "the same work" (core 7.4 step 5) is a fact of the system that holds the effect, not of the key store: the handler
+ * "the same work" (ATIP-0043 1 step 5) is a fact of the system that holds the effect, not of the key store: the handler
  * checks that system (a deployment already recorded for the environment) before it starts work under a new key.
  */
 export interface Reconciliation<Args, D, F> {
@@ -368,7 +368,7 @@ export interface OperationSpec<
   /** Required for `write` and `destructive` (ATIP-0008 3). */
   readonly idempotency?: Idempotency;
   readonly effectNote?: string;
-  /** Accepted work (core 9.1): the monitor and the reason of the step that waits on it. */
+  /** Accepted work (ATIP-0044 1.1): the monitor and the reason of the step that waits on it. */
   readonly async?: { readonly monitor: string; readonly reason?: string };
   readonly input: I;
   readonly constraints?: ReadonlyArray<Constraint>;
@@ -390,12 +390,12 @@ export interface OperationSpec<
    * The request's context (ATIP-0001 1.6): the values of the context arguments the operation uses, given or resolved from
    * the environment or the workspace, under their camelCase names. It runs after validation and before an
    * `idempotencyKey` is reserved (ATIP-0024 1.1 step 4). Its result is `meta.context` on every answer of the operation and
-   * `context.context` in the handler, and is part of a key's scope (core 7.4 step 1): one key in two contexts is two
+   * `context.context` in the handler, and is part of a key's scope (ATIP-0043 1 step 1): one key in two contexts is two
    * keys. A failure refuses the request before the handler runs. Only a resolver gives an answer `meta.context`.
    */
   readonly context?: (args: ArgumentsOf<I>, request: ContextRequest) => Effect.Effect<JsonObject, FailureOf<E> | CoreFailure>;
   /**
-   * A repeat of a key whose first request ended with an unknown outcome (core 7.4 step 5). Required of an operation
+   * A repeat of a key whose first request ended with an unknown outcome (ATIP-0043 1 step 5). Required of an operation
    * that takes `idempotencyKey` unless it is `replay-safe` (or `read`): such an operation needs no reconciler, because
    * running it again is safe, and a repeat after an unknown outcome runs it again.
    */
@@ -477,9 +477,9 @@ export function defineOperation<
     throw new Error(`${id}: a destructive operation takes { plan, commit }, any other one handler`);
   const names = inputNames(spec.input);
   if (spec.effect === "destructive" && (!names.includes("commit") || !names.includes("planDigest")))
-    throw new Error(`${id}: a destructive operation takes commit and planDigest (core 7.5.1)`);
+    throw new Error(`${id}: a destructive operation takes commit and planDigest (ATIP-0041 1.1)`);
   if (names.includes("dryRun") && (spec.effect !== "write" || verb === "delete"))
-    throw new Error(`${id}: dryRun is declared only by a write operation whose request has a body, never by delete (core 7.6)`);
+    throw new Error(`${id}: dryRun is declared only by a write operation whose request has a body, never by delete (ATIP-0042 1)`);
   if (verb === "delete" && collection !== undefined) {
     const extra = names.find((name) => !["id", "parent", "commit", "planDigest", "idempotencyKey"].includes(name));
     if (extra !== undefined) throw new Error(`${id}: delete takes no argument ${extra} (ATIP-0018 1.5)`);
@@ -494,14 +494,14 @@ export function defineOperation<
     throw new Error(`${spec.operation}: a destructive operation takes no batch (binding-cli 7.5.1)`);
   const keyed = names.includes("idempotencyKey");
   if (spec.reconciliation !== undefined) {
-    if (!keyed) throw new Error(`${spec.operation}: reconciliation is for an operation that takes idempotencyKey (core 7.4)`);
+    if (!keyed) throw new Error(`${spec.operation}: reconciliation is for an operation that takes idempotencyKey (ATIP-0043 1)`);
     if (isCoreCode(spec.reconciliation.error.code) || conditionOf(spec.reconciliation.error.code) !== "REQUIRED")
       throw new Error(
-        `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code of the tool's own whose condition is REQUIRED, such as RECONCILIATION_REQUIRED, never a core code (core 7.4 step 5)`,
+        `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code of the tool's own whose condition is REQUIRED, such as RECONCILIATION_REQUIRED, never a core code (ATIP-0043 1 step 5)`,
       );
   } else if (keyed && spec.effect !== "read" && spec.idempotency !== "replay-safe")
     throw new Error(
-      `${spec.operation}: an operation that takes idempotencyKey and is not replay-safe declares reconciliation, with a REQUIRED code for a repeat whose first outcome is unknown (core 7.4 step 5)`,
+      `${spec.operation}: an operation that takes idempotencyKey and is not replay-safe declares reconciliation, with a REQUIRED code for a repeat whose first outcome is unknown (ATIP-0043 1 step 5)`,
     );
   return { spec, handler };
 }

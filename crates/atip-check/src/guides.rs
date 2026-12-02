@@ -1,4 +1,4 @@
-//! `atip skills list` and `atip skills get`: the guides for agents built into the binary (core 12.8, ATIP-0035 3),
+//! `atip skills list` and `atip skills get`: the guides for agents built into the binary (ATIP-0046 1, ATIP-0035 3),
 //! embedded at build time from `crates/atip-check/guides/`, so a guide always matches the binary it ships in and reads
 //! no state.
 
@@ -56,7 +56,7 @@ pub struct Listed {
     pub fields: Option<Vec<String>>,
 }
 
-/// The page of `skills.list` the validated `arguments` ask for (ATIP-0028 1, core 12.8.1): from the position its `cursor`
+/// The page of `skills.list` the validated `arguments` ask for (ATIP-0028 1, ATIP-0046 1.1): from the position its `cursor`
 /// resumes, `limit` guides (every one when there is no `limit`, or with `all`), projected by `fields` (ATIP-0029 and ATIP-0030).
 ///
 /// # Errors
