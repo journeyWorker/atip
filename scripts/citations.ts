@@ -264,6 +264,16 @@ const scan = (source: Source) => {
       else if (every) for (const b of BINDINGS) add(m.index, m.index + m[0].length, { form: "Table T<n> of each binding", doc: `binding-${b}`, anchor: name, steps, kind: "table" })
       else add(m.index, m.index + m[0].length, { form: "Table T<n>", ...(doc === undefined ? {} : { doc }), anchor: name, steps, kind: "table" })
     }
+    // the numbers that go on after a table of a document named right before it, `ATIP-0014 Table T3, 3.2 and 3.5`, are sections of that document
+    if (near !== undefined && !every) {
+      const sep = new RegExp(`(?:\\s*\\([a-z]\\))?${SEPARATOR}(?=${ANCHOR})`, "y")
+      sep.lastIndex = m.index + m[0].length
+      const more = sep.exec(text)
+      if (more !== null) {
+        const from = m.index + m[0].length
+        for (const entry of readList(text, from + more[0].length, near)) add(m.index, entry.end, { form: "number after a table", doc: near, anchor: entry.anchor, steps: entry.steps, ...(entry.named === undefined ? {} : { named: entry.named }), kind: "section" })
+      }
+    }
   }
 
   // a section named in the spec's own words: `section 9`, `sections 5 and 8`

@@ -3952,7 +3952,7 @@ function expectProblems(e: { status: number; code: string; reasons: string[]; fi
   void op
   return out
 }
-/** The status of an outcome and the headers it needs (ATIP-0014 Table T3, 3.2, 3.5, 7.1). */
+/** The status of an outcome and the headers it needs (ATIP-0014 Table T3, ATIP-0014 2, ATIP-0016 1, binding-http 7.1). */
 function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<string, string>, recorded: J | undefined, request: Request | undefined, method: string, path: string, base: string): string[] {
   const out: string[] = []
   const surface = String(cat.tree.surface)

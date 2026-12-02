@@ -243,7 +243,7 @@ fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.tree`: `schema` with no arguments answers a valid `tree` of the run's binding at the claimed level or above, as
-/// the operation `schema` with `meta.schemaVersion` the declared minor (core 12.1, 12.3, 3.2).
+/// the operation `schema` with `meta.schemaVersion` the declared minor (core 12.1, 12.3, ATIP-0009 1.2).
 fn tree(ctx: &mut Ctx<'_>) {
     const ID: &str = "L1.tree";
     let Some((_, answer)) = ctx.schema_answers.first().cloned() else {

@@ -51,11 +51,16 @@
     },
     {
       "key": "created",
-      "spec": "http-request",
+      "spec": "ATIP-0014",
       "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "Success (`ok: true`) on `create` that created an item (not `dryRun`)",
         "refused": null,

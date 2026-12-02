@@ -1152,10 +1152,11 @@ fn is_discovery(operation: &str) -> bool {
     matches!(operation, "schema" | "skills.list" | "skills.get")
 }
 
-/// The checks of the HTTP binding over every answer of the run: the status of ATIP-0014 Table T3 (`L0.http-status`, a success of
-/// accepted work `L2.http-accepted`), the media type, the problem body and `Cache-Control` (`L0.http-content-type`),
-/// `Accept-Query` on a route that takes `QUERY` (`L0.http-method`), `WWW-Authenticate` on a `401`
-/// (`L0.http-authentication`), and the framing of an event stream (`L2.http-sse`).
+/// The checks of the HTTP binding over every answer of the run: the status of ATIP-0014 Table T3 and the `201` with `Location`
+/// of ATIP-0014 2 (`L0.http-status`, a success of accepted work `L2.http-accepted`), the media type (ATIP-0014 1.1, ATIP-0015 1.1),
+/// the problem body (ATIP-0015 1.1) and `Cache-Control` (ATIP-0016 1) (`L0.http-content-type`), `Accept-Query` on a route that
+/// takes `QUERY` (ATIP-0014 3, `L0.http-method`), `WWW-Authenticate` on a `401` (ATIP-0017 2, `L0.http-authentication`), and the
+/// framing of an event stream (`L2.http-sse`).
 pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     let Some(exchange) = answer.http() else {
         return;
