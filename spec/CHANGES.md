@@ -9,6 +9,10 @@
 - 2026-12-03 · ATIP-0003@1.0 · first numbered draft: warnings, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0004@1.0 · first numbered draft: versions, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0005@1.0 · first numbered draft: caller tolerance, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0006@1.0 · first numbered draft: redaction, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0007@1.0 · first numbered draft: how a credential becomes a caller, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0008@1.0 · first numbered draft: effects and idempotency classes, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0009@1.0 · first numbered draft: the conformance claim and the declared exception, moved from the core without a change of rule; the table of levels stays in the core (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

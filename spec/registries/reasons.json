@@ -230,11 +230,16 @@
     },
     {
       "key": "AUTHENTICATION_REQUIRED/MISSING",
-      "spec": "caller-identity",
+      "spec": "ATIP-0007",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "AUTHENTICATION_REQUIRED",
         "qualifier": "",
@@ -243,11 +248,16 @@
     },
     {
       "key": "AUTHENTICATION_REQUIRED/INVALID",
-      "spec": "caller-identity",
+      "spec": "ATIP-0007",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "AUTHENTICATION_REQUIRED",
         "qualifier": "",
@@ -256,11 +266,16 @@
     },
     {
       "key": "AUTHENTICATION_REQUIRED/EXPIRED",
-      "spec": "caller-identity",
+      "spec": "ATIP-0007",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "AUTHENTICATION_REQUIRED",
         "qualifier": "",

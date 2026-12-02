@@ -2366,14 +2366,14 @@ function catalogProblems(cat: Catalog): string[] {
     }
 
     // effect, idempotency, async
-    if (op.effect === "read" && op.idempotency !== undefined) out.push(bad(CAT.idempotency, `${where}: a read operation has no idempotency (Annex S2 rule 6)`))
-    if (op.effect !== "read" && op.idempotency === undefined) out.push(bad(CAT.idempotency, `${where}: a ${String(op.effect)} operation declares idempotency (Annex S2 rule 6)`))
+    if (op.effect === "read" && op.idempotency !== undefined) out.push(bad(CAT.idempotency, `${where}: a read operation has no idempotency (ATIP-0008 4 rule 6)`))
+    if (op.effect !== "read" && op.idempotency === undefined) out.push(bad(CAT.idempotency, `${where}: a ${String(op.effect)} operation declares idempotency (ATIP-0008 4 rule 6)`))
     if (verb === "delete" && op.idempotency === "appends") out.push(bad(CAT.idempotency, `${where}: a delete is never appends`))
     if (names.includes("idempotencyKey") && op.idempotency !== "replay-safe" && !asList(op.errors).some((c) => !CORE_CODES[String(c)] && conditionOf(String(c)) === "REQUIRED")) out.push(bad(CAT.idempotencyReconcile, `${where}: an operation with idempotencyKey that is not replay-safe lists a code of its own whose condition is REQUIRED, never a core code, for a repeat it cannot reconcile (core 7.4 step 5)`))
     if (op.async !== undefined) {
       const monitor = isObject(op.async) ? String(op.async.monitor) : ""
       const target = cat.ops.get(monitor)
-      if (!target) out.push(bad(CAT.async, `${where}: async.monitor ${monitor} is not an operation of the catalog (Annex S2 rule 6)`))
+      if (!target) out.push(bad(CAT.async, `${where}: async.monitor ${monitor} is not an operation of the catalog (ATIP-0008 4 rule 6)`))
       else {
         if (target.effect !== "read") out.push(bad(CAT.async, `${where}: async.monitor ${monitor} is not a read operation`))
         const monitorNames = fullArguments(target, cat).map((a) => String(a.name))

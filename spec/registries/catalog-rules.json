@@ -13,6 +13,12 @@
       "anchor": "7",
       "form": "numbered",
       "label": "S2"
+    },
+    {
+      "document": "ATIP-0008",
+      "anchor": "4",
+      "form": "numbered",
+      "label": "S2"
     }
   ],
   "rows": [
@@ -78,11 +84,16 @@
     },
     {
       "key": "S2 rule 6",
-      "spec": "effects",
-      "anchor": "spec/annex-design.md S2 rule 6",
+      "spec": "ATIP-0008",
+      "anchor": "ATIP-0008 4 rule 6",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 6,
         "title": "Effect, `idempotency` and `async`."

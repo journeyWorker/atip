@@ -46,7 +46,7 @@ export interface Request {
 
 /** What a binding tells the core about a request besides the request. */
 export interface RequestContext {
-  /** The authenticated caller: idempotency keys are scoped to it (core 14.4). */
+  /** The authenticated caller: idempotency keys are scoped to it (ATIP-0007 2.1). */
   readonly caller?: string;
   /** The byte length of the raw input document, checked against `input.maxBytes` (core 14.5). */
   readonly bytes?: number;
@@ -89,7 +89,7 @@ export type HeldOutcome =
 
 /**
  * Where idempotency keys are kept (core 7.4), one `IdempotencyRow` per key. A request reserves its key, runs, then
- * finishes it one of three ways: `settle` (a terminal answer), `release` (a refusal: nothing happened, core 7.2) or
+ * finishes it one of three ways: `settle` (a terminal answer), `release` (a refusal: nothing happened, ATIP-0008 2) or
  * `markUnknown` (it broke after its work may have started). Every way out of `in-flight` gives the requests waiting
  * on the key their `HeldOutcome`: none waits forever. A repeat of an `unknown` key `claim`s it back to `in-flight`
  * before it reconciles or runs the work again, so that one repeat does so at a time, and the others wait on it as on any
@@ -683,7 +683,7 @@ const answerOf = (core: Core, catalog: Catalog, operation: CatalogOperation, val
 
 /**
  * How a run leaves its idempotency key (core 7.4): `settle` (an answer: a success, or a failure that ran), `release`
- * (nothing happened: a refusal, core 7.2, or a defect before the code that makes the effect was entered) or `unknown`
+ * (nothing happened: a refusal, ATIP-0008 2, or a defect before the code that makes the effect was entered) or `unknown`
  * (the code that makes the effect, the handler or a destructive operation's `commit`, broke after it was entered, so
  * the work may have started: step 5).
  */
@@ -720,7 +720,7 @@ const execute = async (
   if (definition.spec.effect !== "destructive")
     return ran(await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context)), "unknown");
   const halves = definition.handler as DestructiveHandler<unknown, unknown, unknown>;
-  // the plan makes no effect (core 7.2): a defect in it changed nothing
+  // the plan makes no effect (ATIP-0008 2): a defect in it changed nothing
   const planned = await run(() => halves.plan(values, context));
   if (planned.kind === "failure") return ran(planned, "release");
   const plan = planned.value as Plan<Record<string, Json>>;

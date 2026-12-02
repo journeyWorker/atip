@@ -471,7 +471,7 @@ fn registry(ctx: &mut Ctx<'_>) {
 }
 
 /// `L0.refusal-effects`: a refusal changed nothing in the directory and `HOME`, nor the remote state the probe reports
-/// (core 4.4, 7.2).
+/// (core 4.4, ATIP-0008 2).
 fn refusal_effects(ctx: &mut Ctx<'_>, answer: &Answer) {
     let refused = answer.refused() || answer.signals_refusal();
     if !refused {

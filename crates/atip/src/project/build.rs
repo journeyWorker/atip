@@ -984,7 +984,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
     for doc in &operations {
         if let Some(monitor) = &doc.monitor {
             if rows.get(monitor.as_str()).map(|row| row.effect) != Some(Effect::Read) {
-                return Err(table_problem(&doc.operation, format!("`async.monitor` names `{monitor}`, which is no `read` operation of the tool (Annex S2 rule 6)")));
+                return Err(table_problem(&doc.operation, format!("`async.monitor` names `{monitor}`, which is no `read` operation of the tool (ATIP-0008 4 rule 6)")));
             }
         }
     }

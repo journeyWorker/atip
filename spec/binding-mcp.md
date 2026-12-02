@@ -112,7 +112,7 @@ control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`), 
 2.2.3. **`_meta` and credentials.** Besides the protocol fields of 2.3, the only field of `params._meta` this binding
 uses is `progressToken` (when the caller requests progress notifications for a stream or a monitor wait through `read`,
 6.2, 7.1). Credentials arrive through the MCP transport's authorization mechanism (or the local process environment over
-stdio), never as members of `params.arguments` or of the input document (`spec/core.md` 14.3).
+stdio), never as members of `params.arguments` or of the input document (ATIP-0007 1.1).
 
 2.2.4. **No mid-call prompts or input-required results.** An ATIP MCP server MUST NOT answer any request with a result
 of `resultType: "input_required"`, and MUST NOT send the client a request of its own (such as `elicitation/create`,
@@ -309,7 +309,7 @@ it is willing to serve a stale `enum`.
 | `write` | `false` | `false` | `false` |
 | `destructive` | `false` | `true` | `false` |
 
-`idempotentHint` is `false` because one tool carries operations of every idempotency class (`spec/core.md` 7.3); the
+`idempotentHint` is `false` because one tool carries operations of every idempotency class (ATIP-0008 3); the
 class of an operation is in its operation document. `openWorldHint` is never emitted: MCP's default (`true`) is the
 conservative assumption.
 
@@ -426,7 +426,7 @@ carry these members derived from `meta.work` (`spec/core.md` 9.1, 9.2):
 | Task member | Value | Source |
 |---|---|---|
 | `resultType` | `"task"` on `CreateTaskResult`; `"complete"` on `tasks/get`, `tasks/update` and `tasks/cancel` | Tasks extension |
-| `taskId` | `meta.work.id` | `meta.work.id` (scoped to the authenticated caller, `spec/core.md` 14.4). A `taskId` names no operation, so a tool whose catalog names more than one monitor MUST issue work ids that are unique across them; the server finds the work by its id among the monitors |
+| `taskId` | `meta.work.id` | `meta.work.id` (scoped to the authenticated caller, ATIP-0007 2.1). A `taskId` names no operation, so a tool whose catalog names more than one monitor MUST issue work ids that are unique across them; the server finds the work by its id among the monitors |
 | `status` | `"working"`, `"completed"` or `"cancelled"` (`"failed"` only if an unhandled crash prevents building an envelope) | Mapped from `meta.work.state` by 7.2.3 |
 | `createdAt` | `meta.work.createdAt` (RFC 3339 / ISO 8601) | `meta.work.createdAt` |
 | `lastUpdatedAt` | `meta.work.updatedAt` (RFC 3339 / ISO 8601) | `meta.work.updatedAt` |
@@ -464,7 +464,7 @@ inside the nested `result`.
   equal to it (`spec/core.md` 9.2); no other answer of a monitor identifies a task. In particular, a refusal does not,
   whatever its code.
 - If `params.taskId` on `tasks/get`, `tasks/update` or `tasks/cancel` is unknown, has lapsed, or belongs to another
-  authenticated caller (`spec/core.md` 14.4), the server MUST respond with the JSON-RPC error `-32602`
+  authenticated caller (ATIP-0007 2.1), the server MUST respond with the JSON-RPC error `-32602`
   (`Invalid params`). (On Streamable HTTP, clients mirror `taskId` in the `Mcp-Name` header for routing.) A monitor
   says that an id is not a work the caller may see with a refusal whose condition is `NOT_FOUND`, `EXPIRED` or
   `DENIED`, or `INVALID` with `field` `"/id"`; when every monitor answers so, the task is unknown. When a monitor
@@ -490,8 +490,7 @@ inside the nested `result`.
 
 ## 8. Conformance and checker verification
 
-8.1. **Levels on MCP.** An MCP server claims `"ATIP 2.0 MCP L0"`, `"ATIP 2.0 MCP L1"` or `"ATIP 2.0 MCP L2"` as defined
-in `spec/core.md` 3.2.
+8.1. Moved to `ATIP-0009` 2.3.
 
 8.2. **What the checker verifies on MCP** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding mcp`, the checker starts the MCP server using the fixture's `serve` entry, runs the

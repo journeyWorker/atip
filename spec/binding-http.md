@@ -174,7 +174,7 @@ unknown body property with HTTP `422 Unprocessable Content`, `INPUT_INVALID`, re
   `application/problem+json` (on 4xx/5xx), or `text/event-stream` (on a started stream).
 
 2.3.4. **Credentials.** Credentials arrive through HTTP authentication headers (such as `Authorization: Bearer <token>`,
-RFC 9110) and never as members of the JSON request body (`spec/core.md` 14.3). A request that presents a valid
+RFC 9110) and never as members of the JSON request body (ATIP-0007 1.1). A request that presents a valid
 credential has a **caller**; a request that presents none has no caller and proceeds to route, method and caller checks
 (steps 2 to 5 of Table T10); a request that presents an invalid or expired credential is refused at step 1 (`401`).
 Which operations answer a request without a caller (typically `schema`, `skills.list` and `skills.get`) is the
@@ -606,8 +606,7 @@ updatedAt}`, and `meta.next[0]` pointing to the monitor operation with `"wait": 
 
 ## 8. Conformance and checker verification
 
-8.1. **Levels on HTTP.** An HTTP tool claims `"ATIP 2.0 HTTP L0"`, `"ATIP 2.0 HTTP L1"` or `"ATIP 2.0 HTTP L2"` as
-defined in `spec/core.md` 3.2.
+8.1. Moved to `ATIP-0009` 2.2.
 
 8.2. **What the checker verifies on HTTP** (informative; see `approaches/checker.md`). When invoked with
 `atip check --bin <BINARY> --binding http`, the checker starts the server using the fixture's `serve` entry, runs the

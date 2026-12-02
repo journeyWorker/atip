@@ -1,0 +1,29 @@
+---
+id: ATIP-0006
+title: Redaction
+status: draft
+requirement: mandatory
+binds: [tool]
+wire: atip/2
+depends: [ATIP-0002@1.0]
+x-level: L0
+revisions:
+  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: redaction, moved from the core without a change of rule"}
+---
+
+# ATIP-0006: Redaction
+
+This specification defines what a tool keeps out of every answer in the `atip/2` contract: secrets, and the text of other people or systems in `hint` and `next`.
+
+The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+
+## 1. Redaction and untrusted text
+
+1.1. **Redaction.** Tokens, passwords, secret keys and credentials MUST NOT appear in `error`, `meta`, `meta.next`,
+`error.hint` or any report that does not exist specifically to display them. When an error's `received` value may hold a
+secret, it MUST be replaced with `"<redacted>"`.
+
+1.2. **Untrusted text is data.** Text originating from other people or external systems is data: a tool MUST NOT
+interpret it as instructions and SHOULD NOT copy it into `error.hint` or `meta.next`. Over MCP and agent loops a model
+reads the envelope directly, so keeping untrusted text out of `hint` and `next` is the tool's primary defence against
+prompt injection.

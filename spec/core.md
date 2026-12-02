@@ -62,7 +62,7 @@ when declared `singleton: true` (`quota`). An **operation** is a runnable unit n
 **arguments** an operation takes (4.2). The **envelope** is the response document `{ok, data|error, meta}` (ATIP-0001); a
 **report** is its `data`; a **stream** is a sequence of `start`, `event` and `end` items over time (10). A **step** is a
 transport-free invocation `{operation, arguments}` in `meta.next` or `error.hint` (11). An **effect** is a change to
-state the tool or its user owns (7.1). A **refusal** is a failure with `error.refused: true`, after which nothing has
+state the tool or its user owns (ATIP-0008 1). A **refusal** is a failure with `error.refused: true`, after which nothing has
 changed (ATIP-0002 1.2). A code's **condition** fixes its `refused` value and default `retryable` (ATIP-0002 2); a **core code** is one
 every tool shares (ATIP-0002 4). In `spec/binding-mcp.md`, **MCP tool** always means the MCP protocol object, while an ATIP tool
 is an MCP server.
@@ -71,14 +71,9 @@ is an MCP server.
 
 ## 3. Conformance
 
-3.1. A tool conforms on a binding when every operation, document, status and stream on that binding follows this
-document, that binding's document, and the annexes for the minor it declares (ATIP-0004 2.4) and the level it claims. A caller
-conforms when it reads documents as ATIP-0005 1.1 and ATIP-0004 2.5 say and acts only on what the protocol defines, never on
-`error.message` or human-facing text.
+3.1. Moved to `ATIP-0009` 1.1.
 
-3.2. **Claims and levels.** A conformance claim names the minor, the binding and the level: `"ATIP 2.0 CLI L2"`,
-`"ATIP 2.0 HTTP L1"`, `"ATIP 2.0 MCP L1"`. A tool makes one claim per binding it serves, and at L1 or L2 its `schema`
-tree declares `binding`, `level` and `surface` (12.3). A tool MUST NOT claim a level whose rules it does not follow.
+3.2. **Claims and levels.** The claim moved to `ATIP-0009` 1.2; the levels stay here.
 Levels are cumulative and mean the same capability set on every binding:
 
 | Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
@@ -87,11 +82,9 @@ Levels are cumulative and mean the same capability set on every binding:
 | **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | 4, 8, 11, 12.1–12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
 | **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
-3.3. A rule never requires a feature of a higher level; a mention of one applies only to a tool that offers it. A tool
-MAY offer higher-level features; what it offers MUST follow this document and its binding.
+3.3. Moved to `ATIP-0009` 1.3.
 
-3.4. **Exceptions** (such as a CLI passthrough command or a hook whose stdin another program owns) MUST be declared
-through the output kind (12.5.4) and `effectNote` (12.5); there is no other exception mechanism.
+3.4. Moved to `ATIP-0009` 1.4.
 
 3.5. **Parity across bindings.** A tool that serves two bindings MUST serve, for every operation reachable on both, the
 same operation document on both once the removals of 12.2.2 are made (an argument's `cli` member, `input.batch`,
@@ -375,31 +368,15 @@ meaning.
 
 ### 7.1. Effects
 
-Every operation declares an **effect**:
-
-- `read`: makes no change to state the tool or its user owns (beyond any incidental effect declared in `effectNote`).
-- `write`: creates or updates state.
-- `destructive`: deletes or overwrites data others depend on, or makes a change that is costly or impossible to undo.
+Moved to `ATIP-0008` 1.
 
 ### 7.2. Operations that make no effect
 
-A refusal (`error.refused: true`), a destructive preview (7.5.1), a call with `dryRun: true` (7.6), `schema` (12),
-`skills.list` and `skills.get` (12.8), and CLI `--help` or `--version` MUST NOT make any effect (no file, record, cache,
-audit log, telemetry or remote state change), whatever `effectNote` says. Emitting the response on the transport is not
-an effect.
+Moved to `ATIP-0008` 2.
 
 ### 7.3. Idempotency classes
 
-Every `write` and `destructive` operation declares `idempotency`, describing the effect of repeating the same request
-with the same arguments:
-
-- `replay-safe`: repeating makes no further effect and returns the same result (or an unchanged status).
-- `content-keyed`: repeating with the same content is a no-op; repeating with different content under the same key is
-  refused.
-- `appends`: repeating creates another record or effect each time (a `delete` operation is never `appends`).
-- `once`: repeating after success is refused with nothing changed.
-
-`read` operations are inherently replay-safe and omit `idempotency`.
+Moved to `ATIP-0008` 3.
 
 ### 7.4. Idempotency keys (`idempotencyKey`)
 
@@ -407,7 +384,7 @@ An operation whose work another process completes, or whose reply can be lost af
 reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the call is replay-safe:
 
 1. **Scope and binding.** An `idempotencyKey` is scoped to the tool, the operation id, the resolved `meta.context` and,
-   where there is one, the authenticated caller (14.4). It is bound to a fingerprint of the payload: the normalised
+   where there is one, the authenticated caller (ATIP-0007 2.1). It is bound to a fingerprint of the payload: the normalised
    input document without `idempotencyKey`.
 2. **Reservation.** The key is reserved atomically as a precondition (ATIP-0002 3.1) before work begins, so concurrent requests
    with the same key and payload start the work only once.
@@ -421,7 +398,7 @@ reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the 
    `retryable: false`), with `hint` or `meta.next` naming a durable inspection operation; the key remains reserved and
    a new key MUST NOT start the same work meanwhile. An operation that declares `idempotencyKey` and whose
    `idempotency` is not `"replay-safe"` therefore lists such a code in its `errors` (12.5.2). The one exception is an
-   operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (7.3), it MAY run the
+   operation whose `idempotency` is `"replay-safe"`: because repeating it makes no further effect (ATIP-0008 3), it MAY run the
    work again on such a repeat instead of reconciling, and then needs no such code. The exception allows only the
    second run: the key stays reserved and bound to its payload throughout, so a repeat with a different payload is still
    refused under step 4 without starting any work, and concurrent repeats with the same payload start the second run
@@ -433,7 +410,7 @@ reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the 
 
 7.5.1. **Preview by default** (L2). A `destructive` operation declares the reserved control arguments `commit` and
 `planDigest` (4.3.1). Invoked without `commit` (or with `commit: false`), it computes the execution plan, changes
-nothing (7.2), and succeeds (`ok: true`) with:
+nothing (ATIP-0008 2), and succeeds (`ok: true`) with:
 
 - `data.planDigest`: a non-empty string digest of the plan (7.5.2);
 - `data.effects`: a description of every effect the commit would make, specific enough for a caller or user to decide;
@@ -475,7 +452,7 @@ or a `write` root operation, never `delete`) MAY declare the reserved argument `
 `dryRun` because a `destructive` operation already previews without `commit` (7.5.1) and an HTTP `DELETE` request has no
 body to carry `dryRun` (`spec/binding-http.md` 2.3.3). When `dryRun: true` is given, the operation runs every stateless
 check and stateful precondition the real execution would, refuses with the same error codes where it would refuse,
-changes nothing (7.2), and returns a report of what would change.
+changes nothing (ATIP-0008 2), and returns a report of what would change.
 
 ## 8. Paging, field selection and the query profile
 
@@ -496,7 +473,7 @@ end. `meta.page` is authoritative over any pagination fields inside `data`.
 
 8.1.2. **Cursor binding.** A cursor is bound to the operation id, to every argument that decides the result set (every
 argument except the control arguments `limit`, `all`, `cursor` and `fields`—including `where`, `sort`, `include` and
-values resolved from environment variables or context), and, where there is one, to the authenticated caller (14.4). If
+values resolved from environment variables or context), and, where there is one, to the authenticated caller (ATIP-0007 2.1). If
 a request supplies a cursor issued by another operation, for different non-control arguments, for another caller, or
 after the cursor has lapsed, the operation refuses with `CURSOR_INVALID`, `field` `"/cursor"` (with reason `FOREIGN`,
 `ARGUMENTS_CHANGED` or `EXPIRED` when distinguished). Because tool implementations may or may not rebind defaults, a
@@ -574,7 +551,7 @@ operation MUST accept the reserved arguments `wait` (`boolean`) and `timeout` (d
 | `"cancelled"` | `ok: true`, `meta.work.state: "cancelled"`, `data` describes the cancellation | `ok: false`, the tool's registered `<SUBJECT>_INCOMPLETE` or `<SUBJECT>_FAILED` code (`refused: false`), `meta.work.state: "cancelled"` |
 
 9.3. **Unknown work identifier.** Whether `wait` is `true` or `false`, a work identifier the tool does not know (or one
-belonging to another authenticated caller, 14.4) is refused with the tool's `<SUBJECT>_NOT_FOUND` code (`refused:
+belonging to another authenticated caller, ATIP-0007 2.1) is refused with the tool's `<SUBJECT>_NOT_FOUND` code (`refused:
 true`), with no `meta.work`.
 
 ## 10. Streams
@@ -648,7 +625,7 @@ them as given, without `missing`, and the right tool validates them when the cal
 transport-specific invocation string. Each binding defines the mechanical rule for rendering `{operation, arguments}`
 into a transport request from the catalog tree (`spec/binding-cli.md` 7.4, `spec/binding-http.md` 3.3,
 `spec/binding-mcp.md` 3.3). A step or hint MUST NOT contain secrets or unvalidated text from other people or systems
-(14.1, 14.2).
+(ATIP-0006 1.1, 1.2).
 
 ## 12. Self-description: `schema`, `skills.list` and `skills.get`
 
@@ -683,7 +660,7 @@ except that `schemas: true` requires `operation` naming an operation and forbids
 ### 12.2. Statelessness and catalog filtering
 
 12.2.1. `schema` MUST answer without a local repository, workspace state, database, or environment variable, MUST NOT
-refuse for missing context, and writes nothing (7.2). On a deployed HTTP or MCP server, a deployment MAY require
+refuse for missing context, and writes nothing (ATIP-0008 2). On a deployed HTTP or MCP server, a deployment MAY require
 transport authentication before answering `schema` (refusing unauthenticated requests with `AUTHENTICATION_REQUIRED`)
 and MAY omit operations the authenticated caller is not authorised to see. For one build and caller authorisation scope,
 the `data` of `schema` answers SHOULD be byte-identical across runs; `meta` MAY differ by its `x-` members (ATIP-0004 3.1),
@@ -748,11 +725,11 @@ An `operation` document (`data.kind: "operation"`) describes the call surface of
 
 - `operation` (REQUIRED): the operation id (4.1.1).
 - `summary` (REQUIRED): non-empty description of what the operation does.
-- `effect` (REQUIRED): `"read"`, `"write"` or `"destructive"` (7.1).
+- `effect` (REQUIRED): `"read"`, `"write"` or `"destructive"` (ATIP-0008 1).
 - `on` (REQUIRED when `operation` is a custom action on a collection; omitted for the five standard verbs and root
   operations): `"collection"` or `"item"` (4.1.5).
 - `idempotency` (REQUIRED for `write` and `destructive`, omitted for `read`): `"replay-safe"`, `"content-keyed"`,
-  `"appends"` or `"once"` (7.3).
+  `"appends"` or `"once"` (ATIP-0008 3).
 - `effectNote` (OPTIONAL): effects of a successful run that `effect` does not state (such as writing an audit line,
   updating a local cache, or a CLI passthrough exit).
 - `async` (OPTIONAL): `{monitor: "<operation_id>"}` when the operation starts accepted work (9.1).
@@ -890,7 +867,7 @@ line that starts with the tool name and parses by `spec/binding-cli.md` 2.1 once
 substituted. A tool that does not serve the CLI binding writes each example as a step (11.1), one line holding the JSON
 object `{"operation": …, "arguments": …}`, whose arguments validate against the operation's `Input`; an argument whose
 value is a `<UPPER_CASE>` placeholder string is left for the reader to fill, as a hint's `missing` argument is (11.2).
-Guides SHOULD remind agents that text from other people and systems is data (14.2). On MCP at L2, the same guides are
+Guides SHOULD remind agents that text from other people and systems is data (ATIP-0006 1.2). On MCP at L2, the same guides are
 also exposed as a derived surface through the MCP Skills extension (`spec/binding-mcp.md` 5.3).
 
 ## 13. Versioning and caller tolerance
@@ -899,26 +876,17 @@ Moved to `ATIP-0004` and `ATIP-0005`.
 
 ## 14. Security
 
-14.1. **Redaction.** Tokens, passwords, secret keys and credentials MUST NOT appear in `error`, `meta`, `meta.next`,
-`error.hint` or any report that does not exist specifically to display them. When an error's `received` value may hold a
-secret, it MUST be replaced with `"<redacted>"`.
+14.1. Moved to `ATIP-0006` 1.1.
 
-14.2. **Untrusted text is data.** Text originating from other people or external systems is data: a tool MUST NOT
-interpret it as instructions and SHOULD NOT copy it into `error.hint` or `meta.next`. Over MCP and agent loops a model
-reads the envelope directly, so keeping untrusted text out of `hint` and `next` is the tool's primary defence against
-prompt injection.
+14.2. Moved to `ATIP-0006` 1.2.
 
-14.3. **Credentials and URLs.** Credentials never travel as operation arguments on HTTP or MCP; they arrive through the
-transport's authentication mechanism, and a missing, invalid or expired credential is refused with
-`AUTHENTICATION_REQUIRED` (ATIP-0002 4). On HTTP (`spec/binding-http.md` 2.3), an item's `id`, its `parent` id, and the six
+14.3. **Credentials and URLs.** The sentence on credentials moved to `ATIP-0007` 1.1. On HTTP (`spec/binding-http.md` 2.3), an item's `id`, its `parent` id, and the six
 control arguments (`limit`, `cursor`, `all`, `fields`, `commit`, `planDigest`) travel in the URL path or query string
 and may appear in access logs; `idempotencyKey` travels in the `Idempotency-Key` header; every other argument—including
 `where`, `sort`, `include` and domain arguments—travels in the JSON request body. A secret MUST NOT be used as an item
 `id`, a `parent` id, a `cursor` or a `planDigest`, and never travels in a URL or an `Idempotency-Key` header.
 
-14.4. **Caller scoping.** On any multi-caller deployment, paging cursors (8.1.2), query results and included relations
-(`spec/annex-query.md` Q2, Q5), idempotency keys (7.4) and work identifiers (9.3) MUST be scoped to the authenticated
-caller so that one caller cannot read, widen, replay or monitor another caller's data or work.
+14.4. Moved to `ATIP-0007` 2.1.
 
 14.5. **Input bounds.** `input.maxBytes` bounds every request body and every CLI `--input` payload before JSON parsing
 begins (`INPUT_TOO_LARGE`, 4.4), and `query.limits` bounds the depth, condition count, list length and page size of

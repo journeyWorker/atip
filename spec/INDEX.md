@@ -10,3 +10,7 @@
 | ATIP-0003 | Warnings | draft | optional | tool, caller | — | [ATIP-0003-warnings.md](ATIP-0003-warnings.md) |
 | ATIP-0004 | Versions | draft | mandatory | tool, caller | — | [ATIP-0004-versions.md](ATIP-0004-versions.md) |
 | ATIP-0005 | Caller tolerance | draft | mandatory | caller | — | [ATIP-0005-caller-tolerance.md](ATIP-0005-caller-tolerance.md) |
+| ATIP-0006 | Redaction | draft | mandatory | tool | — | [ATIP-0006-redaction.md](ATIP-0006-redaction.md) |
+| ATIP-0007 | Caller identity | draft | mandatory | tool | — | [ATIP-0007-caller-identity.md](ATIP-0007-caller-identity.md) |
+| ATIP-0008 | Effects | draft | mandatory | tool | — | [ATIP-0008-effects.md](ATIP-0008-effects.md) |
+| ATIP-0009 | Conformance | draft | mandatory | tool, caller | — | [ATIP-0009-conformance.md](ATIP-0009-conformance.md) |

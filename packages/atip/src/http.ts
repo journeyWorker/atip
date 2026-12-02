@@ -40,7 +40,7 @@ export interface DiscoveryCache {
 export interface FetchHandlerOptions {
   /** The URL path prefix the tool is served under (`/api`; `""` at the root). */
   readonly base?: string;
-  /** Reads a request's credential (core 14.3); without it the deployment takes no credential and serves every request. */
+  /** Reads a request's credential (ATIP-0007 1.1); without it the deployment takes no credential and serves every request. */
   readonly authenticate?: (request: Request) => Authentication | Promise<Authentication>;
   /**
    * The operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), with

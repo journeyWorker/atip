@@ -20,7 +20,7 @@
 //! have refused before its work (ATIP-0002 3.2) reports the tool's own `<SUBJECT>_INCOMPLETE` code with the refused code as
 //! its `reason`, and leads `meta.next` with a step that reads what was done.
 //!
-//! The crate has no code that makes an effect: a preview and a refusal make none (core 7.2) because nothing here can.
+//! The crate has no code that makes an effect: a preview and a refusal make none (ATIP-0008 2) because nothing here can.
 
 use std::collections::BTreeMap;
 use std::fmt;

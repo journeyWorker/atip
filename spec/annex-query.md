@@ -71,7 +71,7 @@ document (`spec/core.md` 12.4), and the layered `Where` and `Include` JSON Schem
    with `INPUT_INVALID`, reason `OPERATOR_NOT_ALLOWED`, `expected` listing the field's declared `operators`. A field
    path never starts with `$`.
 9. **Caller authorisation.** Any filter condition the tool adds to enforce the authenticated caller's rights is joined
-   with logical `and`; `where` narrows the result set and never widens it (`spec/core.md` 14.4).
+   with logical `and`; `where` narrows the result set and never widens it (ATIP-0007 2.1).
 
 ## Q3. Counting against `limits`
 

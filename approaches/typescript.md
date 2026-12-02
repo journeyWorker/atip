@@ -320,7 +320,7 @@ returns a `BATCH_INCOMPLETE` failure envelope carrying `{ items }` in `data` and
   turns the row back to `in-flight` for exactly one caller, which reconciles; the others fail the claim, reserve
   again and wait on the claimer as on any key in flight.
 - `execute` returns the answer with its finish, one of three: `settle` (a success, or a failure that ran), `release`
-  (nothing happened: a refusal, `core 7.2`, or a defect in a destructive operation's `plan`, which makes no effect)
+  (nothing happened: a refusal, `ATIP-0008 2`, or a defect in a destructive operation's `plan`, which makes no effect)
   and `unknown` (a defect after the package entered the code that makes the effect, the handler or a destructive
   operation's `commit`). `run` wraps that code in `Effect.suspend`, so a throw while it builds its effect is a defect
   too. An unknown run answers `INTERNAL`, and its key is marked unknown when the operation declares `reconciliation`;
@@ -360,7 +360,7 @@ reach production:
   reserved names `schema` and `skills` (`core 4.1.3` R5), checks the five standard verbs (`list`, `get`, `create`,
   `update`, `delete`) and requires `on: "collection"` or `on: "item"` on custom collection actions (`core 4.1.5`),
   checks the collection's query registry (Annex Q), enforces that `idempotency` is declared if and only if `effect` is
-  `"write"` or `"destructive"` (`core 7.3`), requires `{ plan, commit }` plus `commit` and `planDigest` inputs on
+  `"write"` or `"destructive"` (`ATIP-0008 3`), requires `{ plan, commit }` plus `commit` and `planDigest` inputs on
   `destructive` operations (`core 7.5.1`), requires at least one output and at least one example (`core 12.5`), allows
   at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on `destructive` operations
   (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is `REQUIRED`, of an operation that

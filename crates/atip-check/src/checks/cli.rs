@@ -1171,7 +1171,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L2.effects`, for the text flags: `--help` and `--version` change nothing (core 7.2).
+/// `L2.effects`, for the text flags: `--help` and `--version` change nothing (ATIP-0008 2).
 fn text_effects(ctx: &mut Ctx<'_>) -> Res<()> {
     let answers = send_calls(
         ctx,

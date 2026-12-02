@@ -46,7 +46,7 @@ Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`.
   declared argument name of the operation so that the caller can form a valid request without an extra discovery round
   trip.
 - `received` (OPTIONAL): the rejected value (any JSON type except `null`), redacted to `"<redacted>"` when it may hold
-  a secret (`spec/core.md` 14.1).
+  a secret (ATIP-0006 1.1).
 - `suggestions` (OPTIONAL): non-empty array of close matches from `expected`, best first.
 - `details` (OPTIONAL): array of at least two detail objects `{code, message, reason?, field?, hint?, expected?,
   received?, suggestions?}` when one input yields several errors.
@@ -127,7 +127,7 @@ framing the request, validating the input document against `Input`, domains, the
 validators (`spec/core.md` 4.4 steps 1–3), authenticating the caller, resolving context and configuration, verifying prerequisites
 (such as a reachable backend), resolving the objects the arguments name, passing any gate verdict required before work
 begins, and reserving an `idempotencyKey`. A precondition failure is a refusal (`refused: true`) and makes no effect
-(`spec/core.md` 7.2); a failure after work started has `refused: false`, so a category that can fail at both stages has a code for each
+(ATIP-0008 2); a failure after work started has `refused: false`, so a category that can fail at both stages has a code for each
 (`STORE_UNAVAILABLE` with `refused: true`, `STORE_FAILED` with `refused: false`). A `write` or `destructive` operation
 that cannot prove a failure preceded its work MAY report it with its `refused: false` code; it sets `refused: true` only
 for a failure known to precede any effect.
