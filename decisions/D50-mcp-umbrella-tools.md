@@ -33,3 +33,5 @@ acts per tool. A single umbrella tool would lose that. Three tools cost a few li
 loss when relaying the owner's words.
 
 An operation called through the tool of another effect is refused with `INPUT_INVALID`, reason `WRONG_TOOL`.
+
+Amended by D56 (2026-12-02): each tool names the operations it serves in an `enum`; the tool set is at most three, and `tools/list` grows by the operation names. What an operation takes is still found through `schema`.

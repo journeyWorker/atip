@@ -17,7 +17,6 @@ import {
   type AnyOutput,
   type ArgumentDocument,
   type Constraint,
-  OPERATION_ID,
   RESERVED,
   reservedDocument,
   splitId,
@@ -668,23 +667,30 @@ const MCP_DESCRIPTIONS: Readonly<Record<McpTool, string>> = {
 };
 
 /**
- * The fixed MCP `tools/list` entries (binding-mcp 5.2): `read`, `write` and `destructive`, each taking `{operation,
- * arguments}` and answering the envelope; the catalog is reached through `read` with `{"operation": "schema"}`.
+ * The MCP `tools/list` entries of a catalog (binding-mcp 5.2.1): the tools `read`, `write` and `destructive` that have an
+ * operation, each taking `{operation, arguments}` with `operation` an `enum` of the ids of its effect in the order of
+ * the tree, and answering the envelope; the catalog is reached through `read` with `{"operation": "schema"}`.
  */
-export const toolsList = (): ReadonlyArray<JsonObject> =>
-  MCP_TOOLS.map((name) => ({
-    name,
-    description: MCP_DESCRIPTIONS[name],
-    inputSchema: {
-      type: "object",
-      required: ["operation"],
-      additionalProperties: false,
-      properties: {
-        operation: { type: "string", maxLength: 64, pattern: OPERATION_ID.source, "x-mcp-header": "Operation" },
-        arguments: { type: "object" },
+export const toolsList = (catalog: Catalog): ReadonlyArray<JsonObject> =>
+  MCP_TOOLS.flatMap((name) => {
+    const operations = [...catalog.operations].filter(([, operation]) => operation.document["effect"] === name).map(([id]) => id);
+    if (operations.length === 0) return [];
+    return [
+      {
+        name,
+        description: MCP_DESCRIPTIONS[name],
+        inputSchema: {
+          type: "object",
+          required: ["operation"],
+          additionalProperties: false,
+          properties: {
+            operation: { type: "string", enum: operations, "x-mcp-header": "Operation" },
+            arguments: { type: "object" },
+          },
+        },
+        outputSchema: { type: "object", required: ["ok", "meta"], properties: { ok: { type: "boolean" } } },
+        annotations:
+          name === "read" ? { readOnlyHint: true } : { readOnlyHint: false, destructiveHint: name === "destructive", idempotentHint: false },
       },
-    },
-    outputSchema: { type: "object", required: ["ok", "meta"], properties: { ok: { type: "boolean" } } },
-    annotations:
-      name === "read" ? { readOnlyHint: true } : { readOnlyHint: false, destructiveHint: name === "destructive", idempotentHint: false },
-  }));
+    ];
+  });

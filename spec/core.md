@@ -87,7 +87,7 @@ Levels are cumulative and mean the same capability set on every binding:
 | Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
 |---|---|---|---|---|---|
 | **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | 5, 6, 13, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
-| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | 4, 8, 11, 12.1–12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Fixed umbrella `tools/list` (`read`, `write`, `destructive`), annotations, `x-mcp-header`, `instructions` line |
+| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | 4, 8, 11, 12.1–12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
 | **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
 3.3. A rule never requires a feature of a higher level; a mention of one applies only to a tool that offers it. A tool
@@ -960,7 +960,7 @@ binding:
 - `schema` itself (and `skills.list` and `skills.get` at L2) MUST appear as ordinary operation entries in
   `tree.operations` (and `skills` in `tree.collections` at L2) with their own operation documents and `schemas` answers,
   so that the derived OpenAPI document (`spec/binding-http.md` 5.2) is a pure function of the catalog. The MCP
-  `tools/list` is fixed and does not depend on the catalog (`spec/binding-mcp.md` 5.2).
+  `tools/list` is derived from the catalog, which names the operations of each tool in an `enum` (`spec/binding-mcp.md` 5.2).
 - An operation that has an argument with `valueType: "path"` MUST be omitted from the catalog of any binding where tool
   and caller do not share a file system: always on HTTP, and on MCP unless the MCP server runs over local stdio. It
   remains in the CLI catalog. A collection all of whose operations are omitted on a binding is omitted from that

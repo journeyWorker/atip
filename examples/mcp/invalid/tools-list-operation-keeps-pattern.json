@@ -1,7 +1,7 @@
 {
   "binding": "mcp",
   "tool": "acme",
-  "title": "The server's discovery (server/discover, its instructions), the fixed tools/list, and requests outside MCP 2026-07-28",
+  "title": "The server's discovery (server/discover, its instructions), tools/list, and requests outside MCP 2026-07-28",
   "transport": "stdio",
   "exchanges": [
     {
@@ -38,8 +38,27 @@
                 "properties": {
                   "operation": {
                     "type": "string",
-                    "maxLength": 64,
-                    "x-mcp-header": "Operation"
+                    "enum": [
+                      "comments.list",
+                      "deploys.get",
+                      "deploys.history",
+                      "filters.test",
+                      "lint",
+                      "members.export",
+                      "members.find",
+                      "members.get",
+                      "members.list",
+                      "members.roster",
+                      "members.select",
+                      "pages.recent",
+                      "quota.get",
+                      "schema",
+                      "skills.get",
+                      "skills.list",
+                      "users.list"
+                    ],
+                    "x-mcp-header": "Operation",
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$"
                   },
                   "arguments": {
                     "type": "object"
@@ -74,9 +93,17 @@
                 "properties": {
                   "operation": {
                     "type": "string",
-                    "maxLength": 64,
-                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
-                    "x-mcp-header": "Operation"
+                    "enum": [
+                      "build",
+                      "comments.create",
+                      "deploys.create",
+                      "members.create",
+                      "members.tag",
+                      "members.update",
+                      "pages.label"
+                    ],
+                    "x-mcp-header": "Operation",
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$"
                   },
                   "arguments": {
                     "type": "object"
@@ -113,9 +140,12 @@
                 "properties": {
                   "operation": {
                     "type": "string",
-                    "maxLength": 64,
-                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
-                    "x-mcp-header": "Operation"
+                    "enum": [
+                      "members.delete",
+                      "members.purge"
+                    ],
+                    "x-mcp-header": "Operation",
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$"
                   },
                   "arguments": {
                     "type": "object"
@@ -141,7 +171,7 @@
               }
             }
           ],
-          "ttlMs": 86400000,
+          "ttlMs": 60000,
           "cacheScope": "public"
         }
       }

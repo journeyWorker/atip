@@ -21,7 +21,7 @@ use crate::{failure, guides, outgoing, run, seeded, Reply, DESCRIBED, TOOL, VERS
 pub static CATALOG: LazyLock<Catalog> =
     LazyLock::new(|| DESCRIBED.catalog.project(Binding::Mcp, true));
 
-/// How long a client may keep `server/discover` and the skill lists.
+/// How long a client may keep `server/discover`, `tools/list` and the skill lists.
 const TTL_MS: u64 = 300_000;
 
 /// The tasks the server reports: kept for a day, polled every tenth of a second.
@@ -85,10 +85,21 @@ fn handle(line: &str) {
     let answered = match method {
         "server/discover" => Ok(discover()),
         "tools/list" => {
-            let mut result = atip::mcp::tools_list_result();
+            let mut result = atip::mcp::tools_list_result(&CATALOG, TTL_MS);
             if seeded("mcpToolsListOrder") {
                 if let Some(tools) = result["tools"].as_array_mut() {
                     tools.swap(1, 2);
+                }
+            }
+            if seeded("mcpToolsListNoEnum") {
+                if let Some(tools) = result["tools"].as_array_mut() {
+                    for tool in tools {
+                        if let Some(operation) =
+                            tool["inputSchema"]["properties"]["operation"].as_object_mut()
+                        {
+                            operation.remove("enum");
+                        }
+                    }
                 }
             }
             Ok(result)

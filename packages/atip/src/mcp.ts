@@ -25,8 +25,8 @@ const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 /** The JSON-RPC error of a version the server does not speak (MCP: UnsupportedProtocolVersionError). */
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
-/** How long a client may keep the fixed `tools/list`: one day (binding-mcp 5.2.1). */
-const TOOLS_LIST_TTL_MS = 86_400_000;
+/** How long a client may keep `tools/list`: a minute, as for discovery, because the list follows the catalog (binding-mcp 5.2.1). */
+const TOOLS_LIST_TTL_MS = 60_000;
 /** How long a client may keep the `server/discover` result: a minute, as long as HTTP discovery by default. */
 const DISCOVER_TTL_MS = 60_000;
 /** How long a client may keep the guides of the Skills extension and their resources: an hour. */
@@ -370,7 +370,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           _meta: { "io.modelcontextprotocol/serverInfo": { name: tool.name, version: tool.version } },
         });
       case "tools/list":
-        return answer(id, { tools: tool.toolsList() as unknown as Json, ttlMs: TOOLS_LIST_TTL_MS, cacheScope: "public" });
+        return answer(id, { tools: tool.toolsList(stdio) as unknown as Json, ttlMs: TOOLS_LIST_TTL_MS, cacheScope: "public" });
       case "tools/call":
         return call(id, params, notify, tasksOn);
       case "tasks/get":
