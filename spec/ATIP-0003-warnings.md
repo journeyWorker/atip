@@ -9,7 +9,7 @@ depends: [ATIP-0002@1.0]
 registers: [meta-members]
 x-level: L0
 revisions:
-  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: unassigned, summary: "first numbered draft: warnings, moved from the core without a change of rule"}
+  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: warnings, moved from the core without a change of rule"}
 ---
 
 # ATIP-0003: Warnings
