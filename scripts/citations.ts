@@ -216,7 +216,7 @@ const scan = (source: Source) => {
   const nearestDocBefore = (at: number): string | undefined => {
     let last: Citation | undefined
     for (const c of found) if (c.path === source.path && c.kind === "section" && c.end !== undefined && c.end <= at && (last?.end ?? -1) < c.end) last = c
-    if (last?.doc !== undefined && last.doc.startsWith("binding-") && last.end !== undefined && /^[\s,;(`]*(?:and |or |of )?\s*$/.test(text.slice(last.end, at))) return last.doc
+    if (last?.doc !== undefined && (last.doc.startsWith("binding-") || NUMBERED.includes(last.doc)) && last.end !== undefined && /^[\s,;(`]*(?:and |or |of )?\s*$/.test(text.slice(last.end, at))) return last.doc
     // the numbered specification named right before the table: `ATIP-0011 Table T3`
     const numbered = /(?<![\w-])([A-Z]{2,4}-\d{4})`?\s+$/.exec(text.slice(Math.max(0, at - 24), at))?.[1]
     if (numbered !== undefined) return numbered
@@ -263,6 +263,16 @@ const scan = (source: Source) => {
       if (doc === undefined && !every && only.length === 1) add(m.index, m.index + m[0].length, { form: "Table T<n> (one document has it)", doc: only[0], anchor: name, steps, kind: "table" })
       else if (every) for (const b of BINDINGS) add(m.index, m.index + m[0].length, { form: "Table T<n> of each binding", doc: `binding-${b}`, anchor: name, steps, kind: "table" })
       else add(m.index, m.index + m[0].length, { form: "Table T<n>", ...(doc === undefined ? {} : { doc }), anchor: name, steps, kind: "table" })
+    }
+    // the numbers that go on after a table of a document named right before it, `ATIP-0014 Table T3, 3.2 and 3.5`, are sections of that document
+    if (near !== undefined && !every) {
+      const sep = new RegExp(`(?:\\s*\\([a-z]\\))?${SEPARATOR}(?=${ANCHOR})`, "y")
+      sep.lastIndex = m.index + m[0].length
+      const more = sep.exec(text)
+      if (more !== null) {
+        const from = m.index + m[0].length
+        for (const entry of readList(text, from + more[0].length, near)) add(m.index, entry.end, { form: "number after a table", doc: near, anchor: entry.anchor, steps: entry.steps, ...(entry.named === undefined ? {} : { named: entry.named }), kind: "section" })
+      }
     }
   }
 

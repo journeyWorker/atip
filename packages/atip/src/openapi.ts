@@ -1,5 +1,5 @@
 /**
- * HTTP statuses (binding-http Table T3) and the derived OpenAPI 3.2.1 document (binding-http 5.2): a pure function of
+ * HTTP statuses (ATIP-0014 Table T3) and the derived OpenAPI 3.2.1 document (binding-http 5.2): a pure function of
  * the HTTP catalog, its paths and component schemas in catalog order.
  */
 import { type Catalog, type CatalogOperation, impliedCodes } from "./catalog.ts";
@@ -31,7 +31,7 @@ export const STATUS_TEXT: Readonly<Record<number, string>> = {
   504: "The wait ran out of time",
 };
 
-/** The statuses a code maps to (binding-http Table T3), over the instances that can differ (`EXPIRED` on `/id` is 410). */
+/** The statuses a code maps to (ATIP-0014 Table T3), over the instances that can differ (`EXPIRED` on `/id` is 410). */
 export const codeStatuses = (catalog: Catalog, code: string, itemId: boolean): ReadonlyArray<number> => {
   if (code === "AUTHENTICATION_REQUIRED") return [401];
   if (code === "INPUT_INVALID") return [400, 422];
@@ -69,7 +69,7 @@ export const codeStatuses = (catalog: Catalog, code: string, itemId: boolean): R
   }
 };
 
-/** The status of a failure envelope's `error` (binding-http Table T3). */
+/** The status of a failure envelope's `error` (ATIP-0014 Table T3). */
 export const failureStatus = (catalog: Catalog, error: JsonObject): number => {
   const code = String(error["code"]);
   if (code === "AUTHENTICATION_REQUIRED") return 401;
@@ -217,7 +217,7 @@ export const openApi = (catalog: Catalog): JsonObject => {
     };
     const data = outputs.map((output) => ({ $ref: target(refName(output["schemaRef"] as string)) }));
     const dataSchema: Json = data.length === 1 ? (data[0] as Json) : { oneOf: data };
-    // accepted work is 202; a preview or a dry run of the same operation accepts none and is 200 (binding-http Table T3)
+    // accepted work is 202; a preview or a dry run of the same operation accepts none and is 200 (ATIP-0014 Table T3)
     const previews = names.includes("dryRun") || document["effect"] === "destructive";
     const ok =
       document["async"] !== undefined

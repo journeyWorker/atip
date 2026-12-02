@@ -18,3 +18,7 @@
 | ATIP-0011 | CLI exit status | draft | mandatory | tool | — | [ATIP-0011-cli-exit-status.md](ATIP-0011-cli-exit-status.md) |
 | ATIP-0012 | MCP revision | draft | mandatory | tool | — | [ATIP-0012-mcp-revision.md](ATIP-0012-mcp-revision.md) |
 | ATIP-0013 | MCP result | draft | mandatory | tool, caller | — | [ATIP-0013-mcp-result.md](ATIP-0013-mcp-result.md) |
+| ATIP-0014 | HTTP status | draft | mandatory | tool, caller | — | [ATIP-0014-http-status.md](ATIP-0014-http-status.md) |
+| ATIP-0015 | HTTP problem details | draft | mandatory | tool, caller | — | [ATIP-0015-http-problem-details.md](ATIP-0015-http-problem-details.md) |
+| ATIP-0016 | HTTP caching | draft | mandatory | tool | — | [ATIP-0016-http-caching.md](ATIP-0016-http-caching.md) |
+| ATIP-0017 | HTTP authentication | draft | optional | tool, caller | — | [ATIP-0017-http-authentication.md](ATIP-0017-http-authentication.md) |

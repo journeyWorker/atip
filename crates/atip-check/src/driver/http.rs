@@ -67,7 +67,7 @@ impl Exchange {
     }
 }
 
-/// The four members an RFC 9457 problem body carries beside the envelope (HTTP binding 3.1.2): the binding's framing,
+/// The four members an RFC 9457 problem body carries beside the envelope (ATIP-0015 1.1): the binding's framing,
 /// not part of the envelope (core 3.5).
 pub const PROBLEM_MEMBERS: [&str; 4] = ["type", "title", "status", "detail"];
 
@@ -964,7 +964,7 @@ impl Driver for HttpDriver {
         self.runner.fingerprint(answer.sequence)
     }
 
-    /// Table T3 on HTTP (HTTP binding 4.1): a success is `200` or `202`, a failure `4xx` or `5xx`. Which status within
+    /// ATIP-0014 Table T3 on HTTP (ATIP-0014 3): a success is `200` or `202`, a failure `4xx` or `5xx`. Which status within
     /// the class is `L0.http-status`'s and `L2.http-accepted`'s; an event stream's `200` is `L2.http-sse`'s.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
         let Some(response) = answer
@@ -984,11 +984,11 @@ impl Driver for HttpDriver {
         let failure = (400..600).contains(&status);
         if ok && !success {
             vec![format!(
-                "status {status} with ok: Table T3 makes a success 200, 201 for a create, or 202 for accepted work"
+                "status {status} with ok: ATIP-0014 Table T3 makes a success 200, 201 for a create, or 202 for accepted work"
             )]
         } else if !ok && !failure {
             vec![format!(
-                "status {status} with {}: Table T3 makes a failure a 4xx or 5xx status",
+                "status {status} with {}: ATIP-0014 Table T3 makes a failure a 4xx or 5xx status",
                 answer.outcome_words()
             )]
         } else {

@@ -2,8 +2,8 @@
   "registry": "http-status",
   "title": "Condition-to-status mapping (Table T3)",
   "source": {
-    "document": "binding-http",
-    "anchor": "4.1",
+    "document": "ATIP-0014",
+    "anchor": "3",
     "form": "table"
   },
   "columns": [
@@ -31,26 +31,36 @@
   "rows": [
     {
       "key": "success",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "Success (`ok: true`, general, including preview of a `destructive` operation and `dryRun: true`)",
         "refused": null,
         "status": 200,
         "phrase": "OK",
-        "headers": "`Content-Type: application/json` (or `text/event-stream` for a stream, 6.1), `Cache-Control` (3.5); `Link: <...>; rel=\"next\"` on a `GET` `list` with `meta.page.nextCursor` (3.2)"
+        "headers": "`Content-Type: application/json` (or `text/event-stream` for a stream, `spec/binding-http.md` 6.1), `Cache-Control` (ATIP-0016 1); `Link: <...>; rel=\"next\"` on a `GET` `list` with `meta.page.nextCursor` (section 2)"
       }
     },
     {
       "key": "created",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "Success (`ok: true`) on `create` that created an item (not `dryRun`)",
         "refused": null,
@@ -61,28 +71,33 @@
     },
     {
       "key": "accepted",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "http-accepted-work",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
-        "outcome": "Accepted async start (`ok: true`, `async` operation, 7.1)",
+        "outcome": "Accepted async start (`ok: true`, `async` operation, `spec/binding-http.md` 7.1)",
         "refused": null,
         "status": 202,
         "phrase": "Accepted",
-        "headers": "`Content-Type: application/json`, `Cache-Control: no-store`; `Location` when the monitor step without `wait`/`timeout` renders to a `GET` (7.1)"
+        "headers": "`Content-Type: application/json`, `Cache-Control: no-store`; `Location` when the monitor step without `wait`/`timeout` renders to a `GET` (`spec/binding-http.md` 7.1)"
       }
     },
     {
       "key": "not-modified",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0016",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "outcome": "Unchanged discovery or guide on `If-None-Match` (3.5)",
+        "outcome": "Unchanged discovery or guide on `If-None-Match` (ATIP-0016 1)",
         "refused": null,
         "status": 304,
         "phrase": "Not Modified",
@@ -91,13 +106,18 @@
     },
     {
       "key": "framing-malformed",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "outcome": "Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (4.3)",
+        "outcome": "Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (`spec/binding-http.md` 4.3)",
         "refused": true,
         "status": 400,
         "phrase": "Bad Request",
@@ -106,11 +126,16 @@
     },
     {
       "key": "required",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`REQUIRED` (except `AUTHENTICATION_REQUIRED`), including `OPERATION_REQUIRED`",
         "refused": true,
@@ -121,26 +146,36 @@
     },
     {
       "key": "authentication-required",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`AUTHENTICATION_REQUIRED`",
         "refused": true,
         "status": 401,
         "phrase": "Unauthorized",
-        "headers": "`Content-Type: application/problem+json`, `WWW-Authenticate` (4.3.4), `Cache-Control: no-store`"
+        "headers": "`Content-Type: application/problem+json`, `WWW-Authenticate` (ATIP-0017 2.2), `Cache-Control: no-store`"
       }
     },
     {
       "key": "denied",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`DENIED`",
         "refused": true,
@@ -151,11 +186,16 @@
     },
     {
       "key": "not-found",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`NOT_FOUND` (`OPERATION_NOT_FOUND`, `<SUBJECT>_NOT_FOUND`, etc.)",
         "refused": true,
@@ -166,13 +206,18 @@
     },
     {
       "key": "framing-method",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "outcome": "Framing failure: method not allowed on route (4.3)",
+        "outcome": "Framing failure: method not allowed on route (`spec/binding-http.md` 4.3)",
         "refused": true,
         "status": 405,
         "phrase": "Method Not Allowed",
@@ -181,11 +226,16 @@
     },
     {
       "key": "conflict",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`EXISTS`, `CONFLICT`, `STALE` (`INPUT_CONFLICT`, `PLAN_STALE`, `IDEMPOTENCY_KEY_CONFLICT`, etc.)",
         "refused": true,
@@ -196,11 +246,16 @@
     },
     {
       "key": "expired-item",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`EXPIRED` when `error.field` is `\"/id\"` (the target item itself has expired)",
         "refused": true,
@@ -211,11 +266,16 @@
     },
     {
       "key": "expired-argument",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`EXPIRED` when `error.field` is not `\"/id\"` (an expired lease, token or argument in the request)",
         "refused": true,
@@ -226,11 +286,16 @@
     },
     {
       "key": "too-large",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`TOO_LARGE` (`INPUT_TOO_LARGE` with `TOO_MANY_BYTES` or `TOO_COMPLEX`, etc.)",
         "refused": true,
@@ -241,13 +306,18 @@
     },
     {
       "key": "framing-media-type",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "outcome": "Framing failure: unsupported media type (4.3)",
+        "outcome": "Framing failure: unsupported media type (`spec/binding-http.md` 4.3)",
         "refused": true,
         "status": 415,
         "phrase": "Unsupported Media Type",
@@ -256,11 +326,16 @@
     },
     {
       "key": "invalid",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`INVALID`: input document or argument validation failure (`INPUT_INVALID` with `UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`, `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`; `CURSOR_INVALID`; tool `<SUBJECT>_INVALID`)",
         "refused": true,
@@ -271,11 +346,16 @@
     },
     {
       "key": "verdict",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (ATIP-0002 5.1)",
         "refused": false,
@@ -286,11 +366,16 @@
     },
     {
       "key": "limited",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`LIMITED` (rate, quota or concurrency allowance exhausted)",
         "refused": true,
@@ -301,11 +386,16 @@
     },
     {
       "key": "corrupt",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`CORRUPT`",
         "refused": true,
@@ -316,11 +406,16 @@
     },
     {
       "key": "failed",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`FAILED` (without `verdict: true`), `INCOMPLETE`, `INTERNAL`",
         "refused": false,
@@ -331,11 +426,16 @@
     },
     {
       "key": "unsupported",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`UNSUPPORTED`",
         "refused": true,
@@ -346,11 +446,16 @@
     },
     {
       "key": "unavailable",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "outcome": "`UNAVAILABLE` (temporary overload, maintenance, held lock, unreachable backend)",
         "refused": true,
@@ -361,13 +466,18 @@
     },
     {
       "key": "timeout",
-      "spec": "http-status",
-      "anchor": "spec/binding-http.md 4.1",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
-        "outcome": "`TIMEOUT` (monitor with `wait: true` whose wait timed out, 7.2)",
+        "outcome": "`TIMEOUT` (monitor with `wait: true` whose wait timed out, `spec/binding-http.md` 7.2)",
         "refused": false,
         "status": 504,
         "phrase": "Gateway Timeout",

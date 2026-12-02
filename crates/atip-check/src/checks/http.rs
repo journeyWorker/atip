@@ -511,7 +511,7 @@ fn without_extensions(answer: &Answer) -> Option<Value> {
 
 /// What differs between the `401` of a closed operation `id` and the `401` of an unknown route, both without a
 /// credential: status, `Content-Type`, `Cache-Control`, `WWW-Authenticate`, any `Accept-Query`, and the envelope apart
-/// from the `x-` members of `meta` (HTTP binding 4.3.3).
+/// from the `x-` members of `meta` (ATIP-0017 2.1).
 fn alike_problems(closed: &Answer, unknown: &Answer, id: &str) -> Vec<String> {
     let (Some(closed_response), Some(unknown_response)) = (
         closed
@@ -554,7 +554,7 @@ fn alike_problems(closed: &Answer, unknown: &Answer, id: &str) -> Vec<String> {
     out
 }
 
-/// What is wrong with the `WWW-Authenticate` `challenge` of a `401` (HTTP binding 4.3.4, RFC 6750 section 3): none at
+/// What is wrong with the `WWW-Authenticate` `challenge` of a `401` (ATIP-0017 2.2, RFC 6750 section 3): none at
 /// all; a Bearer challenge with no auth-param, with an `error` for a request that presented no credential (`MISSING`),
 /// or without `error="invalid_token"` for one that presented an invalid or expired credential. Another scheme is not
 /// judged.
@@ -624,8 +624,7 @@ fn rendered_raw(ctx: &mut Ctx<'_>, id: &str) -> Option<Raw> {
 /// `L0.http-authentication`: with the fixture's credential made invalid, the probe is `401` with
 /// `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` (Table T10 step 1); without a credential an operation the
 /// fixture does not list as open is `401`, reason `MISSING`, an open one is not refused for want of one, and an unknown
-/// route is `401` where any operation requires a caller, each closed `401` the same answer (steps 2, 3 and 5, HTTP
-/// binding 4.3.3). `GET openapi.json` with the invalid credential is `401` too, and without one answers where `schema`
+/// route is `401` where any operation requires a caller, each closed `401` the same answer (steps 2, 3 and 5, ATIP-0017 2.1). `GET openapi.json` with the invalid credential is `401` too, and without one answers where `schema`
 /// does. Every `401` carries `WWW-Authenticate` ([`judge`]). Without credentials in the fixture the deployment takes
 /// none, which no catalog says: `unsupported`. The steps that held: the invalid credential, and the probe without one.
 fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
@@ -700,7 +699,7 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
     };
     expect(ctx, ID, &answer, problems);
     // A closed operation answers a request without a credential as an unknown route does, so that the answer tells
-    // nothing of which routes exist (HTTP binding 4.3.3).
+    // nothing of which routes exist (ATIP-0017 2.1).
     let closed_raw = if probe_open {
         let closed_id = ctx
             .operation_ids()
@@ -1075,7 +1074,7 @@ fn openapi(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// The statuses Table T3 allows a failure envelope's `error` (HTTP binding 4.1, 4.2): `400` or `422` for
+/// The statuses ATIP-0014 Table T3 allows a failure envelope's `error` (ATIP-0014 3, 4): `400` or `422` for
 /// `INPUT_INVALID` by its reason, `410` or `409` for an `EXPIRED` code by its field, `422` for a registered `verdict`,
 /// else the status of the code's condition.
 fn failure_statuses(ctx: &Ctx<'_>, error: &Value) -> Vec<u16> {
@@ -1097,7 +1096,7 @@ fn failure_statuses(ctx: &Ctx<'_>, error: &Value) -> Vec<u16> {
     atip::outcome::code_statuses(code, verdict, false)
 }
 
-/// What is wrong with the RFC 9457 members of a problem body (HTTP binding 3.1.2): `status` the response's status,
+/// What is wrong with the RFC 9457 members of a problem body (ATIP-0015 1.1): `status` the response's status,
 /// `type` the error's registry URI `{base}/{surface}/schema/errors/<CODE>`, `title` and `detail` strings.
 fn problem_members(answer: &Answer, response: &wire::Response, surface: &str) -> Vec<String> {
     let Ok(body) = serde_json::from_slice::<Value>(&response.body) else {
@@ -1148,15 +1147,16 @@ fn problem_members(answer: &Answer, response: &wire::Response, surface: &str) ->
     out
 }
 
-/// Whether `operation` is a discovery operation, whose answers are cached (HTTP binding 3.5).
+/// Whether `operation` is a discovery operation, whose answers are cached (ATIP-0016 1).
 fn is_discovery(operation: &str) -> bool {
     matches!(operation, "schema" | "skills.list" | "skills.get")
 }
 
-/// The checks of the HTTP binding over every answer of the run: the status of Table T3 (`L0.http-status`, a success of
-/// accepted work `L2.http-accepted`), the media type, the problem body and `Cache-Control` (`L0.http-content-type`),
-/// `Accept-Query` on a route that takes `QUERY` (`L0.http-method`), `WWW-Authenticate` on a `401`
-/// (`L0.http-authentication`), and the framing of an event stream (`L2.http-sse`).
+/// The checks of the HTTP binding over every answer of the run: the status of ATIP-0014 Table T3 and the `201` with `Location`
+/// of ATIP-0014 2 (`L0.http-status`, a success of accepted work `L2.http-accepted`), the media type (ATIP-0014 1.1, ATIP-0015 1.1),
+/// the problem body (ATIP-0015 1.1) and `Cache-Control` (ATIP-0016 1) (`L0.http-content-type`), `Accept-Query` on a route that
+/// takes `QUERY` (ATIP-0014 3, `L0.http-method`), `WWW-Authenticate` on a `401` (ATIP-0017 2, `L0.http-authentication`), and the
+/// framing of an event stream (`L2.http-sse`).
 pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     let Some(exchange) = answer.http() else {
         return;
@@ -1264,7 +1264,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
                 "L0.http-status",
                 answer,
                 format!(
-                    "{} answered {} with status {status}: Table T3 makes it {want:?}",
+                    "{} answered {} with status {status}: ATIP-0014 Table T3 makes it {want:?}",
                     answer.rendering(),
                     answer.outcome_words()
                 ),
@@ -1274,7 +1274,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     }
 }
 
-/// The status of a success (Table T3): `202` with the `Location` of the monitor for accepted work (`L2.http-accepted`),
+/// The status of a success (ATIP-0014 Table T3): `202` with the `Location` of the monitor for accepted work (`L2.http-accepted`),
 /// `201` with the `Location` of the item for a `create` that created one, `200` for the rest (`L0.http-status`).
 fn success_status(ctx: &mut Ctx<'_>, answer: &Answer, envelope: &Value, status: u16) {
     let operation = answer.operation.as_deref().unwrap_or_default();

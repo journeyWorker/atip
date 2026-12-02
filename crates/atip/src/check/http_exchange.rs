@@ -1,5 +1,5 @@
 //! One request and response of the HTTP binding (HTTP binding 2 to 7): authentication and the routes (Table T10 steps 1
-//! to 5), the framing (steps 6 to 11), then the outcome of Table T3 and its headers, and the derived OpenAPI document.
+//! to 5), the framing (steps 6 to 11), then the outcome of ATIP-0014 Table T3 and its headers, and the derived OpenAPI document.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -111,7 +111,7 @@ fn is_cache_public(value: Option<&str>) -> bool {
     CACHE_PUBLIC.is_match(value.unwrap_or_default())
 }
 
-/// The `WWW-Authenticate` challenge of a 401 (HTTP binding 4.3.4): a Bearer one follows RFC 6750 section 3; another
+/// The `WWW-Authenticate` challenge of a 401 (ATIP-0017 2.2): a Bearer one follows RFC 6750 section 3; another
 /// scheme is the deployment's.
 fn challenge_problems(value: Option<&str>, reason: &Value) -> Vec<String> {
     let Some(value) = value else {
@@ -123,24 +123,24 @@ fn challenge_problems(value: Option<&str>, reason: &Value) -> Vec<String> {
     let params = found.get(1).map_or("", |params| params.as_str()).trim();
     let quoted = Value::from(value);
     if params.is_empty() {
-        return vec![bad(CHALLENGE_BARE, format!("the Bearer challenge {quoted} is bare: it carries at least a realm (RFC 6750 3, HTTP binding 4.3.4)"))];
+        return vec![bad(CHALLENGE_BARE, format!("the Bearer challenge {quoted} is bare: it carries at least a realm (RFC 6750 3, ATIP-0017 2.2)"))];
     }
     if reason == "MISSING" && ERROR_ATTRIBUTE.is_match(params) {
         return vec![bad(
             CHALLENGE_ERROR,
-            format!("the challenge {quoted} carries an error attribute although the request presented no credential (RFC 6750 3.1, HTTP binding 4.3.4)"),
+            format!("the challenge {quoted} carries an error attribute although the request presented no credential (RFC 6750 3.1, ATIP-0017 2.2)"),
         )];
     }
     if (reason == "INVALID" || reason == "EXPIRED") && !INVALID_TOKEN.is_match(params) {
         return vec![bad(
             CHALLENGE_ERROR,
-            format!("the challenge {quoted} for an invalid or expired credential carries error=\"invalid_token\" (RFC 6750 3.1, HTTP binding 4.3.4)"),
+            format!("the challenge {quoted} for an invalid or expired credential carries error=\"invalid_token\" (RFC 6750 3.1, ATIP-0017 2.2)"),
         )];
     }
     Vec::new()
 }
 
-/// The status of a failure envelope (Table T3).
+/// The status of a failure envelope (ATIP-0014 Table T3).
 fn failure_status(catalog: &Catalog, envelope: &Value) -> u16 {
     let error = &envelope["error"];
     let code = text(&error["code"]);
@@ -274,7 +274,7 @@ fn query_arguments(query: Option<&str>, names: &[String]) -> (Map<String, Value>
 }
 
 /// One request and response of the HTTP binding: authentication and the routes (T10 steps 1 to 5), framing (steps 6 to
-/// 11), then the outcome of Table T3 and its headers.
+/// 11), then the outcome of ATIP-0014 Table T3 and its headers.
 #[expect(
     clippy::too_many_lines,
     reason = "Table T10 in order, as check.ts walks it"
@@ -961,14 +961,14 @@ fn expect_problems(
         if error["reason"] == "MISSING" {
             for member in ["hint", "field", "expected"] {
                 if error.get(member).is_some() {
-                    out.push(bad(ENUMERATION, format!("a 401 MISSING tells a caller without a credential nothing: no error.{member} (HTTP binding 4.3.3)")));
+                    out.push(bad(ENUMERATION, format!("a 401 MISSING tells a caller without a credential nothing: no error.{member} (ATIP-0017 2.1)")));
                 }
             }
         }
         if response_headers.contains_key("accept-query") {
             out.push(bad(
                 ENUMERATION,
-                "an unauthenticated 401 carries no Accept-Query (HTTP binding 4.3.3)",
+                "an unauthenticated 401 carries no Accept-Query (ATIP-0017 2.1)",
             ));
         }
     }
@@ -990,7 +990,7 @@ struct Seen<'a> {
     base: &'a str,
 }
 
-/// The status of an outcome and the headers it needs (Table T3, HTTP binding 3.2, 3.5, 7.1).
+/// The status of an outcome and the headers it needs (ATIP-0014 Table T3, ATIP-0014 2, ATIP-0016 1, HTTP binding 7.1).
 fn status_problems(
     catalog: &Catalog,
     operation: &Value,
@@ -1171,7 +1171,7 @@ fn status_problems(
     } else if sh("link").is_some_and(|link| link.contains("rel=\"next\"")) {
         out.push(bad(
             LINK,
-            "a QUERY list answer carries no rel=next Link (3.2)",
+            "a QUERY list answer carries no rel=next Link (ATIP-0014 2)",
         ));
     }
     out

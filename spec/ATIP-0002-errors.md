@@ -31,7 +31,7 @@ Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`.
   registered `retryable` in the error registry.
 - `retryAfter` (OPTIONAL): a non-negative integer number of seconds after which the caller may retry; allowed only when
   `retryable` is `true`. On HTTP, `error.retryAfter` is mirrored in the `Retry-After` response header
-  (`spec/binding-http.md` 4.2).
+  (ATIP-0014 4).
 - `message` (REQUIRED): a non-empty human-readable description. Callers MUST NOT parse `message`.
 - `reason` (OPTIONAL): an `UPPER_SNAKE_CASE` refinement registered under `code` (section 6). Callers MAY ignore `reason`.
 - `field` (OPTIONAL): an RFC 6901 JSON Pointer into the input document naming the argument or element at fault
@@ -108,7 +108,7 @@ when a repeat can succeed, and for content that cannot be parsed `INVALID` (a fi
 input or state) is a precondition (section 3) and refuses with `refused: true` and a refusal condition
 (`BRIEF_APPROVAL_REQUIRED`, `EVIDENCE_INVALID`), whatever the operation calls it. A check whose negative verdict is its
 ordinary result MAY report that verdict in `data` with `ok: true` or fail with a `FAILED` code registered with
-`verdict: true` (5.1, which maps to HTTP 422 rather than 500, `spec/binding-http.md` 4.1).
+`verdict: true` (5.1, which maps to HTTP 422 rather than 500, ATIP-0014 3).
 
 2.3. **Registration rules.** Every error code is either a core code (section 4) or follows 2.1 and never takes a core
 code's name. Its registered `refused` MUST equal its condition's `refused`, and its registered `retryable` MUST equal
@@ -223,7 +223,7 @@ core code of every reserved feature any operation in the catalog offers (`PLAN_S
   infrastructure failure (`BUILD_FAILED`, `STORE_FAILED`). The core code `UNVERIFIABLE` is a verdict by definition
   (and omits `verdict` at default). On HTTP, a `FAILED` code with `verdict: true` and `UNVERIFIABLE` map to status
   `422 Unprocessable Content`, while other `FAILED` codes map to `500 Internal Server Error`
-  (`spec/binding-http.md` 4.1).
+  (ATIP-0014 3).
 
 A code is never reused with another meaning.
 

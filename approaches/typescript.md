@@ -197,7 +197,7 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   body, and passes `{ operation, arguments }` to `tool.handle("http", ...)`. Success envelopes return `application/json`
   with HTTP 200, 201 with `Location` on a non-dry-run `create`, or 202 with `Location` when an `async` operation accepts
   work; failures return `application/problem+json` (RFC 9457 `type`, `title`, `status`, `detail` around the envelope)
-  with the status of binding-http Table T3 (`failureStatus` in `src/openapi.ts`, and `Retry-After` when `error.retryAfter` is set).
+  with the status of ATIP-0014 Table T3 (`failureStatus` in `src/openapi.ts`, and `Retry-After` when `error.retryAfter` is set).
   Discovery answers carry `Cache-Control` with `max-age` and an `ETag` (answering `304 Not Modified` on `If-None-Match`);
   every other answer carries `Cache-Control: no-store`. Streams return `200 OK` with `Content-Type: text/event-stream`.
 - **MCP (`mcpHandler` in `src/mcp.ts`).** Speaks JSON-RPC 2.0 in MCP `2026-07-28` alone: every request carries the

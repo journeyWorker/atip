@@ -96,7 +96,7 @@ check reads), no more.
 failure body is a `application/problem+json` object (`type`, `title`, `status`, `detail`) around the envelope. Routes and
 methods follow binding-http 2.1 and 2.2 (`GET`/`HEAD` when no body argument is required, `QUERY` otherwise, `OPTIONS` with
 `Allow`, `Accept-Query` and `Link: rel="service-desc"`); statuses, `Location`, `Retry-After`, `Link: rel="next"`,
-`Cache-Control` and `ETag` follow HTTP binding Table T3 and 3.2. `precedence.json` records HTTP binding Table T10; `openapi.json` the OpenAPI
+`Cache-Control` and `ETag` follow ATIP-0014 Table T3, ATIP-0014 2 and ATIP-0016 1. `precedence.json` records HTTP binding Table T10; `openapi.json` the OpenAPI
 document, the api-catalog and the discovery methods; `routes.json` the methods of one path.
 
 **MCP.** JSON-RPC of MCP `2026-07-28`: `_meta` carries the protocol version and client capabilities, every result has

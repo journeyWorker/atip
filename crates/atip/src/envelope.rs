@@ -299,7 +299,7 @@ impl<T> Envelope<T> {
         self.outcome().is_error()
     }
 
-    /// The HTTP status of this answer (HTTP binding 4.1): `success` for a success (what the operation and the request
+    /// The HTTP status of this answer (ATIP-0014 3): `success` for a success (what the operation and the request
     /// decide, [`crate::http::success_status`]), a failure's status by its code ([`crate::outcome::failure_status`]).
     pub fn http_status(&self, success: u16) -> u16 {
         match self {

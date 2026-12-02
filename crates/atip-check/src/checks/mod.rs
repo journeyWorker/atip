@@ -150,7 +150,7 @@ pub const CHECKS: [Def; 88] = [
             "ATIP-0001 1.2",
             "ATIP-0002 1.3",
             "ATIP-0011 1.1",
-            "http 4.1",
+            "ATIP-0014 3",
             "ATIP-0013 3",
         ],
     ),
@@ -293,13 +293,20 @@ pub const CHECKS: [Def; 88] = [
     ),
     def("L2.search", 2, S, false, &["core 12.7.1"]),
     def("L2.effects", 2, M, false, &["ATIP-0008 2"]),
-    def("L0.http-status", 0, M, true, &["http 4.1", "http 4.2"]).on(HTTP),
+    def(
+        "L0.http-status",
+        0,
+        M,
+        true,
+        &["ATIP-0014 3", "ATIP-0014 4"],
+    )
+    .on(HTTP),
     def(
         "L0.http-content-type",
         0,
         M,
         true,
-        &["http 3.1.1", "http 6.1"],
+        &["ATIP-0014 1.1", "http 6.1"],
     )
     .on(HTTP),
     def(
@@ -331,7 +338,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["http 2.3.4", "http 4.3 steps 1, 2, 3 and 5", "core 4.4"],
+        &["ATIP-0017 1.1", "http 4.3 steps 1, 2, 3 and 5", "core 4.4"],
     )
     .on(HTTP),
     def(
@@ -615,7 +622,7 @@ impl<'a> Ctx<'a> {
         self.driver.carries(request)
     }
 
-    /// What breaks the binding's outcome rule in `answer` (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3).
+    /// What breaks the binding's outcome rule in `answer` (ATIP-0011 Table T3, ATIP-0014 Table T3, ATIP-0013 Table T3).
     pub fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
         self.driver.outcome_problems(answer)
     }

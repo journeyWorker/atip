@@ -85,7 +85,7 @@ A level is passed (the checker's verdict, evidence for a claim and not the claim
 MUST check of that level is `unprovided`: a tool cannot pass by withholding fixtures. `unsupported` is decided from
 the tool's catalog (an operation without `batch` makes the batch check `unsupported`), never from the fixture: a
 fixture can name what to run, not declare a feature absent. One exception: whether an HTTP deployment takes a credential
-is the deployment's, and no catalog says it (HTTP binding 2.3.4), so `L0.http-authentication` is `unsupported` when the
+is the deployment's, and no catalog says it (ATIP-0017 1.1), so `L0.http-authentication` is `unsupported` when the
 fixture's `serve.http` entry gives no `credentials`. A SHOULD check whose subject the run never met is
 `unsupported`; a MUST check is never `unsupported` that way. `entailed` does not fail the level when every rule it names
 passed in the same run; it is never reported as `pass`, because nothing exercised the rule itself.
@@ -121,7 +121,7 @@ request travels.
   and requests the server sent while it was open.
 - The driver sends one request, many in fresh copies at once, one after another in a copy kept from an earlier answer
   (a preview and its commit, a page and the next page), and several at the same moment in one copy (two requests with
-  one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3) for an answer.
+  one idempotency key). It reports the state of a copy, and judges the binding's outcome rule (ATIP-0011 Table T3, ATIP-0014 Table T3, ATIP-0013 Table T3) for an answer.
 - The checks of one binding alone reach the driver of that binding directly (on the CLI: the terminal runs, the flag
   form, the text mode; on HTTP: another method, another media type, a query string, a body that is not JSON or too
   long, a missing or invalid credential; on MCP: another tool, a missing operation, `arguments` that is no object, a
@@ -211,7 +211,7 @@ checker starts the binary under test with `serve.http.argv`:
   refusal. On a `4xx` or `5xx` response (or `Content-Type: application/problem+json`), the four RFC 9457 top-level
   problem members (`type`, `title`, `status`, `detail`) and any `instance` are stripped when reading the envelope, while
   `L0.http-content-type` judges them.
-- **Outcome.** HTTP binding Table T3: a success is `200`, `201` (with `Location` on a non-dry-run `create`) or `202` (with `Location`
+- **Outcome.** ATIP-0014 Table T3: a success is `200`, `201` (with `Location` on a non-dry-run `create`) or `202` (with `Location`
   when the monitor step renders to a `GET`), and a failure is a `4xx` or `5xx` status (`L0.outcome`); which status
   within the class is `L0.http-status`'s and `L2.http-accepted`'s, and an event stream's `200` is `L2.http-sse`'s.
 - **Effects out of reach.** A commit's effects may live where no snapshot sees them (the server's memory, a database):
@@ -379,7 +379,7 @@ only".
 | L0.no-null | M | I | Envelope | no `null` outside `data` | ATIP-0001 1.4 |
 | L0.compact | M | I | Envelope | every JSON document is one compact line | ATIP-0001 1 |
 | L0.contract | M | I | Envelope | every document declares `atip/2` and the minor `2.0` | ATIP-0001 1.5, ATIP-0004 2.4 |
-| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | ATIP-0001 1.2, ATIP-0002 1.3; ATIP-0011 1.1; http 4.1; ATIP-0013 3 |
+| L0.outcome | M | I | Outcome | the binding's outcome signal (T3) agrees with `ok` and `error.refused` (on HTTP: a success is `2xx`, a failure `4xx` or `5xx`; on MCP: `isError: true` exactly on a failure); a refusal carries no `data` | ATIP-0001 1.2, ATIP-0002 1.3; ATIP-0011 1.1; ATIP-0014 3; ATIP-0013 3 |
 | L0.error-class | M | I | Outcome | `error.refused` is the code's condition; `refused` and `retryable` are the registry's | ATIP-0002 1.2, 2.2, 5.2 |
 | L0.registry | M | I | Registry | the tool answers its registries (or the fixture lists one), each row is valid, a listed fixture registry equals the tool's, and every emitted code, reason and warning is registered | ATIP-0002 5, ATIP-0003 1, ATIP-0002 6 |
 | L0.refusal-effects | M | D | Outcome | a refusal changes nothing in the directory, `HOME` or the probe's report | core 4.4, ATIP-0008 2 |
@@ -395,12 +395,12 @@ only".
 | L0.stderr-quiet | S | I | CLI only | stderr of a JSON-mode answer is empty | ATIP-0010 2.2 |
 | L0.no-prompt | M | I | CLI only | a request leaving a required value out is refused at once with stdin at end of file, and (deep) on a terminal | ATIP-0010 2.4 |
 | L0.no-env-switch | M | D | CLI only | the probe answers the same kind and shape with `CI`, `CLAUDECODE`, `OUTPUT_FORMAT`, `NO_COLOR`, `TERM` set and on a terminal, in JSON and text mode | ATIP-0010 1.3 |
-| L0.http-status | M | I | HTTP only | a success of an operation without `async` is `201` with `Location` on a non-dry-run `create` and `200` otherwise; a failure has the status of its code's condition in HTTP binding Table T3 (`400` or `422` for `INPUT_INVALID` by reason, `410` or `409` for `EXPIRED` by field, `422` for a `verdict` code, `429` for `LIMITED`) | http 4.1, 4.2 |
-| L0.http-content-type | M | I | HTTP only | a non-stream success is `application/json`; a failure is `application/problem+json` with RFC 9457 `type` (`{base}/{surface}/schema/errors/<CODE>`), `title`, `status` and `detail`; discovery answers carry `Cache-Control` with `max-age` and an `ETag`, and every other answer `Cache-Control: no-store` | http 3.1.1, 3.1.2, 3.5, 6.1 |
+| L0.http-status | M | I | HTTP only | a success of an operation without `async` is `201` with `Location` on a non-dry-run `create` and `200` otherwise; a failure has the status of its code's condition in ATIP-0014 Table T3 (`400` or `422` for `INPUT_INVALID` by reason, `410` or `409` for `EXPIRED` by field, `422` for a `verdict` code, `429` for `LIMITED`) | ATIP-0014 3, 4 |
+| L0.http-content-type | M | I | HTTP only | a non-stream success is `application/json`; a failure is `application/problem+json` with RFC 9457 `type` (`{base}/{surface}/schema/errors/<CODE>`), `title`, `status` and `detail`; discovery answers carry `Cache-Control` with `max-age` and an `ETag`, and every other answer `Cache-Control: no-store` | ATIP-0014 1.1, ATIP-0015 1.1, ATIP-0016 1, http 6.1 |
 | L0.http-method | M | I | HTTP only | a method no operation of the route takes is `405` with `Allow`, `INPUT_INVALID` `SYNTAX` at `""`; `OPTIONS` is `204` with `Allow`, `Accept-Query` where the route takes `QUERY`, and `Link: <{base}/{surface}/openapi.json>; rel="service-desc"`; every response on a route that takes `QUERY` (except a `401` `MISSING`) carries `Accept-Query: application/json`; from L1, `POST` to `/{surface}/openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` | http 2.2.1, 2.2.3, 4.3 step 4, 5.2 |
 | L0.http-media-type | M | I | HTTP only | a body of `text/plain` is `415` with `Accept-Query: application/json` (on `QUERY`) or `Accept: application/json`, a body without `Content-Type` is `400`, and a `GET` with a body is `400`, each `INPUT_INVALID` `SYNTAX` at `""` | http 2.2.2, 2.3.3, 4.3 step 6 |
 | L0.http-query | M | I | HTTP only | a query parameter that is no control argument is `400`, `INPUT_INVALID` `SYNTAX` at `""` | http 2.3.1, 4.3 step 7 |
-| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET /{surface}/openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | http 2.3.4, 4.3 steps 1-5, 4.3.3, 4.3.4, 5.2.2; core 4.4 |
+| L0.http-authentication | M | I | HTTP only | an invalid credential (the fixture's with `-invalid` added) is `401` `AUTHENTICATION_REQUIRED` `INVALID` or `EXPIRED`; without one, an operation that is not open is `401` `MISSING`, an open one answers, an unknown route is `401` where any operation requires a caller; `GET /{surface}/openapi.json` with the invalid credential is `401`, and without one answers where `schema` does; every `401` carries `WWW-Authenticate`, a `Bearer` one by RFC 6750 (never bare, no `error` for `MISSING`, `error="invalid_token"` for `INVALID`); the `MISSING` answers for an unknown route and for a closed operation are the same answer | ATIP-0017 1.1, 2.1, 2.2, http 4.3 steps 1-5, 5.2.2; core 4.4 |
 | L0.http-too-large | M | D | HTTP only | a body of `input.maxBytes` + 1 bytes (with `Content-Length` or chunked) is `413` `INPUT_TOO_LARGE` `TOO_MANY_BYTES` at `""` with `Connection: close`, and so is a `Content-Length` that says so, answered within 5 s with no body sent | core 14.5; http 4.3 step 9, 4.4 |
 | L0.http-body | M | I | HTTP only | a body that is not JSON is `400` `NOT_JSON`, one that is not an object `400` `NOT_OBJECT`, at `""` | http 2.3.3, 4.3 step 10 |
 | L0.mcp-tools-list | M | I | MCP only | `tools/list` is `read`, `write`, `destructive` in that order, each present only when the catalog has an operation of its effect, with the fixed description, the `inputSchema` whose `operation` is an `enum` of the ids of that effect in the catalog's order, `outputSchema` and Table T3b annotations and no other member (`title`, `execution`); the result has `resultType` `"complete"`, no `nextCursor`, an integer `ttlMs` of at least 0 and `cacheScope` `"public"` or `"private"` | mcp 5.2.1, 5.2.2 |

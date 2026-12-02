@@ -1,5 +1,5 @@
-//! The HTTP binding's request processing and answer framing, free of any server (HTTP binding 2 to 7; Tables T1, T2, T3,
-//! T10, T11).
+//! The HTTP binding's request processing and answer framing, free of any server (HTTP binding 2 to 7; Tables T1, T2, T10, T11 and ATIP-0014
+//! Table T3).
 //!
 //! A server reads the head of a request, checks its credential (Table T10 step 1, the deployment's own concern:
 //! [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`), and then:
@@ -16,7 +16,7 @@
 //! 3. the operation validates it ([`crate::input::document`]) and runs; [`respond`] frames its envelope (status, headers,
 //!    problem details) and [`Refusal::respond`] a refusal of any step.
 //!
-//! The discovery routes (5.1.3, 5.2) are [`Framed::Discovery`]; [`discovery`] answers them.
+//! The discovery routes (ATIP-0015 2.1, HTTP binding 5.2) are [`Framed::Discovery`]; [`discovery`] answers them.
 
 use serde_json::{json, Map, Value};
 
@@ -29,9 +29,9 @@ use crate::jcs;
 use crate::outcome::failure_status;
 use crate::step::{is_control, Step};
 
-/// The media type of every success that is not a stream, and of a request body (HTTP binding 2.3.3, 3.1.1).
+/// The media type of every success that is not a stream, and of a request body (HTTP binding 2.3.3, ATIP-0014 1.1).
 pub const JSON: &str = "application/json";
-/// The media type of every failure (HTTP binding 3.1.2, RFC 9457).
+/// The media type of every failure (ATIP-0015 1.1, RFC 9457).
 pub const PROBLEM_JSON: &str = "application/problem+json";
 /// The media type of a stream (HTTP binding 6.1).
 pub const EVENT_STREAM: &str = "text/event-stream";
@@ -107,7 +107,7 @@ impl<'c> Route<'c> {
     }
 }
 
-/// What a request path names (HTTP binding 2.1.3, 5.1.3, 5.2).
+/// What a request path names (HTTP binding 2.1.3, ATIP-0015 2.1, HTTP binding 5.2).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target<'c> {
     /// Bare `{base}` or `{base}/{surface}`: `OPERATION_REQUIRED`.
@@ -258,7 +258,7 @@ pub struct Head<'a> {
     pub transfer_encoding: bool,
     /// The `Idempotency-Key` header, as it arrived.
     pub idempotency_key: Option<&'a str>,
-    /// The `If-None-Match` header, as it arrived: a cached discovery answer is `304` when it matches (3.5).
+    /// The `If-None-Match` header, as it arrived: a cached discovery answer is `304` when it matches (ATIP-0016 1).
     pub if_none_match: Option<&'a str>,
 }
 
@@ -295,7 +295,7 @@ pub fn is_json(content_type: Option<&str>) -> bool {
 }
 
 /// Who sent a request, once its credential was read (Table T10 step 1), and which operations answer without a caller:
-/// a deployment's choice, which the catalog does not record (HTTP binding 2.3.4).
+/// a deployment's choice, which the catalog does not record (ATIP-0017 1.1).
 #[derive(Clone, Copy)]
 pub struct Access<'a> {
     /// Whether the request presented a valid credential.
@@ -326,7 +326,7 @@ impl Access<'static> {
 
 impl Access<'_> {
     /// Whether a request without a caller is refused before it can learn which routes exist: it has none and the
-    /// deployment keeps some operation closed (HTTP binding 4.3.3).
+    /// deployment keeps some operation closed (ATIP-0017 2.1).
     fn closed(&self, catalog: &Catalog) -> bool {
         !self.caller && catalog.operation_ids().iter().any(|id| !(self.open)(id))
     }
@@ -382,12 +382,12 @@ impl Refusal {
         )
     }
 
-    /// The one `401 MISSING` of a request without a caller (HTTP binding 4.3.3).
+    /// The one `401 MISSING` of a request without a caller (ATIP-0017 2.1).
     fn missing() -> Refusal {
         Refusal::unauthenticated("MISSING", "the request has no credential")
     }
 
-    /// A refusal of the operation's own validation (core 4.4 steps 2 and 3): the status of its error (Table T3).
+    /// A refusal of the operation's own validation (core 4.4 steps 2 and 3): the status of its error (ATIP-0014 Table T3).
     pub fn of_error(error: Error) -> Refusal {
         Refusal::new(failure_status(&error), error)
     }
@@ -402,7 +402,7 @@ impl Refusal {
         }
     }
 
-    /// The answer of this refusal (HTTP binding 3.1.2, 4.1): the problem details with the failure envelope, whose
+    /// The answer of this refusal (ATIP-0015 1.1, ATIP-0014 3): the problem details with the failure envelope, whose
     /// `meta` names the operation once one was selected.
     pub fn respond(&self, catalog: &Catalog, deployment: &Deployment<'_>) -> Response {
         let operation = self.operation.as_deref();
@@ -647,7 +647,7 @@ fn controls(query: &str, accepted: &[String]) -> Result<Map<String, Value>, Refu
 /// (answering `OPTIONS`), the caller of the selected operation, the body presence and media type, the control
 /// arguments of the query string, the `Idempotency-Key`, and a declared length over `input.maxBytes`. A request
 /// without a caller on a deployment that keeps some operation closed gets the one `401 MISSING` for an unknown route,
-/// a closed route and a closed operation alike (4.3.3).
+/// a closed route and a closed operation alike (ATIP-0017 2.1).
 ///
 /// # Errors
 /// The [`Refusal`] of the first step that fails.
@@ -794,7 +794,7 @@ pub fn frame<'c>(
 }
 
 /// How a deployment answers: its base, the `WWW-Authenticate` challenge of a `401`, and the caching of the discovery
-/// answers (HTTP binding 3.5).
+/// answers (ATIP-0016 1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Deployment<'a> {
     pub base: &'a str,
@@ -838,7 +838,7 @@ impl Response {
     }
 }
 
-/// The problem details of a failure envelope (HTTP binding 3.1.2): `type` the code's registry entry on this
+/// The problem details of a failure envelope (ATIP-0015 1.1): `type` the code's registry entry on this
 /// deployment, `title` the code's registered `meaning`, `status`, `detail` the message, then the envelope's members.
 pub fn problem(catalog: &Catalog, base: &str, status: u16, envelope: &Envelope) -> Value {
     let mut out = Map::new();
@@ -927,7 +927,7 @@ fn cacheable(response: &mut Response, deployment: &Deployment<'_>, data: &Value)
     tag
 }
 
-/// The answer of the envelope `envelope` of `call` (HTTP binding 3, 4.1, 7.1), whose input document was `input`
+/// The answer of the envelope `envelope` of `call` (ATIP-0014 1.1, ATIP-0015 1.1, ATIP-0014 3, HTTP binding 7.1), whose input document was `input`
 /// ([`Call::assemble`]): a failure as problem details with the status of its code; a success `202` when it reports
 /// accepted work (`meta.work`) of an `async` operation, with `Location` when the monitor step renders to a `GET`; `201`
 /// with `Location` for a `create` that made its item (no `dryRun`); else `200`. `Link: rel="next"` on a `GET` list with
@@ -952,7 +952,7 @@ pub fn respond(
         ),
         Envelope::Success { data, meta } => {
             let accepted = call.operation.get("async").is_some() && meta.work.is_some();
-            // accepted work is 202 with the monitor's `Location` alone, a `create` among it (Table T3)
+            // accepted work is 202 with the monitor's `Location` alone, a `create` among it (ATIP-0014 Table T3)
             let created = !accepted
                 && id::split(id).1 == "create"
                 && input.get("dryRun") != Some(&Value::Bool(true));
@@ -1044,7 +1044,7 @@ fn monitor_location(catalog: &Catalog, base: &str, step: Option<&Step>) -> Optio
     (request.method == "GET").then_some(request.path)
 }
 
-/// `Link: <...>; rel="next"` of a `GET` list (HTTP binding 3.2): the same path and query with `cursor` replaced.
+/// `Link: <...>; rel="next"` of a `GET` list (ATIP-0014 2): the same path and query with `cursor` replaced.
 fn next_link(head: &Head<'_>, cursor: &str) -> String {
     let mut params: Vec<&str> = head
         .query
@@ -1075,7 +1075,7 @@ pub fn options(catalog: &Catalog, base: &str, allow: &[&str], accept_query: bool
     response
 }
 
-/// The answer of a discovery route (HTTP binding 5.1.3, 5.2): the OpenAPI document, the RFC 9727 API catalog, or the
+/// The answer of a discovery route (ATIP-0015 2.1, HTTP binding 5.2): the OpenAPI document, the RFC 9727 API catalog, or the
 /// registry entry of a code (the envelope of `schema` with `{"error": CODE}`: `200`, or `422` with `field` `/error`);
 /// each cacheable, `304` for a matching `If-None-Match`; no body on `HEAD`.
 pub fn discovery(

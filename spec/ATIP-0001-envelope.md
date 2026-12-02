@@ -25,10 +25,10 @@ outside JSON strings) and encoded in UTF-8.
 
 1.1. A successful response is `{ok: true, data, meta}`. A failed response is `{ok: false, error, meta}` (on HTTP,
 wrapped in an RFC 9457 problem details object whose extension members are the failure envelope's members,
-`spec/binding-http.md` 3.1.2).
+ATIP-0015 1.1).
 
 1.2. `ok` is `true` on success and `false` on failure. Each binding maps `ok`, `error.refused`, the error code's
-condition and `verdict` to its transport outcome signal (ATIP-0011 1, `spec/binding-http.md` 4,
+condition and `verdict` to its transport outcome signal (ATIP-0011 1, ATIP-0014 3,
 ATIP-0013 3).
 
 1.3. Object keys in protocol documents are camelCase, except inside a stored user record embedded verbatim in `data`,

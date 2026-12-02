@@ -4,7 +4,7 @@
 //! receives an [`Answer`]: the documents the tool answered (one envelope, or the lines of a stream) and the facts of the
 //! transport they came over ([`Transport`]). A driver renders the request by its binding's rule, starts the tool in a fresh
 //! copy of the fixture state (or continues the copy an earlier answer left), and judges its binding's outcome signal
-//! ([`Driver::outcome_problems`], ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3).
+//! ([`Driver::outcome_problems`], ATIP-0011 Table T3, ATIP-0014 Table T3, ATIP-0013 Table T3).
 //!
 //! Three drivers exist. [`cli::CliDriver`]: argv by CLI binding Table T9, then stdout, stderr and the exit status.
 //! [`http::HttpDriver`]: the tool started as a server per sequence, a request per step on the route the catalog folds it
@@ -343,7 +343,7 @@ impl Answer {
     }
 
     /// Whether the binding's own signal says the request was refused, whatever the envelope says: exit 2 on the CLI.
-    /// HTTP has none (a refusal's status can be 5xx, HTTP binding 4.2), nor MCP (`isError` is every failure).
+    /// HTTP has none (a refusal's status can be 5xx, ATIP-0014 4), nor MCP (`isError` is every failure).
     pub fn signals_refusal(&self) -> bool {
         match &self.transport {
             Transport::Cli(outcome) => outcome.exit == crate::exec::Exit::Code(2),
@@ -485,7 +485,7 @@ pub trait Driver {
     /// When the copy cannot be read.
     fn state_of(&self, answer: &Answer) -> Result<String, RunError>;
 
-    /// What breaks the binding's outcome rule (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3) in `answer`: one line per problem.
+    /// What breaks the binding's outcome rule (ATIP-0011 Table T3, ATIP-0014 Table T3, ATIP-0013 Table T3) in `answer`: one line per problem.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String>;
 
     /// Reads the tool's catalog once discovery has it (the CLI driver reads raw argv with it).
