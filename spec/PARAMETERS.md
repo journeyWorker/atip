@@ -68,7 +68,7 @@ specification has its number, and the place of the contract in `spec/` today in 
 
 | Registry | Rows | Taken from |
 | --- | --- | --- |
-| `reserved-arguments` | 15 | `spec/core.md` 4.3.1 |
+| `reserved-arguments` | 15 | `ATIP-0019` 4.1 |
 | `meta-members` | 15 | `ATIP-0001` 1.5 |
 | `conditions` | 16 | `ATIP-0002` 2.2 |
 | `core-codes` | 12 | `ATIP-0002` 4.1 |
@@ -76,7 +76,7 @@ specification has its number, and the place of the contract in `spec/` today in 
 | `unknown-values` | 9 | `ATIP-0005` 1.1 |
 | `cli-flags` | 19 | `spec/binding-cli.md` 3.3 |
 | `http-status` | 23 | `ATIP-0014` 3 |
-| `catalog-rules` | 17 | `spec/annex-design.md` S2, `ATIP-0002` 7 and `ATIP-0008` 4 |
+| `catalog-rules` | 17 | `spec/annex-design.md` S2, `ATIP-0002` 7, `ATIP-0008` 4, `ATIP-0018` 2 and `ATIP-0019` 8 |
 
 ## 6. Deprecation windows
 

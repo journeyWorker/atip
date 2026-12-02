@@ -1,4 +1,4 @@
-//! A tool's catalog as its `schema` answers hold it, and every surface derived from it (core 4.2.2, 12.2.2, 12.6;
+//! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, core 12.2.2, 12.6;
 //! Annex Q6; HTTP binding 2.1, 5.2).
 //!
 //! [`Catalog`] holds the `data` of the tree, collection, operation, `schemas`, `errors` and `warnings` answers as JSON,
@@ -26,16 +26,16 @@ use crate::outcome::{code_statuses, status_description};
 use crate::schema::{CONTRACT, CONTRACT_VERSION};
 use crate::step::CONTROL_ARGUMENTS;
 
-/// The largest integer every JSON parser reads exactly, `2^53 − 1` (Annex V3).
+/// The largest integer every JSON parser reads exactly, `2^53 − 1` (ATIP-0019 2).
 pub const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
-/// The domain of `id` and `parent` (core 4.1.4): non-empty RFC 3986 unreserved characters.
+/// The domain of `id` and `parent` (ATIP-0018 1.4): non-empty RFC 3986 unreserved characters.
 pub const ID_PATTERN: &str = "^[A-Za-z0-9._~-]+$";
 
-/// The domain of `idempotencyKey` (core 4.3.1): 1 to 255 printable ASCII characters, no space, no control character.
+/// The domain of `idempotencyKey` (ATIP-0019 4.1): 1 to 255 printable ASCII characters, no space, no control character.
 pub const IDEMPOTENCY_KEY_PATTERN: &str = "^[!-~]{1,255}$";
 
-/// One reserved argument (core 4.3.1): its fixed shape, whether it is a control argument, and the core code an operation
+/// One reserved argument (ATIP-0019 4.1): its fixed shape, whether it is a control argument, and the core code an operation
 /// that declares it can emit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReservedArgument {
@@ -46,7 +46,7 @@ pub struct ReservedArgument {
     pub minimum: Option<i64>,
     /// The `domain.pattern` the shape fixes (`id`, `parent`, `idempotencyKey`).
     pub pattern: Option<&'static str>,
-    /// One of the six control arguments (core 4.3.2).
+    /// One of the six control arguments (ATIP-0019 4.2).
     pub control: bool,
     /// The core code the feature implies (core 12.5.2).
     pub code: Option<&'static str>,
@@ -69,7 +69,7 @@ const fn reserved(
     }
 }
 
-/// The reserved arguments of core 4.3.1, in the spec's order.
+/// The reserved arguments of ATIP-0019 4.1, in the spec's order.
 pub const RESERVED_ARGUMENTS: [ReservedArgument; 15] = [
     ReservedArgument {
         pattern: Some(ID_PATTERN),
@@ -192,7 +192,7 @@ pub fn is_required(argument: &Value) -> bool {
     argument["required"] == json!(true)
 }
 
-/// Whether `value` is the default of an argument object (core 4.2, 12.5.3): `false` for a boolean, the `default` it
+/// Whether `value` is the default of an argument object (ATIP-0019 1.1, core 12.5.3): `false` for a boolean, the `default` it
 /// states for any other argument, none for one without.
 pub fn is_default(argument: &Value, value: &Value) -> bool {
     if value_type_of(argument) == "boolean" {
@@ -212,7 +212,7 @@ pub fn list(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
 }
 
-/// The schema of one value of an argument or queryable field (core 4.2.2): its value type (an `integer` within
+/// The schema of one value of an argument or queryable field (ATIP-0019 3.1): its value type (an `integer` within
 /// ±(2^53−1) unless its domain bounds it), `possibleValues`, and the keywords of its domain.
 pub fn value_schema(argument: &Value) -> Value {
     let mut schema = Map::new();
@@ -260,7 +260,7 @@ pub fn value_schema(argument: &Value) -> Value {
     Value::Object(schema)
 }
 
-/// The `Input` schema an operation's full argument set derives (core 4.2.2): an object with one property per argument
+/// The `Input` schema an operation's full argument set derives (ATIP-0019 3.1): an object with one property per argument
 /// (`where` and `include` as `$ref`s to the layered schemas of Annex Q6; an array of the value schema for a repeatable
 /// argument, `minItems: 1` when it is also required; `limit.maximum` the collection's `query.limits.maxLimit`; `help` as
 /// `description`; `default`), closed, `required` the required arguments in order. `query` is the registry of the
@@ -755,7 +755,7 @@ impl Catalog {
             .collect()
     }
 
-    /// The ids valid where a request stopped (core 4.1.2): the operation ids of the collection `named` names (the
+    /// The ids valid where a request stopped (ATIP-0018 1.2): the operation ids of the collection `named` names (the
     /// collection itself, or the collection of an id), in tree order; otherwise the root operation ids in tree order
     /// followed by the collection names in tree order.
     pub fn expected_at(&self, named: Option<&str>) -> Vec<&str> {
@@ -793,7 +793,7 @@ impl Catalog {
     }
 
     /// Whether an operation acts on one item of a non-singleton collection: `get`, `update`, `delete`, or an action with
-    /// `on: "item"` (core 4.1.5).
+    /// `on: "item"` (ATIP-0018 1.5).
     pub fn is_item_operation(&self, operation: &Value) -> bool {
         let id = operation["operation"].as_str().unwrap_or_default();
         let Some(collection) = self.collection_of(id) else {
@@ -806,7 +806,7 @@ impl Catalog {
     }
 
     /// The verbs of the actions with `on: "collection"` of the collection `name`: what an `id` (or, for its child, a
-    /// `parent`) may never equal (core 4.1.3 R2).
+    /// `parent`) may never equal (ATIP-0018 1.3 R2).
     pub fn collection_action_verbs(&self, name: &str) -> Vec<&str> {
         self.collections
             .get(name)
@@ -844,7 +844,7 @@ impl Catalog {
             .find(|entry| entry["code"] == json!(code))
     }
 
-    /// The argument object a reserved argument listed by name stands for in an operation (core 12.5.1): its fixed shape,
+    /// The argument object a reserved argument listed by name stands for in an operation (ATIP-0019 5.1): its fixed shape,
     /// `required: true` on `id` of an operation on an item and on `parent`; in a CLI catalog `cli.position: 0` on such an
     /// `id` and `cli.commaList` on `sort`.
     pub fn reserved_in(&self, reserved: &ReservedArgument, operation: &Value) -> Value {
@@ -866,7 +866,7 @@ impl Catalog {
     }
 
     /// An operation's full argument set (Annex S2): its own argument objects; the shared and reserved arguments it names,
-    /// as the tree and core 4.3.1 define them; and `fields` when an output declares `fields` and the operation does not.
+    /// as the tree and ATIP-0019 4.1 define them; and `fields` when an output declares `fields` and the operation does not.
     pub fn full_arguments(&self, operation: &Value) -> Vec<Value> {
         let shared = list(&self.tree["arguments"]);
         let mut out: Vec<Value> = Vec::new();

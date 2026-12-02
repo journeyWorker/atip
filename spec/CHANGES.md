@@ -22,6 +22,10 @@
 - 2026-12-03 · ATIP-0015@1.0 · first numbered draft: how a failure travels as an RFC 9457 problem object that carries the envelope, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0016@1.0 · first numbered draft: which `Cache-Control`, `ETag` and `304` behaviour each HTTP response has, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0017@1.0 · first numbered draft: how a credential arrives over HTTP, the `WWW-Authenticate` challenge and the single `401` answer, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0018@1.0 · first numbered draft: how an operation is named, what collections, parents, singletons and root operations are, the five standard verbs and the rules on `id` and `parent`, moved from the core and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0019@1.0 · first numbered draft: the input document, the value types, the derived `Input` schema, the reserved arguments, the argument object and the size bound, moved from the core and Annexes S and V without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0020@1.0 · first numbered draft: the keywords and patterns a tool may declare as the domain of an argument, moved from Annexes V and S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0021@1.0 · first numbered draft: steps in `meta.next` and hints in `error.hint`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

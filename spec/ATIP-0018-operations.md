@@ -1,0 +1,151 @@
+---
+id: ATIP-0018
+title: Operations
+status: draft
+requirement: mandatory
+binds: [tool, caller]
+wire: atip/2
+depends: [ATIP-0008@1.0]
+registers: [catalog-rules, core-codes, reserved-arguments]
+x-level: L1
+revisions:
+  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation is named, what collections, parents, singletons and root operations are, the five standard verbs and the rules on `id` and `parent`, moved from the core and Annex S without a change of rule"}
+---
+
+# ATIP-0018: Operations
+
+This specification defines, in the `atip/2` contract, how an operation is named, what collections, parents, singletons and root operations are, what the five standard verbs mean, and the rules on `id` and `parent`.
+
+The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+
+## 1. Operation identity, collections and standard verbs
+
+1.1. **Grammar.** An operation is identified by its **operation id**, either `{collection}.{verb}` or a bare `verb`
+for a root operation, of at most 64 characters:
+
+```abnf
+operation  = [ collection "." ] verb       ; at most 64 characters
+collection = word                          ; plural noun, or singular for a singleton
+verb       = word
+word       = lower *( lower / DIGIT ) *( "-" 1*( lower / DIGIT ) )
+lower      = %x61-7A
+DIGIT      = %x30-39
+```
+
+Neither `.` nor `_` occurs inside a `word`, so `{collection}.{verb}` splits unambiguously into its `collection` and
+`verb`.
+
+1.2. **Collections, parents and singletons.**
+
+- A **collection** is a plural kebab-case noun that names items the tool stores and can list (`members`, `deploys`,
+  `plan-items`). The catalog declares each collection once in `tree.collections` (`spec/core.md` 12.3) and in its own collection
+  document (`spec/core.md` 12.4). Every item of a non-singleton collection has a string member `id`.
+- **One level of nesting.** A collection MAY declare one `parent` collection (`plan-items` with `parent: "plans"`). A
+  collection that has a `parent` MUST NOT itself be a `parent` of any collection. Every operation of a collection that
+  has a `parent` takes the reserved argument `parent` (the `id` of the parent collection's item, ATIP-0019 4.1), with
+  `required: true`. Entities nested deeper than one level are exposed as top-level collections filtered by an argument
+  or queryable field.
+- A **singleton** is a collection declared with `singleton: true`: the single instance of its kind in the tool, or
+  within each item of its `parent` (`quota`, or `profile` with `parent: "members"`). Its `collection` name is a
+  singular kebab-case noun. Its operations take no `id`. A singleton offers `get`, `update` when it can change, and
+  actions declared with `on: "collection"`; it MUST NOT offer `list`, `create`, `delete` or any action with
+  `on: "item"`, and it MUST NOT be a `parent` of another collection.
+- A **root operation** has no collection (`schema`, `lint`, `build`). An operation that does not act on a stored
+  collection is a root operation and never invents a collection to hang from.
+- A request that names a collection without a verb (such as `<tool> members` on the CLI or `{"operation": "members"}`
+  on MCP) or names no operation is refused with `OPERATION_REQUIRED`, with `expected` listing the operation ids of that
+  collection (or the root operation ids and collection names of that binding's catalog when nothing was named; on HTTP
+  the method is the verb, so `OPERATION_REQUIRED` applies only to bare `{base}` and `{base}/{surface}`, and a path that
+  names a collection with no collection-scoped route answers `404` `OPERATION_NOT_FOUND`, `spec/binding-http.md` 2.1.3).
+  A request that names an unknown operation or collection is refused with `OPERATION_NOT_FOUND`, with `expected` listing
+  the operation ids of that collection when the collection prefix is known, or the root operation ids and collection
+  names of that binding's catalog otherwise (`members.lst` lists the `members.*` operation ids; `nope` lists the root
+  operations and collections). On both `OPERATION_REQUIRED` and `OPERATION_NOT_FOUND`, `expected` at the root lists the
+  root operation ids in `tree.operations` order followed by the collection names in `tree.collections` order, and for a
+  known collection prefix lists that collection's operation ids in `tree.operations` order.
+
+1.3. **Catalog collision and reservation rules (R1–R5).** To ensure that every operation folds unambiguously into
+HTTP routes (`spec/binding-http.md` 2.1) and CLI words (`spec/binding-cli.md` 2.1), every catalog MUST satisfy these
+five rules (section 2):
+
+- **R1.** No root operation id equals the name of any collection in the catalog.
+- **R2.** On any collection, the verb of an action with `on: "collection"` wins over an item `id` in the same path
+  position (`/{surface}/{collection}/{verb}`). A tool MUST NOT issue an item `id` equal to the verb of an action on
+  that collection, and MUST refuse any request on any binding where `id` equals such a verb on its collection—or where
+  `parent` equals the verb of an `on: "collection"` action on the parent collection—with `INPUT_INVALID`, reason
+  `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. A tool SHOULD format its item identifiers so that no `id` can match a
+  lowercase verb word (for example, starting with a digit or containing `_`, `.`, `~` or uppercase letters, such as
+  `"41"` or `"dep_7f3a9c"`).
+- **R3.** For any collection, the verb of an action with `on: "item"` never equals the name of a child collection whose
+  `parent` is that collection.
+- **R4.** Every collection's name is unique across the tool, regardless of whether it has a `parent`.
+- **R5.** The names `schema` and `skills` are reserved: `schema` is the root self-description operation (`spec/core.md` 12.1) and
+  `skills` is the collection of agent guides (`skills.list` and `skills.get`, `spec/core.md` 12.8). A tool MUST NOT define any other
+  operation or collection named `schema` or `skills`, MUST NOT define any operation in the collection `skills` other
+  than `skills.list` and `skills.get`, and MUST NOT define a child collection of `skills`.
+
+1.4. **Argument names and values of `id` and `parent`.**
+
+1. An argument name is its JSON key in the input document, written in lower camelCase matching
+   `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`. No argument name ends in `Id` (`spec/annex-design.md` S1 item 2).
+2. The reserved arguments `id` (the target item of an operation on an item, or a client-chosen `id` on `create` when the
+   tool declares one) and `parent` (the parent item's identifier) MUST satisfy two conditions on every binding:
+   - **Pattern:** the value matches `^[A-Za-z0-9._~-]+$` (non-empty RFC 3986 unreserved characters, carried in the
+     derived `Input` schema as `domain.pattern`).
+   - **No dot-segment:** the value is neither `"."` nor `".."`. Because the pattern admits `"."` and `".."`, the tool
+     enforces this rule directly on every binding (and a client rendering an HTTP path refuses `"."` and `".."` before
+     sending).
+   A value of `id` or `parent` that violates the pattern, the dot-segment rule, or rule R2 (1.3) is refused on every
+   binding with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. These rules judge string
+   values: a value of another type, like a missing required `id` or `parent`, is a failure of the `Input` schema
+   (`spec/core.md` 4.4 step 2 (e)), refused as any argument of the wrong type or any missing argument is.
+
+1.5. **The five standard verbs and actions.** A verb on a collection is either one of the five **standard verbs** or a
+custom **action**. The five standard verbs have fixed meanings, effects, target scopes and data shapes across every
+binding:
+
+| Standard verb | Scope (`on`) | `effect` | Arguments | `data` on success |
+|---|---|---|---|---|
+| `list` | collection | `"read"` | `parent` (if nested); `limit`, `cursor`, `all`, `fields`; `where`, `sort`, `include` when the collection declares `query` (`spec/core.md` 8.3) | `{"items": [<item>, …]}`, with `meta.page` (`spec/core.md` 8.1) |
+| `get` | item (or singleton) | `"read"` | `id` (unless singleton), `parent` (if nested); `fields`; `include` when the collection declares `query.relations` | The item object |
+| `create` | collection | `"write"` | `parent` (if nested); the arguments for a new item (including an optional or required `id` only if the tool lets the caller choose the new item's id); `dryRun`, `idempotencyKey` where offered | The created item object (carrying `id`) |
+| `update` | item (or singleton) | `"write"` or `"destructive"` | `id` (unless singleton), `parent` (if nested); the members to change; control/reserved arguments where offered | The updated item object (or preview/commit report when `destructive`) |
+| `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` (never `dryRun`, `spec/core.md` 7.6) | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, `spec/core.md` 7.5) |
+
+An **action** is used only when none of the five standard verbs fits (`members.tag`, `members.purge`,
+`deploys.cancel`). Every action on a collection declares `on: "collection"` or `on: "item"` in its tree entry (`spec/core.md` 12.3) and
+in its operation document (`spec/core.md` 12.5), together with its `effect`. An action with `on: "item"` takes the reserved argument
+`id` (`required: true`). On `create` and on an action with `on: "collection"`, `id` is not reserved by the verb (if the
+operation declares an `id` argument for a caller-chosen identifier, it travels in the request body on HTTP and as `--id`
+or in `--input` on the CLI, `spec/binding-http.md` 2.3). A collection need not offer all five standard verbs;
+unimplemented verbs are omitted from the catalog.
+
+The **item object** of a collection is the value that the collection's `item` schema (`spec/core.md` 12.4) describes when `item` is
+declared; otherwise it is the value that the collection's `get` operation's output schema describes. The reserved guide
+collection `skills` declares no `item`, because `spec/core.md` 12.8 fixes its documents.
+
+## 2. Collections, collision rules, nesting and standard verbs in the catalog
+
+1. **Collections, collision rules (R1–R5), nesting and standard verbs.** Every operation with a `<collection>.<verb>` id
+   has its `<collection>` declared in `tree.collections` and a corresponding collection document (`spec/core.md` 12.3,
+   12.4). The catalog satisfies 1.2 and 1.3:
+   - Nesting has at most one level: if a collection declares `parent`, that parent collection exists in
+     `tree.collections`, has no `parent` of its own, and is not `singleton: true`. Every operation of a collection with a
+     `parent` includes `"parent"` (required) in its full argument set.
+   - Standard verbs match 1.5: `list` and `get` have `effect: "read"`; `create` has `effect: "write"`;
+     `update` and `delete` have `effect: "write"` or `"destructive"`; `get`, `update`, `delete` and any action with
+     `on: "item"` on a non-singleton collection include `"id"` (required) in their full argument set; `delete` takes no
+     arguments other than `id` (and `parent` when the collection has a parent), control arguments (`commit`,
+     `planDigest`) and `idempotencyKey` (never `dryRun`); `dryRun` is declared only on `write` operations whose HTTP
+     method carries a body (`create`, `update`, a `write` action or a `write` root operation, `spec/core.md` 7.6); a
+     `list` output's schema is an object requiring `items` (an array of the collection's item schema, where a
+     collection's item object is described by its declared `item` schema or otherwise by its `get` operation's output
+     schema, and `skills` declares no `item`, 1.5, `spec/core.md` 12.4, 12.8); every action on a collection declares
+     `on` (`"collection"` or `"item"`) in both its tree entry and its operation document, and standard verbs and root
+     operations omit `on`.
+   - **R2:** No example or default `id` equals the verb of an action with `on: "collection"` on that collection, and no
+     example or default `parent` equals the verb of an action with `on: "collection"` on the parent collection.
+   - **R5:** `schema` is the sole root self-description operation (no collection is named `schema` and no other
+     operation starts with `schema.`), and `skills` is the reserved guide collection: a tool defines no other operation
+     or collection named `skills`, defines no operation in `skills` other than `skills.list` and `skills.get` at L2, and
+     defines no child collection with `parent: "skills"` (1.3, `spec/core.md` 12.8).

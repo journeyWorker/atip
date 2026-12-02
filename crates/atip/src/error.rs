@@ -249,7 +249,7 @@ pub fn pointer_tokens(pointer: &str) -> Option<Vec<String>> {
         .collect()
 }
 
-/// The hint of an error (core 11.2): prose for a reader, a recovery step `{operation, arguments?, missing?}`, or both.
+/// The hint of an error (ATIP-0021 2.1): prose for a reader, a recovery step `{operation, arguments?, missing?}`, or both.
 /// A hint with `missing` names arguments the tool could not fill, so a caller never runs it as it stands.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hint {
@@ -504,7 +504,7 @@ impl Error {
         self.field(pointer([name]))
     }
 
-    /// How the caller recovers (core 11.2).
+    /// How the caller recovers (ATIP-0021 2.1).
     pub fn hint(mut self, hint: Hint) -> Error {
         self.detail_mut().hint = Some(hint);
         self

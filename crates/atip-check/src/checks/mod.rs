@@ -5,7 +5,7 @@
 //! A run discovers what the tool says of itself (the level its tree declares, its registries, and from L1 its catalog),
 //! then runs the checks of the claimed level in the order of [`CHECKS`], then the checks that judge every document the
 //! run saw. Each check owns its pass conditions (approaches/checker.md 2): a finding is reported once, by its owner. The
-//! document rules of `atip::check` (ATIP-0001 to ATIP-0003, core 7 to 11) are reused, not restated: [`documents::route`] gives each of their
+//! document rules of `atip::check` (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10) are reused, not restated: [`documents::route`] gives each of their
 //! findings to the check that owns its rule.
 
 mod catalog;
@@ -180,9 +180,9 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["core 4.1.2", "cli 2.1.1"],
+        &["ATIP-0018 1.2", "cli 2.1.1"],
     ),
-    def("L0.bare", 0, M, true, &["core 4.1.2", "cli 2.1.1"]).except(MCP),
+    def("L0.bare", 0, M, true, &["ATIP-0018 1.2", "cli 2.1.1"]).except(MCP),
     def("L0.unknown-argument", 0, M, true, &["core 4.4", "cli 6.4"]).on(CLI),
     def("L0.version", 0, M, true, &["cli 5.1.1"]).on(CLI),
     def("L0.version-format", 0, S, true, &["cli 5.1.1"]).on(CLI),
@@ -215,7 +215,7 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         false,
-        &["core 4.1.2", "ATIP-0001 1.5"],
+        &["ATIP-0018 1.2", "ATIP-0001 1.5"],
     )
     .except(HTTP),
     def(
@@ -223,7 +223,7 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         false,
-        &["ATIP-0001 1", "ATIP-0002", "core 11"],
+        &["ATIP-0001 1", "ATIP-0002", "ATIP-0021 1.1, 2.1"],
     ),
     def("L1.error-field", 1, M, false, &["ATIP-0002 1.1"]),
     def(
@@ -236,13 +236,19 @@ pub const CHECKS: [Def; 88] = [
     def("L1.examples", 1, M, false, &["core 12.5"]),
     def("L1.not-run", 1, M, false, &["ATIP-0009 1.4", "core 12.5"]),
     def("L1.input-unknown", 1, M, false, &["core 4.4"]),
-    def("L1.input-type", 1, M, false, &["core 4.2.1", "core 4.4"]),
+    def("L1.input-type", 1, M, false, &["ATIP-0019 1.1", "core 4.4"]),
     def("L1.input-missing", 1, M, false, &["core 4.4"]),
-    def("L1.domains", 1, M, false, &["core 4.4", "annex V"]),
+    def(
+        "L1.domains",
+        1,
+        M,
+        false,
+        &["core 4.4", "ATIP-0020", "ATIP-0019 2"],
+    ),
     def("L1.constraints", 1, M, false, &["core 12.5.3"]),
     def("L1.validators", 1, M, false, &["core 12.5.3"]),
     def("L1.check-order", 1, M, false, &["core 4.4"]),
-    def("L1.steps", 1, M, false, &["core 11"]),
+    def("L1.steps", 1, M, false, &["ATIP-0021 1.1"]),
     def("L1.paging", 1, M, false, &["core 8.1"]),
     def("L1.fields", 1, M, false, &["core 8.2", "annex F"]),
     def("L1.help-line", 1, M, true, &["cli 5.1.3"]).on(CLI),
@@ -254,7 +260,7 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         false,
-        &["core 4.3.2", "cli 7.3.1"],
+        &["ATIP-0019 4.2", "cli 7.3.1"],
     )
     .on(CLI),
     def(
@@ -346,7 +352,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         false,
-        &["core 14.5", "http 4.3 step 9"],
+        &["ATIP-0019 6.1", "http 4.3 step 9"],
     )
     .on(HTTP),
     def(
@@ -406,7 +412,7 @@ pub const CHECKS: [Def; 88] = [
             "mcp 2.1.3",
             "mcp 2.2.1",
             "core 4.4",
-            "core 14.5",
+            "ATIP-0019 6.1",
         ],
     )
     .on(MCP),

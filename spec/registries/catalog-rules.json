@@ -19,16 +19,33 @@
       "anchor": "4",
       "form": "numbered",
       "label": "S2"
+    },
+    {
+      "document": "ATIP-0018",
+      "anchor": "2",
+      "form": "numbered",
+      "label": "S2"
+    },
+    {
+      "document": "ATIP-0019",
+      "anchor": "8",
+      "form": "numbered",
+      "label": "S2"
     }
   ],
   "rows": [
     {
       "key": "S2 rule 1",
-      "spec": "operations",
-      "anchor": "spec/annex-design.md S2 rule 1",
+      "spec": "ATIP-0018",
+      "anchor": "ATIP-0018 2 rule 1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 1,
         "title": "Collections, collision rules (R1–R5), nesting and standard verbs."
@@ -48,11 +65,16 @@
     },
     {
       "key": "S2 rule 3",
-      "spec": "input-document",
-      "anchor": "spec/annex-design.md S2 rule 3",
+      "spec": "ATIP-0019",
+      "anchor": "ATIP-0019 8 rule 3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 3,
         "title": "Derived `Input` and layered query schemas."
@@ -60,11 +82,16 @@
     },
     {
       "key": "S2 rule 4",
-      "spec": "argument-domains",
+      "spec": "ATIP-0020",
       "anchor": "spec/annex-design.md S2 rule 4",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 4,
         "title": "Defaults, `in` values, domains and `query`."
@@ -113,11 +140,16 @@
     },
     {
       "key": "S2 rule 8",
-      "spec": "input-document",
-      "anchor": "spec/annex-design.md S2 rule 8",
+      "spec": "ATIP-0019",
+      "anchor": "ATIP-0019 8 rule 8",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 8,
         "title": "Reserved arguments."
@@ -125,11 +157,16 @@
     },
     {
       "key": "S2 rule 9",
-      "spec": "input-document",
-      "anchor": "spec/annex-design.md S2 rule 9",
+      "spec": "ATIP-0019",
+      "anchor": "ATIP-0019 8 rule 9",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 9,
         "title": "Unique argument names."

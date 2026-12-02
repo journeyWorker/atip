@@ -1,5 +1,5 @@
 /**
- * Collections (core 4.1.2, 12.4) and their query registry (Annex Q). A collection is declared once with
+ * Collections (ATIP-0018 1.2, core 12.4) and their query registry (Annex Q). A collection is declared once with
  * `defineCollection`; `defineTool` takes the collections in the order its catalog lists them, each parent before its
  * children, and `builtin.skills` where the package's guide collection stands (last when the tool does not place it).
  */
@@ -95,11 +95,11 @@ export const allowedOperators = (field: Pick<QueryField, "valueType" | "repeatab
 
 const positive = (value: number): boolean => Number.isSafeInteger(value) && value > 0;
 
-/** One collection (core 4.1.2, 12.4); throws on what its document or query registry cannot say. */
+/** One collection (ATIP-0018 1.2, core 12.4); throws on what its document or query registry cannot say. */
 export const defineCollection = (spec: CollectionSpec): Collection => {
   const name = spec.collection;
-  if (!WORD.test(name) || name.length > 64) throw new Error(`${name}: a collection name is a kebab-case noun (core 4.1.1)`);
-  if (name === "schema" || name === "skills") throw new Error(`${name}: the name is reserved (core 4.1.3 R5)`);
+  if (!WORD.test(name) || name.length > 64) throw new Error(`${name}: a collection name is a kebab-case noun (ATIP-0018 1.1)`);
+  if (name === "schema" || name === "skills") throw new Error(`${name}: the name is reserved (ATIP-0018 1.3 R5)`);
   if (spec.summary === "") throw new Error(`${name}: a collection has a summary (core 12.4)`);
   if (spec.item !== undefined && !/^[A-Za-z][A-Za-z0-9]*$/.test(spec.item)) throw new Error(`${name}: item names a schema (core 12.4)`);
   const query = spec.query;
@@ -117,7 +117,7 @@ export const defineCollection = (spec: CollectionSpec): Collection => {
       names.add(field.name);
       if (field.help === "") throw new Error(`${label}: a field has help (Annex Q1)`);
       if ((field.valueType === "enum") !== (field.possibleValues !== undefined))
-        throw new Error(`${label}: possibleValues is declared exactly by an enum (core 4.2.1)`);
+        throw new Error(`${label}: possibleValues is declared exactly by an enum (ATIP-0019 1.1)`);
       if (field.domain !== undefined) {
         const problem = domainProblem(field.valueType ?? "string", field.domain);
         if (problem !== undefined) throw new Error(`${label}: ${problem}`);

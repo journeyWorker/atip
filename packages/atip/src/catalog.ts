@@ -3,7 +3,7 @@
  * 12.2.2); `projectCatalog` gives the catalog another binding serves (no `cli`, no batch, no artifact, no `path` argument
  * without a shared file system). The tree lists the collections and the operations in the order the tool declares them
  * (core 12.3), the package's own `schema`, `skills.list`, `skills.get` and `skills` where the tool places them with
- * `builtin`, else last. R1 to R5 and the shape rules of the standard verbs (core 4.1) are checked here, when the tool is
+ * `builtin`, else last. R1 to R5 and the shape rules of the standard verbs (ATIP-0018 1) are checked here, when the tool is
  * defined.
  */
 import { type AnyDefinedError, coreErrors, type DefinedWarning, type RegistryEntry, SkillNotFound, type WarningEntry } from "./codes.ts";
@@ -244,7 +244,7 @@ const outputDocument = (output: AnyOutput): JsonObject => {
   };
 };
 
-/** Whether an operation acts on one item of a non-singleton collection (core 4.1.5). */
+/** Whether an operation acts on one item of a non-singleton collection (ATIP-0018 1.5). */
 export const isItemOperation = (id: string, on: string | undefined, collection: CollectionSpec | undefined): boolean => {
   if (collection === undefined || collection.singleton === true) return false;
   const verb = splitId(id).verb;
@@ -308,11 +308,11 @@ const catalogOperation = (definition: AnyOperation, context: Context): CatalogOp
   const names = args.map((argument) => argument.name);
   const own = (argument: string) => entries.some((entry) => typeof entry !== "string" && entry.name === argument);
   if (item && (!names.includes("id") || own("id")))
-    throw new Error(`${id}: an operation on one item takes the reserved argument id, as reserved.id (core 4.1.5)`);
-  if (collection?.singleton === true && names.includes("id")) throw new Error(`${id}: an operation of a singleton takes no id (core 4.1.2)`);
+    throw new Error(`${id}: an operation on one item takes the reserved argument id, as reserved.id (ATIP-0018 1.5)`);
+  if (collection?.singleton === true && names.includes("id")) throw new Error(`${id}: an operation of a singleton takes no id (ATIP-0018 1.2)`);
   if (collection?.parent !== undefined && (!names.includes("parent") || own("parent")))
-    throw new Error(`${id}: every operation of a collection with a parent takes the reserved argument parent (core 4.1.2)`);
-  if (collection?.parent === undefined && names.includes("parent")) throw new Error(`${id}: parent is taken only in a collection with a parent (core 4.1.2)`);
+    throw new Error(`${id}: every operation of a collection with a parent takes the reserved argument parent (ATIP-0018 1.2)`);
+  if (collection?.parent === undefined && names.includes("parent")) throw new Error(`${id}: parent is taken only in a collection with a parent (ATIP-0018 1.2)`);
   for (const reserved of ["where", "sort", "include"])
     if (names.includes(reserved) && (query === undefined || spec.effect !== "read"))
       throw new Error(`${id}: ${reserved} is taken by a read operation of a collection that declares query (core 8.3)`);
@@ -321,11 +321,11 @@ const catalogOperation = (definition: AnyOperation, context: Context): CatalogOp
   for (const argument of args) {
     const fixed = RESERVED[argument.name];
     if (fixed !== undefined && (argument.valueType ?? "string") !== fixed.valueType)
-      throw new Error(`${id}: the reserved argument ${argument.name} keeps its value type ${fixed.valueType} (core 4.3.1)`);
+      throw new Error(`${id}: the reserved argument ${argument.name} keeps its value type ${fixed.valueType} (ATIP-0019 4.1)`);
   }
   const outputs = spec.outputs as ReadonlyArray<AnyOutput>;
   if (outputs.some((output) => output.kind === "report" && output.fields !== undefined)) {
-    if (names.includes("fields")) throw new Error(`${id}: fields is implied by an output's fields and not declared (core 12.5.1)`);
+    if (names.includes("fields")) throw new Error(`${id}: fields is implied by an output's fields and not declared (ATIP-0019 5.1)`);
     args.push(reservedDocument("fields"));
   }
   const schemas: Record<string, Json> = {};
@@ -442,12 +442,12 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
     }
     const collection = entry.spec;
     const name = collection.collection;
-    if (collectionOrder.some((seen) => seen.collection === name)) throw new Error(`collection ${name} is declared twice (core 4.1.3 R4)`);
+    if (collectionOrder.some((seen) => seen.collection === name)) throw new Error(`collection ${name} is declared twice (ATIP-0018 1.3 R4)`);
     if (collection.parent !== undefined) {
       const parent = collectionOrder.find((seen) => seen.collection === collection.parent);
       if (parent === undefined) throw new Error(`collection ${name}: its parent ${collection.parent} is declared before it (core 12.3)`);
       if (parent.parent !== undefined || parent.singleton === true || parent.collection === "skills")
-        throw new Error(`collection ${name}: its parent ${parent.collection} has no parent, is no singleton and is not skills (core 4.1.2)`);
+        throw new Error(`collection ${name}: its parent ${parent.collection} has no parent, is no singleton and is not skills (ATIP-0018 1.2)`);
     }
     collectionOrder.push(collection);
   }
@@ -488,16 +488,16 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
     else add(entry.spec.operation as string, catalogOperation(entry, context));
   }
   for (const name of ["schema", ...(l2 ? ["skills.list", "skills.get"] : [])]) if (!operations.has(name)) placeBuiltin(name);
-  // the collision and reservation rules (core 4.1.3) over the whole catalog
+  // the collision and reservation rules (ATIP-0018 1.3) over the whole catalog
   for (const [id, operation] of operations) {
     const { collection, verb } = splitId(id);
-    if (collection === undefined && collectionSpecs.has(verb)) throw new Error(`${id}: a root operation has the name of a collection (core 4.1.3 R1)`);
+    if (collection === undefined && collectionSpecs.has(verb)) throw new Error(`${id}: a root operation has the name of a collection (ATIP-0018 1.3 R1)`);
     const children = collectionOrder.filter((other) => other.parent === collection).map((other) => other.collection);
     if (operation.document["on"] === "item" && children.includes(verb))
-      throw new Error(`${id}: an action on an item has the name of a child collection of ${String(collection)} (core 4.1.3 R3)`);
+      throw new Error(`${id}: an action on an item has the name of a child collection of ${String(collection)} (ATIP-0018 1.3 R3)`);
     const owner = collection === undefined ? undefined : collectionSpecs.get(collection);
     if (owner?.singleton === true && (["list", "create", "delete"].includes(verb) || operation.document["on"] === "item"))
-      throw new Error(`${id}: a singleton offers get, update and actions on the collection (core 4.1.2)`);
+      throw new Error(`${id}: a singleton offers get, update and actions on the collection (ATIP-0018 1.2)`);
   }
   const entries = [...operations.values()].map((operation) => treeEntry(operation.document));
   const collectionDocuments = new Map<string, JsonObject>();
@@ -622,7 +622,7 @@ export const projectCatalog = (cli: Catalog, binding: Binding, stdio = false): C
 const rootIds = (catalog: Catalog): ReadonlyArray<string> => [...catalog.operations.keys()].filter((id) => splitId(id).collection === undefined);
 
 /**
- * The ids valid where a request stopped (core 4.1.2): the operation ids of the collection it named (or of an id's
+ * The ids valid where a request stopped (ATIP-0018 1.2): the operation ids of the collection it named (or of an id's
  * collection prefix), in tree order; otherwise the root operation ids followed by the collection names.
  */
 export const expectedAt = (catalog: Catalog, named?: string): ReadonlyArray<string> => {

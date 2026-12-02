@@ -726,7 +726,7 @@ fn input_conflict(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.control-in-document`: each control argument an operation takes, inside `--input`, is refused with `INPUT_INVALID`,
-/// reason `CONTROL_IN_DOCUMENT`, at its pointer (core 4.3.2, CLI binding 7.3.1).
+/// reason `CONTROL_IN_DOCUMENT`, at its pointer (ATIP-0019 4.2, CLI binding 7.3.1).
 fn control_in_document(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.control-in-document";
     let samples: [(&str, Value); 6] = [
@@ -1034,7 +1034,7 @@ fn argv_grammar(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// The arguments of `arguments` a batch item holds: no control argument (core 4.3.2).
+/// The arguments of `arguments` a batch item holds: no control argument (ATIP-0019 4.2).
 fn item(arguments: &Map<String, Value>) -> Value {
     Value::Object(
         arguments

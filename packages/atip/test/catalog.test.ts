@@ -23,7 +23,7 @@ const SELECTOR: Readonly<Record<string, (selector: string, expected: { readonly 
 };
 
 const SAFE = 9007199254740991;
-/** `Schema.Int`: Effect states the safe-integer bounds (Annex V3) that the recorded schemas leave unsaid. */
+/** `Schema.Int`: Effect states the safe-integer bounds (ATIP-0019 2) that the recorded schemas leave unsaid. */
 const count = (description?: string) => ({ type: "integer", minimum: 0, maximum: SAFE, ...(description === undefined ? {} : { description }) });
 /** `Schema.Literals`: Effect writes `type: "string"` beside the `enum` (and an `enum` of one for a `const`). */
 const strings = (...values: ReadonlyArray<string>) => ({ type: "string", enum: values });

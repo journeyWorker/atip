@@ -9,11 +9,16 @@
   "rows": [
     {
       "key": "INPUT_INVALID/SYNTAX",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
@@ -22,11 +27,16 @@
     },
     {
       "key": "INPUT_INVALID/NOT_JSON",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
@@ -35,11 +45,16 @@
     },
     {
       "key": "INPUT_INVALID/NOT_OBJECT",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
@@ -48,11 +63,16 @@
     },
     {
       "key": "INPUT_INVALID/EMPTY",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
@@ -61,11 +81,16 @@
     },
     {
       "key": "INPUT_INVALID/UNKNOWN_ARGUMENT",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
@@ -74,11 +99,16 @@
     },
     {
       "key": "INPUT_INVALID/MISSING_ARGUMENT",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
@@ -87,11 +117,16 @@
     },
     {
       "key": "INPUT_INVALID/INVALID_VALUE",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
@@ -173,7 +208,7 @@
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "a control argument (`spec/core.md` 4.3.2) appeared inside a CLI `--input` document or batch item."
+        "text": "a control argument (ATIP-0019 4.2) appeared inside a CLI `--input` document or batch item."
       }
     },
     {
@@ -284,11 +319,16 @@
     },
     {
       "key": "INPUT_TOO_LARGE/TOO_MANY_BYTES",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "code": "INPUT_TOO_LARGE",
         "qualifier": "",

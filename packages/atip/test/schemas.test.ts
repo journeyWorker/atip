@@ -1,7 +1,7 @@
 /**
  * The schemas `defineTool` refuses, whatever their library (D51): an argument check its JSON Schema leaves out (before
  * or after a transformation), an argument that is no value type, a default a caller could not send or that changes
- * from one decoding to the next, a domain outside Annex V, a published schema outside the subset of Annex S2 rule 17,
+ * from one decoding to the next, a domain outside ATIP-0020, a published schema outside the subset of Annex S2 rule 17,
  * and a shared argument declared two ways. Each refusal names the operation, the argument or schema, and the rule.
  */
 import { describe, expect, test } from "bun:test";
@@ -59,9 +59,9 @@ describe("Effect Schema arguments", () => {
     );
   });
 
-  test("a pattern outside the I-Regexp profile is refused (Annex V2)", () => {
+  test("a pattern outside the I-Regexp profile is refused (ATIP-0020 3)", () => {
     expect(() => tool(Schema.Struct({ code: Schema.String.check(Schema.isPattern(/^a.b$/u)).annotate({ description: "A code" }) }))).toThrow(
-      /argument code: the pattern \^a\.b\$ \. outside a character class at offset 1 \(Annex V2\)/,
+      /argument code: the pattern \^a\.b\$ \. outside a character class at offset 1 \(ATIP-0020 3\)/,
     );
   });
 
@@ -95,15 +95,15 @@ describe("zod arguments", () => {
     );
   });
 
-  test("a pattern outside the I-Regexp profile is refused (Annex V2), as for Effect Schema", () => {
+  test("a pattern outside the I-Regexp profile is refused (ATIP-0020 3), as for Effect Schema", () => {
     expect(() => tool(z.object({ code: z.string().regex(/^a|b$/u).describe("A code") }))).toThrow(
-      /argument code: the pattern \^a\|b\$ \| outside parentheses .* \(Annex V2\)/,
+      /argument code: the pattern \^a\|b\$ \| outside parentheses .* \(ATIP-0020 3\)/,
     );
   });
 
-  test("a restriction of a repeatable argument's list is refused (Annex V1)", () => {
+  test("a restriction of a repeatable argument's list is refused (ATIP-0020 2)", () => {
     expect(() => tool(z.object({ tag: z.array(z.string()).max(3).describe("A tag") }))).toThrow(
-      /argument tag: maxItems restricts the list of a repeatable argument, which no domain states \(Annex V1\)/,
+      /argument tag: maxItems restricts the list of a repeatable argument, which no domain states \(ATIP-0020 2\)/,
     );
   });
 

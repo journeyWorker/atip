@@ -46,7 +46,7 @@ conformance.
 ### 2.1. Three tools by effect (Table T1)
 
 2.1.1. The server exposes at most three MCP tools, `read`, `write` and `destructive`, whatever the catalog holds. Each
-takes `{operation, arguments}`: `operation` is the operation id of `spec/core.md` 4.1.1 (`[collection "."] verb`, the
+takes `{operation, arguments}`: `operation` is the operation id of ATIP-0018 1.1 (`[collection "."] verb`, the
 same string the CLI and HTTP bindings use), and `arguments` is the operation's input document. A tool serves the
 operations whose `effect` equals its name; every operation of the MCP catalog, `schema`, `skills.list` and `skills.get`
 included (all three are `read`), is reachable through exactly one tool. A catalog of any size costs a host at most the
@@ -63,12 +63,12 @@ wrappers are prohibited.
    envelope `INPUT_INVALID`, reason `MISSING_ARGUMENT` or `INVALID_VALUE`, `field` `"/operation"`.
 3. `operation` is not in the MCP catalog, or names a collection without a verb: a tool result with `isError: true` and
    an ordinary failure envelope, `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED`, `error.refused: true`, `error.expected`
-   listing the ids valid at that position (`spec/core.md` 4.1.2). `meta.operation` is omitted on `OPERATION_NOT_FOUND`;
+   listing the ids valid at that position (ATIP-0018 1.2). `meta.operation` is omitted on `OPERATION_NOT_FOUND`;
    on `OPERATION_REQUIRED` it is the name of the collection (ATIP-0001 1.5).
 4. The operation's `effect` is not the tool's name: the refusal of 2.1.3.
 5. `params.arguments.arguments`, serialised as compact UTF-8 JSON (`{}` when it is omitted), is longer than the
    operation's `input.maxBytes`: a tool result with `isError: true` and a failure envelope `INPUT_TOO_LARGE`, reason
-   `TOO_MANY_BYTES`, `field` `""`, `meta.operation` the operation (`spec/core.md` 14.5). As on HTTP (`spec/binding-http.md`
+   `TOO_MANY_BYTES`, `field` `""`, `meta.operation` the operation (ATIP-0019 6.1). As on HTTP (`spec/binding-http.md`
    Table T10 step 9), the size is judged once the operation resolved and before the input document is read.
 6. `arguments` that is present and not an object is refused with `NOT_OBJECT` (2.2.1).
 7. The operation runs: the input document is validated against the operation's `Input` schema, the dot-segment and R2
@@ -81,7 +81,7 @@ operation. This pointer, and the pointers of 2.1.2 step 2, point into the argume
 operation's input document. `error.hint` is the step `{operation, arguments}` of the same operation with the same
 `arguments` as given, so that its rendering (3.3) goes through the tool of the right effect, and `hint.text` names that
 tool. The arguments are not read before this refusal: the hint repeats them even when they would not validate, has no
-`missing`, and the right tool refuses what is wrong in them once the caller follows it (`spec/core.md` 11.2). Nothing
+`missing`, and the right tool refuses what is wrong in them once the caller follows it (ATIP-0021 2.1, `spec/core.md` 11.2). Nothing
 is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (ATIP-0002 4.3).
 
 2.1.4. The split keeps what a host needs to decide a call before it is made: it may allow `read` without asking and ask
@@ -91,7 +91,7 @@ its user per call of `destructive`.
 
 2.2.1. **Arguments.** A caller invokes an operation by sending a JSON-RPC `tools/call` request with `params.name` set to
 the tool of the operation's effect and `params.arguments` set to `{operation, arguments}`, where `arguments` is the input
-document (`spec/core.md` 4.2). An omitted `arguments` member MUST be accepted as the empty input document `{}`. Any other
+document (ATIP-0019 1.1). An omitted `arguments` member MUST be accepted as the empty input document `{}`. Any other
 value that is not a JSON object (an array, a string, a number, `null`) is refused with `INPUT_INVALID`, reason
 `NOT_OBJECT`, `field` `"/arguments"` (a pointer into the tool call's arguments, 2.1.3), and `received` the value unless
 it is `null`.

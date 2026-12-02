@@ -1,4 +1,4 @@
-//! Operation ids and argument names, and the conversions every binding makes from them (core 4.1).
+//! Operation ids and argument names, and the conversions every binding makes from them (ATIP-0018 1).
 //!
 //! An operation id is `[collection "."] verb` (`members.get`, or a root operation's bare `schema`); neither `.` nor `_`
 //! occurs inside a word, so an id splits into its collection and verb one way only. The CLI writes it as its words
@@ -6,10 +6,10 @@
 //! tool of its effect. An argument name is lower camelCase (`forAgent`); its CLI long option is the name with each
 //! capital turned into `-` and the lower-case letter (`--for-agent`), and only a name of the grammar converts back.
 
-/// The longest operation id (core 4.1.1).
+/// The longest operation id (ATIP-0018 1.1).
 pub const MAX_OPERATION_ID: usize = 64;
 
-/// The five standard verbs (core 4.1.5), in the spec's order.
+/// The five standard verbs (ATIP-0018 1.5), in the spec's order.
 pub const STANDARD_VERBS: [&str; 5] = ["list", "get", "create", "update", "delete"];
 
 /// Whether `verb` is one of the five standard verbs.
@@ -64,7 +64,7 @@ pub fn words(id: &str) -> impl Iterator<Item = &str> {
     id.split('.')
 }
 
-/// Whether `name` is an argument name: lower camelCase, `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$` (core 4.1.4).
+/// Whether `name` is an argument name: lower camelCase, `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$` (ATIP-0018 1.4).
 pub fn is_argument_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_lowercase()) && chars.all(|c| c.is_ascii_alphanumeric())

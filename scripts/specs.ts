@@ -189,7 +189,9 @@ const sectionLines = (text: string, anchor: string): string[] | undefined => {
   const lines = text.split("\n")
   const heading = new RegExp(String.raw`^#{1,6}\s+${escapeRe(anchor)}\.?\s`)
   const paragraph = new RegExp(String.raw`^${escapeRe(anchor)}\.\s`)
-  const start = lines.findIndex((l) => heading.test(l) || paragraph.test(l))
+  // a heading names a section; a numbered paragraph is the fall-back (the number `2.` also opens the second item of a list)
+  const byName = lines.findIndex((l) => heading.test(l))
+  const start = byName >= 0 ? byName : lines.findIndex((l) => paragraph.test(l))
   if (start < 0) return undefined
   const byHeading = isHeading(lines[start] ?? "")
   const out = [lines[start] ?? ""]

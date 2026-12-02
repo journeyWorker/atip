@@ -19,7 +19,7 @@ pub fn outcome_of(code: &str) -> Option<(u8, Vec<u16>)> {
     ))
 }
 
-/// Whether `value` is outside `domain` (Annex V), judged by the crate itself.
+/// Whether `value` is outside `domain` (ATIP-0020), judged by the crate itself.
 pub fn refuses(domain: &Value, value: &Value) -> Result<bool, String> {
     atip::domain::admits(domain, value).map(|admitted| !admitted)
 }

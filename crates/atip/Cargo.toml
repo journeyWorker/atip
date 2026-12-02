@@ -31,7 +31,7 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 # `check` (a derived `Input`, an operation's output schemas) and the compiled domain (`domain::compile`). A tool that only
 # builds documents and refuses arguments does not link it.
 jsonschema = { version = "0.47.0", default-features = false, optional = true }
-# The Rust reading of a domain `pattern` (Annex V2): a pattern must compile with the crate's default limits, and
+# The Rust reading of a domain `pattern` (ATIP-0020 3): a pattern must compile with the crate's default limits, and
 # `domain::admits` judges a `pattern` with it.
 regex = "1"
 # The syntax tree of a domain `pattern`, to tell whether it can match a `,` (a comma list's domain cannot, CLI binding 9.2).

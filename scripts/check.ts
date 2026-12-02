@@ -286,7 +286,7 @@ const ID_PATTERN = "^[A-Za-z0-9._~-]+$"
 const KEY_PATTERN = "^[!-~]{1,255}$"
 
 type Reserved = { valueType: string; repeatable?: boolean; domain?: JO; control: boolean; code?: string }
-/** The reserved arguments (core 4.3.1): their shapes are fixed. The six `control` arguments select a view or authorise an act. */
+/** The reserved arguments (ATIP-0019 4.1): their shapes are fixed. The six `control` arguments select a view or authorise an act. */
 const RESERVED: Record<string, Reserved> = {
   id: { valueType: "string", domain: { pattern: ID_PATTERN }, control: false },
   parent: { valueType: "string", domain: { pattern: ID_PATTERN }, control: false },
@@ -311,7 +311,7 @@ const ALWAYS_CODES = ["INPUT_INVALID", "INPUT_TOO_LARGE", "OPERATION_NOT_FOUND",
 const STANDARD_VERBS = ["list", "get", "create", "update", "delete"]
 const QUERY_OPERATORS = ["$eq", "$ne", "$lt", "$lte", "$gt", "$gte", "$in", "$nin", "$exists", "$contains", "$startsWith"]
 const LOGICAL_OPERATORS = ["$and", "$or", "$not"]
-/** The operation id grammar (core 4.1.1): `[collection "."] verb`, at most 64 characters. */
+/** The operation id grammar (ATIP-0018 1.1): `[collection "."] verb`, at most 64 characters. */
 const WORD = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 const OPERATION_ID = new RegExp(`^(?:(${WORD})\\.)?(${WORD})$`)
 const splitId = (id: string): { collection?: string; verb: string } => {
@@ -401,7 +401,7 @@ const collectionOf = (cat: Catalog, id: string): JO | undefined => {
   const name = splitId(id).collection
   return name === undefined ? undefined : cat.collections.get(name)
 }
-/** Whether an operation acts on one item of a non-singleton collection: `get`, `update`, `delete`, or an action with `on: "item"` (core 4.1.5). */
+/** Whether an operation acts on one item of a non-singleton collection: `get`, `update`, `delete`, or an action with `on: "item"` (ATIP-0018 1.5). */
 function isItemOperation(cat: Catalog, op: JO): boolean {
   const collection = collectionOf(cat, String(op.operation))
   if (!collection || collection.singleton === true) return false
@@ -413,7 +413,7 @@ const queryOf = (cat: Catalog, op: JO): JO | undefined => {
   return isObject(q) ? q : undefined
 }
 
-/** The argument object a reserved argument listed by name stands for in the context of an operation (core 12.5.1). */
+/** The argument object a reserved argument listed by name stands for in the context of an operation (ATIP-0019 5.1). */
 function reservedArgument(name: string, cat?: Catalog, op?: JO): JO {
   const r = RESERVED[name]
   const arg: JO = { name, valueType: r.valueType }
@@ -445,7 +445,7 @@ function fullArguments(op: JO, cat: Pick<Catalog, "tree" | "collections" | "bind
   return out
 }
 
-/** The schema of one argument's value: its value type, `possibleValues` and `domain` (core 4.2.2). */
+/** The schema of one argument's value: its value type, `possibleValues` and `domain` (ATIP-0019 3.1). */
 function valueSchema(a: JO): JO {
   const type = argType(a)
   const domain = isObject(a.domain) ? a.domain : {}
@@ -461,7 +461,7 @@ function valueSchema(a: JO): JO {
   else base = { type: "string" }
   return { ...base, ...domain }
 }
-/** The `Input` schema an operation's argument set derives (core 4.2.2); `query` is its collection's registry. */
+/** The `Input` schema an operation's argument set derives (ATIP-0019 3.1); `query` is its collection's registry. */
 function deriveInput(args: JO[], query?: JO): JO {
   const properties: JO = {}
   const required: string[] = []
@@ -1247,7 +1247,7 @@ const TASKS = "io.modelcontextprotocol/tasks"
 const SKILLS = "io.modelcontextprotocol/skills"
 
 // ---- the `schema` operation's answers (core 12.1) ----
-/** The ids valid where a request stopped (core 4.1.2): the operation ids of a collection, or the root operations and collection names. */
+/** The ids valid where a request stopped (ATIP-0018 1.2): the operation ids of a collection, or the root operations and collection names. */
 function expectedAt(cat: Catalog, named: string | undefined): string[] {
   const collection = named === undefined ? undefined : splitId(named).collection ?? named
   if (collection !== undefined && cat.collections.has(collection)) return asList(cat.collections.get(collection)?.operations).map((e) => String(prop(e, "operation")))
@@ -1332,7 +1332,7 @@ const DOMAIN_KEYWORDS: Record<string, string[]> = {
 }
 
 /**
- * The I-Regexp (RFC 9485) syntax of the body of a domain pattern, with the restrictions of Annex V2: no `|` outside
+ * The I-Regexp (RFC 9485) syntax of the body of a domain pattern, with the restrictions of ATIP-0020 3: no `|` outside
  * parentheses, no `.`, `^` or `$` outside a character class, no `\-` outside a class, no `&&` or `~~` inside one; besides the
  * general categories, the one binary property `White_Space`. Returns the first problem, or undefined.
  */
@@ -1456,31 +1456,31 @@ const DOM = {
   pattern: rule("domain.pattern"),
   safe: rule("domain.safe-integer"),
 }
-/** Annex V: a domain keeps to its value type's profile; patterns have the I-Regexp form; integer bounds are safe. */
+/** ATIP-0020, ATIP-0019 2: a domain keeps to its value type's profile; patterns have the I-Regexp form; integer bounds are safe. */
 function domainProblems(type: string, domain: JO, where: string, out: string[], nested = false): void {
   const allowed = DOMAIN_KEYWORDS[type]
   if (!allowed) return void out.push(bad(DOM.type, `${where}: a ${type} argument has no domain`))
   for (const [key, value] of Object.entries(domain)) {
     if (DOMAIN_ANNOTATIONS.includes(key)) continue
     if (!allowed.includes(key)) {
-      out.push(bad(DOM.keyword, `${where}: domain keyword ${key} is outside the profile of ${type} (Annex V1)`))
+      out.push(bad(DOM.keyword, `${where}: domain keyword ${key} is outside the profile of ${type} (ATIP-0020 2)`))
       continue
     }
     if (key === "pattern") {
       const pattern = String(value)
       const body = pattern.startsWith("^") && pattern.endsWith("$") && pattern.length >= 2 ? pattern.slice(1, -1) : undefined
       const problem = body === undefined ? "is not ^…$" : iregexpProblem(body)
-      if (problem) out.push(bad(DOM.pattern, `${where}: pattern ${pattern} ${problem} (Annex V2)`))
+      if (problem) out.push(bad(DOM.pattern, `${where}: pattern ${pattern} ${problem} (ATIP-0020 3)`))
     }
     if (type === "integer" && NUMERIC_KEYWORDS.includes(key) && key !== "multipleOf" && (typeof value !== "number" || Math.abs(value) > SAFE))
-      out.push(bad(DOM.safe, `${where}: integer bound ${key} ${String(value)} is outside ±(2^53-1) (Annex V3)`))
+      out.push(bad(DOM.safe, `${where}: integer bound ${key} ${String(value)} is outside ±(2^53-1) (ATIP-0019 2)`))
     if (type === "json" && !nested && key === "properties" && isObject(value))
       for (const [name, child] of Object.entries(value)) if (isObject(child)) domainProblems("json", child, `${where}.${name}`, out, true)
     if (type === "json" && (key === "items" || key === "additionalProperties") && isObject(value)) domainProblems("json", value, `${where}.${key}`, out, true)
   }
 }
 
-/** The value an argument has when the caller leaves it out: its declared `default`, `false` for a boolean (core 4.2.1). */
+/** The value an argument has when the caller leaves it out: its declared `default`, `false` for a boolean (ATIP-0019 1.1). */
 const defaultOf = (args: JO[] | undefined, name: string): J | undefined => {
   const a = args?.find((x) => x.name === name)
   if (!a) return args === undefined ? false : undefined
@@ -1533,7 +1533,7 @@ function addableArguments(op: JO, args: JO[], doc: JO, error: JO): string[] {
   return out
 }
 
-// ---- the query profile of a request (Annex Q) and the rules on `id` and `parent` (core 4.1.4) ----
+// ---- the query profile of a request (Annex Q) and the rules on `id` and `parent` (ATIP-0018 1.4) ----
 const QRY = {
   conditions: rule("query.limit-conditions"),
   depth: rule("query.limit-depth"),
@@ -1565,7 +1565,7 @@ const collectionActionVerbs = (cat: Catalog, collection: string | undefined): st
   asList(collection === undefined ? undefined : cat.collections.get(collection)?.operations)
     .filter((e): e is JO => isObject(e) && e.on === "collection")
     .map((e) => splitId(String(e.operation)).verb)
-/** The pattern, dot-segment and R2 rules on `id` and `parent` (core 4.1.4, 4.1.3), for a value that is a string. */
+/** The pattern, dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4, 1.3), for a value that is a string. */
 function identifierProblems(cat: Catalog, op: JO, doc: JO): string[] {
   const out: string[] = []
   const own = splitId(String(op.operation)).collection
@@ -1810,7 +1810,7 @@ function inputProblems(cat: Catalog, op: JO, doc: JO, missing: string[] = []): s
     // `Input` as required arguments first, then unknown keys, then values (core 4.4 step 2 (e)); within a class the deepest issue first
     const rank = (i: Issue) => (i.code === "unrecognized_keys" ? 1 : /received undefined/.test(i.message) ? 0 : 2)
     const issue = issuesOf(parsed.error).toSorted((a, b) => rank(a) - rank(b))[0]
-    // (b) judged the strings: an `id` or `parent` that is no string is a value of the wrong type, like any argument's (core 4.1.4)
+    // (b) judged the strings: an `id` or `parent` that is no string is a value of the wrong type, like any argument's (ATIP-0018 1.4)
     const id = issue.code === "unrecognized_keys" ? INP.unknown : /received undefined/.test(issue.message) ? INP.missing : INP.value
     return [bad(id, `${issue.at || "/"} ${issue.message} (Input)`)]
   }
@@ -1948,7 +1948,7 @@ function allowedOperators(f: JO): string[] {
 function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?: JO): void {
   const name = String(a.name)
   const type = argType(a)
-  if (/Id$/.test(name)) out.push(bad(CAT.argId, `${where}: argument ${name} ends in Id (core 4.1.4)`))
+  if (/Id$/.test(name)) out.push(bad(CAT.argId, `${where}: argument ${name} ends in Id (ATIP-0018 1.4)`))
   if (FORBIDDEN_NAMES.includes(name)) out.push(bad(CAT.argForbidden, `${where}: no operation defines an argument named ${name}`))
   const r = RESERVED[name]
   if (r) {
@@ -2171,7 +2171,7 @@ function requiredCodes(cat: Catalog): string[] {
   return [...codes]
 }
 
-/** The collections, their documents, R1–R5, nesting and singletons (core 4.1, Annex S2 rule 1). */
+/** The collections, their documents, R1–R5, nesting and singletons (ATIP-0018 1, 2). */
 function collectionProblems(cat: Catalog, out: string[]): void {
   const entries = asList(cat.tree.operations) as JO[]
   const ids = entries.map((e) => String(e.operation))
@@ -2183,7 +2183,7 @@ function collectionProblems(cat: Catalog, out: string[]): void {
     if (collection === undefined) {
       if (names.includes(verb)) out.push(bad(CAT.r1, `the root operation ${id} has the name of a collection (R1)`))
       if ((verb === "skills" || verb === "schema") && id !== "schema") out.push(bad(CAT.r5, `${id}: the root operation names schema and skills are reserved (R5)`))
-    } else if (!names.includes(collection)) out.push(bad(CAT.collectionUndeclared, `${id}: its collection ${collection} is not in tree.collections (Annex S2 rule 1)`))
+    } else if (!names.includes(collection)) out.push(bad(CAT.collectionUndeclared, `${id}: its collection ${collection} is not in tree.collections (ATIP-0018 2)`))
     if (collection === "schema") out.push(bad(CAT.r5, `${id}: no collection is named schema (R5)`))
   }
   for (const n of names) if (n === "schema") out.push(bad(CAT.r5, "a collection is named schema (R5)"))
@@ -2233,7 +2233,7 @@ function collectionProblems(cat: Catalog, out: string[]): void {
 }
 
 
-/** The query registry of one collection (Annex Q1, Q4, Q5, Annex S2 rule 4). */
+/** The query registry of one collection (Annex Q1, Q4, Q5, Annex S2 rule 4 and ATIP-0020 4.1). */
 function queryRegistryProblems(cat: Catalog, name: string, c: JO, out: string[]): void {
   const query = c.query
   if (!isObject(query)) return
@@ -2328,7 +2328,7 @@ function catalogProblems(cat: Catalog): string[] {
         types.set(String(a.name), argType(a))
       }
     }
-    if (!sharedAndFull && new Set(names).size !== names.length) out.push(bad(CAT.argTwice, `${where}: an argument name is given twice (Annex S2 rule 9)`))
+    if (!sharedAndFull && new Set(names).size !== names.length) out.push(bad(CAT.argTwice, `${where}: an argument name is given twice (ATIP-0019 8 rule 9)`))
     for (const a of args) argumentProblems(cat, a, `${where} argument ${String(a.name)}`, out, op)
     const positions = args.map((a) => (isObject(a.cli) ? a.cli.position : undefined)).filter((p): p is number => typeof p === "number")
     if (positions.length && !same([...positions].sort((x, y) => x - y), positions.map((_, i) => i))) out.push(bad(CAT.cliPosition, `${where}: operand positions are not 0, 1, 2, … (CLI binding)`))
@@ -2460,8 +2460,8 @@ function schemasProblems(cat: Catalog, id: string, op: JO, answer: JO, args: JO[
   const schemas = answer.schemas as JO
   if (answer.operation !== id) out.push(bad(CAT.inputDiffers, `${where}: the answer names ${String(answer.operation)}`))
   const derived = deriveOperationSchemas(cat, op)
-  if (!Object.hasOwn(schemas, "Input")) out.push(bad(CAT.inputMissing, `${where}: no Input (Annex S2 rule 3)`))
-  else if (!same(schemas.Input, derived.Input)) out.push(bad(CAT.inputDiffers, `${where}: Input differs from the schema derived from the arguments (Annex S2 rule 3)`))
+  if (!Object.hasOwn(schemas, "Input")) out.push(bad(CAT.inputMissing, `${where}: no Input (ATIP-0019 8 rule 3)`))
+  else if (!same(schemas.Input, derived.Input)) out.push(bad(CAT.inputDiffers, `${where}: Input differs from the schema derived from the arguments (ATIP-0019 8 rule 3)`))
   for (const [name, schema] of Object.entries(derived)) {
     if (name === "Input") continue
     if (!Object.hasOwn(schemas, name) || !same(schemas[name], schema)) out.push(bad(CAT.layers, `${where}: ${name} differs from the layered schema the query registry derives (Annex Q6)`))
@@ -2738,8 +2738,8 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       const attempted = request?.attempted
       if (attempted !== undefined && attempted !== "~" && !(request?.operation === "schema" && code === "OPERATION_NOT_FOUND")) {
         const names = cat.collections.has(attempted)
-        if (code === "OPERATION_NOT_FOUND" && names && cat.binding !== "http") out.push(bad(ENV.requiredOrNotFound, `${attempted} is a collection: naming it without a verb is OPERATION_REQUIRED, not OPERATION_NOT_FOUND (core 4.1.2)`))
-        if (code === "OPERATION_REQUIRED" && attempted !== "" && !names) out.push(bad(ENV.requiredOrNotFound, `${attempted} is no collection: OPERATION_REQUIRED names a collection or nothing, an unknown name is OPERATION_NOT_FOUND (core 4.1.2)`))
+        if (code === "OPERATION_NOT_FOUND" && names && cat.binding !== "http") out.push(bad(ENV.requiredOrNotFound, `${attempted} is a collection: naming it without a verb is OPERATION_REQUIRED, not OPERATION_NOT_FOUND (ATIP-0018 1.2)`))
+        if (code === "OPERATION_REQUIRED" && attempted !== "" && !names) out.push(bad(ENV.requiredOrNotFound, `${attempted} is no collection: OPERATION_REQUIRED names a collection or nothing, an unknown name is OPERATION_NOT_FOUND (ATIP-0018 1.2)`))
       }
       const known = new Set([...cat.ops.keys(), ...cat.collections.keys(), ...(cat.binding === "mcp" ? MCP_TOOL_NAMES : [])])
       for (const e of asList(error.expected)) if (!known.has(String(e))) out.push(bad(ENV.expectedUnknown, `error.expected lists ${String(e)}, which the catalog does not have`))
@@ -2747,10 +2747,10 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       const named = !request ? undefined : request.operation === "schema" && code === "OPERATION_NOT_FOUND" ? (typeof request.arguments.operation === "string" ? request.arguments.operation : typeof request.arguments.collection === "string" ? request.arguments.collection : undefined) : request.attempted
       if (named !== undefined && error.expected !== undefined && !(cat.binding === "mcp" && MCP_TOOL_NAMES.every((t) => asList(error.expected).includes(t)))) {
         const want = expectedAt(cat, code === "OPERATION_REQUIRED" ? named : named)
-        if (!same(error.expected, want)) out.push(bad(ENV.expectedWrong, `error.expected ${JSON.stringify(error.expected)} is not what is valid at ${JSON.stringify(named)}: ${JSON.stringify(want)} (core 4.1.2)`))
+        if (!same(error.expected, want)) out.push(bad(ENV.expectedWrong, `error.expected ${JSON.stringify(error.expected)} is not what is valid at ${JSON.stringify(named)}: ${JSON.stringify(want)} (ATIP-0018 1.2)`))
       }
       if (named === undefined && error.expected !== undefined && cat.binding !== "mcp" && asList(error.expected).every((e) => known.has(String(e))) && ![undefined, ...cat.collections.keys()].some((c) => same(error.expected, expectedAt(cat, c))))
-        out.push(bad(ENV.expectedWrong, `error.expected ${JSON.stringify(error.expected)} is valid at no point of the catalog: the root operation ids then the collection names, or the operation ids of one collection, in tree order (core 4.1.2)`))
+        out.push(bad(ENV.expectedWrong, `error.expected ${JSON.stringify(error.expected)} is valid at no point of the catalog: the root operation ids then the collection names, or the operation ids of one collection, in tree order (ATIP-0018 1.2)`))
     }
     if (error.refused === true && meta.work !== undefined) out.push(bad(ENV.refusalWork, "a refusal carries no meta.work"))
     for (const [i, d] of asList(error.details).entries()) {
@@ -2761,7 +2761,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       if (isObject(d.hint)) out.push(...hintProblems(cat, d.hint, `error.details[${i}].hint`))
       out.push(...fieldProblems(cat, d, opId, request, `error.details[${i}]`))
     }
-    // a WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (core 11.2, binding-mcp 2.1.3)
+    // a WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (ATIP-0021 2.1, core 11.2, binding-mcp 2.1.3)
     if (isObject(error.hint) && error.reason === "WRONG_TOOL") {
       if (error.hint.operation !== undefined && !cat.ops.has(String(error.hint.operation))) out.push(bad(HNT.operation, `error.hint: the hint's operation ${String(error.hint.operation)} is not in the catalog`))
     } else if (isObject(error.hint)) out.push(...hintProblems(cat, error.hint, "error.hint"))

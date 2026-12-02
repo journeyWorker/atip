@@ -11,7 +11,7 @@ import { acme } from "./acme.ts";
 
 const error = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
 
-describe("empty control strings (core 4.3.1)", () => {
+describe("empty control strings (ATIP-0019 4.1)", () => {
   test("an empty planDigest is PLAN_STALE", async () => {
     const answer = await acme().handle("http", {
       operation: "members.purge",
@@ -29,7 +29,7 @@ describe("empty control strings (core 4.3.1)", () => {
     });
   });
 
-  test("an idempotencyKey of 1 to 255 printable ASCII characters is the whole domain (core 4.3.1)", async () => {
+  test("an idempotencyKey of 1 to 255 printable ASCII characters is the whole domain (ATIP-0019 4.1)", async () => {
     for (const idempotencyKey of ["", "two words", "tab\t", "é", "k".repeat(256)]) {
       const answer = await acme().handle("http", { operation: "deploys.create", arguments: { environment: "staging", idempotencyKey } });
       expect(error(answer)).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/idempotencyKey" });

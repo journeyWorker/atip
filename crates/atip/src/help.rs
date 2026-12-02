@@ -9,9 +9,9 @@
 //! before clap has parsed it, and [`Request::refusal`] builds the refusal.
 //!
 //! [`resolve`] and [`require_operation`] are the resolution itself, for the request that is not a help request: the
-//! first word is a root operation or a collection, the second a verb of the collection (core 4.1.1); a word that names
+//! first word is a root operation or a collection, the second a verb of the collection (ATIP-0018 1.1); a word that names
 //! nothing is `OPERATION_NOT_FOUND`, and a request that stops at a collection or names nothing is `OPERATION_REQUIRED`.
-//! Both list in `expected` the ids valid at that position ([`Catalog::expected_at`], core 4.1.2), and
+//! Both list in `expected` the ids valid at that position ([`Catalog::expected_at`], ATIP-0018 1.2), and
 //! `OPERATION_NOT_FOUND` adds the nearest of them as `suggestions`. [`leaf`] follows a clap parse to the command whose
 //! arguments [`crate::input`] reads.
 
@@ -113,7 +113,7 @@ fn schema_hint(resolved: &Resolved, text: &str) -> Hint {
     Hint::operation("schema", resolved.schema_arguments()).with_text(text)
 }
 
-/// Resolves the command words `words` over the CLI catalog (CLI binding 2.1, core 4.1.2): the first word is a root
+/// Resolves the command words `words` over the CLI catalog (CLI binding 2.1, ATIP-0018 1.2): the first word is a root
 /// operation or a collection, the second the verb of a collection's operation. There are no aliases and no
 /// abbreviations (Annex S1 items 4 and 5).
 ///
@@ -165,7 +165,7 @@ fn not_found(catalog: &Catalog, attempted: &str, word: &str, collection: Option<
 /// The id of the operation `words` name over the CLI catalog.
 ///
 /// # Errors
-/// `OPERATION_NOT_FOUND` as [`resolve`]; `OPERATION_REQUIRED` (core 4.1.2) when the words stop at a collection or name
+/// `OPERATION_NOT_FOUND` as [`resolve`]; `OPERATION_REQUIRED` (ATIP-0018 1.2) when the words stop at a collection or name
 /// nothing, with `expected` the collection's operation ids (the root operations and collections at the root) and a hint
 /// to `schema` there. With the error, what the words resolved to: the answer's `meta.operation` is the collection, none
 /// at the root or for an unknown word.

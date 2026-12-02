@@ -1,6 +1,6 @@
 /**
- * The domain profile of Annex V: which keywords a domain of each value type takes (V1), the I-Regexp form of a pattern
- * (V2) and the safe bounds of an integer (V3). `defineTool` refuses an argument whose domain leaves it, whatever schema
+ * The domain profile of ATIP-0020: which keywords a domain of each value type takes (ATIP-0020 2), the I-Regexp form of a pattern
+ * (ATIP-0020 3) and the safe bounds of an integer (ATIP-0019 2). `defineTool` refuses an argument whose domain leaves it, whatever schema
  * library derived the domain, so that every catalog a tool serves is one a caller can check locally.
  */
 import { isJsonObject, type JsonObject } from "./json.ts";
@@ -35,7 +35,7 @@ const CATEGORY = /^(L[lmotu]?|M[cen]?|N[dlo]?|P[cdefios]?|Z[lps]?|S[ckmo]?|C[cfn
 class PatternProblem extends Error {}
 
 /**
- * Why the body of a domain pattern leaves the I-Regexp syntax (RFC 9485) with the restrictions of Annex V2: no `|`
+ * Why the body of a domain pattern leaves the I-Regexp syntax (RFC 9485) with the restrictions of ATIP-0020 3: no `|`
  * outside parentheses, no `.`, `^` or `$` outside a character class, no `\-` outside a class, no `&&` or `~~` inside
  * one; besides the general categories, the one binary property `White_Space`. `undefined` when it keeps to it.
  */
@@ -149,23 +149,23 @@ const patternBodyProblem = (body: string): string | undefined => {
   return undefined;
 };
 
-/** Why a domain leaves the profile of its value type (Annex V1-V3), or `undefined`. */
+/** Why a domain leaves the profile of its value type (ATIP-0020 2 and 3, ATIP-0019 2), or `undefined`. */
 export const domainProblem = (valueType: ValueType, domain: JsonObject, nested = false): string | undefined => {
   for (const [key, value] of Object.entries(domain)) {
     if (ANNOTATIONS.includes(key)) continue;
-    if (!PROFILE[valueType].includes(key)) return `the domain keyword ${key} is outside the profile of a ${valueType} argument (Annex V1)`;
+    if (!PROFILE[valueType].includes(key)) return `the domain keyword ${key} is outside the profile of a ${valueType} argument (ATIP-0020 2)`;
     if (key === "pattern") {
       const pattern = String(value);
       const body = pattern.length >= 2 && pattern.startsWith("^") && pattern.endsWith("$") ? pattern.slice(1, -1) : undefined;
       const problem = body === undefined ? "is not ^…$" : patternBodyProblem(body);
-      if (problem !== undefined) return `the pattern ${pattern} ${problem} (Annex V2)`;
+      if (problem !== undefined) return `the pattern ${pattern} ${problem} (ATIP-0020 3)`;
     }
-    if (NUMERIC.includes(key) && (typeof value !== "number" || !Number.isFinite(value))) return `${key} is no finite number (Annex V3)`;
-    if (key === "multipleOf" && !((value as number) > 0)) return "multipleOf is positive (Annex V1)";
+    if (NUMERIC.includes(key) && (typeof value !== "number" || !Number.isFinite(value))) return `${key} is no finite number (ATIP-0019 2)`;
+    if (key === "multipleOf" && !((value as number) > 0)) return "multipleOf is positive (ATIP-0020 2)";
     if (valueType === "integer" && NUMERIC.includes(key) && key !== "multipleOf" && Math.abs(value as number) > SAFE_INTEGER)
-      return `the integer bound ${key} ${String(value)} is outside ±(2^53-1) (Annex V3)`;
+      return `the integer bound ${key} ${String(value)} is outside ±(2^53-1) (ATIP-0019 2)`;
     if ((key === "enum" || key === "const") && [value].flat().some((item) => typeof item === "object" && item !== null))
-      return `${key} takes scalar values only (Annex V1)`;
+      return `${key} takes scalar values only (ATIP-0020 2)`;
     if (valueType === "json" && !nested && key === "properties" && isJsonObject(value))
       for (const child of Object.values(value)) {
         const problem = isJsonObject(child) ? domainProblem("json", child, true) : undefined;

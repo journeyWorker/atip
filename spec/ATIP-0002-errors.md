@@ -39,7 +39,7 @@ Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`.
   batch). An error about an operation id that did not resolve omits `field`. An `INPUT_INVALID` error about an argument
   SHOULD carry `field`.
 - `hint` (OPTIONAL): an object `{text?, operation?, arguments?, missing?}` telling the caller or user how to recover
-  (`spec/core.md` 11.2). When `INPUT_INVALID` has no `field`, `hint` SHOULD point to `schema` for the resolved operation (or root
+  (ATIP-0021 2.1). When `INPUT_INVALID` has no `field`, `hint` SHOULD point to `schema` for the resolved operation (or root
   `schema` when no operation resolved).
 - `expected` (OPTIONAL): non-empty array of valid strings when a closed set or bound applies. On a refusal for an
   unknown argument (`UNKNOWN_ARGUMENT`) or a missing required argument (`MISSING_ARGUMENT`), `expected` MUST list every
@@ -193,7 +193,7 @@ situations:
   - `RELATION_NOT_ALLOWED`: a key in `include` is not a declared relation in `query.relations` (`spec/annex-query.md`
     Q5); `expected` lists the declared relation names.
   - `CONSTRAINT`: a multi-argument constraint in `constraints` failed and declared no custom `code`.
-  - `CONTROL_IN_DOCUMENT`: a control argument (`spec/core.md` 4.3.2) appeared inside a CLI `--input` document or batch item.
+  - `CONTROL_IN_DOCUMENT`: a control argument (ATIP-0019 4.2) appeared inside a CLI `--input` document or batch item.
   - `UNREADABLE` (CLI): the `--input` file could not be read.
   - `STDIN_TTY` (CLI): `--input -` was given when stdin is a terminal.
   - `BATCH_UNSUPPORTED` (CLI): an array or NDJSON batch was given to an operation without `input.batch: true`.

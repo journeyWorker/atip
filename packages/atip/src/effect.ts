@@ -153,7 +153,7 @@ declare module "effect/Schema" {
     interface Augment {
       /** The command-line facts of an argument (binding-cli 2.3): `position`, `short`, `env`, `valueName`, … */
       readonly cli?: CliFacts | undefined;
-      /** What an argument's default means when its value alone does not say it (core 12.5.1). */
+      /** What an argument's default means when its value alone does not say it (ATIP-0019 5.1). */
       readonly defaultNote?: string | undefined;
     }
   }
@@ -168,10 +168,10 @@ const tagged = <S extends Schema.Top>(schema: S, tag: Tag): S =>
  */
 export const sharedArgument = <S extends Schema.Top>(name: string, schema: S): S => tagged(schema, { kind: "shared", name });
 
-/** A `path` argument (core 4.2.1): a string naming a file-system path, only in catalogs whose caller shares the files. */
+/** A `path` argument (ATIP-0019 1.1): a string naming a file-system path, only in catalogs whose caller shares the files. */
 export const pathArgument = (): Schema.String => tagged(Schema.String, { kind: "path" });
 
-/** A `json` argument (core 4.2.1): any JSON value but a top-level `null`, restricted by `domain` (Annex V1). */
+/** A `json` argument (ATIP-0019 1.1): any JSON value but a top-level `null`, restricted by `domain` (ATIP-0020 2). */
 export const jsonArgument = (domain: JsonObject = {}) =>
   tagged(
     Schema.Json.check(
@@ -189,9 +189,9 @@ const reservedArgument = <S extends Schema.Top>(name: string, schema: S): S => t
 const queryObject = Schema.Record(Schema.String, Schema.Json);
 
 /**
- * The reserved arguments in their fixed shapes (core 4.3.1), listed by name in the operation document. An operation
- * that gives one a default or its own help declares it in full under the same name instead (core 12.5.1). `id` is the
- * item an operation on one item acts on, `parent` the item of the parent collection (core 4.1.2); `where`, `sort` and
+ * The reserved arguments in their fixed shapes (ATIP-0019 4.1), listed by name in the operation document. An operation
+ * that gives one a default or its own help declares it in full under the same name instead (ATIP-0019 5.1). `id` is the
+ * item an operation on one item acts on, `parent` the item of the parent collection (ATIP-0018 1.2); `where`, `sort` and
  * `include` are the query arguments of a read on a collection with a query registry (core 8.3).
  */
 export const reserved = {
@@ -201,7 +201,7 @@ export const reserved = {
   sort: reservedArgument("sort", Schema.optionalKey(Schema.Array(Schema.String))),
   include: reservedArgument("include", Schema.optionalKey(queryObject)),
   commit: reservedArgument("commit", Schema.optionalKey(Schema.Boolean)),
-  // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (core 4.3.1)
+  // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (ATIP-0019 4.1)
   planDigest: reservedArgument("planDigest", Schema.optionalKey(Schema.String)),
   limit: reservedArgument("limit", Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)))),
   cursor: reservedArgument("cursor", Schema.optionalKey(Schema.String)),

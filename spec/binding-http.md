@@ -47,7 +47,7 @@ under `{base}` (`{base}/v1/...`). The protocol contract version (`atip/2`, `2.0`
 
 2.1.2. **Route folding from the operation declaration.** Every operation's HTTP path and method follow mechanically from
 its `{collection}.{verb}` name, its `effect`, its `on` scope (`"collection"` or `"item"`), and its collection's
-`parent` and `singleton` properties (`spec/core.md` 4.1); nothing is chosen per route:
+`parent` and `singleton` properties (ATIP-0018 1.2); nothing is chosen per route:
 
 | Operation declaration | HTTP method(s) | Route under `{base}` |
 |---|---|---|
@@ -71,9 +71,9 @@ percent-decodes each segment once. A path with dot-segments (`.`, `..`, or their
 the path RFC 3986 §5.2.4 reduces it to, and many stacks deliver only the reduced path (the Fetch `Request` of Bun,
 Deno and Workers does); the server then answers the reduced path. The server applies no reduction of its own: a `.` or
 `..` segment that does reach it in the position of an `id` or `parent` is that value, and is refused under
-`spec/core.md` 4.1.4. What keeps a dot-segment from selecting another resource is the caller's side of that rule: a
+ATIP-0018 1.4. What keeps a dot-segment from selecting another resource is the caller's side of that rule: a
 tool issues no such `id`, and a client refuses to render one into a path (3.3). The server then matches
-the segments from left to right against the HTTP catalog using the collision rules R1–R5 of `spec/core.md` 4.1.3:
+the segments from left to right against the HTTP catalog using the collision rules R1–R5 of ATIP-0018 1.3:
 
 - After `/{surface}`, a segment matches either a root operation `verb` or a `collection` (disjoint by R1).
 - After `/{surface}/{collection}`, a segment that equals the `verb` of an action with `on: "collection"` on that
@@ -82,8 +82,7 @@ the segments from left to right against the HTTP catalog using the collision rul
 - After `/{surface}/{collection}/{id}`, a segment matches either the `verb` of an action with `on: "item"` on that
   collection or a child collection whose `parent` is `{collection}` (disjoint by R3).
 - A request to bare `{base}` or `{base}/{surface}` (or `{base}/{surface}/`) names no operation and is refused with HTTP
-  `400 Bad Request` and `OPERATION_REQUIRED`, `expected` listing the root operations and collections (`spec/core.md`
-  4.1.2). Because on HTTP the method is the verb, no other path returns `OPERATION_REQUIRED`.
+  `400 Bad Request` and `OPERATION_REQUIRED`, `expected` listing the root operations and collections (ATIP-0018 1.2). Because on HTTP the method is the verb, no other path returns `OPERATION_REQUIRED`.
 - Any other path that matches no operation route in the HTTP catalog is a missing resource (RFC 9110) and is refused
   with HTTP `404 Not Found` and `OPERATION_NOT_FOUND`. That includes a path that names a known collection which has no
   collection-scoped route (such as `/{surface}/c` when `c` offers only item-scoped operations), a path with an empty
@@ -95,7 +94,7 @@ the segments from left to right against the HTTP catalog using the collision rul
   `expected` of the `404` lists the operation ids of
   the deepest collection the path resolved before the segment that matched nothing (`/{surface}/members/7/nope` lists
   the `members.*` operation ids; `/{surface}/pages/3/comments/9/nope` lists `comments.*`), or the root list of
-  `spec/core.md` 4.1.2 when no collection resolved (`/{surface}/nope`) (subject to the authentication ordering of Table
+  ATIP-0018 1.2 when no collection resolved (`/{surface}/nope`) (subject to the authentication ordering of Table
   T10 in 4.3, so unauthenticated requests to a closed deployment receive `401` instead).
 
 ### 2.2. `GET` or `QUERY` for `read` operations
@@ -196,7 +195,7 @@ A caller renders a core step `{operation, arguments}` into an HTTP request using
    `update`, `delete`, or an action with `on: "item"` on a non-singleton collection), verify that each value matches
    `^[A-Za-z0-9._~-]+$`, is neither `"."` nor `".."`, for `id` does not equal the verb of any `on: "collection"` action
    on that collection, and for `parent` does not equal the verb of any `on: "collection"` action on the parent
-   collection (`spec/core.md` 4.1.3 R2, 4.1.4). Refuse to render if any check fails.
+   collection (ATIP-0018 1.3 R2, 1.4). Refuse to render if any check fails.
 2. **Build the URL path:**
    - For a root operation (`operation` has no `.`): `{base}/{surface}/{operation}`.
    - For a collection operation `c.verb`: start with `{base}/{surface}` (if `c` declares `parent: "p"`, append
@@ -349,8 +348,7 @@ never hand-written:
      (`"read"`, `"write"`, `"destructive"`), and `x-atip-idempotency` (when `idempotency` is present).
    - **`parameters`**: ordered as path parameters first in path order (`parent`, then item `id`, when present in the
      route), then query parameters (`in: "query"`) for each of the six control arguments the operation accepts in the
-     order of the control-argument table (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`, `spec/core.md`
-     4.3.1), then, on `post`, `patch` or `delete` operations that accept `idempotencyKey`, the header parameter
+     order of the control-argument table (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`, ATIP-0019 4.1), then, on `post`, `patch` or `delete` operations that accept `idempotencyKey`, the header parameter
      (`in: "header"`, `name: "Idempotency-Key"`). Each parameter's `schema` is taken from `Input.properties`
      (`Input.properties.idempotencyKey` for `Idempotency-Key`), and every parameter object carries `required`
      explicitly: `true` on a path parameter, and the argument's `required` (`true` or `false`) on a query or header

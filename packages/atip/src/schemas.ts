@@ -1,8 +1,8 @@
 /**
  * The library-neutral side of an operation's schemas (D51). A schema of zod or of Effect Schema reaches the package
- * through its `SchemaAdapter`; from there one code path derives the catalog's argument objects (core 12.5.1) and their
- * domains (Annex V), publishes the output schemas, checks that everything published stays within Annex S2 rule 17 and
- * the domain profile of Annex V, and decodes an input document for the handler.
+ * through its `SchemaAdapter`; from there one code path derives the catalog's argument objects (ATIP-0019 5.1) and their
+ * domains (ATIP-0020), publishes the output schemas, checks that everything published stays within Annex S2 rule 17 and
+ * the domain profile of ATIP-0020, and decodes an input document for the handler.
  */
 import { propertySchema } from "./input.ts";
 import { domainProblem, orderedDomain } from "./domain.ts";
@@ -115,7 +115,7 @@ const tagOf = (node: JsonObject | undefined): Tag | undefined => {
 };
 
 /**
- * The argument object one member of an input schema derives under `name` (core 12.5.1), whatever its library: the value
+ * The argument object one member of an input schema derives under `name` (ATIP-0019 5.1), whatever its library: the value
  * type and domain from the member's JSON Schema, `required` and `default` from decoding a document without it, `help`
  * and the CLI facts from its metadata. Throws, naming the argument, on what the catalog cannot say.
  */
@@ -128,8 +128,8 @@ const deriveArgument = (
   meta: Readonly<Record<string, unknown>>,
 ): ArgumentDocument => {
   if (!ARGUMENT_NAME.test(name) || name.endsWith("Id"))
-    throw new Error(`${where}: an argument name is lower camelCase and does not end in Id (core 4.1.4)`);
-  if (["json", "input", "help", "version"].includes(name)) throw new Error(`${where}: the name is reserved for a CLI flag (core 4.3.3)`);
+    throw new Error(`${where}: an argument name is lower camelCase and does not end in Id (ATIP-0018 1.4)`);
+  if (["json", "input", "help", "version"].includes(name)) throw new Error(`${where}: the name is reserved for a CLI flag (ATIP-0019 4.3)`);
   const object = adapter.objectOf(name, field);
   const tag = tagOf(meta as JsonObject);
   // required and the default: what decoding a document without the argument gives, twice, so a default computed at
@@ -161,14 +161,14 @@ const deriveArgument = (
     const unpublished = adapter.unpublished(field);
     if (unpublished !== undefined)
       throw new Error(
-        `${where}: its ${adapter.library} schema checks ${unpublished}, which its JSON Schema leaves out; a domain states every check (Annex V1), so make it a validator`,
+        `${where}: its ${adapter.library} schema checks ${unpublished}, which its JSON Schema leaves out; a domain states every check (ATIP-0020 2), so make it a validator`,
       );
     let element: JsonObject = property;
     if (element["type"] === "array" && isJsonObject(element["items"])) {
       // a repeatable argument restricts each value; a restriction of the list (minItems, uniqueItems) has no domain
       const listKeyword = Object.keys(element).find((key) => key !== "type" && key !== "items" && !notDomain(key));
       if (listKeyword !== undefined)
-        throw new Error(`${where}: ${listKeyword} restricts the list of a repeatable argument, which no domain states (Annex V1); make it a validator`);
+        throw new Error(`${where}: ${listKeyword} restricts the list of a repeatable argument, which no domain states (ATIP-0020 2); make it a validator`);
       repeatable = true;
       element = element["items"];
     }
@@ -187,14 +187,14 @@ const deriveArgument = (
       if (json["maximum"] === SAFE_INTEGER) delete json["maximum"];
     } else
       throw new Error(
-        `${where}: its JSON Schema ${JSON.stringify(element)} is no argument value type (core 4.2.1); a union is no argument (in Effect Schema, Schema.optional and Schema.Number are unions: use Schema.optionalKey and Schema.Finite), and JSON is a jsonArgument`,
+        `${where}: its JSON Schema ${JSON.stringify(element)} is no argument value type (ATIP-0019 1.1); a union is no argument (in Effect Schema, Schema.optional and Schema.Number are unions: use Schema.optionalKey and Schema.Finite), and JSON is a jsonArgument`,
       );
     domain = json;
   }
   const problem = domainProblem(valueType, domain);
   if (problem !== undefined) throw new Error(`${where}: ${problem}`);
   if (hasDefault) {
-    // the default is checked as a caller's value is: against the argument's property in Input (core 4.2.2)
+    // the default is checked as a caller's value is: against the argument's property in Input (ATIP-0019 3.1)
     const inputProperty = propertySchema({
       name,
       ...(valueType === "string" ? {} : { valueType }),
@@ -210,14 +210,14 @@ const deriveArgument = (
   }
   const cli = isJsonObject(meta["cli"]) ? (meta["cli"] as CliFacts) : undefined;
   const help = meta["description"];
-  if (typeof help !== "string" || help === "") throw new Error(`${where}: give it a description (help, core 12.5.1)`);
+  if (typeof help !== "string" || help === "") throw new Error(`${where}: give it a description (help, ATIP-0019 5.1)`);
   if (cli?.count === true) {
     if (valueType !== "integer" || repeatable) throw new Error(`${where}: cli.count is for one integer`);
     if (hasDefault && defaultValue === 0) hasDefault = false;
     optional = true;
   }
   if (valueType === "boolean") {
-    if (hasDefault && defaultValue !== false) throw new Error(`${where}: a boolean defaults to false (core 4.2.1)`);
+    if (hasDefault && defaultValue !== false) throw new Error(`${where}: a boolean defaults to false (ATIP-0019 1.1)`);
     hasDefault = false;
     optional = true;
   }
@@ -258,14 +258,14 @@ export const argumentEntries = (
     if (tag?.kind === "reserved" || tag?.kind === "shared") {
       if (tag.name !== name) throw new Error(`${where}: the ${tag.kind} argument ${tag.name} keeps its name`);
       entries.push(name);
-      // a reserved argument in its fixed shape is named, never derived: it has no help of its own (core 4.2.2)
+      // a reserved argument in its fixed shape is named, never derived: it has no help of its own (ATIP-0019 3.1)
       if (tag.kind === "shared") shared.push(deriveArgument(adapter, where, name, field, property, meta));
       continue;
     }
     const document = deriveArgument(adapter, where, name, field, property, meta);
     const fixed = RESERVED[name];
     if (fixed !== undefined && (document.valueType ?? "string") !== fixed.valueType)
-      throw new Error(`${where}: the reserved argument keeps its value type ${fixed.valueType} (core 4.3.1)`);
+      throw new Error(`${where}: the reserved argument keeps its value type ${fixed.valueType} (ATIP-0019 4.1)`);
     entries.push(document);
   }
   return { entries, shared };

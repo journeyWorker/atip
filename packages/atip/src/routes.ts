@@ -47,7 +47,7 @@ export const routeTemplate = (segments: ReadonlyArray<RouteSegment>): string =>
 /**
  * The arguments that never travel in an operation's body (binding-http Table T2): the controls, the idempotency key,
  * and its path parameters: `parent` of a nested collection, `id` only on an item (on `create` or a collection action
- * a client-chosen `id` is an ordinary body argument, core 4.1.5).
+ * a client-chosen `id` is an ordinary body argument, ATIP-0018 1.5).
  */
 export const bodyless = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<string> => [
   ...CONTROL_ORDER,
@@ -191,7 +191,7 @@ export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: 
  * Why a step's `id` or `parent` cannot travel in its operation's path (binding-http 3.3 step 1), or `undefined`: a
  * parameter the path needs and the step lacks, a value outside `^[A-Za-z0-9._~-]+$`, a dot-segment, or the verb of an
  * `on: "collection"` action on the collection the segment follows, which the server would resolve to that action
- * (core 4.1.3 R2).
+ * (ATIP-0018 1.3 R2).
  */
 export const pathParamFailure = (catalog: Catalog, operation: CatalogOperation, args: JsonObject): string | undefined => {
   const segments = routeSegments(catalog, operation);

@@ -54,7 +54,7 @@ impl Table {
     }
 }
 
-/// Where an operation stands in its collection (core 4.1.2, 4.1.5).
+/// Where an operation stands in its collection (ATIP-0018 1.2, 1.5).
 #[derive(Debug, Clone, Copy, Default)]
 struct Scope {
     /// It acts on one item of a non-singleton collection.
@@ -85,7 +85,7 @@ fn has_fields(row: &Op) -> bool {
 }
 
 /// Whether the projected argument has exactly the shape of the reserved argument of its name as the operation names it
-/// (core 4.3.1, 12.5.1), help aside: without help of its own it is then named, not defined.
+/// (ATIP-0019 4.1, 5.1), help aside: without help of its own it is then named, not defined.
 fn is_bare(argument: &Argument, item: bool) -> bool {
     let Some(reserved) = reserved_in(&argument.name, item, true) else {
         return false;
@@ -327,20 +327,20 @@ fn operation(
     let names: BTreeSet<&str> = full.iter().map(name_of).collect();
     if scope.item && !names.contains("id") {
         return Err(problem(
-            "an operation on an item takes the reserved argument `id` (core 4.1.5)".to_string(),
+            "an operation on an item takes the reserved argument `id` (ATIP-0018 1.5)".to_string(),
         ));
     }
     if scope.singleton && names.contains("id") {
         return Err(problem(
-            "an operation of a singleton takes no `id` (core 4.1.2)".to_string(),
+            "an operation of a singleton takes no `id` (ATIP-0018 1.2)".to_string(),
         ));
     }
     if scope.nested && !names.contains("parent") {
-        return Err(problem("every operation of a collection with a `parent` takes the reserved argument `parent` (core 4.1.2)".to_string()));
+        return Err(problem("every operation of a collection with a `parent` takes the reserved argument `parent` (ATIP-0018 1.2)".to_string()));
     }
     if !scope.nested && names.contains("parent") {
         return Err(problem(
-            "only an operation of a collection with a `parent` takes `parent` (core 4.1.2)"
+            "only an operation of a collection with a `parent` takes `parent` (ATIP-0018 1.2)"
                 .to_string(),
         ));
     }
@@ -577,11 +577,11 @@ fn declared_collections(table: &Table) -> Result<Vec<(&str, &Collection)>, Probl
             if table.level == Level::L1 {
                 return Err(table_problem(
                     name,
-                    "`skills` is the guide collection of an L2 tool (core 4.1.3 R5, 12.8)",
+                    "`skills` is the guide collection of an L2 tool (ATIP-0018 1.3 R5, core 12.8)",
                 ));
             }
             if *collection != SKILLS {
-                return Err(table_problem(name, "the crate supplies the collection `skills`: the table only places it, with `Collection::new()` (core 4.1.3 R5)"));
+                return Err(table_problem(name, "the crate supplies the collection `skills`: the table only places it, with `Collection::new()` (ATIP-0018 1.3 R5)"));
             }
             order.push((name, &SKILLS));
             continue;
@@ -595,7 +595,7 @@ fn declared_collections(table: &Table) -> Result<Vec<(&str, &Collection)>, Probl
                 ));
             };
             if parent.parent.is_some() || parent.singleton || parent_name == "skills" {
-                return Err(table_problem(name, format!("its parent `{parent_name}` has no parent, is no singleton and is not `skills` (core 4.1.2)")));
+                return Err(table_problem(name, format!("its parent `{parent_name}` has no parent, is no singleton and is not `skills` (ATIP-0018 1.2)")));
             }
         }
         if let Some(item) = &collection.item {
@@ -634,7 +634,7 @@ fn scope_of(
         if row.on.is_some() {
             return Err(table_problem(
                 id,
-                "a root operation has no `on` (core 4.1.5)",
+                "a root operation has no `on` (ATIP-0018 1.5)",
             ));
         }
         return Ok(Scope::default());
@@ -643,7 +643,7 @@ fn scope_of(
     if standard == row.on.is_some() {
         return Err(table_problem(
             id,
-            "an action on a collection declares `on`, and a standard verb does not (core 4.1.5)",
+            "an action on a collection declares `on`, and a standard verb does not (ATIP-0018 1.5)",
         ));
     }
     if collection.singleton
@@ -651,14 +651,14 @@ fn scope_of(
     {
         return Err(table_problem(
             id,
-            "a singleton offers `get`, `update` and actions on the collection (core 4.1.2)",
+            "a singleton offers `get`, `update` and actions on the collection (ATIP-0018 1.2)",
         ));
     }
     if row.on == Some(On::Item) && children.contains(&verb) {
         return Err(table_problem(
             id,
             format!(
-                "an action on an item has the name of a child collection of `{}` (core 4.1.3 R3)",
+                "an action on an item has the name of a child collection of `{}` (ATIP-0018 1.3 R3)",
                 named.unwrap_or_default()
             ),
         ));
@@ -688,17 +688,17 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         .map(|node| node.id.as_str())
         .collect();
 
-    // The reserved names (core 4.1.3 R5) and the crate's operations.
+    // The reserved names (ATIP-0018 1.3 R5) and the crate's operations.
     if let Some((name, _)) = tree.collections.iter().find(|(name, _)| name == "schema") {
         return Err(unsupported(
             name,
-            "`schema` is the root self-description operation, never a collection (core 4.1.3 R5)",
+            "`schema` is the root self-description operation, never a collection (ATIP-0018 1.3 R5)",
         ));
     }
     if ids.contains("skills") {
         return Err(unsupported(
             "skills",
-            "`skills` is the guide collection, never a root operation (core 4.1.3 R5)",
+            "`skills` is the guide collection, never a root operation (ATIP-0018 1.3 R5)",
         ));
     }
     let skills_ops: Vec<&str> = ids
@@ -710,11 +710,11 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         Level::L1 if !skills_ops.is_empty() => {
             return Err(unsupported(
                 "skills",
-                "`skills` is the guide collection of an L2 tool (core 4.1.3 R5, 12.8)",
+                "`skills` is the guide collection of an L2 tool (ATIP-0018 1.3 R5, core 12.8)",
             ));
         }
         Level::L2 if skills_ops != ["skills.get", "skills.list"] => {
-            return Err(table_problem("skills", "an L2 tree has the collection `skills` with `get` and `list` and nothing else: add `project::skills_command()` (core 4.1.3 R5, 12.8)"));
+            return Err(table_problem("skills", "an L2 tree has the collection `skills` with `get` and `list` and nothing else: add `project::skills_command()` (ATIP-0018 1.3 R5, core 12.8)"));
         }
         _ => {}
     }
@@ -767,7 +767,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
             return Err(unsupported(
                 name,
                 format!(
-                    "a collection takes no argument of its own, and has `{}` (core 4.1.2)",
+                    "a collection takes no argument of its own, and has `{}` (ATIP-0018 1.2)",
                     arg::name_of(arg)
                 ),
             ));
@@ -880,7 +880,7 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
         if reserved_argument(name).is_some() {
             return Err(table_problem(
                 "",
-                format!("`{name}` is a reserved argument: it is not shared (core 4.3.1)"),
+                format!("`{name}` is a reserved argument: it is not shared (ATIP-0019 4.1)"),
             ));
         }
         shared.insert(name.clone(), None);

@@ -1,5 +1,5 @@
 /**
- * The derived `Input` schema of an operation (core 4.2.2): one property per argument of its full argument set, from the
+ * The derived `Input` schema of an operation (ATIP-0019 3.1): one property per argument of its full argument set, from the
  * argument's value type, `possibleValues`, `domain`, `help` and `default`; `where` and `include` as references to the
  * layered query schemas (Annex Q6), and `limit` bounded by the collection's `query.limits.maxLimit`.
  */
@@ -10,7 +10,7 @@ import { type ArgumentDocument, SAFE_INTEGER } from "./operation.ts";
 /** An argument of a full argument set: its own object, or a reserved one named by string (no `help`). */
 export type AnyArgument = ArgumentDocument | Omit<ArgumentDocument, "help">;
 
-/** The schema of one argument's value (core 4.2.2): its value type, `possibleValues` and `domain`. */
+/** The schema of one argument's value (ATIP-0019 3.1): its value type, `possibleValues` and `domain`. */
 export const valueSchema = (argument: Pick<AnyArgument, "valueType" | "possibleValues" | "domain">): JsonObject => {
   const domain = argument.domain ?? {};
   const type = argument.valueType ?? "string";
@@ -27,7 +27,7 @@ export const valueSchema = (argument: Pick<AnyArgument, "valueType" | "possibleV
   return { ...base, ...domain };
 };
 
-/** The property of one argument in `Input` (core 4.2.2); `query` is the registry of the operation's collection. */
+/** The property of one argument in `Input` (ATIP-0019 3.1); `query` is the registry of the operation's collection. */
 export const propertySchema = (argument: AnyArgument, query?: QueryRegistry): JsonObject => {
   if (argument.name === "where") return { $ref: "#/schemas/Where" };
   if (argument.name === "include") return { $ref: "#/schemas/Include" };
@@ -41,7 +41,7 @@ export const propertySchema = (argument: AnyArgument, query?: QueryRegistry): Js
   return property;
 };
 
-/** The derived `Input` schema of a full argument set (core 4.2.2). */
+/** The derived `Input` schema of a full argument set (ATIP-0019 3.1). */
 export const deriveInput = (args: ReadonlyArray<AnyArgument>, query?: QueryRegistry): JsonObject => {
   const required = args.filter((argument) => argument.required).map((argument) => argument.name);
   return {

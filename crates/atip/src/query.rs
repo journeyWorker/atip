@@ -1,4 +1,4 @@
-//! The query profile of a request (Annex Q) and the rules on `id` and `parent` (core 4.1.4), as the first four classes
+//! The query profile of a request (Annex Q) and the rules on `id` and `parent` (ATIP-0018 1.4), as the first four classes
 //! of core 4.4 step 2 order them:
 //!
 //! - (a) [`limits`]: `query.limits` on `where` and every `include.<relation>.where` (Annex Q3): `depth`, `listItems` and
@@ -249,7 +249,7 @@ pub fn limits(catalog: &Catalog, query: &Value, arguments: QueryArguments<'_>) -
     out
 }
 
-/// Class (b): on `id` and then on `parent` (core 4.1.4, 4.1.3 R2), each a string, the pattern `^[A-Za-z0-9._~-]+$`, then
+/// Class (b): on `id` and then on `parent` (ATIP-0018 1.4, 1.3 R2), each a string, the pattern `^[A-Za-z0-9._~-]+$`, then
 /// neither `.` nor `..`, then not the verb of an action with `on: "collection"` on its collection (for `parent`, the
 /// parent collection). A value that is no string is left to the `Input` schema.
 pub fn identifiers(

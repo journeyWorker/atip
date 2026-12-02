@@ -15,7 +15,7 @@
 //! 3. **Merge** ([`merge`]): the same value given on both sides merges, a different one is `INPUT_CONFLICT`, `field`
 //!    `/<name>`.
 //! 4. **Fill** the absent arguments from `cli.env`, then from `default`; what is filled is not given for constraints.
-//! 5. **Validate** ([`validate`]) the document against the `Input` the operation's arguments derive (core 4.2.2) without a
+//! 5. **Validate** ([`validate`]) the document against the `Input` the operation's arguments derive (ATIP-0019 3.1) without a
 //!    JSON Schema validator: `UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE` (type, `possibleValues`, and the
 //!    domain, by [`domain::admits`]); several errors are listed in `details`. Then the `constraints`
 //!    ([`check_constraints`]) with their `code` or `INPUT_INVALID` (reason `CONSTRAINT`), `field` an argument the caller
@@ -23,7 +23,7 @@
 //!
 //! A batch runs steps 2–5 on every item before anything executes, and refuses with `field` `/<index>/…`.
 //!
-//! The operation is described by [`Spec`]: its full argument set (core 12.5.1) as [`doc::Argument`]s, its constraints,
+//! The operation is described by [`Spec`]: its full argument set (ATIP-0019 5.1) as [`doc::Argument`]s, its constraints,
 //! its `input` bound, and the tool's error registry, which resolves the `code` of a constraint. [`reserved`] is a
 //! reserved argument as an `Argument`, for the set a tool assembles. HTTP and MCP read the request body with
 //! [`document`]: steps 4 and 5 without argv and without `cli.env`.
@@ -46,7 +46,7 @@ use crate::plan;
 use crate::query::{self, QueryArguments};
 use crate::step::is_control;
 
-/// The names no operation defines as an argument: CLI transport flags (core 4.3.3).
+/// The names no operation defines as an argument: CLI transport flags (ATIP-0019 4.3).
 const TRANSPORT: [&str; 4] = ["json", "input", "help", "version"];
 
 /// One operation as the request processing sees it.
@@ -55,14 +55,14 @@ pub struct Spec<'a> {
     /// The operation id.
     pub operation: &'a str,
     /// The full argument set: its own, the shared and reserved ones it names, and `fields` when an output declares it
-    /// (core 12.5.1, Annex S2).
+    /// (ATIP-0019 5.1, Annex S2).
     pub arguments: &'a [Argument],
     pub constraints: &'a [Constraint],
     pub input: InputDoc,
     /// The tool's error registry, sorted by code ([`find_code`]): what a constraint's `code` resolves in.
     pub errors: &'a [CodeInfo],
     /// The catalog of the binding: the operation's collection, its `query` registry, the registries of its relations'
-    /// targets and the actions an `id` or `parent` never equals (core 4.1.3 R2, Annex Q).
+    /// targets and the actions an `id` or `parent` never equals (ATIP-0018 1.3 R2, Annex Q).
     pub catalog: &'a Catalog,
 }
 
@@ -115,7 +115,7 @@ pub struct Request {
 }
 
 impl Request {
-    /// The arguments a step carries to repeat the request (core 11.1): the whole document without what a default filled,
+    /// The arguments a step carries to repeat the request (ATIP-0021 1.1): the whole document without what a default filled,
     /// which the same operation fills again; an environment value stays, so the step runs as it stands anywhere.
     pub fn carried(&self) -> Map<String, Value> {
         self.arguments
@@ -149,7 +149,7 @@ fn framing(reason: &'static str, message: impl Into<String>) -> Error {
     invalid(reason, message).field("")
 }
 
-/// The reserved argument `name` (core 4.3.1) as an [`Argument`] with its bare fixed shape.
+/// The reserved argument `name` (ATIP-0019 4.1) as an [`Argument`] with its bare fixed shape.
 pub fn reserved(name: &str) -> Option<Argument> {
     let reserved = catalog::reserved_argument(name)?;
     let help = match name {
@@ -176,7 +176,7 @@ pub fn reserved(name: &str) -> Option<Argument> {
     Some(argument)
 }
 
-/// The reserved argument `name` as an operation that lists it by name has it (core 12.5.1, as
+/// The reserved argument `name` as an operation that lists it by name has it (ATIP-0019 5.1, as
 /// [`Catalog::reserved_in`]): `required` on `id` of an operation on an item (`item`) and on `parent`; in a CLI catalog
 /// (`cli`) the operand `cli.position: 0` on such an `id` and `cli.commaList` on `sort`.
 pub fn reserved_in(name: &str, item: bool, cli: bool) -> Option<Argument> {
@@ -197,7 +197,7 @@ pub fn reserved_in(name: &str, item: bool, cli: bool) -> Option<Argument> {
     Some(argument)
 }
 
-/// The full argument set of an operation (core 12.5.1): the arguments of `items`, a name resolved among the tree's
+/// The full argument set of an operation (ATIP-0019 5.1): the arguments of `items`, a name resolved among the tree's
 /// `shared` arguments and then the reserved ones ([`reserved_in`]: `item` for an operation on an item, `cli` in a CLI
 /// catalog), and `fields` when an output declares it.
 pub fn full_arguments(
@@ -858,7 +858,7 @@ pub fn validate(
             element(argument, value).map_err(|problem| vec![(None, problem)])
         };
         // An empty `planDigest` or `cursor` is left to the codes that govern them, `PLAN_STALE` and `CURSOR_INVALID`
-        // (core 4.3.1); an `idempotencyKey` outside its domain is refused by the domain.
+        // (ATIP-0019 4.1); an `idempotencyKey` outside its domain is refused by the domain.
         match checked {
             Ok(checked) => {
                 normal.insert(name.to_string(), checked);
@@ -1683,7 +1683,7 @@ mod tests {
         for key in ["release-42", "~", "!", longest.as_str()] {
             validate(&spec, &map(json!({ "idempotencyKey": key }))).expect("admitted");
         }
-        // core 4.3.1: the gate refuses an empty digest with PLAN_STALE, so the input document admits it
+        // ATIP-0019 4.1: the gate refuses an empty digest with PLAN_STALE, so the input document admits it
         let admitted =
             validate(&spec, &map(json!({"commit": true, "planDigest": ""}))).expect("admitted");
         assert_eq!(admitted["planDigest"], json!(""));

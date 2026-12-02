@@ -175,14 +175,19 @@
     },
     {
       "key": "next",
-      "spec": "steps",
+      "spec": "ATIP-0021",
       "anchor": "ATIP-0001 1.5",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "present": "OPTIONAL",
-        "meaning": "Runnable follow-up steps (`schema/step.schema.json`), best first (`spec/core.md` 11.1)"
+        "meaning": "Runnable follow-up steps (`schema/step.schema.json`), best first (ATIP-0021 1.1)"
       }
     },
     {

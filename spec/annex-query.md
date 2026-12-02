@@ -1,7 +1,7 @@
 # Annex Q: query profile (`atip/2`, 2.0.0-draft)
 
-Normative where `spec/core.md` 4.3.1, 8.3, 12.4 and 12.6 refer to it. This annex defines the reserved arguments
-`where`, `sort` and `include` (`spec/core.md` 4.3.1, 8.3), the `query` registry a collection declares in its collection
+Normative where ATIP-0019 4.1, `spec/core.md` 8.3, 12.4 and 12.6 refer to it. This annex defines the reserved arguments
+`where`, `sort` and `include` (ATIP-0019 4.1, `spec/core.md` 8.3), the `query` registry a collection declares in its collection
 document (`spec/core.md` 12.4), and the layered `Where` and `Include` JSON Schemas in an operation's `schemas` answer
 (`spec/core.md` 12.6).
 
@@ -10,7 +10,7 @@ document (`spec/core.md` 12.4), and the layered `Where` and `Include` JSON Schem
 1. A collection that is queried declares `query` in its collection document (`spec/core.md` 12.4):
    `{defaultSort?, fields, relations?, limits}`. Each entry in `query.fields` declares a queryable field with `name` (an
    Annex F1 field path into the collection's item), `valueType` (default `"string"`), `possibleValues` (for `"enum"`),
-   `domain` (`spec/annex-domains.md`), `repeatable` (default `false`), `operators` (a non-empty subset of the eleven
+   `domain` (ATIP-0020), `repeatable` (default `false`), `operators` (a non-empty subset of the eleven
    comparison operators), `sortable` (default `false`), and `help`.
 2. A field's declared `operators` MUST be a subset of the operators allowed for its `valueType` and `repeatable` setting
    in the table below; a catalog that declares an operator outside its row is invalid. A request that uses an operator
@@ -180,7 +180,7 @@ collection's item) narrows the selectable paths on that relation and serves as t
    schema in the `schemas` answer (`spec/core.md` 12.6) as layered definitions in the `schemas` map, using only
    `#/schemas/<Name>` references:
    - `WhereField<k>` (for each field at zero-based index `k` in `query.fields`): let $V$ be the field's value schema,
-     built from its `valueType`, `possibleValues` and `domain` exactly as `spec/core.md` 4.2.2 builds an argument's
+     built from its `valueType`, `possibleValues` and `domain` exactly as ATIP-0019 3.1 builds an argument's
      value schema. The condition object schema for the field is a closed object schema (`type: "object"`,
      `minProperties: 1`, `additionalProperties: false`) with one property per declared operator in the field's
      `operators`, derived from Q1 rule 3:
@@ -204,7 +204,7 @@ collection's item) narrows the selectable paths on that relation and serves as t
      `Where<limits.depth>`, which `Where` references and only the root uses, does not carry `minProperties: 1` (Q2
      rule 4).
    - `Where`: `{"$ref": "#/schemas/Where<limits.depth>"}`.
-2. In the operation's derived `Input` schema (`spec/core.md` 4.2.2), the `where` property is
+2. In the operation's derived `Input` schema (ATIP-0019 3.1), the `where` property is
    `{"$ref": "#/schemas/Where"}` and the `include` property is `{"$ref": "#/schemas/Include"}`, with no `description` or
    other sibling of `$ref`.
 3. An operation that accepts `include` publishes `Include` in `schemas` the same way: a closed object schema
@@ -213,7 +213,7 @@ collection's item) narrows the selectable paths on that relation and serves as t
    `additionalProperties: false`) with no `required` (so `include: {"owners": {}}` is valid and includes the relation
    with its defaults) and these properties:
    - `fields`: the schema the reserved argument `fields` has in `Input` (`{type: "array", items: {type: "string"}}`,
-     `spec/core.md` 4.2.2, 4.3.1). The selectable paths of the relation are enforced by the tool (Q5 rule 2) and are
+     ATIP-0019 3.1, 4.1). The selectable paths of the relation are enforced by the tool (Q5 rule 2) and are
      not published in the schema.
    - `where`: `{"$ref": "#/schemas/WhereRelation<m>Level<target.limits.depth>"}`, present only when relation `m` has
      `many: true` and its target collection declares `query`. When present, the target collection's field conditions and

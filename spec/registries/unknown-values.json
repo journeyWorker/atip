@@ -103,11 +103,16 @@
     },
     {
       "key": "valueType",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "An argument's or queryable field's `valueType`",
         "caller": "Leaves the argument or field out; if `required: true`, the operation is not callable"
@@ -121,7 +126,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "in": "A constraint's `rule`, a query operator, a domain keyword or JSON type, or a `pattern` outside the caller's profile (`spec/annex-domains.md` V2)",
+        "in": "A constraint's `rule`, a query operator, a domain keyword or JSON type, or a `pattern` outside the caller's profile (ATIP-0020 3)",
         "caller": "Skips that local check; the tool still enforces it"
       }
     },

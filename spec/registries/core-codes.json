@@ -40,11 +40,16 @@
   "rows": [
     {
       "key": "INPUT_INVALID",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": "INVALID",
         "refused": true,
@@ -68,11 +73,16 @@
     },
     {
       "key": "INPUT_TOO_LARGE",
-      "spec": "input-document",
+      "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": "TOO_LARGE",
         "refused": true,
@@ -82,11 +92,16 @@
     },
     {
       "key": "OPERATION_NOT_FOUND",
-      "spec": "operations",
+      "spec": "ATIP-0018",
       "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": "NOT_FOUND",
         "refused": true,
@@ -96,11 +111,16 @@
     },
     {
       "key": "OPERATION_REQUIRED",
-      "spec": "operations",
+      "spec": "ATIP-0018",
       "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": "REQUIRED",
         "refused": true,

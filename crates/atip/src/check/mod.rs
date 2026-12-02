@@ -6,13 +6,13 @@
 //! the first line is the one to show. A line is `<rule id>: <text>` ([`rule_of`] reads the id), the rule ids of
 //! `scripts/check.ts`.
 //!
-//! - [`catalog_problems`]: Annex S2 and the rules of each binding's catalog (core 12.2), the domains (Annex V), the
+//! - [`catalog_problems`]: Annex S2 and the rules of each binding's catalog (core 12.2), the domains (ATIP-0020), the
 //!   `fields` of an output (Annex F), the `schemas` answers and the registries (ATIP-0002, ATIP-0003).
 //! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive, the
-//!   relations of the operation, the identifiers and the query profile (core 4, Annex Q); a value of the CLI's `--input`
+//!   relations of the operation, the identifiers and the query profile (ATIP-0018 1.4, ATIP-0019 4, Annex Q); a value of the CLI's `--input`
 //!   (CLI binding 7).
 //! - [`envelope_problems`], [`stream_problems`]: one envelope or stream in the context of the catalog and the request it
-//!   answers (ATIP-0001 to ATIP-0003, core 7 to 11); [`contract_problem`] is the shape check they share.
+//!   answers (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10); [`contract_problem`] is the shape check they share.
 //! - [`parse_argv`], [`render_cli_forms`]: the input document a CLI argv gives, and the argv a step renders to (CLI binding 2.2, 7.3, 7.4, Table T9).
 //! - [`exchange_problems`]: a recorded session of the CLI, HTTP or MCP binding against its tables (T1 to T11), with a
 //!   [`Reference`] of the core documents; [`schema_answer_problems`] judges an answer of `schema`.

@@ -266,7 +266,6 @@ rules R1 to R7 was found by `git grep`).
 
   | Specification | Rests on | Until |
   |---|---|---|
-  | `ATIP-0002` 1.1 | `spec/core.md` 11.2, the shape of `error.hint` | `steps` |
   | `ATIP-0002` 3.1 | `spec/core.md` 4.4 steps 1 to 3, the precondition checks | `request-processing` |
   | `ATIP-0004` 2.2 | `spec/core.md` 12.3, `tree.surface` | `catalog` |
   | `ATIP-0004` 2.5.1 | `spec/core.md` 12.6, the schemas a `schemas` answer embeds | `catalog` |
@@ -283,6 +282,20 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0014` 3 | `spec/binding-http.md` 4.3 (Table T10), the framing failure rule its rows name; 6.1, 7.1 and 7.2, the stream, the accepted work and the monitor wait; 2.2.2, `Accept-Query` | `http-request-order`, `http-streams`, `http-accepted-work`, `http-request` |
   | `ATIP-0015` 1.1 | `spec/core.md` 3.5, the parity check that strips the problem members | `binding-projection` |
   | `ATIP-0017` 1.1, 2.1 | `spec/binding-http.md` 4.3 (Table T10), the steps 1 to 5 the answers are given at; 2.2.2, `Accept-Query` | `http-request-order`, `http-request` |
+  | `ATIP-0018` 1.2 | `spec/core.md` 12.3 and 12.4, the `tree.collections` entry and the collection document; `spec/binding-http.md` 2.1.3, the `404` of a path with no collection route | `catalog`, `http-request` |
+  | `ATIP-0018` 1.3 | `spec/core.md` 12.1 and 12.8, the operation `schema` and the collection `skills` that R5 reserves | `catalog`, `guides` |
+  | `ATIP-0018` 1.4 | `spec/core.md` 4.4 step 2 (e), the failure of the `Input` schema | `request-processing` |
+  | `ATIP-0018` 1.5, 2 | `spec/core.md` 7.5, 7.6, 8.1 and 8.3, the preview, the dry run, `meta.page` and the query a verb offers; 12.4 and 12.5, the collection and operation documents that declare `on` and `item` | `preview-commit`, `dry-run`, `paging`, `query-profile`, `catalog` |
+  | `ATIP-0019` 1.1 | `spec/core.md` 12.2.2, where tool and caller share a file system | `binding-projection` |
+  | `ATIP-0019` 3.1 | `spec/annex-design.md` S2 intro, the full argument set; `spec/core.md` 12.5.3, constraints and validators; `spec/annex-query.md` Q3 and Q6, the `Where` and `Include` schemas | `catalog`, `argument-constraints`, `query-profile`, `included-relations` |
+  | `ATIP-0019` 4.1 | `spec/core.md` 7.4 to 7.6, 8.1 to 8.3 and 9.2, and `spec/annex-fields.md` F1, what each reserved argument means | `idempotency-keys`, `preview-commit`, `dry-run`, `paging`, `field-selection`, `query-profile`, `included-relations`, `accepted-work` |
+  | `ATIP-0019` 8 | `spec/annex-design.md` S2 intro, the full argument set; `spec/core.md` 12.6, the `schemas` answer | `catalog` |
+  | `ATIP-0020` 2 | `spec/core.md` 12.5.3, the validator that refuses a value outside a format | `argument-constraints` |
+  | `ATIP-0021` 1.1 | `spec/annex-query.md`, the query profile rules a step validates against | `query-profile` |
+  | `ATIP-0021` 2.1 | `spec/core.md` 11.2, the exception to the last paragraph for the hint of `WRONG_TOOL` | `mcp-tools` |
+  | `ATIP-0021` 3.1 | `spec/binding-cli.md` 7.4, `spec/binding-http.md` 3.3 and `spec/binding-mcp.md` 3.3, the rule each binding renders a step by | `cli-input`, `http-request`, `mcp-tools` |
+  | `ATIP-0019` 5.1 | `spec/core.md` 12.3, the tree's `arguments`; `spec/binding-cli.md` 2.3, the `cli` member of an argument | `catalog`, `cli-command-line` |
+  | `ATIP-0004` 1.1 | the list of annex files it names as normative by reference (`spec/annex-domains.md` holds only pointers since pull request 5) | the pull request that retires the last annex |
 - The eight files were never numbered, so no `replaces` is written for them.
 - The same pull request moves the citations of its sections in the code, the checker and the examples. Recommended
   form: `ATIP-NNNN <section>` in place of `core <section>`, in comments and in the citation lists of checker rules alike.
@@ -373,7 +386,7 @@ Flagged and not fixed. Each must be settled before or in the pull request named.
 | C3 | The level of several rules differs between core 3.2 and the checker. Core 3.2 puts section 4 at L1 and section 7 at L2. The checker judges at L0 an unknown operation, a bare collection and an unknown argument (`L0.unknown-operation`, `L0.bare`, `L0.unknown-argument`), the HTTP route, method and order checks (`L0.http-method`, `L0.http-order`), `tools/list` (`L0.mcp-tools-list`) and `--version` (`L0.version`); and at L2 search, the idempotency class and the no-effect rule (`L2.search`, `L2.idempotency`, `L2.effects`), although 12.7 is L1 in core 3.2 and `effect` and `idempotency` are REQUIRED in every L1 operation document (12.5) | core 3.2; `crates/atip-check/src/checks/mod.rs` | The level in the header of `effects`, `catalog-search`, `cli-help`, `http-request-order`, `mcp-tools`; owner question 2 |
 | C4 | Every problem body carries `type`, a URI of the error's registry entry, at L0; the route that serves it answers as `schema` does, which is L1, and core 6.5.3 says only that an L0 tool SHOULD offer the selectors | http 3.1.2, 5.1.3; core 6.5.3 | PR 4 |
 | C5 | The core defines which operations may declare `dryRun` by their HTTP method, while core 1.2 says the core is transport-free | core 7.6, S2 rule 1 | PR 12 |
-| C6 | One rule is written in two places: F4 rules 1 and 5 with Q5 rules 3 and 6; S1 items 1 and 2 and S2 rule 1 with core 4.1; core 4.5 with S1; cli 9.1 rule 1 with cli 2.1.1; core 14.3 with http 2.3 | as named | PR 2, 5, 7, 8, 9, 10 (P5 keeps one text) |
+| C6 | One rule is written in two places: F4 rules 1 and 5 with Q5 rules 3 and 6; S1 items 1 and 2 and S2 rule 1 with core 4.1; core 4.5 with S1; cli 9.1 rule 1 with cli 2.1.1; core 14.3 with http 2.3 | as named | PR 2, 5, 7, 8, 9, 10 (P5 keeps one text); PR 5 kept S2 rule 1 once, in `operations` (its twins of core 4.1.2 and 4.1.3 dropped: the singleton bullet and R1, R3, R4), and left S1 items 1 and 2 where they are for `operation-design` |
 | C7 | Checker citations have drifted. `L0.http-method` cites `http 4.3 step 1` and the method check is step 4 of Table T10; `L0.http-media-type` cites step 2 (now 6), `L0.http-query` step 3 (now 7), `L0.http-authentication` steps 4-6 (now 1, 3, 5) and `http 2.2.4`, which does not exist, `L0.http-too-large` step 7 (now 9), `L0.http-body` step 8 (now 10). `mcp 5.3.4` (twice) names list item 4 of 5.3 as if it were a section | `checks/mod.rs`, `crates/atip/src/mcp.rs`, `packages/atip/src/mcp.ts` | PR 10, 15 |
 | C8 | `decisions/README.md` sends the reader to `approaches/migration.md`, which is absent | `decisions/README.md` line 7 | none |
 | C9 | Artifact outputs have no level in core 3.2 | core 3.2; cli 3.2 | PR 9 |

@@ -2,8 +2,8 @@
   "registry": "reserved-arguments",
   "title": "Reserved arguments",
   "source": {
-    "document": "core",
-    "anchor": "4.3.1",
+    "document": "ATIP-0019",
+    "anchor": "4.1",
     "form": "table"
   },
   "columns": [
@@ -31,196 +31,206 @@
   "rows": [
     {
       "key": "id",
-      "spec": "operations",
-      "anchor": "spec/core.md 4.3.1",
+      "spec": "ATIP-0018",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
-        "meaning": "Target item identifier on `get`, `update`, `delete` and `on: \"item\"` actions (`required: true`, 4.1.4)",
+        "meaning": "Target item identifier on `get`, `update`, `delete` and `on: \"item\"` actions (`required: true`, ATIP-0018 1.4)",
         "control": false
       }
     },
     {
       "key": "parent",
-      "spec": "operations",
-      "anchor": "spec/core.md 4.3.1",
+      "spec": "ATIP-0018",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
-        "meaning": "Parent item identifier on every operation of a collection with `parent` (`required: true`, 4.1.2, 4.1.4)",
+        "meaning": "Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, ATIP-0018 1.4)",
         "control": false
       }
     },
     {
       "key": "where",
       "spec": "query-profile",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`json` (schema `#/schemas/Where`, `spec/annex-query.md` Q6)",
-        "meaning": "Filter conditions on a collection with `query` (8.3, `spec/annex-query.md` Q1–Q3)",
+        "meaning": "Filter conditions on a collection with `query` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3)",
         "control": false
       }
     },
     {
       "key": "sort",
       "spec": "query-profile",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "repeatable `string`",
-        "meaning": "Sort order field paths (`-field` for descending) on a collection with `query` (8.3, `spec/annex-query.md` Q4)",
+        "meaning": "Sort order field paths (`-field` for descending) on a collection with `query` (`spec/core.md` 8.3, `spec/annex-query.md` Q4)",
         "control": false
       }
     },
     {
       "key": "include",
       "spec": "included-relations",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`json` (schema `#/schemas/Include`, `spec/annex-query.md` Q6)",
-        "meaning": "Related items to embed per item on a collection with `query.relations` (8.3, `spec/annex-query.md` Q5)",
+        "meaning": "Related items to embed per item on a collection with `query.relations` (`spec/core.md` 8.3, `spec/annex-query.md` Q5)",
         "control": false
       }
     },
     {
       "key": "commit",
       "spec": "preview-commit",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`boolean`",
-        "meaning": "Carry out the previewed destructive plan (7.5)",
+        "meaning": "Carry out the previewed destructive plan (`spec/core.md` 7.5)",
         "control": true
       }
     },
     {
       "key": "planDigest",
       "spec": "preview-commit",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`string`",
-        "meaning": "Digest of the previewed plan to commit (7.5)",
+        "meaning": "Digest of the previewed plan to commit (`spec/core.md` 7.5)",
         "control": true
       }
     },
     {
       "key": "limit",
       "spec": "paging",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared)",
-        "meaning": "Maximum number of items to return in one page (8.1)",
+        "meaning": "Maximum number of items to return in one page (`spec/core.md` 8.1)",
         "control": true
       }
     },
     {
       "key": "cursor",
       "spec": "paging",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`string`",
-        "meaning": "Opaque continuation token from `meta.page.nextCursor` (8.1)",
+        "meaning": "Opaque continuation token from `meta.page.nextCursor` (`spec/core.md` 8.1)",
         "control": true
       }
     },
     {
       "key": "all",
       "spec": "paging",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`boolean`",
-        "meaning": "Return all items without a page bound (8.1)",
+        "meaning": "Return all items without a page bound (`spec/core.md` 8.1)",
         "control": true
       }
     },
     {
       "key": "fields",
       "spec": "field-selection",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "repeatable `string` (`fieldPath`, `spec/annex-fields.md` F1)",
-        "meaning": "Project `data` to the listed field paths (8.2)",
+        "meaning": "Project `data` to the listed field paths (`spec/core.md` 8.2)",
         "control": true
       }
     },
     {
       "key": "dryRun",
       "spec": "dry-run",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`boolean`",
-        "meaning": "Run every check and precondition and change nothing (7.6)",
+        "meaning": "Run every check and precondition and change nothing (`spec/core.md` 7.6)",
         "control": false
       }
     },
     {
       "key": "idempotencyKey",
       "spec": "idempotency-keys",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`string`, `domain.pattern` `^[!-~]{1,255}$`",
-        "meaning": "Caller-chosen retry identity (7.4): 1 to 255 printable ASCII characters, no space and no control character",
+        "meaning": "Caller-chosen retry identity (`spec/core.md` 7.4): 1 to 255 printable ASCII characters, no space and no control character",
         "control": false
       }
     },
     {
       "key": "wait",
       "spec": "accepted-work",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
         "value": "`boolean`",
-        "meaning": "Wait for accepted work on a monitor operation (9.2)",
+        "meaning": "Wait for accepted work on a monitor operation (`spec/core.md` 9.2)",
         "control": false
       }
     },
     {
       "key": "timeout",
       "spec": "accepted-work",
-      "anchor": "spec/core.md 4.3.1",
+      "anchor": "ATIP-0019 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
       "data": {
-        "value": "`string` (duration, `spec/annex-design.md` S1 item 6)",
-        "meaning": "Maximum time a monitor with `wait: true` waits (9.2)",
+        "value": "`string` (duration, 7.1)",
+        "meaning": "Maximum time a monitor with `wait: true` waits (`spec/core.md` 9.2)",
         "control": false
       }
     }

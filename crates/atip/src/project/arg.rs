@@ -1,4 +1,4 @@
-//! One clap argument as an argument object (core 12.5.1, CLI binding 2.3 and 9.2).
+//! One clap argument as an argument object (ATIP-0019 5.1, CLI binding 2.3 and 9.2).
 //!
 //! The name is [`id::clap_argument_name`], the one rule the runtime reads argv with. Everything else is read from clap's
 //! getters: the action (`SetTrue` is a `boolean`, `Count` an `integer` with `cli.count`), the possible values (`enum`), the
@@ -119,7 +119,7 @@ fn integer_width(parser: &ValueParser) -> Option<(u32, bool)> {
 }
 
 /// The bounds the Rust integer type of the argument carries, within ±(2^53-1): an unsigned type refuses a negative
-/// value, a narrow one its overflow (Annex V3). `None` for a type the safe range bounds already (`i64`).
+/// value, a narrow one its overflow (ATIP-0019 2). `None` for a type the safe range bounds already (`i64`).
 fn implicit_bounds(arg: &Arg) -> Option<Value> {
     let (bits, signed) = integer_width(arg.get_value_parser())?;
     let (minimum, maximum): (i128, i128) = if signed {
@@ -293,7 +293,7 @@ fn parse_default(
     }
 }
 
-/// The typed `default` of `arg` (core 12.5.1): the clap default parsed with the argument's type (`"100"` is `100`); a
+/// The typed `default` of `arg` (ATIP-0019 5.1): the clap default parsed with the argument's type (`"100"` is `100`); a
 /// repeatable argument's default is an array of its element type; a comma list's default strings are split on `,` first,
 /// as clap splits them (`default_values(["x,y"])` is `["x", "y"]`, CLI binding 2.3.2). `None` for no default.
 fn typed_default(
@@ -350,9 +350,8 @@ enum Kind {
     Valued,
 }
 
-/// The argument object of `arg` of the operation `operation` (core 12.5.1). `position` is the zero-based rank of an
-/// operand among the operation's operands and whether it is the last; `item` says the operation acts on one item (core
-/// 4.1.5). A reserved argument ([`reserved_argument`]) must have its fixed shape (an `id` of an operation on an item is its
+/// The argument object of `arg` of the operation `operation` (ATIP-0019 5.1). `position` is the zero-based rank of an
+/// operand among the operation's operands and whether it is the last; `item` says the operation acts on one item (ATIP-0018 1.5). A reserved argument ([`reserved_argument`]) must have its fixed shape (an `id` of an operation on an item is its
 /// first operand, every other one a flag), and merges its fixed domain into the one clap and the table give.
 pub fn project(
     operation: &str,
@@ -373,16 +372,16 @@ pub fn project(
     };
     let positional = arg.is_positional();
     if !id::is_argument_name(&name) {
-        return Err(unsupported(format!("`{name}` is not an argument name (lower camelCase, core 4.1.4): give a lower kebab-case long option, or a snake_case id")));
+        return Err(unsupported(format!("`{name}` is not an argument name (lower camelCase, ATIP-0018 1.4): give a lower kebab-case long option, or a snake_case id")));
     }
     if matches!(name.as_str(), "json" | "input" | "help" | "version") {
         return Err(unsupported(format!(
-            "`{name}` is reserved for the transport flag of that name (core 4.3.3)"
+            "`{name}` is reserved for the transport flag of that name (ATIP-0019 4.3)"
         )));
     }
     if name.len() > 2 && name.ends_with("Id") {
         return Err(unsupported(format!(
-            "`{name}` ends in `Id`: an identifier argument is a bare noun (core 4.1.4)"
+            "`{name}` ends in `Id`: an identifier argument is a bare noun (ATIP-0018 1.4)"
         )));
     }
     if !positional {
@@ -512,7 +511,7 @@ pub fn project(
         };
         if !placed || value_type != reserved.value_type || repeatable != reserved.repeatable {
             return Err(unsupported(format!(
-                "`{name}` is a reserved argument: {}{}, given {} (core 4.3.1, CLI binding 2.1)",
+                "`{name}` is a reserved argument: {}{}, given {} (ATIP-0019 4.1, CLI binding 2.1)",
                 if reserved.repeatable {
                     "a repeatable "
                 } else {
@@ -530,7 +529,7 @@ pub fn project(
     let required = rows.required().unwrap_or_else(|| arg.is_required_set());
     if required && kind != Kind::Valued {
         return Err(unsupported(
-            "a boolean or a count is never required (core 4.2.1)".to_string(),
+            "a boolean or a count is never required (ATIP-0019 1.1)".to_string(),
         ));
     }
     let mut domain: Option<Value> = None;
@@ -554,7 +553,7 @@ pub fn project(
     }
     if domain.is_some() && matches!(value_type, ValueType::Boolean | ValueType::Enum) {
         return Err(table(format!(
-            "a `{}` has no domain (core 4.2.1)",
+            "a `{}` has no domain (ATIP-0019 1.1)",
             value_type.as_str()
         )));
     }

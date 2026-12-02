@@ -1,4 +1,4 @@
-//! One envelope (ATIP-0001 to ATIP-0003, core 7 to 11) or stream (core 10) in the context of its tool's catalog and, when known, of the request
+//! One envelope (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10) or stream (core 10) in the context of its tool's catalog and, when known, of the request
 //! it answers: the contract's shapes, `meta`, the error and its registry entry, steps and hints, `data` and its
 //! projection, preview and commit, paging, accepted work, CLI batches.
 
@@ -224,7 +224,7 @@ pub(crate) fn rest_of(problem: &str) -> &str {
     problem.split_once(": ").map_or(problem, |(_, rest)| rest)
 }
 
-/// A step `{operation, arguments}` of `meta.next` (core 11.1): its operation is in the catalog and its arguments are a
+/// A step `{operation, arguments}` of `meta.next` (ATIP-0021 1.1): its operation is in the catalog and its arguments are a
 /// complete input document of it.
 pub(crate) fn step_problems(catalog: &Catalog, step: &Value, at: &str) -> Vec<String> {
     let id = text(&step["operation"]);
@@ -254,7 +254,7 @@ pub(crate) fn step_problems(catalog: &Catalog, step: &Value, at: &str) -> Vec<St
         .collect()
 }
 
-/// A hint (core 11.2): its operation is in the catalog, `missing` names declared arguments the hint does not give, and
+/// A hint (ATIP-0021 2.1): its operation is in the catalog, `missing` names declared arguments the hint does not give, and
 /// the rest is a complete input document once `missing` is supplied.
 pub(crate) fn hint_problems(catalog: &Catalog, hint: &Value, at: &str) -> Vec<String> {
     if !has(hint, "operation") {
@@ -472,7 +472,7 @@ fn expected_value(catalog: &Catalog, named: Option<&str>) -> Value {
 /// known: one line per problem, empty when the envelope is right.
 #[expect(
     clippy::too_many_lines,
-    reason = "one pass over the rules of ATIP-0001, ATIP-0002 and core 11 in the order check.ts reports them"
+    reason = "one pass over the rules of ATIP-0001, ATIP-0002 and ATIP-0021 in the order check.ts reports them"
 )]
 pub fn envelope_problems(
     catalog: &Catalog,
@@ -694,10 +694,10 @@ pub fn envelope_problems(
                 if attempted != "~" && !schema_lookup {
                     let names = catalog.collections.contains_key(attempted);
                     if code == "OPERATION_NOT_FOUND" && names && catalog.binding() != "http" {
-                        out.push(bad(REQUIRED_OR_NOT_FOUND, format!("{attempted} is a collection: naming it without a verb is OPERATION_REQUIRED, not OPERATION_NOT_FOUND (core 4.1.2)")));
+                        out.push(bad(REQUIRED_OR_NOT_FOUND, format!("{attempted} is a collection: naming it without a verb is OPERATION_REQUIRED, not OPERATION_NOT_FOUND (ATIP-0018 1.2)")));
                     }
                     if code == "OPERATION_REQUIRED" && !attempted.is_empty() && !names {
-                        out.push(bad(REQUIRED_OR_NOT_FOUND, format!("{attempted} is no collection: OPERATION_REQUIRED names a collection or nothing, an unknown name is OPERATION_NOT_FOUND (core 4.1.2)")));
+                        out.push(bad(REQUIRED_OR_NOT_FOUND, format!("{attempted} is no collection: OPERATION_REQUIRED names a collection or nothing, an unknown name is OPERATION_NOT_FOUND (ATIP-0018 1.2)")));
                     }
                 }
             }
@@ -741,7 +741,7 @@ pub fn envelope_problems(
                         out.push(bad(
                             EXPECTED_WRONG,
                             format!(
-                                "error.expected {} is not what is valid at {}: {want} (core 4.1.2)",
+                                "error.expected {} is not what is valid at {}: {want} (ATIP-0018 1.2)",
                                 error["expected"],
                                 json!(named)
                             ),
@@ -762,7 +762,7 @@ pub fn envelope_problems(
                 out.push(bad(
                     EXPECTED_WRONG,
                     format!(
-                        "error.expected {} is valid at no point of the catalog: the root operation ids then the collection names, or the operation ids of one collection, in tree order (core 4.1.2)",
+                        "error.expected {} is valid at no point of the catalog: the root operation ids then the collection names, or the operation ids of one collection, in tree order (ATIP-0018 1.2)",
                         error["expected"]
                     ),
                 ));
@@ -815,7 +815,7 @@ pub fn envelope_problems(
                 &format!("error.details[{index}]"),
             ));
         }
-        // A WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (core 11.2, binding-mcp 2.1.3).
+        // A WRONG_TOOL hint reroutes arguments the tool never read: only its operation is judged (ATIP-0021 2.1, core 11.2, binding-mcp 2.1.3).
         if error["hint"].is_object() && error["reason"] == "WRONG_TOOL" {
             if has(&error["hint"], "operation")
                 && !catalog

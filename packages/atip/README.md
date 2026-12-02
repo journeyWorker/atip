@@ -109,7 +109,7 @@ const membersGet = defineOperation(
 ## Collections, operation ids and the surface
 
 An operation id is a verb (`build`, `lint`) or a collection and a verb joined by `.` (`members.list`), each a
-kebab-case word, at most 64 characters (`core 4.1.1`). The standard verbs `list`, `get`, `create`, `update` and
+kebab-case word, at most 64 characters (`ATIP-0018 1.1`). The standard verbs `list`, `get`, `create`, `update` and
 `delete` keep their meaning (`list` and `create` act on the collection, `get`, `update` and `delete` on one item, by
 the reserved argument `id`); any other verb of a collection is a custom action and declares `on: "collection"` or
 `on: "item"` when the verb alone does not say which. The CLI joins the words (`acme members list`), HTTP derives a route
@@ -133,8 +133,8 @@ path segment on HTTP.
 ## Declaring arguments
 
 Each member of an operation's `input` (`z.object` or `Schema.Struct`) becomes an argument object in the catalog
-(`core 12.5.1`). Its name must be lower camelCase (`^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`), must not end in `Id`
-(`core 4.1.4`), and must not be one of the reserved CLI flag names `json`, `input`, `help` or `version` (`core 4.3.3`).
+(`ATIP-0019 5.1`). Its name must be lower camelCase (`^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`), must not end in `Id`
+(`ATIP-0018 1.4`), and must not be one of the reserved CLI flag names `json`, `input`, `help` or `version` (`ATIP-0019 4.3`).
 Every non-reserved argument requires help text: `.describe("...")` or `.meta({ description: "..." })` in zod,
 `.annotate({ description: "..." })` in Effect Schema. The argument helpers come from the subpath of your library,
 `@journeykit/atip/zod` or `@journeykit/atip/effect`, under the same names.
@@ -229,22 +229,22 @@ const input = Schema.Struct({
   the upper-case snake name), `env` (environment variable fallback), `commaList` (split argv and `env` values on `,`),
   and `count` (each `--flag` increments an integer from `0`). `@journeykit/atip/effect` adds `cli` and `defaultNote` to
   Effect's annotation types.
-- **Every check is published.** A domain states every restriction of an argument's value (Annex V), so `defineTool`
+- **Every check is published.** A domain states every restriction of an argument's value (ATIP-0020), so `defineTool`
   refuses a check the argument's JSON Schema leaves out: a zod `.refine()` (before or after a `.transform()`), a check
   after a `.transform()` or `.pipe()`, an Effect filter without a JSON Schema or on the decoded side of a
   transformation, a pattern without the `u` flag (Effect publishes no pattern without it), and a restriction of a
-  repeatable argument's list (`.max(3)` on the array). It also refuses a domain outside the profile of Annex V, such as
+  repeatable argument's list (`.max(3)` on the array). It also refuses a domain outside the profile of ATIP-0020, such as
   a pattern with `.` or a `|` outside parentheses. Declare such a check as a validator.
 - **Shared arguments.** `sharedArgument(name, schema)` tags a schema so every operation using it under `name` lists
   `"name"` by string in `operation.arguments` and shares one definition in `tree.arguments` (`core 12.3`). An operation
   that uses it otherwise (optional where the others require it) is refused; declare its own argument instead.
-- **Reserved arguments.** `reserved` provides the fixed-shape reserved arguments (`core 4.3.1`), listed by name in the
+- **Reserved arguments.** `reserved` provides the fixed-shape reserved arguments (`ATIP-0019 4.1`), listed by name in the
   operation document: `reserved.id`, `reserved.parent`, `reserved.where`, `reserved.sort`, `reserved.include`,
   `reserved.commit`, `reserved.planDigest`, `reserved.limit`, `reserved.cursor`, `reserved.all`, `reserved.dryRun`,
   `reserved.idempotencyKey`, `reserved.wait` and `reserved.timeout`. An operation that gives a reserved argument its
   own default or help text (such as `limit` with a default of 50 or `timeout` with `"10m"`) declares a normal field
   under that name with the reserved value type instead. The `fields` argument is never declared in `input`; it is
-  added automatically when an output declares `fields` (`core 12.5.1`).
+  added automatically when an output declares `fields` (`ATIP-0019 5.1`).
 - **Constraints and validators.** Pass stateless relations in `constraints` (`atLeastOne`, `exactlyOne`, `atMostOne`,
   `requires(name, require, values?)`, `forbids(name, forbid, values?)`) and custom stateless checks in `validators`
   (`{ arguments, error, description, rejects, check }`, `core 12.5.3`).

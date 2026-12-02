@@ -23,7 +23,7 @@ use crate::wire;
 /// How long a request whose `Content-Length` is over `input.maxBytes` waits for its answer with no body sent.
 const BEFORE_THE_BODY: Duration = Duration::from_secs(5);
 
-/// A path under the surface that no catalog routes (core 4.1.1 grammar, so only the route decides).
+/// A path under the surface that no catalog routes (ATIP-0018 1.1 grammar, so only the route decides).
 const UNKNOWN: &str = "nosuch-xyz";
 
 /// The routes every raw request starts from: the probe's own route, and a route that takes a JSON body (the probe's
@@ -771,7 +771,7 @@ fn padded(length: u64, json: bool) -> Vec<u8> {
 
 /// `L0.http-too-large`: a body of `input.maxBytes` + 1 bytes is `413` with `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`,
 /// at `""`, and so is a request whose `Content-Length` says so before any of the body is sent, and one whose body has no
-/// length (chunked) and is longer than the bound (core 14.5, Table T10 step 9, HTTP binding 4.4); each carries
+/// length (chunked) and is longer than the bound (ATIP-0019 6.1, `spec/binding-http.md` Table T10 step 9, HTTP binding 4.4); each carries
 /// `Connection: close`. `true` when the first held.
 fn too_large(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>) -> Res<bool> {
     const ID: &str = "L0.http-too-large";
