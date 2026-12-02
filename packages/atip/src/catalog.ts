@@ -55,7 +55,7 @@ const isBuiltin = (entry: unknown): entry is Builtin => isJsonObject(entry) && t
 
 /** What `defineTool` takes. */
 export interface ToolSpec {
-  /** The tool name (core 5.6, `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`). */
+  /** The tool name (ATIP-0001 1.5, `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`). */
   readonly name: string;
   readonly version: string;
   readonly level: Level;
@@ -424,7 +424,7 @@ const treeEntry = (document: JsonObject): JsonObject => ({
 
 /** The CLI catalog of a tool: every operation and collection in declared order, `cli` members included. */
 export const buildCatalog = (spec: ToolSpec): Catalog => {
-  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(spec.name)) throw new Error(`${spec.name}: a tool name is kebab-case (core 5.6)`);
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(spec.name)) throw new Error(`${spec.name}: a tool name is kebab-case (ATIP-0001 1.5)`);
   if (!/^v[1-9][0-9]*$/.test(spec.surface)) throw new Error(`${spec.surface}: the surface is v1, v2, … (core 12.3)`);
   const l2 = spec.level === "L2";
   const guides = spec.guides ?? [];

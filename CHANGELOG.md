@@ -46,7 +46,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   `query.limits` (`INPUT_TOO_LARGE`, reason `TOO_COMPLEX`), (b) `id` and `parent`, (c) the query profile
   (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), (d)
   `maxLimit`, and (e) the `Input` schema (`MISSING_ARGUMENT`, `UNKNOWN_ARGUMENT`, `INVALID_VALUE`).
-- **Sixteen conditions, `LIMITED`, `error.retryAfter` and `verdict` (`spec/core.md` 6.1, 6.2, 6.5).** The condition
+- **Sixteen conditions, `LIMITED`, `error.retryAfter` and `verdict` (ATIP-0002 1, 2, 5).** The condition
   vocabulary adds `LIMITED` (`refused: true`, `retryable: true`; recommended code `RATE_LIMITED`) for a request rate,
   quota or concurrency allowance that refills with time, distinct from `UNAVAILABLE` (a dependency that is down,
   overloaded or in maintenance). When `error.retryable` is `true`, `error` may carry `retryAfter` (non-negative integer
@@ -54,7 +54,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   when it reports a negative domain verdict of an operation that ran to completion (`LINT_FAILED`); `UNVERIFIABLE` is a
   verdict by definition. On `UNKNOWN_ARGUMENT` and `MISSING_ARGUMENT`, `error.expected` lists every declared argument
   name of the operation.
-- **Idempotency, `meta.context` and unknown outcomes (`spec/core.md` 5.7, 7.3, 7.4).** Every `write` and `destructive`
+- **Idempotency, `meta.context` and unknown outcomes (ATIP-0001 1.6, `spec/core.md` 7.3, 7.4).** Every `write` and `destructive`
   operation declares `idempotency` (`replay-safe`, `content-keyed`, `appends`, `once`; `delete` is never `appends`). An
   `idempotencyKey` (`^[!-~]{1,255}$`) is scoped to `[tool, operation, meta.context, caller, idempotencyKey]` and bound
   to the normalised argument payload without `idempotencyKey`; a repeat with the same payload replays the first answer,

@@ -5,3 +5,8 @@
 | Id | Title | Status | Requirement | Binds | Successor | Path |
 | --- | --- | --- | --- | --- | --- | --- |
 | ATIP-0000 | Numbered specifications | draft | mandatory | repository | — | [ATIP-0000.md](ATIP-0000.md) |
+| ATIP-0001 | Response envelope | draft | mandatory | tool, caller | — | [ATIP-0001-envelope.md](ATIP-0001-envelope.md) |
+| ATIP-0002 | Errors | draft | mandatory | tool, caller | — | [ATIP-0002-errors.md](ATIP-0002-errors.md) |
+| ATIP-0003 | Warnings | draft | optional | tool, caller | — | [ATIP-0003-warnings.md](ATIP-0003-warnings.md) |
+| ATIP-0004 | Versions | draft | mandatory | tool, caller | — | [ATIP-0004-versions.md](ATIP-0004-versions.md) |
+| ATIP-0005 | Caller tolerance | draft | mandatory | caller | — | [ATIP-0005-caller-tolerance.md](ATIP-0005-caller-tolerance.md) |

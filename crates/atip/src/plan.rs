@@ -1,4 +1,4 @@
-//! The plan of a destructive operation, its digest, and the commit gate (core 7.5, 6.3.2).
+//! The plan of a destructive operation, its digest, and the commit gate (core 7.5, ATIP-0002 3.2).
 //!
 //! A destructive operation run without `commit` is a **preview**: it computes the [`Plan`], makes no effect, and
 //! answers with a [`Preview`] (`planDigest`, `effects`, `committed: false`) whose first `meta.next` step is the exact
@@ -17,7 +17,7 @@
 //! computes the digest, the tool passes it through and uses only [`gate`].
 //!
 //! [`stopped_part_way`] is the other end of a commit: an operation that, after some effects, meets a situation it would
-//! have refused before its work (core 6.3.2) reports the tool's own `<SUBJECT>_INCOMPLETE` code with the refused code as
+//! have refused before its work (ATIP-0002 3.2) reports the tool's own `<SUBJECT>_INCOMPLETE` code with the refused code as
 //! its `reason`, and leads `meta.next` with a step that reads what was done.
 //!
 //! The crate has no code that makes an effect: a preview and a refusal make none (core 7.2) because nothing here can.
@@ -266,7 +266,7 @@ pub struct Unpaired {
 
 impl Unpaired {
     /// The refusal: `INPUT_INVALID` with reason `CONSTRAINT`, or the code of the row when the tool registered a finer
-    /// one, or the `code` of the `requires` constraint that says the relation (core 6.4.2, 12.5.3). `field` is the
+    /// one, or the `code` of the `requires` constraint that says the relation (ATIP-0002 4.2, core 12.5.3). `field` is the
     /// missing argument, which the caller can add (or remove the one it gave).
     pub fn error(self, finer: Option<&CodeInfo>) -> Error {
         let given = if self.missing == "commit" {
@@ -344,7 +344,7 @@ pub fn gate(
 }
 
 /// An operation that stopped part-way, after an earlier step made effects, because it met a situation it would have
-/// refused before its work (core 6.3.2): the tool's own `<SUBJECT>_INCOMPLETE` code (`incomplete`, its row: `refused` and
+/// refused before its work (ATIP-0002 3.2): the tool's own `<SUBJECT>_INCOMPLETE` code (`incomplete`, its row: `refused` and
 /// `retryable` are the row's), `reason` the refused code alone (`refused`, a refusal code of the tool or a core one, and
 /// one of the reasons registered under `incomplete`), and a `meta.next` that leads with `what_was_done`, the read step
 /// that reports what was done. Repeating the commit blindly could repeat the steps that ran, so it is not what `next`
@@ -362,16 +362,16 @@ pub fn stopped_part_way(
     assert!(
         Condition::of_code(incomplete.code)
             .is_some_and(|(_, condition)| condition == Condition::Incomplete),
-        "{} is not a <SUBJECT>_INCOMPLETE code (core 6.3.2)",
+        "{} is not a <SUBJECT>_INCOMPLETE code (ATIP-0002 3.2)",
         incomplete.code
     );
     assert!(
         is_refusal(refused) == Some(true),
-        "{refused} is not a refusal code (core 6.3.2)"
+        "{refused} is not a refusal code (ATIP-0002 3.2)"
     );
     assert!(
         incomplete.find_reason(refused).is_some(),
-        "{refused} is not a reason registered under {} (core 6.3.2)",
+        "{refused} is not a reason registered under {} (ATIP-0002 3.2)",
         incomplete.code
     );
     let error = Error::new(incomplete, message).reason(refused).hint(

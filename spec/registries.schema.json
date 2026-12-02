@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://atip.chorok.dev/spec/registries.schema.json",
   "title": "A registry of ATIP contracts (ATIP-0000, section 5)",
-  "description": "One file per registry in spec/registries/, named <registry>.json. A row has the members of ATIP-0000 5.3 (key, spec, state, stability, levels, replaced-by), and anchor and data besides. Until a specification has its number, spec holds the slug of the proposal that will own the row (proposals/spec-split.md section 3) and anchor the present place of the contract in spec/, as a citation; levels stays empty until the owning specification has a revision to record. data holds the row's typed values under plain keys, and each registry's data has its own shape (the data-<registry> entries of $defs). A registry taken from a table of spec/ names the table in source and states once, in columns, how a row renders as a cell (member: the member of data, or $key for the row's key; format: text as it is, code in backticks, bool as `true` or `false`, bool-or-dash and code-or-dash with a dash for null, yes-no, status-line as `<status> <phrase>`); grouped puts the keys of consecutive rows with the same data in one cell. scripts/specs.ts renders each row so and holds it to the table. A registry taken from a list or from numbered rules is compared by key and data. declared-in says which declaration in the code carries the names, and scripts/specs.ts refuses a name there that has no row.",
+  "description": "One file per registry in spec/registries/, named <registry>.json. A row has the members of ATIP-0000 5.3 (key, spec, state, stability, levels, replaced-by), and anchor and data besides. Until a specification has its number, spec holds the slug of the proposal that will own the row (proposals/spec-split.md section 3) and anchor the present place of the contract in spec/, as a citation; levels stays empty until the owning specification has a revision to record. data holds the row's typed values under plain keys, and each registry's data has its own shape (the data-<registry> entries of $defs). A registry taken from a table of spec/ names the table in source and states once, in columns, how a row renders as a cell (member: the member of data, or $key for the row's key; format: text as it is, code in backticks, bool as `true` or `false`, bool-or-dash and code-or-dash with a dash for null, yes-no, status-line as `<status> <phrase>`); grouped puts the keys of consecutive rows with the same data in one cell. scripts/specs.ts renders each row so and holds it to the table. A registry taken from a list or from numbered rules is compared by key and data (label: the name the numbered rules are cited by, as S2). A document is a specification by its id, or another file of spec/ by its stem. A registry may name several places in source, all of one form (tables, lists or numbered rules), and a row in two of them is a problem: the rows of its tables and lists are then taken together. declared-in says which declaration in the code carries the names, and scripts/specs.ts refuses a name there that has no row.",
   "type": "object",
   "required": [
     "registry",
@@ -24,30 +24,72 @@
       "minLength": 1
     },
     "source": {
-      "type": "object",
-      "required": [
-        "document",
-        "anchor",
-        "form"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "document": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*$"
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "document",
+            "anchor",
+            "form"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "document": {
+              "type": "string",
+              "pattern": "^([A-Z]{2,4}-[0-9]{4}|[a-z][a-z0-9-]*)$"
+            },
+            "anchor": {
+              "type": "string",
+              "minLength": 1
+            },
+            "form": {
+              "enum": [
+                "table",
+                "bullets",
+                "numbered"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         },
-        "anchor": {
-          "type": "string",
-          "minLength": 1
-        },
-        "form": {
-          "enum": [
-            "table",
-            "bullets",
-            "numbered"
-          ]
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "document",
+              "anchor",
+              "form"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "document": {
+                "type": "string",
+                "pattern": "^([A-Z]{2,4}-[0-9]{4}|[a-z][a-z0-9-]*)$"
+              },
+              "anchor": {
+                "type": "string",
+                "minLength": 1
+              },
+              "form": {
+                "enum": [
+                  "table",
+                  "bullets",
+                  "numbered"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
-      }
+      ]
     },
     "columns": {
       "type": "array",

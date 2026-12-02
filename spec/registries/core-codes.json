@@ -2,8 +2,8 @@
   "registry": "core-codes",
   "title": "The twelve core error codes",
   "source": {
-    "document": "core",
-    "anchor": "6.4.1",
+    "document": "ATIP-0002",
+    "anchor": "4.1",
     "form": "table"
   },
   "columns": [
@@ -41,7 +41,7 @@
     {
       "key": "INPUT_INVALID",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -55,7 +55,7 @@
     {
       "key": "INPUT_CONFLICT",
       "spec": "cli-input",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -69,7 +69,7 @@
     {
       "key": "INPUT_TOO_LARGE",
       "spec": "input-document",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -83,7 +83,7 @@
     {
       "key": "OPERATION_NOT_FOUND",
       "spec": "operations",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -97,7 +97,7 @@
     {
       "key": "OPERATION_REQUIRED",
       "spec": "operations",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -111,7 +111,7 @@
     {
       "key": "AUTHENTICATION_REQUIRED",
       "spec": "caller-identity",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -125,7 +125,7 @@
     {
       "key": "PLAN_STALE",
       "spec": "preview-commit",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -133,13 +133,13 @@
         "condition": "STALE",
         "refused": true,
         "retryable": false,
-        "when": "The recomputed destructive plan has a digest different from `planDigest` (7.5)"
+        "when": "The recomputed destructive plan has a digest different from `planDigest` (`spec/core.md` 7.5)"
       }
     },
     {
       "key": "CURSOR_INVALID",
       "spec": "paging",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -147,13 +147,13 @@
         "condition": "INVALID",
         "refused": true,
         "retryable": false,
-        "when": "A `cursor` was issued by another operation, for other arguments, or for another caller (8.1)"
+        "when": "A `cursor` was issued by another operation, for other arguments, or for another caller (`spec/core.md` 8.1)"
       }
     },
     {
       "key": "IDEMPOTENCY_KEY_CONFLICT",
       "spec": "idempotency-keys",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -161,13 +161,13 @@
         "condition": "CONFLICT",
         "refused": true,
         "retryable": false,
-        "when": "An `idempotencyKey` was reused with a different argument payload (7.4)"
+        "when": "An `idempotencyKey` was reused with a different argument payload (`spec/core.md` 7.4)"
       }
     },
     {
       "key": "BATCH_INCOMPLETE",
       "spec": "cli-batches",
-      "anchor": "spec/core.md 6.4.1",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
       "levels": {},
@@ -180,11 +180,16 @@
     },
     {
       "key": "INTERNAL",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.4.1",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": null,
         "refused": false,
@@ -194,16 +199,21 @@
     },
     {
       "key": "UNVERIFIABLE",
-      "spec": "errors",
-      "anchor": "spec/core.md 6.4.1",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": null,
         "refused": false,
         "retryable": false,
-        "when": "A check ran but could examine nothing in its scope (6.3.3; a verdict by definition, 6.5.1)"
+        "when": "A check ran but could examine nothing in its scope (3.3; a verdict by definition, 5.1)"
       }
     }
   ]

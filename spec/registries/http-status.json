@@ -277,7 +277,7 @@
       "stability": "alpha",
       "levels": {},
       "data": {
-        "outcome": "`FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (`spec/core.md` 6.5.1)",
+        "outcome": "`FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (ATIP-0002 5.1)",
         "refused": false,
         "status": 422,
         "phrase": "Unprocessable Content",

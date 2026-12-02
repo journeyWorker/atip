@@ -131,7 +131,7 @@ pub struct Check {
     pub id: &'static str,
     pub strength: Strength,
     pub result: CheckResult,
-    /// The sections of the contract the check enforces (`core 5.5`, `cli 4.1`).
+    /// The sections of the contract the check enforces (`ATIP-0001 1.4`, `cli 4.1`).
     pub rules: Vec<&'static str>,
     /// Why the check failed, or which fixture entry it lacks: the first three findings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -315,7 +315,7 @@ mod tests {
             id,
             strength,
             result,
-            rules: vec!["core 5"],
+            rules: vec!["ATIP-0001 1"],
             reason: None,
             findings: Vec::new(),
             cut: false,
@@ -370,7 +370,7 @@ mod tests {
         let text = report.text();
         assert_eq!(text.lines().count(), 3);
         assert!(
-            text.contains("fail       MUST   L0.b (core 5): it broke"),
+            text.contains("fail       MUST   L0.b (ATIP-0001 1): it broke"),
             "{text}"
         );
         assert!(

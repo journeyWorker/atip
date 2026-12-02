@@ -186,7 +186,7 @@ deployment's choice; the catalog does not record it.
 
 3.1.1. **Success body (`application/json`).** Every non-stream 2xx response (`200 OK`, `201 Created`, `202 Accepted`)
 has `Content-Type: application/json` and a body consisting of one compact UTF-8 JSON success envelope
-(`schema/envelope.schema.json`, `spec/core.md` 5): `{ok: true, data, meta}`.
+(`schema/envelope.schema.json`, ATIP-0001 1): `{ok: true, data, meta}`.
 
 3.1.2. **Failure body (`application/problem+json`, RFC 9457).** Every 4xx or 5xx response handled by the tool has
 `Content-Type: application/problem+json` and a body consisting of one compact UTF-8 JSON object that combines the four
@@ -231,7 +231,7 @@ standard RFC 9457 problem details members with the entire `atip/2` failure envel
 | `status` | The HTTP status code integer (`400`, `404`, `422`, …) | MUST equal the HTTP response status code (RFC 9457 §3.1.2). |
 | `detail` | `error.message` | Equal to `error.message` (RFC 9457 §3.1.4). |
 | `instance` | OPTIONAL URI reference identifying this occurrence | Omitted unless the deployment assigns one (RFC 9457 §3.1.5). |
-| `ok`, `error`, `data` (optional), `meta` | The exact `atip/2` failure envelope members (`spec/core.md` 5, 6) | RFC 9457 §3.2 extension members. Stripping `type`, `title`, `status`, `detail` and `instance` yields the exact `schema/envelope.schema.json` failure envelope for parity checks (`spec/core.md` 3.5). |
+| `ok`, `error`, `data` (optional), `meta` | The exact `atip/2` failure envelope members (ATIP-0001, ATIP-0002) | RFC 9457 §3.2 extension members. Stripping `type`, `title`, `status`, `detail` and `instance` yields the exact `schema/envelope.schema.json` failure envelope for parity checks (`spec/core.md` 3.5). |
 
 ### 3.2. Standard verbs, preview and commit, paging and field selection (Tables T5, T6)
 
@@ -328,7 +328,7 @@ Because `GET` and `QUERY` responses and `404`, `405`, `410` and `501` status cod
 
 `ok` is `true` if and only if the HTTP status code is `2xx` (`200`, `201`, `202`). On failure (`ok: false`), the HTTP
 status code is determined strictly by the framing failure rule of 4.3 (Table T10) or by `error.code`, its condition and
-its registered `verdict` (`spec/core.md` 6.2, 6.4, 6.5), and is never chosen ad hoc at a call site:
+its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a call site:
 
 | Outcome, condition or core code | `error.refused` | HTTP status | Required response headers |
 |---|---|---|---|
@@ -348,7 +348,7 @@ its registered `verdict` (`spec/core.md` 6.2, 6.4, 6.5), and is never chosen ad 
 | `TOO_LARGE` (`INPUT_TOO_LARGE` with `TOO_MANY_BYTES` or `TOO_COMPLEX`, etc.) | `true` | `413 Content Too Large` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | Framing failure: unsupported media type (4.3) | `true` | `415 Unsupported Media Type` | `Content-Type: application/problem+json`, `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`, `Cache-Control: no-store` |
 | `INVALID`: input document or argument validation failure (`INPUT_INVALID` with `UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`, `CONSTRAINT`, `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED`; `CURSOR_INVALID`; tool `<SUBJECT>_INVALID`) | `true` | `422 Unprocessable Content` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
-| `FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (`spec/core.md` 6.5.1) | `false` | `422 Unprocessable Content` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
+| `FAILED` whose code is registered with `verdict: true`, and `UNVERIFIABLE` (ATIP-0002 5.1) | `false` | `422 Unprocessable Content` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `LIMITED` (rate, quota or concurrency allowance exhausted) | `true` | `429 Too Many Requests` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
 | `CORRUPT` | `true` | `500 Internal Server Error` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `FAILED` (without `verdict: true`), `INCOMPLETE`, `INTERNAL` | `false` | `500 Internal Server Error` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
@@ -371,7 +371,7 @@ also includes `Accept-Query: application/json` (2.2.2).
    know whether the operation refused before starting.
 3. **`Retry-After` and rate-limit headers.** On a `429`, `503` or `504` response, the server MUST emit
    `Retry-After: <error.retryAfter>` in the integer `delay-seconds` form (RFC 9110 §10.2.3) exactly when
-   `error.retryAfter` (`spec/core.md` 6.1.1) is present, with the same value. A deployment MAY also emit `RateLimit` and
+   `error.retryAfter` (ATIP-0002 1.1) is present, with the same value. A deployment MAY also emit `RateLimit` and
    `RateLimit-Policy` headers; `atip/2` defines no core
    fields for them, and `Retry-After` takes precedence when both are present.
 4. **Unused HTTP status codes.** `412 Precondition Failed` and `428 Precondition Required` are never used: plan digests
@@ -400,7 +400,7 @@ A server evaluates an incoming HTTP request in the order of Table T10. The first
 `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED` at the root, or `405` carries `meta.operation`). Once the method, route and
 caller check select a specific operation (from step 6 onward), every failure envelope carries `meta.operation` set to
 that operation's id and `meta.schemaVersion` set to the version of the output the request would have produced
-(`spec/core.md` 5.8).
+(ATIP-0001 1.7).
 
 4.3.2. An unhandled crash before a problem envelope can be constructed answers `500 Internal Server Error`.
 

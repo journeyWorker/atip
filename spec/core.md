@@ -33,7 +33,7 @@ scope (`approaches/` is not normative).
 
 | Exchange | The caller sends | The tool answers | Sections |
 |---|---|---|---|
-| Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | 4–6 |
+| Run | `{operation, arguments}` on a binding | one envelope `{ok, data\|error, meta}` | 4, ATIP-0001 to ATIP-0003 |
 | Discover | `schema` | the catalog tree, collection and operation documents, schemas, the registries | 12 |
 | Destructive act | the operation without `commit`, then the commit step from `meta.next[0]` | a plan and its `planDigest`; then the effects or `PLAN_STALE` | 7.5 |
 | Page, project and query | `limit`, `cursor`, `all`, `fields`, `where`, `sort`, `include`, or the next-page step from `meta.next` | `data.items` and `meta.page`, or projected `data` and `meta.fields` | 8 |
@@ -41,15 +41,12 @@ scope (`approaches/` is not normative).
 | Stream | a stream operation | `start`, `event` items, `end` carrying the final envelope | 10 |
 | Guide | `skills.list`, `skills.get` | the list of guides or one guide for agents | 12.8 |
 
-Every answer tells the caller what happened and what to do next: `ok` whether the operation succeeded (5.1); on failure
-`error.refused` whether the operation refused before starting (nothing changed) or failed after starting (6.1.2); the
-code's condition what went wrong (6.2); `error.retryable` whether repeating the request unchanged can succeed (6.1.1)
+Every answer tells the caller what happened and what to do next: `ok` whether the operation succeeded (ATIP-0001 1.1); on failure
+`error.refused` whether the operation refused before starting (nothing changed) or failed after starting (ATIP-0002 1.2); the
+code's condition what went wrong (ATIP-0002 2); `error.retryable` whether repeating the request unchanged can succeed (ATIP-0002 1.1)
 and `error.retryAfter` when to repeat; and `meta.next` the runnable follow-up steps (11.1).
 
-1.4. **Normative sources.** The JSON Schemas in `schema/` are normative for wire shapes, and this document does not
-restate every keyword they contain; the annexes (`spec/annex-fields.md`, `spec/annex-domains.md`,
-`spec/annex-design.md`, `spec/annex-query.md`) and the binding documents are normative where this document refers to
-them. Where prose and a schema disagree, the schema wins for shape and the prose for behaviour.
+1.4. Moved to `ATIP-0004` 1.
 
 ## 2. Terms and notation
 
@@ -62,12 +59,12 @@ when declared `singleton: true` (`quota`). An **operation** is a runnable unit n
 `{collection}.{verb}` (`members.list`, `members.get`, `members.tag`), or a bare `verb` for a **root operation**
 (`schema`, `lint`, `build`). A **standard verb** is one of `list`, `get`, `create`, `update` or `delete` (4.1.5); an
 **action** is any other verb on a collection or item. An **input document** is the one JSON object of named
-**arguments** an operation takes (4.2). The **envelope** is the response document `{ok, data|error, meta}` (5); a
+**arguments** an operation takes (4.2). The **envelope** is the response document `{ok, data|error, meta}` (ATIP-0001); a
 **report** is its `data`; a **stream** is a sequence of `start`, `event` and `end` items over time (10). A **step** is a
 transport-free invocation `{operation, arguments}` in `meta.next` or `error.hint` (11). An **effect** is a change to
 state the tool or its user owns (7.1). A **refusal** is a failure with `error.refused: true`, after which nothing has
-changed (6.1.2). A code's **condition** fixes its `refused` value and default `retryable` (6.2); a **core code** is one
-every tool shares (6.4). In `spec/binding-mcp.md`, **MCP tool** always means the MCP protocol object, while an ATIP tool
+changed (ATIP-0002 1.2). A code's **condition** fixes its `refused` value and default `retryable` (ATIP-0002 2); a **core code** is one
+every tool shares (ATIP-0002 4). In `spec/binding-mcp.md`, **MCP tool** always means the MCP protocol object, while an ATIP tool
 is an MCP server.
 
 2.3. JSON members are written `like.this`, placeholders `<LIKE_THIS>`; JSON Pointers are RFC 6901.
@@ -75,8 +72,8 @@ is an MCP server.
 ## 3. Conformance
 
 3.1. A tool conforms on a binding when every operation, document, status and stream on that binding follows this
-document, that binding's document, and the annexes for the minor it declares (13.5) and the level it claims. A caller
-conforms when it reads documents as 13.4 and 13.6 say and acts only on what the protocol defines, never on
+document, that binding's document, and the annexes for the minor it declares (ATIP-0004 2.4) and the level it claims. A caller
+conforms when it reads documents as ATIP-0005 1.1 and ATIP-0004 2.5 say and acts only on what the protocol defines, never on
 `error.message` or human-facing text.
 
 3.2. **Claims and levels.** A conformance claim names the minor, the binding and the level: `"ATIP 2.0 CLI L2"`,
@@ -86,7 +83,7 @@ Levels are cumulative and mean the same capability set on every binding:
 
 | Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
 |---|---|---|---|---|---|
-| **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | 5, 6, 13, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
+| **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | ATIP-0001 to ATIP-0005, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
 | **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | 4, 8, 11, 12.1–12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
 | **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
@@ -326,7 +323,7 @@ On every binding, a request is processed in this order, and steps 1–3 read no 
    profile rules of `spec/annex-query.md` (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`,
    `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), after filling any absent arguments from declared CLI `env` variables or
    defaults where applicable. When one input document has several validation errors, the tool MAY list all of them in
-   `error.details` (6.1.1). The checks of this step run in a fixed order, so that every implementation reports the same
+   `error.details` (ATIP-0002 1.1). The checks of this step run in a fixed order, so that every implementation reports the same
    error for a document that breaks several rules: (a) `query.limits` on `where` and `include`; (b) on `id` and then
    on `parent`, the pattern, then the dot-segment rule, then R2; (c) the query profile rules on `where`, then `sort`,
    then `include`, where everything about a relation's options except the upper bound of its `limit` belongs here; (d)
@@ -336,7 +333,7 @@ On every binding, a request is processed in this order, and steps 1–3 read no 
    fixed only as far as this list says.
 3. **Check `constraints` and `validators`** (12.5.3) on the complete argument set, refusing violations with the
    declared error code (or `INPUT_INVALID`, reason `CONSTRAINT` when a constraint declares no code).
-4. **Resolve context and objects, check preconditions** (6.3), reserve `idempotencyKey` when given (7.4), and execute
+4. **Resolve context and objects, check preconditions** (ATIP-0002 3), reserve `idempotencyKey` when given (7.4), and execute
    the operation. A tool that reads its credential from its own state (a CLI login) authenticates here.
 
 The first failure stops processing and returns a failure envelope. Because steps 1–3 precede any state read or mutation,
@@ -353,262 +350,13 @@ kept as aliases, and timestamps and durations use standard formats.
 
 ## 5. Response envelope
 
-Shape: `schema/envelope.schema.json`. Every JSON document emitted by a tool MUST be compact (no space, tab, CR or LF
-outside JSON strings) and encoded in UTF-8.
-
-5.1. A successful response is `{ok: true, data, meta}`. A failed response is `{ok: false, error, meta}` (on HTTP,
-wrapped in an RFC 9457 problem details object whose extension members are the failure envelope's members,
-`spec/binding-http.md` 3.1.2).
-
-5.2. `ok` is `true` on success and `false` on failure. Each binding maps `ok`, `error.refused`, the error code's
-condition and `verdict` to its transport outcome signal (`spec/binding-cli.md` 6, `spec/binding-http.md` 4,
-`spec/binding-mcp.md` 4).
-
-5.3. Object keys in protocol documents are camelCase, except inside a stored user record embedded verbatim in `data`,
-as its output schema declares.
-
-5.4. A failure of an operation that ran (`error.refused: false`) MAY carry its partial report in `data`; a refusal
-(`error.refused: true`) MUST NOT carry `data`.
-
-5.5. Absent optional members of the envelope, `meta`, `error`, steps and catalog documents are omitted, never `null`.
-
-5.6. **`meta`** carries only these members and tool extension members matching `^x-[a-z][a-z0-9-]*$` (12.7.2):
-
-| Member | Present | Meaning |
-|---|---|---|
-| `contract`, `contractVersion` | Always | `"atip/2"` and the declared minor (`"2.0"`, 13.5) |
-| `schemaVersion` | Always | Version `<major>.<minor>` of the output schema `data` follows (5.8); on a `schema` answer, the declared minor |
-| `tool`, `toolVersion` | Always | The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string |
-| `operation` | On every answer, success or failure, once the operation resolved: on a failure after the operation is known (`INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. On `OPERATION_REQUIRED` always the collection name the request named, because the request resolved to that collection; omitted only when it named none (the bare root). Omitted on a failure before the operation resolved: a framing failure of the binding, `OPERATION_NOT_FOUND`, and every `AUTHENTICATION_REQUIRED`, which tells a caller without a credential nothing about the route | The operation id (`members.get`), or the collection name of an `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` or `collection` argument |
-| `output` | With `data`, when the operation declares more than one output | Which output schema in `schemas` `data` follows |
-| `work` | On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`) | `{id, state, createdAt, updatedAt}` of the asynchronous work (9.1) |
-| `context` | OPTIONAL | Resolved context arguments the operation used (5.7) |
-| `next` | OPTIONAL | Runnable follow-up steps (`schema/step.schema.json`), best first (11.1) |
-| `warnings` | OPTIONAL | Non-fatal warning objects `{code, message, field?}` (6.6) |
-| `coverage` | OPTIONAL | What a check or listing examined (6.3.3) |
-| `page` | On a paged answer | `{returned, nextCursor?, total?}` (8.1) |
-| `truncated` | On an answer cut by size | `{path, kept, total?, bytes?, maxBytes?}` (8.1.3) |
-| `fields` | On a field-projected answer | The kept field paths, including `keep` and `include` paths (8.2) |
-
-5.7. **Context.** `meta.context` holds, under each context argument's camelCase name, the value the operation used
-(explicitly given or resolved from the environment or workspace), so a caller can repeat the request in the same
-context.
-
-5.8. **Version of `data`.** `meta.schemaVersion` is the version of the output schema `data` follows; on a failure
-without `data`, the version of the output the request would have produced (on the CLI, the batch output for a batch,
-else the first non-batch output); `"1.0"` before an operation resolves.
+Moved to `ATIP-0001` and `ATIP-0002` 1.3.
 
 ## 6. Errors, conditions and registries
 
-Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`, `schema/warning-entry.schema.json`.
-
-### 6.1. The error object
-
-6.1.1. When `ok` is `false`, `error` carries:
-
-- `code` (REQUIRED): an `UPPER_SNAKE_CASE` identifier of at most 63 characters, registered in the tool's error registry
-  (6.5). Callers branch on `code` (together with `meta.tool`, which scopes non-core codes across tools).
-- `refused` (REQUIRED): a boolean stating whether the operation refused before starting (6.1.2).
-- `retryable` (REQUIRED): `true` only when repeating the exact same request unchanged can succeed; MUST equal the code's
-  registered `retryable` in the error registry.
-- `retryAfter` (OPTIONAL): a non-negative integer number of seconds after which the caller may retry; allowed only when
-  `retryable` is `true`. On HTTP, `error.retryAfter` is mirrored in the `Retry-After` response header
-  (`spec/binding-http.md` 4.2).
-- `message` (REQUIRED): a non-empty human-readable description. Callers MUST NOT parse `message`.
-- `reason` (OPTIONAL): an `UPPER_SNAKE_CASE` refinement registered under `code` (6.7). Callers MAY ignore `reason`.
-- `field` (OPTIONAL): an RFC 6901 JSON Pointer into the input document naming the argument or element at fault
-  (`"/id"`, `"/round"`, `"/where/$or/1/tags"`, `""` for the input document as a whole, or `"/<index>/…"` in a CLI
-  batch). An error about an operation id that did not resolve omits `field`. An `INPUT_INVALID` error about an argument
-  SHOULD carry `field`.
-- `hint` (OPTIONAL): an object `{text?, operation?, arguments?, missing?}` telling the caller or user how to recover
-  (11.2). When `INPUT_INVALID` has no `field`, `hint` SHOULD point to `schema` for the resolved operation (or root
-  `schema` when no operation resolved).
-- `expected` (OPTIONAL): non-empty array of valid strings when a closed set or bound applies. On a refusal for an
-  unknown argument (`UNKNOWN_ARGUMENT`) or a missing required argument (`MISSING_ARGUMENT`), `expected` MUST list every
-  declared argument name of the operation so that the caller can form a valid request without an extra discovery round
-  trip.
-- `received` (OPTIONAL): the rejected value (any JSON type except `null`), redacted to `"<redacted>"` when it may hold
-  a secret (14.1).
-- `suggestions` (OPTIONAL): non-empty array of close matches from `expected`, best first.
-- `details` (OPTIONAL): array of at least two detail objects `{code, message, reason?, field?, hint?, expected?,
-  received?, suggestions?}` when one input yields several errors.
-
-6.1.2. **`refused`.** `error.refused` is `true` when the operation did not start its work and nothing changed; it is
-`false` when the operation started its work and the outcome is negative, incomplete or timed out. `refused` is fixed by
-the code's entry in the error registry (6.5.2) and travels inside the error object on every binding so that callers on
-every transport know whether state may have changed.
-
-### 6.2. Code grammar and conditions
-
-6.2.1. **Grammar.** Every error code is at most 63 characters. Every error code a tool defines (other than the core codes
-of 6.4) names a subject and one of sixteen conditions. The condition fixes `refused` and the default `retryable`, and
-tells a caller that has never seen the tool what kind of recovery action applies. Conditions apply only to `error.code`;
-a warning code (6.6) has no `refused` or `retryable`.
-
-```abnf
-code      = subject "_" condition          ; at most 63 characters
-subject   = UPPER *( UPPER / DIGIT ) *( "_" 1*( UPPER / DIGIT ) )
-condition = "INVALID" / "REQUIRED" / "NOT_FOUND" / "EXISTS" / "CONFLICT" / "STALE" / "EXPIRED" / "DENIED"
-          / "UNSUPPORTED" / "TOO_LARGE" / "LIMITED" / "CORRUPT" / "UNAVAILABLE" / "FAILED" / "INCOMPLETE" / "TIMEOUT"
-UPPER     = %x41-5A
-```
-
-The subject is a non-empty noun phrase naming the object, argument, resource or unit of work (`PROMOTION`, not
-`PROMOTE`; a bare `NOT_FOUND` is not a valid code), spelled the same across every code of a tool. For a request rate
-limit, the recommended code name is `RATE_LIMITED` (subject `RATE`, condition `LIMITED`).
-
-6.2.2. **The sixteen conditions.** Thirteen conditions are refusals (`refused: true`); three (`FAILED`, `INCOMPLETE`,
-`TIMEOUT`) are non-refusal failures (`refused: false`):
-
-| Condition | `refused` | Default `retryable` | The operation | The caller |
-|---|---|---|---|---|
-| `INVALID` | `true` | `false` | Refused a value the caller or its user supplied (an argument, a document, a query condition, a file it named, a configuration the user edits) | Changes the value `field` names (with no `field`, as `hint` says) |
-| `REQUIRED` | `true` | `false` | Needs something not given or not set up (an argument, a configuration, a credential, an outcome to reconcile, 7.4) | Supplies it, as `hint` or `next` says |
-| `NOT_FOUND` | `true` | `false` | Was named an object, collection or operation that does not exist | Checks the identifier, or runs a list step |
-| `EXISTS` | `true` | `false` | Would create an object that already exists | Uses the existing object or another identifier |
-| `CONFLICT` | `true` | `false` | Met a request that contradicts itself or its target's current state | Reads the state and changes the request |
-| `STALE` | `true` | `false` | Was given a value or digest from an earlier answer that no longer matches current state | Rereads and repeats with the fresh value |
-| `EXPIRED` | `true` | `false` | Was given something time-limited that lapsed (a token, a lease, a cursor, a target item) | Obtains a new one |
-| `DENIED` | `true` | `false` | Does not permit this caller (a role, a policy, a person-only operation) | Hands it over as `hint` says |
-| `UNSUPPORTED` | `true` | `false` | Cannot perform a well-formed request in this environment (build, platform, remote version) | Uses another approach |
-| `TOO_LARGE` | `true` | `false` | Met a request whose size, count, depth or cost exceeds a declared limit (a value outside its domain is `INVALID`) | Splits or narrows the request |
-| `LIMITED` | `true` | `true` | Has used up an allowance that refills with time (a request rate, a quota, a concurrency slot) | Repeats after `error.retryAfter` seconds (or later) |
-| `CORRUPT` | `true` | `false` | Found state the tool itself keeps or wrote damaged or inconsistent (a manifest, a pack, a stored row) | Repairs or rebuilds it, as `hint` says |
-| `UNAVAILABLE` | `true` | `true` | Lacks a dependency right now due to temporary overload, maintenance, a held lock or an unreachable backend | Repeats after `error.retryAfter` seconds (or later) |
-| `FAILED` | `false` | `false` | Ran, and the outcome is negative (a check found problems, an execution step failed) | Reads `data` and `next` |
-| `INCOMPLETE` | `false` | `false` | Ran and stopped with work left undone (a batch item or a later step stopped it, 6.3.2; a scope it could not reach whole); what was done stays done | Reads what was done first |
-| `TIMEOUT` | `false` | `true` | Waited on accepted work (9.2) and ran out of time; the work may still finish | Repeats the wait (`next`) |
-
-When two conditions seem to fit, the one whose caller action resolves the situation is right. A rate, quota or
-concurrency allowance that clears with time is `LIMITED`, whereas a backend that is down, overloaded or in maintenance
-is `UNAVAILABLE`. A file that exists but cannot be read is `DENIED` when the system refuses access, `UNAVAILABLE` only
-when a repeat can succeed, and for content that cannot be parsed `INVALID` (a file the user supplies or edits) or
-`CORRUPT` (state the tool keeps). A verdict the operation must pass before its work (a gate, an approval, a check of
-input or state) is a precondition (6.3) and refuses with `refused: true` and a refusal condition
-(`BRIEF_APPROVAL_REQUIRED`, `EVIDENCE_INVALID`), whatever the operation calls it. A check whose negative verdict is its
-ordinary result MAY report that verdict in `data` with `ok: true` or fail with a `FAILED` code registered with
-`verdict: true` (6.5.1, which maps to HTTP 422 rather than 500, `spec/binding-http.md` 4.1).
-
-6.2.3. **Registration rules.** Every error code is either a core code (6.4) or follows 6.2.1 and never takes a core
-code's name. Its registered `refused` MUST equal its condition's `refused`, and its registered `retryable` MUST equal
-its condition's default `retryable`, except that a `FAILED`, `INCOMPLETE` or `TIMEOUT` code MAY be registered with
-`retryable: true` or `false` (`true` when repeating the same request is safe because it resumes or an idempotency key
-reconciles it, 7.4; `false` otherwise). An operation that does not wait on accepted work and runs out of time during
-its own work uses a `FAILED` or `INCOMPLETE` code, not `TIMEOUT`; when a remote outcome is unknown after the work began,
-`meta.next` leads with an operation that reads the state. Situations under one subject and condition whose next steps
-differ are reasons of one code (6.7); because a reason changes neither `refused` nor `retryable` (6.5.2), situations
-that differ in `retryable` are distinct codes.
-
-### 6.3. When an operation has run
-
-6.3.1. An operation has run once its preconditions passed and its work started. Preconditions include decoding and
-framing the request, validating the input document against `Input`, domains, the query profile, constraints and
-validators (4.4 steps 1–3), authenticating the caller, resolving context and configuration, verifying prerequisites
-(such as a reachable backend), resolving the objects the arguments name, passing any gate verdict required before work
-begins, and reserving an `idempotencyKey`. A precondition failure is a refusal (`refused: true`) and makes no effect
-(7.2); a failure after work started has `refused: false`, so a category that can fail at both stages has a code for each
-(`STORE_UNAVAILABLE` with `refused: true`, `STORE_FAILED` with `refused: false`). A `write` or `destructive` operation
-that cannot prove a failure preceded its work MAY report it with its `refused: false` code; it sets `refused: true` only
-for a failure known to precede any effect.
-
-6.3.2. **Stopped part-way.** An operation that works in steps and, after an earlier step made effects, meets a situation
-it would refuse before its work (a lease held elsewhere, a plan changed between effects) SHOULD report it with a code
-of its own, one `<SUBJECT>_INCOMPLETE` per subject (the unit of work that stopped, or the operation's noun such as
-`RUN_INCOMPLETE` or `SYNC_INCOMPLETE`), with `refused: false`, whose `reason` is the refused code's name, and lead
-`meta.next` with a step that reads what was done.
-
-6.3.3. **Unverifiable checks.** A check operation that ran but could examine nothing in its scope MUST NOT succeed with
-`ok: true`: it fails with the core code `UNVERIFIABLE` (`refused: false`) and SHOULD report what it looked for in
-`meta.coverage`. A scope that does not exist, or a required configuration that is absent, is a refusal with its own code;
-a scope that was read and contains zero findings is a success (`ok: true`).
-
-### 6.4. Core codes
-
-6.4.1. Every tool uses these twelve core codes for these situations and registers those it can emit:
-
-| Code | Condition | `refused` | `retryable` | When |
-|---|---|---|---|---|
-| `INPUT_INVALID` | `INVALID` | `true` | `false` | The request frame cannot be decoded, or the input document breaks a type, requirement, constraint, domain, query rule or validator |
-| `INPUT_CONFLICT` | `CONFLICT` | `true` | `false` | One request supplies an argument twice with different values (such as CLI argv and `--input`) |
-| `INPUT_TOO_LARGE` | `TOO_LARGE` | `true` | `false` | The request or input document exceeds `input.maxBytes`, `input.maxItems`, or `query.limits` |
-| `OPERATION_NOT_FOUND` | `NOT_FOUND` | `true` | `false` | The requested operation id or collection is not in the catalog; `expected` lists valid ids |
-| `OPERATION_REQUIRED` | `REQUIRED` | `true` | `false` | A collection without a verb or nothing was named instead of an operation; `expected` lists the operations |
-| `AUTHENTICATION_REQUIRED` | `REQUIRED` | `true` | `false` | No valid credential was supplied |
-| `PLAN_STALE` | `STALE` | `true` | `false` | The recomputed destructive plan has a digest different from `planDigest` (7.5) |
-| `CURSOR_INVALID` | `INVALID` | `true` | `false` | A `cursor` was issued by another operation, for other arguments, or for another caller (8.1) |
-| `IDEMPOTENCY_KEY_CONFLICT` | `CONFLICT` | `true` | `false` | An `idempotencyKey` was reused with a different argument payload (7.4) |
-| `BATCH_INCOMPLETE` | `INCOMPLETE` | `false` | `false` | A CLI batch stopped during execution (`spec/binding-cli.md` 7.5) |
-| `INTERNAL` | — | `false` | `false` | An unexpected defect in the tool |
-| `UNVERIFIABLE` | — | `false` | `false` | A check ran but could examine nothing in its scope (6.3.3; a verdict by definition, 6.5.1) |
-
-6.4.2. **Finer input codes.** A tool MAY use registered finer codes of its own following 6.2 in place of
-`INPUT_INVALID` for situations it never reports as `INPUT_INVALID` (such as `ARGUMENT_INVALID` or `ARGUMENT_REQUIRED`,
-or a code declared on a constraint or validator). A caller treats any refusal code whose `field` is a JSON Pointer into
-the input document as an input problem. Under any other core code, situations are distinguished by `reason`, never by
-replacing the core code.
-
-6.4.3. **Reserved reasons.** A tool that emits a reason under these core codes SHOULD use these names for these
-situations:
-
-- `INPUT_INVALID`:
-  - `SYNTAX`: the transport request frame is malformed (CLI argv syntax, HTTP method or media type, unexpected URL query
-    parameter, malformed URL control argument or `Idempotency-Key` header).
-  - `NOT_JSON`: the payload or `--input` source is not valid JSON.
-  - `NOT_OBJECT`: the input document is JSON but not an object (or, on the CLI, not an array/NDJSON where a batch is
-    allowed). On MCP the `arguments` member of a tool call is not an object and `field` is `"/arguments"`
-    (`spec/binding-mcp.md` 2.2.1); a framing failure elsewhere has `field` `""`.
-  - `EMPTY`: the input source is empty.
-  - `UNKNOWN_ARGUMENT`: an argument key in the input document (or CLI option, or an argument placed in the wrong HTTP
-    carrier) is not declared by the operation; `expected` lists every declared argument name of the operation.
-  - `MISSING_ARGUMENT`: a `required` argument is absent; `expected` lists every declared argument name of the operation.
-  - `INVALID_VALUE`: an argument's value fails its `valueType`, `possibleValues`, `domain`, the dot-segment or R2 rule
-    on `id` or `parent`, or a query operand rule (`spec/annex-query.md`).
-  - `UNKNOWN_FIELD`: a key in `where` is not a declared queryable field of the collection (`spec/annex-query.md` Q2);
-    `expected` lists the collection's queryable field names.
-  - `OPERATOR_NOT_ALLOWED`: a `$` operator in `where` is not allowed on that field or position (`spec/annex-query.md`
-    Q1, Q2); `expected` lists the allowed operators.
-  - `SORT_NOT_ALLOWED`: an entry in `sort` names a field not declared `sortable: true` (`spec/annex-query.md` Q4);
-    `expected` lists the sortable field names (`id` included).
-  - `RELATION_NOT_ALLOWED`: a key in `include` is not a declared relation in `query.relations` (`spec/annex-query.md`
-    Q5); `expected` lists the declared relation names.
-  - `CONSTRAINT`: a multi-argument constraint in `constraints` failed and declared no custom `code`.
-  - `CONTROL_IN_DOCUMENT`: a control argument (4.3.2) appeared inside a CLI `--input` document or batch item.
-  - `UNREADABLE` (CLI): the `--input` file could not be read.
-  - `STDIN_TTY` (CLI): `--input -` was given when stdin is a terminal.
-  - `BATCH_UNSUPPORTED` (CLI): an array or NDJSON batch was given to an operation without `input.batch: true`.
-  - `WRONG_TOOL` (MCP only): the operation was called through the umbrella tool of another effect
-    (`spec/binding-mcp.md` 2.1.3); `field` is `"/operation"`.
-- `AUTHENTICATION_REQUIRED`: `MISSING`, `INVALID`, `EXPIRED`.
-- `INPUT_TOO_LARGE`:
-  - `TOO_MANY_BYTES`: the request body or `--input` exceeds `input.maxBytes`.
-  - `TOO_MANY_ITEMS`: a CLI batch exceeds `input.maxItems`.
-  - `TOO_COMPLEX`: a query exceeds `query.limits.conditions`, `query.limits.depth` or `query.limits.listItems`
-    (`spec/annex-query.md` Q3).
-- `CURSOR_INVALID`: `FOREIGN`, `ARGUMENTS_CHANGED`, `EXPIRED`.
+Moved to `ATIP-0002` and `ATIP-0003`, but for 6.5.3 and 6.6.2.
 
 ### 6.5. The error registry
-
-6.5.1. A tool has one error registry (`schema/registry-entry.schema.json`), holding every code it can emit as an
-error: always the six universal core codes (`INPUT_INVALID`, `INPUT_TOO_LARGE`, `OPERATION_NOT_FOUND`,
-`OPERATION_REQUIRED`, `AUTHENTICATION_REQUIRED`, `INTERNAL`; a tool registers all six even when a deployment cannot emit
-one, such as `AUTHENTICATION_REQUIRED` where no credential is read, and a code it cannot emit lists no reasons), the
-core code of every reserved feature any operation in the catalog offers (`PLAN_STALE`, `CURSOR_INVALID`,
-`IDEMPOTENCY_KEY_CONFLICT`, and on the CLI `INPUT_CONFLICT` and `BATCH_INCOMPLETE`), and every operation's declared
-`errors` and validator/constraint codes. Each entry is `{code, refused, retryable, verdict?, meaning, fix, reasons?}`:
-
-- `verdict` (OPTIONAL, boolean, default `false` omitted): allowed only on a code of condition `FAILED`. When `verdict`
-  is `true`, the operation ran to completion and this code reports a negative domain verdict (such as a lint check that
-  found problems, `LINT_FAILED`, or a monitor wait whose work ended in `"failed"`), as opposed to an execution or
-  infrastructure failure (`BUILD_FAILED`, `STORE_FAILED`). The core code `UNVERIFIABLE` is a verdict by definition
-  (and omits `verdict` at default). On HTTP, a `FAILED` code with `verdict: true` and `UNVERIFIABLE` map to status
-  `422 Unprocessable Content`, while other `FAILED` codes map to `500 Internal Server Error`
-  (`spec/binding-http.md` 4.1).
-
-A code is never reused with another meaning.
-
-6.5.2. A failure's `error.refused` and `error.retryable` MUST equal its code's registered `refused` and `retryable` in
-the error registry and are never overridden at a call site. A `reason` changes neither `refused`, `retryable` nor
-`verdict`.
 
 6.5.3. At L1, calling `schema` with `errors: true` returns the full error registry, and with `error: "<CODE>"` returns
 that code's entry (12.1). An unknown code, or a code present only in the warning registry (with `hint` pointing to
@@ -616,25 +364,12 @@ that code's entry (12.1). An unknown code, or a code present only in the warning
 
 ### 6.6. Warnings
 
-6.6.1. Items in `meta.warnings` are `{code, message, field?}` where `code` is registered in the tool's warning registry
-(`schema/warning-entry.schema.json`: `{code, meaning, fix}`). `field`, when present, is an RFC 6901 JSON Pointer into
-the input document. Warning codes SHOULD follow the `SUBJECT_STATE` shape of 6.2.1 (`MEMBER_ARCHIVED`), are at most 63
-characters, and have no `refused` or `retryable`.
-
 6.6.2. Calling `schema` with `warnings: true` returns the warning registry, and with `warning: "<CODE>"` returns one
 entry. A tool that registers no warning code answers `warnings: true` with an empty `warnings` array; a `warning` code
 the registry does not hold, as when it is empty, is refused with `INPUT_INVALID`, `field` `"/warning"`, and carries
 `expected` only when the registry is not empty (an `expected` is never empty). A tool MUST register every warning code
 in the warning registry, and in the error registry only a code that can also be emitted as an error, with the same
 meaning.
-
-### 6.7. Reasons
-
-A registry entry MAY list `reasons`: an array of `{reason, meaning, fix}` for situations under its code that call for
-different recovery actions, with `reason` unique within that code. Reason names form a per-code namespace: a reason MAY
-equal a condition word (`CURSOR_INVALID` with reason `EXPIRED`, `AUTHENTICATION_REQUIRED` with reason `EXPIRED`) and
-never alters `refused`, `retryable` or `verdict`. An error or `details` item carries only a `reason` registered under
-its `code`.
 
 ## 7. Effects, idempotency, preview and commit
 
@@ -674,7 +409,7 @@ reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the 
 1. **Scope and binding.** An `idempotencyKey` is scoped to the tool, the operation id, the resolved `meta.context` and,
    where there is one, the authenticated caller (14.4). It is bound to a fingerprint of the payload: the normalised
    input document without `idempotencyKey`.
-2. **Reservation.** The key is reserved atomically as a precondition (6.3.1) before work begins, so concurrent requests
+2. **Reservation.** The key is reserved atomically as a precondition (ATIP-0002 3.1) before work begins, so concurrent requests
    with the same key and payload start the work only once.
 3. **Replay.** A repeat with the same key and the same payload makes no new effect and returns the first request's
    answer (including an accepted async answer with the same `meta.work.id` while the work runs).
@@ -724,7 +459,7 @@ document; supplying one without the other is refused with `INPUT_INVALID` or the
 - If the digest matches, the operation carries out that exact plan and succeeds with `data.committed: true`.
 
 A tool whose plan can change between the digest check and the effects MUST detect the change per effect or hold a lock;
-a change detected after some effects have already occurred is reported as a stop part-way (6.3.2, with `reason:
+a change detected after some effects have already occurred is reported as a stop part-way (ATIP-0002 3.2, with `reason:
 "PLAN_STALE"`). When the backend cannot recompute the plan to verify `planDigest`, the operation MUST refuse (`refused:
 true`) with a code of its own rather than acting unchecked.
 
@@ -821,7 +556,7 @@ A failure to start the work (or a preview or `dryRun` of an `async` operation) i
 
 9.2. **Monitor operation.** Every non-refusal answer of the monitor operation carries
 `meta.work: {id, state, createdAt, updatedAt}`, where `state` is one of `"working"`, `"done"`, `"failed"` or
-`"cancelled"` (a caller treats any unknown string in `state` as `"working"`, 13.4; a refusal such as an unknown work id
+`"cancelled"` (a caller treats any unknown string in `state` as `"working"`, ATIP-0005 1.1; a refusal such as an unknown work id
 or invalid argument carries no `meta.work`), and `createdAt` and `updatedAt` are RFC 3339 timestamps. A monitor
 operation MUST accept the reserved arguments `wait` (`boolean`) and `timeout` (duration string, 4.3.1):
 
@@ -853,7 +588,7 @@ Shape: `schema/stream-line.schema.json`.
    where `output` names the stream output when the operation declares more than one output.
 2. Zero or more **`event`** items: `{type: "event", data}`, where `data` validates against the stream output's
    `eventRef` schema.
-3. One **`end`** item last: `{type: "end", result}`, where `result` is a complete response envelope (5) that agrees with
+3. One **`end`** item last: `{type: "end", result}`, where `result` is a complete response envelope (ATIP-0001) that agrees with
    the `start` item on `contract`, `contractVersion`, `tool`, `toolVersion`, `operation`, `output` and `schemaVersion`.
    When `result.ok` is `true`, `result.data` validates against the stream output's `schemaRef`.
 
@@ -932,10 +667,10 @@ eight `data.kind` documents:
 | `{"operation": "<id>"}` (an operation id) | `"operation"` | One operation document (12.5) |
 | `{"collection": "<name>"}` (or `{"operation": "<collection>"}`) | `"collection"` | One collection document, its `query` registry, and its operations (12.4) |
 | `{"operation": "<id>", "schemas": true}` | `"schemas"` | JSON Schemas for the operation's outputs, `Input` (and `Where`/`Include`), and `rejects` (12.6) |
-| `{"errors": true}` | `"errors"` | The error registry (6.5) |
-| `{"error": "<CODE>"}` | `"error"` | One error registry entry (6.5) |
-| `{"warnings": true}` | `"warnings"` | The warning registry (6.6) |
-| `{"warning": "<CODE>"}` | `"warning"` | One warning registry entry (6.6) |
+| `{"errors": true}` | `"errors"` | The error registry (ATIP-0002 5) |
+| `{"error": "<CODE>"}` | `"error"` | One error registry entry (ATIP-0002 5) |
+| `{"warnings": true}` | `"warnings"` | The warning registry (ATIP-0003 1) |
+| `{"warning": "<CODE>"}` | `"warning"` | One warning registry entry (ATIP-0003 1) |
 | `{"search": "<TASK>"}` (OPTIONAL) | `"tree"` | The tree with `query` and matching operations ranked best first (12.7.1) |
 
 12.1.2. The selectors `operation`, `collection`, `errors`, `error`, `warnings`, `warning` and `search` exclude one
@@ -951,7 +686,7 @@ except that `schemas: true` requires `operation` naming an operation and forbids
 refuse for missing context, and writes nothing (7.2). On a deployed HTTP or MCP server, a deployment MAY require
 transport authentication before answering `schema` (refusing unauthenticated requests with `AUTHENTICATION_REQUIRED`)
 and MAY omit operations the authenticated caller is not authorised to see. For one build and caller authorisation scope,
-the `data` of `schema` answers SHOULD be byte-identical across runs; `meta` MAY differ by its `x-` members (12.7.2),
+the `data` of `schema` answers SHOULD be byte-identical across runs; `meta` MAY differ by its `x-` members (ATIP-0004 3.1),
 such as a request identifier.
 
 12.2.2. **Binding catalog accuracy.** The catalog a binding serves describes the operations reachable through that
@@ -1058,7 +793,7 @@ argument defines the argument object in full. An argument object carries:
 12.5.2. **Implied error codes and omitted defaults.** `operation.errors` lists every error code the operation can emit
 except the implied core codes, which MUST NOT be listed:
 
-- Always implied: `INPUT_INVALID` (and any registered finer replacements, 6.4.2), `INPUT_CONFLICT` (on the CLI),
+- Always implied: `INPUT_INVALID` (and any registered finer replacements, ATIP-0002 4.2), `INPUT_CONFLICT` (on the CLI),
   `INPUT_TOO_LARGE` (since `input.maxBytes` is required), `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`,
   `AUTHENTICATION_REQUIRED`, `INTERNAL`.
 - Implied when the feature is declared: `BATCH_INCOMPLETE` when `input.batch` is `true`; `PLAN_STALE` when `commit` is
@@ -1134,10 +869,7 @@ to `"<TASK>"` and `operations` ranked best first (possibly empty). Each entry is
 Which operations match and how they are ranked is the tool's choice; the answer SHOULD be much shorter than the tree.
 Tools with more than about fifty operations SHOULD support `search`.
 
-12.7.2. **Extension members (`x-`).** Members matching `^x-[a-z][a-z0-9-]*$` MAY appear in
-`meta`, `error`, error details, steps, registry entries, catalog documents and guide documents. Any such name is allowed
-(`x-request-id`); `x-<tool>`, named after the tool, is the recommended name for data that belongs to that tool alone. A
-tool MUST NOT emit any other member not defined by its declared minor, and callers ignore unknown members (13.4).
+12.7.2. Moved to `ATIP-0004` 3.
 
 ### 12.8. Guides: `skills.list` and `skills.get`
 
@@ -1163,57 +895,7 @@ also exposed as a derived surface through the MCP Skills extension (`spec/bindin
 
 ## 13. Versioning and caller tolerance
 
-13.1. **Classes of change.** `atip/2` names the major contract; specification versions are `MAJOR.MINOR.PATCH` (this
-document is `2.0.0-draft`, declared as `contractVersion: "2.0"`).
-
-- A **PATCH** changes no rule.
-- A **MINOR** (`2.1`, `2.2`) only adds OPTIONAL members, reserved arguments, kinds, conditions or listed string values,
-  SHOULD or MAY rules, and MUST rules that bind only documents declaring that minor.
-- A **MAJOR** (`atip/3`) removes or renames a member, reserved argument, core code or kind, changes an existing
-  meaning, changes an HTTP method or status mapping, or adds a MUST rule that an existing conforming tool can fail.
-
-13.2. **`toolVersion`, `surface` and `schemaVersion`.** `meta.toolVersion` is informational and implies nothing about
-contract compatibility. `tree.surface` (`"v1"`, 12.3) is the tool's surface version segment on HTTP; a change of
-operation meaning in a tool is a new operation name and a clean cutover (13.3). Every operation output has its own
-`schemaVersion` `<major>.<minor>`: adding an optional output member bumps the minor, removing or changing a member bumps
-the major. A caller accepts unknown members within a major `schemaVersion` it knows and refuses an unknown major.
-
-13.3. **Clean cutovers.** Removing or renaming a collection, operation, argument, error code, warning code or reason in
-a tool is a breaking change to that tool's surface: the old name is not kept as an alias (`spec/annex-design.md` S1 item
-5). A name is never reused with another meaning.
-
-13.4. **Unknown members and values.** A caller MUST ignore unknown object members in every document this protocol
-defines and MUST NOT fail a document because a member with a closed list of string values holds an unknown string; it
-never infers that what it did not understand is satisfied, done or safe. A non-string value where a string is required,
-or a missing required member, is a schema violation. An unknown error code is handled by `error.refused`,
-`error.retryable`, its registry entry and its condition suffix (6.2); an unknown condition suffix falls back to
-`error.refused` and `error.retryable`. For unknown string values in specific members:
-
-| Unknown string in | The caller |
-|---|---|
-| `meta.contract` | Refuses the document (another major contract) |
-| `meta.work.state` | Treats the work as `"working"` (9.2) |
-| `schema` `data.kind` | Reads only `ok` and `meta` |
-| `tree` `binding` or `level` | Assumes the binding it called and `"L1"` |
-| An output's `kind`, an operation's `on`, or a stream item's `type` | Leaves that output, action or item out |
-| `effect`; `idempotency` (or absent with an unknown `effect`) | Treats the operation as `"destructive"`; as `"once"` |
-| An argument's or queryable field's `valueType` | Leaves the argument or field out; if `required: true`, the operation is not callable |
-| A constraint's `rule`, a query operator, a domain keyword or JSON type, or a `pattern` outside the caller's profile (`spec/annex-domains.md` V2) | Skips that local check; the tool still enforces it |
-| A CLI batch item's `status` | Treats the item's outcome as unknown and reads state before repeating |
-
-13.5. **Declaring the minor.** `meta.contract` is `"atip/2"` and `meta.contractVersion` is the minor the tool implements
-(`"2.0"`), required on every envelope and stream `start` item. One build of a tool declares one contract and one minor
-across every binding it serves, and emits nothing defined only in a later minor.
-
-13.6. **Published schemas.** The normative JSON Schemas for `atip/2` use JSON Schema draft 2020-12 with `$id` URLs under
-`https://atip.chorok.dev/2/` (`schema/<name>.schema.json`). They are closed (`additionalProperties: false`) for checking
-tools; a caller that validates responses at run time reads them open (`additionalProperties: false` dropped and unknown
-listed strings handled as 13.4 says).
-
-13.6.1. An `$id` is an identifier, not a location: nothing is served at the URL, and a client MUST NOT need to
-dereference one. A `$ref` to a published `$id` (`https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`) names that
-schema; a client resolves it from the copy of `schema/` that ships with its implementation of this contract version. A
-schema a tool references by any other `$id` is embedded in the `schemas` answer that references it (12.6).
+Moved to `ATIP-0004` and `ATIP-0005`.
 
 ## 14. Security
 
@@ -1228,7 +910,7 @@ prompt injection.
 
 14.3. **Credentials and URLs.** Credentials never travel as operation arguments on HTTP or MCP; they arrive through the
 transport's authentication mechanism, and a missing, invalid or expired credential is refused with
-`AUTHENTICATION_REQUIRED` (6.4). On HTTP (`spec/binding-http.md` 2.3), an item's `id`, its `parent` id, and the six
+`AUTHENTICATION_REQUIRED` (ATIP-0002 4). On HTTP (`spec/binding-http.md` 2.3), an item's `id`, its `parent` id, and the six
 control arguments (`limit`, `cursor`, `all`, `fields`, `commit`, `planDigest`) travel in the URL path or query string
 and may appear in access logs; `idempotencyKey` travels in the `Idempotency-Key` header; every other argument—including
 `where`, `sort`, `include` and domain arguments—travels in the JSON request body. A secret MUST NOT be used as an item

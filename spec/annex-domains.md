@@ -38,7 +38,7 @@ Rust `regex` and ECMAScript with the `u` flag both read the name `White_Space`, 
 engine unchanged. Only this spelling is in the profile, not an alias (`WSpace`, `space`) or a loosely matched name.
 `\s`, `\S` and the other multi-character escapes stay outside it: a JSON Schema validator would read them with its own
 engine's meaning, without any sign that the meaning differs. A caller skips the check of a pattern outside its own
-profile while the tool still enforces it (`spec/core.md` 13.4).
+profile while the tool still enforces it (ATIP-0005 1.1).
 
 The common intent "one non-empty line with no leading or trailing white space" is, in JSON,
 `"pattern": "^\\P{White_Space}([\\P{White_Space}\\p{Zs}\\t]*\\P{White_Space})?$"`. The first and the last character
@@ -55,7 +55,7 @@ accept the same values, up to the Unicode version of each engine's `\p{…}` tab
 
 `integer` values, integer defaults and the numeric keywords of an integer domain lie within ±(2^53-1), where a JSON
 parser, JavaScript and a Rust `i64` agree. A value outside it is invalid (`INPUT_INVALID` or the operation's
-registered finer code for that argument, `spec/core.md` 6.4.2) and is never rounded into range; an identifier that
+registered finer code for that argument, ATIP-0002 4.2) and is never rounded into range; an identifier that
 can exceed it is a `string` with a `pattern`. In an input document, `integer` and `number` values are JSON numbers,
 never numeric strings (`spec/core.md` 4.2.1).
 

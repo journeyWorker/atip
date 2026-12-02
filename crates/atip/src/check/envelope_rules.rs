@@ -1,4 +1,4 @@
-//! One envelope (core 5 to 11) or stream (core 10) in the context of its tool's catalog and, when known, of the request
+//! One envelope (ATIP-0001 to ATIP-0003, core 7 to 11) or stream (core 10) in the context of its tool's catalog and, when known, of the request
 //! it answers: the contract's shapes, `meta`, the error and its registry entry, steps and hints, `data` and its
 //! projection, preview and commit, paging, accepted work, CLI batches.
 
@@ -472,7 +472,7 @@ fn expected_value(catalog: &Catalog, named: Option<&str>) -> Value {
 /// known: one line per problem, empty when the envelope is right.
 #[expect(
     clippy::too_many_lines,
-    reason = "one pass over the rules of core 5, 6 and 11 in the order check.ts reports them"
+    reason = "one pass over the rules of ATIP-0001, ATIP-0002 and core 11 in the order check.ts reports them"
 )]
 pub fn envelope_problems(
     catalog: &Catalog,
@@ -490,7 +490,9 @@ pub fn envelope_problems(
         if RETIRED_CODES.contains(&code.as_ref()) {
             return vec![bad(
                 RETIRED,
-                format!("error.code {code} is a code name of atip/1 and no atip/2 code (core 6.4)"),
+                format!(
+                    "error.code {code} is a code name of atip/1 and no atip/2 code (ATIP-0002 4)"
+                ),
             )];
         }
     }
@@ -573,7 +575,7 @@ pub fn envelope_problems(
     }
     if code_is("AUTHENTICATION_REQUIRED") {
         if let Some(id) = operation_id {
-            out.push(bad(AUTH_OPERATION, format!("AUTHENTICATION_REQUIRED tells a caller without a credential nothing about the route, yet meta.operation is {id} (core 5.6)")));
+            out.push(bad(AUTH_OPERATION, format!("AUTHENTICATION_REQUIRED tells a caller without a credential nothing about the route, yet meta.operation is {id} (ATIP-0001 1.5)")));
         }
     }
     if let (true, Some(error)) = (code_is("OPERATION_REQUIRED"), error) {
@@ -602,8 +604,8 @@ pub fn envelope_problems(
                 out.push(bad(
                     REQUIRED_OPERATION,
                     match want {
-                        None => format!("OPERATION_REQUIRED at the root names no collection, yet meta.operation is {} (core 5.6)", operation_id.unwrap_or("undefined")),
-                        Some(want) => format!("OPERATION_REQUIRED names the collection {want}, so meta.operation is {want}, not {} (core 5.6)", operation_id.unwrap_or("undefined")),
+                        None => format!("OPERATION_REQUIRED at the root names no collection, yet meta.operation is {} (ATIP-0001 1.5)", operation_id.unwrap_or("undefined")),
+                        Some(want) => format!("OPERATION_REQUIRED names the collection {want}, so meta.operation is {want}, not {} (ATIP-0001 1.5)", operation_id.unwrap_or("undefined")),
                     },
                 ));
             }
@@ -617,7 +619,7 @@ pub fn envelope_problems(
             out.push(bad(
                 RESOLVED,
                 format!(
-                    "meta.operation is {id}, but the request resolved to {resolved} (core 5.6)"
+                    "meta.operation is {id}, but the request resolved to {resolved} (ATIP-0001 1.5)"
                 ),
             ));
         }
@@ -672,7 +674,7 @@ pub fn envelope_problems(
         if has(error, "retryAfter") && error["retryable"] != true {
             out.push(bad(
                 RETRY_AFTER,
-                "error.retryAfter only when retryable is true (core 6.1.1)",
+                "error.retryAfter only when retryable is true (ATIP-0002 1.1)",
             ));
         }
         if error["refused"] == true && has(envelope, "data") {

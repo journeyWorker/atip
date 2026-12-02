@@ -1,7 +1,6 @@
-//! The response envelope (core 5) and the lines of a stream (core 10), and printing a document as one compact line.
+//! The response envelope (ATIP-0001 1) and the lines of a stream (core 10), and printing a document as one compact line.
 //!
-//! An [`Envelope`] is `{ok: true, data, meta}` or `{ok: false, error, data?, meta}`; [`Meta`] holds the members of core
-//! 5.6: the contract, the versions, the tool, `operation` once an operation resolved, `output`, accepted `work`
+//! An [`Envelope`] is `{ok: true, data, meta}` or `{ok: false, error, data?, meta}`; [`Meta`] holds the members of ATIP-0001 1.5: the contract, the versions, the tool, `operation` once an operation resolved, `output`, accepted `work`
 //! ([`Work`]), `context`, the next steps ([`Step`]), `warnings`, `coverage`, `page`, `truncated` and `fields`. A
 //! [`StreamLine`] is one `start`, `event` or `end` item. Every document a tool emits is compact UTF-8 JSON ([`line`]).
 
@@ -67,7 +66,7 @@ pub struct Truncated {
     pub max_bytes: Option<u64>,
 }
 
-/// One item of `meta.warnings` (core 6.6.1): a registered warning code.
+/// One item of `meta.warnings` (ATIP-0003 1.1): a registered warning code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Warning {
     pub code: String,
@@ -77,7 +76,7 @@ pub struct Warning {
     pub field: Option<String>,
 }
 
-/// The `meta` member of every envelope (core 5.6). `contract` is always `atip/2` and `contractVersion` the minor the
+/// The `meta` member of every envelope (ATIP-0001 1.5). `contract` is always `atip/2` and `contractVersion` the minor the
 /// crate implements; the rest is the tool's.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,14 +106,14 @@ pub struct Meta {
     pub truncated: Option<Truncated>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<String>,
-    /// The tool's own members (`x-<tool>`, core 12.7.2).
+    /// The tool's own members (`x-<tool>`, ATIP-0004 3.1).
     #[serde(flatten)]
     pub extensions: BTreeMap<String, Value>,
 }
 
 impl Meta {
     /// The `meta` of an answer of `tool` at `tool_version`, whose `data` follows an output schema of `schema_version`
-    /// (`"1.0"` before an operation resolves, the declared minor `"2.0"` on a `schema` answer; core 5.8).
+    /// (`"1.0"` before an operation resolves, the declared minor `"2.0"` on a `schema` answer; ATIP-0001 1.7).
     pub fn new(
         tool: impl Into<String>,
         tool_version: impl Into<String>,
@@ -158,7 +157,7 @@ impl Meta {
         self
     }
 
-    /// The context arguments the operation used, by name (core 5.7).
+    /// The context arguments the operation used, by name (ATIP-0001 1.6).
     pub fn context(mut self, context: Map<String, Value>) -> Meta {
         self.context = (!context.is_empty()).then_some(context);
         self
@@ -176,7 +175,7 @@ impl Meta {
         self
     }
 
-    /// What a check or a listing examined (core 6.3.3).
+    /// What a check or a listing examined (ATIP-0002 3.3).
     pub fn coverage(mut self, coverage: Value) -> Meta {
         self.coverage = Some(coverage);
         self
@@ -211,13 +210,13 @@ impl Meta {
     }
 }
 
-/// The one document every operation answers on every binding (core 5.1): the CLI stdout line, the HTTP body, the MCP
+/// The one document every operation answers on every binding (ATIP-0001 1.1): the CLI stdout line, the HTTP body, the MCP
 /// `structuredContent`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Envelope<T = Value> {
     /// `{ok: true, data, meta}`.
     Success { data: T, meta: Meta },
-    /// `{ok: false, error, data?, meta}`: `data` is a partial report, never on a refusal (core 5.4).
+    /// `{ok: false, error, data?, meta}`: `data` is a partial report, never on a refusal (ATIP-0002 1.3).
     Failure {
         error: Error,
         data: Option<T>,
@@ -240,14 +239,14 @@ impl<T> Envelope<T> {
         }
     }
 
-    /// A failure of an operation that ran, with its partial report (core 5.4).
+    /// A failure of an operation that ran, with its partial report (ATIP-0002 1.3).
     ///
     /// # Panics
     /// When `error` is a refusal: a refusal carries no `data`, so passing one is a bug of the caller.
     pub fn failure_with_data(error: Error, data: T, meta: Meta) -> Envelope<T> {
         assert!(
             !error.refused(),
-            "a refusal carries no data (core 5.4): {}",
+            "a refusal carries no data (ATIP-0002 1.3): {}",
             error.code()
         );
         Envelope::Failure {
@@ -405,7 +404,7 @@ impl<T: Serialize, E: Serialize> Serialize for StreamLine<T, E> {
     }
 }
 
-/// A document as one compact JSON line, without the newline (core 5: no space, tab, CR or LF outside strings).
+/// A document as one compact JSON line, without the newline (ATIP-0001 1: no space, tab, CR or LF outside strings).
 ///
 /// # Panics
 /// When `document` does not serialize to JSON (a map with non-string keys): a bug of the document's type.

@@ -1,5 +1,5 @@
 /**
- * Error codes, conditions and registries (core 6). A code a tool defines is `<SUBJECT>_<CONDITION>`; the condition fixes
+ * Error codes, conditions and registries (ATIP-0002, ATIP-0003). A code a tool defines is `<SUBJECT>_<CONDITION>`; the condition fixes
  * `refused` and the default `retryable`, so `defineError` derives both from the code and a call site never sets them.
  * The twelve core codes come with the package's wording, which a tool replaces by defining the same code itself.
  * `defineWarning` gives a warning registry row and its constructor.
@@ -7,7 +7,7 @@
 import { Data, Effect } from "effect";
 import type { Json, JsonObject } from "./json.ts";
 
-/** The sixteen conditions with their `refused` and default `retryable` (core 6.2.2). */
+/** The sixteen conditions with their `refused` and default `retryable` (ATIP-0002 2.2). */
 export const CONDITIONS = {
   INVALID: { refused: true, retryable: false },
   REQUIRED: { refused: true, retryable: false },
@@ -27,13 +27,13 @@ export const CONDITIONS = {
   TIMEOUT: { refused: false, retryable: true },
 } as const;
 
-/** A condition word (core 6.2.1). */
+/** A condition word (ATIP-0002 2.1). */
 export type Condition = keyof typeof CONDITIONS;
 
 const CODE_GRAMMAR =
   /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(INVALID|REQUIRED|NOT_FOUND|EXISTS|CONFLICT|STALE|EXPIRED|DENIED|UNSUPPORTED|TOO_LARGE|LIMITED|CORRUPT|UNAVAILABLE|FAILED|INCOMPLETE|TIMEOUT)$/;
 
-/** The twelve core codes (core 6.4.1) and their conditions; `INTERNAL` and `UNVERIFIABLE` have none. */
+/** The twelve core codes (ATIP-0002 4.1) and their conditions; `INTERNAL` and `UNVERIFIABLE` have none. */
 export const CORE_CODES = {
   INPUT_INVALID: "INVALID",
   INPUT_CONFLICT: "CONFLICT",
@@ -57,7 +57,7 @@ export const isCoreCode = (code: string): code is CoreCode => Object.hasOwn(CORE
 export const conditionOf = (code: string): Condition | undefined =>
   isCoreCode(code) ? CORE_CODES[code] : (CODE_GRAMMAR.exec(code)?.[1] as Condition | undefined);
 
-/** Whether a code refuses (core 6.1.2): its condition's `refused`; `INTERNAL` and `UNVERIFIABLE` ran. */
+/** Whether a code refuses (ATIP-0002 1.2): its condition's `refused`; `INTERNAL` and `UNVERIFIABLE` ran. */
 export const refusesOf = (code: string): boolean => {
   const condition = conditionOf(code);
   return condition === undefined ? false : CONDITIONS[condition].refused;
@@ -82,14 +82,14 @@ export type Hint =
       readonly text?: string;
     };
 
-/** A warning of `meta.warnings` (core 6.6). */
+/** A warning of `meta.warnings` (ATIP-0003 1). */
 export interface Warning {
   readonly code: string;
   readonly message: string;
   readonly field?: string;
 }
 
-/** One item of `error.details` (core 6.1.1). */
+/** One item of `error.details` (ATIP-0002 1.1). */
 export interface ErrorDetail {
   readonly code: string;
   readonly message: string;
@@ -107,25 +107,25 @@ export type WorkState = "working" | "done" | "failed" | "cancelled";
 /** What a failure says besides its code: the error object's members and what goes with it in the envelope. */
 export interface FailureDetails<Reason extends string = string> {
   readonly message: string;
-  /** One of the code's registered reasons (core 6.7). */
+  /** One of the code's registered reasons (ATIP-0002 6). */
   readonly reason?: Reason;
-  /** RFC 6901 pointer into the input document (core 6.1.1). */
+  /** RFC 6901 pointer into the input document (ATIP-0002 1.1). */
   readonly field?: string;
   readonly hint?: Hint;
   readonly expected?: ReadonlyArray<string>;
   /** The rejected value; give `"<redacted>"` when it may hold a secret (core 14.1). */
   readonly received?: Json;
   readonly suggestions?: ReadonlyArray<string>;
-  /** Every problem of one input when it has several, the failure's own first (core 6.1.1). */
+  /** Every problem of one input when it has several, the failure's own first (ATIP-0002 1.1). */
   readonly details?: ReadonlyArray<ErrorDetail>;
-  /** The partial report of an operation that ran (`refused: false` only, core 5.4). */
+  /** The partial report of an operation that ran (`refused: false` only, ATIP-0002 1.3). */
   readonly data?: unknown;
   readonly next?: ReadonlyArray<Step>;
   readonly warnings?: ReadonlyArray<Warning>;
   /** On a monitor's failure: the work, the state it reached and its times (core 9.2). */
   readonly work?: { readonly id: string; readonly state: WorkState; readonly createdAt: string; readonly updatedAt: string };
   /**
-   * Seconds after which the caller may repeat (core 6.1.1 `error.retryAfter`): only on a code whose registered
+   * Seconds after which the caller may repeat (ATIP-0002 1.1 `error.retryAfter`): only on a code whose registered
    * `retryable` is `true` (a `LIMITED` or `UNAVAILABLE` refusal, a `TIMEOUT`); mirrored in HTTP `Retry-After`.
    */
   readonly retryAfter?: number;
@@ -133,7 +133,7 @@ export interface FailureDetails<Reason extends string = string> {
 
 /**
  * A failure of a registered code: what a handler fails with. `refused` and `retryable` come from the code's registry
- * row, never from the call site (core 6.5.2).
+ * row, never from the call site (ATIP-0002 5.2).
  */
 export class ToolFailure<Code extends string = string, Reason extends string = string> extends Data.TaggedError(
   "ToolFailure",
@@ -141,26 +141,26 @@ export class ToolFailure<Code extends string = string, Reason extends string = s
 
 // ---------------------------------------------------------------------------------------------------- registries
 
-/** One reason of a registry row (core 6.7). */
+/** One reason of a registry row (ATIP-0002 6). */
 export interface ReasonEntry {
   readonly reason: string;
   readonly meaning: string;
   readonly fix: string;
 }
 
-/** One error registry row (core 6.5, `registry-entry.schema.json`). */
+/** One error registry row (ATIP-0002 5, `registry-entry.schema.json`). */
 export interface RegistryEntry {
   readonly code: string;
   readonly refused: boolean;
   readonly retryable: boolean;
-  /** Only on a `FAILED` code: the operation ran to completion and reports a negative verdict (core 6.5.1). */
+  /** Only on a `FAILED` code: the operation ran to completion and reports a negative verdict (ATIP-0002 5.1). */
   readonly verdict?: true;
   readonly meaning: string;
   readonly fix: string;
   readonly reasons?: ReadonlyArray<ReasonEntry>;
 }
 
-/** One warning registry row (core 6.6, `warning-entry.schema.json`). */
+/** One warning registry row (ATIP-0003 1, `warning-entry.schema.json`). */
 export interface WarningEntry {
   readonly code: string;
   readonly meaning: string;
@@ -191,16 +191,16 @@ export interface ErrorDefinition<Code extends string, Reason extends string> {
   readonly code: Code;
   readonly meaning: string;
   readonly fix: string;
-  /** The code's reasons by name, in registry order (core 6.7). */
+  /** The code's reasons by name, in registry order (ATIP-0002 6). */
   readonly reasons?: { readonly [R in Reason]: ReasonText };
-  /** Only for a `FAILED`, `INCOMPLETE` or `TIMEOUT` code: whether repeating the same request is safe (core 6.2.3). */
+  /** Only for a `FAILED`, `INCOMPLETE` or `TIMEOUT` code: whether repeating the same request is safe (ATIP-0002 2.3). */
   readonly retryable?: boolean;
-  /** Only for a `FAILED` code: a negative verdict of an operation that ran to completion, not a failure of it (core 6.5.1). */
+  /** Only for a `FAILED` code: a negative verdict of an operation that ran to completion, not a failure of it (ATIP-0002 5.1). */
   readonly verdict?: true;
 }
 
 /**
- * One error code of the tool (core 6.5): `<SUBJECT>_<CONDITION>`, or a core code to give it the tool's own wording.
+ * One error code of the tool (ATIP-0002 5): `<SUBJECT>_<CONDITION>`, or a core code to give it the tool's own wording.
  * Throws on a code outside the grammar, and on `retryable` given for a condition that fixes it.
  */
 export const defineError = <const Code extends string, const Reason extends string = never>(
@@ -209,12 +209,12 @@ export const defineError = <const Code extends string, const Reason extends stri
   const { code } = definition;
   const condition = conditionOf(code);
   if (condition === undefined && !isCoreCode(code))
-    throw new Error(`${code} is neither a core code nor <SUBJECT>_<CONDITION> (core 6.2.1)`);
+    throw new Error(`${code} is neither a core code nor <SUBJECT>_<CONDITION> (ATIP-0002 2.1)`);
   const flexible = condition === "FAILED" || condition === "INCOMPLETE" || condition === "TIMEOUT";
   if (definition.retryable !== undefined && (!flexible || isCoreCode(code)))
-    throw new Error(`${code}: its condition fixes retryable; only a FAILED, INCOMPLETE or TIMEOUT code sets it (core 6.2.3)`);
+    throw new Error(`${code}: its condition fixes retryable; only a FAILED, INCOMPLETE or TIMEOUT code sets it (ATIP-0002 2.3)`);
   if (definition.verdict === true && (condition !== "FAILED" || isCoreCode(code)))
-    throw new Error(`${code}: verdict is declared only by a FAILED code (core 6.5.1)`);
+    throw new Error(`${code}: verdict is declared only by a FAILED code (ATIP-0002 5.1)`);
   const refused = refusesOf(code);
   const retryable = definition.retryable ?? (condition === undefined ? false : CONDITIONS[condition].retryable);
   const reasons = Object.entries<ReasonText>(definition.reasons ?? ({} as Record<string, ReasonText>)).map(
@@ -233,7 +233,7 @@ export const defineError = <const Code extends string, const Reason extends stri
   return { code, entry, make, fail: (details) => Effect.fail(make(details)) };
 };
 
-/** One warning code (core 6.6) and its constructor. */
+/** One warning code (ATIP-0003 1) and its constructor. */
 export interface DefinedWarning<Code extends string = string> {
   readonly code: Code;
   readonly entry: WarningEntry;
@@ -250,7 +250,7 @@ export const defineWarning = <const Code extends string>(entry: {
   warn: (message, field) => ({ code: entry.code, message, ...(field === undefined ? {} : { field }) }),
 });
 
-/** `UNVERIFIABLE` (core 6.3.3): a check that ran and could examine nothing. An operation that can answer it lists it. */
+/** `UNVERIFIABLE` (ATIP-0002 3.3): a check that ran and could examine nothing. An operation that can answer it lists it. */
 export const Unverifiable = defineError({
   code: "UNVERIFIABLE",
   meaning: "A check ran but could examine nothing in its scope",
@@ -258,7 +258,7 @@ export const Unverifiable = defineError({
 });
 
 /**
- * The core codes with the package's wording (core 6.4). A tool replaces a row by defining the code itself in
+ * The core codes with the package's wording (ATIP-0002 4). A tool replaces a row by defining the code itself in
  * `defineTool({ errors })`; `INTERNAL`'s meaning names the tool.
  */
 export const coreErrors = (tool: string) => ({

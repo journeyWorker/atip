@@ -1,8 +1,8 @@
-//! What `atip` answers: the envelope of `atip/2` (core 5, 6) or the text of a person, and the error and warning
+//! What `atip` answers: the envelope of `atip/2` (ATIP-0001, ATIP-0002) or the text of a person, and the error and warning
 //! registries every refusal and failure is built from.
 //!
 //! The checker follows the contract it checks: it is an ATIP 2.0 CLI L2 tool. Its codes and their rows live here, and
-//! nothing else decides `refused`, `retryable` or an exit (core 6.5.2): an error is built from its row with
+//! nothing else decides `refused`, `retryable` or an exit (ATIP-0002 5.2): an error is built from its row with
 //! [`atip::Error::new`] or [`atip::Error::core`], and the exit follows from it ([`atip::Envelope::exit`]).
 
 use serde_json::Value;
@@ -14,10 +14,10 @@ pub const TOOL: &str = "atip";
 /// The version of the checker, `meta.toolVersion`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The version of the report `atip check` answers, and of what a failure before an operation resolved would have answered
-/// (core 5.8).
+/// (ATIP-0001 1.7).
 pub const REPORT_VERSION: &str = "1.0";
 
-/// The reserved reasons of `INPUT_INVALID` (core 6.4.3) that the CLI processing of a request emits.
+/// The reserved reasons of `INPUT_INVALID` (ATIP-0002 4.3) that the CLI processing of a request emits.
 const INPUT_INVALID_REASONS: [ReasonInfo; 12] = [
     ReasonInfo {
         reason: "BATCH_UNSUPPORTED",
@@ -81,7 +81,7 @@ const INPUT_INVALID_REASONS: [ReasonInfo; 12] = [
     },
 ];
 
-/// The reasons under `FIXTURE_INVALID` (core 6.7), sorted by name.
+/// The reasons under `FIXTURE_INVALID` (ATIP-0002 6), sorted by name.
 pub const FIXTURE_INVALID_REASONS: [ReasonInfo; 5] = [
     ReasonInfo {
         reason: "NOT_JSON",
@@ -110,7 +110,7 @@ pub const FIXTURE_INVALID_REASONS: [ReasonInfo; 5] = [
     },
 ];
 
-/// `atip`'s error registry (core 6.5), sorted by code: the core codes it registers and its own codes, each
+/// `atip`'s error registry (ATIP-0002 5), sorted by code: the core codes it registers and its own codes, each
 /// `<SUBJECT>_<CONDITION>` with the condition's `refused` and `retryable` ([`CodeInfo::of`] builds no other row).
 pub static ERRORS: [CodeInfo; 14] = [
     CodeInfo::core(
@@ -204,7 +204,7 @@ pub static ERRORS: [CodeInfo; 14] = [
     atip::project::SKILL_NOT_FOUND,
 ];
 
-/// `atip`'s warning registry (core 6.6), sorted by code.
+/// `atip`'s warning registry (ATIP-0003 1), sorted by code.
 pub static WARNINGS: [WarningInfo; 1] = [WarningInfo {
     code: "SHOULD_FAILED",
     meaning: "a SHOULD check failed: an advisory, which never fails the level",
@@ -250,7 +250,7 @@ pub fn meta(operation: Option<&str>, schema_version: &str) -> Meta {
     }
 }
 
-/// The `meta.schemaVersion` of an answer of `operation` (core 5.8): the declared minor for `schema`, `1.0` for the
+/// The `meta.schemaVersion` of an answer of `operation` (ATIP-0001 1.7): the declared minor for `schema`, `1.0` for the
 /// others and before an operation resolved.
 pub fn schema_version(operation: Option<&str>) -> &'static str {
     if operation == Some("schema") {

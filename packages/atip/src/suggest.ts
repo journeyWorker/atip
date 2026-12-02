@@ -23,7 +23,7 @@ export const distance = (a: string, b: string): number => {
 };
 
 /**
- * The nearest candidates (core 6.1 `suggestions`): of those within distance 2 (or sharing a prefix of 3+ characters),
+ * The nearest candidates (ATIP-0002 1 `suggestions`): of those within distance 2 (or sharing a prefix of 3+ characters),
  * the ones at the smallest distance, in candidate order; a destructive command only within 1, so a typo is not
  * steered to an act. The distance is computed only where it can be within the bound: a candidate the received word
  * begins is as far as the characters it adds, and one whose length differs by more than 2 is never near, so a long

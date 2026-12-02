@@ -1,4 +1,4 @@
-//! The contract's own JSON Schemas (`schema/`), embedded at build time with `include_str!` (core 1.4: the schemas are
+//! The contract's own JSON Schemas (`schema/`), embedded at build time with `include_str!` (ATIP-0004 1.1: the schemas are
 //! normative for wire shapes).
 //!
 //! The files the spec publishes are the repository's `schema/`; the crate embeds its copy in `crates/atip/schema/`, so
@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 
 /// `meta.contract`: the contract every document follows.
 pub const CONTRACT: &str = "atip/2";
-/// `meta.contractVersion`: the minor of the contract this crate implements (core 13.5). One build of a tool declares one
+/// `meta.contractVersion`: the minor of the contract this crate implements (ATIP-0004 2.4). One build of a tool declares one
 /// minor; `atip/2` has one, `2.0`.
 pub const CONTRACT_VERSION: &str = "2.0";
 /// The base of every `$id` of the contract's schemas.

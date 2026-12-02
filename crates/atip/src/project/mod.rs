@@ -515,7 +515,7 @@ impl Table {
         self
     }
 
-    /// The error registry's rows (core 6.5): every code the tool has, its core codes included. Rows are kept in code order.
+    /// The error registry's rows (ATIP-0002 5): every code the tool has, its core codes included. Rows are kept in code order.
     #[must_use]
     pub fn errors<I: IntoIterator<Item = CodeInfo>>(mut self, rows: I) -> Table {
         self.errors.extend(rows);
@@ -523,7 +523,7 @@ impl Table {
         self
     }
 
-    /// The warning registry's rows (core 6.6).
+    /// The warning registry's rows (ATIP-0003 1).
     #[must_use]
     pub fn warnings<I: IntoIterator<Item = WarningInfo>>(mut self, rows: I) -> Table {
         self.warnings.extend(rows);

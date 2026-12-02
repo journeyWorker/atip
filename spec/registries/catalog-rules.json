@@ -2,11 +2,19 @@
   "registry": "catalog-rules",
   "title": "Self-description rules (Annex S2)",
   "note": "A row holds the number and the title of a rule of Annex S2. The text of the rule stays in spec/annex-design.md S2.",
-  "source": {
-    "document": "annex-design",
-    "anchor": "S2",
-    "form": "numbered"
-  },
+  "source": [
+    {
+      "document": "annex-design",
+      "anchor": "S2",
+      "form": "numbered"
+    },
+    {
+      "document": "ATIP-0002",
+      "anchor": "7",
+      "form": "numbered",
+      "label": "S2"
+    }
+  ],
   "rows": [
     {
       "key": "S2 rule 1",
@@ -153,18 +161,6 @@
       }
     },
     {
-      "key": "S2 rule 13",
-      "spec": "errors",
-      "anchor": "spec/annex-design.md S2 rule 13",
-      "state": "active",
-      "stability": "alpha",
-      "levels": {},
-      "data": {
-        "number": 13,
-        "title": "Registries."
-      }
-    },
-    {
       "key": "S2 rule 14",
       "spec": "field-paths",
       "anchor": "spec/annex-design.md S2 rule 14",
@@ -210,6 +206,23 @@
       "data": {
         "number": 17,
         "title": "Schema dialect subset."
+      }
+    },
+    {
+      "key": "S2 rule 13",
+      "spec": "ATIP-0002",
+      "anchor": "ATIP-0002 7 rule 13",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
+      "data": {
+        "number": 13,
+        "title": "Registries."
       }
     }
   ]

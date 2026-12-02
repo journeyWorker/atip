@@ -1,4 +1,4 @@
-//! The checks of every document the run saw (core 5, 6), and the document rules of `atip::check` (core 5 to 11) given to
+//! The checks of every document the run saw (ATIP-0001, ATIP-0002), and the document rules of `atip::check` (ATIP-0001 to ATIP-0003, core 7 to 11) given to
 //! the checks that own them. What a binding alone adds to every answer (CLI binding 4; HTTP binding 3, 4, 6; MCP binding
 //! 2.2.4, 3, 6) is judged by that binding's module, [`super::cli::judge`], [`super::http::judge`] and
 //! [`super::mcp::judge`].
@@ -85,7 +85,7 @@ fn has_null(value: &Value) -> bool {
     }
 }
 
-/// Whether an envelope holds a `null` outside `data` (core 5.5).
+/// Whether an envelope holds a `null` outside `data` (ATIP-0001 1.4).
 fn null_outside_data(envelope: &Value) -> bool {
     envelope.as_object().is_some_and(|members| {
         members
@@ -95,7 +95,7 @@ fn null_outside_data(envelope: &Value) -> bool {
 }
 
 /// What breaks the contract markers of a document: `contract` and `contractVersion` of an envelope's `meta` or a start
-/// line, and `meta.schemaVersion` of a `schema` answer (core 5.6, 13.5).
+/// line, and `meta.schemaVersion` of a `schema` answer (ATIP-0001 1.5, ATIP-0004 2.4).
 fn contract_problems(document: &Value) -> Vec<String> {
     let (holder, what) = if document["type"] == "start" {
         (document, "the start line")
@@ -236,7 +236,7 @@ pub fn is_compact(text: &str) -> bool {
     true
 }
 
-/// `L0.compact`: every JSON document is one compact line (core 5): on stdout, in a response body, in an event's `data`.
+/// `L0.compact`: every JSON document is one compact line (ATIP-0001 1): on stdout, in a response body, in an event's `data`.
 fn compact(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.documents.is_empty() {
         return;
@@ -261,7 +261,7 @@ fn compact(ctx: &mut Ctx<'_>, answer: &Answer) {
 }
 
 /// `L0.outcome`: the binding's outcome signal agrees with `ok` and `error.refused` (Table T3 of each binding), and a refusal carries no
-/// `data` (core 5.4).
+/// `data` (ATIP-0002 1.3).
 fn outcome(ctx: &mut Ctx<'_>, answer: &Answer) {
     for problem in ctx.outcome_problems(answer) {
         ctx.fail_at("L0.outcome", answer, problem);
@@ -272,8 +272,7 @@ fn outcome(ctx: &mut Ctx<'_>, answer: &Answer) {
     ctx.judged("L0.outcome");
 }
 
-/// `L0.error-class`: `error.refused` is the code's condition, and `refused` and `retryable` are the registry's (core
-/// 6.1.2, 6.5.2). A code the registry lacks is `L0.registry`'s.
+/// `L0.error-class`: `error.refused` is the code's condition, and `refused` and `retryable` are the registry's (ATIP-0002 1.2, 5.2). A code the registry lacks is `L0.registry`'s.
 fn error_class(ctx: &mut Ctx<'_>, answer: &Answer) {
     let Some(envelope) = answer.envelope() else {
         return;
@@ -359,7 +358,7 @@ fn unregistered(known: &Known, answer: &Answer) -> Vec<String> {
     out
 }
 
-/// `L0.registry`, for one answer: every emitted code, reason and warning is registered (core 6.5, 6.6, 6.7).
+/// `L0.registry`, for one answer: every emitted code, reason and warning is registered (ATIP-0002 5, ATIP-0003 1, ATIP-0002 6).
 fn registered(ctx: &mut Ctx<'_>, answer: &Answer) {
     for problem in unregistered(&ctx.known, answer) {
         ctx.fail_at("L0.registry", answer, problem);

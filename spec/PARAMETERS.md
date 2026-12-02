@@ -69,14 +69,14 @@ specification has its number, and the place of the contract in `spec/` today in 
 | Registry | Rows | Taken from |
 | --- | --- | --- |
 | `reserved-arguments` | 15 | `spec/core.md` 4.3.1 |
-| `meta-members` | 15 | `spec/core.md` 5.6 |
-| `conditions` | 16 | `spec/core.md` 6.2.2 |
-| `core-codes` | 12 | `spec/core.md` 6.4.1 |
-| `reasons` | 26 | `spec/core.md` 6.4.3 |
-| `unknown-values` | 9 | `spec/core.md` 13.4 |
+| `meta-members` | 15 | `ATIP-0001` 1.5 |
+| `conditions` | 16 | `ATIP-0002` 2.2 |
+| `core-codes` | 12 | `ATIP-0002` 4.1 |
+| `reasons` | 26 | `ATIP-0002` 4.3 |
+| `unknown-values` | 9 | `ATIP-0005` 1.1 |
 | `cli-flags` | 19 | `spec/binding-cli.md` 3.3 |
 | `http-status` | 23 | `spec/binding-http.md` 4.1 |
-| `catalog-rules` | 17 | `spec/annex-design.md` S2 |
+| `catalog-rules` | 17 | `spec/annex-design.md` S2 and `ATIP-0002` 7 |
 
 ## 6. Deprecation windows
 
@@ -104,4 +104,4 @@ A header may carry members whose name begins with `x-` (`ATIP-0000` 3.6). atip u
 `scripts/specs.ts` lists the parameters above that are not set in the front matter of this file (`unset`) and refuses
 each one in the first state in which a present specification needs it: the deprecation window, once a specification is
 `deprecated` or `withdrawn`; the admissions and the implementations of the other parties, once a specification is
-`stable`. Today `ATIP-0000` is the only specification, and it is a `draft`.
+`stable`. Every present specification is a `draft`.

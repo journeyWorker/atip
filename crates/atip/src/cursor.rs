@@ -9,7 +9,7 @@
 //!
 //! The arguments that bind are every argument of the request except the control arguments (`commit`, `planDigest`,
 //! `limit`, `cursor`, `all`, `fields`, core 4.3.2, 8.1.2), whether the caller gave them or a default or an environment
-//! variable supplied them, together with the context the request resolved (`meta.context`, core 5.7): a cursor issued
+//! variable supplied them, together with the context the request resolved (`meta.context`, ATIP-0001 1.6): a cursor issued
 //! for one team does not resume a listing of another team that the same arguments resolved to. The binding is the
 //! SHA-256 of the RFC 8785 text ([`crate::jcs`]) of `[arguments, context]`, so the same request gives the same binding
 //! in every tool and however it was spelled. [`next_page`] is the step that continues a page: the request's arguments
@@ -112,7 +112,7 @@ pub fn expired(operation: &str, arguments: &Map<String, Value>) -> Error {
     Reason::Expired.error(operation, arguments)
 }
 
-/// The reasons of `CURSOR_INVALID` for a tool's code row, sorted by name (core 6.4.3, 6.7).
+/// The reasons of `CURSOR_INVALID` for a tool's code row, sorted by name (ATIP-0002 4.3, 6).
 pub const CURSOR_INVALID_REASONS: [ReasonInfo; 3] = [
     ReasonInfo {
         reason: "ARGUMENTS_CHANGED",

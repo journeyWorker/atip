@@ -253,7 +253,7 @@ function firstIssue(schema: z.ZodType, value: unknown): { text: string; issue: I
 
 // ---- the rules of the core: codes, conditions, the reserved arguments ----
 type Code = { condition?: string; refused: boolean; retryable: boolean; verdict?: boolean }
-/** The core codes (core 6.4): the only names outside the `<SUBJECT>_<CONDITION>` grammar are `INTERNAL` and `UNVERIFIABLE`. */
+/** The core codes (ATIP-0002 4): the only names outside the `<SUBJECT>_<CONDITION>` grammar are `INTERNAL` and `UNVERIFIABLE`. */
 const CORE_CODES: Record<string, Code> = {
   INPUT_INVALID: { condition: "INVALID", refused: true, retryable: false },
   INPUT_CONFLICT: { condition: "CONFLICT", refused: true, retryable: false },
@@ -273,7 +273,7 @@ const RETIRED_CODES = ["USAGE", "UNKNOWN_COMMAND", "COMMAND_REQUIRED", "OPERATIO
 const CONDITIONS = ["INVALID", "REQUIRED", "NOT_FOUND", "EXISTS", "CONFLICT", "STALE", "EXPIRED", "DENIED", "UNSUPPORTED", "TOO_LARGE", "LIMITED", "CORRUPT", "UNAVAILABLE", "FAILED", "INCOMPLETE", "TIMEOUT"]
 const CODE_GRAMMAR = new RegExp(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*_(${CONDITIONS.join("|")})$`)
 const NOT_REFUSALS = ["FAILED", "INCOMPLETE", "TIMEOUT"]
-/** Fixed retryability of a condition; a `FAILED`, `INCOMPLETE` or `TIMEOUT` code may be registered either way (core 6.2.3). */
+/** Fixed retryability of a condition; a `FAILED`, `INCOMPLETE` or `TIMEOUT` code may be registered either way (ATIP-0002 2.3). */
 const CONDITION_RETRYABLE = ["UNAVAILABLE", "TIMEOUT", "LIMITED"]
 const conditionOf = (code: string): string | undefined => CORE_CODES[code]?.condition ?? CODE_GRAMMAR.exec(code)?.[2]
 const isRefusalCode = (code: string): boolean | undefined => {
@@ -2502,34 +2502,34 @@ function schemasProblems(cat: Catalog, id: string, op: JO, answer: JO, args: JO[
     }
 }
 
-/** Annex S2 rule 13 and the presence of the core codes: the error and warning registries. */
+/** ATIP-0002 7 rule 13 and the presence of the core codes: the error and warning registries. */
 function registryProblems(cat: Catalog, out: string[]): void {
   const seen = new Set<string>()
   for (const e of cat.errors) {
     const code = String(e.code)
-    if (seen.has(code)) out.push(bad(CAT.registryTwice, `registry: ${code} appears twice (Annex S2 rule 13)`))
+    if (seen.has(code)) out.push(bad(CAT.registryTwice, `registry: ${code} appears twice (ATIP-0002 7 rule 13)`))
     seen.add(code)
-    if (RETIRED_CODES.includes(code)) out.push(bad(CAT.registryRetired, `registry: ${code} is a code name of atip/1 and no atip/2 code (core 6.4)`))
+    if (RETIRED_CODES.includes(code)) out.push(bad(CAT.registryRetired, `registry: ${code} is a code name of atip/1 and no atip/2 code (ATIP-0002 4)`))
     const core = CORE_CODES[code]
     if (core) {
-      if (e.refused !== core.refused || e.retryable !== core.retryable) out.push(bad(CAT.registryCore, `registry: ${code} is registered refused ${String(e.refused)}, retryable ${String(e.retryable)}; the core code is refused ${core.refused}, retryable ${core.retryable} (Annex S2 rule 13)`))
+      if (e.refused !== core.refused || e.retryable !== core.retryable) out.push(bad(CAT.registryCore, `registry: ${code} is registered refused ${String(e.refused)}, retryable ${String(e.retryable)}; the core code is refused ${core.refused}, retryable ${core.retryable} (ATIP-0002 7 rule 13)`))
       if (e.verdict === true && !core.verdict) out.push(bad(CAT.registryVerdict, `registry: ${code} is no verdict`))
     } else {
       const condition = CODE_GRAMMAR.exec(code)?.[2]
-      if (!condition) out.push(bad(CAT.registryGrammar, `registry: code ${code} is neither a core code nor <SUBJECT>_<CONDITION> (Annex S2 rule 13)`))
+      if (!condition) out.push(bad(CAT.registryGrammar, `registry: code ${code} is neither a core code nor <SUBJECT>_<CONDITION> (ATIP-0002 7 rule 13)`))
       else {
         if (code.length > 63) out.push(bad(CAT.registryGrammar, `registry: ${code} is over 63 characters`))
-        if (e.refused !== !NOT_REFUSALS.includes(condition)) out.push(bad(CAT.registryRefused, `registry: ${code} is registered refused ${String(e.refused)}, but its condition ${condition} fixes ${String(!NOT_REFUSALS.includes(condition))} (Annex S2 rule 13)`))
-        if (e.retryable !== CONDITION_RETRYABLE.includes(condition) && !NOT_REFUSALS.includes(condition)) out.push(bad(CAT.registryRetryable, `registry: ${code} is registered retryable ${String(e.retryable)}, but its condition ${condition} fixes ${String(CONDITION_RETRYABLE.includes(condition))} (Annex S2 rule 13)`))
-        if (e.verdict === true && condition !== "FAILED") out.push(bad(CAT.registryVerdict, `registry: ${code} has verdict true and is not a FAILED code (core 6.5.1)`))
+        if (e.refused !== !NOT_REFUSALS.includes(condition)) out.push(bad(CAT.registryRefused, `registry: ${code} is registered refused ${String(e.refused)}, but its condition ${condition} fixes ${String(!NOT_REFUSALS.includes(condition))} (ATIP-0002 7 rule 13)`))
+        if (e.retryable !== CONDITION_RETRYABLE.includes(condition) && !NOT_REFUSALS.includes(condition)) out.push(bad(CAT.registryRetryable, `registry: ${code} is registered retryable ${String(e.retryable)}, but its condition ${condition} fixes ${String(CONDITION_RETRYABLE.includes(condition))} (ATIP-0002 7 rule 13)`))
+        if (e.verdict === true && condition !== "FAILED") out.push(bad(CAT.registryVerdict, `registry: ${code} has verdict true and is not a FAILED code (ATIP-0002 5.1)`))
       }
     }
     const reasons = asList(e.reasons).map((r) => (isObject(r) ? String(r.reason) : ""))
-    if (new Set(reasons).size !== reasons.length) out.push(bad(CAT.registryReason, `registry: a reason appears twice under ${code} (Annex S2 rule 13)`))
+    if (new Set(reasons).size !== reasons.length) out.push(bad(CAT.registryReason, `registry: a reason appears twice under ${code} (ATIP-0002 7 rule 13)`))
   }
   for (const c of requiredCodes(cat)) if (!seen.has(c)) out.push(bad(CAT.registryMissing, `registry: the core code ${c} is not registered`))
   const warns = cat.warnings.map((w) => String(w.code))
-  if (new Set(warns).size !== warns.length) out.push(bad(CAT.warningTwice, "warnings: a code appears twice (Annex S2 rule 13)"))
+  if (new Set(warns).size !== warns.length) out.push(bad(CAT.warningTwice, "warnings: a code appears twice (ATIP-0002 7 rule 13)"))
 }
 
 // ---- documents: envelopes, steps, hints, streams, batches ----
@@ -2690,7 +2690,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   const meta = env.meta as JO
   const out: string[] = []
   const error = isObject(env.error) ? env.error : undefined
-  if (error && RETIRED_CODES.includes(String(error.code))) return [bad(ENV.retired, `error.code ${String(error.code)} is a code name of atip/1 and no atip/2 code (core 6.4)`)]
+  if (error && RETIRED_CODES.includes(String(error.code))) return [bad(ENV.retired, `error.code ${String(error.code)} is a code name of atip/1 and no atip/2 code (ATIP-0002 4)`)]
   const opId = typeof meta.operation === "string" ? meta.operation : undefined
   const op = opId ? cat.ops.get(opId) : undefined
   let request = ctx.request
@@ -2706,16 +2706,16 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
   if (opId === undefined && !(error && unresolved.includes(String(error.code)))) out.push(bad(ENV.operationAbsent, "meta.operation is absent although an operation resolved"))
   if (opId !== undefined && opId !== "schema" && error && error.code === "OPERATION_NOT_FOUND") out.push(bad(ENV.notFoundOperation, `OPERATION_NOT_FOUND names no operation, yet meta.operation is ${opId}`))
   if (op && error && error.code === "OPERATION_REQUIRED") out.push(bad(ENV.requiredOperation, `OPERATION_REQUIRED names a collection or nothing, yet meta.operation is the operation ${opId}`))
-  if (error && error.code === "AUTHENTICATION_REQUIRED" && opId !== undefined) out.push(bad(ENV.authOperation, `AUTHENTICATION_REQUIRED tells a caller without a credential nothing about the route, yet meta.operation is ${opId} (core 5.6)`))
+  if (error && error.code === "AUTHENTICATION_REQUIRED" && opId !== undefined) out.push(bad(ENV.authOperation, `AUTHENTICATION_REQUIRED tells a caller without a credential nothing about the route, yet meta.operation is ${opId} (ATIP-0001 1.5)`))
   if (error && error.code === "OPERATION_REQUIRED") {
     const named = request ? request.attempted : undefined
     const fromExpected = named ?? [...cat.collections.keys(), ""].find((c) => same(expectedAt(cat, c === "" ? undefined : c), error.expected))
     if (fromExpected !== undefined) {
       const want = cat.collections.has(fromExpected) ? fromExpected : undefined
-      if (opId !== want) out.push(bad(ENV.requiredOperation, want === undefined ? `OPERATION_REQUIRED at the root names no collection, yet meta.operation is ${String(opId)} (core 5.6)` : `OPERATION_REQUIRED names the collection ${want}, so meta.operation is ${want}, not ${String(opId)} (core 5.6)`))
+      if (opId !== want) out.push(bad(ENV.requiredOperation, want === undefined ? `OPERATION_REQUIRED at the root names no collection, yet meta.operation is ${String(opId)} (ATIP-0001 1.5)` : `OPERATION_REQUIRED names the collection ${want}, so meta.operation is ${want}, not ${String(opId)} (ATIP-0001 1.5)`))
     }
   }
-  if (request?.operation !== undefined && cat.ops.has(request.operation) && opId !== undefined && opId !== request.operation) out.push(bad(ENV.resolved, `meta.operation is ${opId}, but the request resolved to ${request.operation} (core 5.6)`))
+  if (request?.operation !== undefined && cat.ops.has(request.operation) && opId !== undefined && opId !== request.operation) out.push(bad(ENV.resolved, `meta.operation is ${opId}, but the request resolved to ${request.operation} (ATIP-0001 1.5)`))
 
   const steps = asList(meta.next) as JO[]
   for (const [i, step] of steps.entries()) {
@@ -2731,7 +2731,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       if (entry.retryable !== error.retryable) out.push(bad(ENV.retryableRegistry, `error.retryable ${String(error.retryable)} differs from the registry's ${String(entry.retryable)} for ${code}`))
       if (error.reason !== undefined && !asList(entry.reasons).some((r) => isObject(r) && r.reason === error.reason)) out.push(bad(ENV.reason, `error.reason ${String(error.reason)} is not registered under ${code}`))
     }
-    if (error.retryAfter !== undefined && error.retryable !== true) out.push(bad(ENV.retryAfter, "error.retryAfter only when retryable is true (core 6.1.1)"))
+    if (error.retryAfter !== undefined && error.retryable !== true) out.push(bad(ENV.retryAfter, "error.retryAfter only when retryable is true (ATIP-0002 1.1)"))
     if (error.refused === true && env.data !== undefined) out.push(bad(ENV.refusalData, "a refusal carries no data"))
     if (code === "BATCH_INCOMPLETE" && !(isObject(env.data) && Array.isArray(env.data.items))) out.push(bad(ENV.batchData, "BATCH_INCOMPLETE carries the batch report in data"))
     if (code === "OPERATION_NOT_FOUND" || code === "OPERATION_REQUIRED") {
@@ -3901,7 +3901,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
     if (expect.step >= 6 && op) {
       const meta = env.meta as JO
       const version = opIsSchema(op) ? "2.0" : String(objects(op.outputs).find((o) => o.batch !== true)?.schemaVersion ?? "1.0")
-      if (meta.schemaVersion !== version) out.push(bad(HTP.t10, `meta.schemaVersion is ${String(meta.schemaVersion)}, the version of the output the request would have produced is ${version} (core 5.8)`))
+      if (meta.schemaVersion !== version) out.push(bad(HTP.t10, `meta.schemaVersion is ${String(meta.schemaVersion)}, the version of the output the request would have produced is ${version} (ATIP-0001 1.7)`))
     }
     return out
   }

@@ -73,7 +73,7 @@ wrappers are prohibited.
 3. `operation` is not in the MCP catalog, or names a collection without a verb: a tool result with `isError: true` and
    an ordinary failure envelope, `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED`, `error.refused: true`, `error.expected`
    listing the ids valid at that position (`spec/core.md` 4.1.2). `meta.operation` is omitted on `OPERATION_NOT_FOUND`;
-   on `OPERATION_REQUIRED` it is the name of the collection (`spec/core.md` 5.6).
+   on `OPERATION_REQUIRED` it is the name of the collection (ATIP-0001 1.5).
 4. The operation's `effect` is not the tool's name: the refusal of 2.1.3.
 5. `params.arguments.arguments`, serialised as compact UTF-8 JSON (`{}` when it is omitted), is longer than the
    operation's `input.maxBytes`: a tool result with `isError: true` and a failure envelope `INPUT_TOO_LARGE`, reason
@@ -91,7 +91,7 @@ operation's input document. `error.hint` is the step `{operation, arguments}` of
 `arguments` as given, so that its rendering (3.3) goes through the tool of the right effect, and `hint.text` names that
 tool. The arguments are not read before this refusal: the hint repeats them even when they would not validate, has no
 `missing`, and the right tool refuses what is wrong in them once the caller follows it (`spec/core.md` 11.2). Nothing
-is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (`spec/core.md` 6.4.3).
+is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (ATIP-0002 4.3).
 
 2.1.4. The split keeps what a host needs to decide a call before it is made: it may allow `read` without asking and ask
 its user per call of `destructive`.
@@ -146,7 +146,7 @@ answer.
 
 Every `tools/call` response of an umbrella tool (other than a `CreateTaskResult` when an `async` operation accepts work
 for a task-capable client, 7.2) returns a JSON-RPC `result` object carrying the entire ATIP response envelope
-(`schema/envelope.schema.json`, `spec/core.md` 5) in two places simultaneously:
+(`schema/envelope.schema.json`, ATIP-0001 1) in two places simultaneously:
 
 1. `result.structuredContent`: the ATIP response envelope as a parsed JSON object (`{ok, data|error, meta}`).
 2. `result.content`: an array containing a single text content block
