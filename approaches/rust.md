@@ -48,7 +48,7 @@ atip
 ├── idempotency  idempotency keys (core 7.4): scope, payload fingerprint, atomic Store claim, replay and conflict
 ├── jcs          RFC 8785 canonical JSON, the text a plan digest hashes
 ├── fields       field paths, projection, meta.fields, the declaration checks (Annex F, Annex Q5)
-├── domain       the domain profile and patterns (Annex V); admits without a validator
+├── domain       the domain profile and patterns (ATIP-0020); admits without a validator
 ├── http         route resolution, request frame in the order of HTTP binding Table T10, body assembly, status/headers/problem details, discovery
 ├── mcp          the tools read, write, destructive; tools/list, server/discover, instructions, resolve, WRONG_TOOL, Tasks and Skills
 ├── schema       schema embedded; with `validate`: problems, def_problems, compile
@@ -98,7 +98,7 @@ let meta = Meta::new("acme", env!("CARGO_PKG_VERSION"), "1.0")
 atip::print_line(&atip::line(&Envelope::success(report, meta)));
 ```
 
-A step never holds a command line (core 11.3). A caller, and a tool that prints steps in text mode, renders one with the
+A step never holds a command line (ATIP-0021 3.1). A caller, and a tool that prints steps in text mode, renders one with the
 binding's rule: `step.to_argv()` (the words, any item `id` operand, the control flags in their order, `--input=<JSON>`,
 `--json`), `step.to_http(&catalog, base)` (`HttpRequest { method, path, idempotency_key, body }`), `step.to_mcp(effect)`
 (the tool of the operation's effect, `{operation, arguments}`). `serde_json`
@@ -161,7 +161,7 @@ refused when it does not parse; a default computed at run time is no clap defaul
 
 `conflicts_with` becomes `atMostOne`, a required `ArgGroup` `exactlyOne` or `atLeastOne`; `Arg::requires`,
 `required_if_eq` and the rest have no public getter, so the table states them (`Op::constraint(Constraint::requires(…))`).
-A domain (Annex V) comes from the table: clap's ranged parsers keep their bounds private. `domain::profile_problems`
+A domain (ATIP-0020) comes from the table: clap's ranged parsers keep their bounds private. `domain::profile_problems`
 checks it, including the restricted I-Regexp form of a `pattern` and its compilation by the `regex` crate, and
 `domain::admits` judges a value without a JSON Schema validator. Checks outside the profile are validators with their
 `rejects` (core 12.5.3).

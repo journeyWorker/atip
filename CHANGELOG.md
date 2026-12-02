@@ -12,7 +12,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
 [`proposals/standards-alignment.md`](proposals/standards-alignment.md)). The published JSON Schemas (`schema/`) use the
 `$id` base `https://atip.chorok.dev/2/` ([D55](decisions/D55-atip-chorok-dev.md)).
 
-- **Operation ids and collections (`spec/core.md` 4.1, 12.3, 12.4).** An operation id is `{collection}.{verb}`
+- **Operation ids and collections (ATIP-0018 1, `spec/core.md` 12.3, 12.4).** An operation id is `{collection}.{verb}`
   (`members.list`, `members.get`, `plan-items.create`) or a bare root `verb` (`schema`, `lint`, `build`), each word
   kebab-case and the whole id at most 64 characters. A collection is a plural kebab-case noun declared in
   `tree.collections` and in its own `collection` document (`schema` with `{"collection": "<name>"}`), optionally with
@@ -23,7 +23,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   set to the collection name, omitted at the bare root) and `expected` listing that collection's operation ids in tree
   order; an unknown operation or collection is `OPERATION_NOT_FOUND` with `expected` listing the operation ids of the
   known collection prefix, or the root operation ids and collection names.
-- **The five standard verbs and actions (`spec/core.md` 4.1.5, 8.1.1).** On a collection, the five standard verbs have
+- **The five standard verbs and actions (ATIP-0018 1.5, `spec/core.md` 8.1.1).** On a collection, the five standard verbs have
   fixed meanings, effects, scopes and output shapes: `list` (`read`, on the collection; returns `data: {"items": [...]}`
   with `meta.page`), `get` (`read`, on an item by `id` or on a singleton; returns the item), `create` (`write`, on the
   collection; returns the created item with `id`), `update` (`write` or `destructive`, on an item by `id` or on a
@@ -31,8 +31,8 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   `appends`, on an item by `id`, taking no arguments other than `id`, `parent`, `commit`, `planDigest` and
   `idempotencyKey`; returns the deletion report). Any other verb on a collection is a custom action and declares
   `on: "collection"` or `on: "item"` in the tree and in its operation document.
-- **Reserved arguments (`id`, `parent`, `where`, `sort`, `include`) and the query profile (`spec/core.md` 4.1.4, 4.3,
-  8.3, `spec/annex-query.md`).** Argument names are lower camelCase and never end in `Id`. `id` and `parent` match
+- **Reserved arguments (`id`, `parent`, `where`, `sort`, `include`) and the query profile (ATIP-0018 1.4, ATIP-0019 4,
+  `spec/core.md` 8.3, `spec/annex-query.md`).** Argument names are lower camelCase and never end in `Id`. `id` and `parent` match
   `^[A-Za-z0-9._~-]+$`, are neither `"."` nor `".."`, and never equal the verb of an `on: "collection"` action on their
   collection (R2); violations are refused on every binding with `INPUT_INVALID`, reason `INVALID_VALUE`, at `"/id"` or
   `"/parent"`. A collection may declare a `query` registry (`defaultSort`, queryable `fields` with their allowed
@@ -266,7 +266,7 @@ umbrella tools named by effect, `read`, `write` and `destructive`, plus the Task
   child-collection operations, `where`/`sort`/`include` only on `read` operations of a collection with a query
   registry, argument names (lower camelCase, never ending in `Id`, never `json`/`input`/`help`/`version`), an argument
   check its JSON Schema leaves out, a restriction on a repeatable argument's list, a default a caller could not send or
-  that varies between decodings, a domain outside Annex V, a published schema outside Annex S2 rule 17, and every
+  that varies between decodings, a domain outside ATIP-0020, a published schema outside Annex S2 rule 17, and every
   operation's `examples` against the five validation classes of `core 4.4` step 2 and step 3. `defineTool` takes
   `surface`, `collections` (with `builtin.skills`), `operations` (with `builtin.schema`, `builtin.skillsList`,
   `builtin.skillsGet`), `errors`, `warnings`, `guides` and `idempotency`; `commands`, `groups` and `profile` are gone,

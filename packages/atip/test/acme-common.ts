@@ -242,7 +242,7 @@ export const ACME_COLLECTIONS = [
 
 /** The kebab-case names of tags and environments. */
 export const KEBAB_NAME = /^[a-z][a-z0-9-]*$/u;
-/** One line of text without leading or trailing white space (Annex V2). */
+/** One line of text without leading or trailing white space (ATIP-0020 3). */
 export const ONE_LINE = /^\P{White_Space}([\P{White_Space}\p{Zs}\t]*\P{White_Space})?$/u;
 /** A day, YYYY-MM-DD. */
 export const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u;

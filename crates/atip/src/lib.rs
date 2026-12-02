@@ -41,7 +41,7 @@
 //! - [`input`]: the CLI processing of a request, framing `--input`, the argv document, the merge, the fill and the
 //!   validation in the classes of core 4.4 step 2 (CLI binding 7.3.2), without a JSON Schema validator; and the same
 //!   validation of an HTTP or MCP body.
-//! - [`domain`]: argument domains and their judge (Annex V).
+//! - [`domain`]: argument domains and their judge (ATIP-0020).
 //! - [`cursor`]: paging cursors bound to the operation, its arguments, the resolved context and the caller, and the
 //!   next-page step (core 8.1).
 //! - [`plan`]: the plan of a destructive operation, its digest, the preview and commit steps, the gate and the stop

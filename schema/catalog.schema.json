@@ -463,7 +463,7 @@
       "uniqueItems": true
     },
     "domain": {
-      "description": "The interoperable domain profile (Annex V1): which keywords fit which valueType, safe-integer bounds and the I-Regexp form of `pattern` are checked by scripts/check.ts.",
+      "description": "The interoperable domain profile (ATIP-0020 2 and 3, ATIP-0019 2): which keywords fit which valueType, safe-integer bounds and the I-Regexp form of `pattern` are checked by scripts/check.ts.",
       "$ref": "#/$defs/domainNode",
       "minProperties": 1
     },
@@ -478,7 +478,7 @@
         "minLength": { "type": "integer", "minimum": 0 },
         "maxLength": { "type": "integer", "minimum": 0 },
         "pattern": {
-          "description": "`^`, an I-Regexp (RFC 9485) body with the restrictions of Annex V2, and `$`.",
+          "description": "`^`, an I-Regexp (RFC 9485) body with the restrictions of ATIP-0020 3, and `$`.",
           "type": "string",
           "pattern": "^\\^.*\\$$"
         },
@@ -498,7 +498,7 @@
         "description": { "type": "string" },
         "$comment": { "type": "string" },
         "format": {
-          "description": "An annotation only: it asserts nothing (Annex V1).",
+          "description": "An annotation only: it asserts nothing (ATIP-0020 2).",
           "type": "string"
         }
       },

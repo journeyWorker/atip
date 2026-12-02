@@ -1,7 +1,7 @@
-//! Steps (core 11.1) and their rendering on each binding (Table T9 of each binding).
+//! Steps (ATIP-0021 1.1) and their rendering on each binding (Table T9 of each binding).
 //!
 //! A [`Step`] is a transport-free invocation `{operation, arguments, reason?}`: what `meta.next` lists and what an
-//! `error.hint` names. It never holds a command line, a URL or another binding's syntax (core 11.3); a caller renders it
+//! `error.hint` names. It never holds a command line, a URL or another binding's syntax (ATIP-0021 3.1); a caller renders it
 //! with the binding's rule:
 //!
 //! - CLI ([`Step::to_argv`], CLI binding 7.4): the words of the id, each control argument as its flag in a fixed order,
@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 use crate::catalog::{Catalog, RouteSegment};
 use crate::id;
 
-/// The six control arguments (core 4.3.2), in the order a CLI rendering gives their flags (CLI binding 7.4) and an HTTP
+/// The six control arguments (ATIP-0019 4.2), in the order a CLI rendering gives their flags (CLI binding 7.4) and an HTTP
 /// rendering their query parameters (HTTP binding 3.3).
 pub const CONTROL_ARGUMENTS: [&str; 6] =
     ["commit", "planDigest", "limit", "cursor", "all", "fields"];
@@ -33,7 +33,7 @@ pub fn is_control(name: &str) -> bool {
 }
 
 /// A runnable step: an operation of the catalog and an input document that validates against its `Input` and
-/// constraints, so that a caller can run it as it stands (core 11.1).
+/// constraints, so that a caller can run it as it stands (ATIP-0021 1.1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub operation: String,
@@ -66,7 +66,7 @@ pub enum RenderError {
     /// The operation is not in the catalog.
     UnknownOperation(String),
     /// `id` or `parent` is missing, is no string, breaks `^[A-Za-z0-9._~-]+$`, is `.` or `..`, or is the verb of an
-    /// action on its collection (core 4.1.3 R2, 4.1.4): the argument's name.
+    /// action on its collection (ATIP-0018 1.3 R2, 1.4): the argument's name.
     PathArgument(&'static str),
 }
 
@@ -86,7 +86,7 @@ impl std::fmt::Display for RenderError {
 
 impl std::error::Error for RenderError {}
 
-/// Whether `value` may stand as an `id` or `parent` (core 4.1.4): the pattern, and neither `.` nor `..`.
+/// Whether `value` may stand as an `id` or `parent` (ATIP-0018 1.4): the pattern, and neither `.` nor `..`.
 pub fn is_identifier(value: &str) -> bool {
     !value.is_empty()
         && value != "."
@@ -190,7 +190,7 @@ impl Step {
     /// The HTTP request under the deployment prefix `base` (HTTP binding 3.3, Table T9), folded from the catalog tree.
     ///
     /// # Errors
-    /// [`RenderError`] when the operation is unknown or an `id` or `parent` the path carries breaks core 4.1.4 or R2:
+    /// [`RenderError`] when the operation is unknown or an `id` or `parent` the path carries breaks ATIP-0018 1.4 or R2:
     /// such a step is never sent.
     pub fn to_http(&self, catalog: &Catalog, base: &str) -> Result<HttpRequest, RenderError> {
         let operation = catalog

@@ -25,3 +25,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0015` | 1.0 | draft | HTTP problem details |
 | `ATIP-0016` | 1.0 | draft | HTTP caching |
 | `ATIP-0017` | 1.0 | draft | HTTP authentication |
+| `ATIP-0018` | 1.0 | draft | Operations |
+| `ATIP-0019` | 1.0 | draft | Input document |
+| `ATIP-0020` | 1.0 | draft | Argument domains |
+| `ATIP-0021` | 1.0 | draft | Steps |

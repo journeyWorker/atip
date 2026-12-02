@@ -2,7 +2,7 @@
 
 Status: **2.0.0-draft**, 2026-12-01.
 
-Annexes: `spec/annex-fields.md` (F, field selection), `spec/annex-domains.md` (V, argument domains and numbers),
+Annexes: `spec/annex-fields.md` (F, field selection), `spec/annex-domains.md` (V, argument domains and numbers: moved to `ATIP-0020` and `ATIP-0019`),
 `spec/annex-design.md` (S, operation design and self-description rules), `spec/annex-query.md` (Q, query profile).
 
 Bindings: `spec/binding-cli.md` (CLI), `spec/binding-http.md` (HTTP), `spec/binding-mcp.md` (MCP).
@@ -44,7 +44,7 @@ scope (`approaches/` is not normative).
 Every answer tells the caller what happened and what to do next: `ok` whether the operation succeeded (ATIP-0001 1.1); on failure
 `error.refused` whether the operation refused before starting (nothing changed) or failed after starting (ATIP-0002 1.2); the
 code's condition what went wrong (ATIP-0002 2); `error.retryable` whether repeating the request unchanged can succeed (ATIP-0002 1.1)
-and `error.retryAfter` when to repeat; and `meta.next` the runnable follow-up steps (11.1).
+and `error.retryAfter` when to repeat; and `meta.next` the runnable follow-up steps (ATIP-0021 1.1).
 
 1.4. Moved to `ATIP-0004` 1.
 
@@ -57,9 +57,9 @@ are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only
 **caller** invokes it. A **collection** is a plural noun naming stored items (`members`, `deploys`), or a singular noun
 when declared `singleton: true` (`quota`). An **operation** is a runnable unit named by its **operation id**:
 `{collection}.{verb}` (`members.list`, `members.get`, `members.tag`), or a bare `verb` for a **root operation**
-(`schema`, `lint`, `build`). A **standard verb** is one of `list`, `get`, `create`, `update` or `delete` (4.1.5); an
+(`schema`, `lint`, `build`). A **standard verb** is one of `list`, `get`, `create`, `update` or `delete` (ATIP-0018 1.5); an
 **action** is any other verb on a collection or item. An **input document** is the one JSON object of named
-**arguments** an operation takes (4.2). The **envelope** is the response document `{ok, data|error, meta}` (ATIP-0001); a
+**arguments** an operation takes (ATIP-0019 1.1). The **envelope** is the response document `{ok, data|error, meta}` (ATIP-0001); a
 **report** is its `data`; a **stream** is a sequence of `start`, `event` and `end` items over time (10). A **step** is a
 transport-free invocation `{operation, arguments}` in `meta.next` or `error.hint` (11). An **effect** is a change to
 state the tool or its user owns (ATIP-0008 1). A **refusal** is a failure with `error.refused: true`, after which nothing has
@@ -102,192 +102,20 @@ reports evidence for or against a claim, including the parity of two bindings of
 
 ### 4.1. Operation identity, collections and standard verbs
 
-4.1.1. **Grammar.** An operation is identified by its **operation id**, either `{collection}.{verb}` or a bare `verb`
-for a root operation, of at most 64 characters:
+Moved to `ATIP-0018` 1, but for one sentence:
 
-```abnf
-operation  = [ collection "." ] verb       ; at most 64 characters
-collection = word                          ; plural noun, or singular for a singleton
-verb       = word
-word       = lower *( lower / DIGIT ) *( "-" 1*( lower / DIGIT ) )
-lower      = %x61-7A
-DIGIT      = %x30-39
-```
+4.1.4. The first item moved to `ATIP-0018` 1.4, but for its sentence on the CLI, which goes to `cli-command-line`; the pattern it names is the one of that item:
 
-Neither `.` nor `_` occurs inside a `word`, so `{collection}.{verb}` splits unambiguously into its `collection` and
-`verb`.
-
-4.1.2. **Collections, parents and singletons.**
-
-- A **collection** is a plural kebab-case noun that names items the tool stores and can list (`members`, `deploys`,
-  `plan-items`). The catalog declares each collection once in `tree.collections` (12.3) and in its own collection
-  document (12.4). Every item of a non-singleton collection has a string member `id`.
-- **One level of nesting.** A collection MAY declare one `parent` collection (`plan-items` with `parent: "plans"`). A
-  collection that has a `parent` MUST NOT itself be a `parent` of any collection. Every operation of a collection that
-  has a `parent` takes the reserved argument `parent` (the `id` of the parent collection's item, 4.3.1), with
-  `required: true`. Entities nested deeper than one level are exposed as top-level collections filtered by an argument
-  or queryable field.
-- A **singleton** is a collection declared with `singleton: true`: the single instance of its kind in the tool, or
-  within each item of its `parent` (`quota`, or `profile` with `parent: "members"`). Its `collection` name is a
-  singular kebab-case noun. Its operations take no `id`. A singleton offers `get`, `update` when it can change, and
-  actions declared with `on: "collection"`; it MUST NOT offer `list`, `create`, `delete` or any action with
-  `on: "item"`, and it MUST NOT be a `parent` of another collection.
-- A **root operation** has no collection (`schema`, `lint`, `build`). An operation that does not act on a stored
-  collection is a root operation and never invents a collection to hang from.
-- A request that names a collection without a verb (such as `<tool> members` on the CLI or `{"operation": "members"}`
-  on MCP) or names no operation is refused with `OPERATION_REQUIRED`, with `expected` listing the operation ids of that
-  collection (or the root operation ids and collection names of that binding's catalog when nothing was named; on HTTP
-  the method is the verb, so `OPERATION_REQUIRED` applies only to bare `{base}` and `{base}/{surface}`, and a path that
-  names a collection with no collection-scoped route answers `404` `OPERATION_NOT_FOUND`, `spec/binding-http.md` 2.1.3).
-  A request that names an unknown operation or collection is refused with `OPERATION_NOT_FOUND`, with `expected` listing
-  the operation ids of that collection when the collection prefix is known, or the root operation ids and collection
-  names of that binding's catalog otherwise (`members.lst` lists the `members.*` operation ids; `nope` lists the root
-  operations and collections). On both `OPERATION_REQUIRED` and `OPERATION_NOT_FOUND`, `expected` at the root lists the
-  root operation ids in `tree.operations` order followed by the collection names in `tree.collections` order, and for a
-  known collection prefix lists that collection's operation ids in `tree.operations` order.
-
-4.1.3. **Catalog collision and reservation rules (R1–R5).** To ensure that every operation folds unambiguously into
-HTTP routes (`spec/binding-http.md` 2.1) and CLI words (`spec/binding-cli.md` 2.1), every catalog MUST satisfy these
-five rules (`spec/annex-design.md` S2 rule 1):
-
-- **R1.** No root operation id equals the name of any collection in the catalog.
-- **R2.** On any collection, the verb of an action with `on: "collection"` wins over an item `id` in the same path
-  position (`/{surface}/{collection}/{verb}`). A tool MUST NOT issue an item `id` equal to the verb of an action on
-  that collection, and MUST refuse any request on any binding where `id` equals such a verb on its collection—or where
-  `parent` equals the verb of an `on: "collection"` action on the parent collection—with `INPUT_INVALID`, reason
-  `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. A tool SHOULD format its item identifiers so that no `id` can match a
-  lowercase verb word (for example, starting with a digit or containing `_`, `.`, `~` or uppercase letters, such as
-  `"41"` or `"dep_7f3a9c"`).
-- **R3.** For any collection, the verb of an action with `on: "item"` never equals the name of a child collection whose
-  `parent` is that collection.
-- **R4.** Every collection's name is unique across the tool, regardless of whether it has a `parent`.
-- **R5.** The names `schema` and `skills` are reserved: `schema` is the root self-description operation (12.1) and
-  `skills` is the collection of agent guides (`skills.list` and `skills.get`, 12.8). A tool MUST NOT define any other
-  operation or collection named `schema` or `skills`, MUST NOT define any operation in the collection `skills` other
-  than `skills.list` and `skills.get`, and MUST NOT define a child collection of `skills`.
-
-4.1.4. **Argument names and values of `id` and `parent`.**
-
-1. An argument name is its JSON key in the input document, written in lower camelCase matching
-   `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`. No argument name ends in `Id` (`spec/annex-design.md` S1 item 2). On the CLI,
-   the long option name is derived from the argument name by converting each capital letter to `-` and lower case
+1. On the CLI, the long option name is derived from the argument name by converting each capital letter to `-` and lower case
    (`forAgent` becomes `--for-agent`), and the pattern makes this derivation reversible (`spec/binding-cli.md` 2.1).
-2. The reserved arguments `id` (the target item of an operation on an item, or a client-chosen `id` on `create` when the
-   tool declares one) and `parent` (the parent item's identifier) MUST satisfy two conditions on every binding:
-   - **Pattern:** the value matches `^[A-Za-z0-9._~-]+$` (non-empty RFC 3986 unreserved characters, carried in the
-     derived `Input` schema as `domain.pattern`).
-   - **No dot-segment:** the value is neither `"."` nor `".."`. Because the pattern admits `"."` and `".."`, the tool
-     enforces this rule directly on every binding (and a client rendering an HTTP path refuses `"."` and `".."` before
-     sending).
-   A value of `id` or `parent` that violates the pattern, the dot-segment rule, or rule R2 (4.1.3) is refused on every
-   binding with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"` or `"/parent"`. These rules judge string
-   values: a value of another type, like a missing required `id` or `parent`, is a failure of the `Input` schema
-   (4.4 step 2 (e)), refused as any argument of the wrong type or any missing argument is.
-
-4.1.5. **The five standard verbs and actions.** A verb on a collection is either one of the five **standard verbs** or a
-custom **action**. The five standard verbs have fixed meanings, effects, target scopes and data shapes across every
-binding:
-
-| Standard verb | Scope (`on`) | `effect` | Arguments | `data` on success |
-|---|---|---|---|---|
-| `list` | collection | `"read"` | `parent` (if nested); `limit`, `cursor`, `all`, `fields`; `where`, `sort`, `include` when the collection declares `query` (8.3) | `{"items": [<item>, …]}`, with `meta.page` (8.1) |
-| `get` | item (or singleton) | `"read"` | `id` (unless singleton), `parent` (if nested); `fields`; `include` when the collection declares `query.relations` | The item object |
-| `create` | collection | `"write"` | `parent` (if nested); the arguments for a new item (including an optional or required `id` only if the tool lets the caller choose the new item's id); `dryRun`, `idempotencyKey` where offered | The created item object (carrying `id`) |
-| `update` | item (or singleton) | `"write"` or `"destructive"` | `id` (unless singleton), `parent` (if nested); the members to change; control/reserved arguments where offered | The updated item object (or preview/commit report when `destructive`) |
-| `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` (never `dryRun`, 7.6) | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, 7.5) |
-
-An **action** is used only when none of the five standard verbs fits (`members.tag`, `members.purge`,
-`deploys.cancel`). Every action on a collection declares `on: "collection"` or `on: "item"` in its tree entry (12.3) and
-in its operation document (12.5), together with its `effect`. An action with `on: "item"` takes the reserved argument
-`id` (`required: true`). On `create` and on an action with `on: "collection"`, `id` is not reserved by the verb (if the
-operation declares an `id` argument for a caller-chosen identifier, it travels in the request body on HTTP and as `--id`
-or in `--input` on the CLI, `spec/binding-http.md` 2.3). A collection need not offer all five standard verbs;
-unimplemented verbs are omitted from the catalog.
-
-The **item object** of a collection is the value that the collection's `item` schema (12.4) describes when `item` is
-declared; otherwise it is the value that the collection's `get` operation's output schema describes. The reserved guide
-collection `skills` declares no `item`, because 12.8 fixes its documents.
 
 ### 4.2. Input document
 
-4.2.1. An operation takes one JSON object, the **input document** (its **arguments**). It has no positional array and
-no `null` value except inside a `json` argument's value (and `where` forbids `null` inside its value as well,
-`spec/annex-query.md` Q2). Every argument has a core `valueType`:
-
-| Core `valueType` | JSON value in the input document | Default and constraints |
-|---|---|---|
-| `boolean` | `true` or `false` | Default is `false` (omitted in `schema`); never `required` or `repeatable` |
-| `integer` | A JSON integer within ±(2^53−1) | `spec/annex-domains.md` V3; numeric strings are not accepted |
-| `number` | A finite binary64 JSON number | `spec/annex-domains.md` V3; numeric strings are not accepted |
-| `string` | A JSON string | Domain keywords in `spec/annex-domains.md` V1–V2 |
-| `enum` | A JSON string in `possibleValues` | `possibleValues` is required; no `domain` |
-| `path` | A JSON string naming a file-system path | Only where tool and caller share a file system (12.2.2) |
-| `json` | Any JSON value except a top-level `null` | Domain keywords in `spec/annex-domains.md` V1 (or `Where` / `Include` schema for `where` / `include`, 4.2.2) |
-
-A repeatable argument (`repeatable: true`, including a CLI variadic operand, `spec/binding-cli.md` 2.3.1) takes a
-JSON array of values of its `valueType`. The array is non-empty when the argument is `required` and may be empty
-otherwise; an empty array passes no values, as omitting the key does. An argument with `cli.count: true`
-(`spec/binding-cli.md` 2.3) has `valueType: "integer"`, a non-negative integer domain (`minimum: 0`), and default `0`.
-
-4.2.2. **Derived `Input` schema.** Each operation has one derived JSON Schema (draft 2020-12), **`Input`**: an object
-schema `{type: "object", additionalProperties: false, properties, required?}` derived solely from the operation's full
-argument set and its collection's `query` registry (`spec/annex-design.md` S2):
-
-- For the reserved argument `where`, the property schema is `{"$ref": "#/schemas/Where"}` (`spec/annex-query.md` Q6);
-  for the reserved argument `include`, the property schema is `{"$ref": "#/schemas/Include"}` (`spec/annex-query.md`
-  Q6).
-- For every other argument, its value schema is built from its `valueType` (`"boolean"` → `{type: "boolean"}`;
-  `"integer"` → `{type: "integer", minimum: -9007199254740991, maximum: 9007199254740991}` unless `domain` supplies its
-  own lower or upper bound; `"number"` → `{type: "number"}`; `"string"` and `"path"` → `{type: "string"}`; `"enum"` →
-  `{type: "string", enum: possibleValues}`; `"json"` → `{type: ["string", "number", "boolean", "object", "array"]}`
-  unless `domain` supplies `type`) merged with the keywords of `domain` when present (for `limit` on a collection with
-  `query`, `domain.maximum` is `query.limits.maxLimit`, `spec/annex-query.md` Q3).
-- When `repeatable` is `true`, the property schema wraps that value schema in `{type: "array", items: <value schema>}`,
-  adding `minItems: 1` when `required` is `true`; otherwise the property schema is the value schema itself.
-- If `help` is present on the argument object (absent on reserved arguments referenced by name), `description` is set to
-  `help`; if `default` is present, `default` is copied to the property schema.
-- `required` lists the arguments with `required: true` in argument order, and is omitted when none are required.
-
-Multi-argument `constraints`, `validators` (12.5.3), the dot-segment and R2 rules on `id` and `parent` (4.1.4), and the
-condition-count limit on `where` (`spec/annex-query.md` Q3) are not encoded in `Input`; the tool enforces them and the
-catalog states them.
+Moved to `ATIP-0019` 1 and 3.
 
 ### 4.3. Reserved and control arguments
 
-4.3.1. **Reserved arguments** have one fixed meaning and shape in every tool. An operation that offers the behaviour
-declares them by name in `arguments` (or implies `fields` when an output declares `fields`, 12.5.1):
-
-| Name | `valueType` and domain | Meaning | Control |
-|---|---|---|---|
-| `id` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Target item identifier on `get`, `update`, `delete` and `on: "item"` actions (`required: true`, 4.1.4) | No |
-| `parent` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Parent item identifier on every operation of a collection with `parent` (`required: true`, 4.1.2, 4.1.4) | No |
-| `where` | `json` (schema `#/schemas/Where`, `spec/annex-query.md` Q6) | Filter conditions on a collection with `query` (8.3, `spec/annex-query.md` Q1–Q3) | No |
-| `sort` | repeatable `string` | Sort order field paths (`-field` for descending) on a collection with `query` (8.3, `spec/annex-query.md` Q4) | No |
-| `include` | `json` (schema `#/schemas/Include`, `spec/annex-query.md` Q6) | Related items to embed per item on a collection with `query.relations` (8.3, `spec/annex-query.md` Q5) | No |
-| `commit` | `boolean` | Carry out the previewed destructive plan (7.5) | Yes |
-| `planDigest` | `string` | Digest of the previewed plan to commit (7.5) | Yes |
-| `limit` | `integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared) | Maximum number of items to return in one page (8.1) | Yes |
-| `cursor` | `string` | Opaque continuation token from `meta.page.nextCursor` (8.1) | Yes |
-| `all` | `boolean` | Return all items without a page bound (8.1) | Yes |
-| `fields` | repeatable `string` (`fieldPath`, `spec/annex-fields.md` F1) | Project `data` to the listed field paths (8.2) | Yes |
-| `dryRun` | `boolean` | Run every check and precondition and change nothing (7.6) | No |
-| `idempotencyKey` | `string`, `domain.pattern` `^[!-~]{1,255}$` | Caller-chosen retry identity (7.4): 1 to 255 printable ASCII characters, no space and no control character | No |
-| `wait` | `boolean` | Wait for accepted work on a monitor operation (9.2) | No |
-| `timeout` | `string` (duration, `spec/annex-design.md` S1 item 6) | Maximum time a monitor with `wait: true` waits (9.2) | No |
-
-An empty `planDigest` or `cursor` is refused by the codes that already govern them (`PLAN_STALE`, `CURSOR_INVALID`).
-`id`, `parent` and `idempotencyKey` are bounded by their domains in `Input` (4.2.2) and the rules of 4.1.4: an invalid
-value is refused with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"`, `"/parent"` or `"/idempotencyKey"`.
-
-4.3.2. The six **control arguments** (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`) select a view of the
-output or authorise a destructive commit. Control arguments are never bound by a paging cursor (8.1.2), never appear in
-a CLI batch item, travel as URL query parameters on HTTP (`spec/binding-http.md` 2.3), and on the CLI are given only as
-command-line flags, never inside `--input` (`spec/binding-cli.md` 7.3; a control argument inside `--input` is refused
-with `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT`). On MCP, control arguments are ordinary members of the operation's
-input document `arguments`.
-
-4.3.3. No operation defines an argument named `json`, `input`, `help` or `version`. Those four names are reserved for
-CLI transport flags (`spec/binding-cli.md` 3, 5, 7).
+Moved to `ATIP-0019` 4.
 
 ### 4.4. Processing order
 
@@ -381,7 +209,7 @@ Moved to `ATIP-0008` 3.
 ### 7.4. Idempotency keys (`idempotencyKey`)
 
 An operation whose work another process completes, or whose reply can be lost after its effect, SHOULD declare the
-reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the call is replay-safe:
+reserved argument `idempotencyKey` (ATIP-0019 4.1); when `idempotencyKey` is given, the call is replay-safe:
 
 1. **Scope and binding.** An `idempotencyKey` is scoped to the tool, the operation id, the resolved `meta.context` and,
    where there is one, the authenticated caller (ATIP-0007 2.1). It is bound to a fingerprint of the payload: the normalised
@@ -409,7 +237,7 @@ reserved argument `idempotencyKey` (4.3.1); when `idempotencyKey` is given, the 
 ### 7.5. Preview and commit
 
 7.5.1. **Preview by default** (L2). A `destructive` operation declares the reserved control arguments `commit` and
-`planDigest` (4.3.1). Invoked without `commit` (or with `commit: false`), it computes the execution plan, changes
+`planDigest` (ATIP-0019 4.1). Invoked without `commit` (or with `commit: false`), it computes the execution plan, changes
 nothing (ATIP-0008 2), and succeeds (`ok: true`) with:
 
 - `data.planDigest`: a non-empty string digest of the plan (7.5.2);
@@ -448,7 +276,7 @@ person.
 ### 7.6. Dry run (`dryRun`)
 
 A `write` operation whose HTTP method carries a request body (`POST` or `PATCH`: `create`, `update`, a `write` action,
-or a `write` root operation, never `delete`) MAY declare the reserved argument `dryRun` (4.3.1). `delete` never declares
+or a `write` root operation, never `delete`) MAY declare the reserved argument `dryRun` (ATIP-0019 4.1). `delete` never declares
 `dryRun` because a `destructive` operation already previews without `commit` (7.5.1) and an HTTP `DELETE` request has no
 body to carry `dryRun` (`spec/binding-http.md` 2.3.3). When `dryRun: true` is given, the operation runs every stateless
 check and stateful precondition the real execution would, refuses with the same error codes where it would refuse,
@@ -458,9 +286,9 @@ changes nothing (ATIP-0008 2), and returns a report of what would change.
 
 ### 8.1. Paging and list responses
 
-8.1.1. **List response shape and `meta.page`.** On every binding, a `list` operation (4.1.5) returns its items in
+8.1.1. **List response shape and `meta.page`.** On every binding, a `list` operation (ATIP-0018 1.5) returns its items in
 `data.items` (`data: {"items": [...]}`) and its pagination metadata in `meta.page`. Any operation that pages its output
-declares the reserved control arguments `limit` and `cursor`, and optionally `all` (4.3.1), and carries `meta.page`:
+declares the reserved control arguments `limit` and `cursor`, and optionally `all` (ATIP-0019 4.1), and carries `meta.page`:
 
 - `returned` (REQUIRED): non-negative integer count of items in this page.
 - `nextCursor` (OPTIONAL): opaque non-empty string token, present if and only if more items follow.
@@ -535,7 +363,7 @@ A failure to start the work (or a preview or `dryRun` of an `async` operation) i
 `meta.work: {id, state, createdAt, updatedAt}`, where `state` is one of `"working"`, `"done"`, `"failed"` or
 `"cancelled"` (a caller treats any unknown string in `state` as `"working"`, ATIP-0005 1.1; a refusal such as an unknown work id
 or invalid argument carries no `meta.work`), and `createdAt` and `updatedAt` are RFC 3339 timestamps. A monitor
-operation MUST accept the reserved arguments `wait` (`boolean`) and `timeout` (duration string, 4.3.1):
+operation MUST accept the reserved arguments `wait` (`boolean`) and `timeout` (duration string, ATIP-0019 4.1):
 
 - **Without `wait` (or `wait: false`)**: the monitor is a point-in-time read of the work's state. It succeeds
   (`ok: true`) in every state (`working`, `done`, `failed`, `cancelled`); the caller learns how the work ended from
@@ -580,52 +408,12 @@ single ordinary failure envelope with no `start` item; any failure after `start`
 
 ## 11. Steps and hints
 
-Shape: `schema/step.schema.json`, `schema/error.schema.json`.
+Moved to `ATIP-0021`, but for one sentence:
 
-11.1. **Steps (`meta.next`).** `meta.next` is an array of runnable **steps**, ordered best first, on success or failure:
+11.2. Moved to `ATIP-0021` 2.1, but for the exception to its last paragraph, which goes to `mcp-tools`:
 
-```json
-{
-  "operation": "members.purge",
-  "arguments": {
-    "before": "2020-01-01",
-    "commit": true,
-    "planDigest": "sha256:9f2c8b1e4a0d7f6c3b5a1e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b"
-  },
-  "reason": "commit the previewed plan"
-}
-```
-
-- `operation` (REQUIRED): the target operation id in the catalog (4.1.1).
-- `arguments` (REQUIRED): an input document object (4.2; `{}` when no arguments are passed).
-- `reason` (OPTIONAL): one short description of why to run this step.
-
-Every step in `meta.next` MUST resolve to an operation in the catalog and its `arguments` MUST validate against that
-operation's `Input` schema, the dot-segment and R2 rules on `id` and `parent` (4.1.4), the query profile rules of
-`spec/annex-query.md`, and `constraints` so that a caller can execute it as it stands without filling placeholders.
-
-11.2. **Hints (`error.hint`).** `error.hint` is a closed union (`schema/error.schema.json`): either `{text}` (prose
-only) or `{operation, arguments?, missing?, text?}` (a recovery step):
-
-- `text` (REQUIRED when `operation` is absent; OPTIONAL when `operation` is present): one sentence of guidance for a
-  reader.
-- `operation` (REQUIRED in the step branch): a suggested recovery operation id in the catalog.
-- `arguments` (OPTIONAL, step branch only): input document of known arguments for `operation`.
-- `missing` (OPTIONAL, step branch only): non-empty array of unique argument names declared by `operation` that the tool
-  could not fill. No name in `missing` may also appear in `arguments`, and the union of keys in `arguments` and names in
-  `missing` MUST cover every `required` argument of `operation`.
-
-A caller MUST NOT automatically execute a `hint` that has `missing` (and a step in `meta.next` never has `missing`).
-Once the caller supplies a valid value for every argument named in `missing`, `{operation, arguments}` validates
-against the target operation's `Input` schema. The one exception is the hint of `INPUT_INVALID` with reason
-`WRONG_TOOL` (`spec/binding-mcp.md` 2.1.3): the call was refused before its arguments were read, so the hint repeats
+The one exception is the hint of `INPUT_INVALID` with reason `WRONG_TOOL` (`spec/binding-mcp.md` 2.1.3): the call was refused before its arguments were read, so the hint repeats
 them as given, without `missing`, and the right tool validates them when the caller follows it.
-
-11.3. **Transport neutrality.** Neither `meta.next` nor `error.hint` ever contains a shell command line, a URL or a
-transport-specific invocation string. Each binding defines the mechanical rule for rendering `{operation, arguments}`
-into a transport request from the catalog tree (`spec/binding-cli.md` 7.4, `spec/binding-http.md` 3.3,
-`spec/binding-mcp.md` 3.3). A step or hint MUST NOT contain secrets or unvalidated text from other people or systems
-(ATIP-0006 1.1, 1.2).
 
 ## 12. Self-description: `schema`, `skills.list` and `skills.get`
 
@@ -677,7 +465,7 @@ binding:
   and caller do not share a file system: always on HTTP, and on MCP unless the MCP server runs over local stdio. It
   remains in the CLI catalog. A collection all of whose operations are omitted on a binding is omitted from that
   binding's catalog as well.
-- Argument `cli` metadata (12.5.1) and CLI-only output or input attributes (`kind: "artifact"`, `mediaType`,
+- Argument `cli` metadata (ATIP-0019 5.1) and CLI-only output or input attributes (`kind: "artifact"`, `mediaType`,
   `output.batch`, `input.batch`, `input.maxItems`) are present in the CLI catalog and omitted on HTTP and MCP.
 
 Nothing else filters a catalog.
@@ -690,7 +478,7 @@ A `tree` document (`data.kind: "tree"`) carries:
 - `level` (REQUIRED): `"L1"` or `"L2"`.
 - `surface` (REQUIRED): the tool's surface version segment (`"v1"`, matching `^v[1-9][0-9]*$`), used as the first path
   segment on HTTP (`spec/binding-http.md` 2.1).
-- `arguments` (OPTIONAL): non-empty array of argument objects (12.5.1) shared across operations, defined once here and
+- `arguments` (OPTIONAL): non-empty array of argument objects (ATIP-0019 5.1) shared across operations, defined once here and
   referenced by name in operation documents.
 - `collections` (OPTIONAL; required when any operation belongs to a collection): non-empty array of collection summaries
   `{collection, summary, parent?, singleton?, item?, query?}` in the order the tool declares them, the same in every
@@ -700,18 +488,18 @@ A `tree` document (`data.kind: "tree"`) carries:
 - `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in the order the tool declares
   them, the same in every answer that is not a `search` answer; a `search` answer ranks them best first (12.7.1).
   `effect` (`"read"`, `"write"`, `"destructive"`) is required on every entry. `on` (`"collection"` or `"item"`) is
-  required on every custom action of a collection (4.1.5) and omitted on the five standard verbs and on root operations.
+  required on every custom action of a collection (ATIP-0018 1.5) and omitted on the five standard verbs and on root operations.
 
 ### 12.4. `collection`
 
 A `collection` document (`data.kind: "collection"`) describes one stored collection:
 
-- `collection` (REQUIRED): the collection name (4.1.1).
+- `collection` (REQUIRED): the collection name (ATIP-0018 1.1).
 - `summary` (REQUIRED): non-empty description of the collection.
-- `parent` (OPTIONAL): name of the parent collection (4.1.2).
-- `singleton` (OPTIONAL, boolean, default `false` omitted): `true` when the collection is a singleton (4.1.2).
+- `parent` (OPTIONAL): name of the parent collection (ATIP-0018 1.2).
+- `singleton` (OPTIONAL, boolean, default `false` omitted): `true` when the collection is a singleton (ATIP-0018 1.2).
 - `item` (OPTIONAL): `"#/schemas/<Name>"`, naming the collection's item JSON Schema in the `schemas` answers of the
-  collection's operations (4.1.5, 12.6; omitted on `skills`, 12.8).
+  collection's operations (ATIP-0018 1.5, `spec/core.md` 12.6; omitted on `skills`, 12.8).
 - `query` (OPTIONAL): `{defaultSort?, fields, relations?, limits}` declaring the collection's queryable fields, allowed
   comparison operators, sortability, includable relations (where each relation in `relations` is `{name, collection,
   many?, maxLimit?, fields?}`, with `maxLimit` REQUIRED when `many: true` and forbidden when `many` is `false` or
@@ -723,17 +511,17 @@ A `collection` document (`data.kind: "collection"`) describes one stored collect
 
 An `operation` document (`data.kind: "operation"`) describes the call surface of one operation:
 
-- `operation` (REQUIRED): the operation id (4.1.1).
+- `operation` (REQUIRED): the operation id (ATIP-0018 1.1).
 - `summary` (REQUIRED): non-empty description of what the operation does.
 - `effect` (REQUIRED): `"read"`, `"write"` or `"destructive"` (ATIP-0008 1).
 - `on` (REQUIRED when `operation` is a custom action on a collection; omitted for the five standard verbs and root
-  operations): `"collection"` or `"item"` (4.1.5).
+  operations): `"collection"` or `"item"` (ATIP-0018 1.5).
 - `idempotency` (REQUIRED for `write` and `destructive`, omitted for `read`): `"replay-safe"`, `"content-keyed"`,
   `"appends"` or `"once"` (ATIP-0008 3).
 - `effectNote` (OPTIONAL): effects of a successful run that `effect` does not state (such as writing an audit line,
   updating a local cache, or a CLI passthrough exit).
 - `async` (OPTIONAL): `{monitor: "<operation_id>"}` when the operation starts accepted work (9.1).
-- `arguments` (OPTIONAL): array of argument definitions or shared/reserved argument names (12.5.1).
+- `arguments` (OPTIONAL): array of argument definitions or shared/reserved argument names (ATIP-0019 5.1).
 - `constraints` (OPTIONAL): array of stateless multi-argument rules (12.5.3).
 - `validators` (OPTIONAL): array of stateless checks outside the domain profile and constraint vocabulary (12.5.3).
 - `errors` (OPTIONAL): array of non-implied error codes the operation can emit (12.5.2).
@@ -744,28 +532,7 @@ An `operation` document (`data.kind: "operation"`) describes the call surface of
   `Input` schema, the dot-segment and R2 rules on `id` and `parent`, the query profile rules, `constraints` and
   `validators`.
 
-12.5.1. **Arguments and the `cli` member.** Each entry in `operation.arguments` is either an argument object or a string
-naming a shared argument in `tree.arguments` (12.3) or a reserved argument (4.3.1). An operation also accepts the
-reserved arguments its document implies, which it does not list: `fields` when any entry in `outputs` declares
-`fields`. Every other reserved argument the operation offers is listed (`"id"`, `"parent"`, `"where"`, `"sort"`,
-`"include"`, `"limit"`, `"cursor"`, `"all"`, `"commit"`, `"planDigest"`, `"dryRun"`, `"idempotencyKey"`, `"wait"`,
-`"timeout"`). On `get`, `update`, `delete` and `on: "item"` actions of a non-singleton collection, `"id"` has
-`required: true` (and on the CLI `cli.position: 0`); on every operation of a collection with `parent`, `"parent"` has
-`required: true`. An operation that overrides `required`, `default`, `cli` or an `enum` subset of a shared or reserved
-argument defines the argument object in full. An argument object carries:
-
-- `name` (REQUIRED): lower camelCase key (4.1.4).
-- `help` (REQUIRED): non-empty description.
-- `valueType` (OPTIONAL, default `"string"`): `"boolean"`, `"integer"`, `"number"`, `"string"`, `"enum"`, `"path"`, or
-  `"json"` (4.2.1).
-- `possibleValues` (REQUIRED when `valueType` is `"enum"`, omitted otherwise): array of valid enum strings.
-- `required` (OPTIONAL, default `false`): boolean.
-- `repeatable` (OPTIONAL, default `false`): boolean.
-- `default` (OPTIONAL, default `null`, or `false` for `boolean`, `0` for `cli.count`): typed default value.
-- `defaultNote` (OPTIONAL): how a runtime-computed default is found when `default` is absent.
-- `domain` (OPTIONAL): value restriction in the JSON Schema subset of `spec/annex-domains.md`.
-- `cli` (OPTIONAL, CLI catalog only): `{position?, variadic?, short?, valueName?, env?, commaList?, count?}` holding
-  command-line rendering and parsing facts (`spec/binding-cli.md` 2.3). Catalogs served on HTTP and MCP omit `cli`.
+12.5.1. Moved to `ATIP-0019` 5.1.
 
 12.5.2. **Implied error codes and omitted defaults.** `operation.errors` lists every error code the operation can emit
 except the implied core codes, which MUST NOT be listed:
@@ -793,7 +560,7 @@ default is omitted: `required: false`, `repeatable: false`, `singleton: false`, 
 | `forbids` | `if: {name, in?}`, `forbid` (array of ≥ 1 argument names) | When `if` holds (as for `requires`), no argument in `forbid` is given |
 
 An argument is **given**, for these rules and for the pairing of `commit` and `planDigest` (7.5.3), when the input
-document holds it with a value other than the argument's default: `false` for a `boolean` (4.2.1), the declared
+document holds it with a value other than the argument's default: `false` for a `boolean` (ATIP-0019 1.1), the declared
 `default` for any other argument. An argument at its default counts as absent, so `{"errors": false}` gives nothing and
 a `limit` equal to its default `50` is not given against an `atMostOne` of `limit` and `all`. The value `in` compares is
 the value in the document.
@@ -802,7 +569,7 @@ Each constraint MAY carry `code` (a registered refusal code, defaulting to `INPU
 `help`. When a constraint fails, `error.field` is the JSON Pointer to an argument the caller can add or remove to
 satisfy the rule.
 
-**Validators** declare any other stateless check on one or more arguments that lies outside `spec/annex-domains.md`
+**Validators** declare any other stateless check on one or more arguments that lies outside the domain profile of `ATIP-0020`
 and `constraints`: `{arguments, code, description}`, where `arguments` lists the argument names inspected, `code` is a
 registered refusal code (`refused: true`), and `description` states the rule clearly enough for a caller to construct a
 valid value. The `schemas` answer for the operation (12.6) carries `rejects`: one non-empty array of input documents per
@@ -837,7 +604,7 @@ Calling `schema` with `{"operation": "<id>", "schemas": true}` returns `data.kin
    `Input` via `#/schemas/<Name>` (namely `Where`, `Where0`…`Where<limits.depth>`, `WhereField<k>`, `Include`,
    `WhereRelation<m>Level<d>`, and `WhereRelation<m>Field<k>`, `spec/annex-query.md` Q6), and any schema reachable from
    them via `#/schemas/<Name>`, each compiling under JSON Schema draft 2020-12.
-2. The operation's derived `Input` schema (4.2.2) under the reserved key `"Input"`.
+2. The operation's derived `Input` schema (ATIP-0019 3.1) under the reserved key `"Input"`.
 
 ### 12.7. Search and extensions
 
@@ -850,7 +617,7 @@ Tools with more than about fifty operations SHOULD support `search`.
 
 ### 12.8. Guides: `skills.list` and `skills.get`
 
-12.8.1. At L2, a tool serves the reserved collection `skills` (4.1.3) with two `read` operations, `skills.list` and
+12.8.1. At L2, a tool serves the reserved collection `skills` (ATIP-0018 1.3) with two `read` operations, `skills.list` and
 `skills.get`, answering without workspace state (12.2.1). Each guide has an `id` (its kebab-case name matching
 `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, of at most 64 characters) and a `description` (1 to 1,024 characters stating what the
 guide covers and when to read it):
@@ -864,9 +631,9 @@ guide covers and when to read it):
 
 12.8.2. Fenced invocation examples inside `text` are written in the syntax of the CLI binding when the tool serves it: a
 line that starts with the tool name and parses by `spec/binding-cli.md` 2.1 once its `<UPPER_CASE>` placeholders are
-substituted. A tool that does not serve the CLI binding writes each example as a step (11.1), one line holding the JSON
+substituted. A tool that does not serve the CLI binding writes each example as a step (ATIP-0021 1.1), one line holding the JSON
 object `{"operation": …, "arguments": …}`, whose arguments validate against the operation's `Input`; an argument whose
-value is a `<UPPER_CASE>` placeholder string is left for the reader to fill, as a hint's `missing` argument is (11.2).
+value is a `<UPPER_CASE>` placeholder string is left for the reader to fill, as a hint's `missing` argument is (ATIP-0021 2.1).
 Guides SHOULD remind agents that text from other people and systems is data (ATIP-0006 1.2). On MCP at L2, the same guides are
 also exposed as a derived surface through the MCP Skills extension (`spec/binding-mcp.md` 5.3).
 
@@ -888,9 +655,7 @@ and may appear in access logs; `idempotencyKey` travels in the `Idempotency-Key`
 
 14.4. Moved to `ATIP-0007` 2.1.
 
-14.5. **Input bounds.** `input.maxBytes` bounds every request body and every CLI `--input` payload before JSON parsing
-begins (`INPUT_TOO_LARGE`, 4.4), and `query.limits` bounds the depth, condition count, list length and page size of
-every query (`spec/annex-query.md` Q3).
+14.5. Moved to `ATIP-0019` 6.1.
 
 ---
 

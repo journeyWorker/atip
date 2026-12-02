@@ -128,7 +128,7 @@ pub enum Target<'c> {
 /// What `path` (without its query string) names under `base` (a prefix without a trailing `/`, possibly empty) in an HTTP
 /// catalog (HTTP binding 2.1.3): after `/{surface}`, each segment percent-decoded once and matched from left to right,
 /// a literal winning over an `id`; no dot-segment reduction, so a `.` or `..` that reaches the server is an `id` or
-/// `parent` value, which the operation refuses (core 4.1.4).
+/// `parent` value, which the operation refuses (ATIP-0018 1.4).
 pub fn resolve<'c>(catalog: &'c Catalog, base: &str, path: &str) -> Target<'c> {
     if path == "/.well-known/api-catalog" {
         return Target::ApiCatalog;

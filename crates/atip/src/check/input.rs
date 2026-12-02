@@ -1,5 +1,5 @@
-//! Input documents (core 4.2, 4.4 step 2): the bounds and the profile of a query (Annex Q), the rules on `id` and
-//! `parent` (core 4.1.3, 4.1.4), the `Input` an operation's arguments derive, and the stateless relations
+//! Input documents (ATIP-0019 1, 3.1, core 4.4 step 2): the bounds and the profile of a query (Annex Q), the rules on `id` and
+//! `parent` (ATIP-0018 1.3, 1.4), the `Input` an operation's arguments derive, and the stateless relations
 //! (`constraints`, the reserved pair `commit` and `planDigest`).
 
 use std::collections::BTreeSet;
@@ -218,7 +218,7 @@ fn is_identifier_value(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-'))
 }
 
-/// The pattern, dot-segment and R2 rules on `id` and `parent` (core 4.1.4, 4.1.3), for a value that is a string.
+/// The pattern, dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4, 1.3), for a value that is a string.
 pub(crate) fn identifier_problems(
     catalog: &Catalog,
     operation: &Value,

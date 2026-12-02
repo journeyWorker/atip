@@ -1,4 +1,4 @@
-//! Discovery and the checks of what a tool says of itself (core 4.1, 12): unknown and missing operations, the tree, the
+//! Discovery and the checks of what a tool says of itself (ATIP-0018 1, core 12): unknown and missing operations, the tree, the
 //! catalog against the rules of `atip::check`, the `schema` answers, statelessness, collections, examples, and the
 //! `notRun` operations.
 
@@ -150,11 +150,11 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// The id of an operation no catalog has, in the grammar of core 4.1.1.
+/// The id of an operation no catalog has, in the grammar of ATIP-0018 1.1.
 const UNKNOWN: &str = "nosuch-xyz";
 
 /// `L0.unknown-operation`: an id outside the catalog is refused with `OPERATION_NOT_FOUND`, `expected` listing the root
-/// ids, no `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (core 4.1.2, ATIP-0001 1.5, 1.7, ATIP-0002 1.1).
+/// ids, no `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (ATIP-0018 1.2, ATIP-0001 1.5, 1.7, ATIP-0002 1.1).
 fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.unknown-operation";
     let answer = ctx.send(&plain(ctx, Request::new(UNKNOWN, Map::new())))?;
@@ -180,7 +180,7 @@ fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
         problems.push("error.expected does not list the operations and collections".to_string());
     } else if got != want {
         problems.push(format!(
-            "error.expected is {got:?}, not the ids valid at that position {want:?}: the root operations, then the collections (core 4.1.2)"
+            "error.expected is {got:?}, not the ids valid at that position {want:?}: the root operations, then the collections (ATIP-0018 1.2)"
         ));
     }
     if envelope["meta"].get("operation").is_some() {
@@ -202,7 +202,7 @@ fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L0.bare`: a request that names no operation is refused with `OPERATION_REQUIRED` and `expected` (core 4.1.2).
+/// `L0.bare`: a request that names no operation is refused with `OPERATION_REQUIRED` and `expected` (ATIP-0018 1.2).
 fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.bare";
     let answer = ctx.send(&plain(ctx, Request::new("", Map::new())))?;
@@ -486,7 +486,7 @@ fn deterministic(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.collections`: each collection named without a verb is refused with `OPERATION_REQUIRED` and `expected` its
-/// operations in tree order; `meta.operation` is the collection (core 4.1.2, ATIP-0001 1.5). On HTTP the method is the verb, so
+/// operations in tree order; `meta.operation` is the collection (ATIP-0018 1.2, ATIP-0001 1.5). On HTTP the method is the verb, so
 /// the check has no request there.
 fn collections(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.collections";

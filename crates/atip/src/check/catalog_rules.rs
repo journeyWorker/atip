@@ -1,5 +1,5 @@
-//! The catalog a tool serves: Annex S2, the collections and R1–R5 (core 4.1), the query registries (Annex Q), the domains
-//! (Annex V), the `fields` of an output (Annex F), the `schemas` answers (core 12.6) and the registries (ATIP-0002, ATIP-0003).
+//! The catalog a tool serves: Annex S2, the collections and R1–R5 (ATIP-0018 1), the query registries (Annex Q), the domains
+//! (ATIP-0020), the `fields` of an output (Annex F), the `schemas` answers (core 12.6) and the registries (ATIP-0002, ATIP-0003).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -198,7 +198,7 @@ fn domain_keywords(value_type: &str) -> Option<Vec<&'static str>> {
     }
 }
 
-/// Annex V: a domain keeps to its value type's profile; patterns have the I-Regexp form; integer bounds are safe. A `json`
+/// ATIP-0020, ATIP-0019 2: a domain keeps to its value type's profile; patterns have the I-Regexp form; integer bounds are safe. A `json`
 /// domain's `properties`, `items` and `additionalProperties` are judged one level down, as check.ts does.
 fn domain_problems(value_type: &str, domain: &Map<String, Value>, at: &str, out: &mut Vec<String>) {
     let mut todo: Vec<(&Map<String, Value>, String, bool)> = vec![(domain, at.to_string(), false)];
@@ -216,7 +216,7 @@ fn domain_problems(value_type: &str, domain: &Map<String, Value>, at: &str, out:
                 continue;
             }
             if !allowed.contains(&key.as_str()) {
-                out.push(bad(DOMAIN_KEYWORD, format!("{at}: domain keyword {key} is outside the profile of {value_type} (Annex V1)")));
+                out.push(bad(DOMAIN_KEYWORD, format!("{at}: domain keyword {key} is outside the profile of {value_type} (ATIP-0020 2)")));
                 continue;
             }
             if key == "pattern" {
@@ -224,7 +224,7 @@ fn domain_problems(value_type: &str, domain: &Map<String, Value>, at: &str, out:
                 if let Some(problem) = pattern_problem(&pattern) {
                     out.push(bad(
                         DOMAIN_PATTERN,
-                        format!("{at}: pattern {pattern} {problem} (Annex V2)"),
+                        format!("{at}: pattern {pattern} {problem} (ATIP-0020 3)"),
                     ));
                 }
             }
@@ -239,7 +239,7 @@ fn domain_problems(value_type: &str, domain: &Map<String, Value>, at: &str, out:
                     out.push(bad(
                         DOMAIN_SAFE,
                         format!(
-                            "{at}: integer bound {key} {} is outside ±(2^53-1) (Annex V3)",
+                            "{at}: integer bound {key} {} is outside ±(2^53-1) (ATIP-0019 2)",
                             text(value)
                         ),
                     ));
@@ -318,7 +318,7 @@ fn argument_problems(
     if name.ends_with("Id") {
         out.push(bad(
             ARG_ID,
-            format!("{at}: argument {name} ends in Id (core 4.1.4)"),
+            format!("{at}: argument {name} ends in Id (ATIP-0018 1.4)"),
         ));
     }
     if FORBIDDEN_NAMES.contains(&name.as_ref()) {
@@ -940,7 +940,7 @@ fn required_codes(catalog: &Catalog) -> Vec<&'static str> {
     codes
 }
 
-/// The collections, their documents, R1–R5, nesting and singletons (core 4.1, Annex S2 rule 1).
+/// The collections, their documents, R1–R5, nesting and singletons (ATIP-0018 1, 2).
 fn collection_problems(catalog: &Catalog, out: &mut Vec<String>) {
     let entries = catalog.entries();
     let ids: Vec<String> = entries
@@ -979,7 +979,7 @@ fn collection_problems(catalog: &Catalog, out: &mut Vec<String>) {
                 }
             }
             Some(collection) if !names.iter().any(|name| name == collection) => {
-                out.push(bad(COLLECTION_UNDECLARED, format!("{id}: its collection {collection} is not in tree.collections (Annex S2 rule 1)")));
+                out.push(bad(COLLECTION_UNDECLARED, format!("{id}: its collection {collection} is not in tree.collections (ATIP-0018 2)")));
             }
             Some(_) => {}
         }
@@ -1144,7 +1144,7 @@ fn collection_problems(catalog: &Catalog, out: &mut Vec<String>) {
     }
 }
 
-/// The query registry of one collection (Annex Q1, Q4, Q5, Annex S2 rule 4).
+/// The query registry of one collection (Annex Q1, Q4, Q5, Annex S2 rule 4 and ATIP-0020 4.1).
 fn query_registry_problems(
     catalog: &Catalog,
     name: &str,
@@ -1420,7 +1420,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         if !shared_and_full && distinct_names.len() != names.len() {
             out.push(bad(
                 ARG_TWICE,
-                format!("{at}: an argument name is given twice (Annex S2 rule 9)"),
+                format!("{at}: an argument name is given twice (ATIP-0019 8 rule 9)"),
             ));
         }
         for argument in &arguments {
@@ -1916,14 +1916,14 @@ fn schemas_problems(
     match schemas.get("Input") {
         None => out.push(bad(
             INPUT_MISSING,
-            format!("{at}: no Input (Annex S2 rule 3)"),
+            format!("{at}: no Input (ATIP-0019 8 rule 3)"),
         )),
         Some(input)
             if !derived
                 .get("Input")
                 .is_some_and(|derived| same(input, derived)) =>
         {
-            out.push(bad(INPUT_DIFFERS, format!("{at}: Input differs from the schema derived from the arguments (Annex S2 rule 3)")));
+            out.push(bad(INPUT_DIFFERS, format!("{at}: Input differs from the schema derived from the arguments (ATIP-0019 8 rule 3)")));
         }
         Some(_) => {}
     }

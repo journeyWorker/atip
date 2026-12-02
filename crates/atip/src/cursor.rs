@@ -8,7 +8,7 @@
 //! so. `EXPIRED` is the tool's to say when it cannot resume the position ([`expired`]).
 //!
 //! The arguments that bind are every argument of the request except the control arguments (`commit`, `planDigest`,
-//! `limit`, `cursor`, `all`, `fields`, core 4.3.2, 8.1.2), whether the caller gave them or a default or an environment
+//! `limit`, `cursor`, `all`, `fields`, ATIP-0019 4.2, core 8.1.2), whether the caller gave them or a default or an environment
 //! variable supplied them, together with the context the request resolved (`meta.context`, ATIP-0001 1.6): a cursor issued
 //! for one team does not resume a listing of another team that the same arguments resolved to. The binding is the
 //! SHA-256 of the RFC 8785 text ([`crate::jcs`]) of `[arguments, context]`, so the same request gives the same binding

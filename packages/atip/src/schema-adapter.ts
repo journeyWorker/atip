@@ -28,7 +28,7 @@ export type Tag =
   | { readonly kind: "path" }
   | { readonly kind: "json"; readonly domain: JsonObject };
 
-/** 1 to 255 printable ASCII characters, no space, no control character (core 4.3.1). */
+/** 1 to 255 printable ASCII characters, no space, no control character (ATIP-0019 4.1). */
 export const IDEMPOTENCY_KEY_PATTERN = "^[!-~]{1,255}$";
 
 /** One problem of a decoded document: where (its path's tokens) and why. */

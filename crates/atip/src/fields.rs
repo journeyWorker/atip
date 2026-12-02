@@ -6,7 +6,7 @@
 //! a declared path alike, and one writer ([`FieldPath`]'s `Display`) spells it, so a path in `meta.fields` compares as
 //! text: a member whose name is an identifier is written with a dot, never in brackets; any other name is a bracketed
 //! JSON-style key (`attributes["http.status-code"]`). [`split_list`] splits a CLI `--fields` value at the commas outside
-//! a bracketed key; the `fields` control argument itself is an array of paths (core 4.3.1).
+//! a bracketed key; the `fields` control argument itself is an array of paths (ATIP-0019 4.1).
 //!
 //! [`Declared::select`] reads the argument against a declaration: an item that is not a selectable path is refused with
 //! `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>` and `expected` the selectable paths (Annex F4 rule

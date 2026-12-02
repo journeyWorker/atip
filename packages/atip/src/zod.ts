@@ -68,10 +68,10 @@ const tagged = <S extends z.ZodType>(schema: S, tag: Tag): S => schema.meta({ [T
  */
 export const sharedArgument = <S extends z.ZodType>(name: string, schema: S): S => tagged(schema, { kind: "shared", name });
 
-/** A `path` argument (core 4.2.1): a string naming a file-system path, only in catalogs whose caller shares the files. */
+/** A `path` argument (ATIP-0019 1.1): a string naming a file-system path, only in catalogs whose caller shares the files. */
 export const pathArgument = (): z.ZodString => tagged(z.string(), { kind: "path" });
 
-/** A `json` argument (core 4.2.1): any JSON value but a top-level `null`, restricted by `domain` (Annex V1). */
+/** A `json` argument (ATIP-0019 1.1): any JSON value but a top-level `null`, restricted by `domain` (ATIP-0020 2). */
 export const jsonArgument = (domain: JsonObject = {}): z.ZodType<Json> =>
   tagged(
     z.custom<Json>((value) => value !== null && value !== undefined && checkValue(value as Json, { ...domain }) === undefined),
@@ -84,9 +84,9 @@ const reservedArgument = <S extends z.ZodType>(name: string, schema: S): S => ta
 const queryObject = () => z.custom<JsonObject>((value) => typeof value === "object" && value !== null && !Array.isArray(value));
 
 /**
- * The reserved arguments in their fixed shapes (core 4.3.1), listed by name in the operation document. An operation
- * that gives one a default or its own help declares it in full under the same name instead (core 12.5.1). `id` is the
- * item an operation on one item acts on, `parent` the item of the parent collection (core 4.1.2); `where`, `sort` and
+ * The reserved arguments in their fixed shapes (ATIP-0019 4.1), listed by name in the operation document. An operation
+ * that gives one a default or its own help declares it in full under the same name instead (ATIP-0019 5.1). `id` is the
+ * item an operation on one item acts on, `parent` the item of the parent collection (ATIP-0018 1.2); `where`, `sort` and
  * `include` are the query arguments of a read on a collection with a query registry (core 8.3).
  */
 export const reserved = {
@@ -96,7 +96,7 @@ export const reserved = {
   sort: reservedArgument("sort", z.array(z.string()).optional()),
   include: reservedArgument("include", queryObject().optional()),
   commit: reservedArgument("commit", z.boolean().optional()),
-  // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (core 4.3.1)
+  // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (ATIP-0019 4.1)
   planDigest: reservedArgument("planDigest", z.string().optional()),
   limit: reservedArgument("limit", z.int().min(1).optional()),
   cursor: reservedArgument("cursor", z.string().optional()),

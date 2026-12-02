@@ -77,7 +77,7 @@ pub enum Idempotency {
     Once,
 }
 
-/// An argument's core value type (core 4.2.1).
+/// An argument's core value type (ATIP-0019 1.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ValueType {
@@ -160,7 +160,7 @@ fn is_false(flag: &bool) -> bool {
     !*flag
 }
 
-/// One argument object (core 12.5.1).
+/// One argument object (ATIP-0019 5.1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Argument {
     /// The lower camelCase key in the input document.
@@ -174,7 +174,7 @@ pub struct Argument {
     pub default: Option<Value>,
     /// How a runtime-computed default is found, when `default` is absent.
     pub default_note: Option<String>,
-    /// The value restriction (Annex V).
+    /// The value restriction (ATIP-0020).
     pub domain: Option<Value>,
     pub help: String,
     pub cli: Option<Cli>,
@@ -182,7 +182,7 @@ pub struct Argument {
 }
 
 impl Argument {
-    /// Whether `value` is the default of the argument as a catalog states it (core 4.2): `false` for a boolean, the
+    /// Whether `value` is the default of the argument as a catalog states it (ATIP-0019 1.1): `false` for a boolean, the
     /// `default` it declares for any other.
     pub fn is_default(&self, value: &Value) -> bool {
         if self.value_type == ValueType::Boolean {
@@ -265,7 +265,7 @@ impl Serialize for Argument {
 }
 
 /// One entry of an operation's `arguments`: an argument defined here, or the name of a shared argument of the tree or
-/// of a reserved argument (core 12.5.1).
+/// of a reserved argument (ATIP-0019 5.1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum ArgumentItem {
@@ -273,7 +273,7 @@ pub enum ArgumentItem {
     Named(String),
 }
 
-/// The scope of a custom action on a collection (core 4.1.5): the collection, or one item of it.
+/// The scope of a custom action on a collection (ATIP-0018 1.5): the collection, or one item of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum On {
@@ -367,7 +367,7 @@ pub struct Query {
     pub limits: Limits,
 }
 
-/// A collection (core 4.1.2, 12.3, 12.4): its summary in the tree and its own document, which adds the entries of its
+/// A collection (ATIP-0018 1.2, core 12.3, 12.4): its summary in the tree and its own document, which adds the entries of its
 /// operations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionDoc {

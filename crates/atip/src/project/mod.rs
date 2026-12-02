@@ -90,7 +90,7 @@ impl fmt::Display for Problem {
 
 impl std::error::Error for Problem {}
 
-/// What the table says of one argument, by its argument name (core 4.1.4): the facts clap cannot give. A member left
+/// What the table says of one argument, by its argument name (ATIP-0018 1.4): the facts clap cannot give. A member left
 /// `None` is read from clap. An operation's row of an argument overrides the tool-wide row of the same name member by
 /// member.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -98,7 +98,7 @@ pub struct ArgRow {
     /// The value type of an argument whose parser the projection cannot read (a parser of the tool's own), or that clap
     /// reads as text and is a `json` or a `path`. It must agree with what clap says of an argument it can read.
     pub value_type: Option<ValueType>,
-    /// The `domain` (Annex V), merged with the bounds the Rust integer type and a reserved argument's shape carry: the
+    /// The `domain` (ATIP-0020), merged with the bounds the Rust integer type and a reserved argument's shape carry: the
     /// tighter bound wins.
     pub domain: Option<Value>,
     /// `defaultNote`: how a default computed at run time is found.
@@ -158,7 +158,7 @@ pub struct Op {
     pub effect: Effect,
     pub idempotency: Option<Idempotency>,
     pub effect_note: Option<String>,
-    /// The scope of a custom action on a collection (core 4.1.5); `None` for a standard verb and a root operation.
+    /// The scope of a custom action on a collection (ATIP-0018 1.5); `None` for a standard verb and a root operation.
     pub on: Option<On>,
     pub monitor: Option<String>,
     /// The codes the operation can emit; the implied ones ([`crate::catalog::implied_codes`]) may be left out.
@@ -227,7 +227,7 @@ impl Op {
         self
     }
 
-    /// `on`: the scope of a custom action on a collection, the collection or one item of it (core 4.1.5).
+    /// `on`: the scope of a custom action on a collection, the collection or one item of it (ATIP-0018 1.5).
     #[must_use]
     pub fn on(mut self, on: On) -> Op {
         self.on = Some(on);
@@ -359,7 +359,7 @@ impl Op {
     }
 }
 
-/// What the table says of one collection (core 4.1.2, 12.3): what clap does not know. Its summary is the `about` of its
+/// What the table says of one collection (ATIP-0018 1.2, core 12.3): what clap does not know. Its summary is the `about` of its
 /// command.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Collection {
@@ -471,7 +471,7 @@ impl Table {
         let name = name.into();
         if self.collections.iter().any(|(held, _)| *held == name) {
             self.defects.push(format!(
-                "the table declares the collection `{name}` twice (core 4.1.3 R4)"
+                "the table declares the collection `{name}` twice (ATIP-0018 1.3 R4)"
             ));
         }
         self.collections.push((name, collection));

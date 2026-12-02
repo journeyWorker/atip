@@ -47,7 +47,7 @@ as its output schema declares.
 | `output` | With `data`, when the operation declares more than one output | Which output schema in `schemas` `data` follows |
 | `work` | On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`) | `{id, state, createdAt, updatedAt}` of the asynchronous work (`spec/core.md` 9.1) |
 | `context` | OPTIONAL | Resolved context arguments the operation used (1.6) |
-| `next` | OPTIONAL | Runnable follow-up steps (`schema/step.schema.json`), best first (`spec/core.md` 11.1) |
+| `next` | OPTIONAL | Runnable follow-up steps (`schema/step.schema.json`), best first (ATIP-0021 1.1) |
 | `warnings` | OPTIONAL | Non-fatal warning objects `{code, message, field?}` (ATIP-0003 1) |
 | `coverage` | OPTIONAL | What a check or listing examined (ATIP-0002 3.3) |
 | `page` | On a paged answer | `{returned, nextCursor?, total?}` (`spec/core.md` 8.1) |

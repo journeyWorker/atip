@@ -1,6 +1,6 @@
 /**
- * The check of one argument value against its property in the derived `Input` schema (core 4.2.2): the keywords a
- * value type and a domain can hold (Annex V1). Returns why the value fails, as the end of a sentence that starts with
+ * The check of one argument value against its property in the derived `Input` schema (ATIP-0019 3.1): the keywords a
+ * value type and a domain can hold (ATIP-0020 2). Returns why the value fails, as the end of a sentence that starts with
  * the argument's name (`must be an integer`), or nothing when it passes. Annotations (`format`, `description`, …)
  * assert nothing.
  */

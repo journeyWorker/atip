@@ -48,7 +48,7 @@ export interface Request {
 export interface RequestContext {
   /** The authenticated caller: idempotency keys are scoped to it (ATIP-0007 2.1). */
   readonly caller?: string;
-  /** The byte length of the raw input document, checked against `input.maxBytes` (core 14.5). */
+  /** The byte length of the raw input document, checked against `input.maxBytes` (ATIP-0019 6.1). */
   readonly bytes?: number;
   /** Arguments a binding filled from its own sources (a CLI `cli.env`): given, though the caller did not write them. */
   readonly filled?: ReadonlyArray<string>;
@@ -263,7 +263,7 @@ const withContext = (envelope: Envelope, context: JsonObject | undefined): Envel
   context === undefined ? envelope : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), context } };
 
 /**
- * The failure of a request that names no operation of the catalog (core 4.1.2): nothing or a collection is
+ * The failure of a request that names no operation of the catalog (ATIP-0018 1.2): nothing or a collection is
  * `OPERATION_REQUIRED`, anything else `OPERATION_NOT_FOUND`; `expected` lists the ids valid where it stopped.
  */
 export const unresolved = (core: Core, catalog: Catalog, id: string): Envelope => {
@@ -329,7 +329,7 @@ export const schemaVersionOf = (operation: CatalogOperation, batch = false): str
   return typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : "1.0";
 };
 
-/** An argument is given when the document holds it with a value other than its default: `false` for a boolean (core 4.2). */
+/** An argument is given when the document holds it with a value other than its default: `false` for a boolean (ATIP-0019 1.1). */
 const given = (document: JsonObject, name: string, defaults: ReadonlyMap<string, Json>): boolean =>
   Object.hasOwn(document, name) && !(defaults.has(name) && sortedJson(document[name] as Json) === sortedJson(defaults.get(name) as Json));
 
@@ -381,7 +381,7 @@ const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): T
   return undefined;
 };
 
-/** The verbs of the actions with `on: "collection"` of a collection (core 4.1.3 R2). */
+/** The verbs of the actions with `on: "collection"` of a collection (ATIP-0018 1.3 R2). */
 const actionVerbs = (catalog: Catalog, collection: string | undefined): ReadonlyArray<string> => {
   const document = collection === undefined ? undefined : catalog.collections.get(collection);
   return ((document?.["operations"] as ReadonlyArray<JsonObject> | undefined) ?? [])
@@ -391,7 +391,7 @@ const actionVerbs = (catalog: Catalog, collection: string | undefined): Readonly
 
 const ID = new RegExp(ID_PATTERN, "u");
 
-/** The pattern, dot-segment and R2 rules on `id` and `parent` (core 4.1.4, 4.1.3), on every binding. */
+/** The pattern, dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4, 1.3), on every binding. */
 const identifierFailure = (catalog: Catalog, operation: CatalogOperation, document: JsonObject): ToolFailure | undefined => {
   const own = splitId(operation.document["operation"] as string).collection;
   const parent = own === undefined ? undefined : (catalog.collections.get(own)?.["parent"] as string | undefined);
@@ -1026,7 +1026,7 @@ const channel = () => {
   };
 };
 
-/** The failure of an input of `bytes` bytes over the operation's `input.maxBytes` (core 14.5); `undefined` within it. */
+/** The failure of an input of `bytes` bytes over the operation's `input.maxBytes` (ATIP-0019 6.1); `undefined` within it. */
 export const tooLarge = (core: Core, operation: CatalogOperation, bytes: number): Envelope | undefined => {
   const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
   if (bytes <= max) return undefined;
@@ -1058,7 +1058,7 @@ export const handle = async (
   if (id === "skills.list") return single(skillsListAnswer(core, catalog, operation, validated));
   if (id === "skills.get") return single(skillsGetAnswer(core, catalog, operation, validated));
   if (validated.echo["cursor"] === "") {
-    // an empty cursor was printed by no operation (core 4.3.1, 8.1.2): the first page is the way on
+    // an empty cursor was printed by no operation (ATIP-0019 4.1, core 8.1.2): the first page is the way on
     const first = Object.fromEntries(Object.entries(validated.echo).filter(([name]) => name !== "cursor"));
     return single(
       failureEnvelope(

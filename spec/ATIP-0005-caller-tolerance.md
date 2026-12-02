@@ -35,5 +35,5 @@ or a missing required member, is a schema violation. An unknown error code is ha
 | An output's `kind`, an operation's `on`, or a stream item's `type` | Leaves that output, action or item out |
 | `effect`; `idempotency` (or absent with an unknown `effect`) | Treats the operation as `"destructive"`; as `"once"` |
 | An argument's or queryable field's `valueType` | Leaves the argument or field out; if `required: true`, the operation is not callable |
-| A constraint's `rule`, a query operator, a domain keyword or JSON type, or a `pattern` outside the caller's profile (`spec/annex-domains.md` V2) | Skips that local check; the tool still enforces it |
+| A constraint's `rule`, a query operator, a domain keyword or JSON type, or a `pattern` outside the caller's profile (ATIP-0020 3) | Skips that local check; the tool still enforces it |
 | A CLI batch item's `status` | Treats the item's outcome as unknown and reads state before repeating |

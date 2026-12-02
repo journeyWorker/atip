@@ -45,7 +45,7 @@ pub enum State {
 }
 
 /// One request: an operation id and its input document, and how it runs. An empty `operation` names no operation (a bare
-/// request, core 4.1.2).
+/// request, ATIP-0018 1.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub operation: String,

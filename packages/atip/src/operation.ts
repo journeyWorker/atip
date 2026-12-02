@@ -1,5 +1,5 @@
 /**
- * Declaring an operation (core 4, 12.5): `defineOperation` takes the operation id, the input (one member per named
+ * Declaring an operation (ATIP-0018 1, ATIP-0019 1, core 12.5): `defineOperation` takes the operation id, the input (one member per named
  * argument, a zod object or an Effect Schema struct, D51), the effect and idempotency, the outputs and the errors, and
  * the handler. The argument objects of the catalog are derived from the input's members in `schemas.ts`; the helpers
  * for reserved, shared, `path` and `json` arguments are in `zod.ts` and `effect.ts`.
@@ -19,13 +19,13 @@ import { inputNames } from "./schemas.ts";
 
 export const SAFE_INTEGER = 9007199254740991;
 
-/** One word of an operation id: a collection name or a verb (core 4.1.1). */
+/** One word of an operation id: a collection name or a verb (ATIP-0018 1.1). */
 export const WORD = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-/** The id grammar (core 4.1.1): `[collection "."] verb`. */
+/** The id grammar (ATIP-0018 1.1): `[collection "."] verb`. */
 export const OPERATION_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$/;
 
-/** The five standard verbs (core 4.1.5). */
+/** The five standard verbs (ATIP-0018 1.5). */
 export const STANDARD_VERBS: ReadonlyArray<string> = ["list", "get", "create", "update", "delete"];
 
 /** An operation id's collection (absent on a root operation) and verb. */
@@ -34,7 +34,7 @@ export const splitId = (id: string): { readonly collection?: string; readonly ve
   return dot < 0 ? { verb: id } : { collection: id.slice(0, dot), verb: id.slice(dot + 1) };
 };
 
-/** The pattern of the reserved arguments `id` and `parent` (core 4.1.4): RFC 3986 unreserved characters. */
+/** The pattern of the reserved arguments `id` and `parent` (ATIP-0018 1.4): RFC 3986 unreserved characters. */
 export const ID_PATTERN = "^[A-Za-z0-9._~-]+$";
 
 export type Effect_ = "read" | "write" | "destructive";
@@ -52,7 +52,7 @@ export interface CliFacts {
   readonly count?: boolean;
 }
 
-/** An argument object of the catalog (core 12.5.1), members at their default omitted. */
+/** An argument object of the catalog (ATIP-0019 5.1), members at their default omitted. */
 export interface ArgumentDocument {
   readonly name: string;
   readonly valueType?: Exclude<ValueType, "string">;
@@ -67,10 +67,10 @@ export interface ArgumentDocument {
 }
 
 /**
- * The reserved arguments and their fixed shapes (core 4.3.1); `control` marks the six control arguments (4.3.2). A
+ * The reserved arguments and their fixed shapes (ATIP-0019 4.1); `control` marks the six control arguments (ATIP-0019 4.2). A
  * reserved argument named by string derives its `Input` property from this row: `limit` and `idempotencyKey` carry a
  * domain. An out-of-domain `idempotencyKey` is `INPUT_INVALID`; an empty `planDigest` or `cursor` reaches the core, which
- * answers `PLAN_STALE` or `CURSOR_INVALID` (core 4.3.1).
+ * answers `PLAN_STALE` or `CURSOR_INVALID` (ATIP-0019 4.1).
  */
 export const RESERVED: Readonly<
   Record<string, { readonly valueType: ValueType; readonly repeatable?: true; readonly domain?: JsonObject; readonly control: boolean }>
@@ -94,7 +94,7 @@ export const RESERVED: Readonly<
 
 export const CONTROL_ARGUMENTS = ["commit", "planDigest", "limit", "cursor", "all", "fields"] as const;
 
-/** The argument object a reserved argument named by string stands for (no `help`: core 4.2.2). */
+/** The argument object a reserved argument named by string stands for (no `help`: ATIP-0019 3.1). */
 export const reservedDocument = (name: string): Omit<ArgumentDocument, "help"> => {
   const row = RESERVED[name];
   if (row === undefined) throw new Error(`${name} is no reserved argument`);
@@ -359,11 +359,11 @@ export interface OperationSpec<
   O extends ReadonlyArray<AnyOutput>,
   E extends AnyDefinedError,
 > {
-  /** The operation id, `[collection "."] verb` (core 4.1.1): `members.get`, `members.tag`, `lint`. */
+  /** The operation id, `[collection "."] verb` (ATIP-0018 1.1): `members.get`, `members.tag`, `lint`. */
   readonly operation: string;
   readonly summary: string;
   readonly effect: Effect_;
-  /** What an action acts on (core 4.1.5): required on an action of a collection, absent on a standard verb or a root operation. */
+  /** What an action acts on (ATIP-0018 1.5): required on an action of a collection, absent on a standard verb or a root operation. */
   readonly on?: "collection" | "item";
   /** Required for `write` and `destructive` (ATIP-0008 3). */
   readonly idempotency?: Idempotency;
@@ -419,7 +419,7 @@ export interface Operation<
 export type AnyOperation = Operation<any, any, any>;
 
 /**
- * One operation (core 4, 12.5). A `destructive` operation takes `{ plan, commit }`; any other takes one handler.
+ * One operation (ATIP-0018 1, ATIP-0019 1, core 12.5). A `destructive` operation takes `{ plan, commit }`; any other takes one handler.
  * The handler's error channel is the declared errors' failures and the core codes' (`CoreErrors`).
  */
 export function defineOperation<
@@ -450,15 +450,15 @@ export function defineOperation<
 ): Operation<I, O, E> {
   const id = spec.operation;
   if (!OPERATION_ID.test(id) || id.length > 64)
-    throw new Error(`${id}: an operation id is [collection "."] verb, kebab-case words, at most 64 characters (core 4.1.1)`);
+    throw new Error(`${id}: an operation id is [collection "."] verb, kebab-case words, at most 64 characters (ATIP-0018 1.1)`);
   const { collection, verb } = splitId(id);
   if (id === "schema" || id === "skills" || collection === "schema" || collection === "skills")
-    throw new Error(`${id}: schema and skills are the package's own operation and collection (core 4.1.3 R5)`);
+    throw new Error(`${id}: schema and skills are the package's own operation and collection (ATIP-0018 1.3 R5)`);
   const standard = collection !== undefined && STANDARD_VERBS.includes(verb);
   if (collection === undefined || standard) {
-    if (spec.on !== undefined) throw new Error(`${id}: on is declared only by an action of a collection (core 4.1.5)`);
+    if (spec.on !== undefined) throw new Error(`${id}: on is declared only by an action of a collection (ATIP-0018 1.5)`);
   } else if (spec.on !== "collection" && spec.on !== "item")
-    throw new Error(`${id}: an action of a collection declares on: "collection" or on: "item" (core 4.1.5)`);
+    throw new Error(`${id}: an action of a collection declares on: "collection" or on: "item" (ATIP-0018 1.5)`);
   if (standard) {
     const allowed: Readonly<Record<string, ReadonlyArray<Effect_>>> = {
       list: ["read"],
@@ -468,7 +468,7 @@ export function defineOperation<
       delete: ["write", "destructive"],
     };
     if (!(allowed[verb] ?? []).includes(spec.effect))
-      throw new Error(`${id}: ${verb} is ${(allowed[verb] ?? []).join(" or ")} (core 4.1.5)`);
+      throw new Error(`${id}: ${verb} is ${(allowed[verb] ?? []).join(" or ")} (ATIP-0018 1.5)`);
     if (verb === "delete" && spec.idempotency === "appends") throw new Error(`${id}: a delete is never appends (ATIP-0008 3)`);
   }
   if ((spec.effect === "read") !== (spec.idempotency === undefined))
@@ -482,7 +482,7 @@ export function defineOperation<
     throw new Error(`${id}: dryRun is declared only by a write operation whose request has a body, never by delete (core 7.6)`);
   if (verb === "delete" && collection !== undefined) {
     const extra = names.find((name) => !["id", "parent", "commit", "planDigest", "idempotencyKey"].includes(name));
-    if (extra !== undefined) throw new Error(`${id}: delete takes no argument ${extra} (core 4.1.5)`);
+    if (extra !== undefined) throw new Error(`${id}: delete takes no argument ${extra} (ATIP-0018 1.5)`);
   }
   if (spec.outputs.length === 0) throw new Error(`${spec.operation}: an operation has at least one output`);
   if (spec.examples.length === 0) throw new Error(`${spec.operation}: an operation has at least one example (core 12.5)`);

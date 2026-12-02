@@ -1,4 +1,4 @@
-//! The operations of a clap command (core 4.1, CLI binding 2.1): a top-level subcommand is a root operation, or a
+//! The operations of a clap command (ATIP-0018 1, CLI binding 2.1): a top-level subcommand is a root operation, or a
 //! collection whose subcommands are its verbs; the id is `verb` or `collection.verb`.
 
 use clap::Command;
@@ -82,7 +82,7 @@ fn check(cmd: &Command, id: &str) -> Result<(), Problem> {
 ///
 /// # Errors
 /// A [`Problem`] for a command the catalog cannot say, an id over 64 characters, or a verb with subcommands of its own:
-/// an id has at most two words (core 4.1.1).
+/// an id has at most two words (ATIP-0018 1.1).
 pub fn nodes(root: &Command) -> Result<Tree<'_>, Problem> {
     if root.is_allow_external_subcommands_set() {
         return Err(unsupported(
@@ -116,7 +116,7 @@ pub fn nodes(root: &Command) -> Result<Tree<'_>, Problem> {
             if !subcommands(verb).is_empty() {
                 return Err(unsupported(
                     &id,
-                    "a verb has no subcommands: an operation id is `[collection.]verb` (core 4.1.1)".to_string(),
+                    "a verb has no subcommands: an operation id is `[collection.]verb` (ATIP-0018 1.1)".to_string(),
                 ));
             }
             operations.push(Node { id, cmd: verb });

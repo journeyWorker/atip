@@ -23,7 +23,7 @@ pub const LEVEL: Level = Level::L2;
 /// The `effectNote` of `check`.
 pub const CHECK_NOTE: &str = "Runs the binary under test (on HTTP as a server, stopped with its process group), and the fixture's prepare programs and setup requests, in scratch copies of the fixture state under TMPDIR, and removes the copies before it ends; it writes nothing else.";
 
-/// The largest `jobs`: the largest integer the contract carries (Annex V3).
+/// The largest `jobs`: the largest integer the contract carries (ATIP-0019 2).
 pub const MAX_JOBS: u64 = 9_007_199_254_740_991;
 
 fn table() -> Table {
@@ -114,7 +114,7 @@ impl Described {
     }
 }
 
-/// The full argument set of `doc` (core 12.5.1): its own arguments, the shared ones of the tree and the reserved ones it
+/// The full argument set of `doc` (ATIP-0019 5.1): its own arguments, the shared ones of the tree and the reserved ones it
 /// names (`id` on an operation on an item, `cli` in this CLI catalog), and `fields` when an output declares it.
 fn full_set(doc: &OperationDoc, shared: &[Argument], catalog: &Catalog) -> Vec<Argument> {
     let item = catalog

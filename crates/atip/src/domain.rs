@@ -1,14 +1,14 @@
-//! Domains: the restrictions of one argument's own value beyond its `valueType` (core 12.5.1, Annex V).
+//! Domains: the restrictions of one argument's own value beyond its `valueType` (ATIP-0019 5.1, ATIP-0020).
 //!
 //! A domain is written in the contract's fixed profile of JSON Schema, so that a clap-based tool and an Effect-based
 //! tool can each turn it into parser checks, and a checker can generate boundary values from it. This module holds
 //! what every tool shares:
 //!
 //! - [`Domain`], a typed form a tool writes in its table so that only the profile can be written;
-//! - [`profile_problems`] and [`pattern_problem`], the structural check of Annex V and Annex S2 rule 4: the keywords
-//!   allowed for a `valueType` (V1), safe-integer bounds (V3), and a `pattern` that is `^`, a restricted I-Regexp
+//! - [`profile_problems`] and [`pattern_problem`], the structural check of ATIP-0020 and ATIP-0019 2: the keywords
+//!   allowed for a `valueType` (ATIP-0020 2), safe-integer bounds (ATIP-0019 2), and a `pattern` that is `^`, a restricted I-Regexp
 //!   (RFC 9485) body, which may use `\p{White_Space}` and `\P{White_Space}`, and `$`, and that the Rust `regex` crate
-//!   compiles with its default limits (V2); [`pattern_admits_comma`], the test a comma list's pattern passes (CLI
+//!   compiles with its default limits (ATIP-0020 3); [`pattern_admits_comma`], the test a comma list's pattern passes (CLI
 //!   binding 9.2 rule 6);
 //! - [`admits`], whether a value is inside a domain, judged by the crate itself without a JSON Schema validator, so a
 //!   tool that refuses an argument outside its domain links none; with the feature `validate`, [`compile`] is the
@@ -124,7 +124,7 @@ const STRUCTURAL: [&str; 7] = [
 ];
 const ANNOTATIONS: [&str; 4] = ["title", "description", "$comment", "format"];
 
-/// The keywords a domain of `value_type` may use (Annex V1), or `None` when the type has no domain.
+/// The keywords a domain of `value_type` may use (ATIP-0020 2), or `None` when the type has no domain.
 fn keywords(value_type: ValueType) -> Option<Vec<&'static str>> {
     match value_type {
         ValueType::Integer | ValueType::Number => Some(NUMERIC.to_vec()),
@@ -141,7 +141,7 @@ fn keywords(value_type: ValueType) -> Option<Vec<&'static str>> {
     }
 }
 
-/// Every way `domain` leaves the profile of `value_type` (Annex V, Annex S2 rule 4): a keyword outside it, a bound that
+/// Every way `domain` leaves the profile of `value_type` (ATIP-0020 2 to 4, ATIP-0019 2): a keyword outside it, a bound that
 /// is not a finite number (or, for an integer, not a safe integer), a `multipleOf` that is not positive, a `pattern`
 /// that is not of the restricted form or that the Rust `regex` crate refuses, a non-scalar `enum` or `const`.
 pub fn profile_problems(value_type: ValueType, domain: &Value) -> Vec<String> {
@@ -153,7 +153,7 @@ pub fn profile_problems(value_type: ValueType, domain: &Value) -> Vec<String> {
 fn check_node(value_type: ValueType, node: &Value, at: &str, problems: &mut Vec<String>) {
     let Some(allowed) = keywords(value_type) else {
         problems.push(format!(
-            "{at}: a {} argument has no domain (Annex V1)",
+            "{at}: a {} argument has no domain (ATIP-0020 2)",
             value_type.as_str()
         ));
         return;
@@ -174,7 +174,7 @@ fn check_node(value_type: ValueType, node: &Value, at: &str, problems: &mut Vec<
         }
         if !allowed.contains(&keyword.as_str()) {
             problems.push(format!(
-                "{at}: keyword {keyword} is outside the domain profile of {} (Annex V1)",
+                "{at}: keyword {keyword} is outside the domain profile of {} (ATIP-0020 2)",
                 value_type.as_str()
             ));
             continue;
@@ -186,7 +186,7 @@ fn check_node(value_type: ValueType, node: &Value, at: &str, problems: &mut Vec<
                     problems.push(format!("{at}: {keyword} is not a finite number"));
                 }
                 Some(number) if integral && !is_safe_integer(value) => problems.push(format!(
-                    "{at}: {keyword} {number} is not a safe integer (Annex V3)"
+                    "{at}: {keyword} {number} is not a safe integer (ATIP-0019 2)"
                 )),
                 Some(number) if keyword == "multipleOf" && number <= 0.0 => {
                     problems.push(format!("{at}: multipleOf is not positive"));
@@ -198,10 +198,12 @@ fn check_node(value_type: ValueType, node: &Value, at: &str, problems: &mut Vec<
             match value.as_str() {
                 Some(pattern) => {
                     if let Some(problem) = pattern_problem(pattern) {
-                        problems.push(format!("{at}: pattern {value}: {problem} (Annex V2)"));
+                        problems.push(format!("{at}: pattern {value}: {problem} (ATIP-0020 3)"));
                     }
                 }
-                None => problems.push(format!("{at}: pattern {value}: is not a string (Annex V2)")),
+                None => problems.push(format!(
+                    "{at}: pattern {value}: is not a string (ATIP-0020 3)"
+                )),
             }
         }
         if (keyword == "enum" || keyword == "const")
@@ -214,7 +216,7 @@ fn check_node(value_type: ValueType, node: &Value, at: &str, problems: &mut Vec<
                 .any(|item| item.is_object() || item.is_array())
         {
             problems.push(format!(
-                "{at}: {keyword} admits only scalar values in a domain (Annex V1)"
+                "{at}: {keyword} admits only scalar values in a domain (ATIP-0020 2)"
             ));
         }
         if keyword == "properties" {
@@ -271,7 +273,7 @@ pub fn pattern_admits_comma(pattern: &str) -> bool {
         .map_or(true, |hir| holds(&hir))
 }
 
-/// What is wrong with `pattern` as a domain `pattern` (Annex V2): `None` when it is `^`, an I-Regexp body with the
+/// What is wrong with `pattern` as a domain `pattern` (ATIP-0020 3): `None` when it is `^`, an I-Regexp body with the
 /// contract's restrictions, and `$`, and the Rust `regex` crate compiles it with its default limits (a compiled size of
 /// 10 MiB, a nesting depth of 250). The body may use `\p{White_Space}` and `\P{White_Space}`, spelled exactly so.
 pub fn pattern_problem(pattern: &str) -> Option<String> {
@@ -314,7 +316,7 @@ pub(crate) fn compiled(pattern: &str) -> Result<regex::Regex, regex::Error> {
     fresh
 }
 
-/// The I-Regexp (RFC 9485) syntax of the body of a domain pattern with the restrictions of Annex V2. A port of
+/// The I-Regexp (RFC 9485) syntax of the body of a domain pattern with the restrictions of ATIP-0020 3. A port of
 /// `iregexpProblem` of the contract's `scripts/check.ts`.
 fn iregexp_problem(body: &str) -> Option<String> {
     let mut scan = Scan {
@@ -551,7 +553,7 @@ impl Scan {
 /// Whether `value` is inside `domain`. `value` is the argument's value after normalisation (an integer as a JSON
 /// number, a string as it is). A domain that does not compile is an error.
 ///
-/// The domain is judged by the crate itself (the module `judge`): every keyword of the profile (Annex V1) is read
+/// The domain is judged by the crate itself (the module `judge`): every keyword of the profile (ATIP-0020 2) is read
 /// there, a `pattern` with the `regex` crate, and the answer is the one `compile` gives. A keyword of JSON Schema outside
 /// the profile (`anyOf`, `$ref`, `minItems`, ...) is judged only with the feature `validate`; without it the domain is
 /// an error that names the keyword.
@@ -662,7 +664,7 @@ pub fn merge(a: Option<Value>, b: Option<Value>) -> Result<Option<Value>, String
 mod tests {
     use super::*;
 
-    /// Annex V2's example: a non-empty single line without leading or trailing white space.
+    /// ATIP-0020 3's example: a non-empty single line without leading or trailing white space.
     const ONE_TRIMMED_LINE: &str =
         "^\\P{White_Space}([\\P{White_Space}\\p{Zs}\\t]*\\P{White_Space})?$";
 

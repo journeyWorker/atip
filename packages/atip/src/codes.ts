@@ -65,14 +65,14 @@ export const refusesOf = (code: string): boolean => {
 
 // ---------------------------------------------------------------------------------------------------- failures
 
-/** A runnable step `{operation, arguments}` (core 11.1). */
+/** A runnable step `{operation, arguments}` (ATIP-0021 1.1). */
 export interface Step {
   readonly operation: string;
   readonly arguments: JsonObject;
   readonly reason?: string;
 }
 
-/** `error.hint` (core 11.2): prose, or a recovery step that may leave `missing` arguments to the caller. */
+/** `error.hint` (ATIP-0021 2.1): prose, or a recovery step that may leave `missing` arguments to the caller. */
 export type Hint =
   | { readonly text: string }
   | {

@@ -1,4 +1,4 @@
-//! The checks of the input document (core 4.2 to 4.4, 12.5.3; Annex V): an unknown argument, a wrong type, a missing
+//! The checks of the input document (ATIP-0019 1 to 4, core 4.4, 12.5.3; ATIP-0020): an unknown argument, a wrong type, a missing
 //! required argument, each domain bound, each constraint and each validator are refused with the pointer of the
 //! argument, before any state is read.
 //!
@@ -141,7 +141,7 @@ fn wrong_type(argument: &Value) -> Option<Value> {
     })
 }
 
-/// `L1.input-type`: each argument given a value of another JSON type is refused at its pointer (core 4.2.1, 4.4).
+/// `L1.input-type`: each argument given a value of another JSON type is refused at its pointer (ATIP-0019 1.1, core 4.4).
 fn types(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.input-type";
     let mut probes = Vec::new();
@@ -188,7 +188,7 @@ fn missing(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<(
     expect_refused(ctx, ID, probes)
 }
 
-/// The values just outside `domain`, and those just inside it, that the profile of Annex V lets the checker make.
+/// The values just outside `domain`, and those just inside it, that the profile of ATIP-0020 lets the checker make.
 fn domain_values(argument: &Value) -> (Vec<Value>, Vec<Value>) {
     let domain = &argument["domain"];
     let (mut outside, mut inside) = (Vec::new(), Vec::new());
@@ -252,7 +252,7 @@ fn domain_values(argument: &Value) -> (Vec<Value>, Vec<Value>) {
 }
 
 /// `L1.domains`: each value just outside an argument's domain (and each of the fixture's `domainRejects`) is refused at
-/// the argument's pointer, and the bounds themselves are not refused there (core 4.4, Annex V).
+/// the argument's pointer, and the bounds themselves are not refused there (core 4.4, ATIP-0020).
 fn domains(ctx: &mut Ctx<'_>, covered: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.domains";
     let mut outside_probes = Vec::new();

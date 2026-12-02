@@ -1,5 +1,5 @@
 {
-  "description": "Cross-engine record for the pattern form of spec 10.7.4. Each case: a pattern, a value, whether the pattern has the restricted I-Regexp form (`form`, checked by scripts/check.ts; with `formSince`, a minor, the pattern has that form only in a document that declares that minor or a later one, and is not of the form before it: Annex V2 admits `\\p{White_Space}` and `\\P{White_Space}` from 1.5), and whether the value matches in ECMAScript with the u flag and in the Rust regex crate (true, false, or \"error\" when the engine refuses the pattern). scripts/check.ts verifies `form` and `ecmascript`, scripts/regex-parity verifies `rust`. For every case of the form that both engines compile the two must agree, unless the case carries `difference` of kind `unicode-version`: one code point whose general category differs between the two engines' Unicode tables, which each engine verifies on its own side. Every pattern a valid example uses is listed here.",
+  "description": "Cross-engine record for the pattern form of spec 10.7.4. Each case: a pattern, a value, whether the pattern has the restricted I-Regexp form (`form`, checked by scripts/check.ts; with `formSince`, a minor, the pattern has that form only in a document that declares that minor or a later one, and is not of the form before it: ATIP-0020 3 admits `\\p{White_Space}` and `\\P{White_Space}` from 1.5), and whether the value matches in ECMAScript with the u flag and in the Rust regex crate (true, false, or \"error\" when the engine refuses the pattern). scripts/check.ts verifies `form` and `ecmascript`, scripts/regex-parity verifies `rust`. For every case of the form that both engines compile the two must agree, unless the case carries `difference` of kind `unicode-version`: one code point whose general category differs between the two engines' Unicode tables, which each engine verifies on its own side. Every pattern a valid example uses is listed here.",
   "engines": {
     "ecmascript": {
       "engine": "Bun 1.4.4, RegExp(pattern, \"u\")",
@@ -575,7 +575,7 @@
       "formSince": "1.5",
       "ecmascript": true,
       "rust": true,
-      "note": "Annex V2's example (non-empty, one line, no leading or trailing white space): a space inside"
+      "note": "ATIP-0020 3's example (non-empty, one line, no leading or trailing white space): a space inside"
     },
     {
       "pattern": "^\\P{White_Space}([\\P{White_Space}\\p{Zs}\\t]*\\P{White_Space})?$",
@@ -971,9 +971,9 @@
     { "pattern": "^[^,]+$", "value": "team/member-a.1758", "form": true, "ecmascript": true, "rust": true, "note": "a comma-free string (rule 18): a free-form id" },
     { "pattern": "^[^,]+$", "value": "a,b", "form": true, "ecmascript": false, "rust": false, "note": "a comma-free string (rule 18)" },
     { "pattern": "^[^,]+$", "value": "", "form": true, "ecmascript": false, "rust": false, "note": "a comma-free string (rule 18): not empty" },
-    { "pattern": "^[^,\\p{White_Space}]+$", "value": "npub1qy2.x/y-z", "form": true, "formSince": "1.5", "ecmascript": true, "rust": true, "note": "a comma-free id without white space (rule 18, Annex V2)" },
-    { "pattern": "^[^,\\p{White_Space}]+$", "value": "a b", "form": true, "formSince": "1.5", "ecmascript": false, "rust": false, "note": "a comma-free id without white space (rule 18, Annex V2)" },
-    { "pattern": "^[^,\\p{White_Space}]+$", "value": "a,b", "form": true, "formSince": "1.5", "ecmascript": false, "rust": false, "note": "a comma-free id without white space (rule 18, Annex V2)" },
-    { "pattern": "^[^,\\p{White_Space}]+$", "value": "a\u0085b", "form": true, "formSince": "1.5", "ecmascript": false, "rust": false, "note": "a comma-free id without white space (rule 18, Annex V2): NEL is white space in both engines" }
+    { "pattern": "^[^,\\p{White_Space}]+$", "value": "npub1qy2.x/y-z", "form": true, "formSince": "1.5", "ecmascript": true, "rust": true, "note": "a comma-free id without white space (rule 18, ATIP-0020 3)" },
+    { "pattern": "^[^,\\p{White_Space}]+$", "value": "a b", "form": true, "formSince": "1.5", "ecmascript": false, "rust": false, "note": "a comma-free id without white space (rule 18, ATIP-0020 3)" },
+    { "pattern": "^[^,\\p{White_Space}]+$", "value": "a,b", "form": true, "formSince": "1.5", "ecmascript": false, "rust": false, "note": "a comma-free id without white space (rule 18, ATIP-0020 3)" },
+    { "pattern": "^[^,\\p{White_Space}]+$", "value": "a\u0085b", "form": true, "formSince": "1.5", "ecmascript": false, "rust": false, "note": "a comma-free id without white space (rule 18, ATIP-0020 3): NEL is white space in both engines" }
   ]
 }

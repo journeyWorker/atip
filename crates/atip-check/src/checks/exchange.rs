@@ -73,7 +73,7 @@ fn takes(arguments: &[Value], name: &str) -> bool {
 }
 
 /// `L1.steps`, its run: every `next` step of a `read` operation the run saw runs as it stands, without a refusal of the
-/// stateless steps (core 11.1). Whether a step resolves and validates is read from the documents (`documents::rules`).
+/// stateless steps (ATIP-0021 1.1). Whether a step resolves and validates is read from the documents (`documents::rules`).
 fn steps(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.steps";
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -1070,9 +1070,9 @@ fn filled(line: &str) -> Vec<String> {
 }
 
 /// What keeps a guide line that is a step, `{"operation": …, "arguments": …}`, from being a request of `catalog` (core
-/// 12.8.2, 11.1): the operation is one of the catalog, and the arguments validate against its `Input` and constraints. An
+/// 12.8.2, ATIP-0021 1.1): the operation is one of the catalog, and the arguments validate against its `Input` and constraints. An
 /// argument whose value is a `<UPPER_CASE>` placeholder is the reader's to fill: it is left out and not required, and
-/// the constraints are then not judged, as for a hint's `missing` (core 11.2). `None` for a line that is no JSON object.
+/// the constraints are then not judged, as for a hint's `missing` (ATIP-0021 2.1). `None` for a line that is no JSON object.
 fn step_problems(catalog: &atip::Catalog, line: &str) -> Option<Vec<String>> {
     let Ok(Value::Object(step)) = serde_json::from_str::<Value>(line) else {
         return None;

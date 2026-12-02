@@ -47,10 +47,10 @@ declared in the catalog. A root operation id (`schema`, `lint`, `build`) is writ
 bare executable without a verb is refused with `OPERATION_REQUIRED` (exit 2), `expected` listing the operation ids of
 that collection (or the top-level operation ids and collection names when bare). An unknown command word is refused
 with `OPERATION_NOT_FOUND` (exit 2), `expected` listing the operation ids of that collection when the first word names a
-known collection, or the root operation ids and collection names otherwise (`spec/core.md` 4.1.2).
+known collection, or the root operation ids and collection names otherwise (ATIP-0018 1.2).
 
 2.1.2. Every non-positional argument (`cli.position` absent) has a long option flag derived from its camelCase name
-(`spec/core.md` 4.1.4) by converting each uppercase ASCII letter `A`–`Z` to `-` followed by its lowercase letter and
+(ATIP-0018 1.4) by converting each uppercase ASCII letter `A`–`Z` to `-` followed by its lowercase letter and
 prefixing `--`: `forAgent` becomes `--for-agent`, `planDigest` becomes `--plan-digest`, `idempotencyKey` becomes
 `--idempotency-key`, `dryRun` becomes `--dry-run`, `parent` becomes `--parent`, `where` becomes `--where`, `sort`
 becomes `--sort`, `include` becomes `--include`.
@@ -93,14 +93,14 @@ option (`-f`) equals its long option and is never joined (`-f=val`) or bundled (
 
 2.2.3. On argv and in `cli.env` environment variables, an `integer` argument word matches `-?(0|[1-9][0-9]*)` within
 ±(2^53−1), a `number` argument word is parsed in JSON number syntax to the nearest finite binary64 value
-(`spec/annex-domains.md` V3), a `boolean` switch flag sets `true`, and a `json` argument word (such as `--where` or
+(ATIP-0019 2), a `boolean` switch flag sets `true`, and a `json` argument word (such as `--where` or
 `--include`) is parsed as UTF-8 JSON (refusing top-level `null`, and for `--where` refusing `null` anywhere inside,
 `spec/annex-query.md` Q2). Inside an `--input` JSON document, `integer` and `number` values MUST be JSON numbers, never
-strings (`spec/core.md` 4.2.1).
+strings (ATIP-0019 1.1).
 
 ### 2.3. Argument `cli` metadata and comma lists
 
-2.3.1. In the CLI `schema` catalog (`spec/core.md` 12.5.1), an argument object MAY carry `cli`:
+2.3.1. In the CLI `schema` catalog (ATIP-0019 5.1), an argument object MAY carry `cli`:
 
 | Member | Type | Default | Meaning |
 |---|---|---|---|
@@ -145,8 +145,8 @@ Every tool uses these reserved names when it offers the corresponding capability
 
 | CLI operand or flag | Core argument or transport role | Allowed in `--input` |
 |---|---|---|
-| `<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: "collection"` | Reserved argument `id` (`spec/core.md` 4.1.4, 4.3.1) | Yes (`"id": "…"`) |
-| `--parent <ID>` | Reserved argument `parent` (`spec/core.md` 4.1.2, 4.3.1) | Yes (`"parent": "…"`) |
+| `<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: "collection"` | Reserved argument `id` (ATIP-0018 1.4, ATIP-0019 4.1) | Yes (`"id": "…"`) |
+| `--parent <ID>` | Reserved argument `parent` (ATIP-0018 1.2, ATIP-0019 4.1) | Yes (`"parent": "…"`) |
 | `--where <JSON>` | Reserved argument `where` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3) | Yes (`"where": {…}`) |
 | `--sort <PATHS>` | Reserved argument `sort` (`spec/core.md` 8.3, `spec/annex-query.md` Q4), comma-separated outside bracketed keys | Yes (`"sort": ["…"]`) |
 | `--include <JSON>` | Reserved argument `include` (`spec/core.md` 8.3, `spec/annex-query.md` Q5) | Yes (`"include": {…}`) |
@@ -275,8 +275,8 @@ before JSON parsing (`INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""`).
 ### 7.2. `--input` document shape
 
 7.2.1. A single invocation's `--input` payload is one JSON object (`schema/cli-input.schema.json`) whose keys are the
-operation's camelCase argument names (`spec/core.md` 4.2.1)—positional operands (`id`) included, by their `name`, never
-in an `operands` array. Values follow `spec/core.md` 4.2.1: numbers are JSON numbers (never numeric strings), booleans
+operation's camelCase argument names (ATIP-0019 1.1)—positional operands (`id`) included, by their `name`, never
+in an `operands` array. Values follow ATIP-0019 1.1: numbers are JSON numbers (never numeric strings), booleans
 are `true` or `false`, repeatable arguments are arrays, and `null` is refused except inside a `json` argument value
 (and inside `where`, `null` is refused too, `spec/annex-query.md` Q2).
 
@@ -286,7 +286,7 @@ with `INPUT_INVALID`, reason `BATCH_UNSUPPORTED`, `field` `""`.
 
 ### 7.3. Control arguments and merging `--input` with argv
 
-7.3.1. The six control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`, `spec/core.md` 4.3.2)
+7.3.1. The six control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`, ATIP-0019 4.2)
 and the transport flags (`json`, `input`, `help`, `version`) MUST NOT appear as keys inside an `--input` object or batch
 item. If any control argument key appears in `--input`, the tool refuses with `INPUT_INVALID`, reason
 `CONTROL_IN_DOCUMENT`, `field` `"/<key>"` (`"/commit"`, `"/limit"`).

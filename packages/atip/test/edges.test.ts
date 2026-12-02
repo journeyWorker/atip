@@ -142,7 +142,7 @@ const notesTool = (seen: { sort?: unknown } = {}, environment: { account: string
   });
 };
 
-describe("a client-chosen id on create and on a collection action is a body argument (core 4.1.5)", () => {
+describe("a client-chosen id on create and on a collection action is a body argument (ATIP-0018 1.5)", () => {
   const http = fetchHandler(notesTool(), { base: "/api" });
   const send = (method: string, path: string, body: JsonObject) =>
     http(new Request(`https://notes.example/api/v1/${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));

@@ -33,7 +33,7 @@
       "levels": {},
       "data": {
         "operand": "`<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: \"collection\"`",
-        "role": "Reserved argument `id` (`spec/core.md` 4.1.4, 4.3.1)",
+        "role": "Reserved argument `id` (ATIP-0018 1.4, ATIP-0019 4.1)",
         "input": "Yes (`\"id\": \"…\"`)"
       }
     },
@@ -46,7 +46,7 @@
       "levels": {},
       "data": {
         "operand": "`--parent <ID>`",
-        "role": "Reserved argument `parent` (`spec/core.md` 4.1.2, 4.3.1)",
+        "role": "Reserved argument `parent` (ATIP-0018 1.2, ATIP-0019 4.1)",
         "input": "Yes (`\"parent\": \"…\"`)"
       }
     },
