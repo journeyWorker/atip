@@ -1,13 +1,8 @@
 {
   "registry": "catalog-rules",
   "title": "Self-description rules (Annex S2)",
-  "note": "A row holds the number and the title of a rule of Annex S2. The text of the rule stays in spec/annex-design.md S2.",
+  "note": "A row holds the number and the title of a self-description rule, labelled S2 after the annex that held them. The text of a rule is in the specification its row names, and in the specifications listed in `source`.",
   "source": [
-    {
-      "document": "annex-design",
-      "anchor": "S2",
-      "form": "numbered"
-    },
     {
       "document": "ATIP-0002",
       "anchor": "7",
@@ -47,6 +42,24 @@
     {
       "document": "ATIP-0025",
       "anchor": "4",
+      "form": "numbered",
+      "label": "S2"
+    },
+    {
+      "document": "ATIP-0029",
+      "anchor": "2",
+      "form": "numbered",
+      "label": "S2"
+    },
+    {
+      "document": "ATIP-0030",
+      "anchor": "7",
+      "form": "numbered",
+      "label": "S2"
+    },
+    {
+      "document": "ATIP-0031",
+      "anchor": "7",
       "form": "numbered",
       "label": "S2"
     }
@@ -106,7 +119,7 @@
     {
       "key": "S2 rule 4",
       "spec": "ATIP-0020",
-      "anchor": "spec/annex-design.md S2 rule 4",
+      "anchor": "ATIP-0031 7 rule 4",
       "state": "active",
       "stability": "alpha",
       "levels": {
@@ -207,11 +220,16 @@
     },
     {
       "key": "S2 rule 10",
-      "spec": "field-selection",
-      "anchor": "spec/annex-design.md S2 rule 10",
+      "spec": "ATIP-0030",
+      "anchor": "ATIP-0030 7 rule 10",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 10,
         "title": "Field selection (`fields`)."
@@ -253,11 +271,16 @@
     },
     {
       "key": "S2 rule 14",
-      "spec": "field-paths",
-      "anchor": "spec/annex-design.md S2 rule 14",
+      "spec": "ATIP-0029",
+      "anchor": "ATIP-0029 2 rule 14",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 14,
         "title": "Field path spelling."

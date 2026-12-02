@@ -3,8 +3,8 @@
 Not normative. How `@journeykit/atip` 0.3.0 (`packages/atip`) implements `atip/2` (contract version `2.0`) for
 TypeScript tools built on Effect 4, with operation schemas in zod 4 or Effect Schema. Normative rules live in
 `spec/core.md` (`core`), `spec/binding-cli.md` (`binding-cli`), `spec/binding-http.md` (`binding-http`),
-`spec/binding-mcp.md` (`binding-mcp`), and the annexes `spec/annex-fields.md` (Annex F), `spec/ATIP-0020-argument-domains.md`
-(ATIP-0020), `spec/annex-design.md` (Annex S) and `spec/annex-query.md` (Annex Q). Tools that implement `atip/1` stay on
+`spec/binding-mcp.md` (`binding-mcp`), and the numbered specifications of `spec/`, among them `spec/ATIP-0020-argument-domains.md`
+(ATIP-0020), `spec/ATIP-0030-field-selection.md` (ATIP-0030) and `spec/ATIP-0031-query-profile.md` (ATIP-0031). Tools that implement `atip/1` stay on
 `@journeykit/atip` 0.2.
 
 ## 1. Why one schema object is the single source of an operation's input
@@ -111,7 +111,7 @@ In `atip/2`, an operation's `Input` JSON Schema in `schema` (`schemas: true`) an
 mechanical function of its full argument set (`ATIP-0019 3.1`). `deriveInput(args, query)` (`src/input.ts`)
 builds that exact draft 2020-12 object schema (`type: "object"`, `additionalProperties: false`, `properties`,
 `required`) from the catalog argument objects—including shared arguments, reserved arguments, the `fields` argument
-implied when an output declares field selection, `$ref`s to `#/schemas/Where` and `#/schemas/Include` (Annex Q6), and
+implied when an output declares field selection, `$ref`s to `#/schemas/Where` and `#/schemas/Include` (ATIP-0031 6 and ATIP-0032 3), and
 `limit.maximum` from the collection's `query.limits.maxLimit`.
 
 At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `ATIP-0024 1.1` in order:
@@ -133,8 +133,8 @@ At request time, `validate` (`src/core.ts`) executes steps 2 and 3 of `ATIP-0024
    - Each declared validator (`spec.validators`) runs against `values` and refuses with its declared error code and
      reason when `check(values)` returns a problem.
    - If the operation's report output declares `fields`, any requested `fields` paths (including paths into declared
-     `query.relations`, Annex Q5) are checked with `selectable` and `relationSelectable` (`src/fields.ts`, `src/query.ts`,
-     Annex F3) before the handler runs.
+     `query.relations`, ATIP-0032 2) are checked with `selectable` and `relationSelectable` (`src/fields.ts`, `src/query.ts`,
+     ATIP-0030 3) before the handler runs.
 
 ## 2. One transport-free core with thin adapters
 
@@ -168,7 +168,7 @@ defineCollection(...) / defineOperation(...) ──► buildCatalog(spec) ──
 
 From the projected catalog, `openApi` (`src/openapi.ts`) derives the OpenAPI 3.2.1 document (`binding-http 5.2`),
 where `relaxSchemas` (`src/fields.ts`) drops `required` from object cut nodes at and below `fields.records` so projected
-responses validate against the published output schema (Annex F5). MCP's `tools/list` is the tools `read`, `write` and `destructive` that have
+responses validate against the published output schema (ATIP-0030 5). MCP's `tools/list` is the tools `read`, `write` and `destructive` that have
 an operation (`toolsList(catalog)`), with an `{operation, arguments}` input schema (`operation` an `enum` of the ids of the
 tool's effect, carrying `"x-mcp-header": "Operation"`), the envelope as output schema and annotations by effect.
 
@@ -254,19 +254,19 @@ mutual `requires` relation (`core 7.5.1`) before `execute` runs.
 
 ### 3.2 Paging and field selection
 
-- **Paging (`core 8.1`).** A paged handler returns `answer(data, { page: { returned, nextCursor?, total? } })`. When
+- **Paging (`ATIP-0028 1`).** A paged handler returns `answer(data, { page: { returned, nextCursor?, total? } })`. When
   `nextCursor` is present, `successEnvelope` appends `{ operation, arguments: { ...validated.echo, cursor: nextCursor },
   reason: "the next page" }` to `meta.next`. Using `validated.echo` (the caller's explicit arguments without filled
   defaults) keeps the step minimal and faithful to what the caller sent. If a handler detects that filter arguments
   changed across a cursor, it fails with `CoreErrors.CURSOR_INVALID.fail({ reason: "ARGUMENTS_CHANGED", field: "/cursor",
   ... })`.
-- **Field selection (`core 8.2`, Annex F, Annex Q5).** When a report output declares `fields: { records, keep?, paths,
+- **Field selection (`ATIP-0030`, ATIP-0029 1, ATIP-0032 2).** When a report output declares `fields: { records, keep?, paths,
   default? }`, `validate` resolves the active path list (`document.fields ?? fields.default`) and the effective field
   selection of each included relation (`selectionPlan` in `src/fields.ts`), unions each with its `keep`, and stores the
   selection plan on `Validated`. After the handler succeeds, `successEnvelope` calls `project(data, records, plan)`
   (`src/fields.ts`), which walks to the RFC 6901 pointer `records`, builds a prefix trie of the parsed field steps
   (`parseFieldPath`), projects every record object and included relation (preserving array order and `null` cut nodes,
-  Annex F4), and records `meta.fields`.
+  ATIP-0030 4), and records `meta.fields`.
 
 ### 3.3 Accepted work and monitors
 
@@ -359,7 +359,7 @@ reach production:
   operation id grammar (`[collection "."] verb`, kebab-case words, at most 64 characters, `ATIP-0018 1.1`), rejects the
   reserved names `schema` and `skills` (ATIP-0018 1.3` R5), checks the five standard verbs (`list`, `get`, `create`,
   `update`, `delete`) and requires `on: "collection"` or `on: "item"` on custom collection actions (`ATIP-0018 1.5`),
-  checks the collection's query registry (Annex Q), enforces that `idempotency` is declared if and only if `effect` is
+  checks the collection's query registry (ATIP-0031 and ATIP-0032), enforces that `idempotency` is declared if and only if `effect` is
   `"write"` or `"destructive"` (`ATIP-0008 3`), requires `{ plan, commit }` plus `commit` and `planDigest` inputs on
   `destructive` operations (`core 7.5.1`), requires at least one output and at least one example (`ATIP-0022 5.1`), allows
   at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on `destructive` operations
@@ -369,7 +369,7 @@ reach production:
   `surface` (`^v[1-9][0-9]*$`, `ATIP-0022 3.1`), requires at least one guide at `level: "L2"` (`core 12.8`), enforces the
   collision and shape rules R1 to R5 and parent-before-child collection order (`ATIP-0018 1`, `ATIP-0022 3.1`), requires
   `reserved.id` on item operations and `reserved.parent` on operations of a child collection, checks that `where`,
-  `sort` and `include` appear only on `read` operations of a collection with a query registry (`core 8.3`), rejects a
+  `sort` and `include` appear only on `read` operations of a collection with a query registry (`ATIP-0031 1.1`), rejects a
   `sharedArgument` one operation declares otherwise, rejects an explicit `fields` argument when an output already
   implies it (`ATIP-0019 5.1`), validates every operation's `examples` through `validate` (ATIP-0022 7 rule 11), verifies
   that every `async.monitor` is a `read` operation of the tool taking `id`, `wait` and `timeout` (`core 9.1`), requires

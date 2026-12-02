@@ -56,8 +56,8 @@ pub struct Listed {
     pub fields: Option<Vec<String>>,
 }
 
-/// The page of `skills.list` the validated `arguments` ask for (core 8.1, 12.8.1): from the position its `cursor`
-/// resumes, `limit` guides (every one when there is no `limit`, or with `all`), projected by `fields` (Annex F).
+/// The page of `skills.list` the validated `arguments` ask for (ATIP-0028 1, core 12.8.1): from the position its `cursor`
+/// resumes, `limit` guides (every one when there is no `limit`, or with `all`), projected by `fields` (ATIP-0029 and ATIP-0030).
 ///
 /// # Errors
 /// `CURSOR_INVALID` for a cursor this operation did not issue for these arguments; `INPUT_INVALID` on `/fields/<i>` for

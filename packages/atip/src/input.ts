@@ -1,7 +1,7 @@
 /**
  * The derived `Input` schema of an operation (ATIP-0019 3.1): one property per argument of its full argument set, from the
  * argument's value type, `possibleValues`, `domain`, `help` and `default`; `where` and `include` as references to the
- * layered query schemas (Annex Q6), and `limit` bounded by the collection's `query.limits.maxLimit`.
+ * layered query schemas (ATIP-0031 6 and ATIP-0032 3), and `limit` bounded by the collection's `query.limits.maxLimit`.
  */
 import type { QueryRegistry } from "./collection.ts";
 import type { Json, JsonObject } from "./json.ts";

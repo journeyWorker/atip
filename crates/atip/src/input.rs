@@ -62,7 +62,7 @@ pub struct Spec<'a> {
     /// The tool's error registry, sorted by code ([`find_code`]): what a constraint's `code` resolves in.
     pub errors: &'a [CodeInfo],
     /// The catalog of the binding: the operation's collection, its `query` registry, the registries of its relations'
-    /// targets and the actions an `id` or `parent` never equals (ATIP-0018 1.3 R2, Annex Q).
+    /// targets and the actions an `id` or `parent` never equals (ATIP-0018 1.3 R2, ATIP-0031 and ATIP-0032).
     pub catalog: &'a Catalog,
 }
 

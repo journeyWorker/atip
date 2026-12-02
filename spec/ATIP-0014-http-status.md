@@ -37,9 +37,9 @@ has `Content-Type: application/json` and a body consisting of one compact UTF-8 
   `?commit=true&planDigest=<percent-encoded digest>` commits the plan (`200 OK`, `data.committed: true`) or, if the
   recomputed digest differs, refuses with HTTP `409 Conflict` and `PLAN_STALE`. HTTP `If-Match` is neither required nor
   read for plan digests.
-- **Paging, field selection and queries (`spec/core.md` 8, Table T6)**: `limit`, `cursor`, `all` and `fields` travel in
+- **Paging, field selection and queries (Table T6; ATIP-0028 1, ATIP-0030 1.1, ATIP-0031 1.1 and ATIP-0032 1.1)**: `limit`, `cursor`, `all` and `fields` travel in
   the URL query string (`?limit=50&fields=name,profile.name`); `where`, `sort` and `include` travel in the `QUERY` JSON
-  request body (`spec/annex-query.md`). A `list` response carries `data.items` and `meta.page`. When a `list` request was
+  request body (ATIP-0031 1.1, ATIP-0032 1.1). A `list` response carries `data.items` and `meta.page`. When a `list` request was
   made with `GET` (or `HEAD`) and `meta.page.nextCursor` is present, the response MUST also carry
   `Link: <{same path and query with cursor replaced by nextCursor}>; rel="next"` (RFC 8288). When the `list` request was
   made with `QUERY`, the response MUST NOT carry a `rel="next"` `Link` header, because following a link with `GET` would

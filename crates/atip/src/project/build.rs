@@ -198,7 +198,7 @@ fn summary(id: &str, cmd: &Command) -> Result<String, Problem> {
     }
 }
 
-/// Whether two constraints state one relation (ATIP-0023 1.1, ATIP-0023 2 rule 5): the same rule over the same arguments.
+/// Whether two constraints state one relation (ATIP-0023 1.1, 2 rule 5): the same rule over the same arguments.
 fn same_relation(a: &Constraint, b: &Constraint) -> bool {
     fn set(names: &[String]) -> BTreeSet<&str> {
         names.iter().map(String::as_str).collect()
@@ -249,7 +249,7 @@ struct Projected {
 
 #[expect(
     clippy::too_many_lines,
-    reason = "one pass over the rules of ATIP-0022 5 and Annex S2 for one operation, in the order the documents state them"
+    reason = "one pass over the rules of ATIP-0022 5 and 7 for one operation, in the order the documents state them"
 )]
 #[expect(
     clippy::too_many_arguments,
@@ -615,7 +615,7 @@ fn declared_collections(table: &Table) -> Result<Vec<(&str, &Collection)>, Probl
     for (name, collection) in &order {
         for relation in collection.query.iter().flat_map(|query| &query.relations) {
             if !order.iter().any(|(held, _)| *held == relation.collection) {
-                return Err(table_problem(name, format!("the relation `{}` names `{}`, which is no collection of the tool (Annex Q5)", relation.name, relation.collection)));
+                return Err(table_problem(name, format!("the relation `{}` names `{}`, which is no collection of the tool (ATIP-0032 2)", relation.name, relation.collection)));
             }
         }
     }

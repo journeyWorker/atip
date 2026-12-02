@@ -32,3 +32,8 @@
 | ATIP-0025 | Binding projection | draft | mandatory | tool | — | [ATIP-0025-binding-projection.md](ATIP-0025-binding-projection.md) |
 | ATIP-0026 | Catalog search | draft | optional | tool | — | [ATIP-0026-catalog-search.md](ATIP-0026-catalog-search.md) |
 | ATIP-0027 | Operation design | draft | mandatory | tool | — | [ATIP-0027-operation-design.md](ATIP-0027-operation-design.md) |
+| ATIP-0028 | Paging | draft | mandatory | tool, caller | — | [ATIP-0028-paging.md](ATIP-0028-paging.md) |
+| ATIP-0029 | Field paths | draft | optional | tool, caller | — | [ATIP-0029-field-paths.md](ATIP-0029-field-paths.md) |
+| ATIP-0030 | Field selection | draft | optional | tool, caller | — | [ATIP-0030-field-selection.md](ATIP-0030-field-selection.md) |
+| ATIP-0031 | Query profile | draft | optional | tool, caller | — | [ATIP-0031-query-profile.md](ATIP-0031-query-profile.md) |
+| ATIP-0032 | Included relations | draft | optional | tool, caller | — | [ATIP-0032-included-relations.md](ATIP-0032-included-relations.md) |

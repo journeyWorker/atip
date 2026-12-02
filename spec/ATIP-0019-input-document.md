@@ -22,7 +22,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 1.1. An operation takes one JSON object, the **input document** (its **arguments**). It has no positional array and
 no `null` value except inside a `json` argument's value (and `where` forbids `null` inside its value as well,
-`spec/annex-query.md` Q2). Every argument has a core `valueType`:
+ATIP-0031 3). Every argument has a core `valueType`:
 
 | Core `valueType` | JSON value in the input document | Default and constraints |
 |---|---|---|
@@ -58,15 +58,14 @@ inside a `json` value are not normalised: they follow I-JSON (RFC 7493 §2.2), a
 schema `{type: "object", additionalProperties: false, properties, required?}` derived solely from the operation's full
 argument set and its collection's `query` registry (ATIP-0022 7, and rule 3 of section 8):
 
-- For the reserved argument `where`, the property schema is `{"$ref": "#/schemas/Where"}` (`spec/annex-query.md` Q6);
-  for the reserved argument `include`, the property schema is `{"$ref": "#/schemas/Include"}` (`spec/annex-query.md`
-  Q6).
+- For the reserved argument `where`, the property schema is `{"$ref": "#/schemas/Where"}` (ATIP-0031 6);
+  for the reserved argument `include`, the property schema is `{"$ref": "#/schemas/Include"}` (ATIP-0032 3).
 - For every other argument, its value schema is built from its `valueType` (`"boolean"` → `{type: "boolean"}`;
   `"integer"` → `{type: "integer", minimum: -9007199254740991, maximum: 9007199254740991}` unless `domain` supplies its
   own lower or upper bound; `"number"` → `{type: "number"}`; `"string"` and `"path"` → `{type: "string"}`; `"enum"` →
   `{type: "string", enum: possibleValues}`; `"json"` → `{type: ["string", "number", "boolean", "object", "array"]}`
   unless `domain` supplies `type`) merged with the keywords of `domain` when present (for `limit` on a collection with
-  `query`, `domain.maximum` is `query.limits.maxLimit`, `spec/annex-query.md` Q3).
+  `query`, `domain.maximum` is `query.limits.maxLimit`, ATIP-0031 4).
 - When `repeatable` is `true`, the property schema wraps that value schema in `{type: "array", items: <value schema>}`,
   adding `minItems: 1` when `required` is `true`; otherwise the property schema is the value schema itself.
 - If `help` is present on the argument object (absent on reserved arguments referenced by name), `description` is set to
@@ -74,7 +73,7 @@ argument set and its collection's `query` registry (ATIP-0022 7, and rule 3 of s
 - `required` lists the arguments with `required: true` in argument order, and is omitted when none are required.
 
 Multi-argument `constraints`, `validators` (ATIP-0023 1.1), the dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4), and the
-condition-count limit on `where` (`spec/annex-query.md` Q3) are not encoded in `Input`; the tool enforces them and the
+condition-count limit on `where` (ATIP-0031 4) are not encoded in `Input`; the tool enforces them and the
 catalog states them.
 
 ## 4. Reserved and control arguments
@@ -85,16 +84,16 @@ declares them by name in `arguments` (or implies `fields` when an output declare
 | Name | `valueType` and domain | Meaning | Control |
 |---|---|---|---|
 | `id` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Target item identifier on `get`, `update`, `delete` and `on: "item"` actions (`required: true`, ATIP-0018 1.4) | No |
-| `parent` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, ATIP-0018 1.4) | No |
-| `where` | `json` (schema `#/schemas/Where`, `spec/annex-query.md` Q6) | Filter conditions on a collection with `query` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3) | No |
-| `sort` | repeatable `string` | Sort order field paths (`-field` for descending) on a collection with `query` (`spec/core.md` 8.3, `spec/annex-query.md` Q4) | No |
-| `include` | `json` (schema `#/schemas/Include`, `spec/annex-query.md` Q6) | Related items to embed per item on a collection with `query.relations` (`spec/core.md` 8.3, `spec/annex-query.md` Q5) | No |
+| `parent` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, 1.4) | No |
+| `where` | `json` (schema `#/schemas/Where`, ATIP-0031 6) | Filter conditions on a collection with `query` (ATIP-0031 1.1, 2–4) | No |
+| `sort` | repeatable `string` | Sort order field paths (`-field` for descending) on a collection with `query` (ATIP-0031 1.1, 5) | No |
+| `include` | `json` (schema `#/schemas/Include`, ATIP-0032 3) | Related items to embed per item on a collection with `query.relations` (ATIP-0031 1.1, ATIP-0032 2) | No |
 | `commit` | `boolean` | Carry out the previewed destructive plan (`spec/core.md` 7.5) | Yes |
 | `planDigest` | `string` | Digest of the previewed plan to commit (`spec/core.md` 7.5) | Yes |
-| `limit` | `integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared) | Maximum number of items to return in one page (`spec/core.md` 8.1) | Yes |
-| `cursor` | `string` | Opaque continuation token from `meta.page.nextCursor` (`spec/core.md` 8.1) | Yes |
-| `all` | `boolean` | Return all items without a page bound (`spec/core.md` 8.1) | Yes |
-| `fields` | repeatable `string` (`fieldPath`, `spec/annex-fields.md` F1) | Project `data` to the listed field paths (`spec/core.md` 8.2) | Yes |
+| `limit` | `integer` (`minimum: 1`, and `maximum: query.limits.maxLimit` when `query` is declared) | Maximum number of items to return in one page (ATIP-0028 1) | Yes |
+| `cursor` | `string` | Opaque continuation token from `meta.page.nextCursor` (ATIP-0028 1) | Yes |
+| `all` | `boolean` | Return all items without a page bound (ATIP-0028 1) | Yes |
+| `fields` | repeatable `string` (`fieldPath`, ATIP-0029 1) | Project `data` to the listed field paths (ATIP-0030 1.1) | Yes |
 | `dryRun` | `boolean` | Run every check and precondition and change nothing (`spec/core.md` 7.6) | No |
 | `idempotencyKey` | `string`, `domain.pattern` `^[!-~]{1,255}$` | Caller-chosen retry identity (`spec/core.md` 7.4): 1 to 255 printable ASCII characters, no space and no control character | No |
 | `wait` | `boolean` | Wait for accepted work on a monitor operation (`spec/core.md` 9.2) | No |
@@ -105,7 +104,7 @@ An empty `planDigest` or `cursor` is refused by the codes that already govern th
 value is refused with `INPUT_INVALID`, reason `INVALID_VALUE`, `field` `"/id"`, `"/parent"` or `"/idempotencyKey"`.
 
 4.2. The six **control arguments** (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`) select a view of the
-output or authorise a destructive commit. Control arguments are never bound by a paging cursor (`spec/core.md` 8.1.2), never appear in
+output or authorise a destructive commit. Control arguments are never bound by a paging cursor (ATIP-0028 1.2), never appear in
 a CLI batch item, travel as URL query parameters on HTTP (`spec/binding-http.md` 2.3), and on the CLI are given only as
 command-line flags, never inside `--input` (`spec/binding-cli.md` 7.3; a control argument inside `--input` is refused
 with `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT`). On MCP, control arguments are ordinary members of the operation's
@@ -143,7 +142,7 @@ argument defines the argument object in full. An argument object carries:
 
 6.1. **Input bounds.** `input.maxBytes` bounds every request body and every CLI `--input` payload before JSON parsing
 begins (`INPUT_TOO_LARGE`, ATIP-0024 1.1), and `query.limits` bounds the depth, condition count, list length and page size of
-every query (`spec/annex-query.md` Q3).
+every query (ATIP-0031 4).
 
 ## 7. Times and durations
 
@@ -157,9 +156,9 @@ every query (`spec/annex-query.md` Q3).
    from the operation's full argument set (3.1, ATIP-0022 6.1): `{type: "object", additionalProperties: false,
    properties, required?}`, with one property per argument from its `valueType`, `repeatable`, `possibleValues`,
    `domain`, `help` (as `description`) and `default` (or `{"$ref": "#/schemas/Where"}` for `where` and
-   `{"$ref": "#/schemas/Include"}` for `include`, `spec/annex-query.md` Q6), and `required` listing the required
+   `{"$ref": "#/schemas/Include"}` for `include`, ATIP-0032 3), and `required` listing the required
    arguments. When the operation accepts `where` or `include`, the layered `Where*` and `Include` schemas in `schemas`
-   equal the derivation from the collection's `query` registry (`spec/annex-query.md` Q6).
+   equal the derivation from the collection's `query` registry (ATIP-0031 6, ATIP-0032 3).
 
 8. **Reserved arguments.** A listed reserved argument (4.1) has its fixed shape (`id` and `parent` are
    `string` with `domain.pattern` `^[A-Za-z0-9._~-]+$`; `where` and `include` are `json`; `sort` and `fields` are

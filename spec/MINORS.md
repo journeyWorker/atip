@@ -35,3 +35,8 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0025` | 1.0 | draft | Binding projection |
 | `ATIP-0026` | 1.0 | draft | Catalog search |
 | `ATIP-0027` | 1.0 | draft | Operation design |
+| `ATIP-0028` | 1.0 | draft | Paging |
+| `ATIP-0029` | 1.0 | draft | Field paths |
+| `ATIP-0030` | 1.0 | draft | Field selection |
+| `ATIP-0031` | 1.0 | draft | Query profile |
+| `ATIP-0032` | 1.0 | draft | Included relations |

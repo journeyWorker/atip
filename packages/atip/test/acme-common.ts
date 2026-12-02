@@ -366,7 +366,7 @@ const memberNotFound = (id: string) =>
   });
 const pageNotFound = (slug: string, field: string) => PageNotFound.fail({ message: `no page has the slug ${slug}`, field });
 
-/** A page of `items` from `cursor` (core 8.1), at most `limit` and `PAGE_SIZE` long, with its `meta.page`. */
+/** A page of `items` from `cursor` (ATIP-0028 1), at most `limit` and `PAGE_SIZE` long, with its `meta.page`. */
 const page = <T>(kind: string, items: ReadonlyArray<T>, args: { readonly limit: number; readonly cursor?: string | undefined; readonly all?: boolean | undefined }) => {
   const total = items.length;
   if (args.all === true) return { offset: 0, slice: items, page: { returned: total, total } };

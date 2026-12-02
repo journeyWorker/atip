@@ -1,20 +1,20 @@
-//! Field selection (core 8.2, Annex F): the path grammar, the projection of a record, the selection the `fields` control
-//! argument makes against a declaration (`outputs[].fields`, ATIP-0022 5.3), and the rules a declaration must keep (Annex S2
-//! rules 10 and 14).
+//! Field selection (ATIP-0030, ATIP-0029 1): the path grammar, the projection of a record, the selection the `fields` control
+//! argument makes against a declaration (`outputs[].fields`, ATIP-0022 5.3), and the rules a declaration must keep (ATIP-0030 7 rule 10,
+//! ATIP-0029 2 rule 14).
 //!
-//! One parser reads a path: [`catalog::path_segments`] (Annex F1), which a [`FieldPath`] wraps for a `fields` item and
+//! One parser reads a path: [`catalog::path_segments`] (ATIP-0029 1), which a [`FieldPath`] wraps for a `fields` item and
 //! a declared path alike, and one writer ([`FieldPath`]'s `Display`) spells it, so a path in `meta.fields` compares as
 //! text: a member whose name is an identifier is written with a dot, never in brackets; any other name is a bracketed
 //! JSON-style key (`attributes["http.status-code"]`). [`split_list`] splits a CLI `--fields` value at the commas outside
 //! a bracketed key; the `fields` control argument itself is an array of paths (ATIP-0019 4.1).
 //!
 //! [`Declared::select`] reads the argument against a declaration: an item that is not a selectable path is refused with
-//! `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>` and `expected` the selectable paths (Annex F4 rule
-//! 6). A [`Plan`] holds the two scopes of projection (Annex F4 rule 1, Annex Q5 rule 3): the top level, projected when
+//! `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>` and `expected` the selectable paths (ATIP-0030 4 rule
+//! 6). A [`Plan`] holds the two scopes of projection (ATIP-0030 4 rule 1, ATIP-0032 2 rule 3): the top level, projected when
 //! the request gives `fields` or the output declares `fields.default`, and each relation `include` names with an
-//! effective selection; it orders `meta.fields` by Annex F4 rule 5 ([`declaration_order`]) and projects each record
+//! effective selection; it orders `meta.fields` by ATIP-0030 4 rule 5 ([`declaration_order`]) and projects each record
 //! ([`project`]: the kept paths and what covers or leads to them, rules 2–4). [`declaration_problems`] holds a
-//! declaration and the schemas it points at to the contract: every cut node is projectable (Annex F5), every path names a
+//! declaration and the schemas it points at to the contract: every cut node is projectable (ATIP-0030 5), every path names a
 //! member of the record schema and goes through arrays only with `[]`, and a member is written in brackets exactly when
 //! its name is not an identifier. A tool's tests run it for each output that declares `fields`.
 //!
@@ -104,7 +104,7 @@ impl FieldPath {
         self.0.len() <= other.0.len() && self.0.iter().zip(&other.0).all(|(a, b)| a.key == b.key)
     }
 
-    /// Parses a path in its one spelling (Annex F1, `schema/envelope.schema.json#/$defs/fieldPath`).
+    /// Parses a path in its one spelling (ATIP-0029 1, `schema/envelope.schema.json#/$defs/fieldPath`).
     ///
     /// # Errors
     /// When the text is not a path, or spells a member some other way than the one spelling: an identifier in brackets,
@@ -117,7 +117,7 @@ impl FieldPath {
         let segments = path_segments(text)
             .filter(|segments| !segments.is_empty())
             .ok_or_else(|| {
-                fail("a path is `name`, `name.name`, `name[]`, or a bracketed key `[\"a.b\"]` (Annex F1)".to_string())
+                fail("a path is `name`, `name.name`, `name[]`, or a bracketed key `[\"a.b\"]` (ATIP-0029 1)".to_string())
             })?;
         for segment in &segments {
             if segment.bracket == is_identifier(&segment.key) {
@@ -144,7 +144,7 @@ impl fmt::Display for FieldPath {
     }
 }
 
-/// Splits a CLI `--fields` value at the commas outside a bracketed key (Annex F1). Nothing is trimmed and an empty item
+/// Splits a CLI `--fields` value at the commas outside a bracketed key (ATIP-0029 1). Nothing is trimmed and an empty item
 /// stays (`a,` has two), so a caller refuses what is not a path.
 pub fn split_list(value: &str) -> Vec<String> {
     let chars: Vec<char> = value.chars().collect();
@@ -182,7 +182,7 @@ pub fn split_list(value: &str) -> Vec<String> {
 
 // -------------------------------------------------------------------------------------------------- projection
 
-/// Projects one record to the kept paths (Annex F4 rules 2–4): a member a kept path covers stays whole, a member that
+/// Projects one record to the kept paths (ATIP-0030 4 rules 2–4): a member a kept path covers stays whole, a member that
 /// leads to a kept path keeps only what leads on, an array on the way keeps every element, and a `null` stays `null`. A
 /// kept member the record does not have is not made. The walk keeps its own stack, so a record of any depth (arrays in
 /// arrays keep one prefix) cannot overflow the thread's.
@@ -274,14 +274,14 @@ fn enter<'a>(value: &'a Value, stack: &mut Vec<Frame<'a>>) -> Option<Value> {
     }
 }
 
-/// One relation `include` names, as its scope of projection runs (Annex Q5 rule 3, Annex F4 rule 1).
+/// One relation `include` names, as its scope of projection runs (ATIP-0032 2 rule 3, ATIP-0030 4 rule 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Included {
     /// The member of the item that holds the related item(s).
     pub name: String,
     /// The member is an array of related items.
     pub many: bool,
-    /// The kept paths below one related item, ordered by Annex F4 rule 5 against the target collection's `keep` and
+    /// The kept paths below one related item, ordered by ATIP-0030 4 rule 5 against the target collection's `keep` and
     /// `paths`; `None` when the relation has no effective selection and each related item is kept whole.
     pub kept: Option<Vec<FieldPath>>,
 }
@@ -313,7 +313,7 @@ impl Included {
     }
 }
 
-/// The projection a request asks of one output (Annex F4 rule 1, Annex Q5 rules 1 and 3): the top-level scope when the
+/// The projection a request asks of one output (ATIP-0030 4 rule 1, ATIP-0032 2 rules 1 and 3): the top-level scope when the
 /// request gives `fields` or the output declares `fields.default`, one scope per relation `include` names that has an
 /// effective selection, and the relations `include` does not name, whose members are absent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -420,7 +420,7 @@ impl Plan {
         }
     }
 
-    /// `meta.fields` (Annex F4 rule 5): the top-level kept paths when the top level is projected, else the kept paths
+    /// `meta.fields` (ATIP-0030 4 rule 5): the top-level kept paths when the top level is projected, else the kept paths
     /// of the projected relations in `query.relations` order; `None` when no projection runs.
     pub fn meta_fields(&self) -> Option<Vec<String>> {
         if let Some(top) = &self.top {
@@ -472,7 +472,7 @@ impl Plan {
     }
 }
 
-/// `paths` in the order of Annex F4 rule 5, each once: the `keep` paths first, in `keep` order; each other path at the
+/// `paths` in the order of ATIP-0030 4 rule 5, each once: the `keep` paths first, in `keep` order; each other path at the
 /// position in `declared` of the longest declared entry it equals or extends (a map key takes the place of its map);
 /// paths under one entry in their given order; a path no entry matches last.
 pub fn declaration_order(
@@ -506,7 +506,7 @@ pub fn declaration_order(
     ranked.into_iter().map(|(_, path)| path).collect()
 }
 
-/// The value at the RFC 6901 `pointer`, going through object members only (Annex F2).
+/// The value at the RFC 6901 `pointer`, going through object members only (ATIP-0030 2).
 fn pointer_mut<'a>(data: &'a mut Value, pointer: &str) -> Option<&'a mut Value> {
     let mut at = data;
     for token in pointer_tokens(pointer)? {
@@ -524,7 +524,7 @@ pub struct Declared {
     paths: Vec<FieldPath>,
     keep: Vec<FieldPath>,
     default: Vec<FieldPath>,
-    /// The declared paths whose schema is a map: their keys are selectable too (Annex F3).
+    /// The declared paths whose schema is a map: their keys are selectable too (ATIP-0030 3).
     maps: Vec<FieldPath>,
 }
 
@@ -556,7 +556,7 @@ impl Declared {
     }
 
     /// The declaration `fields` of the output whose schema is `schema_ref` (`#/schemas/<Name>`) in `schemas`, with the
-    /// declared paths whose schema is a map (Annex F3) found there.
+    /// declared paths whose schema is a map (ATIP-0030 3) found there.
     ///
     /// # Errors
     /// As [`Declared::new`].
@@ -592,7 +592,7 @@ impl Declared {
             })
     }
 
-    /// The paths the `fields` argument names (Annex F4 rule 6): `requested` is its array of paths, `None` when it was
+    /// The paths the `fields` argument names (ATIP-0030 4 rule 6): `requested` is its array of paths, `None` when it was
     /// not given.
     ///
     /// `None` with a declared `default`: the answer is projected to it. `None` without one: no selection is made and the
@@ -675,7 +675,7 @@ const ANNOTATIONS: [&str; 8] = [
     "$comment",
 ];
 
-/// The keywords that can reject a projection of a valid value (Annex F5): a cut node has none of them.
+/// The keywords that can reject a projection of a valid value (ATIP-0030 5): a cut node has none of them.
 const FORBIDDEN: [&str; 17] = [
     "const",
     "enum",
@@ -720,7 +720,7 @@ fn is_array_node(node: &Value) -> bool {
 }
 
 /// An object schema whose `additionalProperties` is a schema (`true` included) and whose `properties` is absent or empty
-/// (Annex F3).
+/// (ATIP-0030 3).
 fn is_map(node: &Value) -> bool {
     types_of(node).contains(&"object")
         && node
@@ -861,8 +861,8 @@ fn schema_at<'s>(
     Some(at)
 }
 
-/// The problems of one `fields` declaration of the output `schema_ref` and the `schemas` it points at (Annex S2 rules 10
-/// and 14, Annex F5); empty when it keeps the contract: every path is a path, written as its one spelling, declared once
+/// The problems of one `fields` declaration of the output `schema_ref` and the `schemas` it points at (ATIP-0030 7 rule 10
+/// and ATIP-0029 2 rule 14, ATIP-0030 5); empty when it keeps the contract: every path is a path, written as its one spelling, declared once
 /// and naming a member of the record schema through arrays only with `[]` (or a key of a declared map), `default` is
 /// among `paths`, `keep` and `paths` are disjoint, `records` is `""` or leads through declared object members, and every
 /// cut node is projectable.
@@ -934,7 +934,7 @@ fn declared(
         .map(|text| {
             let Some(segments) = path_segments(text).filter(|segments| !segments.is_empty()) else {
                 problems.push(format!(
-                    "`{what}` holds `{text}`, which is not a field path (Annex F1)"
+                    "`{what}` holds `{text}`, which is not a field path (ATIP-0029 1)"
                 ));
                 return None;
             };
@@ -944,7 +944,7 @@ fn declared(
             for segment in &segments {
                 if segment.bracket == is_identifier(&segment.key) {
                     problems.push(format!(
-                        "`{what}`: `{text}` writes {} {} (Annex S2 rule 14)",
+                        "`{what}`: `{text}` writes {} {} (ATIP-0029 2 rule 14)",
                         segment.key,
                         if segment.bracket {
                             "in brackets although it is an identifier"
@@ -1377,7 +1377,7 @@ mod tests {
             (fields(&["id", "id"], &[], &[]), "twice"),
             (fields(&["id"], &["id"], &[]), "both `keep` and `paths`"),
             (fields(&["id"], &[], &["profile.name"]), "not in `paths`"),
-            (fields(&["[\"id\"]"], &[], &[]), "Annex S2 rule 14"),
+            (fields(&["[\"id\"]"], &[], &[]), "ATIP-0029 2 rule 14"),
             (
                 fields(&["attributes[\"region\"]"], &[], &[]),
                 "in brackets although it is an identifier",

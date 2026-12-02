@@ -6,10 +6,10 @@
 //! the first line is the one to show. A line is `<rule id>: <text>` ([`rule_of`] reads the id), the rule ids of
 //! `scripts/check.ts`.
 //!
-//! - [`catalog_problems`]: Annex S2 and the rules of each binding's catalog (ATIP-0025 2.1), the domains (ATIP-0020), the
-//!   `fields` of an output (Annex F), the `schemas` answers and the registries (ATIP-0002, ATIP-0003).
+//! - [`catalog_problems`]: ATIP-0022 7 and the rules of each binding's catalog (ATIP-0025 2.1), the domains (ATIP-0020), the
+//!   `fields` of an output (ATIP-0029 and ATIP-0030), the `schemas` answers and the registries (ATIP-0002, ATIP-0003).
 //! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive, the
-//!   relations of the operation, the identifiers and the query profile (ATIP-0018 1.4, ATIP-0019 4, Annex Q); a value of the CLI's `--input`
+//!   relations of the operation, the identifiers and the query profile (ATIP-0018 1.4, ATIP-0019 4, ATIP-0031 and ATIP-0032); a value of the CLI's `--input`
 //!   (CLI binding 7).
 //! - [`envelope_problems`], [`stream_problems`]: one envelope or stream in the context of the catalog and the request it
 //!   answers (ATIP-0001 to ATIP-0003, ATIP-0021, core 7 to 10); [`contract_problem`] is the shape check they share.

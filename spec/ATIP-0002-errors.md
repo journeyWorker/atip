@@ -156,7 +156,7 @@ a scope that was read and contains zero findings is a success (`ok: true`).
 | `OPERATION_REQUIRED` | `REQUIRED` | `true` | `false` | A collection without a verb or nothing was named instead of an operation; `expected` lists the operations |
 | `AUTHENTICATION_REQUIRED` | `REQUIRED` | `true` | `false` | No valid credential was supplied |
 | `PLAN_STALE` | `STALE` | `true` | `false` | The recomputed destructive plan has a digest different from `planDigest` (`spec/core.md` 7.5) |
-| `CURSOR_INVALID` | `INVALID` | `true` | `false` | A `cursor` was issued by another operation, for other arguments, or for another caller (`spec/core.md` 8.1) |
+| `CURSOR_INVALID` | `INVALID` | `true` | `false` | A `cursor` was issued by another operation, for other arguments, or for another caller (ATIP-0028 1) |
 | `IDEMPOTENCY_KEY_CONFLICT` | `CONFLICT` | `true` | `false` | An `idempotencyKey` was reused with a different argument payload (`spec/core.md` 7.4) |
 | `BATCH_INCOMPLETE` | `INCOMPLETE` | `false` | `false` | A CLI batch stopped during execution (`spec/binding-cli.md` 7.5) |
 | `INTERNAL` | — | `false` | `false` | An unexpected defect in the tool |
@@ -183,15 +183,13 @@ situations:
     carrier) is not declared by the operation; `expected` lists every declared argument name of the operation.
   - `MISSING_ARGUMENT`: a `required` argument is absent; `expected` lists every declared argument name of the operation.
   - `INVALID_VALUE`: an argument's value fails its `valueType`, `possibleValues`, `domain`, the dot-segment or R2 rule
-    on `id` or `parent`, or a query operand rule (`spec/annex-query.md`).
-  - `UNKNOWN_FIELD`: a key in `where` is not a declared queryable field of the collection (`spec/annex-query.md` Q2);
+    on `id` or `parent`, or a query operand rule (ATIP-0031 2 rule 3).
+  - `UNKNOWN_FIELD`: a key in `where` is not a declared queryable field of the collection (ATIP-0031 3);
     `expected` lists the collection's queryable field names.
-  - `OPERATOR_NOT_ALLOWED`: a `$` operator in `where` is not allowed on that field or position (`spec/annex-query.md`
-    Q1, Q2); `expected` lists the allowed operators.
-  - `SORT_NOT_ALLOWED`: an entry in `sort` names a field not declared `sortable: true` (`spec/annex-query.md` Q4);
+  - `OPERATOR_NOT_ALLOWED`: a `$` operator in `where` is not allowed on that field or position (ATIP-0031 2, 3); `expected` lists the allowed operators.
+  - `SORT_NOT_ALLOWED`: an entry in `sort` names a field not declared `sortable: true` (ATIP-0031 5);
     `expected` lists the sortable field names (`id` included).
-  - `RELATION_NOT_ALLOWED`: a key in `include` is not a declared relation in `query.relations` (`spec/annex-query.md`
-    Q5); `expected` lists the declared relation names.
+  - `RELATION_NOT_ALLOWED`: a key in `include` is not a declared relation in `query.relations` (ATIP-0032 2); `expected` lists the declared relation names.
   - `CONSTRAINT`: a multi-argument constraint in `constraints` failed and declared no custom `code`.
   - `CONTROL_IN_DOCUMENT`: a control argument (ATIP-0019 4.2) appeared inside a CLI `--input` document or batch item.
   - `UNREADABLE` (CLI): the `--input` file could not be read.
@@ -204,7 +202,7 @@ situations:
   - `TOO_MANY_BYTES`: the request body or `--input` exceeds `input.maxBytes`.
   - `TOO_MANY_ITEMS`: a CLI batch exceeds `input.maxItems`.
   - `TOO_COMPLEX`: a query exceeds `query.limits.conditions`, `query.limits.depth` or `query.limits.listItems`
-    (`spec/annex-query.md` Q3).
+    (ATIP-0031 4).
 - `CURSOR_INVALID`: `FOREIGN`, `ARGUMENTS_CHANGED`, `EXPIRED`.
 
 ## 5. The error registry

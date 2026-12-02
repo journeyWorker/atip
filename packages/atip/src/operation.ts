@@ -238,7 +238,7 @@ export interface Validator<Args> {
 export interface AnswerExtras {
   readonly next?: ReadonlyArray<Step>;
   readonly warnings?: ReadonlyArray<Warning>;
-  /** A paged answer (core 8.1): the step to the next page is added from `nextCursor`. */
+  /** A paged answer (ATIP-0028 1): the step to the next page is added from `nextCursor`. */
   readonly page?: { readonly returned: number; readonly nextCursor?: string; readonly total?: number };
   /**
    * Accepted work (core 9.1) or a monitor's work (9.2), with its RFC 3339 `createdAt` and `updatedAt`; a start answer's

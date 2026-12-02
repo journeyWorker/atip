@@ -269,7 +269,7 @@ pub fn success(operation: &str, data: Value, text: Option<String>) -> Answer {
     }
 }
 
-/// A page of `operation` with `meta.page`, `meta.next` (the step that continues it) and `meta.fields` (core 8.1, 8.2).
+/// A page of `operation` with `meta.page`, `meta.next` (the step that continues it) and `meta.fields` (ATIP-0028 1, ATIP-0030 1.1).
 pub fn listed(
     operation: &str,
     arguments: &serde_json::Map<String, Value>,

@@ -1,9 +1,9 @@
 /**
- * Field selection (core 8.2, Annex F). A field path is a dot path into a record with `[]` into array elements; a member
+ * Field selection (ATIP-0030, ATIP-0029 1). A field path is a dot path into a record with `[]` into array elements; a member
  * whose name is not an identifier is a bracketed key `["…"]` in which only `\"` and `\\` are escapes, so each member has
- * one spelling and paths compare as text (F1). `project` keeps the selected and kept paths of every record (F4);
- * `selectable` says whether an output declares a path, a map key one deep included (F3); `relaxSchemas` gives the
- * schemas a projected `data` validates against (F5), which the derived OpenAPI and `tools/list` carry.
+ * one spelling and paths compare as text (ATIP-0029 1). `project` keeps the selected and kept paths of every record (ATIP-0030 4);
+ * `selectable` says whether an output declares a path, a map key one deep included (ATIP-0030 3); `relaxSchemas` gives the
+ * schemas a projected `data` validates against (ATIP-0030 5), which the derived OpenAPI and `tools/list` carry.
  */
 import { isJsonObject, type Json, type JsonObject, type JsonSchema, pointerTokens } from "./json.ts";
 
@@ -36,7 +36,7 @@ const formatStep = (step: FieldStep, first: boolean): string => {
 export const formatFieldPath = (steps: ReadonlyArray<FieldStep>): string =>
   steps.map((step, index) => formatStep(step, index === 0)).join("");
 
-/** A path's steps, or why it is not a field path in its one spelling (F1). */
+/** A path's steps, or why it is not a field path in its one spelling (ATIP-0029 1). */
 export const parseFieldPath = (path: string): ReadonlyArray<FieldStep> | string => {
   const steps: Array<FieldStep> = [];
   let index = 0;
@@ -109,7 +109,7 @@ export const splitFieldList = (value: string): ReadonlyArray<string> | undefined
 
 // ---------------------------------------------------------------------------------------------------- schemas
 
-/** A schema node through `$ref` into `schemas` and the null-admitting union, to the object or array it is (F5). */
+/** A schema node through `$ref` into `schemas` and the null-admitting union, to the object or array it is (ATIP-0030 5). */
 export const cutNode = (schemas: JsonObject, node: Json | undefined): JsonObject | undefined => {
   let current = node;
   for (let guard = 0; guard < 64 && isJsonObject(current); guard++) {
@@ -131,7 +131,7 @@ export const cutNode = (schemas: JsonObject, node: Json | undefined): JsonObject
 const propertiesOf = (node: JsonObject | undefined): JsonObject =>
   node !== undefined && isJsonObject(node["properties"]) ? node["properties"] : {};
 
-/** The record schema of an output: through `records`, then into the elements of an array there (F2). */
+/** The record schema of an output: through `records`, then into the elements of an array there (ATIP-0030 2). */
 export const recordSchema = (
   schemas: JsonObject,
   root: string,
@@ -142,7 +142,7 @@ export const recordSchema = (
   return current?.["type"] === "array" ? cutNode(schemas, current["items"]) : current;
 };
 
-/** A map (F3): an object schema whose `additionalProperties` is a schema and whose `properties` is absent or empty. */
+/** A map (ATIP-0030 3): an object schema whose `additionalProperties` is a schema and whose `properties` is absent or empty. */
 const isMap = (node: JsonObject | undefined): boolean =>
   node !== undefined &&
   (isJsonObject(node["additionalProperties"]) || node["additionalProperties"] === true) &&
@@ -163,7 +163,7 @@ const schemaAt = (
 };
 
 /**
- * Whether an output selects `path` (F3, F4 rule 6): a declared or kept path, or one key of a declared map, one deep
+ * Whether an output selects `path` (ATIP-0030 3, 4 rule 6): a declared or kept path, or one key of a declared map, one deep
  * (`labels[].region` through the declared `labels[]`).
  */
 export const selectable = (
@@ -184,7 +184,7 @@ export const selectable = (
 };
 
 /**
- * The schemas a projected `data` validates against (F5, Annex Q5 rule 5): `required` dropped from every object cut node
+ * The schemas a projected `data` validates against (ATIP-0030 5, ATIP-0032 2 rule 5): `required` dropped from every object cut node
  * at and below the records of each output that declares `fields`, the items of each declared relation and their
  * selectable paths (`relations`: each relation's member name and the target's selectable paths) included.
  */
@@ -231,18 +231,18 @@ export const relaxSchemas = (
 
 // ---------------------------------------------------------------------------------------------------- projection
 
-/** The path of member `key` under `parent`, in its one spelling (F1). */
+/** The path of member `key` under `parent`, in its one spelling (ATIP-0029 1). */
 const keyPath = (parent: string, key: string): string =>
   `${parent}${IDENTIFIER.test(key) ? (parent === "" ? key : `.${key}`) : `["${key.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"]`}`;
 
-/** Whether a kept path covers `path`: the path equals or extends it (F4 rule 2). */
+/** Whether a kept path covers `path`: the path equals or extends it (ATIP-0030 4 rule 2). */
 const covers = (kept: ReadonlyArray<string>, path: string): boolean =>
   kept.some((k) => path === k || path.startsWith(`${k}.`) || path.startsWith(`${k}[`));
 /** Whether `path` is a proper ancestor of a kept path. */
 const ancestorOf = (kept: ReadonlyArray<string>, path: string): boolean =>
   kept.some((k) => k !== path && (k.startsWith(`${path}.`) || k.startsWith(`${path}[`)));
 
-/** What a selection keeps of one included relation (Annex Q5 rule 3): its kept paths, or the related items whole. */
+/** What a selection keeps of one included relation (ATIP-0032 2 rule 3): its kept paths, or the related items whole. */
 export interface RelationSelection {
   readonly name: string;
   /** `owners[]` for a relation with `many`, else `owner`. */
@@ -251,21 +251,21 @@ export interface RelationSelection {
   readonly kept?: ReadonlyArray<string>;
 }
 
-/** The projection a request asks for (F4 rule 1, Annex Q5 rule 3): two independent scopes. */
+/** The projection a request asks for (ATIP-0030 4 rule 1, ATIP-0032 2 rule 3): two independent scopes. */
 export interface Selection {
   /** Whether the top level is projected: the request gives `fields`, or the output declares `fields.default`. */
   readonly top: boolean;
   readonly topKept: ReadonlyArray<string>;
   /** The relations the request includes. */
   readonly included: ReadonlyArray<RelationSelection>;
-  /** The declared relations the request does not include: absent from every record (Annex Q5 rule 1). */
+  /** The declared relations the request does not include: absent from every record (ATIP-0032 2 rule 1). */
   readonly excluded: ReadonlyArray<string>;
-  /** `meta.fields`, when a projection runs (F4 rule 5). */
+  /** `meta.fields`, when a projection runs (ATIP-0030 4 rule 5). */
   readonly meta?: ReadonlyArray<string>;
 }
 
 /**
- * `paths` in the order of F4 rule 5: the `keep` paths first, in `keep` order; each other path at the position in
+ * `paths` in the order of ATIP-0030 4 rule 5: the `keep` paths first, in `keep` order; each other path at the position in
  * `paths` of the declared entry it equals or extends (the longest; a map key takes its map's place); paths under one
  * entry in their given order; each path once.
  */
@@ -302,7 +302,7 @@ export interface IncludedRelation {
   readonly target?: { readonly keep: ReadonlyArray<string>; readonly paths: ReadonlyArray<string> };
 }
 
-/** The selection plan of a request (F4 rule 1, Annex Q5 rule 3), over the declared relations in registry order. */
+/** The selection plan of a request (ATIP-0030 4 rule 1, ATIP-0032 2 rule 3), over the declared relations in registry order. */
 export const selectionPlan = (
   fields: FieldsDeclaration | undefined,
   requested: ReadonlyArray<string> | undefined,
@@ -344,7 +344,7 @@ export const selectionPlan = (
 
 const under = (name: string, path: string): boolean => path === name || path.startsWith(`${name}[`) || path.startsWith(`${name}.`);
 
-/** Whether the member at `path` is present, and whether it is kept whole, in its scope (F4 rule 2). */
+/** Whether the member at `path` is present, and whether it is kept whole, in its scope (ATIP-0030 4 rule 2). */
 const scopeOf = (plan: Selection, path: string): { readonly present: boolean; readonly whole: boolean } => {
   if (plan.excluded.some((name) => under(name, path))) return { present: false, whole: false };
   for (const relation of plan.included) {
@@ -359,7 +359,7 @@ const scopeOf = (plan: Selection, path: string): { readonly present: boolean; re
 };
 
 /**
- * A record projected by the plan (F4 rules 2-4): arrays keep every element, `null` stays. It walks with a stack of
+ * A record projected by the plan (ATIP-0030 4 rules 2-4): arrays keep every element, `null` stays. It walks with a stack of
  * its own: a record may carry a request's value back, nested as deep as the request's bytes allowed.
  */
 const projectAt = (record: Json, recordPath: string, plan: Selection): Json => {
@@ -389,7 +389,7 @@ const projectAt = (record: Json, recordPath: string, plan: Selection): Json => {
   return projected;
 };
 
-/** `data` with every record at `records` projected by the plan (F4); members above the records stay as they are. */
+/** `data` with every record at `records` projected by the plan (ATIP-0030 4); members above the records stay as they are. */
 export const project = (data: Json, records: string, plan: Selection): Json => {
   const visit = (value: Json, tokens: ReadonlyArray<string>): Json => {
     const [head, ...rest] = tokens;

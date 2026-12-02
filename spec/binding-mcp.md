@@ -72,7 +72,7 @@ wrappers are prohibited.
    Table T10 step 9), the size is judged once the operation resolved and before the input document is read.
 6. `arguments` that is present and not an object is refused with `NOT_OBJECT` (2.2.1).
 7. The operation runs: the input document is validated against the operation's `Input` schema, the dot-segment and R2
-   rules on `id` and `parent`, the query profile rules of `spec/annex-query.md`, and the rules of ATIP-0024 1.1,
+   rules on `id` and `parent`, the query profile rules of ATIP-0031 and ATIP-0032, and the rules of ATIP-0024 1.1,
    with the pointers of the input document.
 
 2.1.3. **Wrong tool.** An operation called through the tool of another effect is refused before any other check with
@@ -153,7 +153,7 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
 | `params.arguments.operation` missing or not a string; an unknown operation or a collection without a verb; the tool of another effect | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID` with `MISSING_ARGUMENT` or `INVALID_VALUE`; `OPERATION_NOT_FOUND`; `OPERATION_REQUIRED`; `INPUT_INVALID` with `WRONG_TOOL`, 2.1) |
 | The serialised input document exceeds `input.maxBytes` | `tools/call` result with `isError: true` and failure envelope (`INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""`) |
 | `params.arguments.arguments` is present and is not a JSON object | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/arguments"`, `received` unless the value is `null`) |
-| The input document fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment / R2 rules on `id`/`parent`, the query profile (`spec/annex-query.md`), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, `INPUT_TOO_LARGE` `TOO_COMPLEX`, or declared code, with JSON Pointer in `error.field`) |
+| The input document fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment / R2 rules on `id`/`parent`, the query profile (ATIP-0031, ATIP-0032), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, `INPUT_TOO_LARGE` `TOO_COMPLEX`, or declared code, with JSON Pointer in `error.field`) |
 
 ## 5. Discovery, `tools/list`, annotations and the Skills extension
 

@@ -148,7 +148,7 @@ fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, V
 }
 
 /// `L1.paging`: a paged request with `limit: 1` returns at most one item and a next-page step that returns the next one,
-/// and its cursor with other arguments is refused with `CURSOR_INVALID` at `/cursor` (core 8.1). An operation the
+/// and its cursor with other arguments is refused with `CURSOR_INVALID` at `/cursor` (ATIP-0028 1). An operation the
 /// fixture lists no paged request of, and that needs no argument, is asked with none: what it lists then pages unless
 /// it is at most one item, which leaves nothing to page in the fixture state.
 fn paging(ctx: &mut Ctx<'_>) -> Res<()> {
@@ -287,7 +287,7 @@ fn derived_page(ctx: &mut Ctx<'_>, id: &str) -> Res<Derived> {
 }
 
 /// `L1.fields`: a selection keeps its paths and the declared `keep` (`meta.fields`), every selected member the
-/// unprojected answer has, and an unknown path is refused at `/fields` (core 8.2, Annex F). What a projected record
+/// unprojected answer has, and an unknown path is refused at `/fields` (ATIP-0030, ATIP-0029 1). What a projected record
 /// holds beyond its selection is read from the documents.
 fn fields(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.fields";

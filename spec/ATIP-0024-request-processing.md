@@ -35,13 +35,13 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
       (`INPUT_INVALID` with a framing reason, or `INPUT_TOO_LARGE` before parsing where declared), then assembling the
       input document from the transport places.
 2. **Validate against `query.limits`, `Input` and argument rules**: when `where` or `include` is present, check
-   `query.limits` (`depth`, `listItems`, `conditions`, `spec/annex-query.md` Q3) before reporting any `Input` schema
+   `query.limits` (`depth`, `listItems`, `conditions`, ATIP-0031 4) before reporting any `Input` schema
    failure on `where`, refusing a limit violation with `INPUT_TOO_LARGE` (reason `TOO_COMPLEX`) so that an overly deep
    or overly long `where` never answers `INPUT_INVALID`; check unknown argument keys (`INPUT_INVALID`, reason
    `UNKNOWN_ARGUMENT`, with `expected` listing every declared argument name of the operation), argument types,
    `possibleValues`, `domain` and the dot-segment and R2 rules on `id` and `parent` (`INVALID_VALUE`), `required`
    arguments (`MISSING_ARGUMENT`, with `expected` listing every declared argument name of the operation), and the query
-   profile rules of `spec/annex-query.md` (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`,
+   profile rules of ATIP-0031 and ATIP-0032 (`UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`,
    `RELATION_NOT_ALLOWED`, `INVALID_VALUE`), after filling any absent arguments from declared CLI `env` variables or
    defaults where applicable. When one input document has several validation errors, the tool MAY list all of them in
    `error.details` (ATIP-0002 1.1). The checks of this step run in a fixed order, so that every implementation reports the same

@@ -95,7 +95,7 @@ option (`-f`) equals its long option and is never joined (`-f=val`) or bundled (
 ±(2^53−1), a `number` argument word is parsed in JSON number syntax to the nearest finite binary64 value
 (ATIP-0019 2), a `boolean` switch flag sets `true`, and a `json` argument word (such as `--where` or
 `--include`) is parsed as UTF-8 JSON (refusing top-level `null`, and for `--where` refusing `null` anywhere inside,
-`spec/annex-query.md` Q2). Inside an `--input` JSON document, `integer` and `number` values MUST be JSON numbers, never
+ATIP-0031 3). Inside an `--input` JSON document, `integer` and `number` values MUST be JSON numbers, never
 strings (ATIP-0019 1.1).
 
 ### 2.3. Argument `cli` metadata and comma lists
@@ -114,9 +114,9 @@ strings (ATIP-0019 1.1).
 
 2.3.2. **Comma lists (`cli.commaList`).** A repeatable option (`repeatable: true`, `position` absent) whose `valueType`
 is `string`, `integer`, `number`, `path` or `enum` MAY declare `cli.commaList: true` (the reserved argument `sort` is a
-comma list, `spec/annex-query.md` Q4). A comma `,` is then never part of one of its values on any channel (9.2 rule 6;
+comma list, ATIP-0031 5). A comma `,` is then never part of one of its values on any channel (9.2 rule 6;
 for `--fields` and `--sort`, a comma inside a bracketed field path key does not separate entries,
-`spec/annex-fields.md` F1). Each of its argv values (`--tag=a,b`, `--tag a,b`, `-t a,b`) and its `cli.env` value is
+ATIP-0029 1). Each of its argv values (`--tag=a,b`, `--tag a,b`, `-t a,b`) and its `cli.env` value is
 split on `,` into elements in order; each piece is validated as one value of the argument (`valueType`,
 `possibleValues`, `domain`), pieces are not trimmed, and multiple flag occurrences concatenate in order
 (`--tag a,b --tag c` yields `["a", "b", "c"]`). An empty piece (`a,,b`, `a,`, or `""`) is refused with `INPUT_INVALID`
@@ -147,19 +147,19 @@ Every tool uses these reserved names when it offers the corresponding capability
 |---|---|---|
 | `<ID>` (`cli.position: 0`), or `--id <ID>` on `create` / `on: "collection"` | Reserved argument `id` (ATIP-0018 1.4, ATIP-0019 4.1) | Yes (`"id": "…"`) |
 | `--parent <ID>` | Reserved argument `parent` (ATIP-0018 1.2, ATIP-0019 4.1) | Yes (`"parent": "…"`) |
-| `--where <JSON>` | Reserved argument `where` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3) | Yes (`"where": {…}`) |
-| `--sort <PATHS>` | Reserved argument `sort` (`spec/core.md` 8.3, `spec/annex-query.md` Q4), comma-separated outside bracketed keys | Yes (`"sort": ["…"]`) |
-| `--include <JSON>` | Reserved argument `include` (`spec/core.md` 8.3, `spec/annex-query.md` Q5) | Yes (`"include": {…}`) |
+| `--where <JSON>` | Reserved argument `where` (ATIP-0031 1.1, 2–4) | Yes (`"where": {…}`) |
+| `--sort <PATHS>` | Reserved argument `sort` (ATIP-0031 1.1, 5), comma-separated outside bracketed keys | Yes (`"sort": ["…"]`) |
+| `--include <JSON>` | Reserved argument `include` (ATIP-0031 1.1, ATIP-0032 2) | Yes (`"include": {…}`) |
 | `--json` | Transport output selection (ATIP-0010 1) | Never (not an argument) |
 | `--input <JSON\|FILE\|->` | Transport input document framing (7.1) | Never (not an argument) |
 | `--help`, `-h` | Human help text (5.1) | Never (not an argument) |
 | `--version`, `-V` | Human version text (5.1) | Never (not an argument) |
 | `--commit` | Control argument `commit: true` (`spec/core.md` 7.5) | Never (control argument) |
 | `--plan-digest <DIGEST>` | Control argument `planDigest` (`spec/core.md` 7.5) | Never (control argument) |
-| `--limit <N>` | Control argument `limit` (`spec/core.md` 8.1) | Never (control argument) |
-| `--cursor <CURSOR>` | Control argument `cursor` (`spec/core.md` 8.1) | Never (control argument) |
-| `--all` | Control argument `all: true` (`spec/core.md` 8.1) | Never (control argument) |
-| `--fields <PATHS>` | Control argument `fields` (`spec/core.md` 8.2), split on `,` outside bracketed keys (`spec/annex-fields.md` F1) | Never (control argument) |
+| `--limit <N>` | Control argument `limit` (ATIP-0028 1) | Never (control argument) |
+| `--cursor <CURSOR>` | Control argument `cursor` (ATIP-0028 1) | Never (control argument) |
+| `--all` | Control argument `all: true` (ATIP-0028 1) | Never (control argument) |
+| `--fields <PATHS>` | Control argument `fields` (ATIP-0030 1.1), split on `,` outside bracketed keys (ATIP-0029 1) | Never (control argument) |
 | `--dry-run` | Reserved argument `dryRun: true` (`spec/core.md` 7.6) | Yes (`"dryRun": true`) |
 | `--idempotency-key <KEY>` | Reserved argument `idempotencyKey` (`spec/core.md` 7.4) | Yes (`"idempotencyKey": "…"`) |
 | `--wait` | Reserved argument `wait: true` (`spec/core.md` 9.2) | Yes (`"wait": true`) |
@@ -278,7 +278,7 @@ before JSON parsing (`INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""`).
 operation's camelCase argument names (ATIP-0019 1.1)—positional operands (`id`) included, by their `name`, never
 in an `operands` array. Values follow ATIP-0019 1.1: numbers are JSON numbers (never numeric strings), booleans
 are `true` or `false`, repeatable arguments are arrays, and `null` is refused except inside a `json` argument value
-(and inside `where`, `null` is refused too, `spec/annex-query.md` Q2).
+(and inside `where`, `null` is refused too, ATIP-0031 3).
 
 7.2.2. A JSON array of objects, or a file or stdin containing more than one whitespace-separated JSON object (NDJSON),
 is a **batch** (7.5). Passing an array or NDJSON to an operation that does not declare `input.batch: true` is refused
@@ -306,7 +306,7 @@ nothing changed:
    from `cli.env` or `default` are not considered explicitly given for `constraints` (ATIP-0023 1.1).
 5. **Validate the merged input document** against the operation's derived `Input` schema (`UNKNOWN_ARGUMENT`,
    `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment and R2 rules on `id` and `parent` (`INVALID_VALUE`), the query
-   profile rules (`spec/annex-query.md`), `constraints` (`CONSTRAINT` or the constraint's `code`), and `validators`
+   profile rules (ATIP-0031, ATIP-0032), `constraints` (`CONSTRAINT` or the constraint's `code`), and `validators`
    (the validator's `code`). Every argument error sets `error.field` to the argument's RFC 6901 JSON Pointer (`"/id"`,
    `"/tags/0"`, `"/where/role/$in"`), regardless of whether the value came from argv, `cli.env` or `--input`.
 6. **Execute** the operation (ATIP-0024 1.1 step 4).
@@ -381,7 +381,7 @@ Text-mode stream output (without `--json`) is outside the protocol.
 
 ## 9. CLI design and catalog rules
 
-Normative at L1, complementing `spec/annex-design.md`.
+Normative at L1, complementing ATIP-0022 7.
 
 ### 9.1. Command-line design rules
 
@@ -409,7 +409,7 @@ Normative at L1, complementing `spec/annex-design.md`.
 
 ### 9.2. CLI catalog self-description rules
 
-In addition to `spec/annex-design.md` S2, every `schema` catalog with `binding: "cli"` satisfies:
+In addition to ATIP-0022 7, every `schema` catalog with `binding: "cli"` satisfies:
 
 1. **Positions.** Within an operation's full argument set, `cli.position` values (when present) form a contiguous
    sequence `0, 1, …, k − 1`. On an operation on one item (`get`, `update`, `delete`, or an action with `on: "item"` on
@@ -430,7 +430,7 @@ In addition to `spec/annex-design.md` S2, every `schema` catalog with `binding: 
    `input.batch: true`. An output has `mediaType` if and only if its `kind` is `"artifact"`.
 6. **Comma lists.** An argument with `cli.commaList: true` has `repeatable: true`, `cli.position` absent, `valueType`
    in `["string", "integer", "number", "path", "enum"]`, and (apart from bracketed field path keys in `sort`,
-   `spec/annex-query.md` Q4) cannot admit `,` in any single value: no member of `possibleValues` and no element of
+   ATIP-0031 5) cannot admit `,` in any single value: no member of `possibleValues` and no element of
    `default` contains `,`, and for `string` or `path` the argument has a `domain.pattern` none of whose literals or
    character classes admits `,` (such as `^[a-z][a-z0-9-]*$` or `^[^,\n\r]+$`).
 

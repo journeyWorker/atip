@@ -277,7 +277,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "badge": {
-          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (Annex F5).",
+          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5).",
           "enum": [
             {
               "kind": "gold"
@@ -299,7 +299,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           "description": "The name shown in the directory; its key is not an identifier, so its field path is [\"display-name\"]."
         },
         "attributes": {
-          "description": "Free-form directory attributes: a map, so each key is selectable (Annex F3).",
+          "description": "Free-form directory attributes: a map, so each key is selectable (ATIP-0030 3).",
           "type": "object",
           "additionalProperties": {
             "type": [
@@ -310,7 +310,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "labels": {
-          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (Annex F3).",
+          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (ATIP-0030 3).",
           "type": "array",
           "items": {
             "type": "object",
@@ -571,7 +571,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "badge": {
-          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (Annex F5).",
+          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5).",
           "enum": [
             {
               "kind": "gold"
@@ -593,7 +593,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           "description": "The name shown in the directory; its key is not an identifier, so its field path is [\"display-name\"]."
         },
         "attributes": {
-          "description": "Free-form directory attributes: a map, so each key is selectable (Annex F3).",
+          "description": "Free-form directory attributes: a map, so each key is selectable (ATIP-0030 3).",
           "type": "object",
           "additionalProperties": {
             "type": [
@@ -604,7 +604,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "labels": {
-          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (Annex F3).",
+          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (ATIP-0030 3).",
           "type": "array",
           "items": {
             "type": "object",
@@ -732,7 +732,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "badge": {
-          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (Annex F5).",
+          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5).",
           "enum": [
             {
               "kind": "gold"
@@ -754,7 +754,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           "description": "The name shown in the directory; its key is not an identifier, so its field path is [\"display-name\"]."
         },
         "attributes": {
-          "description": "Free-form directory attributes: a map, so each key is selectable (Annex F3).",
+          "description": "Free-form directory attributes: a map, so each key is selectable (ATIP-0030 3).",
           "type": "object",
           "additionalProperties": {
             "type": [
@@ -765,7 +765,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "labels": {
-          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (Annex F3).",
+          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (ATIP-0030 3).",
           "type": "array",
           "items": {
             "type": "object",
@@ -1047,7 +1047,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "badge": {
-          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (Annex F5).",
+          "description": "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5).",
           "enum": [
             {
               "kind": "gold"
@@ -1069,7 +1069,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           "description": "The name shown in the directory; its key is not an identifier, so its field path is [\"display-name\"]."
         },
         "attributes": {
-          "description": "Free-form directory attributes: a map, so each key is selectable (Annex F3).",
+          "description": "Free-form directory attributes: a map, so each key is selectable (ATIP-0030 3).",
           "type": "object",
           "additionalProperties": {
             "type": [
@@ -1080,7 +1080,7 @@ export const acmeSchemas: Record<string, Record<string, JsonSchema>> = {
           }
         },
         "labels": {
-          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (Annex F3).",
+          "description": "Label sets, one map per source: an array of maps, so keys are selected through labels[] (ATIP-0030 3).",
           "type": "array",
           "items": {
             "type": "object",

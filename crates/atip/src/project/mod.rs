@@ -265,7 +265,7 @@ impl Op {
         self.output(Output::report(name))
     }
 
-    /// A report output with field selection (core 8.2).
+    /// A report output with field selection (ATIP-0030 1.1).
     #[must_use]
     pub fn report_with_fields(self, name: &str, fields: Fields) -> Op {
         self.output(Output::Report {
@@ -398,7 +398,7 @@ impl Collection {
         self
     }
 
-    /// The `query` registry (Annex Q).
+    /// The `query` registry (ATIP-0031 and ATIP-0032).
     #[must_use]
     pub fn query(mut self, query: Query) -> Collection {
         self.query = Some(query);

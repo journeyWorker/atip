@@ -47,7 +47,7 @@ run over stdio, so theirs keeps it. HTTP serves surface `v1` under the base `/ap
 
 | Name | Checked as |
 |---|---|
-| `schema-<kind>-acme[.<scope>]….json` | a `schema` answer (`tree`, `collection`, `operation`, `schemas`, `errors`, `error`, `warnings`, `warning`): `catalog.schema.json`, then the catalog rules (collections, R1 to R5, the query registry, Annex S2), the registries |
+| `schema-<kind>-acme[.<scope>]….json` | a `schema` answer (`tree`, `collection`, `operation`, `schemas`, `errors`, `error`, `warnings`, `warning`): `catalog.schema.json`, then the catalog rules (collections, R1 to R5, the query registry, ATIP-0022 7), the registries |
 | `report-*.json` | an envelope against the reference catalog |
 | `stream-*.ndjson` | a stream |
 | `input-acme.<operation>.<case>.json` | an input document: the derived `Input`, id and parent rules, the query limits and semantics, constraints |

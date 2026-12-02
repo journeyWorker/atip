@@ -250,7 +250,7 @@ export const isItemOperation = (id: string, on: string | undefined, collection: 
   return verb === "get" || verb === "update" || verb === "delete" || on === "item";
 };
 
-/** The `fields` a collection's items declare: its list output's, else its get output's (Annex Q5 rule 2). */
+/** The `fields` a collection's items declare: its list output's, else its get output's (ATIP-0032 2 rule 2). */
 const itemFields = (operations: ReadonlyArray<AnyOperation>, collection: string): FieldsDeclaration | undefined => {
   for (const verb of ["list", "get"]) {
     const operation = operations.find((candidate) => candidate.spec.operation === `${collection}.${verb}`);
@@ -266,7 +266,7 @@ interface Context {
   readonly operations: ReadonlyArray<AnyOperation>;
 }
 
-/** The registry scope of a collection's operations (Annex Q), when the collection declares `query`. */
+/** The registry scope of a collection's operations (ATIP-0031 and ATIP-0032), when the collection declares `query`. */
 const scopeOf = (context: Context, collection: CollectionSpec | undefined): QueryScope | undefined => {
   const query = collection?.query;
   if (collection === undefined || query === undefined) return undefined;
@@ -314,9 +314,9 @@ const catalogOperation = (definition: AnyOperation, context: Context): CatalogOp
   if (collection?.parent === undefined && names.includes("parent")) throw new Error(`${id}: parent is taken only in a collection with a parent (ATIP-0018 1.2)`);
   for (const reserved of ["where", "sort", "include"])
     if (names.includes(reserved) && (query === undefined || spec.effect !== "read"))
-      throw new Error(`${id}: ${reserved} is taken by a read operation of a collection that declares query (core 8.3)`);
+      throw new Error(`${id}: ${reserved} is taken by a read operation of a collection that declares query (ATIP-0031 1.1)`);
   if (names.includes("include") && (query?.relations ?? []).length === 0)
-    throw new Error(`${id}: include is taken only where the collection declares query.relations (core 8.3)`);
+    throw new Error(`${id}: include is taken only where the collection declares query.relations (ATIP-0031 1.1)`);
   for (const argument of args) {
     const fixed = RESERVED[argument.name];
     if (fixed !== undefined && (argument.valueType ?? "string") !== fixed.valueType)
@@ -455,7 +455,7 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
   for (const collection of collectionOrder)
     for (const relation of collection.query?.relations ?? [])
       if (!collectionSpecs.has(relation.collection))
-        throw new Error(`collection ${collection.collection}: relation ${relation.name} names the undeclared collection ${relation.collection} (Annex Q5)`);
+        throw new Error(`collection ${collection.collection}: relation ${relation.name} names the undeclared collection ${relation.collection} (ATIP-0032 2)`);
   const defined = spec.operations.filter((entry): entry is AnyOperation => !isBuiltin(entry));
   // shared arguments, in the order of their first use
   const shared = new Map<string, ArgumentDocument>();

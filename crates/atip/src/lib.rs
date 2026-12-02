@@ -31,7 +31,7 @@
 //! - [`catalog`]: the catalog as its `schema` answers hold it, and what derives from it: the full argument set and
 //!   `Input`, the layered query schemas, the projection onto each binding, the `schema` answers, the HTTP routes and
 //!   methods, and OpenAPI 3.2.1.
-//! - [`query`]: the query profile of a request (Annex Q) and the rules on `id` and `parent`, classes (a) to (d) of ATIP-0024 1.1 step 2.
+//! - [`query`]: the query profile of a request (ATIP-0031 and ATIP-0032) and the rules on `id` and `parent`, classes (a) to (d) of ATIP-0024 1.1 step 2.
 //! - [`schema`]: the contract's JSON Schemas (`schema/`), embedded, and with `validate` their validators.
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
 //! - [`argv`]: JSON mode, `--json` anywhere before the first `--` (ATIP-0010 1.4).
@@ -42,13 +42,13 @@
 //!   validation of an HTTP or MCP body.
 //! - [`domain`]: argument domains and their judge (ATIP-0020).
 //! - [`cursor`]: paging cursors bound to the operation, its arguments, the resolved context and the caller, and the
-//!   next-page step (core 8.1).
+//!   next-page step (ATIP-0028 1).
 //! - [`plan`]: the plan of a destructive operation, its digest, the preview and commit steps, the gate and the stop
 //!   part-way (core 7.5, ATIP-0002 3.2).
 //! - [`idempotency`]: idempotency keys (core 7.4): the scope, the payload fingerprint, the atomic claim of a [`Store`],
 //!   replay and conflict.
-//! - [`fields`]: field selection and the two scopes of projection, and the checks of a `fields` declaration (core 8.2,
-//!   Annex F, Annex Q5).
+//! - [`fields`]: field selection and the two scopes of projection, and the checks of a `fields` declaration (ATIP-0030,
+//!   ATIP-0029 1, ATIP-0032 2).
 //! - `check` (feature `validate`): the rules of the core and the three bindings that JSON Schema cannot state, over
 //!   catalogs, envelopes, streams, input documents and recorded exchanges: what `scripts/check.ts` checks.
 
