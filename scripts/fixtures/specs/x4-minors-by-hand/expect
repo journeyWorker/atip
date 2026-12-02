@@ -1,1 +1,0 @@
-X4 spec/ATIP-0002-new.md: the table of an open minor differs from the one the headers give; nobody edits it by hand (run scripts/specs.ts --write)

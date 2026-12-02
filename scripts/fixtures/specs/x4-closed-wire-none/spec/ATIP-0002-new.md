@@ -20,13 +20,11 @@ revisions:
 
 Fixture text.
 
-## 9. Minors
+## 9. The minors of `atip/2`
 
-<!-- minor 2.0 of atip/2, closed. Fixed by hand. -->
+9.1. **The list of `2.0`.**
 
-| Specification | Revision | Title |
-| --- | --- | --- |
-| `ATIP-0001` | 9.9 | Old thing |
-| `ATIP-0002` | 1.1 | New thing |
-
-<!-- end minor 2.0 -->
+| Specification | Revision |
+| --- | --- |
+| `ATIP-0000` | 1.0 |
+| `ATIP-0001` | 2.0 |
