@@ -252,7 +252,7 @@ says how to start it: the binary under test with `serve.mcp.argv` and `serve.mcp
 - **What MCP has not.** There is no bare request (a call without `operation` is `MISSING_ARGUMENT`, MCP binding 2.1.2),
   so `L0.bare` does not run on MCP and `L1.mcp-resolution` owns that call. There is no stream frame: a stream
   operation answers the `end` line's envelope (`L2.stream` judges it and the refusal before the stream), and its events
-  are progress notifications (`L2.mcp-progress`). The catalog is read as one served over stdio (core 12.2.2).
+  are progress notifications (`L2.mcp-progress`). The catalog is read as one served over stdio (ATIP-0025 2.1).
 
 ```
 atip check --bin target/release/<tool> --binding mcp --fixture atip.fixture.json --level L2 --deep
@@ -263,10 +263,10 @@ atip check --bin target/release/<tool> --binding mcp --fixture atip.fixture.json
 `--binding a,b` (two different bindings) runs the parity checks of the pair and nothing else; the conformance of each
 binding is its own run. Each binding's catalog is read whole (every `schema` answer, in either mode), then:
 
-Core 3.5 makes parity a rule: equal operation documents for every operation reachable on both bindings once the removals
-of core 12.2.2 are made, and the same envelope to the same request apart from what differs between two runs.
+ATIP-0025 1.1 makes parity a rule: equal operation documents for every operation reachable on both bindings once the removals
+of ATIP-0025 2.1 are made, and the same envelope to the same request apart from what differs between two runs.
 
-- `L1.parity-catalog` compares the operation documents both catalogs hold, each read with the removals of core 12.2.2
+- `L1.parity-catalog` compares the operation documents both catalogs hold, each read with the removals of ATIP-0025 2.1
   made (no argument's `cli`, no `input.batch` or `input.maxItems`, no batch or artifact output). An
   operation one catalog leaves out (one with a `path` argument over a remote transport) is not compared; the report
   notes it.
@@ -445,8 +445,8 @@ only".
 | L1.http-request | M | I | HTTP only | `QUERY /{surface}/schema` with an empty body or an empty chunked body of `application/json`, and with `application/json; charset=utf-8`, answers the tree its `GET` answers | http 2.2.1, 2.3.3 |
 | L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills.list` and `skills.get` | mcp 5.1.3, ATIP-0012 3.1 |
 | L1.mcp-resolution | M | D | MCP only | a missing `operation` is `MISSING_ARGUMENT` and a number `INVALID_VALUE` at `/operation`; every operation through either other tool is `WRONG_TOOL` at `/operation`, `meta.operation` the operation, the hint the same step naming the right tool; `arguments` `[]`, `"x"` and `null` are `NOT_OBJECT` at `/arguments`, `received` unless `null`, an omitted one is `{}`; `arguments` longer than `input.maxBytes`, an object or a string, is `INPUT_TOO_LARGE` at `""`; two faults are answered for the earlier step of 2.1.2 (the tool name, the operation, the effect, then `arguments`) | mcp 2.1.2, 2.1.3, 2.2.1; ATIP-0024 1.1, ATIP-0019 6.1 |
-| L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made | core 3.5, 12.2.2 |
-| L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | core 3.5 |
+| L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of ATIP-0025 2.1 are made | ATIP-0025 1.1, 2.1 |
+| L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | ATIP-0025 1.1 |
 | L1.http-openapi | M | D | HTTP only | `GET {base}/{surface}/openapi.json` (with or without a query string) is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make; `HEAD` answers the same status and headers with no body | http 5.2 |
 
 ### L2
@@ -466,7 +466,7 @@ only".
 | L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | cli 7.5 |
 | L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | core 12.8; cli 5.3 |
 | L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | core 12.8.2; cli 5.3 |
-| L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | core 12.7.1 |
+| L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | ATIP-0026 1.1 |
 | L2.effects | M | D | Outcome | `--help`, `--version` and successful reads change only what `allowedEffects` lists under an `effectNote` | ATIP-0008 2 |
 | L2.http-accepted | M | D | HTTP only | a success of an operation with `async` is `202`, with `Location` naming the monitor's `GET` route when the monitor step renders to a `GET` | http 7.1 |
 | L2.mcp-progress | M | D | MCP only | a stream operation called with a `progressToken` sends one `notifications/progress` per event with that token, `progress` 1, 2, … and `message` the event's data as compact JSON; no call without a token gets one | mcp 6.2 |

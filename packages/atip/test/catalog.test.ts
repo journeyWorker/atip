@@ -116,7 +116,7 @@ for (const [library, make] of [
       for (const [operation, pointer, value] of EFFECT_OUTPUT_SCHEMAS)
         if (operation === selector) patched(expected.data.schemas ?? {}, pointer, value);
     if (expected.data["query"] !== undefined) {
-      // which operations a search answers and their order are the tool's choice (core 12.7.1), as check.ts judges them:
+      // which operations a search answers and their order are the tool's choice (ATIP-0026 1.1), as check.ts judges them:
       // every entry is the tree's own, unchanged, and the rest of the answer is the recorded one
       const tree = await tool.handle("cli", { operation: "schema", arguments: {} });
       const entries = ((tree.kind === "envelope" ? (tree.envelope as { data: Record<string, Json> }).data["operations"] : []) as ReadonlyArray<Record<string, Json>>).map(

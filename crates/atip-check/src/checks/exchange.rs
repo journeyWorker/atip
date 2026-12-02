@@ -1189,8 +1189,7 @@ fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
     }
 }
 
-/// `L2.search`: each fixture query answers a tree with `query` whose first five operations hold the expected one (core
-/// 12.7.1).
+/// `L2.search`: each fixture query answers a tree with `query` whose first five operations hold the expected one (ATIP-0026 1.1).
 fn search(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.search";
     if ctx.fixture.search.is_empty() {

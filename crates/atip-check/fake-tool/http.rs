@@ -26,7 +26,7 @@ const OPEN: [&str; 3] = ["schema", "skills.list", "skills.get"];
 /// How long a discovery answer may be cached.
 const MAX_AGE: u64 = 300;
 
-/// The catalog the HTTP binding serves (core 12.2.2).
+/// The catalog the HTTP binding serves (ATIP-0025 2.1).
 pub static CATALOG: LazyLock<Catalog> =
     LazyLock::new(|| DESCRIBED.catalog.project(Binding::Http, false));
 

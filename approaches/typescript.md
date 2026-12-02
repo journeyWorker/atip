@@ -157,7 +157,7 @@ defineCollection(...) / defineOperation(...) ──► buildCatalog(spec) ──
 ### 2.1 Catalog projection across bindings
 
 `buildCatalog` constructs the full CLI catalog (`binding: "cli"`). `projectCatalog(cli, binding, stdio)`
-(`src/catalog.ts`) derives the HTTP and MCP catalogs by applying the projection rules of `core 12.2.2`:
+(`src/catalog.ts`) derives the HTTP and MCP catalogs by applying the projection rules of `ATIP-0025 2.1`:
 
 - Every argument's `cli` member is stripped (both in `operation.arguments` and in `tree.arguments`).
 - Batch outputs (`batch: true`), `input.batch`, `input.maxItems`, and `artifact` outputs are removed, and `schemas`
@@ -416,7 +416,7 @@ its world and idempotency keys as files in the working directory) and `test/serv
 
 - **No idempotency replay on stream operations.** `defineOperation` refuses an operation that declares both a `stream`
   output and `idempotencyKey`: the core does not buffer and replay stream event sequences.
-- **Simple word matching for `schema` with `search`.** `search` (`src/catalog.ts`, `core 12.7.1`) splits the query on
+- **Simple word matching for `schema` with `search`.** `search` (`src/catalog.ts`, `ATIP-0026 1.1`) splits the query on
   non-alphanumeric characters into words longer than two characters and ranks operations by how many query words prefix-match
   words in the operation's id or summary (ties broken by catalog order).
 - **Default CLI text mode is indented JSON.** When `--json` is omitted on the CLI, `writeEnvelope` (`src/cli.ts`)

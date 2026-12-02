@@ -159,17 +159,7 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
 
 ### 5.1. Authoritative discovery (`read` with `schema`, `skills.list` and `skills.get`, Table T11)
 
-5.1.1. At L1, the server serves the `schema` operation (ATIP-0022 1) through `read`: `tools/call` with
-`name: "read"` and `arguments: {"operation": "schema", "arguments": {…}}`. Its `tree` answer has `data.binding: "mcp"`.
-In the MCP catalog:
-
-- When the MCP server runs over a remote transport (such as Streamable HTTP) where server and caller do not share a file
-  system, every operation with a `valueType: "path"` argument is omitted; when the MCP server runs locally over stdio,
-  operations with `valueType: "path"` arguments are served as in the CLI catalog (`spec/core.md` 12.2.2).
-- No argument carries a `cli` member, and no operation or output carries `input.batch`, `input.maxItems`,
-  `output.batch`, `kind: "artifact"` or `mediaType` (`spec/annex-design.md` S2 rule 16).
-- `schema` (and `skills.list` and `skills.get` at L2) are included in `tree.operations` (and `skills` in
-  `tree.collections` at L2) with their own documents and `schemas` answers.
+5.1.1. Moved to `ATIP-0025` 3.2.
 
 5.1.2. At L2, the guide operations `skills.list` and `skills.get` (`spec/core.md` 12.8) are served through `read` as
 `{"operation": "skills.list", "arguments": {…}}` and `{"operation": "skills.get", "arguments": {"id": "<name>", …}}`.
@@ -188,7 +178,7 @@ In the MCP catalog:
 ### 5.2. `tools/list` and tool annotations (Table T11)
 
 5.2.1. `tools/list` is derived from the tree that `schema` answers to the caller of `tools/list` (ATIP-0022 2.1,
-`spec/core.md` 12.2.2). It holds one entry for each of `read`, `write` and `destructive` that has at least one operation in that
+ATIP-0025 2.1). It holds one entry for each of `read`, `write` and `destructive` that has at least one operation in that
 tree's `operations` whose `effect` is its name, in the order `read`, `write`, `destructive`; a tool with no operation of
 its effect is not listed, because an `enum` is never empty. A deployment that omits operations from `schema` for a
 caller omits them from the `enum` of that caller too, so that the list never names an id `schema` hides. Every entry
@@ -450,6 +440,6 @@ core checks (`spec/core.md` 3.6) through the MCP driver (rendering steps by 3.3)
   operations and compact JSON event data in `message` (6.2);
 - absence of `resultType: "input_required"` and server-initiated requests during any call (2.2.4);
 - when checked together with the CLI or HTTP binding of the same tool (`--binding cli,mcp`), the parity of
-  `spec/core.md` 3.5: equal operation documents for every operation reachable on both once the removals of
-  `spec/core.md` 12.2.2 are made, and the same envelope to the same request apart from the values that differ between
+  ATIP-0025 1.1: equal operation documents for every operation reachable on both once the removals of
+  ATIP-0025 2.1 are made, and the same envelope to the same request apart from the values that differ between
   two runs.

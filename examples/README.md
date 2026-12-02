@@ -28,7 +28,7 @@ computed with two implementations other than `scripts/plan-digest.ts`.
 
 `acme` 1.0.0 is a synthetic tool that claims ATIP 2.0 CLI L2, HTTP L2 and MCP L2. Its **CLI catalog** is the reference, in
 `core/schema-*`: the full one, with every `cli` member and the batch of `members.tag`. The checker derives the catalog of
-the other bindings from it by the rule of `spec/core.md` 12.2.2: no `cli` member, no batch, and no operation with a `path`
+the other bindings from it by the rule of ATIP-0025 2.1: no `cli` member, no batch, and no operation with a `path`
 argument unless the binding shares a file system with its caller. The HTTP catalog therefore lacks `lint`; the MCP examples
 run over stdio, so theirs keeps it. HTTP serves surface `v1` under the base `/api`.
 
@@ -57,8 +57,8 @@ Every document that is not an input document is stored compact. The scenario nam
 what the exchanges of the bindings refer to. In an invalid `schema-*` file the document under test replaces its counterpart
 in the catalog; its tree entry, its collection document and its derived `Input` follow it, so that the case breaks one
 rule (agreement between the tree and the documents is what the `schema-tree-*` cases break). A tree of `binding: "http"` or
-`"mcp"` is judged in the catalog that binding serves (the full catalog less what it omits, core 12.2.2), so the
-`schema-tree-acme.http-*` cases break the rules of Annex S2 rule 16 and nothing else.
+`"mcp"` is judged in the catalog that binding serves (the full catalog less what it omits, ATIP-0025 2.1), so the
+`schema-tree-acme.http-*` cases break the rules of ATIP-0025 4 rule 16 and nothing else.
 
 The invalid `input-acme.*-before-*.json` documents break two classes of ATIP-0024 1.1 step 2 at once, one pair per adjacent
 boundary (limits, `id`/`parent`, the query profile, `maxLimit`, `Input`: required, then unknown keys, then values); the

@@ -1,6 +1,6 @@
-//! The parity of two bindings of one tool (core 3.5): over the operations both catalogs hold (an operation one leaves
+//! The parity of two bindings of one tool (ATIP-0025 1.1): over the operations both catalogs hold (an operation one leaves
 //! out, such as one with a `path` argument over a remote transport, is not compared), the operation documents are equal
-//! once the removals of core 12.2.2 are made, and each request the fixture lists to succeed answers the same envelope on
+//! once the removals of ATIP-0025 2.1 are made, and each request the fixture lists to succeed answers the same envelope on
 //! both, apart from the places that vary between two runs of the same request on one binding.
 
 use std::collections::BTreeSet;
@@ -41,8 +41,8 @@ fn shared(first: &mut Ctx<'_>, second: &Ctx<'_>) -> Vec<String> {
     ours.into_iter().filter(|id| theirs.contains(id)).collect()
 }
 
-/// `L1.parity-catalog`: the operation documents both catalogs hold are equal once the removals of core 12.2.2 are made
-/// (every argument's `cli`, `input.batch`, `input.maxItems`, batch and artifact outputs; core 3.5).
+/// `L1.parity-catalog`: the operation documents both catalogs hold are equal once the removals of ATIP-0025 2.1 are made
+/// (every argument's `cli`, `input.batch`, `input.maxItems`, batch and artifact outputs; ATIP-0025 1.1).
 fn catalog(first: &mut Ctx<'_>, second: &Ctx<'_>) {
     const ID: &str = "L1.parity-catalog";
     let (Some(_), Some(theirs)) = (first.catalog.clone(), second.catalog.clone()) else {
@@ -89,7 +89,7 @@ fn catalog(first: &mut Ctx<'_>, second: &Ctx<'_>) {
 
 /// `L1.parity-answers`: each request the fixture lists to succeed (`ok`, `paged`, `preview`, the `async` start) of an
 /// operation both catalogs hold answers the same envelope on both bindings, apart from the places where a second run on
-/// the first binding answers otherwise (core 3.5).
+/// the first binding answers otherwise (ATIP-0025 1.1).
 fn answers(first: &mut Ctx<'_>, second: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.parity-answers";
     let (a, b) = (first.binding.as_str(), second.binding.as_str());

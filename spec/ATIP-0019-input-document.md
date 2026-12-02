@@ -31,7 +31,7 @@ no `null` value except inside a `json` argument's value (and `where` forbids `nu
 | `number` | A finite binary64 JSON number | section 2; numeric strings are not accepted |
 | `string` | A JSON string | Domain keywords in ATIP-0020 2–3 |
 | `enum` | A JSON string in `possibleValues` | `possibleValues` is required; no `domain` |
-| `path` | A JSON string naming a file-system path | Only where tool and caller share a file system (`spec/core.md` 12.2.2) |
+| `path` | A JSON string naming a file-system path | Only where tool and caller share a file system (ATIP-0025 2.1) |
 | `json` | Any JSON value except a top-level `null` | Domain keywords in ATIP-0020 2 (or `Where` / `Include` schema for `where` / `include`, 3.1) |
 
 A repeatable argument (`repeatable: true`, including a CLI variadic operand, `spec/binding-cli.md` 2.3.1) takes a

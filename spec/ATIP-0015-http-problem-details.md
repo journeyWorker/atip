@@ -62,7 +62,7 @@ standard RFC 9457 problem details members with the entire `atip/2` failure envel
 | `status` | The HTTP status code integer (`400`, `404`, `422`, …) | MUST equal the HTTP response status code (RFC 9457 §3.1.2). |
 | `detail` | `error.message` | Equal to `error.message` (RFC 9457 §3.1.4). |
 | `instance` | OPTIONAL URI reference identifying this occurrence | Omitted unless the deployment assigns one (RFC 9457 §3.1.5). |
-| `ok`, `error`, `data` (optional), `meta` | The exact `atip/2` failure envelope members (ATIP-0001, ATIP-0002) | RFC 9457 §3.2 extension members. Stripping `type`, `title`, `status`, `detail` and `instance` yields the exact `schema/envelope.schema.json` failure envelope for parity checks (`spec/core.md` 3.5). |
+| `ok`, `error`, `data` (optional), `meta` | The exact `atip/2` failure envelope members (ATIP-0001, ATIP-0002) | RFC 9457 §3.2 extension members. Stripping `type`, `title`, `status`, `detail` and `instance` yields the exact `schema/envelope.schema.json` failure envelope for parity checks (ATIP-0025 1.1). |
 
 ## 2. Error registry entry URIs (`GET {base}/{surface}/schema/errors/{CODE}`)
 

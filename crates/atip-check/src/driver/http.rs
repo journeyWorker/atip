@@ -68,7 +68,7 @@ impl Exchange {
 }
 
 /// The four members an RFC 9457 problem body carries beside the envelope (ATIP-0015 1.1): the binding's framing,
-/// not part of the envelope (core 3.5).
+/// not part of the envelope (ATIP-0025 1.1).
 pub const PROBLEM_MEMBERS: [&str; 4] = ["type", "title", "status", "detail"];
 
 /// The member RFC 9457 3.1.5 lets a server add to a problem body, framing as well.

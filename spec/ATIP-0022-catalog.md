@@ -36,7 +36,7 @@ eight `data.kind` documents:
 | `{"error": "<CODE>"}` | `"error"` | One error registry entry (ATIP-0002 5) |
 | `{"warnings": true}` | `"warnings"` | The warning registry (ATIP-0003 1) |
 | `{"warning": "<CODE>"}` | `"warning"` | One warning registry entry (ATIP-0003 1) |
-| `{"search": "<TASK>"}` (OPTIONAL) | `"tree"` | The tree with `query` and matching operations ranked best first (`spec/core.md` 12.7.1) |
+| `{"search": "<TASK>"}` (OPTIONAL) | `"tree"` | The tree with `query` and matching operations ranked best first (ATIP-0026 1.1) |
 
 1.2. The selectors `operation`, `collection`, `errors`, `error`, `warnings`, `warning` and `search` exclude one
 another (`exactlyOne` when any is given; a selector at its default, such as `errors: false`, is not given, ATIP-0023 1.1;
@@ -79,9 +79,9 @@ such as a request identifier.
   `{collection, summary, parent?, singleton?, item?, query?}` in the order the tool declares them, the same in every
   answer, each parent collection before its child collections. The tool places the reserved collection `skills` in that
   order like any other.
-- `query` (OPTIONAL): the search query string, present only on a `search` answer (`spec/core.md` 12.7.1).
+- `query` (OPTIONAL): the search query string, present only on a `search` answer (ATIP-0026 1.1).
 - `operations` (REQUIRED): array of operation entries `{operation, summary, effect, on?}` in the order the tool declares
-  them, the same in every answer that is not a `search` answer; a `search` answer ranks them best first (`spec/core.md` 12.7.1).
+  them, the same in every answer that is not a `search` answer; a `search` answer ranks them best first (ATIP-0026 1.1).
   `effect` (`"read"`, `"write"`, `"destructive"`) is required on every entry. `on` (`"collection"` or `"item"`) is
   required on every custom action of a collection (ATIP-0018 1.5) and omitted on the five standard verbs and on root operations.
 

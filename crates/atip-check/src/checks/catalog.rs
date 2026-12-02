@@ -85,7 +85,7 @@ pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
     if has_tree {
         let mut catalog =
             Catalog::from_answers(answers.iter().filter_map(|answer| answer.envelope()));
-        // The MCP driver speaks stdio, where the server shares the caller's file system (core 12.2.2).
+        // The MCP driver speaks stdio, where the server shares the caller's file system (ATIP-0025 2.1).
         catalog.stdio = ctx.binding == atip::Binding::Mcp;
         if ctx.deep && ctx.level >= 1 {
             let mut more: Vec<Map<String, Value>> = Vec::new();

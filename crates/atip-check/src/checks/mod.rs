@@ -328,7 +328,7 @@ pub const CHECKS: [Def; 88] = [
         false,
         &["core 12.8.2", "cli 5.3"],
     ),
-    def("L2.search", 2, S, false, &["core 12.7.1"]),
+    def("L2.search", 2, S, false, &["ATIP-0026 1.1"]),
     def("L2.effects", 2, M, false, &["ATIP-0008 2"]),
     def(
         "L0.http-status",
@@ -459,10 +459,10 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         true,
-        &["core 3.5", "core 12.2.2"],
+        &["ATIP-0025 1.1", "ATIP-0025 2.1"],
     )
     .parity(),
-    def("L1.parity-answers", 1, M, false, &["core 3.5"]).parity(),
+    def("L1.parity-answers", 1, M, false, &["ATIP-0025 1.1"]).parity(),
 ];
 
 /// The definition of the check `id`.

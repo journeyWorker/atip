@@ -398,7 +398,7 @@ Normative at L1, complementing `spec/annex-design.md`.
    `-V`, and MUST declare in `cli.short` every short flag it accepts. Prefix abbreviation of options or command words
    (`--for-a` for `--for-agent`) MUST NOT be accepted.
 3. **Value names across collections.** When two collections use the same argument name with different collection-scoped
-   meanings (`spec/annex-design.md` S1 item 3), their `cli.valueName` placeholders MUST differ (`--group USER_GROUP` vs.
+   meanings (ATIP-0027 1.3), their `cli.valueName` placeholders MUST differ (`--group USER_GROUP` vs.
    `--group REPO_GROUP`).
 4. **Relative paths.** File-system paths (`valueType: "path"`, `--input <FILE>`, and paths recorded in `meta.context`)
    are resolved and reported relative to the process's current working directory, both on argv and inside `--input`.
