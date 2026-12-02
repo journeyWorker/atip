@@ -1,4 +1,4 @@
-//! The checks of the CLI binding alone (ATIP-0033 to ATIP-0036): what a command line, a terminal and the process's channels
+//! The checks of the CLI binding alone (ATIP-0010, ATIP-0011 and ATIP-0033 to ATIP-0035): what a command line, a terminal and the process's channels
 //! add to the core. They send argv the rendering of ATIP-0034 Table T9 never makes, through [`crate::driver::CliDriver`].
 
 use std::collections::BTreeSet;

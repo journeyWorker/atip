@@ -92,6 +92,12 @@ to `mcp-tasks` and `mcp-skills`; and the five rows about `params.name`, `params.
 non-object `params.arguments.arguments` and the input failures to `mcp-call`. The plan had assigned these five to no
 specification.
 
+`spec/binding-cli.md` 6.2 (Table T7, accepted work) and 6.4 (Table T10, framing failures) belong to `cli-exit-status`
+as examples, by its row above. `ATIP-0011` revision 1.0 took 6.1 and 6.3 and left the two tables in the old file. They
+enter `ATIP-0011` as informative examples by a revision of it when the last of `spec/binding-cli.md` is numbered
+(PR 13), so that the file can retire; `ATIP-0010` 1 and the checker rule `L1.input-framing` cite Table T10 there until
+then.
+
 ### 3.1. Schema files
 
 Each normative JSON Schema of `schema/` gets one owner. Three are closed schemas that hold members of several
@@ -294,7 +300,7 @@ rules R1 to R7 was found by `git grep`).
   | `ATIP-0030` 1.1 | `spec/binding-http.md` 2.3, the `fields` URL query parameter | `http-request` |
   | `ATIP-0030` 6 | `spec/binding-cli.md` 7.5, the batch input that selects the batch output | `cli-batches` |
   | `ATIP-0033` 4 | `spec/core.md` 7.4 to 7.6 and 9.2, what the flags `--commit`, `--plan-digest`, `--dry-run`, `--idempotency-key`, `--wait` and `--timeout` stand for | `idempotency-keys`, `preview-commit`, `dry-run`, `accepted-work` |
-  | `ATIP-0033` 5.2 | `spec/binding-cli.md` 9.2 rule 5, the half of the rule on batches | `cli-batches` |
+  | `ATIP-0033` 5.2, `ATIP-0036` 2 | `spec/binding-cli.md` 9.2 rule 5, the half of the rule on batches | `cli-batches` |
   | `ATIP-0034` 2.2, 3.2 | `spec/binding-cli.md` 7.2.2, the batch forms of `--input` and their refusal where `input.batch` is not declared | `cli-batches` |
   | `ATIP-0035` 3 | `spec/core.md` 12.8, the guide operations `skills.list` and `skills.get` | `guides` |
   | `ATIP-0004` 1.1 | the list of annex files it names as normative by reference (`spec/annex-fields.md`, `spec/annex-domains.md`, `spec/annex-design.md` and `spec/annex-query.md` hold only pointers since pull request 8) | the revision of `ATIP-0004` 1.1 |

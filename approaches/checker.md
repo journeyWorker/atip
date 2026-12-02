@@ -415,7 +415,7 @@ only".
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
 | L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | ATIP-0022 1, 3.1, ATIP-0009 1.2 |
-| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (ATIP-0022 7, the derived `Input`, examples, schemas, registries, ATIP-0033 5, cli 9.2 rule 5) | ATIP-0022 7; ATIP-0033 5; cli 9.2 rule 5 |
+| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (ATIP-0022 7, the derived `Input`, examples, schemas, registries, ATIP-0033 5.2, ATIP-0036 2, cli 9.2 rule 5) | ATIP-0022 7; ATIP-0033 5; cli 9.2 rule 5 |
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | ATIP-0022 1, 1.3, 1.4 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | ATIP-0022 2.1, ATIP-0008 2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | ATIP-0022 2.1 |

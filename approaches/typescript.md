@@ -178,7 +178,7 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
 
 - **CLI (`runCli` in `src/cli.ts`).** Resolves leading command words to an operation or collection id (`members get` →
   `members.get`, with `id` as positional operand 0 on item operations), handles `--help`/`-h` and `--version`/`-V`
-  (refusing them in `--json` mode with a hint pointing to `schema`, `ATIP-0035 2`), parses flags and positional
+  (refusing them in `--json` mode with a hint pointing to `schema`, `ATIP-0035 1.2`), parses flags and positional
   operands (`ATIP-0033 2`), reads `--input` from inline JSON, a file or `-` (stdin, refused when `stdinIsTty` is
   true), refuses control arguments inside `--input` documents (`CONTROL_IN_DOCUMENT`, `ATIP-0034 3.1`), checks for
   conflicts between argv and `--input` (`INPUT_CONFLICT`), fills absent arguments from `cli.env` (recording them in

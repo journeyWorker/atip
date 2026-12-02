@@ -373,7 +373,7 @@ guide covers and when to read it):
   the available guide ids.
 
 12.8.2. Fenced invocation examples inside `text` are written in the syntax of the CLI binding when the tool serves it: a
-line that starts with the tool name and parses by ATIP-0033 1 once its `<UPPER_CASE>` placeholders are
+line that starts with the tool name and parses by ATIP-0033 2 once its `<UPPER_CASE>` placeholders are
 substituted. A tool that does not serve the CLI binding writes each example as a step (ATIP-0021 1.1), one line holding the JSON
 object `{"operation": …, "arguments": …}`, whose arguments validate against the operation's `Input`; an argument whose
 value is a `<UPPER_CASE>` placeholder string is left for the reader to fill, as a hint's `missing` argument is (ATIP-0021 2.1).
