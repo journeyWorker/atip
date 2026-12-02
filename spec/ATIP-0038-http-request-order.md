@@ -5,7 +5,7 @@ status: draft
 requirement: mandatory
 binds: [tool]
 wire: atip/2
-depends: [ATIP-0037@1.0, ATIP-0032@1.0]
+depends: [ATIP-0037@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the order in which a server judges an HTTP request and the answer of each framing failure, moved from the HTTP binding without a change of rule"}

@@ -1,7 +1,7 @@
 /**
  * The HTTP binding (binding-http): a fetch handler `(Request) => Promise<Response>`. Each operation has the route and
- * methods its declaration folds to (2.1, 2.2); its input document is reassembled from the path, the query string's
- * control arguments, the `Idempotency-Key` header and the JSON body (2.3). A request is judged in the order of ATIP-0038 Table T10;
+ * methods its declaration folds to (ATIP-0037 1, 2); its input document is reassembled from the path, the query string's
+ * control arguments, the `Idempotency-Key` header and the JSON body (ATIP-0037 3). A request is judged in the order of ATIP-0038 Table T10;
  * a success is the envelope, a failure an RFC 9457 problem around it with the status of ATIP-0014 Table T3, a stream Server-Sent
  * Events; `openapi.json`, `/schema/errors/{CODE}` and the RFC 9727 api-catalog are the discovery routes (5).
  */

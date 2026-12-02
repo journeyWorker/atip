@@ -7,7 +7,7 @@
 //! 1. [`frame`] (steps 2 to 9): resolves the path over the catalog's routes ([`resolve`], ATIP-0037 1.3: each segment
 //!    percent-decoded once, no dot-segment reduction, an empty or non-UTF-8 segment matching nothing, a literal winning
 //!    over an `id`), the caller the route requires, the method ([`Framed::Options`] answers `OPTIONS`), the body
-//!    presence and media type, the control arguments of the query string (2.3.1), the `Idempotency-Key` Structured Field
+//!    presence and media type, the control arguments of the query string (ATIP-0037 3.1), the `Idempotency-Key` Structured Field
 //!    String (3.4), and a declared `Content-Length` over `input.maxBytes`;
 //! 2. the server reads the body of a [`Call`] to at most [`Call::read_limit`] bytes (`input.maxBytes + 1`, 4.4), and
 //!    [`Call::assemble`] (steps 9 to 11) refuses a body over the bound, one that is not a JSON object, and a body member
@@ -490,7 +490,7 @@ impl Call<'_> {
     /// The input document of this call with the body `bytes`, read up to [`Call::read_limit`] bytes (ATIP-0038 Table T10 steps 9 to 11): more than `input.maxBytes` is `INPUT_TOO_LARGE` (413, the connection closed); an empty body is `{}`; one
     /// that is not UTF-8 JSON is `NOT_JSON`, JSON that is not an object `NOT_OBJECT` (400); a body member that travels
     /// elsewhere on HTTP (the control arguments, `parent`, `idempotencyKey`, and `id` of an operation on an item) is
-    /// `UNKNOWN_ARGUMENT` (422, 2.3.2). The path, query and header arguments are added to what is left.
+    /// `UNKNOWN_ARGUMENT` (422, ATIP-0037 3.2). The path, query and header arguments are added to what is left.
     ///
     /// # Errors
     /// The [`Refusal`] of the first step that fails.

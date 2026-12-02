@@ -5,7 +5,7 @@ status: draft
 requirement: mandatory
 binds: [tool, caller]
 wire: atip/2
-depends: [ATIP-0017@1.0, ATIP-0021@1.0, ATIP-0024@1.0, ATIP-0029@1.0]
+depends: [ATIP-0015@1.0, ATIP-0021@1.0, ATIP-0024@1.0, ATIP-0029@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation becomes an HTTP request: method and path, where each argument travels, how a caller renders a step, and what a URL never carries, moved from the HTTP binding and the core without a change of rule"}
