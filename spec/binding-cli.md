@@ -21,14 +21,14 @@ arguments}` into argv.
 | Aspect | Core (`spec/core.md`) | CLI binding | Section |
 |---|---|---|---|
 | Operation `members.get` (or root `schema`) | Operation id `[collection "."] verb` | Command words `<tool> members get` (or `<tool> schema`) | 2.1 |
-| Collection without verb or bare tool | Refused, `OPERATION_REQUIRED` | Exit 2, `OPERATION_REQUIRED` | 2.1, 6.1 |
-| Unknown collection or verb word | Refused, `OPERATION_NOT_FOUND` | Exit 2, `OPERATION_NOT_FOUND` | 2.1, 6.1 |
+| Collection without verb or bare tool | Refused, `OPERATION_REQUIRED` | Exit 2, `OPERATION_REQUIRED` | 2.1, ATIP-0011 1.1 |
+| Unknown collection or verb word | Refused, `OPERATION_NOT_FOUND` | Exit 2, `OPERATION_NOT_FOUND` | 2.1, ATIP-0011 1.1 |
 | Target item `id`; `parent` | Reserved arguments `id` (`on: "item"`), `parent` | `id` is positional operand (`cli.position: 0`), or in `--input`; `parent` is `--parent <ID>`, or in `--input` | 2.1, 3.3 |
 | Query and non-control arguments | `where`, `sort`, `include`, and operation arguments | Flags (`--where <JSON>`, `--sort=-joinedAt,id`, `--include <JSON>`, `--for-agent`), positional operands (`cli.position`), or keys in `--input <JSON\|FILE\|->` | 2, 3.3, 7 |
 | Control arguments | `commit`, `planDigest`, `limit`, `cursor`, `all`, `fields` | Flags only (`--commit`, `--plan-digest`, `--limit`, `--cursor`, `--all`, `--fields a,b`); never in `--input` | 3.3, 7.3 |
-| Output selection | Always envelope or stream | `--json`; without `--json`, text mode for a person (outside the protocol) | 3.1 |
-| Envelope | `{ok, data\|error, meta}` | With `--json`, one compact UTF-8 JSON line on stdout | 4.1 |
-| Outcome | `ok: true`; `error.refused: false`; `error.refused: true` | Exit 0; exit 1; exit 2 | 6.1 |
+| Output selection | Always envelope or stream | `--json`; without `--json`, text mode for a person (outside the protocol) | ATIP-0010 1 |
+| Envelope | `{ok, data\|error, meta}` | With `--json`, one compact UTF-8 JSON line on stdout | ATIP-0010 2.1 |
+| Outcome | `ok: true`; `error.refused: false`; `error.refused: true` | Exit 0; exit 1; exit 2 | ATIP-0011 1.1 |
 | Stream | `start`, `event`, `end` items | With `--json`, NDJSON on stdout (one compact JSON line per item); exit from `end.result` | 8 |
 | Step `{operation, arguments}` | Transport-free step in `meta.next` | `<tool> [<collection>] <verb> [<ID>] [control flags…] [--input=<JSON>] --json` | 7.4 |
 | Discovery and guides | `schema`, `skills.list`, `skills.get` | `<tool> schema … --json`, `<tool> skills list [--json]`, `<tool> skills get <ID> [--full] [--json]`, plus first line of root `--help` | 5 |
@@ -131,21 +131,7 @@ in `--input` takes precedence over the environment variable, which takes precede
 
 ### 3.1. Output selection (`--json`) and text mode
 
-3.1.1. Without `--json`, a command runs in **text mode** and prints human-readable output, which is outside the
-protocol.
-
-3.1.2. Every operation whose outputs (`spec/core.md` 12.5.4) include a `report`, an `artifact` or a `stream` MUST
-accept `--json`. With `--json`, a `report` or `artifact` operation prints one compact response envelope (4.1), and a
-`stream` operation prints NDJSON stream lines (8).
-
-3.1.3. The output kind and the JSON shape MUST NOT depend on whether stdout or stdin is a terminal, on environment
-variables (such as `CI` or `TERM`), or on user configuration. Response content MAY reflect declared inputs (`cli.env`
-values, context, state), and text-mode styling MAY follow `NO_COLOR` and `TERM`.
-
-3.1.4. An invocation is in **JSON mode** whenever the argv element `--json` appears anywhere before the first `--`
-element, even when argv parsing subsequently fails, so that every parse or framing failure with `--json` prints a JSON
-failure envelope on stdout. `--json` MUST be accepted anywhere after the command words and before `--`, and MAY be
-accepted before the command words.
+Moved to `ATIP-0010` 1.
 
 ### 3.2. Artifacts (`kind: "artifact"`)
 
@@ -164,7 +150,7 @@ Every tool uses these reserved names when it offers the corresponding capability
 | `--where <JSON>` | Reserved argument `where` (`spec/core.md` 8.3, `spec/annex-query.md` Q1–Q3) | Yes (`"where": {…}`) |
 | `--sort <PATHS>` | Reserved argument `sort` (`spec/core.md` 8.3, `spec/annex-query.md` Q4), comma-separated outside bracketed keys | Yes (`"sort": ["…"]`) |
 | `--include <JSON>` | Reserved argument `include` (`spec/core.md` 8.3, `spec/annex-query.md` Q5) | Yes (`"include": {…}`) |
-| `--json` | Transport output selection (3.1) | Never (not an argument) |
+| `--json` | Transport output selection (ATIP-0010 1) | Never (not an argument) |
 | `--input <JSON\|FILE\|->` | Transport input document framing (7.1) | Never (not an argument) |
 | `--help`, `-h` | Human help text (5.1) | Never (not an argument) |
 | `--version`, `-V` | Human version text (5.1) | Never (not an argument) |
@@ -183,25 +169,7 @@ Every tool uses these reserved names when it offers the corresponding capability
 
 ## 4. Output channels and interactive limits
 
-4.1. **stdout in JSON mode.** In JSON mode, stdout MUST contain exactly one compact UTF-8 JSON envelope followed by a
-single LF (`\n`), both on success and on failure (or, for a `stream` output that starts, one compact UTF-8 JSON line
-per stream item, 8.1).
-
-4.2. **stderr in JSON mode.** In JSON mode, stderr MUST NOT carry the result or the error and SHOULD be empty except for
-human progress diagnostics; callers MUST NOT parse stderr.
-
-4.3. **Text mode channels.** In text mode, errors and progress diagnostics go to stderr; a refusal (`error.refused:
-true`, exit 2) prints nothing on stdout, while an operation that ran and failed (`error.refused: false`, exit 1) MAY
-print its human-readable findings on stdout. In text mode, a tool MAY print `meta.next` steps as human command lines
-using the rendering rule of 7.4; that text is outside the protocol.
-
-4.4. **No interactive prompts.** A tool MUST NOT prompt for missing input, confirmation or credentials on a terminal or
-stdin; a missing required value or missing `--commit --plan-digest` is refused immediately. Only `--input -` and an
-argument whose documentation explicitly accepts `-` read stdin, at most once per invocation.
-
-4.5. **Failures before tool code.** Any failure that reaches the tool's own code in JSON mode MUST emit a failure
-envelope on stdout. A catastrophic failure before the tool's code runs (such as a dynamic linker or runtime failure)
-exits non-zero with stdout empty (Table T10).
+Moved to `ATIP-0010` 2.
 
 ## 5. Help, version, `schema`, `skills list` and `skills get`
 
@@ -261,16 +229,7 @@ respectively. Every fenced code line in a guide's Markdown `text` that starts wi
 
 ## 6. Outcome and exit status
 
-6.1. **The exit status rule (Table T3).** `ok` is `true` if and only if the process exit status is `0`:
-
-| Outcome / condition | `ok` | `error.refused` | CLI exit status | Meaning |
-|---|---|---|---|---|
-| Success (including preview, dry run, accepted work, and monitor without `--wait` in any state) | `true` | — | `0` | The operation did what was asked |
-| Non-refusal failure: `FAILED`, `INCOMPLETE`, `TIMEOUT`, `INTERNAL`, `UNVERIFIABLE`, `BATCH_INCOMPLETE` | `false` | `false` | `1` | The operation ran, and its answer is negative, incomplete or timed out |
-| Refusal: `INVALID`, `REQUIRED`, `NOT_FOUND`, `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED`, `DENIED`, `UNSUPPORTED`, `TOO_LARGE`, `LIMITED`, `CORRUPT`, `UNAVAILABLE` (including all other core codes) | `false` | `true` | `2` | The operation refused to run before starting work; nothing changed |
-
-No other exit status is emitted by the tool's own code (except for a passthrough command that declares its exit behaviour
-in `effectNote`, ATIP-0009 1.4).
+6.1. Moved to `ATIP-0011` 1.1.
 
 6.2. **Accepted work on the CLI (Table T7).** Starting an `async` operation exits `0` with `meta.work: {id, state:
 "working", createdAt, updatedAt}`. Running the monitor operation without `--wait` exits `0` in every state (`working`,
@@ -280,9 +239,7 @@ when `state` is `"failed"` or `"cancelled"`, exits `1` with the tool's `<SUBJECT
 `retryable: true`) when the wait times out while still `"working"`, and exits `2` with `<SUBJECT>_NOT_FOUND` (`refused:
 true`) when the work id is unknown.
 
-6.3. **Signals.** A process terminated by an unhandled signal ends without printing an envelope, reported by the
-operating system as a signal wait status or as exit `128 + n` by a shell launcher. A tool SHOULD release locks or
-temporary resources it claimed and retain default `SIGPIPE` behaviour.
+6.3. Moved to `ATIP-0011` 1.2.
 
 6.4. **Framing failures (Table T10).**
 
@@ -488,14 +445,14 @@ steps through 7.4 and additionally verifies:
 
 - the argv grammar of 2.2 (joined and separate long options, `--` operand terminator, short options, repeatable options
   and `cli.commaList`);
-- JSON mode detection before `--` despite argv parse errors (3.1.4), and independence from terminal or environment
-  variables (3.1.3);
-- exactly one compact JSON document and a trailing newline on stdout (4.1), no result or error on stderr (4.2), exit
-  statuses 0, 1 and 2 matching `ok` and `error.refused` (6.1), and no interactive prompt when stdin/stdout is a terminal
-  (4.4);
+- JSON mode detection before `--` despite argv parse errors (ATIP-0010 1.4), and independence from terminal or environment
+  variables (ATIP-0010 1.3);
+- exactly one compact JSON document and a trailing newline on stdout (ATIP-0010 2.1), no result or error on stderr (ATIP-0010 2.2), exit
+  statuses 0, 1 and 2 matching `ok` and `error.refused` (ATIP-0011 1.1), and no interactive prompt when stdin/stdout is a terminal
+  (ATIP-0010 2.4);
 - root `--help` first-line pointers to `<tool> schema --json` (L1) and `<tool> skills list` / `<tool> skills get` (L2),
   refusal of `--help --json` and `--version --json` with `INPUT_INVALID` after path resolution (5.1.2), and empty stdout
-  on text-mode refusals (4.3);
+  on text-mode refusals (ATIP-0010 2.3);
 - equivalence of the flag/operand form and the `--input` form on every operation, `INPUT_CONFLICT` when argv and
   `--input` disagree, refusal of control arguments inside `--input` (`CONTROL_IN_DOCUMENT`), and batch preflight and
   execution (`BATCH_INCOMPLETE`) where declared (7).

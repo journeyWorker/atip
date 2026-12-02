@@ -1,4 +1,4 @@
-//! The CLI driver (CLI binding 7.4, 6.1): a request becomes argv by Table T9, the tool runs as a process in a copy of the
+//! The CLI driver (CLI binding 7.4, ATIP-0011 1.1): a request becomes argv by Table T9, the tool runs as a process in a copy of the
 //! fixture state ([`crate::exec::Runner`]), and the answer is what stdout holds, with the exit status, stderr and the
 //! paths the run changed as the transport's facts.
 //!
@@ -264,7 +264,7 @@ impl Driver for CliDriver {
         self.runner.fingerprint(answer.sequence)
     }
 
-    /// Table T3 on the CLI (CLI binding 6.1): exit 0 exactly when `ok`, 1 for a failure that ran, 2 for a refusal; a run
+    /// ATIP-0011 Table T3 on the CLI (ATIP-0011 1.1): exit 0 exactly when `ok`, 1 for a failure that ran, 2 for a refusal; a run
     /// that ended early ([`Answer::ended_early`]: a signal, the time limit, the checker's own end) answers no envelope and
     /// has no exit to judge. In text mode only the three exits are allowed.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
@@ -276,7 +276,7 @@ impl Driver for CliDriver {
         };
         if !(0..=2).contains(&code) {
             return vec![format!(
-                "exit {code}: a tool exits 0, 1 or 2 (CLI binding 6.1)"
+                "exit {code}: a tool exits 0, 1 or 2 (ATIP-0011 1.1)"
             )];
         }
         let Some(envelope) = answer.envelope() else {
@@ -290,7 +290,7 @@ impl Driver for CliDriver {
             Vec::new()
         } else {
             vec![format!(
-                "exit {code} with {}: Table T3 makes it exit {expected}",
+                "exit {code} with {}: ATIP-0011 Table T3 makes it exit {expected}",
                 answer.outcome_words()
             )]
         }

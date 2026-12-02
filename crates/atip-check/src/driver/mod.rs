@@ -4,7 +4,7 @@
 //! receives an [`Answer`]: the documents the tool answered (one envelope, or the lines of a stream) and the facts of the
 //! transport they came over ([`Transport`]). A driver renders the request by its binding's rule, starts the tool in a fresh
 //! copy of the fixture state (or continues the copy an earlier answer left), and judges its binding's outcome signal
-//! ([`Driver::outcome_problems`], Table T3 of each binding).
+//! ([`Driver::outcome_problems`], ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3).
 //!
 //! Three drivers exist. [`cli::CliDriver`]: argv by CLI binding Table T9, then stdout, stderr and the exit status.
 //! [`http::HttpDriver`]: the tool started as a server per sequence, a request per step on the route the catalog folds it
@@ -316,7 +316,7 @@ impl Answer {
         }
     }
 
-    /// The bytes the documents came in: stdout on the CLI, the body on HTTP, the text block on MCP (MCP binding 3.1).
+    /// The bytes the documents came in: stdout on the CLI, the body on HTTP, the text block on MCP (ATIP-0013 1).
     pub fn raw(&self) -> &[u8] {
         match &self.transport {
             Transport::Cli(outcome) => &outcome.stdout,
@@ -485,7 +485,7 @@ pub trait Driver {
     /// When the copy cannot be read.
     fn state_of(&self, answer: &Answer) -> Result<String, RunError>;
 
-    /// What breaks the binding's outcome rule (Table T3 of each binding) in `answer`: one line per problem.
+    /// What breaks the binding's outcome rule (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3) in `answer`: one line per problem.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String>;
 
     /// Reads the tool's catalog once discovery has it (the CLI driver reads raw argv with it).

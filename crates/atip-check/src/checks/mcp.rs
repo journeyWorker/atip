@@ -128,7 +128,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     }
 }
 
-/// What breaks the tool result of MCP binding 3.1 in `exchange`: a call of an umbrella tool answers a JSON-RPC result
+/// What breaks the tool result of ATIP-0013 1 in `exchange`: a call of an umbrella tool answers a JSON-RPC result
 /// (not an error) of `resultType` `"complete"` whose `structuredContent` is the envelope and whose `content` is one text
 /// block holding the same JSON; no `nextCursor`; nothing but JSON-RPC messages on stdout. The JSON-RPC error of an unknown tool is
 /// `L0.mcp-unknown-tool`'s; an unhandled crash's `-32603` leaves no envelope, which `L0.envelope` reports.
@@ -149,7 +149,7 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     if let Some(error) = exchange.rpc_error() {
         if error["code"] != -32603 {
             out.push(format!(
-                "a call of an umbrella tool answered the JSON-RPC error {}: every outcome is a result (MCP binding 4.1)",
+                "a call of an umbrella tool answered the JSON-RPC error {}: every outcome is a result (ATIP-0013 3)",
                 error["code"]
             ));
         }
@@ -160,7 +160,7 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     };
     if result["resultType"] != "complete" {
         out.push(format!(
-            "the result has resultType {}, not \"complete\" (MCP binding 3.1, 2.2.4)",
+            "the result has resultType {}, not \"complete\" (ATIP-0013 1, MCP binding 2.2.4)",
             result
                 .get("resultType")
                 .map_or_else(|| "absent".to_string(), Value::to_string)
@@ -188,7 +188,7 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     }
     if result.get("nextCursor").is_some() {
         out.push(
-            "a tools/call result carries nextCursor, which is tools/list's alone (MCP binding 3.2)"
+            "a tools/call result carries nextCursor, which is tools/list's alone (ATIP-0013 2)"
                 .to_string(),
         );
     }
@@ -292,7 +292,7 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L0.mcp-unknown-tool`: a `tools/call` of a name that is none of the three tools, an operation id among them, is the
 /// JSON-RPC error `-32602` whose `data` is the failure envelope `OPERATION_NOT_FOUND`, refused, `expected` the three
-/// names, and no result (MCP binding 2.1.2 step 1, Table T3).
+/// names, and no result (MCP binding 2.1.2 step 1, ATIP-0013 Table T3).
 fn unknown_tool(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.mcp-unknown-tool";
     for name in ["nosuch_tool", "schema"] {
@@ -342,7 +342,7 @@ fn unknown_tool_problems(answer: &Answer) -> Vec<String> {
     out
 }
 
-/// `L0.mcp-revision`: the server speaks MCP `2026-07-28` alone (MCP binding 2.3): a request of another revision is the
+/// `L0.mcp-revision`: the server speaks MCP `2026-07-28` alone (ATIP-0012 2): a request of another revision is the
 /// JSON-RPC error `-32022` with `data` `{supported: ["2026-07-28"], requested}`, and a request without the protocol
 /// fields, an `initialize` handshake or one that names no client capabilities, is the JSON-RPC error `-32602`; none of
 /// them answers a result.
@@ -367,7 +367,7 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
         _ => problems.push((
             older.rendering(),
             format!(
-                "a request of revision {other} is not refused with the JSON-RPC error -32022 (MCP binding 2.3.2)"
+                "a request of revision {other} is not refused with the JSON-RPC error -32022 (ATIP-0012 2.2)"
             ),
         )),
     }
@@ -391,7 +391,7 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
             problems.push((
                 exchange.rendering(),
                 format!(
-                    "{method} without the protocol fields of MCP 2026-07-28 is not the JSON-RPC error -32602 (MCP binding 2.3.1)"
+                    "{method} without the protocol fields of MCP 2026-07-28 is not the JSON-RPC error -32602 (ATIP-0012 2.1)"
                 ),
             ));
         }
@@ -406,7 +406,7 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
 /// `L1.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
 /// `supportedVersions`, the `tools` capability and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`), and
 /// the first line of its `instructions` points at `read` with `{"operation":"schema"}`, at L2 naming `skills.list` and
-/// `skills.get` too (MCP binding 5.1.3, 5.1.4).
+/// `skills.get` too (MCP binding 5.1.3, ATIP-0012 3.1).
 fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.mcp-discover";
     let state = state(ctx);

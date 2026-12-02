@@ -149,9 +149,9 @@ pub const CHECKS: [Def; 88] = [
         &[
             "ATIP-0001 1.2",
             "ATIP-0002 1.3",
-            "cli 6.1",
+            "ATIP-0011 1.1",
             "http 4.1",
-            "mcp 4.1",
+            "ATIP-0013 3",
         ],
     ),
     def(
@@ -186,13 +186,13 @@ pub const CHECKS: [Def; 88] = [
     def("L0.unknown-argument", 0, M, true, &["core 4.4", "cli 6.4"]).on(CLI),
     def("L0.version", 0, M, true, &["cli 5.1.1"]).on(CLI),
     def("L0.version-format", 0, S, true, &["cli 5.1.1"]).on(CLI),
-    def("L0.text-refusal", 0, M, true, &["cli 4.3"]).on(CLI),
-    def("L0.json-mode", 0, M, true, &["cli 3.1.4"]).on(CLI),
-    def("L0.one-document", 0, M, true, &["cli 4.1"]).on(CLI),
-    def("L0.stderr", 0, M, true, &["cli 4.2"]).on(CLI),
-    def("L0.stderr-quiet", 0, S, true, &["cli 4.2"]).on(CLI),
-    def("L0.no-prompt", 0, M, true, &["cli 4.4"]).on(CLI),
-    def("L0.no-env-switch", 0, M, false, &["cli 3.1.3"]).on(CLI),
+    def("L0.text-refusal", 0, M, true, &["ATIP-0010 2.3"]).on(CLI),
+    def("L0.json-mode", 0, M, true, &["ATIP-0010 1.4"]).on(CLI),
+    def("L0.one-document", 0, M, true, &["ATIP-0010 2.1"]).on(CLI),
+    def("L0.stderr", 0, M, true, &["ATIP-0010 2.2"]).on(CLI),
+    def("L0.stderr-quiet", 0, S, true, &["ATIP-0010 2.2"]).on(CLI),
+    def("L0.no-prompt", 0, M, true, &["ATIP-0010 2.4"]).on(CLI),
+    def("L0.no-env-switch", 0, M, false, &["ATIP-0010 1.3"]).on(CLI),
     def(
         "L1.tree",
         1,
@@ -361,7 +361,7 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["mcp 3.1", "mcp 3.2", "mcp 4.1"],
+        &["ATIP-0013 1", "ATIP-0013 2", "ATIP-0013 3"],
     )
     .on(MCP),
     def(
@@ -369,12 +369,26 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["mcp 2.1.2 step 1", "mcp 4.1"],
+        &["mcp 2.1.2 step 1", "ATIP-0013 3"],
     )
     .on(MCP),
     def("L0.mcp-no-prompt", 0, M, true, &["mcp 2.2.4"]).on(MCP),
-    def("L0.mcp-revision", 0, M, true, &["mcp 1.2", "mcp 2.3"]).on(MCP),
-    def("L1.mcp-discover", 1, M, true, &["mcp 5.1.3", "mcp 5.1.4"]).on(MCP),
+    def(
+        "L0.mcp-revision",
+        0,
+        M,
+        true,
+        &["ATIP-0012 1.1", "ATIP-0012 2"],
+    )
+    .on(MCP),
+    def(
+        "L1.mcp-discover",
+        1,
+        M,
+        true,
+        &["mcp 5.1.3", "ATIP-0012 3.1"],
+    )
+    .on(MCP),
     def(
         "L1.mcp-resolution",
         1,
@@ -601,7 +615,7 @@ impl<'a> Ctx<'a> {
         self.driver.carries(request)
     }
 
-    /// What breaks the binding's outcome rule in `answer` (Table T3 of each binding).
+    /// What breaks the binding's outcome rule in `answer` (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3).
     pub fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
         self.driver.outcome_problems(answer)
     }

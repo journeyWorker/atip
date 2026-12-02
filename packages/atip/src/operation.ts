@@ -384,7 +384,7 @@ export interface OperationSpec<
   readonly examples: ReadonlyArray<JsonObject>;
   /** `x-` members of the operation document (ATIP-0004 3.1). */
   readonly extensions?: Readonly<Record<`x-${string}`, Json>>;
-  /** CLI text mode (binding-cli 3.1): `data` for a person; default indented JSON. An artifact returns its bytes. */
+  /** CLI text mode (ATIP-0010 1): `data` for a person; default indented JSON. An artifact returns its bytes. */
   readonly text?: (data: OutputData<O>) => string | Uint8Array;
   /**
    * The request's context (ATIP-0001 1.6): the values of the context arguments the operation uses, given or resolved from

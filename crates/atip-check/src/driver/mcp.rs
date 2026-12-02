@@ -1,6 +1,6 @@
 //! The MCP driver (MCP binding 2 to 7; approaches/checker.md 3.5): the tool runs as an MCP server over stdio, started by
 //! the fixture's `serve.mcp` entry once per sequence in its copy of the fixture state and stopped with its process group
-//! when the sequence is over. The driver speaks MCP `2026-07-28` alone (MCP binding 1.2): there is no handshake, every
+//! when the sequence is over. The driver speaks MCP `2026-07-28` alone (ATIP-0012 1.1): there is no handshake, every
 //! request carries the protocol version, the client's capabilities and its info in `_meta`, and a server is ready once
 //! it answers `server/discover`.
 //!
@@ -93,7 +93,7 @@ impl Exchange {
             .and_then(|response| response.get("error"))
     }
 
-    /// The text of the response's one text block: the envelope as compact JSON (MCP binding 3.1).
+    /// The text of the response's one text block: the envelope as compact JSON (ATIP-0013 1).
     pub fn text_block(&self) -> Option<&str> {
         match self.result()?.get("content")?.as_array()?.as_slice() {
             [block] if block["type"] == "text" => block["text"].as_str(),
@@ -339,7 +339,7 @@ fn tail(bytes: &Mutex<Vec<u8>>) -> String {
     lines.into_iter().rev().collect::<Vec<_>>().join(" | ")
 }
 
-/// The protocol fields every request carries in `_meta` (MCP binding 2.3.1).
+/// The protocol fields every request carries in `_meta` (ATIP-0012 2.1).
 fn protocol_fields() -> Map<String, Value> {
     let mut meta = Map::new();
     meta.insert(
@@ -988,7 +988,7 @@ impl Driver for McpDriver {
         self.runner.fingerprint(answer.sequence)
     }
 
-    /// Table T3 on MCP (MCP binding 4.1): a call of an umbrella tool answers a result, `isError: true` exactly when `ok`
+    /// ATIP-0013 Table T3 on MCP (ATIP-0013 3): a call of an umbrella tool answers a result, `isError: true` exactly when `ok`
     /// is `false` (`isError` omitted is `false`); only an unknown tool name answers a JSON-RPC error, `-32602`, which
     /// `L0.mcp-unknown-tool` owns.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
@@ -1007,12 +1007,12 @@ impl Driver for McpDriver {
         }
         if ok && is_error {
             vec![
-                "isError: true with ok: Table T3 makes a success isError false or omitted"
+                "isError: true with ok: ATIP-0013 Table T3 makes a success isError false or omitted"
                     .to_string(),
             ]
         } else if !ok && !is_error {
             vec![format!(
-                "isError is not true with {}: Table T3 makes every failure isError: true",
+                "isError is not true with {}: ATIP-0013 Table T3 makes every failure isError: true",
                 answer.outcome_words()
             )]
         } else {

@@ -1,8 +1,8 @@
-//! Whether a run is in JSON mode (CLI binding 3.1.4).
+//! Whether a run is in JSON mode (ATIP-0010 1.4).
 //!
 //! An invocation is in JSON mode whenever the argv element `--json` appears anywhere before the first `--` element, even
 //! when argv parsing subsequently fails, so that every parse or framing failure with `--json` prints a JSON failure
-//! envelope on stdout and stderr stays empty (CLI binding 4.1, 4.2). The mode comes from two places: argv, read with
+//! envelope on stdout and stderr stays empty (ATIP-0010 2.1, 2.2). The mode comes from two places: argv, read with
 //! [`wants_json`] before the parse has produced a command (a usage error must already answer in JSON), and the parsed
 //! command's own `--json` flag, which the tool records with [`set_json_mode`] once it has one.
 
@@ -22,7 +22,7 @@ pub fn json_mode() -> bool {
 }
 
 /// Whether `args` (the words after the program name) ask for `--json`: the element `--json` anywhere before the first
-/// `--` element (CLI binding 3.1.4), before or after the command words.
+/// `--` element (ATIP-0010 1.4), before or after the command words.
 pub fn wants_json<I, S>(args: I) -> bool
 where
     I: IntoIterator<Item = S>,

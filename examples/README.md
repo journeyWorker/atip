@@ -89,7 +89,7 @@ person can read it and a diff shows what changed; the checker fails on any other
 exchange under test and the exchanges it depends on (the `from` predecessor of a step, an earlier exchange whose state the
 check reads), no more.
 
-**CLI.** `request.argv`, `response` `{exit, stdout}`. The exit follows CLI binding Table T3; flags and `--input` must give one answer.
+**CLI.** `request.argv`, `response` `{exit, stdout}`. The exit follows ATIP-0011 Table T3; flags and `--input` must give one answer.
 `input-acme.members.tag.*.json` hold values of `--input`.
 
 **HTTP.** `request` `{method, path, headers, body}`, `response` `{status, headers, body}`; header names are lower case. A

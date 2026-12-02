@@ -1,6 +1,6 @@
 //! The checks of every document the run saw (ATIP-0001, ATIP-0002), and the document rules of `atip::check` (ATIP-0001 to ATIP-0003, core 7 to 11) given to
-//! the checks that own them. What a binding alone adds to every answer (CLI binding 4; HTTP binding 3, 4, 6; MCP binding
-//! 2.2.4, 3, 6) is judged by that binding's module, [`super::cli::judge`], [`super::http::judge`] and
+//! the checks that own them. What a binding alone adds to every answer (ATIP-0010 2; HTTP binding 3, 4, 6; MCP binding
+//! 2.2.4, ATIP-0013 1, MCP binding 6) is judged by that binding's module, [`super::cli::judge`], [`super::http::judge`] and
 //! [`super::mcp::judge`].
 
 use std::collections::BTreeSet;
@@ -137,7 +137,7 @@ fn contract_problems(document: &Value) -> Vec<String> {
 /// `L0.envelope`, `L0.no-null`, `L0.contract`: each document of a JSON-mode answer is a valid envelope or stream line,
 /// holds no `null` outside `data`, and carries the contract and the minor. A schema finding that is a `null` or a marker
 /// is reported by its own check. An answer with no document at all is `L0.json-mode`'s on the CLI and `L0.envelope`'s on
-/// HTTP, whose body is the envelope (HTTP binding 3.1), and on MCP, whose result carries it (MCP binding 3.1); a call of
+/// HTTP, whose body is the envelope (HTTP binding 3.1), and on MCP, whose result carries it (ATIP-0013 1); a call of
 /// a tool that is none of the three is `L0.mcp-unknown-tool`'s.
 fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.documents.is_empty() {
@@ -260,7 +260,7 @@ fn compact(ctx: &mut Ctx<'_>, answer: &Answer) {
     }
 }
 
-/// `L0.outcome`: the binding's outcome signal agrees with `ok` and `error.refused` (Table T3 of each binding), and a refusal carries no
+/// `L0.outcome`: the binding's outcome signal agrees with `ok` and `error.refused` (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3), and a refusal carries no
 /// `data` (ATIP-0002 1.3).
 fn outcome(ctx: &mut Ctx<'_>, answer: &Answer) {
     for problem in ctx.outcome_problems(answer) {

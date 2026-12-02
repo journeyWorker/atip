@@ -11,7 +11,7 @@
 //!   flags.
 //! - [`condition`]: the sixteen conditions, the core codes, a code's condition and `refused`, the registration rule of a
 //!   registry row, and [`CodeInfo::of`], which builds a tool's own row from its condition.
-//! - [`outcome`]: each binding's outcome signal (Table T3 of each binding): the CLI exit status, the HTTP status of a condition and of a
+//! - [`outcome`]: each binding's outcome signal (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3): the CLI exit status, the HTTP status of a condition and of a
 //!   failure (Table T12), MCP's `isError`.
 //! - [`error`]: the error object [`Error`] with `refused`, a JSON Pointer `field`, a [`Hint`] and `retryAfter`; the
 //!   registry rows [`CodeInfo`], [`ReasonInfo`] and [`WarningInfo`]; [`redact`].
@@ -35,7 +35,7 @@
 //!   4.4 step 2.
 //! - [`schema`]: the contract's JSON Schemas (`schema/`), embedded, and with `validate` their validators.
 //! - [`jcs`]: RFC 8785 canonical JSON, the text a plan digest is the SHA-256 of.
-//! - [`argv`]: JSON mode, `--json` anywhere before the first `--` (CLI binding 3.1.4).
+//! - [`argv`]: JSON mode, `--json` anywhere before the first `--` (ATIP-0010 1.4).
 //! - [`help`]: the command words over the clap tree (`OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`) and `--help --json`
 //!   and `--version --json`, refused (CLI binding 5.1.2).
 //! - [`input`]: the CLI processing of a request, framing `--input`, the argv document, the merge, the fill and the

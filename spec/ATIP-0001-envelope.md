@@ -28,8 +28,8 @@ wrapped in an RFC 9457 problem details object whose extension members are the fa
 `spec/binding-http.md` 3.1.2).
 
 1.2. `ok` is `true` on success and `false` on failure. Each binding maps `ok`, `error.refused`, the error code's
-condition and `verdict` to its transport outcome signal (`spec/binding-cli.md` 6, `spec/binding-http.md` 4,
-`spec/binding-mcp.md` 4).
+condition and `verdict` to its transport outcome signal (ATIP-0011 1, `spec/binding-http.md` 4,
+ATIP-0013 3).
 
 1.3. Object keys in protocol documents are camelCase, except inside a stored user record embedded verbatim in `data`,
 as its output schema declares.

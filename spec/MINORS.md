@@ -17,3 +17,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0007` | 1.0 | draft | Caller identity |
 | `ATIP-0008` | 1.0 | draft | Effects |
 | `ATIP-0009` | 1.0 | draft | Conformance |
+| `ATIP-0010` | 1.0 | draft | CLI JSON mode |
+| `ATIP-0011` | 1.0 | draft | CLI exit status |
+| `ATIP-0012` | 1.0 | draft | MCP revision |
+| `ATIP-0013` | 1.0 | draft | MCP result |

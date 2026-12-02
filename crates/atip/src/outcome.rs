@@ -1,4 +1,4 @@
-//! Each binding's outcome signal (Table T3 of each binding): the CLI exit status, the HTTP status, MCP's `isError`.
+//! Each binding's outcome signal (ATIP-0011 Table T3, `spec/binding-http.md` Table T3, ATIP-0013 Table T3): the CLI exit status, the HTTP status, MCP's `isError`.
 //!
 //! Every answer has one [`Outcome`] (success, a failure after the operation ran, or a refusal), read from `ok` and
 //! `error.refused`; the CLI maps it to an exit status ([`Outcome::exit`]) and MCP to `isError`
@@ -10,7 +10,7 @@ use crate::condition::condition_of;
 use crate::condition::Condition;
 use crate::error::Error;
 
-/// The CLI exit status of a success (CLI binding 6.1).
+/// The CLI exit status of a success (ATIP-0011 1.1).
 pub const EXIT_SUCCESS: u8 = 0;
 /// The CLI exit status of a failure after the operation ran (`error.refused: false`).
 pub const EXIT_FAILED: u8 = 1;
@@ -38,7 +38,7 @@ impl Outcome {
         }
     }
 
-    /// The CLI exit status (CLI binding 6.1, Table T3): 0, 1 or 2.
+    /// The CLI exit status (ATIP-0011 1.1, ATIP-0011 Table T3): 0, 1 or 2.
     pub const fn exit(self) -> u8 {
         match self {
             Outcome::Success => EXIT_SUCCESS,
@@ -47,7 +47,7 @@ impl Outcome {
         }
     }
 
-    /// The MCP `isError` of a `tools/call` result (MCP binding 4.1): true for every failure.
+    /// The MCP `isError` of a `tools/call` result (ATIP-0013 3): true for every failure.
     pub const fn is_error(self) -> bool {
         !matches!(self, Outcome::Success)
     }

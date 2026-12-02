@@ -278,8 +278,8 @@ const writeEnvelope = (tool: Tool, io: CliIo, json: boolean, envelope: Envelope,
 };
 
 /**
- * Runs one command line (`argv` without the tool name) and returns its exit status (binding-cli 6.1). JSON mode is
- * `--json` anywhere before `--` (3.1.4).
+ * Runs one command line (`argv` without the tool name) and returns its exit status (ATIP-0011 1.1). JSON mode is
+ * `--json` anywhere before `--` (ATIP-0010 1.4).
  */
 export const runCli = async (tool: Tool, argv: ReadonlyArray<string>, io: CliIo = processIo()): Promise<number> => {
   const dashes = argv.indexOf("--");

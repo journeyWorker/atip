@@ -294,7 +294,7 @@ fn change(operation: &str, value: &mut Value) {
     }
 }
 
-/// The tool result of `envelope` (MCP binding 3.1), and the seeds that change it.
+/// The tool result of `envelope` (ATIP-0013 1), and the seeds that change it.
 fn result(envelope: &Value) -> Value {
     let mut result = atip::mcp::call_result(envelope);
     if seeded("mcpTextDiffers") && envelope["meta"]["operation"] == "status" {

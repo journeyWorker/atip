@@ -1241,7 +1241,7 @@ const withoutEnum = (tool: unknown): unknown => {
   return { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, operation } } }
 }
 const MCP_TOOL_NAMES = MCP_EFFECTS.map((t) => t.name)
-/** The one MCP revision the binding speaks (binding-mcp 1.2). */
+/** The one MCP revision the binding speaks (ATIP-0012 1.1). */
 const MCP_REVISION = "2026-07-28"
 const TASKS = "io.modelcontextprotocol/tasks"
 const SKILLS = "io.modelcontextprotocol/skills"
@@ -4108,11 +4108,11 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   const version = protocol[PROTOCOL_VERSION]
   const rpcError = isObject(res.error) ? res.error : undefined
   if (typeof version !== "string" || !isObject(protocol[CLIENT_CAPS])) {
-    if (rpcError?.code !== -32602 || res.result !== undefined) out.push(bad(MCP.protocol, "a request without the protocol fields of MCP 2026-07-28 in _meta (an initialize among them) is the JSON-RPC error -32602, never a result (binding-mcp 2.3.1)"))
+    if (rpcError?.code !== -32602 || res.result !== undefined) out.push(bad(MCP.protocol, "a request without the protocol fields of MCP 2026-07-28 in _meta (an initialize among them) is the JSON-RPC error -32602, never a result (ATIP-0012 2.1)"))
     return out
   }
   if (version !== MCP_REVISION) {
-    if (rpcError?.code !== -32022 || res.result !== undefined) out.push(bad(MCP.version, `a request of revision ${version} is the JSON-RPC error -32022, never a result (binding-mcp 2.3.2)`))
+    if (rpcError?.code !== -32022 || res.result !== undefined) out.push(bad(MCP.version, `a request of revision ${version} is the JSON-RPC error -32022, never a result (ATIP-0012 2.2)`))
     else if (!isObject(rpcError.data) || !same(rpcError.data.supported, [MCP_REVISION]) || rpcError.data.requested !== version)
       out.push(bad(MCP.version, `the -32022 error carries data {supported: ["${MCP_REVISION}"], requested: "${version}"}`))
     return out
@@ -4120,10 +4120,10 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   const caps = protocol[CLIENT_CAPS] as JO
   const tasksOn = isObject(caps.extensions) && isObject(caps.extensions[TASKS])
   const isTask = isObject(res.result) && res.result.resultType === "task"
-  if (isObject(res.result) && res.result.resultType !== "complete" && !isTask && !["tasks/update", "tasks/cancel"].includes(String(req.method))) out.push(bad(MCP.resultType, 'every result has resultType "complete" (binding-mcp 3.1, 2.2.4)'))
+  if (isObject(res.result) && res.result.resultType !== "complete" && !isTask && !["tasks/update", "tasks/cancel"].includes(String(req.method))) out.push(bad(MCP.resultType, 'every result has resultType "complete" (ATIP-0013 1, binding-mcp 2.2.4)'))
   const method = String(req.method)
   if (method === "server/discover") {
-    if (!isObject(res.result)) return [...out, bad(MCP.discover, "server/discover answers a result (binding-mcp 5.1.4)")]
+    if (!isObject(res.result)) return [...out, bad(MCP.discover, "server/discover answers a result (ATIP-0012 3.1)")]
     const found = res.result
     if (!same(found.supportedVersions, [MCP_REVISION])) out.push(bad(MCP.discover, `server/discover names the one supported version ${MCP_REVISION}`))
     const capabilities = isObject(found.capabilities) ? found.capabilities : {}
@@ -4133,7 +4133,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
       wanted.resources = {}
       wanted.extensions = { [SKILLS]: {}, ...(hasAsync ? { [TASKS]: {} } : {}) }
     }
-    if (!same(capabilities, wanted)) out.push(bad(MCP.discover, `server/discover declares the capabilities ${JSON.stringify(wanted)} (binding-mcp 5.1.4)`))
+    if (!same(capabilities, wanted)) out.push(bad(MCP.discover, `server/discover declares the capabilities ${JSON.stringify(wanted)} (ATIP-0012 3.1, MCP binding 5.1.4)`))
     if (found.cacheScope !== "public" || !Number.isInteger(found.ttlMs) || (found.ttlMs as number) < 0) out.push(bad(MCP.discover, "server/discover has cacheScope public and an integer ttlMs of at least 0"))
     if (!isObject(found._meta) || !isObject(found._meta[SERVER_INFO])) out.push(bad(MCP.discover, "server/discover carries the server's name and version in _meta"))
     const first = String(found.instructions ?? "").split("\n")[0] ?? ""
@@ -4142,7 +4142,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     return out
   }
   if (method === "tools/list") {
-    if (!isObject(res.result)) return [...out, bad(MCP.toolsList, "tools/list answers a result: the server takes no initialize first (binding-mcp 2.3)")]
+    if (!isObject(res.result)) return [...out, bad(MCP.toolsList, "tools/list answers a result: the server takes no initialize first (ATIP-0012 2)")]
     const listed = Array.isArray(res.result.tools) ? res.result.tools : []
     const wanted = mcpTools(cat)
     if (!same(listed.map(withoutEnum), wanted.map(withoutEnum))) out.push(bad(MCP.toolsList, `tools/list holds the tools of the effects the catalog has an operation of (${wanted.map((t) => t.name).join(", ") || "none"}), in that order, each as binding-mcp 5.2.1 says, whose operation is an enum and no other member differs`))
@@ -4228,7 +4228,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     return out
   }
   if (method !== "tools/call") {
-    if (rpcError?.code !== -32601) out.push(bad(MCP.method, `method ${method} is none of server/discover, tools/list, tools/call or the extension methods: the JSON-RPC error -32601 (binding-mcp 2.3.3)`))
+    if (rpcError?.code !== -32601) out.push(bad(MCP.method, `method ${method} is none of server/discover, tools/list, tools/call or the extension methods: the JSON-RPC error -32601 (ATIP-0012 2.3)`))
     return out
   }
   const tool = String(params.name)
