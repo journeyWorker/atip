@@ -36,6 +36,8 @@ approve those recommendations. Question 3 (a feature of six lines is a number of
 - **(a) What `meta.contractVersion` names.** It keeps naming the minor of `atip/2` (`"2.0"`). A minor is a fixed list
   of `<ID>@<revision>`, one pair for each specification it contains, kept by the specification of versions. The wire does
   not change: a tool still declares one string, and a claim still reads `ATIP 2.0 CLI L2`.
+  *Amended 2026-12-03 by [D60](D60-minor-is-a-list-of-revisions.md): the owner ruled on this question, and where the
+  list is kept is D60's choice.*
 - **(b) Level.** Each specification states its level (`L0`, `L1` or `L2`) in its header, as the extension member
   `x-level`, when its `wire` is not `none`. The table of levels in `spec/core.md` 3.2 is generated from the headers.
 - **(c) A conditional mention is not a dependency.** A mandatory specification that names an optional one only in a

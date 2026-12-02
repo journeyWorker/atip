@@ -7,6 +7,7 @@
 - 2026-12-03 · ATIP-0001@1.0 · first numbered draft: response envelope, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0002@1.0 · first numbered draft: errors, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0003@1.0 · first numbered draft: warnings, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0004@2.0 · a minor of atip/2 is a fixed list of specification revisions, kept in a table of its own (author atip-COL; reviewer Spec2Review; decision decisions/D60-minor-is-a-list-of-revisions.md)
 - 2026-12-03 · ATIP-0004@1.0 · first numbered draft: versions, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0005@1.0 · first numbered draft: caller tolerance, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0006@1.0 · first numbered draft: redaction, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)

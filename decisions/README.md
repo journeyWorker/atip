@@ -68,3 +68,4 @@ that mapped the 1.2 sections to the 1.3 ones went with it. Non-normative documen
 | D57 | 2026-12-02 | 2.0 (draft) | [Specifications are numbered, one protocol to a number](D57-numbered-specifications.md) |
 | D58 | 2026-12-02 | 2.0 (draft) | [`spec/` is divided into 55 numbered specifications](D58-spec-split.md) |
 | D59 | 2026-12-03 | 2.0 (draft) | [The atip owner agent is the editor](D59-editor.md) |
+| D60 | 2026-12-03 | 2.0 (draft) | [A minor of `atip/2` is a fixed list of specification revisions](D60-minor-is-a-list-of-revisions.md) |
