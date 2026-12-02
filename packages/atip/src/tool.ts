@@ -18,7 +18,7 @@ export interface Tool {
   readonly name: string;
   readonly version: string;
   readonly core: Core;
-  /** The catalog a binding serves (core 12.2.2); an MCP server over stdio shares the caller's files. */
+  /** The catalog a binding serves (ATIP-0025 2.1); an MCP server over stdio shares the caller's files. */
   catalog(binding: Binding, stdio?: boolean): Catalog;
   /** One request on a binding (ATIP-0024 1.1): one envelope, or a stream of lines. */
   handle(binding: Binding, request: Request, context?: RequestContext & { readonly stdio?: boolean }): Promise<Answer_>;

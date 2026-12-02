@@ -177,7 +177,7 @@ pub fn core_file_problems(
             ));
         }
         if data["kind"] == "tree" && data.get("query").is_some() {
-            // each entry is an entry of the tool's tree, unchanged; the order is the tool's ranking (core 12.7.1)
+            // each entry is an entry of the tool's tree, unchanged; the order is the tool's ranking (ATIP-0026 1.1)
             for entry in list(&data["operations"])
                 .iter()
                 .filter(|entry| entry.is_object())

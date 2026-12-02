@@ -401,7 +401,7 @@ describe("a document that breaks two validation classes is answered by the first
   });
 });
 
-describe("the package's own search ranking (core 12.7.1: the ranking is the tool's choice)", () => {
+describe("the package's own search ranking (ATIP-0026 1.1: the ranking is the tool's choice)", () => {
   const tool = defineTool({
     name: "notes",
     version: "1.0.0",

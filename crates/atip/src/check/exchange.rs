@@ -981,7 +981,7 @@ fn rederive(next: &mut Catalog, ids: &[String]) {
 
 /// A catalog with one `schema` answer's `data` replaced by `data`: the tree entry and the collection document follow an
 /// operation document, the tree follows a collection document, and the derived schemas follow both. A tree of another
-/// binding is judged in that binding's catalog (core 12.2.2).
+/// binding is judged in that binding's catalog (ATIP-0025 2.1).
 pub fn substitute(base: &Catalog, data: &Value) -> Catalog {
     let projected = if data["kind"] == "tree" && data.get("query").is_none() {
         match data["binding"].as_str() {

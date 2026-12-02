@@ -1,6 +1,5 @@
 /**
- * The catalog (ATIP-0022): one declaration per operation and per collection becomes the CLI catalog, the full one (core
- * 12.2.2); `projectCatalog` gives the catalog another binding serves (no `cli`, no batch, no artifact, no `path` argument
+ * The catalog (ATIP-0022): one declaration per operation and per collection becomes the CLI catalog, the full one (ATIP-0025 2.1); `projectCatalog` gives the catalog another binding serves (no `cli`, no batch, no artifact, no `path` argument
  * without a shared file system). The tree lists the collections and the operations in the order the tool declares them
  * (ATIP-0022 3.1), the package's own `schema`, `skills.list`, `skills.get` and `skills` where the tool places them with
  * `builtin`, else last. R1 to R5 and the shape rules of the standard verbs (ATIP-0018 1) are checked here, when the tool is
@@ -558,7 +557,7 @@ export const buildCatalog = (spec: ToolSpec): Catalog => {
 /** Whether an operation takes a `path` argument. */
 const takesPath = (operation: CatalogOperation): boolean => operation.arguments.some((argument) => argument.valueType === "path");
 
-/** The operation document a binding other than the CLI serves: no `cli`, no batch, no artifact (core 12.2.2). */
+/** The operation document a binding other than the CLI serves: no `cli`, no batch, no artifact (ATIP-0025 2.1). */
 const projectOperation = (operation: CatalogOperation): CatalogOperation => {
   const document = operation.document;
   const outputs = (document["outputs"] as ReadonlyArray<JsonObject>).filter((output) => output["batch"] !== true && output["kind"] !== "artifact");
@@ -588,7 +587,7 @@ const projectOperation = (operation: CatalogOperation): CatalogOperation => {
 };
 
 /**
- * The catalog `binding` serves (core 12.2.2): the CLI catalog as it is; on HTTP and MCP without `cli` members, batches
+ * The catalog `binding` serves (ATIP-0025 2.1): the CLI catalog as it is; on HTTP and MCP without `cli` members, batches
  * and artifacts, and without the operations that take a `path` argument unless an MCP server runs over stdio; a
  * collection none of whose operations remain is left out.
  */
@@ -635,7 +634,7 @@ export const expectedAt = (catalog: Catalog, named?: string): ReadonlyArray<stri
 // ---------------------------------------------------------------------------------------------------- searching
 
 /**
- * `schema` with `search` (core 12.7.1): the operations whose words best cover the task's. Each word of the task counts
+ * `schema` with `search` (ATIP-0026 1.1): the operations whose words best cover the task's. Each word of the task counts
  * once for the summary and once for the id; the answer is the group with the best score, in declared order, so that it
  * stays shorter than the tree. No match is an empty answer.
  */

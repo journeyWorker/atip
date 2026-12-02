@@ -87,7 +87,7 @@ five rules (section 2):
 1.4. **Argument names and values of `id` and `parent`.**
 
 1. An argument name is its JSON key in the input document, written in lower camelCase matching
-   `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`. No argument name ends in `Id` (`spec/annex-design.md` S1 item 2).
+   `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`. No argument name ends in `Id` (ATIP-0027 1.2).
 2. The reserved arguments `id` (the target item of an operation on an item, or a client-chosen `id` on `create` when the
    tool declares one) and `parent` (the parent item's identifier) MUST satisfy two conditions on every binding:
    - **Pattern:** the value matches `^[A-Za-z0-9._~-]+$` (non-empty RFC 3986 unreserved characters, carried in the

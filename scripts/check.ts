@@ -616,7 +616,7 @@ function projectOperation(op: JO): JO {
 }
 const hasPathArgument = (cat: Catalog, op: JO) => fullArguments(op, cat).some((a) => argType(a) === "path")
 
-/** The catalog a binding serves, from the full (CLI) catalog: no `cli`, no batch, no `path` argument without a shared file system (core 12.2.2). */
+/** The catalog a binding serves, from the full (CLI) catalog: no `cli`, no batch, no `path` argument without a shared file system (ATIP-0025 2.1). */
 function projectCatalog(cli: Catalog, binding: string, stdio = false): Catalog {
   const keepPath = binding === "cli" || (binding === "mcp" && stdio)
   const ops = new Map<string, JO>()
@@ -1981,8 +1981,8 @@ function argumentProblems(cat: Catalog, a: JO, where: string, out: string[], op?
     }
   }
   const cli = isObject(a.cli) ? a.cli : undefined
-  if (cli && cat.binding !== "cli") out.push(bad(CAT.cliMember, `${where}: a catalog served by ${cat.binding} carries no cli member (Annex S2 rule 16)`))
-  if (type === "path" && (cat.binding === "http" || (cat.binding === "mcp" && !cat.stdio))) out.push(bad(CAT.pathArgument, `${where}: a ${cat.binding} catalog has no path argument (no shared file system, Annex S2 rule 16)`))
+  if (cli && cat.binding !== "cli") out.push(bad(CAT.cliMember, `${where}: a catalog served by ${cat.binding} carries no cli member (ATIP-0025 4 rule 16)`))
+  if (type === "path" && (cat.binding === "http" || (cat.binding === "mcp" && !cat.stdio))) out.push(bad(CAT.pathArgument, `${where}: a ${cat.binding} catalog has no path argument (no shared file system, ATIP-0025 4 rule 16)`))
   if (cli) {
     if (cli.variadic === true && (cli.position === undefined || !argRepeatable(a))) out.push(bad(CAT.cliVariadic, `${where}: cli.variadic needs cli.position and a repeatable argument`))
     if (cli.count === true && (type !== "integer" || argRepeatable(a))) out.push(bad(CAT.cliCount, `${where}: cli.count is for a single integer argument`))
@@ -2324,7 +2324,7 @@ function catalogProblems(cat: Catalog): string[] {
           out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is given in full and shared (ATIP-0022 7 rule 15)`))
         }
         const prev = types.get(String(a.name))
-        if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (Annex S1 item 3)`))
+        if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (ATIP-0027 1.3)`))
         types.set(String(a.name), argType(a))
       }
     }
@@ -2395,7 +2395,7 @@ function catalogProblems(cat: Catalog): string[] {
       if (op.effect === "destructive") out.push(bad(CAT.batch, `${where}: a destructive operation takes no batch`))
     } else if (input.maxItems !== undefined) out.push(bad(CAT.batch, `${where}: input.maxItems without input.batch`))
     const outputs = asList(op.outputs).filter(isObject)
-    if (cat.binding !== "cli" && outputs.some((o) => o.kind === "artifact")) out.push(bad(CAT.cliMember, `${where}: an artifact output is a CLI text-mode fact (Annex S2 rule 16)`))
+    if (cat.binding !== "cli" && outputs.some((o) => o.kind === "artifact")) out.push(bad(CAT.cliMember, `${where}: an artifact output is a CLI text-mode fact (ATIP-0025 4 rule 16)`))
     if (outputs.some((o) => o.batch === true) !== (input.batch === true)) out.push(bad(CAT.batch, `${where}: an output has batch: true exactly when input.batch is true`))
 
     // outputs
@@ -4414,7 +4414,7 @@ function rederive(next: Catalog, ids: string[]): void {
 /** A catalog with one answer of core/ replaced by an invalid example's. */
 function substitute(base: Catalog, env: JO): Catalog {
   const data = env.data as JO
-  // a tree of another binding is judged in that binding's catalog: the full catalog has cli members, batches and path arguments the binding omits (core 12.2.2)
+  // a tree of another binding is judged in that binding's catalog: the full catalog has cli members, batches and path arguments the binding omits (ATIP-0025 2.1)
   const cat = data.kind === "tree" && data.query === undefined && (data.binding === "http" || data.binding === "mcp") ? projectCatalog(base, data.binding) : base
   const next = { ...cat, collections: new Map(cat.collections), ops: new Map(cat.ops), schemas: new Map(cat.schemas) }
   if (data.kind === "tree") next.tree = data
@@ -4492,7 +4492,7 @@ function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean
     const problems = entryProblems(cat, data)
     if (prop(doc.meta, "schemaVersion") !== "2.0") problems.push(bad(EXF.schemaVersion, `a schema answer's schemaVersion is its contract minor 2.0, not ${String(prop(doc.meta, "schemaVersion"))}`))
     if (data.kind === "tree" && data.query !== undefined) {
-      // each entry is an entry of the tool's tree, unchanged; the order is the tool's ranking and is not compared (core 12.7.1)
+      // each entry is an entry of the tool's tree, unchanged; the order is the tool's ranking and is not compared (ATIP-0026 1.1)
       const entries = new Map(objects(cat.tree.operations).map((e) => [String(e.operation), e]))
       for (const e of objects(data.operations)) {
         const own = entries.get(String(e.operation))
@@ -4639,7 +4639,7 @@ function main() {
   report("core/ the reference catalog of acme (Annex S2, the registries)", true, catalogProblems(cat))
   for (const [bindingName, stdio] of [["http", false], ["mcp", true]] as const) {
     const projected = projectCatalog(cat, bindingName, stdio)
-    report(`the ${bindingName} catalog projected from it (no cli, no batch${stdio ? "" : ", no path argument"}; Annex S2 rule 16)`, true, catalogProblems(projected))
+    report(`the ${bindingName} catalog projected from it (no cli, no batch${stdio ? "" : ", no path argument"}; ATIP-0025 4 rule 16)`, true, catalogProblems(projected))
   }
   for (const f of files(coreDir)) report(`core/${f}`, true, checkCoreFile(coreDir, f, cat, false))
   const dirs: [string, string, (f: string) => string[]][] = [["core", join(coreDir, "invalid"), (f) => checkCoreFile(join(coreDir, "invalid"), f, cat, true)]]

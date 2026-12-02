@@ -17,7 +17,7 @@ use atip::{Binding, Catalog, Error};
 
 use crate::{failure, guides, outgoing, run, seeded, Reply, DESCRIBED, TOOL, VERSION};
 
-/// The catalog the MCP binding serves over stdio, where the operations with a `path` argument stay (core 12.2.2).
+/// The catalog the MCP binding serves over stdio, where the operations with a `path` argument stay (ATIP-0025 2.1).
 pub static CATALOG: LazyLock<Catalog> =
     LazyLock::new(|| DESCRIBED.catalog.project(Binding::Mcp, true));
 

@@ -43,6 +43,12 @@
       "anchor": "2",
       "form": "numbered",
       "label": "S2"
+    },
+    {
+      "document": "ATIP-0025",
+      "anchor": "4",
+      "form": "numbered",
+      "label": "S2"
     }
   ],
   "rows": [
@@ -276,11 +282,16 @@
     },
     {
       "key": "S2 rule 16",
-      "spec": "binding-projection",
-      "anchor": "spec/annex-design.md S2 rule 16",
+      "spec": "ATIP-0025",
+      "anchor": "ATIP-0025 4 rule 16",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "number": 16,
         "title": "Binding projection."

@@ -439,11 +439,13 @@ fn argument_problems(
     if cli.is_some() && binding != "cli" {
         out.push(bad(
             CLI_MEMBER,
-            format!("{at}: a catalog served by {binding} carries no cli member (Annex S2 rule 16)"),
+            format!(
+                "{at}: a catalog served by {binding} carries no cli member (ATIP-0025 4 rule 16)"
+            ),
         ));
     }
     if value_type == "path" && (binding == "http" || (binding == "mcp" && !catalog.stdio)) {
-        out.push(bad(PATH_ARGUMENT, format!("{at}: a {binding} catalog has no path argument (no shared file system, Annex S2 rule 16)")));
+        out.push(bad(PATH_ARGUMENT, format!("{at}: a {binding} catalog has no path argument (no shared file system, ATIP-0025 4 rule 16)")));
     }
     if let Some(cli) = cli {
         if cli.get("variadic") == Some(&Value::Bool(true))
@@ -1414,7 +1416,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                 let value_type = value_type_of(argument).to_string();
                 if let Some(previous) = types.get(&name) {
                     if *previous != value_type && !argument["cli"].is_object() {
-                        out.push(bad(ARG_TYPE, format!("{at}: argument {name} is {value_type} here and {previous} in another operation (Annex S1 item 3)")));
+                        out.push(bad(ARG_TYPE, format!("{at}: argument {name} is {value_type} here and {previous} in another operation (ATIP-0027 1.3)")));
                     }
                 }
                 types.insert(name, value_type);
@@ -1692,7 +1694,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         if catalog.binding() != "cli" && outputs.iter().any(|output| output["kind"] == "artifact") {
             out.push(bad(
                 CLI_MEMBER,
-                format!("{at}: an artifact output is a CLI text-mode fact (Annex S2 rule 16)"),
+                format!("{at}: an artifact output is a CLI text-mode fact (ATIP-0025 4 rule 16)"),
             ));
         }
         if outputs.iter().any(|output| output["batch"] == true) != (input["batch"] == true) {

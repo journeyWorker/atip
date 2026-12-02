@@ -29,6 +29,9 @@
 - 2026-12-03 · ATIP-0022@1.0 · first numbered draft: the documents a tool describes itself with and the `schema` operation that serves them, moved from the core and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0023@1.0 · first numbered draft: constraints, validators and `rejects`, moved from the core and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0024@1.0 · first numbered draft: the order in which a request is judged, moved from the core and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0025@1.0 · first numbered draft: what may differ between two bindings of one tool, moved from the core, the HTTP and MCP bindings and Annex S without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0026@1.0 · first numbered draft: the `search` selector of `schema`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0027@1.0 · first numbered draft: how a tool author names and shapes operations and arguments, moved from the core and Annex S without a change of rule; the sentences that `ATIP-0018` 1 states in the same words are dropped (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

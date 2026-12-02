@@ -45,7 +45,7 @@ const yamlScalar = (text: string): string =>
     : JSON.stringify(text).replace(/[\p{Cc}\u0085\u2028\u2029]/gu, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 export interface McpHandlerOptions {
-  /** The server shares the caller's file system (stdio): operations with a `path` argument are served (core 12.2.2). */
+  /** The server shares the caller's file system (stdio): operations with a `path` argument are served (ATIP-0025 2.1). */
   readonly stdio?: boolean;
   /** The authenticated caller of the connection, when the transport has one. */
   readonly caller?: string;

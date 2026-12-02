@@ -29,3 +29,6 @@
 | ATIP-0022 | Catalog | draft | mandatory | tool | — | [ATIP-0022-catalog.md](ATIP-0022-catalog.md) |
 | ATIP-0023 | Argument constraints | draft | mandatory | tool | — | [ATIP-0023-argument-constraints.md](ATIP-0023-argument-constraints.md) |
 | ATIP-0024 | Request processing | draft | mandatory | tool | — | [ATIP-0024-request-processing.md](ATIP-0024-request-processing.md) |
+| ATIP-0025 | Binding projection | draft | mandatory | tool | — | [ATIP-0025-binding-projection.md](ATIP-0025-binding-projection.md) |
+| ATIP-0026 | Catalog search | draft | optional | tool | — | [ATIP-0026-catalog-search.md](ATIP-0026-catalog-search.md) |
+| ATIP-0027 | Operation design | draft | mandatory | tool | — | [ATIP-0027-operation-design.md](ATIP-0027-operation-design.md) |

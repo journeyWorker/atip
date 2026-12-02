@@ -67,11 +67,16 @@
     },
     {
       "key": "tree.binding-level",
-      "spec": "binding-projection",
+      "spec": "ATIP-0025",
       "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "`tree` `binding` or `level`",
         "caller": "Assumes the binding it called and `\"L1\"`"

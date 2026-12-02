@@ -1,4 +1,4 @@
-//! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, core 12.2.2, ATIP-0022 6.1;
+//! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, ATIP-0025 2.1, ATIP-0022 6.1;
 //! Annex Q6; HTTP binding 2.1, 5.2).
 //!
 //! [`Catalog`] holds the `data` of the tree, collection, operation, `schemas`, `errors` and `warnings` answers as JSON,
@@ -542,7 +542,7 @@ fn without(object: &Value, keys: &[&str]) -> Value {
 }
 
 /// An operation document as a catalog served by HTTP or MCP holds it: no argument's `cli`, no `input.batch` or
-/// `input.maxItems`, no batch or artifact output (core 12.2.2).
+/// `input.maxItems`, no batch or artifact output (ATIP-0025 2.1).
 pub fn project_operation(operation: &Value) -> Value {
     let mut out = operation.clone();
     if let Some(arguments) = out.get_mut("arguments").and_then(Value::as_array_mut) {
@@ -613,7 +613,7 @@ pub struct Catalog {
     pub errors: Vec<Value>,
     /// The warning registry's rows.
     pub warnings: Vec<Value>,
-    /// Whether an MCP catalog is served over stdio, sharing a file system with its caller (core 12.2.2).
+    /// Whether an MCP catalog is served over stdio, sharing a file system with its caller (ATIP-0025 2.1).
     pub stdio: bool,
 }
 
@@ -990,7 +990,7 @@ impl Catalog {
             .any(|argument| value_type_of(argument) == "path")
     }
 
-    /// The catalog `binding` serves, from this CLI catalog (core 12.2.2, Annex S2 rule 16): on HTTP, and on MCP unless
+    /// The catalog `binding` serves, from this CLI catalog (ATIP-0025 2.1 and 4 rule 16): on HTTP, and on MCP unless
     /// it runs over `stdio`, no operation with a `path` argument; off the CLI, no argument's `cli`, no `input.batch` or
     /// `input.maxItems`, and no batch or artifact output, with the `schemas` each answer holds cut to what the outputs
     /// left and `Input` reach. A collection with no operation left is left out. Nothing else filters a catalog.
@@ -1079,7 +1079,7 @@ impl Catalog {
         }
     }
 
-    /// The `search` answer of `task` (core 12.7.1): the tree with `query` and the entries whose id or summary holds a
+    /// The `search` answer of `task` (ATIP-0026 1.1): the tree with `query` and the entries whose id or summary holds a
     /// word of the task, ranked by the number of words they hold, ties in tree order. Every entry is the tree's,
     /// unchanged; which ones and in what order is the tool's choice.
     pub fn search(&self, task: &str) -> Value {

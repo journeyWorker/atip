@@ -1109,7 +1109,7 @@ enum Serving {
 
 static SERVING: OnceLock<Serving> = OnceLock::new();
 
-/// The catalog of the binding the process serves (core 12.2.2).
+/// The catalog of the binding the process serves (ATIP-0025 2.1).
 fn catalog() -> &'static atip::Catalog {
     match SERVING.get() {
         Some(Serving::Http(_)) => &http::CATALOG,

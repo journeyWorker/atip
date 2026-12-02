@@ -298,16 +298,7 @@ arrived. In the second case the server stops reading, refuses with step 9 (`413`
 
 ### 5.1. Authoritative discovery (`schema`, `/schema/errors/{CODE}`, `skills.list`, `skills.get`, Table T11)
 
-5.1.1. At L1, `{base}/{surface}/schema` serves the root `schema` operation (ATIP-0022 1) with
-`data.binding: "http"` in its `tree` answer: `GET {base}/{surface}/schema` returns the `tree` document (`{}`), and
-`QUERY {base}/{surface}/schema` with a JSON body (`{"operation": "members.get"}`, `{"collection": "members"}`,
-`{"errors": true}`, etc.) returns the selected catalog or registry document. In the HTTP catalog:
-
-- Every operation with a `valueType: "path"` argument is omitted (`spec/core.md` 12.2.2).
-- No argument carries a `cli` member, and no operation or output carries `input.batch`, `input.maxItems`,
-  `output.batch`, `kind: "artifact"` or `mediaType` (`spec/annex-design.md` S2 rule 16).
-- `schema` (and `skills.list` and `skills.get` at L2) are included in `tree.operations` (and `skills` in
-  `tree.collections` at L2) with their own documents and `schemas` answers.
+5.1.1. Moved to `ATIP-0025` 3.1.
 
 5.1.2. At L2, `GET {base}/{surface}/skills` (and `QUERY` when body arguments are used) serves `skills.list`, and
 `GET {base}/{surface}/skills/{id}` (or `QUERY {base}/{surface}/skills/{id}` with `{"full": true}`) serves `skills.get`
@@ -501,4 +492,4 @@ additionally verifies:
 - equality of `GET {base}/{surface}/openapi.json` with the OpenAPI 3.2.1 document derived from the `schema` catalog
   (5.2);
 - when checked together with the CLI or MCP binding of the same tool, parity of catalog operation documents (apart from
-  `cli`) and response envelopes across reachable operations (`spec/core.md` 3.5).
+  `cli`) and response envelopes across reachable operations (ATIP-0025 1.1).

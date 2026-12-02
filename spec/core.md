@@ -79,24 +79,18 @@ Levels are cumulative and mean the same capability set on every binding:
 | Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
 |---|---|---|---|---|---|
 | **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | ATIP-0001 to ATIP-0005, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
-| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | ATIP-0018 to ATIP-0024, 4.5, 8, 12.2.2, 12.7 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
+| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | ATIP-0018 to ATIP-0027, 8 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
 | **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | 7, 9, 10, 12.8 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
 
 3.3. Moved to `ATIP-0009` 1.3.
 
 3.4. Moved to `ATIP-0009` 1.4.
 
-3.5. **Parity across bindings.** A tool that serves two bindings MUST serve, for every operation reachable on both, the
-same operation document on both once the removals of 12.2.2 are made (an argument's `cli` member, `input.batch`,
-`input.maxItems`, batch and artifact outputs). The same request (`{operation, arguments}`) in the same state MUST
-answer the same envelope on both bindings, apart from the values that differ between two runs of that request on one
-binding (an id or a time the tool makes). A binding's own framing of the answer (an exit status, an HTTP status and the
- four top-level RFC 9457 problem members of ATIP-0015 1.1, an MCP task wrapper, a stream frame) is not
-part of the envelope.
+3.5. Moved to `ATIP-0025` 1.1.
 
 3.6. **Testing** (informative). Conformance is defined by the specification alone. `approaches/checker.md` describes
 `atip check`, a conformance checker that drives a built binary or server from outside through a per-binding driver and
-reports evidence for or against a claim, including the parity of two bindings of the same tool (3.5).
+reports evidence for or against a claim, including the parity of two bindings of the same tool (ATIP-0025 1.1).
 
 ## 4. Operations and input
 
@@ -123,11 +117,7 @@ Moved to `ATIP-0024` 1.1.
 
 ### 4.5. Operation and argument design
 
-Collections, operations and arguments follow the design rules of `spec/annex-design.md` S1 (normative at L1):
-operations are `[collection "."] verb` using the five standard verbs wherever they fit (`get` and `delete`, never `show`
-or `rm`), identifier arguments are `id`, `parent` or bare nouns not ending in `Id`, an argument name has one type and
-meaning within its scope, unknown operations or arguments are refused without auto-correction, removed names are not
-kept as aliases, and timestamps and durations use standard formats.
+Moved to `ATIP-0027` 1; the rules that Annex S1 held as its items 4 to 6 are in `ATIP-0024` 2.1, `ATIP-0004` 4.1 and `ATIP-0019` 7.1.
 
 ## 5. Response envelope
 
@@ -370,7 +360,7 @@ them as given, without `missing`, and the right tool validates them when the cal
 
 ## 12. Self-description: `schema`, `skills.list` and `skills.get`
 
-Shape: `schema/guide.schema.json` (12.8). The rest of this section moved to `ATIP-0022` and `ATIP-0023`, but for 12.2.2, 12.7.1 and 12.8 and the argument object (`ATIP-0019` 5.1).
+Shape: `schema/guide.schema.json` (12.8). The rest of this section moved to `ATIP-0022` to `ATIP-0026`, but for 12.8 and the argument object (`ATIP-0019` 5.1).
 
 ### 12.1. The `schema` operation
 
@@ -380,21 +370,7 @@ Moved to `ATIP-0022` 1.
 
 12.2.1. Moved to `ATIP-0022` 2.1.
 
-12.2.2. **Binding catalog accuracy.** The catalog a binding serves describes the operations reachable through that
-binding:
-
-- `schema` itself (and `skills.list` and `skills.get` at L2) MUST appear as ordinary operation entries in
-  `tree.operations` (and `skills` in `tree.collections` at L2) with their own operation documents and `schemas` answers,
-  so that the derived OpenAPI document (`spec/binding-http.md` 5.2) is a pure function of the catalog. The MCP
-  `tools/list` is derived from the catalog, which names the operations of each tool in an `enum` (`spec/binding-mcp.md` 5.2).
-- An operation that has an argument with `valueType: "path"` MUST be omitted from the catalog of any binding where tool
-  and caller do not share a file system: always on HTTP, and on MCP unless the MCP server runs over local stdio. It
-  remains in the CLI catalog. A collection all of whose operations are omitted on a binding is omitted from that
-  binding's catalog as well.
-- Argument `cli` metadata (ATIP-0019 5.1) and CLI-only output or input attributes (`kind: "artifact"`, `mediaType`,
-  `output.batch`, `input.batch`, `input.maxItems`) are present in the CLI catalog and omitted on HTTP and MCP.
-
-Nothing else filters a catalog.
+12.2.2. Moved to `ATIP-0025` 2.1.
 
 ### 12.3. `tree`
 
@@ -422,10 +398,7 @@ Moved to `ATIP-0022` 6.1.
 
 ### 12.7. Search and extensions
 
-12.7.1. **`search` (OPTIONAL).** Calling `schema` with `{"search": "<TASK>"}` returns a `tree` document with `query` set
-to `"<TASK>"` and `operations` ranked best first (possibly empty). Each entry is an entry of the tool's tree, unchanged.
-Which operations match and how they are ranked is the tool's choice; the answer SHOULD be much shorter than the tree.
-Tools with more than about fifty operations SHOULD support `search`.
+12.7.1. Moved to `ATIP-0026` 1.1.
 
 12.7.2. Moved to `ATIP-0004` 3.
 

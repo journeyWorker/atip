@@ -571,7 +571,7 @@ A key is 1 to 255 printable ASCII characters (no space, no control character; `^
 ## Adapters and derived surfaces
 
 `defineTool` builds the full CLI catalog first and projects it per binding (`tool.catalog(binding, stdio?)`,
-`core 12.2.2`). Every binding serves the built-in `schema` operation (`ATIP-0022 1`) and, at `level: "L2"`, `skills.list`
+`ATIP-0025 2.1`). Every binding serves the built-in `schema` operation (`ATIP-0022 1`) and, at `level: "L2"`, `skills.list`
 and `skills.get` from `defineTool({ guides })` (`core 12.8`), each guide `{ id, description, text, full? }`.
 
 | Binding | Adapter & options | What the binding projects and derives |
