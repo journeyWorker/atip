@@ -194,10 +194,12 @@ describe("paths are taken as the Request holds them (ATIP-0037 1.3)", () => {
 
   test("a step refuses an id or parent that cannot travel in a path, or that names an action of its collection (ATIP-0037 4 step 1)", () => {
     const catalog = acme().catalog("http");
-    for (const id of [".", "..", "a/b", "", "find"])
+    for (const id of [".", "..", "a/b", "a#b", "a b", "a%3Ab", "", "find"])
       expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: { id } })).toThrow("ATIP-0037 4 step 1");
     expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: { parent: "recent" } })).toThrow("ATIP-0037 4 step 1");
     expect(renderHttpStep(catalog, { operation: "members.get", arguments: { id: "7" } }).path).toBe("/v1/members/7");
+    for (const id of ["sha256:9f2c1ab4", "name@1.0"])
+      expect(renderHttpStep(catalog, { operation: "members.get", arguments: { id } }).path).toBe(`/v1/members/${id}`);
   });
 });
 

@@ -6,7 +6,9 @@
 import { type Catalog, type CatalogOperation, isItemOperation } from "./catalog.ts";
 import type { CollectionSpec } from "./collection.ts";
 import type { JsonObject } from "./json.ts";
-import { STANDARD_VERBS, splitId } from "./operation.ts";
+import { ID_PATTERN, STANDARD_VERBS, splitId } from "./operation.ts";
+
+const ID = new RegExp(ID_PATTERN, "u");
 
 /** A path segment: a literal, or the `id` or `parent` argument. */
 export type RouteSegment = { readonly literal: string } | { readonly param: "id" | "parent" };
@@ -192,7 +194,7 @@ export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: 
 
 /**
  * Why a step's `id` or `parent` cannot travel in its operation's path (ATIP-0037 4 step 1), or `undefined`: a
- * parameter the path needs and the step lacks, a value outside `^[A-Za-z0-9._~:@-]+$`, a dot-segment, or the verb of an
+ * parameter the path needs and the step lacks, a value outside `ID_PATTERN`, a dot-segment, or the verb of an
  * `on: "collection"` action on the collection the segment follows, which the server would resolve to that action
  * (ATIP-0018 1.3 R2).
  */
@@ -202,7 +204,7 @@ export const pathParamFailure = (catalog: Catalog, operation: CatalogOperation, 
     if (!("param" in segment)) continue;
     const value = args[segment.param];
     if (value === undefined) return `the path needs ${segment.param}, which the step does not give`;
-    if (typeof value !== "string" || !/^[A-Za-z0-9._~:@-]+$/u.test(value) || value === "." || value === "..")
+    if (typeof value !== "string" || !ID.test(value) || value === "." || value === "..")
       return `${segment.param} ${JSON.stringify(value)} cannot travel in a URL path`;
     // the segment before a parameter is the literal of the collection it belongs to
     const owner = segments[index - 1];
