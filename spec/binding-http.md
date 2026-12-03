@@ -103,7 +103,7 @@ Moved to `ATIP-0038` 2.
 
 ## 5. Discovery and derived OpenAPI 3.2.1
 
-### 5.1. Authoritative discovery (`schema`, `/schema/errors/{CODE}`, `skills.list`, `skills.get`, ATIP-0052 Table T11)
+### 5.1. Authoritative discovery (`schema`, `/schema/errors/{CODE}`, `skills.list`, `skills.get`)
 
 5.1.1. Moved to `ATIP-0025` 3.1.
 

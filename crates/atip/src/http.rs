@@ -1,5 +1,4 @@
-//! The HTTP binding's request processing and answer framing, free of any server (ATIP-0037 Tables T1 and T2, ATIP-0038 Table T10, ATIP-0014 to ATIP-0017, ATIP-0025 3.1, ATIP-0046, ATIP-0049 to ATIP-0052, and ATIP-0052 Table T11, and ATIP-0014
-//! Table T3).
+//! The HTTP binding's request processing and answer framing, free of any server (ATIP-0037 Tables T1 and T2, ATIP-0038 Table T10, ATIP-0014 to ATIP-0017, ATIP-0025 3.1, ATIP-0046, ATIP-0049 to ATIP-0052).
 //!
 //! A server reads the head of a request, checks its credential (ATIP-0038 Table T10 step 1, the deployment's own concern:
 //! [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`), and then:
