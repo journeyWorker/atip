@@ -236,7 +236,7 @@ fn call(params: &Value) -> Result<Value, Value> {
     }
 }
 
-/// A method of the Tasks extension (MCP binding 7.2.4): `-32021` for a client that did not declare it, the task found
+/// A method of the Tasks extension (ATIP-0055 2.4): `-32021` for a client that did not declare it, the task found
 /// among the monitors' answers, `-32602` for an id no monitor knows as the caller's and `-32603` when one could not
 /// look.
 fn tasks(method: &str, params: &Value) -> Result<Value, Value> {

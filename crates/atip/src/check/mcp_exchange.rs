@@ -1,4 +1,4 @@
-//! One JSON-RPC request and response of the MCP binding (ATIP-0039, ATIP-0040, MCP binding 4 to 7): the protocol fields, discovery,
+//! One JSON-RPC request and response of the MCP binding (ATIP-0039, ATIP-0040, ATIP-0012 2.4 and 3.1, ATIP-0013 3, ATIP-0025 3.2, ATIP-0046 1, ATIP-0053 to ATIP-0055): the protocol fields, discovery,
 //! `tools/list`, the umbrella tools, tasks and the Skills extension.
 
 use std::collections::BTreeSet;
@@ -72,7 +72,7 @@ struct Guide {
 }
 
 impl Guide {
-    /// The guide's `SKILL.md` (MCP binding 5.3).
+    /// The guide's `SKILL.md` (ATIP-0053 1).
     fn file(&self) -> String {
         format!(
             "---\nname: {}\ndescription: {}\n---\n\n{}",
@@ -109,7 +109,7 @@ fn guides_of(reference: &Reference) -> Vec<Guide> {
     guides
 }
 
-/// The Skills extension's view of the guides (MCP binding 5.3).
+/// The Skills extension's view of the guides (ATIP-0053 1).
 fn skill_entries(guides: &[Guide]) -> Vec<Value> {
     guides
         .iter()
@@ -163,7 +163,7 @@ fn scenario_work<'r>(
     (scenario, work)
 }
 
-/// The answer to `subscriptions/listen` (MCP binding 7.2.4): the acknowledgement that lists no task id, then the graceful
+/// The answer to `subscriptions/listen` (ATIP-0055 2.4): the acknowledgement that lists no task id, then the graceful
 /// closure.
 fn subscription_problems(exchange: &Value) -> Vec<String> {
     let id = &exchange["request"]["id"];
@@ -173,7 +173,7 @@ fn subscription_problems(exchange: &Value) -> Vec<String> {
     if notes.len() != 1 || !same(&notes[0], &ack) {
         out.push(bad(
             SUBSCRIPTION_ACK,
-            format!("subscriptions/listen is acknowledged first by {ack}, and nothing else precedes the response (binding-mcp 7.2.4)"),
+            format!("subscriptions/listen is acknowledged first by {ack}, and nothing else precedes the response (ATIP-0055 2.4)"),
         ));
     }
     if !same(
@@ -182,7 +182,10 @@ fn subscription_problems(exchange: &Value) -> Vec<String> {
     ) {
         out.push(bad(
             SUBSCRIPTION_RESULT,
-            format!("the response to subscriptions/listen is the graceful closure {} (binding-mcp 7.2.4)", crate::mcp::subscription_closed(id)),
+            format!(
+                "the response to subscriptions/listen is the graceful closure {} (ATIP-0055 2.4)",
+                crate::mcp::subscription_closed(id)
+            ),
         ));
     }
     out
@@ -298,7 +301,7 @@ pub(crate) fn mcp_exchange(
         if !same(capabilities, &wanted) {
             out.push(bad(
                 DISCOVER,
-                format!("server/discover declares the capabilities {wanted} (ATIP-0012 3.1, MCP binding 5.1.4)"),
+                format!("server/discover declares the capabilities {wanted} (ATIP-0012 3.1, ATIP-0053 2.1, ATIP-0055 3.1)"),
             ));
         }
         if result["cacheScope"] != "public"
@@ -398,7 +401,7 @@ pub(crate) fn mcp_exchange(
                     )
                 })
             {
-                out.push(bad(TASK_CAPABILITY, format!("{method} without the Tasks extension is the JSON-RPC error -32021 with requiredCapabilities (binding-mcp 7.2.4)")));
+                out.push(bad(TASK_CAPABILITY, format!("{method} without the Tasks extension is the JSON-RPC error -32021 with requiredCapabilities (ATIP-0055 2.4)")));
             }
             return out;
         }
@@ -411,10 +414,10 @@ pub(crate) fn mcp_exchange(
                 out.push(if lookup_failed {
                     bad(
                         TASK_LOOKUP,
-                        "a monitor could not look at the id (it answered UNAVAILABLE or the like): the task is not unknown but the lookup failed, the JSON-RPC error -32603 (binding-mcp 7.2.4)",
+                        "a monitor could not look at the id (it answered UNAVAILABLE or the like): the task is not unknown but the lookup failed, the JSON-RPC error -32603 (ATIP-0055 2.4)",
                     )
                 } else {
-                    bad(TASK_UNKNOWN, "an unknown, lapsed or foreign taskId is the JSON-RPC error -32602 (binding-mcp 7.2.4)")
+                    bad(TASK_UNKNOWN, "an unknown, lapsed or foreign taskId is the JSON-RPC error -32602 (ATIP-0055 2.4)")
                 });
             }
             return out;
@@ -437,7 +440,7 @@ pub(crate) fn mcp_exchange(
         if !notes.is_empty() {
             out.push(bad(
                 PROGRESS,
-                "progress notifications are not sent on tasks (binding-mcp 7.2.3)",
+                "progress notifications are not sent on tasks (ATIP-0055 2.3)",
             ));
         }
         let Some(work) = work else {
@@ -459,7 +462,7 @@ pub(crate) fn mcp_exchange(
             out.push(bad(
                 TASK_STATUS,
                 format!(
-                    "a work in state {} is a task with status {status}, not {} (binding-mcp 7.2.3)",
+                    "a work in state {} is a task with status {status}, not {} (ATIP-0055 2.3)",
                     js_text(work.get("state")),
                     js_text(result.get("status"))
                 ),
@@ -490,7 +493,7 @@ pub(crate) fn mcp_exchange(
             if inner.is_some_and(|inner| inner.contains_key("resultType")) {
                 out.push(bad(
                     TASK_RESULT_TYPE,
-                    "the nested result of a completed task carries no resultType: resultType is a member of the tasks/get result itself (binding-mcp 7.2.3)",
+                    "the nested result of a completed task carries no resultType: resultType is a member of the tasks/get result itself (ATIP-0055 2.3)",
                 ));
             }
             match inner {
@@ -676,11 +679,11 @@ pub(crate) fn mcp_exchange(
         if !notes.is_empty() {
             out.push(bad(
                 PROGRESS,
-                "progress notifications are not sent on tasks (binding-mcp 7.2.3)",
+                "progress notifications are not sent on tasks (ATIP-0055 2.3)",
             ));
         }
         if !tasks_on {
-            out.push(bad(TASK_WITHOUT, "a task is returned only to a client that declared io.modelcontextprotocol/tasks on the request (binding-mcp 7.2.1)"));
+            out.push(bad(TASK_WITHOUT, "a task is returned only to a client that declared io.modelcontextprotocol/tasks on the request (ATIP-0055 2.1)"));
         } else if let (Some(work), Some(_)) =
             (work, operation.filter(|operation| has_async(operation)))
         {
@@ -798,7 +801,7 @@ pub(crate) fn mcp_exchange(
             .values()
             .any(|other| has_async(other) && other["async"]["monitor"] == operation_id);
     // the monitor's answer says the id is no work of the caller's with NOT_FOUND, EXPIRED or DENIED, or INVALID on
-    // /id; any other answer without meta.work is "could not look" (MCP binding 7.2.4)
+    // /id; any other answer without meta.work is "could not look" (ATIP-0055 2.4)
     if let Some(error) = error.filter(|_| watched && !envelope["meta"]["work"].is_object()) {
         let condition = condition_of(&js_text(error.get("code")));
         let not_mine = matches!(
@@ -939,7 +942,7 @@ pub(crate) fn mcp_exchange(
         out.extend(envelope_problems(catalog, envelope, Some(&judged)));
         out.extend(request_answer_problems(catalog, operation, inner, envelope));
     }
-    // a client that declared the Tasks extension gets a task for accepted work, never the plain envelope (MCP binding 7.2.1)
+    // a client that declared the Tasks extension gets a task for accepted work, never the plain envelope (ATIP-0055 2.1)
     if tasks_on
         && has_async(operation)
         && envelope["ok"] == true
@@ -947,7 +950,7 @@ pub(crate) fn mcp_exchange(
     {
         out.push(bad(
             TASK_EXPECTED,
-            "an async operation that accepted work answers a client that declared the Tasks extension with a CreateTaskResult (binding-mcp 7.2.1)",
+            "an async operation that accepted work answers a client that declared the Tasks extension with a CreateTaskResult (ATIP-0055 2.1)",
         ));
     }
     let streams = list(&operation["outputs"])

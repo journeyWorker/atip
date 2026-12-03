@@ -1,4 +1,4 @@
-//! The MCP driver (ATIP-0039, ATIP-0040, MCP binding 4 to 7; approaches/checker.md 3.5): the tool runs as an MCP server over stdio, started by
+//! The MCP driver (ATIP-0039, ATIP-0040, ATIP-0012 2.4 and 3.1, ATIP-0013 3, ATIP-0025 3.2, ATIP-0046 1, ATIP-0053 to ATIP-0055; approaches/checker.md 3.5): the tool runs as an MCP server over stdio, started by
 //! the fixture's `serve.mcp` entry once per sequence in its copy of the fixture state and stopped with its process group
 //! when the sequence is over. The driver speaks MCP `2026-07-28` alone (ATIP-0012 1.1): there is no handshake, every
 //! request carries the protocol version, the client's capabilities and its info in `_meta`, and a server is ready once
@@ -203,7 +203,7 @@ impl Raw {
         self
     }
 
-    /// The same request from a client that declares the Tasks extension (MCP binding 7.2.1).
+    /// The same request from a client that declares the Tasks extension (ATIP-0055 2.1).
     #[must_use]
     pub fn with_tasks(mut self) -> Raw {
         let meta = self.params.entry("_meta").or_insert_with(|| json!({}));

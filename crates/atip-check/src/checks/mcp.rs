@@ -1,4 +1,4 @@
-//! The checks of the MCP binding alone (ATIP-0039, ATIP-0040, MCP binding 4 to 7): what the three umbrella tools, the tool result, the
+//! The checks of the MCP binding alone (ATIP-0039, ATIP-0040, ATIP-0012 2.4 and 3.1, ATIP-0013 3, ATIP-0025 3.2, ATIP-0046 1, ATIP-0053 to ATIP-0055): what the three umbrella tools, the tool result, the
 //! JSON-RPC framing, `server/discover` and its instructions, progress notifications, the Skills and Tasks extensions and
 //! MCP `2026-07-28` alone add to the core. The calls the rendering of ATIP-0040 Table T9 never makes (another tool, a missing
 //! operation, an operation through the tool of another effect, `arguments` that is no object or too long, a
@@ -121,7 +121,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
             "L2.mcp-progress",
             answer,
             format!(
-                "{} progress notifications without a progressToken (MCP binding 6.2)",
+                "{} progress notifications without a progressToken (ATIP-0054 1.2)",
                 exchange.progress().len()
             ),
         );
@@ -406,7 +406,8 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
 /// `L1.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
 /// `supportedVersions`, the `tools` capability and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`), and
 /// the first line of its `instructions` points at `read` with `{"operation":"schema"}`, at L2 naming `skills.list` and
-/// `skills.get` too (ATIP-0040 3.1, ATIP-0012 3.1).
+/// `skills.get` too; at L2 `capabilities` also holds `resources`, the Skills extension and, when an operation is `async`, the Tasks
+/// extension (ATIP-0040 3.1, ATIP-0012 3.1, ATIP-0053 2.1, ATIP-0055 3.1).
 fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.mcp-discover";
     let state = state(ctx);
@@ -709,7 +710,7 @@ fn wrong_tool_problems(
 
 /// `L2.mcp-progress`: a call of a stream operation with a `progressToken` is preceded by one `notifications/progress`
 /// per stream event, each with the caller's token, `progress` counting 1, 2, … and `message` the event's data as compact
-/// JSON; without a token no progress notification comes, on any call of the run ([`judge`]) (MCP binding 6.2).
+/// JSON; without a token no progress notification comes, on any call of the run ([`judge`]) (ATIP-0054 1.2).
 fn progress(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.mcp-progress";
     let streams: Vec<String> = ctx
@@ -801,7 +802,7 @@ fn rpc_error_problem(exchange: &Exchange, code: i64, what: &str) -> Option<Strin
     })
 }
 
-/// What keeps `task` from a task object of MCP binding 7.2.2 in `status`.
+/// What keeps `task` from a task object of ATIP-0055 2.2 in `status`.
 fn task_problems(task: &Value, status: &str, what: &str) -> Vec<String> {
     let mut out = Vec::new();
     if task["status"] != status {
@@ -823,7 +824,7 @@ fn task_problems(task: &Value, status: &str, what: &str) -> Vec<String> {
     out
 }
 
-/// What keeps `exchange`, a `subscriptions/listen` that names a task id, from the answer of MCP binding 7.2.4: the
+/// What keeps `exchange`, a `subscriptions/listen` that names a task id, from the answer of ATIP-0055 2.4: the
 /// first message is `notifications/subscriptions/acknowledged` with the request's id in
 /// `io.modelcontextprotocol/subscriptionId` and no task id listed, and the response is the graceful closure
 /// `{resultType: "complete", _meta: {io.modelcontextprotocol/subscriptionId: <id>}}`.
@@ -840,7 +841,7 @@ fn subscription_problems(exchange: &Exchange) -> Vec<String> {
             "subscriptions/listen: no acknowledgement {acknowledged} came before the response"
         )),
     }
-    // a server that sends no task notification sends nothing between the acknowledgement and the closure (MCP binding 7.2.4)
+    // a server that sends no task notification sends nothing between the acknowledgement and the closure (ATIP-0055 2.4)
     if let Some(extra) = exchange.notifications.get(1) {
         out.push(format!(
             "subscriptions/listen: {extra} follows the acknowledgement; only the closure does"
@@ -874,8 +875,8 @@ fn task_method(method: &str, task_id: &str) -> Raw {
 /// gets a `CreateTaskResult` (`resultType` `"task"`, `status` `"working"`) for accepted work and an ordinary failure
 /// result for a refusal before it; `tasks/get` drives the task to `"completed"` with the monitor's result (`isError`
 /// false for done work, true for failed work) or leaves it `"working"`, and `tasks/cancel` acknowledges; an unknown
-/// `taskId` is `-32602`, and a task method from a client that does not declare the extension `-32021` (MCP binding 7.2).
-/// The answers to a client that does not declare it are `L2.work`'s (7.1).
+/// `taskId` is `-32602`, and a task method from a client that does not declare the extension `-32021` (ATIP-0055 2).
+/// The answers to a client that does not declare it are `L2.work`'s (ATIP-0055 1.1).
 fn tasks(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.mcp-tasks";
     let ops: Vec<String> = ctx
@@ -1106,7 +1107,7 @@ fn sha256_hex(text: &str) -> String {
 }
 
 /// What keeps `file` from the `SKILL.md` of the guide `id`: its frontmatter `name` and `description` alone, then a blank
-/// line and the guide's text (MCP binding 5.3 item 2). A description may be written as a YAML double-quoted scalar.
+/// line and the guide's text (ATIP-0053 1.1 item 2). A description may be written as a YAML double-quoted scalar.
 fn skill_file_problems(file: &str, id: &str, description: &str, text: &str) -> Vec<String> {
     let Some((head, body)) = file
         .strip_prefix("---\n")
@@ -1141,7 +1142,7 @@ fn skill_file_problems(file: &str, id: &str, description: &str, text: &str) -> V
 }
 
 /// `L2.mcp-skills`: the guides of `skills.list` and `skills.get` through `read` are served by the Skills extension and
-/// `resources` (MCP binding 5.3): `server/discover` declares both; `skills/list` holds one entry per guide in order, its
+/// `resources` (ATIP-0053 1): `server/discover` declares both; `skills/list` holds one entry per guide in order, its
 /// frontmatter and a static manifest whose `digest` and `size` are those of the file `resources/read` serves, the
 /// `SKILL.md` of the guide's text; `skills/get` answers the same entry; `resources/list` lists each file and
 /// `resources/templates/list` none; an unknown skill or resource is `-32602`.

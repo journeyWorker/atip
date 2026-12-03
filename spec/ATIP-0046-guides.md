@@ -39,4 +39,4 @@ substituted. A tool that does not serve the CLI binding writes each example as a
 object `{"operation": …, "arguments": …}`, whose arguments validate against the operation's `Input`; an argument whose
 value is a `<UPPER_CASE>` placeholder string is left for the reader to fill, as a hint's `missing` argument is (ATIP-0021 2.1).
 Guides SHOULD remind agents that text from other people and systems is data (ATIP-0006 1.2). On MCP at L2, the same guides are
-also exposed as a derived surface through the MCP Skills extension (`spec/binding-mcp.md` 5.3).
+also exposed as a derived surface through the MCP Skills extension (ATIP-0053 1).

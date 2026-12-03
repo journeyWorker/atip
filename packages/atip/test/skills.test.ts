@@ -1,5 +1,5 @@
 /**
- * A guide's files on MCP (binding-mcp 5.3), which the recorded session of examples/mcp/skills.json does not show: the
+ * A guide's files on MCP (ATIP-0053 1), which the recorded session of examples/mcp/skills.json does not show: the
  * full material as a second file `references/full.md`, and a description YAML would read as more than a string.
  */
 import { expect, test } from "bun:test";

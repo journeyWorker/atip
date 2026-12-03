@@ -57,3 +57,6 @@
 | ATIP-0050 | HTTP streams | draft | optional | tool | — | [ATIP-0050-http-streams.md](ATIP-0050-http-streams.md) |
 | ATIP-0051 | HTTP accepted work | draft | optional | tool | — | [ATIP-0051-http-accepted-work.md](ATIP-0051-http-accepted-work.md) |
 | ATIP-0052 | Derived OpenAPI document | draft | mandatory | tool | — | [ATIP-0052-http-openapi.md](ATIP-0052-http-openapi.md) |
+| ATIP-0053 | MCP Skills extension | draft | mandatory | tool | — | [ATIP-0053-mcp-skills.md](ATIP-0053-mcp-skills.md) |
+| ATIP-0054 | MCP progress notifications | draft | optional | tool | — | [ATIP-0054-mcp-progress.md](ATIP-0054-mcp-progress.md) |
+| ATIP-0055 | MCP Tasks extension | draft | optional | tool, host | — | [ATIP-0055-mcp-tasks.md](ATIP-0055-mcp-tasks.md) |

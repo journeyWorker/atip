@@ -57,6 +57,9 @@
 - 2026-12-03 · ATIP-0050@1.0 · first numbered draft: how stream items travel as Server-Sent Events, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0051@1.0 · first numbered draft: how accepted work answers `202` with `Location`, and how a monitor's wait maps to a status, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0052@1.0 · first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0053@1.0 · first numbered draft: how the guides are also served through the MCP Skills extension, with the capabilities and the refusal that go with it, moved from the MCP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0054@1.0 · first numbered draft: how a stream is returned over MCP and how its events, and the wait of a monitor, are reported through `notifications/progress`, moved from the MCP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0055@1.0 · first numbered draft: how accepted work is served as an MCP task when the client declares the Tasks extension, and through the monitor when it does not, moved from the MCP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

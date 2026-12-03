@@ -337,7 +337,7 @@ pub const CHECKS: [Def; 88] = [
         2,
         M,
         false,
-        &["ATIP-0045 1", "ATIP-0048 1", "mcp 6.1"],
+        &["ATIP-0045 1", "ATIP-0048 1", "ATIP-0054 1.1"],
     ),
     def("L2.batch", 2, M, false, &["ATIP-0047 2"]).on(CLI),
     def("L2.skills", 2, M, false, &["ATIP-0046 1", "ATIP-0035 3"]),
@@ -495,7 +495,12 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         true,
-        &["ATIP-0040 3.1", "ATIP-0012 3.1"],
+        &[
+            "ATIP-0040 3.1",
+            "ATIP-0012 3.1",
+            "ATIP-0053 2.1",
+            "ATIP-0055 3.1",
+        ],
     )
     .on(MCP),
     def(
@@ -512,9 +517,16 @@ pub const CHECKS: [Def; 88] = [
         ],
     )
     .on(MCP),
-    def("L2.mcp-progress", 2, M, false, &["mcp 6.2"]).on(MCP),
-    def("L2.mcp-tasks", 2, M, false, &["mcp 7.1", "mcp 7.2"]).on(MCP),
-    def("L2.mcp-skills", 2, M, false, &["mcp 5.3"]).on(MCP),
+    def("L2.mcp-progress", 2, M, false, &["ATIP-0054 1.2"]).on(MCP),
+    def(
+        "L2.mcp-tasks",
+        2,
+        M,
+        false,
+        &["ATIP-0055 1.1", "ATIP-0055 2"],
+    )
+    .on(MCP),
+    def("L2.mcp-skills", 2, M, false, &["ATIP-0053 1"]).on(MCP),
     def(
         "L1.parity-catalog",
         1,
