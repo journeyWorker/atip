@@ -8,9 +8,8 @@ versions are at the top.
 - **`L1.paging` no longer fails a tool for accepting its own default.** To test that a cursor is bound to its arguments
   the checker sends the next-page step with one argument changed. For an enum left out of the step it chose the first
   possible value, which is the same request when that value is the argument's `default`; a tool that binds its cursor to
-  the arguments as given answered the page and failed the check. The checker now changes an argument only to a value
-  other than the one it has, given or by default (ATIP-0028 1.2; issue #80). The same holds for a boolean whose default
-  is `true`.
+  the arguments with defaults filled in answered the page and failed the check. The checker now changes an enum only to
+  a value other than the one it has, given or by default (ATIP-0028 1.2; issue #80).
 
 ## Checker atip-check 0.5.1 (2026-12-03)
 

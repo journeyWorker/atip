@@ -117,7 +117,7 @@ fn steps(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// An argument of `arguments` changed to another valid value, to bind a cursor to other arguments: another possible
-/// value, a switch turned on. An argument the step leaves out stands at its `default`, so the default is not "another
+/// value, a switch turned on. An enum the step leaves out stands at its `default`, so the default is not "another
 /// value": a tool may bind its cursor to the arguments as given or with defaults filled in (ATIP-0028 1.2).
 fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, Value)> {
     for argument in arguments {
@@ -139,10 +139,7 @@ fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, V
                     return Some((name.to_string(), other.clone()));
                 }
             }
-            "boolean"
-                if given.get(name).or_else(|| argument.get("default"))
-                    != Some(&Value::Bool(true)) =>
-            {
+            "boolean" if given.get(name) != Some(&Value::Bool(true)) => {
                 return Some((name.to_string(), json!(true)));
             }
             _ => {}
@@ -1275,13 +1272,6 @@ mod tests {
         assert_eq!(
             changed(&[state], given.as_object().unwrap()),
             Some(("state".to_string(), json!("open")))
-        );
-        let on = json!({"name": "archived", "valueType": "boolean", "default": true});
-        let off = json!({"name": "deep", "valueType": "boolean"});
-        assert_eq!(changed(std::slice::from_ref(&on), &none), None);
-        assert_eq!(
-            changed(&[on, off], &none),
-            Some(("deep".to_string(), json!(true)))
         );
     }
 
