@@ -12,7 +12,7 @@ versions are at the top.
   a value other than the one it has, given or by default (ATIP-0028 1.2; issue #80).
 - **`L2.guide-commands` reads a guide line as the shell does.** A fenced command line is split into words by the shell's
   quoting, so `--title "Add login"` and `--input '[{…}]'` are one argument each; a line ending in `\` continues on the
-  next. A line with an unquoted pipe, redirect, `;`, `&`, backquote or `$(`, or an unterminated quote, is not judged.
+  next. A line with an unquoted pipe, redirect, `;`, `&`, backquote or `$(`, or an unterminated quote, is not judged and is named in a note; unquoted `<lowercase>` text reads as a redirect, so its line is not judged either.
   Before, a line was split at every space, and any line holding `>`, which every `<PLACEHOLDER>` does, was skipped:
   such lines are judged now, and a guide line with a placeholder that does not parse fails where it passed. A fenced
   JSON object without `operation` (a sample answer, a manifest) is no invocation and is not judged; a step may carry

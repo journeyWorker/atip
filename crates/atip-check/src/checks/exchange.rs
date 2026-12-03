@@ -1140,13 +1140,16 @@ fn shell_words(line: &str) -> Result<Vec<String>, &'static str> {
 /// What keeps a guide line that is a step, `{"operation": …, "arguments": …}`, from being a request of `catalog` (ATIP-0046 1.2, ATIP-0021 1.1): the operation is one of the catalog, and the arguments validate against its `Input` and constraints. An
 /// argument whose value is a `<UPPER_CASE>` placeholder is the reader's to fill: it is left out and not required, and
 /// the constraints are then not judged, as for a hint's `missing` (ATIP-0021 2.1). A step may carry `x-` members
-/// (`schema/step.schema.json`). `None` for a line that is no invocation: no JSON object, or one without `operation`
-/// (a sample answer or a manifest in a fence).
+/// (`schema/step.schema.json`). `None` for a line that is no invocation: no JSON object, or one with neither
+/// `operation` nor `arguments` (a sample answer or a manifest in a fence).
 fn step_problems(catalog: &atip::Catalog, line: &str) -> Option<Vec<String>> {
     let Ok(Value::Object(step)) = serde_json::from_str::<Value>(line) else {
         return None;
     };
-    let id = step.get("operation")?;
+    if !step.contains_key("operation") && !step.contains_key("arguments") {
+        return None;
+    }
+    let id = step.get("operation").unwrap_or(&Value::Null);
     if let Some(other) = step.keys().find(|key| {
         !matches!(key.as_str(), "operation" | "arguments" | "reason") && !is_extension(key)
     }) {
@@ -1203,25 +1206,8 @@ fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
     let cli = ctx.binding == atip::Binding::Cli;
     let mut seen = BTreeSet::new();
     for text in texts {
-        let mut fenced = false;
-        let mut pending = String::new();
-        for raw in text.lines() {
-            if raw.trim_start().starts_with("```") {
-                fenced = !fenced;
-                pending.clear();
-                continue;
-            }
-            if !fenced {
-                continue;
-            }
-            let raw = raw.trim();
-            if let Some(head) = raw.strip_suffix('\\') {
-                pending.push_str(head);
-                pending.push(' ');
-                continue;
-            }
-            let joined = std::mem::take(&mut pending) + raw;
-            let line = joined.trim();
+        for line in fenced_lines(text) {
+            let line = line.as_str();
             if !seen.insert(line.to_string()) {
                 continue;
             }
@@ -1244,8 +1230,12 @@ fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
             let Some(rest) = line.strip_prefix(&prefix) else {
                 continue;
             };
-            let Ok(words) = filled(rest) else {
-                continue;
+            let words = match filled(rest) {
+                Ok(words) => words,
+                Err(why) => {
+                    ctx.note(ID, format!("the guide line `{line}` is not judged: {why}"));
+                    continue;
+                }
             };
             if !cli {
                 ctx.note(
@@ -1270,6 +1260,33 @@ fn guide_commands(ctx: &mut Ctx<'_>, texts: &[String]) {
             ctx.judged(ID);
         }
     }
+}
+
+/// The lines inside the fences of `text`, trimmed, a line ending in `\` joined with the next by one space; a fence
+/// ends a pending continuation.
+fn fenced_lines(text: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut fenced = false;
+    let mut pending = String::new();
+    for raw in text.lines() {
+        if raw.trim_start().starts_with("```") {
+            fenced = !fenced;
+            pending.clear();
+            continue;
+        }
+        if !fenced {
+            continue;
+        }
+        let raw = raw.trim();
+        if let Some(head) = raw.strip_suffix('\\') {
+            pending.push_str(head.trim_end());
+            pending.push(' ');
+            continue;
+        }
+        let joined = std::mem::take(&mut pending) + raw;
+        lines.push(joined.trim().to_string());
+    }
+    lines
 }
 
 /// Whether `key` is a tool's extension member, `^x-[a-z][a-z0-9-]*$` (`schema/step.schema.json`).
@@ -1350,7 +1367,7 @@ fn effects(ctx: &mut Ctx<'_>) -> Res<()> {
 mod tests {
     use serde_json::json;
 
-    use super::{changed, filled, step_problems};
+    use super::{changed, fenced_lines, filled, step_problems};
 
     #[test]
     fn an_argument_left_at_its_default_is_not_changed_to_that_default() {
@@ -1435,6 +1452,19 @@ mod tests {
         assert_eq!(filled("show <a b>"), Err("a shell operator"));
         assert_eq!(filled("list | head"), Err("a shell operator"));
         assert_eq!(filled("get --id \"open"), Err("an unterminated quote"));
+        assert_eq!(
+            filled("tag --note ''"),
+            Ok(vec!["tag".into(), "--note".into(), String::new()])
+        );
+    }
+
+    #[test]
+    fn a_line_ending_in_a_backslash_continues_until_a_fence_ends_it() {
+        let text = "```sh\nfake items find \\\n  --name alpha\nfake items find \\\n```\n```\nfake quota\n```";
+        assert_eq!(
+            fenced_lines(text),
+            ["fake items find --name alpha", "fake quota"]
+        );
     }
 
     #[test]
@@ -1461,5 +1491,9 @@ mod tests {
             r#"{"operation":"items.find","arguments":{},"extra":1}"#
         )
         .is_some_and(|found| !found.is_empty()));
+        assert!(
+            step_problems(&catalog, r#"{"operaton":"items.find","arguments":{}}"#)
+                .is_some_and(|found| !found.is_empty())
+        );
     }
 }
