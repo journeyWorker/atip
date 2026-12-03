@@ -18,6 +18,7 @@
 //   X3  the level a header states (`x-level`)
 //   X4  the minors of a wire contract (ATIP-0004 5): spec/MINORS.md, the list of each open minor, is generated from the headers;
 //       a closed minor is written once in the specification of versions, and its rows must hold
+//   X5  a specification that owns a row of a registry names that registry in `registers` (ATIP-0000 3.3; R5 holds the other way)
 //
 // Fixtures. Each directory of scripts/fixtures/specs/ is a set of files laid over the files of `valid/`. Its file `expect` lists,
 // one per line, every problem the check must find in it, as the check words it (rule, file, message; empty for a valid set); the
@@ -420,7 +421,7 @@ const slugsOf = (root: Root): string[] => {
 
 // ---- the check ----
 type Result = { problems: string[]; notes: string[] }
-const RULE_ORDER = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "X1", "X2", "X3", "X4"]
+const RULE_ORDER = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "X1", "X2", "X3", "X4", "X5"]
 const PINNED_REFERENCE = /^[\w.-]+\/[\w.-]+@[0-9a-f]{7,64}$/
 
 const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[]): Result => {
@@ -593,6 +594,12 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
     const have = head.read(`spec/${file}`)
     if (have === undefined) bad("R4", `spec/${file}`, "does not exist; run scripts/specs.ts --write")
     else if (have !== text) bad("R4", `spec/${file}`, "differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)")
+  }
+
+  // X5: the owner of a row names the row's registry in `registers`
+  for (const s of specs) {
+    const named = listOf(s.header["registers"])
+    for (const name of new Set(owned(s.id).map(({ registry }) => registry))) if (!named.includes(name)) bad("X5", `spec/${s.file}`, `owns a row of ${name} and does not name it in registers`)
   }
 
   // X4: the minors of a wire contract: spec/MINORS.md is what the headers give, and a closed minor is a list that holds
