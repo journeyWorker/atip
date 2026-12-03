@@ -4,7 +4,7 @@ Date: 2026-12-03 · Version: 2.0 (draft) · Where: `CHANGELOG.md`, `README.md`, 
 
 The owner was asked (decision queue ticket 92, 2026-12-03):
 
-> atip: 릴리스 때 번호 문서의 상태와 minor 2.0을 닫는 시점
+> 패키지를 릴리스할 때 번호 문서들이 어떤 상태여야 하고, minor 2.0의 목록은 언제 닫겠소?
 
 and chose the option:
 
