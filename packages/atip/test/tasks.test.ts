@@ -1,5 +1,5 @@
 /**
- * Which monitor answers a `taskId` (binding-mcp 7.2.4), beyond what the recorded session of examples/mcp/tasks.json
+ * Which monitor answers a `taskId` (ATIP-0055 2.4), beyond what the recorded session of examples/mcp/tasks.json
  * shows: a task is the first monitor answer that carries `meta.work` with that id, and a monitor that could not look
  * makes the id unreachable, never unknown.
  */

@@ -20,7 +20,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 ## 1. Structured mode tool result (Table T4)
 
 1.1. Every `tools/call` response of an umbrella tool (other than a `CreateTaskResult` when an `async` operation accepts work
-for a task-capable client, `spec/binding-mcp.md` 7.2) returns a JSON-RPC `result` object carrying the entire ATIP response envelope
+for a task-capable client, ATIP-0055 2) returns a JSON-RPC `result` object carrying the entire ATIP response envelope
 (`schema/envelope.schema.json`, ATIP-0001 1) in two places simultaneously:
 
 1. `result.structuredContent`: the ATIP response envelope as a parsed JSON object (`{ok, data|error, meta}`).
@@ -28,7 +28,7 @@ for a task-capable client, `spec/binding-mcp.md` 7.2) returns a JSON-RPC `result
    `[{"type": "text", "text": "<compact UTF-8 JSON of the exact same envelope>"}]`, so that MCP hosts that forward only
    `content` text blocks to the model deliver the full envelope unchanged.
 
-1.2. Every result of `tools/call` (except a `CreateTaskResult`, which has `resultType: "task"`, `spec/binding-mcp.md` 7.2), `tools/list`,
+1.2. Every result of `tools/call` (except a `CreateTaskResult`, which has `resultType: "task"`, ATIP-0055 2), `tools/list`,
 `server/discover`, `skills/list`, `skills/get`, `resources/list`, `resources/templates/list`, `resources/read`,
 `tasks/get`, `tasks/update` and `tasks/cancel` carries `resultType: "complete"`, which MCP `2026-07-28` requires; no result of the MCP binding ever has `resultType: "input_required"` (ATIP-0039 2.4). `atip/2` defines no member of `result._meta`.
 MCP recommends `_meta["io.modelcontextprotocol/serverInfo"]` (the server's name and version) on every result; it is
@@ -60,7 +60,7 @@ so that the model receives the structured ATIP failure envelope and can self-cor
 | Outcome, condition or core code | `ok` | `error.refused` | MCP response |
 |---|---|---|---|
 | Success (`ok: true`, including preview, dry run, and monitor without `wait`) | `true` | — | JSON-RPC `result` (`resultType: "complete"`) with `isError: false` (or `isError` omitted), `structuredContent` and `content[0].text` holding the success envelope |
-| Accepted async start (`ok: true`, `async` operation, `spec/binding-mcp.md` 7) | `true` | — | When client declared `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`, `spec/binding-mcp.md` 7.2); otherwise: JSON-RPC `result` (`resultType: "complete"`) with `isError: false` and the accepted envelope |
+| Accepted async start (`ok: true`, `async` operation, ATIP-0055 1 and 2) | `true` | — | When client declared `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`, ATIP-0055 2); otherwise: JSON-RPC `result` (`resultType: "complete"`) with `isError: false` and the accepted envelope |
 | Any failure of a call of an umbrella tool, a wrong tool (`WRONG_TOOL`) and an unknown or missing operation included (`INVALID`, `REQUIRED`, `NOT_FOUND`, `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED`, `DENIED`, `UNSUPPORTED`, `TOO_LARGE`, `LIMITED`, `CORRUPT`, `UNAVAILABLE`, `FAILED`, `INCOMPLETE`, `TIMEOUT`, `INTERNAL`, `UNVERIFIABLE`, `INPUT_TOO_LARGE`, `PLAN_STALE`, `CURSOR_INVALID`, `IDEMPOTENCY_KEY_CONFLICT`) | `false` | `true` or `false` (per condition) | JSON-RPC `result` (`resultType: "complete"`) with `isError: true`, `structuredContent` and `content[0].text` holding the failure envelope |
 | `AUTHENTICATION_REQUIRED` | `false` | `true` | Over stdio (or when handled inside `tools/call`): JSON-RPC `result` with `isError: true` and the failure envelope; over HTTP transport: as MCP HTTP authorization specifies (HTTP 401 with `WWW-Authenticate` and the failure envelope) |
 | `params.name` is none of the three tool names (ATIP-0040 1.2) | `false` | `true` | JSON-RPC `error` with `code: -32602` (`Invalid params`) and `error.data` set to the ATIP failure envelope (`OPERATION_NOT_FOUND`) |

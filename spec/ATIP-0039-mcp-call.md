@@ -52,7 +52,7 @@ control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`), 
 
 2.3. **`_meta` and credentials.** Besides the protocol fields of ATIP-0012 2, the only field of `params._meta` this binding
 uses is `progressToken` (when the caller requests progress notifications for a stream or a monitor wait through `read`,
-`spec/binding-mcp.md` 6.2 and 7.1). Credentials arrive through the MCP transport's authorization mechanism (or the local process environment over
+ATIP-0054 1.2 and 2.1). Credentials arrive through the MCP transport's authorization mechanism (or the local process environment over
 stdio), never as members of `params.arguments` or of the input document (ATIP-0007 1.1).
 
 2.4. **No mid-call prompts or input-required results.** An ATIP MCP server MUST NOT answer any request with a result
@@ -62,7 +62,7 @@ tool result envelope (ATIP-0024 1.1, ATIP-0041 1).
 
 ## 3. Framing failures (Table T10)
 
-The rows of Table T10 of `spec/binding-mcp.md` 4.2 that answer a `tools/call` are these. The rows for the JSON-RPC errors of a malformed request are in `ATIP-0012` 2.4, and the rows for the task methods and the skill URIs stay in `spec/binding-mcp.md` 4.2.
+The rows of the table of framing failures of the MCP binding that answer a `tools/call` are these. The rows for the JSON-RPC errors of a malformed request are in `ATIP-0012` 2.4, and the rows for the task methods and the skill URIs are in `ATIP-0055` 4 and `ATIP-0053` 3.
 
 | Situation | MCP response |
 |---|---|

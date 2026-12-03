@@ -60,3 +60,6 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0050` | 1.0 | draft | HTTP streams |
 | `ATIP-0051` | 1.0 | draft | HTTP accepted work |
 | `ATIP-0052` | 1.0 | draft | Derived OpenAPI document |
+| `ATIP-0053` | 1.0 | draft | MCP Skills extension |
+| `ATIP-0054` | 1.0 | draft | MCP progress notifications |
+| `ATIP-0055` | 1.0 | draft | MCP Tasks extension |

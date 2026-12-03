@@ -11,10 +11,10 @@
 //!   `_meta`; another revision is `-32022`.
 //! - **Discovery** ([`discover_result`], ATIP-0012 3.1) with the capabilities of the level, and the `instructions` whose first
 //!   line points at `read` with `{"operation":"schema"}` ([`instructions`]).
-//! - **Skills** ([`Skills`], 5.3): each guide as `skill://<id>/SKILL.md` (and `references/full.md`), with its static
+//! - **Skills** ([`Skills`], ATIP-0053 1): each guide as `skill://<id>/SKILL.md` (and `references/full.md`), with its static
 //!   manifest of SHA-256 digests and sizes, through `skills/list`, `skills/get`, `resources/list`,
 //!   `resources/templates/list` and `resources/read`.
-//! - **Tasks** (7.2): [`find_task`] looks a `taskId` up through the monitors, an answer is the task only when its
+//! - **Tasks** (ATIP-0055 2): [`find_task`] looks a `taskId` up through the monitors, an answer is the task only when its
 //!   `meta.work.id` equals the id, and the id is unknown (`-32602`) only when every monitor said it is no work the caller
 //!   may see; [`task_result`] is a task object, the nested `result` without `resultType`. A task gets no progress.
 
@@ -206,9 +206,9 @@ pub enum Refusal {
 pub const INVALID_PARAMS: i64 = -32602;
 /// The JSON-RPC error code of a method the server does not answer.
 pub const METHOD_NOT_FOUND: i64 = -32601;
-/// The JSON-RPC error code of an internal error, such as a task lookup that could not look (MCP binding 7.2.4).
+/// The JSON-RPC error code of an internal error, such as a task lookup that could not look (ATIP-0055 2.4).
 pub const INTERNAL_ERROR: i64 = -32603;
-/// The JSON-RPC error code of a task method from a client that did not declare the Tasks extension (7.2.4).
+/// The JSON-RPC error code of a task method from a client that did not declare the Tasks extension (ATIP-0055 2.4).
 pub const MISSING_REQUIRED_CLIENT_CAPABILITY: i64 = -32021;
 
 /// The MCP revision the binding speaks, and the only one (ATIP-0012 1.1).
@@ -221,9 +221,9 @@ pub const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 pub const SERVER_INFO_KEY: &str = "io.modelcontextprotocol/serverInfo";
 /// The JSON-RPC error code of a request of another revision (ATIP-0012 2.2): `UnsupportedProtocolVersion`.
 pub const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
-/// The Tasks extension (MCP binding 7.2).
+/// The Tasks extension (ATIP-0055 2).
 pub const TASKS: &str = "io.modelcontextprotocol/tasks";
-/// The Skills extension (MCP binding 5.3).
+/// The Skills extension (ATIP-0053 1).
 pub const SKILLS: &str = "io.modelcontextprotocol/skills";
 
 /// A JSON-RPC error object.
@@ -260,12 +260,12 @@ pub fn protocol_error(params: &Value) -> Option<Value> {
     })
 }
 
-/// Whether a request's client capabilities declare the Tasks extension (MCP binding 7.2.1).
+/// Whether a request's client capabilities declare the Tasks extension (ATIP-0055 2.1).
 pub fn declares_tasks(params: &Value) -> bool {
     params["_meta"][CAPABILITIES_KEY]["extensions"][TASKS].is_object()
 }
 
-/// The `-32021` error of a task method from a client that did not declare the Tasks extension (MCP binding 7.2.4).
+/// The `-32021` error of a task method from a client that did not declare the Tasks extension (ATIP-0055 2.4).
 pub fn tasks_required() -> Value {
     rpc_error(
         MISSING_REQUIRED_CLIENT_CAPABILITY,
@@ -290,7 +290,7 @@ pub fn monitors(catalog: &Catalog) -> Vec<&str> {
     out
 }
 
-/// The capabilities of `server/discover` (ATIP-0012 3.1, MCP binding 5.1.4): `tools`; at L2 `resources` and the Skills extension, and
+/// The capabilities of `server/discover` (ATIP-0012 3.1, ATIP-0053 2.1, ATIP-0055 3.1): `tools`; at L2 `resources` and the Skills extension, and
 /// the Tasks extension when an operation accepts work.
 pub fn capabilities(catalog: &Catalog) -> Value {
     let mut capabilities = json!({"tools": {}});
@@ -331,7 +331,7 @@ pub fn call_result(envelope: &Value) -> Value {
     result
 }
 
-/// A `CallToolResult` as a task's `result` carries it (MCP binding 7.2.3): no `resultType`.
+/// A `CallToolResult` as a task's `result` carries it (ATIP-0055 2.3): no `resultType`.
 fn nested_result(envelope: &Value) -> Value {
     json!({
         "content": [{"type": "text", "text": line(envelope)}],
@@ -345,19 +345,19 @@ pub const SUBSCRIPTION_ID_KEY: &str = "io.modelcontextprotocol/subscriptionId";
 
 /// The first message of the answer to a `subscriptions/listen` request with the id `request_id`: the notification
 /// `notifications/subscriptions/acknowledged` that lists no task id, since this binding sends no `notifications/tasks`
-/// (MCP binding 7.2.4).
+/// (ATIP-0055 2.4).
 pub fn subscription_acknowledged(request_id: &Value) -> Value {
     json!({"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged",
         "params": {"_meta": {SUBSCRIPTION_ID_KEY: request_id}, "notifications": {"taskIds": []}}})
 }
 
 /// The result of a `subscriptions/listen` request with the id `request_id`: the graceful closure that follows the
-/// acknowledgement (MCP binding 7.2.4).
+/// acknowledgement (ATIP-0055 2.4).
 pub fn subscription_closed(request_id: &Value) -> Value {
     json!({"resultType": "complete", "_meta": {SUBSCRIPTION_ID_KEY: request_id}})
 }
 
-/// The `notifications/progress` of the `count`-th stream event `data` for the caller's `token` (MCP binding 6.2).
+/// The `notifications/progress` of the `count`-th stream event `data` for the caller's `token` (ATIP-0054 1.2).
 pub fn progress(token: &Value, count: u64, data: &Value) -> Value {
     json!({"jsonrpc": "2.0", "method": "notifications/progress",
         "params": {"progressToken": token, "progress": count, "message": line(data)}})
@@ -534,7 +534,7 @@ fn yaml_scalar(text: &str) -> String {
     out
 }
 
-/// The guides as the MCP Skills extension serves them (MCP binding 5.3).
+/// The guides as the MCP Skills extension serves them (ATIP-0053 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skills {
     guides: Vec<Guide>,
@@ -596,7 +596,7 @@ impl Skills {
         result
     }
 
-    /// The result of a method of the Skills extension or of resources (MCP binding 5.3 steps 4 and 5), or the JSON-RPC
+    /// The result of a method of the Skills extension or of resources (ATIP-0053 1.1 steps 4 and 5), or the JSON-RPC
     /// error of an unknown URI (`-32602`); `None` for another method.
     ///
     /// # Errors
@@ -649,7 +649,7 @@ impl Skills {
     }
 }
 
-/// The deployment's settings of the tasks it reports (MCP binding 7.2.2).
+/// The deployment's settings of the tasks it reports (ATIP-0055 2.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TaskSettings {
     /// How long a task is kept from its creation; `None` states nothing (`ttlMs: null`).
@@ -658,7 +658,7 @@ pub struct TaskSettings {
     pub poll_interval_ms: Option<u64>,
 }
 
-/// The task object of the work `work` (`meta.work`) in `status` (MCP binding 7.2.2).
+/// The task object of the work `work` (`meta.work`) in `status` (ATIP-0055 2.2).
 pub fn task(work: &Value, status: &str, settings: TaskSettings) -> Value {
     let mut task = json!({"taskId": work["id"], "status": status, "createdAt": work["createdAt"],
         "lastUpdatedAt": work["updatedAt"], "ttlMs": settings.ttl_ms});
@@ -669,7 +669,7 @@ pub fn task(work: &Value, status: &str, settings: TaskSettings) -> Value {
 }
 
 /// The `CreateTaskResult` of an `async` operation that accepted work, for a client that declared the Tasks extension
-/// (MCP binding 7.2.1): `resultType: "task"` and the task, `working`. `None` when the envelope reports no accepted work.
+/// (ATIP-0055 2.1): `resultType: "task"` and the task, `working`. `None` when the envelope reports no accepted work.
 pub fn create_task_result(envelope: &Value, settings: TaskSettings) -> Option<Value> {
     let work = &envelope["meta"]["work"];
     if envelope["ok"] != true || !work.is_object() {
@@ -680,7 +680,7 @@ pub fn create_task_result(envelope: &Value, settings: TaskSettings) -> Option<Va
     Some(result)
 }
 
-/// Whether a monitor's answer says the id is no work the caller may see (MCP binding 7.2.4): a refusal whose condition
+/// Whether a monitor's answer says the id is no work the caller may see (ATIP-0055 2.4): a refusal whose condition
 /// is `NOT_FOUND`, `EXPIRED` or `DENIED`, or `INVALID` with `field` `/id`.
 pub fn not_mine(envelope: &Value) -> bool {
     let error = &envelope["error"];
@@ -694,7 +694,7 @@ pub fn not_mine(envelope: &Value) -> bool {
     }
 }
 
-/// What a task lookup found (MCP binding 7.2.4).
+/// What a task lookup found (ATIP-0055 2.4).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Lookup<'m> {
     /// The monitor whose answer carries `meta.work` with this id, and that work.
@@ -706,7 +706,7 @@ pub enum Lookup<'m> {
     Unreachable(Option<String>),
 }
 
-/// Looks the task `task_id` up (MCP binding 7.2.4): asks each monitor in order for `{id: task_id}` without waiting
+/// Looks the task `task_id` up (ATIP-0055 2.4): asks each monitor in order for `{id: task_id}` without waiting
 /// (`ask` returns its envelope, `None` when the monitor cannot be called so, such as one that also needs `parent`); the
 /// first answer whose `meta.work.id` equals the id is the task. No other answer identifies a task, a refusal included.
 pub fn find_task<'m>(
@@ -762,7 +762,7 @@ pub fn lookup_error(lookup: &Lookup<'_>) -> Option<Value> {
     }
 }
 
-/// The `tasks/get` result of the work `work` (MCP binding 7.2.2, 7.2.3): `working` and `cancelled` as they are; an
+/// The `tasks/get` result of the work `work` (ATIP-0055 2.2, 2.3): `working` and `cancelled` as they are; an
 /// ended work `completed` with `result` the monitor's answer to a wait (`waited`, which ends at once), the nested result
 /// without `resultType`.
 pub fn task_result(work: &Value, waited: Option<&Value>, settings: TaskSettings) -> Value {

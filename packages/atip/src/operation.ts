@@ -277,7 +277,7 @@ export interface OperationContext<Event = never> {
   /** What the operation's `context` resolver returned for this request (ATIP-0001 1.6): the answer's `meta.context`. */
   readonly context?: JsonObject;
   /**
-   * Reports how a wait on accepted work goes, such as the work's state each time it changes (binding-mcp 7.1): MCP
+   * Reports how a wait on accepted work goes, such as the work's state each time it changes (ATIP-0054 2.1): MCP
    * sends each report as a `notifications/progress` when the caller gave a `progressToken`; the CLI and HTTP drop it.
    */
   readonly progress: (message: string) => void;

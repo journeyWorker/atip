@@ -31,7 +31,7 @@ const TOOLS_LIST_TTL_MS = 60_000;
 const DISCOVER_TTL_MS = 60_000;
 /** How long a client may keep the guides of the Skills extension and their resources: an hour. */
 const SKILLS_TTL_MS = 3_600_000;
-/** The Skills extension (binding-mcp 5.3). */
+/** The Skills extension (ATIP-0053 1). */
 const SKILLS = "io.modelcontextprotocol/skills";
 
 /**
@@ -50,7 +50,7 @@ export interface McpHandlerOptions {
   /** The authenticated caller of the connection, when the transport has one. */
   readonly caller?: string;
   /**
-   * The deployment's settings of the tasks it reports (binding-mcp 7.2.2): `ttlMs`, how long a task is kept from its
+   * The deployment's settings of the tasks it reports (ATIP-0055 2.2): `ttlMs`, how long a task is kept from its
    * creation (`null`, the default: not stated), and `pollIntervalMs`, how often a client should poll (omitted unless set).
    *
    * A task is the work an `async` operation accepted, and `taskId` is its `meta.work.id`; `tasks/get`, `tasks/update`
@@ -63,10 +63,10 @@ export interface McpHandlerOptions {
   readonly tasks?: { readonly ttlMs?: number | null; readonly pollIntervalMs?: number };
 }
 
-/** The Tasks extension (binding-mcp 7.2). */
+/** The Tasks extension (ATIP-0055 2). */
 const TASKS = "io.modelcontextprotocol/tasks";
 const SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId";
-/** The JSON-RPC error of a task method called by a client without the Tasks extension (binding-mcp 7.2.4). */
+/** The JSON-RPC error of a task method called by a client without the Tasks extension (ATIP-0055 2.4). */
 const MISSING_REQUIRED_CLIENT_CAPABILITY = -32021;
 
 /** A JSON-RPC message the server sends: a response, or a notification before it. */
@@ -101,7 +101,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   const instructions = `${tool.name}: call the tool \`read\` with {"operation":"schema"} to learn every operation, argument and error${
     level === "L2" ? `; the guides are \`read\` with {"operation":"skills.list"} and {"operation":"skills.get"}` : ""
   }. Every answer is one envelope in structuredContent.`;
-  /** The monitors of the catalog's `async` operations, in declared order: a task is the work one of them reports (7.2). */
+  /** The monitors of the catalog's `async` operations, in declared order: a task is the work one of them reports (ATIP-0055 2). */
   const monitors = [
     ...new Set(
       [...catalog.operations.values()].flatMap((operation) => {
@@ -110,7 +110,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       }),
     ),
   ];
-  /** What the server offers (ATIP-0012 3.1, MCP binding 5.1.4): the three tools, which never change; at L2 the guides as skills and
+  /** What the server offers (ATIP-0012 3.1, ATIP-0053 2.1, ATIP-0055 3.1): the three tools, which never change; at L2 the guides as skills and
    * resources, and the Tasks extension when an operation accepts work. */
   const l2 = level === "L2";
   const tasksOffered = l2 && monitors.length > 0;
@@ -118,7 +118,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     tools: {},
     ...(l2 ? { resources: {}, extensions: { [SKILLS]: {}, ...(tasksOffered ? { [TASKS]: {} } : {}) } } : {}),
   };
-  /** The files of each guide (binding-mcp 5.3): its `SKILL.md`, and its full material when it has some. */
+  /** The files of each guide (ATIP-0053 1): its `SKILL.md`, and its full material when it has some. */
   const files = catalog.guides.flatMap((guide) => [
     {
       uri: `skill://${guide.id}/SKILL.md`,
@@ -142,7 +142,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       }),
   }));
   const cached = { ttlMs: SKILLS_TTL_MS, cacheScope: "public" };
-  /** A method of the Skills extension or of resources (binding-mcp 5.3 steps 4 and 5). */
+  /** A method of the Skills extension or of resources (ATIP-0053 1.1 steps 4 and 5). */
   const skillMethod = (id: Json, method: string, params: JsonObject): JsonRpcMessage => {
     switch (method) {
       case "skills/list":
@@ -165,7 +165,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   };
   const context = { stdio, ...(options.caller === undefined ? {} : { caller: options.caller }) };
   const settings = { ttlMs, ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }) };
-  /** The task members `meta.work` gives (binding-mcp 7.2.2). */
+  /** The task members `meta.work` gives (ATIP-0055 2.2). */
   const taskOf = (work: JsonObject, status: string): JsonObject => ({
     taskId: work["id"] as string,
     status,
@@ -174,7 +174,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     ...settings,
   });
   /**
-   * Whether a monitor's refusal says the id is no work the caller may see (binding-mcp 7.2.4): condition `NOT_FOUND`,
+   * Whether a monitor's refusal says the id is no work the caller may see (ATIP-0055 2.4): condition `NOT_FOUND`,
    * `EXPIRED` or `DENIED`, or `INVALID` with `field` `/id`.
    */
   const notMine = (envelope: Envelope): boolean => {
@@ -190,7 +190,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
   /**
    * The task `taskId` names: the first monitor, in declared order, whose answer without waiting carries `meta.work` with
    * that id. When none does, the id is unknown only if every monitor said it is no work of its; any other failure means
-   * the server could not look (binding-mcp 7.2.4).
+   * the server could not look (ATIP-0055 2.4).
    */
   const lookup = async (taskId: Json | undefined): Promise<Lookup> => {
     if (typeof taskId !== "string") return { kind: "unknown" };
@@ -208,11 +208,11 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     }
     return unreachable ?? { kind: "unknown" };
   };
-  /** A task method (binding-mcp 7.2.4), for a client that declared the Tasks extension. */
+  /** A task method (ATIP-0055 2.4), for a client that declared the Tasks extension. */
   const taskMethod = async (id: Json, method: string, params: JsonObject, notify: (notification: JsonRpcMessage) => void): Promise<JsonRpcMessage> => {
     if (method === "subscriptions/listen") {
       // MCP `2026-07-28` subscriptions: the acknowledgement first, listing the task ids agreed to (none: this binding sends
-      // no `notifications/tasks`), then the graceful closure as the response (binding-mcp 7.2.4)
+      // no `notifications/tasks`), then the graceful closure as the response (ATIP-0055 2.4)
       notify({ jsonrpc: "2.0", method: "notifications/subscriptions/acknowledged", params: { _meta: { [SUBSCRIPTION_ID]: id }, notifications: { taskIds: [] } } });
       return answer(id, { _meta: { [SUBSCRIPTION_ID]: id } });
     }
@@ -228,7 +228,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
     const { work } = found;
     const state = work["state"];
     if (state === "working" || state === "cancelled") return answer(id, taskOf(work, state));
-    // an ended work: the result is the monitor's answer to a wait, which ends at once (7.2.3)
+    // an ended work: the result is the monitor's answer to a wait, which ends at once (ATIP-0055 2.3)
     const waited = await tool.handle("mcp", { operation: found.monitor, arguments: { id: work["id"] as string, wait: true } }, context);
     if (waited.kind !== "envelope") return rpcError(id, -32603, "Internal error");
     const envelope = waited.envelope;
@@ -311,11 +311,11 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           ...(given === null ? {} : { received: given }),
         }),
       );
-    // accepted work becomes a task for a client that declared the extension, which gets no progress (7.2.1, 7.2.3)
+    // accepted work becomes a task for a client that declared the extension, which gets no progress (ATIP-0055 2.1, 2.3)
     const asTask = tasksOn && operation.document["async"] !== undefined;
     const meta = isJsonObject(params["_meta"]) ? params["_meta"] : {};
     const token = asTask ? undefined : meta["progressToken"];
-    // one `notifications/progress` per stream event or wait report, only for a caller that gave a token (6.2, 7.1)
+    // one `notifications/progress` per stream event or wait report, only for a caller that gave a token (ATIP-0054 1.2 and 2.1)
     let count = 0;
     const progress = (message: string) => {
       if (typeof token === "string" || typeof token === "number")

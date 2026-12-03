@@ -4079,7 +4079,7 @@ function guidesOf(ref: Reference): { id: string; description: string; text: stri
   return out.toSorted((a, b) => a.id.localeCompare(b.id))
 }
 const skillFile = (g: { id: string; description: string; text: string }) => `---\nname: ${g.id}\ndescription: ${g.description}\n---\n\n${g.text}`
-/** The Skills extension's view of the guides (binding-mcp 5.3). */
+/** The Skills extension's view of the guides (ATIP-0053 1). */
 function skillEntries(ref: Reference): JO[] {
   return guidesOf(ref).map((g) => {
     const text = skillFile(g)
@@ -4087,14 +4087,14 @@ function skillEntries(ref: Reference): JO[] {
   })
 }
 
-/** The answer to `subscriptions/listen` (binding-mcp 7.2.4): the acknowledgement listing no task id, then the graceful closure. */
+/** The answer to `subscriptions/listen` (ATIP-0055 2.4): the acknowledgement listing no task id, then the graceful closure. */
 function subscriptionProblems(ex: Exchange, res: JO): string[] {
   const id = ex.request.id
   const notes = ex.notifications ?? []
   const out: string[] = []
   const ack = { jsonrpc: "2.0", method: "notifications/subscriptions/acknowledged", params: { _meta: { [SUBSCRIPTION_ID]: id }, notifications: { taskIds: [] } } }
-  if (notes.length !== 1 || !same(notes[0], ack)) out.push(bad(MCP.subscriptionAck, `subscriptions/listen is acknowledged first by ${JSON.stringify(ack)}, and nothing else precedes the response (binding-mcp 7.2.4)`))
-  if (!same(res.result, { resultType: "complete", _meta: { [SUBSCRIPTION_ID]: id } })) out.push(bad(MCP.subscriptionResult, `the response to subscriptions/listen is the graceful closure {"resultType":"complete","_meta":{"${SUBSCRIPTION_ID}":${JSON.stringify(id)}}} (binding-mcp 7.2.4)`))
+  if (notes.length !== 1 || !same(notes[0], ack)) out.push(bad(MCP.subscriptionAck, `subscriptions/listen is acknowledged first by ${JSON.stringify(ack)}, and nothing else precedes the response (ATIP-0055 2.4)`))
+  if (!same(res.result, { resultType: "complete", _meta: { [SUBSCRIPTION_ID]: id } })) out.push(bad(MCP.subscriptionResult, `the response to subscriptions/listen is the graceful closure {"resultType":"complete","_meta":{"${SUBSCRIPTION_ID}":${JSON.stringify(id)}}} (ATIP-0055 2.4)`))
   return out
 }
 function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState): string[] {
@@ -4133,7 +4133,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
       wanted.resources = {}
       wanted.extensions = { [SKILLS]: {}, ...(hasAsync ? { [TASKS]: {} } : {}) }
     }
-    if (!same(capabilities, wanted)) out.push(bad(MCP.discover, `server/discover declares the capabilities ${JSON.stringify(wanted)} (ATIP-0012 3.1, MCP binding 5.1.4)`))
+    if (!same(capabilities, wanted)) out.push(bad(MCP.discover, `server/discover declares the capabilities ${JSON.stringify(wanted)} (ATIP-0012 3.1, ATIP-0053 2.1, ATIP-0055 3.1)`))
     if (found.cacheScope !== "public" || !Number.isInteger(found.ttlMs) || (found.ttlMs as number) < 0) out.push(bad(MCP.discover, "server/discover has cacheScope public and an integer ttlMs of at least 0"))
     if (!isObject(found._meta) || !isObject(found._meta[SERVER_INFO])) out.push(bad(MCP.discover, "server/discover carries the server's name and version in _meta"))
     const first = String(found.instructions ?? "").split("\n")[0] ?? ""
@@ -4160,7 +4160,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (["tasks/get", "tasks/update", "tasks/cancel", "subscriptions/listen"].includes(method)) {
     if (!tasksOn) {
       const data = rpcError && isObject(rpcError.data) ? rpcError.data : undefined
-      if (rpcError?.code !== -32021 || !data || !same(data.requiredCapabilities, { extensions: { [TASKS]: {} } })) out.push(bad(MCP.taskCapability, `${method} without the Tasks extension is the JSON-RPC error -32021 with requiredCapabilities (binding-mcp 7.2.4)`))
+      if (rpcError?.code !== -32021 || !data || !same(data.requiredCapabilities, { extensions: { [TASKS]: {} } })) out.push(bad(MCP.taskCapability, `${method} without the Tasks extension is the JSON-RPC error -32021 with requiredCapabilities (ATIP-0055 2.4)`))
       return out
     }
     const taskId = String(params.taskId)
@@ -4168,7 +4168,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
       // the id is no work a monitor answered: unknown (-32602), unless a monitor could not look at it (-32603)
       const lookupFailed = state.unlooked.has(taskId)
       const due = lookupFailed ? -32603 : -32602
-      if (rpcError?.code !== due || res.result !== undefined) out.push(bad(lookupFailed ? MCP.taskLookup : MCP.taskUnknown, lookupFailed ? "a monitor could not look at the id (it answered UNAVAILABLE or the like): the task is not unknown but the lookup failed, the JSON-RPC error -32603 (binding-mcp 7.2.4)" : "an unknown, lapsed or foreign taskId is the JSON-RPC error -32602 (binding-mcp 7.2.4)"))
+      if (rpcError?.code !== due || res.result !== undefined) out.push(bad(lookupFailed ? MCP.taskLookup : MCP.taskUnknown, lookupFailed ? "a monitor could not look at the id (it answered UNAVAILABLE or the like): the task is not unknown but the lookup failed, the JSON-RPC error -32603 (ATIP-0055 2.4)" : "an unknown, lapsed or foreign taskId is the JSON-RPC error -32602 (ATIP-0055 2.4)"))
       return out
     }
     if (!isObject(res.result)) return [...out, bad(MCP.taskShape, `${method} answers a result`)]
@@ -4179,18 +4179,18 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     if (method === "subscriptions/listen") return [...out, ...subscriptionProblems(ex, res)]
     const scenario = ex.scenario ? ref.envelopes.get(ex.scenario) : undefined
     const work = scenario && isObject(prop(scenario.meta, "work")) ? (prop(scenario.meta, "work") as JO) : undefined
-    if (notes.length) out.push(bad(MCP.progress, "progress notifications are not sent on tasks (binding-mcp 7.2.3)"))
+    if (notes.length) out.push(bad(MCP.progress, "progress notifications are not sent on tasks (ATIP-0055 2.3)"))
     if (!work) return [...out, bad(MCP.taskShape, "tasks/get names the monitor answer it reports as its scenario")]
     const result = res.result
     const status = work.state === "working" ? "working" : work.state === "cancelled" ? "cancelled" : "completed"
     if (result.taskId !== work.id || result.taskId !== taskId) out.push(bad(MCP.taskShape, "taskId is meta.work.id"))
-    if (result.status !== status) out.push(bad(MCP.taskStatus, `a work in state ${String(work.state)} is a task with status ${status}, not ${String(result.status)} (binding-mcp 7.2.3)`))
+    if (result.status !== status) out.push(bad(MCP.taskStatus, `a work in state ${String(work.state)} is a task with status ${status}, not ${String(result.status)} (ATIP-0055 2.3)`))
     if (result.createdAt !== work.createdAt || result.lastUpdatedAt !== work.updatedAt) out.push(bad(MCP.taskShape, "createdAt and lastUpdatedAt are meta.work.createdAt and updatedAt"))
     if (!(result.ttlMs === null || Number.isInteger(result.ttlMs))) out.push(bad(MCP.taskShape, "ttlMs is an integer or null"))
     if (result.pollIntervalMs !== undefined && !(Number.isInteger(result.pollIntervalMs) && (result.pollIntervalMs as number) > 0)) out.push(bad(MCP.taskShape, "pollIntervalMs is a positive integer when present"))
     if (status === "completed") {
       const inner = isObject(result.result) ? result.result : undefined
-      if (inner && inner.resultType !== undefined) out.push(bad(MCP.taskResultType, "the nested result of a completed task carries no resultType: resultType is a member of the tasks/get result itself (binding-mcp 7.2.3)"))
+      if (inner && inner.resultType !== undefined) out.push(bad(MCP.taskResultType, "the nested result of a completed task carries no resultType: resultType is a member of the tasks/get result itself (ATIP-0055 2.3)"))
       if (!inner || !same(inner.structuredContent, scenario) || inner.isError !== (scenario?.ok === false)) out.push(bad(MCP.taskShape, "a completed task's result is the monitor's CallToolResult, isError true exactly when ok is false"))
       else if (!Array.isArray(inner.content) || !same(JSON.parse(String(prop(asList(inner.content)[0], "text"))), scenario)) out.push(bad(MCP.mirror, "the task result's text block mirrors its structuredContent"))
     } else if (result.result !== undefined || result.error !== undefined) out.push(bad(MCP.taskShape, "a task that is not completed has neither result nor error"))
@@ -4252,8 +4252,8 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     const scenario = ex.scenario ? ref.envelopes.get(ex.scenario) : undefined
     const work = scenario && isObject(prop(scenario.meta, "work")) ? (prop(scenario.meta, "work") as JO) : undefined
     if (work) state.tasks.add(String(work.id))
-    if (notes.length) out.push(bad(MCP.progress, "progress notifications are not sent on tasks (binding-mcp 7.2.3)"))
-    if (!tasksOn) out.push(bad(MCP.taskWithout, "a task is returned only to a client that declared io.modelcontextprotocol/tasks on the request (binding-mcp 7.2.1)"))
+    if (notes.length) out.push(bad(MCP.progress, "progress notifications are not sent on tasks (ATIP-0055 2.3)"))
+    if (!tasksOn) out.push(bad(MCP.taskWithout, "a task is returned only to a client that declared io.modelcontextprotocol/tasks on the request (ATIP-0055 2.1)"))
     else if (!op || !isObject(op.async) || !work) out.push(bad(MCP.taskShape, "a CreateTaskResult answers an async operation that accepted work"))
     else {
       if (result.taskId !== work.id || result.status !== "working" || result.createdAt !== work.createdAt || result.lastUpdatedAt !== work.updatedAt) out.push(bad(MCP.taskShape, "the task carries taskId, createdAt and lastUpdatedAt of meta.work, status working"))
@@ -4284,7 +4284,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (!op) return fail(cat.collections.has(operation) ? "OPERATION_REQUIRED" : "OPERATION_NOT_FOUND")
   const inner = isObject(toolArguments.arguments) ? toolArguments.arguments : {}
   const watched = typeof inner.id === "string" && opIds(cat).some((id) => isObject(cat.ops.get(id)?.async) && prop(cat.ops.get(id)?.async, "monitor") === operation)
-  // the monitor's answer says the id is no work of the caller's with NOT_FOUND, EXPIRED or DENIED, or INVALID on /id; any other answer without meta.work is "could not look" (binding-mcp 7.2.4)
+  // the monitor's answer says the id is no work of the caller's with NOT_FOUND, EXPIRED or DENIED, or INVALID on /id; any other answer without meta.work is "could not look" (ATIP-0055 2.4)
   if (watched && err && !isObject(prop(sc.meta, "work"))) {
     const condition = conditionOf(String(err.code))
     const notMine = ["NOT_FOUND", "EXPIRED", "DENIED"].includes(String(condition)) || (condition === "INVALID" && err.field === "/id")
@@ -4325,8 +4325,8 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
     out.push(...envelopeProblems(sc, ctx))
     out.push(...requestAnswerProblems(cat, op, inner, sc))
   }
-  // a client that declared the Tasks extension gets a task for accepted work, never the plain envelope (binding-mcp 7.2.1)
-  if (tasksOn && isObject(op.async) && sc.ok === true && isObject(prop(sc.meta, "work"))) out.push(bad(MCP.taskExpected, "an async operation that accepted work answers a client that declared the Tasks extension with a CreateTaskResult (binding-mcp 7.2.1)"))
+  // a client that declared the Tasks extension gets a task for accepted work, never the plain envelope (ATIP-0055 2.1)
+  if (tasksOn && isObject(op.async) && sc.ok === true && isObject(prop(sc.meta, "work"))) out.push(bad(MCP.taskExpected, "an async operation that accepted work answers a client that declared the Tasks extension with a CreateTaskResult (ATIP-0055 2.1)"))
   const isStream = asList(op.outputs).some((o) => isObject(o) && o.kind === "stream")
   if (notes.length && token === undefined) out.push(bad(MCP.progressToken, "progress notifications without a progressToken"))
   if (token !== undefined && isStream) {

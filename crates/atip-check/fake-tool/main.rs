@@ -1058,7 +1058,7 @@ fn now() -> String {
     )
 }
 
-/// A work id no caller can guess: the digest of the time, the process and a count (MCP binding 7.2.1).
+/// A work id no caller can guess: the digest of the time, the process and a count (ATIP-0055 2.1).
 fn work_id() -> String {
     static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let nanos = SystemTime::now()
