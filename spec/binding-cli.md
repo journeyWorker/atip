@@ -139,7 +139,7 @@ Moved to `ATIP-0034` 4.
 
 ## 9. CLI design and catalog rules
 
-Moved to `ATIP-0033` 5, but for the half on batches of the rule on batches and artifacts, which is in `ATIP-0047` 3.
+Moved to `ATIP-0033` 5, but for rule 5 of 9.2, whose half on batches is in `ATIP-0047` 3 and whose half on artifacts is in `ATIP-0036` 2.
 
 ### 9.1. Command-line design rules
 

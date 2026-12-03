@@ -3,7 +3,7 @@ id: ATIP-0048
 title: CLI streams
 status: draft
 requirement: optional
-binds: [tool, caller]
+binds: [tool]
 wire: atip/2
 depends: [ATIP-0010@1.0, ATIP-0011@1.0, ATIP-0045@1.0]
 x-level: L2
