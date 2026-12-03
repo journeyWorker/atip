@@ -306,9 +306,25 @@ fn comma_pattern(pattern: &str) -> bool {
     admits && !class_first
 }
 
+/// The `--help` placeholder of an argument: its `cli.valueName`, which a document omits when it is the name in
+/// `UPPER_SNAKE_CASE` (ATIP-0033 3.1 and 5.2 rule 4), so that an absent one is that name.
+fn value_name(argument: &Value) -> Value {
+    if let Some(shown) = argument["cli"]["valueName"].as_str() {
+        return json!(shown);
+    }
+    let mut snake = String::new();
+    for c in text(&argument["name"]).chars() {
+        if c.is_ascii_uppercase() {
+            snake.push('_');
+        }
+        snake.push(c.to_ascii_uppercase());
+    }
+    json!(snake)
+}
+
 /// What an operation's own definition of a shared argument changes that ATIP-0027 1.3 fixes (ATIP-0019 5.1 lets it change
 /// `required`, `default`, the `cli` member and an enum to a subset of the shared one): the value type, `repeatable`, the
-/// `domain`, `cli.valueName` (the same name with another value name is another meaning) and, of an enum, a value the shared
+/// `domain`, `cli.valueName` (the same name with another value name is another meaning; an absent one is the default) and, of an enum, a value the shared
 /// enum does not list. `help` is restated and not compared.
 fn shared_differences(own: &Value, shared: &Value) -> Vec<String> {
     let mut out = Vec::new();
@@ -333,11 +349,7 @@ fn shared_differences(own: &Value, shared: &Value) -> Vec<String> {
             json!(is_repeatable(shared)),
         ),
         ("domain", own["domain"].clone(), shared["domain"].clone()),
-        (
-            "cli.valueName",
-            own["cli"]["valueName"].clone(),
-            shared["cli"]["valueName"].clone(),
-        ),
+        ("cli.valueName", value_name(own), value_name(shared)),
     ] {
         if here != there {
             out.push(format!(

@@ -16,7 +16,7 @@ Built on the crate `atip` 0.4.1.
   passes `cat.argument-shared-and-full`, which refuses it only when the same operation also names the argument by a string
   (ATIP-0022 7 rule 15). What it may not change is checked, which 0.5.0 never saw, by `cat.argument-type-differs` with
   the member named in the message: the value type, `repeatable`, the `domain`, `cli.valueName` (the same name with another
-  value name is another meaning) and an enum that lists a value the shared enum does not (ATIP-0027 1.3). A catalog
+  value name is another meaning; an absent one is the name in `UPPER_SNAKE_CASE`) and an enum that lists a value the shared enum does not (ATIP-0027 1.3). A catalog
   that changed one of these in an operation's own definition of a shared argument, which 0.5.0 refused anyway, is still
   refused, now for that member.
 

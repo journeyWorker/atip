@@ -397,7 +397,7 @@ const argRepeatable = (a: JO) => a.repeatable === true
 /**
  * What an operation's own definition of a shared argument changes that ATIP-0027 1.3 fixes (ATIP-0019 5.1 lets it change `required`, `default`, the
  * `cli` member and an enum to a subset of the shared one): the value type, `repeatable`, the `domain`, `cli.valueName` (the same name with another
- * value name is another meaning) and, of an enum, a value the shared enum does not list. `help` is restated and not compared.
+ * value name is another meaning; an absent one is the default) and, of an enum, a value the shared enum does not list. `help` is restated and not compared.
  */
 function sharedDifferences(own: JO, shared: JO): string[] {
   const out: string[] = []
@@ -406,11 +406,12 @@ function sharedDifferences(own: JO, shared: JO): string[] {
     const held = asList(shared.possibleValues)
     if (asList(own.possibleValues).some((v) => !held.includes(v))) out.push("lists values the shared enum of the tree does not")
   }
-  const member = (a: JO, key: string): J => (isObject(a.cli) ? (a.cli as JO)[key] : undefined) as J
+  // the placeholder a document omits when it is the name in UPPER_SNAKE_CASE (ATIP-0033 3.1 and 5.2 rule 4), so an absent one is that name
+  const valueName = (a: JO): J => (isObject(a.cli) && isStr((a.cli as JO).valueName) ? (a.cli as JO).valueName : String(a.name).replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()) as J
   const pairs: Array<[string, J, J]> = [
     ["repeatable", argRepeatable(own), argRepeatable(shared)],
     ["domain", (own.domain ?? null) as J, (shared.domain ?? null) as J],
-    ["cli.valueName", (member(own, "valueName") ?? null) as J, (member(shared, "valueName") ?? null) as J],
+    ["cli.valueName", valueName(own), valueName(shared)],
   ]
   for (const [name, here, there] of pairs) if (!same(here, there)) out.push(`has ${name} ${JSON.stringify(here)} here and ${JSON.stringify(there)} as the shared argument of the tree`)
   return out
@@ -4491,7 +4492,7 @@ function inputOperation(cat: Catalog, name: string): JO | undefined {
   return id === undefined ? undefined : cat.ops.get(id)
 }
 
-function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean): string[] {
+function checkCoreFile(dir: string, name: string, cat: Catalog, substituted: boolean): string[] {
   const path = join(dir, name)
   if (name.endsWith(".ndjson")) {
     const text = readFileSync(path, "utf8")
@@ -4529,7 +4530,7 @@ function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean
         if (!own) problems.push(bad(EXF.searchEntry, `the search answer lists ${String(e.operation)}, which the catalog lacks`))
         else if (!same(e, own)) problems.push(bad(EXF.searchDiffers, `the search answer's entry ${String(e.operation)} is not the tree's entry`))
       }
-    } else if (invalid) problems.push(...catalogProblems(substitute(cat, doc)))
+    } else if (substituted) problems.push(...catalogProblems(substitute(cat, doc)))
     return problems
   }
   return envelopeProblems(doc, { cat })

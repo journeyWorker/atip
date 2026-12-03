@@ -278,6 +278,13 @@ fn an_operation_may_define_a_shared_argument_in_full() {
             vec!["cat.argument-type-differs".to_string()]
         );
     }
+    // an explicit `cli.valueName` that is the name in UPPER_SNAKE_CASE is the absent one (ATIP-0033 3.1)
+    let mut default_name = own(None);
+    default_name["cli"]["valueName"] = json!("TEAM");
+    assert_eq!(
+        export_with(&catalog, json!([default_name])),
+        Vec::<String>::new()
+    );
     // `required`, the `cli` member and the wording of `help` may change
     assert_eq!(
         export_with(

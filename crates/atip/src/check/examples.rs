@@ -10,7 +10,7 @@ use super::catalog_rules::catalog_problems;
 use super::envelope_rules::{
     contract_problem, envelope_problems, rest_of, stream_problems, STREAM_COMPACT,
 };
-use super::exchange::{exchange_problems, substitute, Reference, SHAPE};
+use super::exchange::{exchange_problems, Reference, SHAPE};
 use super::input::input_problems;
 use super::json::{is_compact, list, same, text};
 use super::{bad, rule_of};
@@ -91,13 +91,14 @@ fn entry_problems(catalog: &Catalog, data: &Value) -> Vec<String> {
     }
 }
 
-/// The problems of one file of `examples/core` (or of its `invalid/`, with `invalid`), named `name` and holding `text`,
-/// against the reference catalog.
+/// The problems of one file of `examples/core` (or of its `invalid/` or `accepted/`, with `substitute`: a `schema` answer then
+/// takes the place of its counterpart and the whole catalog is judged), named `name` and holding `text`, against the
+/// reference catalog.
 pub fn core_file_problems(
     name: &str,
     text_of_file: &str,
     catalog: &Catalog,
-    invalid: bool,
+    substitute: bool,
 ) -> Vec<String> {
     if name.ends_with(".ndjson") {
         let lines: Vec<&str> = text_of_file
@@ -198,8 +199,10 @@ pub fn core_file_problems(
                     Some(_) => {}
                 }
             }
-        } else if invalid {
-            problems.extend(catalog_problems(&substitute(catalog, data)));
+        } else if substitute {
+            problems.extend(catalog_problems(&super::exchange::substitute(
+                catalog, data,
+            )));
         }
         return problems;
     }
