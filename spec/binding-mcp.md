@@ -93,7 +93,7 @@ The rows for the JSON-RPC errors of a malformed request (`-32700`, `-32600`, `-3
 
 ## 5. Discovery, `tools/list`, annotations and the Skills extension
 
-### 5.1. Authoritative discovery (`read` with `schema`, `skills.list` and `skills.get`, ATIP-0040 Table T11)
+### 5.1. Authoritative discovery (`read` with `schema`, `skills.list` and `skills.get`)
 
 5.1.1. Moved to `ATIP-0025` 3.2.
 
