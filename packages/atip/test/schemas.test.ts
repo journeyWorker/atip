@@ -87,7 +87,7 @@ describe("Effect Schema arguments", () => {
     ).toThrow(/list: shared argument team differs from its other uses; .* without sharedArgument/);
   });
 
-  test("an operation that declares its own argument under a shared name defines it in full (ATIP-0019 5.1)", () => {
+  test("defineTool emits the object of an operation that declares its own argument under a shared name, and derives Input from it (ATIP-0019 5.1)", () => {
     const team = effectShared("team", Schema.String.annotate({ description: "The team", cli: { short: "t" } }));
     const operation = (id: string, input: InputSchema, examples: ReadonlyArray<Record<string, string>>) =>
       defineOperation(

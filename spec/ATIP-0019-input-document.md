@@ -10,7 +10,7 @@ registers: [catalog-rules, core-codes, reasons, unknown-values]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the input document, the value types, the derived `Input` schema, the reserved arguments, the argument object and the size bound, moved from the core and Annexes S and V without a change of rule"}
-  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "the `domain.pattern` of the reserved arguments `id` and `parent` is `^[A-Za-z0-9._~:@-]+$`"}
+  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "the `domain.pattern` of the reserved arguments `id` and `parent` is `^[A-Za-z0-9._~:@-]+$`; an operation that defines a shared or reserved argument in full may change `required`, `default`, the `cli` member except `cli.valueName` and an enum to a subset, and keeps `valueType`, `repeatable` and `domain`"}
 ---
 
 # ATIP-0019: Input document
@@ -123,8 +123,10 @@ reserved arguments its document implies, which it does not list: `fields` when a
 `"include"`, `"limit"`, `"cursor"`, `"all"`, `"commit"`, `"planDigest"`, `"dryRun"`, `"idempotencyKey"`, `"wait"`,
 `"timeout"`). On `get`, `update`, `delete` and `on: "item"` actions of a non-singleton collection, `"id"` has
 `required: true` (and on the CLI `cli.position: 0`); on every operation of a collection with `parent`, `"parent"` has
-`required: true`. An operation that overrides `required`, `default`, `cli` or an `enum` subset of a shared or reserved
-argument defines the argument object in full. An argument object carries:
+`required: true`. An operation that overrides a shared or reserved argument defines the argument object in full. It may
+change `required`, `default`, the `cli` member (but not `cli.valueName`, ATIP-0027 1.3) and an `enum` that is a subset of
+the shared one; `help` (REQUIRED) restates the same meaning in the wording of the operation, and `valueType`, `repeatable`
+and `domain` do not differ. An argument object carries:
 
 - `name` (REQUIRED): lower camelCase key (ATIP-0018 1.4).
 - `help` (REQUIRED): non-empty description.

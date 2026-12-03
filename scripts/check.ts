@@ -394,6 +394,27 @@ type Catalog = {
 const opIds = (cat: Catalog) => objects(cat.tree.operations).map((e) => String(e.operation))
 const argType = (a: JO) => (isStr(a.valueType) ? a.valueType : "string")
 const argRepeatable = (a: JO) => a.repeatable === true
+/**
+ * What an operation's own definition of a shared argument changes that ATIP-0027 1.3 fixes (ATIP-0019 5.1 lets it change `required`, `default`, the
+ * `cli` member and an enum to a subset of the shared one): the value type, `repeatable`, the `domain`, `cli.valueName` (the same name with another
+ * value name is another meaning) and, of an enum, a value the shared enum does not list. `help` is restated and not compared.
+ */
+function sharedDifferences(own: JO, shared: JO): string[] {
+  const out: string[] = []
+  if (argType(own) !== argType(shared)) out.push(`is ${argType(own)} here and ${argType(shared)} as the shared argument of the tree`)
+  else if (argType(own) === "enum") {
+    const held = asList(shared.possibleValues)
+    if (asList(own.possibleValues).some((v) => !held.includes(v))) out.push("lists values the shared enum of the tree does not")
+  }
+  const member = (a: JO, key: string): J => (isObject(a.cli) ? (a.cli as JO)[key] : undefined) as J
+  const pairs: Array<[string, J, J]> = [
+    ["repeatable", argRepeatable(own), argRepeatable(shared)],
+    ["domain", (own.domain ?? null) as J, (shared.domain ?? null) as J],
+    ["cli.valueName", (member(own, "valueName") ?? null) as J, (member(shared, "valueName") ?? null) as J],
+  ]
+  for (const [name, here, there] of pairs) if (!same(here, there)) out.push(`has ${name} ${JSON.stringify(here)} here and ${JSON.stringify(there)} as the shared argument of the tree`)
+  return out
+}
 const nameOfRef = (ref: string) => ref.replace("#/schemas/", "")
 
 /** The collection an operation belongs to, as the tree declares it. */
@@ -2323,19 +2344,14 @@ function catalogProblems(cat: Catalog): string[] {
       } else if (isObject(a)) {
         if (treeArgs.includes(String(a.name))) {
           // An operation may define a shared argument in full (ATIP-0019 5.1), so long as it does not also name it by a string
-          // (ATIP-0022 7 rule 15) and keeps the value type of the shared argument and, of an enum, a subset of its values (ATIP-0027 1.3)
+          // (ATIP-0022 7 rule 15) and keeps what ATIP-0027 1.3 fixes: the value type, `repeatable`, the `domain`, `cli.valueName` and, of an
+          // enum, a subset of its values
           if (own.some((other) => other === a.name)) {
             sharedAndFull = true
             out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is named by a string and given in full (ATIP-0022 7 rule 15)`))
           }
           const shared = (asList(tree.arguments) as JO[]).find((s) => s.name === a.name)
-          if (shared !== undefined) {
-            if (argType(a) !== argType(shared)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${argType(shared)} as the shared argument of the tree (ATIP-0027 1.3)`))
-            else if (argType(a) === "enum") {
-              const held = asList(shared.possibleValues)
-              if (asList(a.possibleValues).some((v) => !held.includes(v))) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} lists values the shared enum of the tree does not (ATIP-0027 1.3)`))
-            }
-          }
+          if (shared !== undefined) for (const difference of sharedDifferences(a, shared)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} ${difference} (ATIP-0027 1.3)`))
         }
         const prev = types.get(String(a.name))
         if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (ATIP-0027 1.3)`))
@@ -4656,6 +4672,8 @@ function main() {
     report(`the ${bindingName} catalog projected from it (no cli, no batch${stdio ? "" : ", no path argument"}; ATIP-0025 4 rule 16)`, true, catalogProblems(projected))
   }
   for (const f of files(coreDir)) report(`core/${f}`, true, checkCoreFile(coreDir, f, cat, false))
+  // a document of core/accepted/ takes the place of its counterpart in the catalog, as an invalid one does, and the catalog must have no problem
+  for (const f of files(join(coreDir, "accepted"))) report(`core/accepted/${f}`, true, checkCoreFile(join(coreDir, "accepted"), f, cat, true))
   const dirs: [string, string, (f: string) => string[]][] = [["core", join(coreDir, "invalid"), (f) => checkCoreFile(join(coreDir, "invalid"), f, cat, true)]]
   for (const binding of ["cli", "http", "mcp"]) {
     const dir = join(EXAMPLES, binding)

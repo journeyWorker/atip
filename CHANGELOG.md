@@ -10,11 +10,15 @@ Built on the crate `atip` 0.4.1.
 - **`id` and `parent` may hold `:` and `@`.** The checker accepts the ids `sha256:<hex>` and `name@1.0` on the three
   bindings and refuses `/`, `#`, a space and `%` as before ([D64](decisions/D64-id-admits-colon-and-at.md); ATIP-0018
   1.4). On HTTP it expects `Location` of a created item with the `id` as written, not as `%3A` and `%40`.
-- **An operation's own definition of a shared argument is no longer refused.** An operation that gives the argument
-  object of a shared argument in full (to change `required`, `default`, `cli` or the values of an enum, ATIP-0019 5.1) now
-  passes `cat.argument-shared-and-full`, which refuses it only when the same operation also names the argument by a
-  string (ATIP-0022 7 rule 15). `cat.argument-type-differs` refuses such an argument whose value type is not the shared
-  argument's, or whose enum lists a value the shared enum does not (ATIP-0027 1.3).
+- **An operation's own definition of a shared argument is no longer refused.** 0.5.0 refused every operation that gave the
+  argument object of a shared argument. Now an operation that defines it in full (ATIP-0019 5.1) may change `required`,
+  `default`, the `cli` member except `cli.valueName`, the wording of `help`, and an enum to a subset of the shared one; it
+  passes `cat.argument-shared-and-full`, which refuses it only when the same operation also names the argument by a string
+  (ATIP-0022 7 rule 15). What it may not change is checked, which 0.5.0 never saw, by `cat.argument-type-differs` with
+  the member named in the message: the value type, `repeatable`, the `domain`, `cli.valueName` (the same name with another
+  value name is another meaning) and an enum that lists a value the shared enum does not (ATIP-0027 1.3). A catalog
+  that changed one of these in an operation's own definition of a shared argument, which 0.5.0 refused anyway, is still
+  refused, now for that member.
 
 ## Crate atip 0.4.1 (2026-12-03)
 
@@ -25,7 +29,8 @@ Built on the crate `atip` 0.4.1.
   leaves `:` and `@`), and so does the `Location` of a created item.
 - **A shared argument may be defined in full by an operation** (ATIP-0019 5.1). `atip::check` no longer refuses an
   operation whose own argument object carries the name of a shared argument, if the operation does not also name it by a
-  string and the value type is the shared argument's (an enum keeps a subset of its values).
+  string and keeps the value type, `repeatable`, `domain` and `cli.valueName` of the shared argument (an enum keeps a
+  subset of its values); `required`, `default`, the rest of `cli` and the wording of `help` may change.
 
 ## TypeScript 0.3.1 (2026-12-03)
 

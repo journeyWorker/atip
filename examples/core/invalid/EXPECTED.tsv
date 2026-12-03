@@ -424,3 +424,6 @@ schema-operation-acme.members.create.reconciliation-code-is-core.json	cat.idempo
 schema-operation-acme.deploys.get.monitor-requires-team.json	cat.async-monitor-arguments
 input-acme.members.get.id-hash.json	id.pattern
 schema-operation-acme.members.export.shared-argument-type-differs.json	cat.argument-type-differs
+schema-operation-acme.members.export.shared-argument-repeatable-differs.json	cat.argument-type-differs
+schema-operation-acme.members.export.shared-argument-domain-differs.json	cat.argument-type-differs
+schema-operation-acme.members.export.shared-argument-value-name-differs.json	cat.argument-type-differs

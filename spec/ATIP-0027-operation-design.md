@@ -9,7 +9,7 @@ depends: [ATIP-0019@1.0, ATIP-0022@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a tool author names and shapes operations and arguments, moved from the core and Annex S without a change of rule; the sentences that `ATIP-0018` 1 states in the same words are dropped"}
-  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "an `id` and a `parent` match `^[A-Za-z0-9._~:@-]+$`"}
+  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "an `id` and a `parent` match `^[A-Za-z0-9._~:@-]+$`; what an argument of an operation may change of the shared argument of its name is `required`, `default`, the `cli` member except `cli.valueName` and an enum to a subset, and its `valueType`, `repeatable` and `domain` do not differ"}
 ---
 
 # ATIP-0027: Operation design
@@ -35,9 +35,10 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
    argument name ends in `Id` (ATIP-0018 1.4).
 
 1.3. **One meaning per argument name.** Within a tool an argument name has one value type and meaning across operations;
-   only `required`, the default and a subset of a shared enum may differ. This holds tool-wide for a shared argument
-   (ATIP-0022 3.1), whose name an argument of an operation's own keeps with its value type, and for a `boolean`
-   argument (or one with `cli.count`); for any other argument it holds within a collection (or across root operations).
+   only `required`, `default`, the `cli` member (but not `cli.valueName`, below) and an `enum` that is a subset of a shared
+   one may differ; `help` restates the same meaning in the wording of the operation, and `valueType`, `repeatable` and
+   `domain` do not differ. This holds tool-wide for a shared argument (ATIP-0022 3.1), whose name an argument of an
+   operation's own keeps with its value type, and for a `boolean` argument (or one with `cli.count`); for any other argument it holds within a collection (or across root operations).
    Across collections a name MAY mean different things, and on the CLI the two sides then use different `cli.valueName`
    placeholders (ATIP-0033 5.1); the same name with the same `cli.valueName` (or default value name) means
    one thing in every collection.

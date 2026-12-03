@@ -158,6 +158,15 @@ fn every_example_gets_the_verdict_its_directory_says() {
             &core_file_problems(&name, &read(&core.join(&name)), &catalog, false),
         );
     }
+    // a document of core/accepted/ takes the place of its counterpart in the catalog, as an invalid one does, and the catalog
+    // has no problem
+    let accepted = core.join("accepted");
+    for name in files(&accepted) {
+        verdicts.valid(
+            &format!("core/accepted/{name}"),
+            &core_file_problems(&name, &read(&accepted.join(&name)), &catalog, true),
+        );
+    }
     let invalid = core.join("invalid");
     let expected = expected_rules(&invalid);
     for name in files(&invalid) {
@@ -256,6 +265,27 @@ fn an_operation_may_define_a_shared_argument_in_full() {
         export_with(&catalog, json!([own(Some("integer"))])),
         vec!["cat.argument-type-differs".to_string()]
     );
+    // `repeatable`, the `domain` and `cli.valueName` are the shared argument's too
+    let mut repeatable = own(None);
+    repeatable["repeatable"] = json!(true);
+    let mut domain = own(None);
+    domain["domain"] = json!({"maxLength": 50});
+    let mut value_name = own(None);
+    value_name["cli"]["valueName"] = json!("TEAM_NAME");
+    for changed in [repeatable, domain, value_name] {
+        assert_eq!(
+            export_with(&catalog, json!([changed])),
+            vec!["cat.argument-type-differs".to_string()]
+        );
+    }
+    // `required`, the `cli` member and the wording of `help` may change
+    assert_eq!(
+        export_with(
+            &catalog,
+            json!([{"name": "team", "help": "The team, in other words", "cli": {"short": "T"}}])
+        ),
+        Vec::<String>::new()
+    );
     // the string and the object give the same argument twice (the doubled definition breaks more, after this)
     assert_eq!(
         export_with(&catalog, json!(["team", own(None)])).first(),
@@ -269,6 +299,7 @@ fn an_operation_may_define_a_shared_argument_in_full() {
         .expect("acme's tree has shared arguments")
         .push(json!({"name": "mode", "valueType": "enum", "possibleValues": ["a", "b"], "help": "A mode"}));
     let mode = |values: Value| json!([{"name": "mode", "valueType": "enum", "possibleValues": values, "help": "A mode"}]);
+    // `mode` is shared and no operation names it by a string, which `cat.shared-argument-unused` reports and this case does not judge
     let mut subset = export_with(&with_enum, mode(json!(["a"])));
     subset.retain(|rule| rule != "cat.shared-argument-unused");
     assert_eq!(subset, Vec::<String>::new());

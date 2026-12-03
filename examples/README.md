@@ -60,6 +60,10 @@ rule (agreement between the tree and the documents is what the `schema-tree-*` c
 `"mcp"` is judged in the catalog that binding serves (the full catalog less what it omits, ATIP-0025 2.1), so the
 `schema-tree-acme.http-*` cases break the rules of ATIP-0025 4 rule 16 and nothing else.
 
+`core/accepted/` holds `schema-operation-acme.*` documents that take the place of their counterpart as an invalid one does, and
+that the catalog must then accept with no problem: an operation that defines the shared argument `team` in full (ATIP-0019 5.1).
+The refused ways to change it are in `core/invalid/` (`…members.export.shared-argument-*`).
+
 The invalid `input-acme.*-before-*.json` documents break two classes of ATIP-0024 1.1 step 2 at once, one pair per adjacent
 boundary (limits, `id`/`parent`, the query profile, `maxLimit`, `Input`: required, then unknown keys, then values); the
 manifest line names the class that is reported. A `search` answer lists entries of the tree unchanged, in the tool's own
