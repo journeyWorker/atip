@@ -53,9 +53,9 @@ its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a ca
 
 | Outcome, condition or core code | `error.refused` | HTTP status | Required response headers |
 |---|---|---|---|
-| Success (`ok: true`, general, including preview of a `destructive` operation and `dryRun: true`) | — | `200 OK` | `Content-Type: application/json` (or `text/event-stream` for a stream, `spec/binding-http.md` 6.1), `Cache-Control` (ATIP-0016 1); `Link: <...>; rel="next"` on a `GET` `list` with `meta.page.nextCursor` (section 2) |
+| Success (`ok: true`, general, including preview of a `destructive` operation and `dryRun: true`) | — | `200 OK` | `Content-Type: application/json` (or `text/event-stream` for a stream, ATIP-0050 1.1), `Cache-Control` (ATIP-0016 1); `Link: <...>; rel="next"` on a `GET` `list` with `meta.page.nextCursor` (section 2) |
 | Success (`ok: true`) on `create` that created an item (not `dryRun`) | — | `201 Created` | `Content-Type: application/json`, `Location: {base}/{surface}[/{parent_collection}/{parent}]/c/{data.id}`, `Cache-Control: no-store` |
-| Accepted async start (`ok: true`, `async` operation, `spec/binding-http.md` 7.1) | — | `202 Accepted` | `Content-Type: application/json`, `Cache-Control: no-store`; `Location` when the monitor step without `wait`/`timeout` renders to a `GET` (`spec/binding-http.md` 7.1) |
+| Accepted async start (`ok: true`, `async` operation, ATIP-0051 1.1) | — | `202 Accepted` | `Content-Type: application/json`, `Cache-Control: no-store`; `Location` when the monitor step without `wait`/`timeout` renders to a `GET` (ATIP-0051 1.1) |
 | Unchanged discovery or guide on `If-None-Match` (ATIP-0016 1) | — | `304 Not Modified` | `Cache-Control`, `ETag` (no body) |
 | Framing failure: malformed URL query parameter, body on `GET`/`DELETE`, missing `Content-Type`, invalid JSON (`NOT_JSON`, `NOT_OBJECT`), malformed `Idempotency-Key` syntax (ATIP-0038 1) | `true` | `400 Bad Request` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `REQUIRED` (except `AUTHENTICATION_REQUIRED`), including `OPERATION_REQUIRED` | `true` | `400 Bad Request` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
@@ -75,7 +75,7 @@ its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a ca
 | `FAILED` (without `verdict: true`), `INCOMPLETE`, `INTERNAL` | `false` | `500 Internal Server Error` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `UNSUPPORTED` | `true` | `501 Not Implemented` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `UNAVAILABLE` (temporary overload, maintenance, held lock, unreachable backend) | `true` | `503 Service Unavailable` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
-| `TIMEOUT` (monitor with `wait: true` whose wait timed out, `spec/binding-http.md` 7.2) | `false` | `504 Gateway Timeout` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
+| `TIMEOUT` (monitor with `wait: true` whose wait timed out, ATIP-0051 1.2) | `false` | `504 Gateway Timeout` | `Content-Type: application/problem+json`, `Cache-Control: no-store`; `Retry-After: <error.retryAfter>` when `error.retryAfter` is present |
 
 3.2. Every response from a route that accepts `QUERY`, except a `401 Unauthorized` response with `reason: "MISSING"` (ATIP-0017 2.1),
 also includes `Accept-Query: application/json` (ATIP-0037 2.2).

@@ -92,7 +92,7 @@ only `GET`, `HEAD` and `OPTIONS`). Every response (2xx, 304, 4xx or 5xx, `OPTION
 `QUERY`—except a `401 Unauthorized` response with `reason: "MISSING"` (ATIP-0017 2.1)—MUST carry the header
 `Accept-Query: application/json` (an RFC 9651 Structured Field List, RFC 10008 §3).
 
-2.3. **`OPTIONS`.** Every route that serves one or more operations (and every discovery route of `spec/binding-http.md` 5.2) accepts
+2.3. **`OPTIONS`.** Every route that serves one or more operations (and every discovery route of ATIP-0052 1) accepts
 `OPTIONS` in the order of ATIP-0038 1 (Table T10) and responds with HTTP `204 No Content`, `Allow` listing every method that
 route accepts (`GET, HEAD, QUERY, POST, OPTIONS`), `Accept-Query: application/json` when `QUERY` is among them, and
 `Link: <{base}/{surface}/openapi.json>; rel="service-desc"`.
@@ -107,7 +107,7 @@ document before running `Input` validation (ATIP-0024 1.1 step 2). Each argument
 | `id` of an operation on an item (`get`, `update`, `delete`, `on: "item"`); `parent` | URL path segment, unencoded (`^[A-Za-z0-9._~-]+$`, neither `.` nor `..`, not a collection action verb by R2) | `"id"`, `"parent"` | `"/id"`, `"/parent"` |
 | `id` of `create` or an `on: "collection"` action (where declared) | Member of the JSON request body | `"id"` | `"/id"` |
 | The six control arguments: `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters, at most one occurrence each, in the text form of 3.1 | `"limit"`, `"cursor"`, `"all"`, `"fields"`, `"commit"`, `"planDigest"` | `"/limit"`, `"/cursor"`, `"/all"`, `"/fields"`, `"/commit"`, `"/planDigest"` |
-| `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (`spec/binding-http.md` 3.4), on `POST`, `PATCH` or `DELETE` | `"idempotencyKey"` | `"/idempotencyKey"` |
+| `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (ATIP-0049 1), on `POST`, `PATCH` or `DELETE` | `"idempotencyKey"` | `"/idempotencyKey"` |
 | Credentials | `Authorization` header (never in the input document) | — | — |
 | All other arguments (`where`, `sort`, `include`, `dryRun`, `wait`, `timeout`, and operation arguments) | Members of the UTF-8 JSON object request body (`Content-Type: application/json`) on `QUERY`, `POST`, `PATCH` | Their camelCase argument names | `"/<name>"` (`"/where"`, `"/tag"`, etc.) |
 

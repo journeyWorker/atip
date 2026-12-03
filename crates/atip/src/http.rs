@@ -1,5 +1,4 @@
-//! The HTTP binding's request processing and answer framing, free of any server (ATIP-0037 Tables T1 and T2, ATIP-0038 Table T10, HTTP binding 3 to 7 and Table T11, and ATIP-0014
-//! Table T3).
+//! The HTTP binding's request processing and answer framing, free of any server (ATIP-0037 Tables T1 and T2, ATIP-0038 Table T10, ATIP-0014 to ATIP-0017, ATIP-0025 3.1, ATIP-0046, ATIP-0049 to ATIP-0052).
 //!
 //! A server reads the head of a request, checks its credential (ATIP-0038 Table T10 step 1, the deployment's own concern:
 //! [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`), and then:
@@ -8,7 +7,7 @@
 //!    percent-decoded once, no dot-segment reduction, an empty or non-UTF-8 segment matching nothing, a literal winning
 //!    over an `id`), the caller the route requires, the method ([`Framed::Options`] answers `OPTIONS`), the body
 //!    presence and media type, the control arguments of the query string (ATIP-0037 3.1), the `Idempotency-Key` Structured Field
-//!    String (3.4), and a declared `Content-Length` over `input.maxBytes`;
+//!    String (ATIP-0049 1.1), and a declared `Content-Length` over `input.maxBytes`;
 //! 2. the server reads the body of a [`Call`] to at most [`Call::read_limit`] bytes (`input.maxBytes + 1`, ATIP-0038 2), and
 //!    [`Call::assemble`] (steps 9 to 11) refuses a body over the bound, one that is not a JSON object, and a body member
 //!    that has another carrier (ATIP-0037 3.2), and assembles the input document: the path arguments, the control arguments,
@@ -16,7 +15,7 @@
 //! 3. the operation validates it ([`crate::input::document`]) and runs; [`respond`] frames its envelope (status, headers,
 //!    problem details) and [`Refusal::respond`] a refusal of any step.
 //!
-//! The discovery routes (ATIP-0015 2.1, HTTP binding 5.2) are [`Framed::Discovery`]; [`discovery`] answers them.
+//! The discovery routes (ATIP-0015 2.1, ATIP-0052 1) are [`Framed::Discovery`]; [`discovery`] answers them.
 
 use serde_json::{json, Map, Value};
 
@@ -33,7 +32,7 @@ use crate::step::{is_control, Step};
 pub const JSON: &str = "application/json";
 /// The media type of every failure (ATIP-0015 1.1, RFC 9457).
 pub const PROBLEM_JSON: &str = "application/problem+json";
-/// The media type of a stream (HTTP binding 6.1).
+/// The media type of a stream (ATIP-0050 1.1).
 pub const EVENT_STREAM: &str = "text/event-stream";
 /// The media type of `/.well-known/api-catalog` (RFC 9727).
 pub const LINKSET_JSON: &str = "application/linkset+json";
@@ -107,7 +106,7 @@ impl<'c> Route<'c> {
     }
 }
 
-/// What a request path names (ATIP-0037 1.3, ATIP-0015 2.1, HTTP binding 5.2).
+/// What a request path names (ATIP-0037 1.3, ATIP-0015 2.1, ATIP-0052 1).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target<'c> {
     /// Bare `{base}` or `{base}/{surface}`: `OPERATION_REQUIRED`.
@@ -438,7 +437,7 @@ impl Refusal {
 /// What a framed request asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Framed<'c> {
-    /// `OPTIONS` of an operation route or a discovery route: `204` with `Allow`, `Accept-Query` and `Link` (2.2.3).
+    /// `OPTIONS` of an operation route or a discovery route: `204` with `Allow`, `Accept-Query` and `Link` (ATIP-0037 2.3).
     Options {
         allow: Vec<&'static str>,
         accept_query: bool,
@@ -925,7 +924,7 @@ fn cacheable(response: &mut Response, deployment: &Deployment<'_>, data: &Value)
     tag
 }
 
-/// The answer of the envelope `envelope` of `call` (ATIP-0014 1.1, ATIP-0015 1.1, ATIP-0014 3, HTTP binding 7.1), whose input document was `input`
+/// The answer of the envelope `envelope` of `call` (ATIP-0014 1.1, ATIP-0015 1.1, ATIP-0014 3, ATIP-0051 1.1), whose input document was `input`
 /// ([`Call::assemble`]): a failure as problem details with the status of its code; a success `202` when it reports
 /// accepted work (`meta.work`) of an `async` operation, with `Location` when the monitor step renders to a `GET`; `201`
 /// with `Location` for a `create` that made its item (no `dryRun`); else `200`. `Link: rel="next"` on a `GET` list with
@@ -1032,7 +1031,7 @@ pub fn respond(
     response
 }
 
-/// `Location` of an accepted answer (HTTP binding 7.1): the monitor step without `wait` and `timeout`, when it renders
+/// `Location` of an accepted answer (ATIP-0051 1.1): the monitor step without `wait` and `timeout`, when it renders
 /// to a `GET`.
 fn monitor_location(catalog: &Catalog, base: &str, step: Option<&Step>) -> Option<String> {
     let mut step = step?.clone();
@@ -1073,7 +1072,7 @@ pub fn options(catalog: &Catalog, base: &str, allow: &[&str], accept_query: bool
     response
 }
 
-/// The answer of a discovery route (ATIP-0015 2.1, HTTP binding 5.2): the OpenAPI document, the RFC 9727 API catalog, or the
+/// The answer of a discovery route (ATIP-0015 2.1, ATIP-0052 1): the OpenAPI document, the RFC 9727 API catalog, or the
 /// registry entry of a code (the envelope of `schema` with `{"error": CODE}`: `200`, or `422` with `field` `/error`);
 /// each cacheable, `304` for a matching `If-None-Match`; no body on `HEAD`.
 pub fn discovery(
@@ -1144,7 +1143,7 @@ pub fn discovery(
     response
 }
 
-/// One Server-Sent Event of a stream line (HTTP binding 6.1, Table T8): `event: <type>`, `data: <compact JSON>` and the
+/// One Server-Sent Event of a stream line (ATIP-0050 1.1, Table T8): `event: <type>`, `data: <compact JSON>` and the
 /// blank line that ends it.
 pub fn sse_event(line_value: &Value) -> String {
     format!(
@@ -1154,7 +1153,7 @@ pub fn sse_event(line_value: &Value) -> String {
     )
 }
 
-/// The headers of a stream that started (HTTP binding 6.1).
+/// The headers of a stream that started (ATIP-0050 1.1).
 pub fn stream_headers(accept_query: bool) -> Vec<(&'static str, String)> {
     let mut headers = vec![
         ("Content-Type", EVENT_STREAM.to_string()),

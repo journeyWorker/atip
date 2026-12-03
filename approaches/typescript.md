@@ -166,7 +166,7 @@ defineCollection(...) / defineOperation(...) ──► buildCatalog(spec) ──
   system (`binding === "cli"` or `binding === "mcp"` with `stdio: true`). Collections that lose all of their operations
   and have no remaining child collection are removed from `tree.collections` and `collections`.
 
-From the projected catalog, `openApi` (`src/openapi.ts`) derives the OpenAPI 3.2.1 document (`binding-http 5.2`),
+From the projected catalog, `openApi` (`src/openapi.ts`) derives the OpenAPI 3.2.1 document (`ATIP-0052 1`),
 where `relaxSchemas` (`src/fields.ts`) drops `required` from object cut nodes at and below `fields.records` so projected
 responses validate against the published output schema (ATIP-0030 5). MCP's `tools/list` is the tools `read`, `write` and `destructive` that have
 an operation (`toolsList(catalog)`), with an `{operation, arguments}` input schema (`operation` an `enum` of the ids of the

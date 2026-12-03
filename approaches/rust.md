@@ -31,7 +31,7 @@ tests turn it on. The modules:
 atip
 ├── id           operation ids `[collection.]verb` ↔ CLI words, standard verbs; argument names ↔ CLI flags; clap_argument_name
 ├── condition    the sixteen conditions, the twelve core codes, a code's condition and refused, CodeInfo::{of, core}
-├── outcome      Outcome (exit, isError), failure_status, code_statuses, the OpenAPI status texts (Table T12)
+├── outcome      Outcome (exit, isError), failure_status, code_statuses, the OpenAPI status texts (ATIP-0052 Table T12)
 ├── error        Error (refused, JSON Pointer field, Hint, retryAfter), CodeInfo, ReasonInfo, WarningInfo, redact
 ├── step         Step {operation, arguments}; to_argv, to_http, to_mcp (ATIP-0034 Table T9, ATIP-0037 Table T9, ATIP-0040 Table T9)
 ├── envelope     Envelope, Meta (operation, work, next, page, fields, context, …), StreamLine, line, print_line

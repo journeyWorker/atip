@@ -1,4 +1,4 @@
-//! One request and response of the HTTP binding (ATIP-0037, ATIP-0038, HTTP binding 3 to 7): authentication and the routes (ATIP-0038 Table T10 steps 1 to 5), the framing (steps 6 to 11), then the outcome of ATIP-0014 Table T3 and its headers, and the derived OpenAPI document.
+//! One request and response of the HTTP binding (ATIP-0037, ATIP-0038, ATIP-0014 to ATIP-0017, ATIP-0025 3.1, ATIP-0046, ATIP-0049 to ATIP-0052): authentication and the routes (ATIP-0038 Table T10 steps 1 to 5), the framing (steps 6 to 11), then the outcome of ATIP-0014 Table T3 and its headers, and the derived OpenAPI document.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -761,7 +761,7 @@ pub(crate) fn http_exchange(
         {
             out.push(bad(
                 T10,
-                "meta.operation is omitted before the route resolves (T10 steps 1 to 5, 4.3.1)",
+                "meta.operation is omitted before the route resolves (T10 steps 1 to 5, ATIP-0038 1)",
             ));
         }
         if let Some(operation) = operation.filter(|_| expect.step >= 6) {
@@ -989,7 +989,7 @@ struct Seen<'a> {
     base: &'a str,
 }
 
-/// The status of an outcome and the headers it needs (ATIP-0014 Table T3, ATIP-0014 2, ATIP-0016 1, HTTP binding 7.1).
+/// The status of an outcome and the headers it needs (ATIP-0014 Table T3, ATIP-0014 2, ATIP-0016 1, ATIP-0051 1.1).
 fn status_problems(
     catalog: &Catalog,
     operation: &Value,
@@ -1085,7 +1085,7 @@ fn status_problems(
         && sh("accept-query") != Some("application/json")
         && status != Some(401)
     {
-        out.push(bad(ACCEPT_QUERY, "every response from a route that accepts QUERY carries Accept-Query: application/json (2.2.2)"));
+        out.push(bad(ACCEPT_QUERY, "every response from a route that accepts QUERY carries Accept-Query: application/json (ATIP-0037 2.2)"));
     }
     match status {
         Some(201) => {
@@ -1182,7 +1182,7 @@ fn sorted_keys(value: &Value) -> Vec<&str> {
     })
 }
 
-/// The first difference of a served OpenAPI document from the one derived from the catalog (HTTP binding 5.2.1), as a
+/// The first difference of a served OpenAPI document from the one derived from the catalog (ATIP-0052 1.1), as a
 /// problem line.
 pub(crate) fn open_api_difference(actual: &Value, derived: &Value) -> Option<String> {
     if !actual.is_object() {

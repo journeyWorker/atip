@@ -1,5 +1,5 @@
 /**
- * HTTP statuses (ATIP-0014 Table T3) and the derived OpenAPI 3.2.1 document (binding-http 5.2): a pure function of
+ * HTTP statuses (ATIP-0014 Table T3) and the derived OpenAPI 3.2.1 document (ATIP-0052 1): a pure function of
  * the HTTP catalog, its paths and component schemas in catalog order.
  */
 import { type Catalog, type CatalogOperation, impliedCodes } from "./catalog.ts";
@@ -10,7 +10,7 @@ import { splitId } from "./operation.ts";
 import { relationSelectable } from "./query.ts";
 import { bodyless, CONTROL_ORDER, onItem, operationMethods, routeSegments, routeTemplate } from "./routes.ts";
 
-/** The response description of each status (binding-http 5.2.1). */
+/** The response description of each status (ATIP-0052 1.1). */
 export const STATUS_TEXT: Readonly<Record<number, string>> = {
   200: "Success",
   201: "Created",
@@ -109,7 +109,7 @@ const STREAM_START: JsonObject = {
   },
 };
 
-/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (binding-http 5.2.1). */
+/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1). */
 const streamItem = (eventRef: string, resultRef: string): JsonObject => ({
   oneOf: [
     STREAM_START,
@@ -139,7 +139,7 @@ const rewriteRefs = (schema: Json, target: (name: string) => string): Json => {
   return copy;
 };
 
-/** The schemas of an operation as a derived surface carries them: cut nodes relaxed, `Input` left out (binding-http 5.2.1). */
+/** The schemas of an operation as a derived surface carries them: cut nodes relaxed, `Input` left out (ATIP-0052 1.1). */
 const surfaceSchemas = (operation: CatalogOperation, target: (name: string) => string): JsonObject => {
   const outputs = (operation.document["outputs"] as ReadonlyArray<JsonObject>).map((output) => ({
     schemaRef: output["schemaRef"] as string,
@@ -166,7 +166,7 @@ const failureStatuses = (catalog: Catalog, operation: CatalogOperation, hasBody:
   return [...statuses].toSorted((a, b) => a - b);
 };
 
-/** The OpenAPI 3.2.1 document of an HTTP catalog (binding-http 5.2). */
+/** The OpenAPI 3.2.1 document of an HTTP catalog (ATIP-0052 1). */
 export const openApi = (catalog: Catalog): JsonObject => {
   const paths: Record<string, Record<string, Json>> = {};
   const schemas: Record<string, Json> = {

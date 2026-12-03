@@ -3,7 +3,7 @@
  * methods its declaration folds to (ATIP-0037 1, 2); its input document is reassembled from the path, the query string's
  * control arguments, the `Idempotency-Key` header and the JSON body (ATIP-0037 3). A request is judged in the order of ATIP-0038 Table T10;
  * a success is the envelope, a failure an RFC 9457 problem around it with the status of ATIP-0014 Table T3, a stream Server-Sent
- * Events; `openapi.json`, `/schema/errors/{CODE}` and the RFC 9727 api-catalog are the discovery routes (5).
+ * Events; `openapi.json`, `/schema/errors/{CODE}` and the RFC 9727 api-catalog are the discovery routes (ATIP-0015 2.1, ATIP-0052 1.2 and 1.3).
  */
 import type { CatalogOperation } from "./catalog.ts";
 import type { FailureDetails } from "./codes.ts";
@@ -45,7 +45,7 @@ export interface FetchHandlerOptions {
   /**
    * The operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), with
    * `authenticate`: the deployment's choice, not the catalog's. Every other operation requires a caller, and the
-   * discovery routes take one where `schema` does (binding-http 5.2.2).
+   * discovery routes take one where `schema` does (ATIP-0052 1.2).
    */
   readonly open?: ReadonlyArray<string>;
   /**
@@ -214,7 +214,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     return request.method === "HEAD" ? new Response(null, { status, headers: response.headers }) : response;
   };
 
-  /** A started stream as Server-Sent Events (6.1). */
+  /** A started stream as Server-Sent Events (ATIP-0050 1.1). */
   const sse = (lines: AsyncIterable<JsonObject>): Response => {
     const encoder = new TextEncoder();
     return new Response(
@@ -228,7 +228,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     );
   };
 
-  /** The 404 of a path that matches no route (2.1.3), with the deepest collection it resolved. */
+  /** The 404 of a path that matches no route (ATIP-0037 1.3), with the deepest collection it resolved. */
   const notFound = (path: string): Response => {
     const { collection, clean } = unresolvedPrefix(catalog, base, path);
     if (collection === undefined) {
@@ -269,7 +269,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       return resolved.kind === "required" ? respond(400, unresolved(core, catalog, "")) : notFound(path);
     }
     if (resolved.kind !== "route") {
-      // a discovery route (5.2.2): the caller where `schema` takes one, then GET, HEAD and OPTIONS
+      // a discovery route (ATIP-0052 1.2): the caller where `schema` takes one, then GET, HEAD and OPTIONS
       if (missing !== undefined && !isOpen(missing, "schema")) return missingCaller(missing);
       const queryable = resolved.kind === "error-entry" ? { "accept-query": "application/json" } : {};
       if (method === "OPTIONS")
@@ -378,7 +378,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         if (!isJsonObject(body)) return fail(failureOf("INPUT_INVALID", { message: "the body is not an object", reason: "NOT_OBJECT", field: "" }), operation, queryable);
       }
     }
-    // 11. reassembly: an argument of another carrier is refused in the body (2.3.2)
+    // 11. reassembly: an argument of another carrier is refused in the body (ATIP-0037 3.2)
     const outside = bodyless(catalog, operation);
     for (const name of Object.keys(body as JsonObject)) {
       if (!outside.includes(name)) continue;
