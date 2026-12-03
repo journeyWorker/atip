@@ -1,6 +1,6 @@
 # ATIP 2: CLI Binding (`atip/2`)
 
-Status: divided into the numbered specifications (`spec/INDEX.md`), each of which states its own status. Binding for the command-line transport of `spec/core.md`.
+Status: divided into the numbered specifications (`spec/INDEX.md`), each of which states its own status. Binding for the command-line transport of `spec/core.md`; 6.2 and 6.4 (Tables T7 and T10) have not moved and stand here.
 
 Contents: 1 Scope and mapping summary · 2 Command words, argv grammar and argument `cli` metadata · 3 Output selection,
 reserved flags and text mode · 4 Output channels and interactive limits · 5 Help, version, `schema`, `skills list` and

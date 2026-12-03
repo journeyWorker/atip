@@ -4,7 +4,7 @@ The [atip/2](https://github.com/journeyWorker/atip) contract (contract version `
 Effect 4. You declare each operation once with `defineOperation`, named `[collection "."] verb` (`members.list`,
 `build`), its input and outputs in zod 4 or in Effect Schema, and group operations into collections with
 `defineCollection`. `defineTool` derives the catalog, the input and output JSON Schemas, the error and warning
-registries and the OpenAPI 3.1 document from those declarations, and serves them through one transport-free core over
+registries and the OpenAPI 3.2.1 document from those declarations, and serves them through one transport-free core over
 the CLI (`runCli`, `acme members list`), HTTP (`fetchHandler`, `GET /v1/members`) and MCP (`mcpHandler`, three tools
 named by effect: `read`, `write`, `destructive`) bindings.
 

@@ -15,7 +15,9 @@ document and folds that declaration mechanically onto the command line, HTTP and
   (`spec/INDEX.md`), under the grammar of `spec/ATIP-0000.md` ([D57](decisions/D57-numbered-specifications.md),
   [D58](decisions/D58-spec-split.md)). Each has its own status, revision, dependencies and registries
   (`spec/PARAMETERS.md`, `spec/registries/`); `spec/core.md` and the three binding documents they were divided from now
-  name, section by section, where each rule went. The division changed no rule. The bullets below cite the numbered
+  name, section by section, where each rule went; three tables have not moved (the conformance levels, `spec/core.md`
+  3.2, and accepted work and framing failures on the command line, `spec/binding-cli.md` 6.2 and 6.4). The division
+  changed no rule. The bullets below cite the numbered
   specifications.
 - **Status and versions.** Every specification is `draft`, and the packages are released in that state
   ([D61](decisions/D61-release-as-draft.md)). A minor of `atip/2` is a fixed list of specification revisions
@@ -149,7 +151,8 @@ checker builds on the workspace crate `atip` 0.4 with its feature `validate` and
 catalogs, envelopes, streams and input documents. `approaches/checker.md` describes it.
 
 - **Rules cite the numbered specifications.** Each rule a report names carries the sections it judges as
-  `ATIP-NNNN <section>` (`ATIP-0037 2.1`), the form `spec/INDEX.md` resolves.
+  `ATIP-NNNN <section>` (`ATIP-0037 2.1`), the form `spec/INDEX.md` resolves. Three rules also cite a table that has
+  not moved, as `cli 6.2` or `cli 6.4` (`spec/binding-cli.md`): `L0.unknown-argument`, `L1.input-framing` and `L2.work`.
 - **Drivers.** The checks send requests `{operation, arguments}` to a driver and read answers: the JSON documents, the
   measured changes and the transport facts. The CLI driver renders a request by ATIP-0034 Table T9 as argv. The HTTP driver
   (`--binding http`) starts the tool as a server once per sequence in that sequence's copy of the fixture state, renders
