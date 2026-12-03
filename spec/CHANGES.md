@@ -53,6 +53,10 @@
 - 2026-12-03 · ATIP-0046@1.0 · first numbered draft: how a tool serves its guides for agents: the collection `skills`, `skills.list` and `skills.get`, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0047@1.0 · first numbered draft: how one command line runs an operation over several input documents and reports each, moved from the CLI binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0048@1.0 · first numbered draft: how stream items travel on stdout as NDJSON and set the exit status, moved from the CLI binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0049@1.0 · first numbered draft: how `idempotencyKey` travels in the `Idempotency-Key` header and what a server answers when it is malformed, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0050@1.0 · first numbered draft: how stream items travel as Server-Sent Events, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0051@1.0 · first numbered draft: how accepted work answers `202` with `Location`, and how a monitor's wait maps to a status, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
+- 2026-12-03 · ATIP-0052@1.0 · first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-02 · ATIP-0000@1.0 · first numbered draft (author atip-COL; reviewer effectrum-ALO, pelago-LAU)
 
 ## Minor changes

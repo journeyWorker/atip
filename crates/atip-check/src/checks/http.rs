@@ -1,4 +1,4 @@
-//! The checks of the HTTP binding alone (ATIP-0037, ATIP-0038, HTTP binding 3 to 7): what a route, a method, a media type, a credential, a
+//! The checks of the HTTP binding alone (ATIP-0037, ATIP-0038, ATIP-0014 to ATIP-0017, ATIP-0025 3.1, ATIP-0046, ATIP-0049 to ATIP-0052): what a route, a method, a media type, a credential, a
 //! status and an event stream add to the core. The requests the rendering of ATIP-0037 Table T9 never makes (another method,
 //! another media type, a query string, a body that is not JSON or too long, a missing or invalid credential, two of
 //! those at once) go through [`HttpDriver::send_raw`]; the statuses, the media types, the headers and the event streams
@@ -370,7 +370,7 @@ fn allow_problems(answer: &Answer, want: Option<&BTreeSet<String>>, refused: &st
 /// `L0.http-method`: a method no operation of the route takes is `405` with `Allow` the methods it takes,
 /// `INPUT_INVALID` reason `SYNTAX` at `""` (ATIP-0038 Table T10 step 4); `OPTIONS` is `204` with `Allow`, `Accept-Query` when
 /// the route takes `QUERY` and the `Link` of the OpenAPI document (ATIP-0037 2.3); from L1, a `POST` to
-/// `openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` (HTTP binding 5.2).
+/// `openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` (ATIP-0052 1).
 fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-method";
     let want = route_methods(ctx, &probe.target);
@@ -964,7 +964,7 @@ fn request(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.http-openapi`: `GET {base}/{surface}/openapi.json` answers `200`, `application/json`, the document derived from
-/// the catalog the `schema` answers make (HTTP binding 5.2, `atip::Catalog::openapi`), whatever its query string, and
+/// the catalog the `schema` answers make (ATIP-0052 1, `atip::Catalog::openapi`), whatever its query string, and
 /// `HEAD` the same status and headers without a body.
 fn openapi(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.http-openapi";
@@ -1367,7 +1367,7 @@ fn success_status(ctx: &mut Ctx<'_>, answer: &Answer, envelope: &Value, status: 
 
 /// `L2.http-sse`, for one event-stream response: status `200`, the answer of an operation with a stream output and no
 /// refusal before the stream; each event one `event:` line naming the line's `type` and one `data:` line of JSON, no
-/// other field, ended by a blank line (HTTP binding 6). That the JSON is compact is `L0.compact`'s.
+/// other field, ended by a blank line (ATIP-0050 1). That the JSON is compact is `L0.compact`'s.
 fn sse(ctx: &mut Ctx<'_>, answer: &Answer, response: &wire::Response) {
     const ID: &str = "L2.http-sse";
     let mut problems = Vec::new();

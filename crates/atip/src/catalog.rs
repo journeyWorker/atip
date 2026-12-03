@@ -1,5 +1,5 @@
 //! A tool's catalog as its `schema` answers hold it, and every surface derived from it (ATIP-0019 3.1, ATIP-0025 2.1, ATIP-0022 6.1;
-//! ATIP-0031 6 and ATIP-0032 3; ATIP-0037 1, HTTP binding 5.2).
+//! ATIP-0031 6 and ATIP-0032 3; ATIP-0037 1, ATIP-0052 1).
 //!
 //! [`Catalog`] holds the `data` of the tree, collection, operation, `schemas`, `errors` and `warnings` answers as JSON,
 //! the form every binding serves them in, so one value serves a tool that builds its documents ([`crate::doc`]) and a
@@ -1261,7 +1261,7 @@ impl Catalog {
         }]
     }
 
-    /// The HTTP statuses an operation's failures map to (HTTP binding 5.2.1, ATIP-0014 Table T3): those of its declared codes and
+    /// The HTTP statuses an operation's failures map to (ATIP-0052 1.1, ATIP-0014 Table T3): those of its declared codes and
     /// its implied ones, the CLI-only `INPUT_CONFLICT` and `BATCH_INCOMPLETE` excepted, and `415` for a method with a
     /// body, ascending.
     pub fn failure_statuses(&self, operation: &Value, has_body: bool) -> Vec<u16> {
@@ -1410,7 +1410,7 @@ impl Catalog {
             .collect()
     }
 
-    /// The OpenAPI 3.2.1 document of this (HTTP) catalog (HTTP binding 5.2.1): a pure function of the catalog, in
+    /// The OpenAPI 3.2.1 document of this (HTTP) catalog (ATIP-0052 1.1): a pure function of the catalog, in
     /// catalog order.
     pub fn openapi(&self) -> Value {
         let mut paths = Map::new();
@@ -1588,7 +1588,7 @@ fn rewrite_refs(schema: &mut Value, target: &dyn Fn(&str) -> String) {
     });
 }
 
-/// The body schema of an HTTP request (HTTP binding 5.2.1): `Input` without the path, query and header arguments
+/// The body schema of an HTTP request (ATIP-0052 1.1): `Input` without the path, query and header arguments
 /// (`id` only on an operation on an item), its references rewritten by `target`.
 fn body_input(input: &Value, item: bool, target: &dyn Fn(&str) -> String) -> Value {
     let mut body = input.clone();
@@ -1626,7 +1626,7 @@ pub fn meta_fragment() -> Value {
             "schemaVersion": {"type": "string"}, "tool": {"type": "string"}, "toolVersion": {"type": "string"}}})
 }
 
-/// `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (HTTP binding 5.2.1).
+/// `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1).
 fn stream_item(event_ref: &str, result_ref: &str) -> Value {
     json!({"oneOf": [
         {"type": "object", "required": ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],

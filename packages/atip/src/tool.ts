@@ -24,7 +24,7 @@ export interface Tool {
   handle(binding: Binding, request: Request, context?: RequestContext & { readonly stdio?: boolean }): Promise<Answer_>;
   /** A CLI batch (ATIP-0047 2). */
   handleBatch(operation: string, items: ReadonlyArray<unknown>, context?: RequestContext): Promise<JsonObject>;
-  /** The OpenAPI 3.2.1 document of the HTTP catalog (binding-http 5.2). */
+  /** The OpenAPI 3.2.1 document of the HTTP catalog (ATIP-0052 1). */
   openApi(): JsonObject;
   /** The MCP `tools/list` entries: the effect tools `read`, `write` and `destructive` that have an operation, each with an `enum` of them (ATIP-0040 4.1). The tool serves one tree to every caller, so the list is `public`. */
   toolsList(stdio?: boolean): ReadonlyArray<JsonObject>;

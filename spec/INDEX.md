@@ -53,3 +53,7 @@
 | ATIP-0046 | Guides | draft | mandatory | tool | — | [ATIP-0046-guides.md](ATIP-0046-guides.md) |
 | ATIP-0047 | CLI batches | draft | optional | tool, caller | — | [ATIP-0047-cli-batches.md](ATIP-0047-cli-batches.md) |
 | ATIP-0048 | CLI streams | draft | optional | tool | — | [ATIP-0048-cli-streams.md](ATIP-0048-cli-streams.md) |
+| ATIP-0049 | HTTP Idempotency-Key header | draft | optional | tool | — | [ATIP-0049-http-idempotency-key.md](ATIP-0049-http-idempotency-key.md) |
+| ATIP-0050 | HTTP streams | draft | optional | tool | — | [ATIP-0050-http-streams.md](ATIP-0050-http-streams.md) |
+| ATIP-0051 | HTTP accepted work | draft | optional | tool | — | [ATIP-0051-http-accepted-work.md](ATIP-0051-http-accepted-work.md) |
+| ATIP-0052 | Derived OpenAPI document | draft | mandatory | tool | — | [ATIP-0052-http-openapi.md](ATIP-0052-http-openapi.md) |

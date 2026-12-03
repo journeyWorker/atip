@@ -4,7 +4,7 @@
 //! `error.refused`; the CLI maps it to an exit status ([`Outcome::exit`]) and MCP to `isError`
 //! ([`Outcome::is_error`]). HTTP maps a failure by its code, its condition, its registered `verdict` and, for
 //! `INPUT_INVALID` and `EXPIRED`, its `reason` and `field` ([`failure_status`]); a derived OpenAPI document lists every
-//! status a code can map to ([`code_statuses`]) with the fixed description of Table T12 ([`status_description`]).
+//! status a code can map to ([`code_statuses`]) with the fixed description of ATIP-0052 Table T12 ([`status_description`]).
 
 use crate::condition::condition_of;
 use crate::condition::Condition;
@@ -106,7 +106,7 @@ pub fn failure_status(error: &Error) -> u16 {
 }
 
 /// Every HTTP status a failure with `code` can map to, ascending (ATIP-0014 Table T3), for the responses of a derived OpenAPI
-/// document (HTTP binding 5.2.1): `INPUT_INVALID` is `400` or `422`; an `EXPIRED` code is `409`, or `410` as well on an
+/// document (ATIP-0052 1.1): `INPUT_INVALID` is `400` or `422`; an `EXPIRED` code is `409`, or `410` as well on an
 /// operation that takes an item `id` (`item`); a `FAILED` code registered as a `verdict` is `422`.
 pub fn code_statuses(code: &str, verdict: bool, item: bool) -> Vec<u16> {
     match code {
@@ -124,7 +124,7 @@ pub fn code_statuses(code: &str, verdict: bool, item: bool) -> Vec<u16> {
     }
 }
 
-/// The fixed description of an HTTP status in a derived OpenAPI document (HTTP binding 5.2.1, Table T12); `None` for a
+/// The fixed description of an HTTP status in a derived OpenAPI document (ATIP-0052 1.1, Table T12); `None` for a
 /// status the table does not list.
 pub const fn status_description(status: u16) -> Option<&'static str> {
     Some(match status {

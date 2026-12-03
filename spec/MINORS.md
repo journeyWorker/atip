@@ -56,3 +56,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0046` | 1.0 | draft | Guides |
 | `ATIP-0047` | 1.0 | draft | CLI batches |
 | `ATIP-0048` | 1.0 | draft | CLI streams |
+| `ATIP-0049` | 1.0 | draft | HTTP Idempotency-Key header |
+| `ATIP-0050` | 1.0 | draft | HTTP streams |
+| `ATIP-0051` | 1.0 | draft | HTTP accepted work |
+| `ATIP-0052` | 1.0 | draft | Derived OpenAPI document |

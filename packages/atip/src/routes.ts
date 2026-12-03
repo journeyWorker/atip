@@ -161,7 +161,7 @@ export interface Unresolved {
   readonly clean: boolean;
 }
 
-/** The deepest collection a path that matches no route resolved before the segment that matched nothing (2.1.3). */
+/** The deepest collection a path that matches no route resolved before the segment that matched nothing (ATIP-0037 1.3). */
 export const unresolvedPrefix = (catalog: Catalog, base: string, path: string): Unresolved => {
   const parts = path.startsWith(`${base}/`) ? path.slice(base.length).split("/").slice(1) : [];
   if (parts[0] !== catalog.surface) return { clean: false };

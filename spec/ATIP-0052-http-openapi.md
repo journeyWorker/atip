@@ -1,0 +1,130 @@
+---
+id: ATIP-0052
+title: Derived OpenAPI document
+status: draft
+requirement: mandatory
+binds: [tool]
+wire: atip/2
+depends: [ATIP-0025@1.0, ATIP-0038@1.0]
+x-level: L1
+revisions:
+  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule"}
+---
+
+# ATIP-0052: Derived OpenAPI document
+
+This specification defines, in the `atip/2` contract, the OpenAPI 3.2.1 document that an HTTP tool derives from its catalog, and how a client finds it.
+
+The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+
+## 1. Derived OpenAPI 3.2.1 document (`GET {base}/{surface}/openapi.json`, Table T11)
+
+1.1. At L1, the server MUST serve `GET {base}/{surface}/openapi.json` returning an OpenAPI 3.2.1
+(`"openapi": "3.2.1"`) JSON document with `Content-Type: application/json` and the caching headers of ATIP-0016 1. The OpenAPI
+document is a pure deterministic function of the HTTP `schema` catalog and error registry, in catalog order, and is
+never hand-written:
+
+1. **Top-level metadata (`info` and `x-atip`)**:
+   - `openapi`: `"3.2.1"`.
+   - `info.title`: the tool name (`meta.tool`).
+   - `info.version`: the tool version (`meta.toolVersion`).
+   - `info.description`: at L1, `"<tool> over HTTP: operations under /{surface}. The operation schema describes every
+     collection, operation, argument and error."`; at L2, `"<tool> over HTTP: operations under /{surface}. The operation
+     schema describes every collection, operation, argument and error; the guides are the operations skills.list and
+     skills.get."` (`<tool>` is `meta.tool`, `{surface}` is `tree.surface`).
+   - `info.x-atip`: `{"contract": "atip/2", "contractVersion": "<declared minor>", "surface": "<tree.surface>", "level":
+     "<L1|L2>"}`.
+2. **Paths (`paths`)**: For each operation in `tree.operations` in catalog order, fold its route `/{surface}/...` and
+   method (`get`, `query`, `post`, `patch`, `delete`) by ATIP-0037 1.2 and 2.2:
+   - A `read` operation that takes no body arguments (only `id`, `parent` and control arguments) emits a `get` operation
+     object on its path item (`operationId: "<operation>"`).
+   - A `read` operation that has a `required: true` body argument emits a `query` operation object on its path item
+     (`operationId: "<operation>"`).
+   - A `read` operation that accepts optional body arguments (such as `c.list` with `where`/`sort`/`include`, or
+     `schema`) emits both `query` (`operationId: "<operation>"`, the operation's full form accepting every argument) and
+     the bodiless `get` (`operationId: "<operation>.get"`; a verb cannot contain a dot, so the `.get` suffix cannot
+     collide with any operation id, and no `$` appears in an `operationId`) on its path item.
+   - A `write` or `destructive` operation emits its single `post`, `patch` or `delete` operation object
+     (`operationId: "<operation>"`).
+   - Each operation object carries `summary`, `description` (set to `effectNote` when present), `x-atip-effect`
+     (`"read"`, `"write"`, `"destructive"`), and `x-atip-idempotency` (when `idempotency` is present).
+   - **`parameters`**: ordered as path parameters first in path order (`parent`, then item `id`, when present in the
+     route), then query parameters (`in: "query"`) for each of the six control arguments the operation accepts in the
+     order of the control-argument table (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`, ATIP-0019 4.1), then, on `post`, `patch` or `delete` operations that accept `idempotencyKey`, the header parameter
+     (`in: "header"`, `name: "Idempotency-Key"`). Each parameter's `schema` is taken from `Input.properties`
+     (`Input.properties.idempotencyKey` for `Idempotency-Key`), and every parameter object carries `required`
+     explicitly: `true` on a path parameter, and the argument's `required` (`true` or `false`) on a query or header
+     parameter.
+   - **`requestBody`**: omitted on `get` and `delete`; present on `query`, `post` and `patch` as
+     `{"required": true, "content": {"application/json": {"schema": <BodyInput>}}}`, where `<BodyInput>` is the
+     operation's derived `Input` schema with the path (`id` on item operations, `parent`), query (the six control
+     arguments) and header (`idempotencyKey`) properties removed from `properties` and `required`, and with any
+     `#/schemas/<X>` references (such as `Where` and `Include`) rewritten to
+     `"#/components/schemas/<operation>.<X>"`.
+3. **Responses (`responses`)**:
+   - **Success response**: status `"202"` when the operation declares `async` (ATIP-0051 1.1), `"201"` when the operation is
+     `c.create` without `async` (ATIP-0014 2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
+     and that can answer without doing its work, because it declares `dryRun` or its `effect` is `"destructive"` (a
+     preview), lists `"200"` as well: a preview or a dry run accepts no work and creates nothing, so it answers `200`
+     (ATIP-0014 Table T3). The members of `responses` have no order. Each success response carries the fixed `description` of Table T12:
+     - For a `report` output: `"content": {"application/json": {"schema": {"type": "object", "required": ["ok", "data",
+       "meta"], "properties": {"ok": {"const": true}, "data": <dataSchema>, "meta": <MetaFragment>}}}}`, where
+       `<dataSchema>` is `{"$ref": "#/components/schemas/<operation>.<Name>"}` for a single report output or
+       `{"oneOf": [...]}` for several report outputs.
+     - For a `stream` output: status `"200"` with `"content": {"text/event-stream": {"itemSchema":
+       {"$ref": "#/components/schemas/<operation>.StreamItem"}}}` (using OpenAPI 3.2.1's `itemSchema` on the media type
+       object, where `<operation>.StreamItem` is the `oneOf` of `start`, `event` referencing
+       `#/components/schemas/<operation>.<EventName>`, and `end` referencing
+       `#/components/schemas/<operation>.<ResultName>`, with `<EventName>` and `<ResultName>` taken from the stream
+       output's `eventRef` `"#/schemas/<EventName>"` and `schemaRef` `"#/schemas/<ResultName>"` in `operation.outputs`,
+       ATIP-0022 5.3).
+   - **Error responses**: one response entry for each HTTP status code that the operation's
+     declared `errors` plus its implied core codes (ATIP-0022 5.2, excluding the CLI-only `INPUT_CONFLICT` and
+     `BATCH_INCOMPLETE`) map to under ATIP-0014 Table T3 (ATIP-0014 3)—including `400` (framing and `OPERATION_REQUIRED`), `401`
+     (`AUTHENTICATION_REQUIRED`), `404` (`OPERATION_NOT_FOUND`), `410` (when the operation has an `EXPIRED` code and item
+     `id`), `413` (`INPUT_TOO_LARGE`), `415` (on `query`, `post` and `patch` methods), `422` (`INPUT_INVALID`, and any
+     `FAILED` code with `verdict: true` or `UNVERIFIABLE`), `429` (when the operation has a `LIMITED` code), `500`
+     (`INTERNAL`, `CORRUPT`, non-verdict `FAILED`, `INCOMPLETE`), `501` (`UNSUPPORTED`), `503` (`UNAVAILABLE`), and `504`
+     (`TIMEOUT`)—each with the fixed `description` of Table T12 and
+     `"content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/FailureProblem"}}}`.
+4. **Status descriptions (Table T12).** The `description` of every response is fixed by its status:
+
+   | Status | `description` |
+   |---|---|
+   | `200` | `Success` |
+   | `201` | `Created` |
+   | `202` | `Accepted: the work was started and is not done` |
+   | `400` | `Refused: malformed request frame or missing prerequisite` |
+   | `401` | `Refused: authentication is required` |
+   | `403` | `Refused: the caller is not permitted` |
+   | `404` | `Refused: a named object or route does not exist` |
+   | `409` | `Refused: the request conflicts with the target's state or an earlier answer` |
+   | `410` | `Refused: the target item has expired` |
+   | `413` | `Refused: the request is too large or too complex` |
+   | `415` | `Refused: the media type is not application/json` |
+   | `422` | `Unprocessable: an argument value is invalid or a check verdict is negative` |
+   | `429` | `Refused: rate or quota limit exceeded; repeat after Retry-After` |
+   | `500` | `The operation failed, or the tool did` |
+   | `501` | `Refused: not supported here` |
+   | `503` | `Refused: unavailable now; repeat later` |
+   | `504` | `The wait ran out of time` |
+
+5. **Components (`components.schemas`)**: holds `FailureProblem`
+   (`{"type": "object", "required": ["type", "title", "status", "detail", "ok", "error", "meta"], "properties": {"type":
+   {"type": "string"}, "title": {"type": "string"}, "status": {"type": "integer"}, "detail": {"type": "string"},
+   "instance": {"type": "string"}, "ok": {"const": false}, "error": <ErrorFragment>, "meta": <MetaFragment>}}`, where
+   `<ErrorFragment>` requires `["code", "message", "retryable", "refused"]` and `<MetaFragment>` requires `["contract",
+   "contractVersion", "schemaVersion", "tool", "toolVersion"]` with `contract: {"const": "atip/2"}`), followed by each
+   operation's schemas from `schemas` (excluding `Input`, and including the schemas `Input` reaches such as `Where*` and
+   `Include`) under the key `"<operation>.<Name>"`, with internal `#/schemas/<X>` references rewritten to
+   `"#/components/schemas/<operation>.<X>"` and `required` removed from object cut nodes at and below the records (and
+   included relation cut nodes) of any output declaring `fields` (ATIP-0030 5, ATIP-0032 2).
+
+1.2. **Discovery routes.** `GET {base}/{surface}/openapi.json`, `GET {base}/{surface}/schema/errors/{CODE}` and
+`GET /.well-known/api-catalog` answer `GET`, `HEAD` and `OPTIONS`; every other method answers `405` with
+`Allow: GET, HEAD, OPTIONS`. ATIP-0038 Table T10 step 1 applies to the discovery routes as to every route (an invalid or expired
+credential answers `401`), and step 3 applies where the deployment requires a caller for `schema`.
+
+1.3. **Well-known API catalog (RFC 9727).** A deployment SHOULD serve `/.well-known/api-catalog` (RFC 9727) containing
+a `service-desc` link relation pointing to `{base}/{surface}/openapi.json`, under the rules of 1.2. `atip/2` defines no
+custom `/.well-known/` URI of its own.

@@ -1012,7 +1012,7 @@ const STATUS_TEXT: Record<number, string> = {
   504: "The wait ran out of time",
 }
 
-// ---- the derived OpenAPI 3.2.1 document (binding-http 5.2) ----
+// ---- the derived OpenAPI 3.2.1 document (ATIP-0052 1) ----
 const ERROR_FRAGMENT: JO = {
   type: "object",
   required: ["code", "message", "retryable", "refused"],
@@ -1062,7 +1062,7 @@ const STREAM_START: JO = {
     output: { type: "string" },
   },
 }
-/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (binding-http 5.2.1). */
+/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1). */
 function streamItem(eventRef: string, resultRef: string): JO {
   return {
     oneOf: [
@@ -1100,7 +1100,7 @@ const OAS_SECTIONS = {
   responses: rule("oas.responses"),
   components: rule("oas.components"),
 }
-/** The OpenAPI 3.2.1 document of a catalog: a pure function of it, in catalog order (binding-http 5.2.1). */
+/** The OpenAPI 3.2.1 document of a catalog: a pure function of it, in catalog order (ATIP-0052 1.1). */
 function deriveOpenApi(cat: Catalog): JO {
   const paths: JO = {}
   const schemas: JO = {
@@ -3897,7 +3897,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   if (expect) {
     out.push(...expectProblems(expect, res, sh, recorded, cat, op))
     out.push(...envelopeProblems(env, { cat, request: expect.step >= 6 && op ? { operation: String(op.operation), attempted: String(op.operation), arguments: expect.step === 11 && isObject(req.body) ? req.body : {} } : { attempted: resolved.kind === "operation" ? "" : resolved.kind === "not-found" ? unresolvedPrefix(cat, base, String(req.path)) : "~", arguments: {} } }))
-    if (expect.step <= 5 && prop(env.meta, "operation") !== undefined && !["OPERATION_REQUIRED", "OPERATION_NOT_FOUND", "AUTHENTICATION_REQUIRED"].includes(expect.code)) out.push(bad(HTP.t10, `meta.operation is omitted before the route resolves (T10 steps 1 to 5, 4.3.1)`))
+    if (expect.step <= 5 && prop(env.meta, "operation") !== undefined && !["OPERATION_REQUIRED", "OPERATION_NOT_FOUND", "AUTHENTICATION_REQUIRED"].includes(expect.code)) out.push(bad(HTP.t10, `meta.operation is omitted before the route resolves (T10 steps 1 to 5, ATIP-0038 1)`))
     if (expect.step >= 6 && op) {
       const meta = env.meta as JO
       const version = opIsSchema(op) ? "2.0" : String(objects(op.outputs).find((o) => o.batch !== true)?.schemaVersion ?? "1.0")
@@ -3952,7 +3952,7 @@ function expectProblems(e: { status: number; code: string; reasons: string[]; fi
   void op
   return out
 }
-/** The status of an outcome and the headers it needs (ATIP-0014 Table T3, ATIP-0014 2, ATIP-0016 1, binding-http 7.1). */
+/** The status of an outcome and the headers it needs (ATIP-0014 Table T3, ATIP-0014 2, ATIP-0016 1, ATIP-0051 1.1). */
 function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<string, string>, recorded: J | undefined, request: Request | undefined, method: string, path: string, base: string): string[] {
   const out: string[] = []
   const surface = String(cat.tree.surface)
@@ -3990,7 +3990,7 @@ function statusProblems(cat: Catalog, op: JO, env: JO, res: JO, sh: Record<strin
     if (sh.etag === undefined) out.push(bad(HTP.etag, "a discovery or guide answer carries an ETag"))
   } else if (sh["cache-control"] !== "no-store") out.push(bad(HTP.cache, "an operation response carries Cache-Control: no-store"))
   const routeMethods = routesOf(cat).find((r) => r.op === op)?.methods ?? []
-  if (routeMethods.includes("QUERY") && sh["accept-query"] !== "application/json" && res.status !== 401) out.push(bad(HTP.acceptQuery, "every response from a route that accepts QUERY carries Accept-Query: application/json (2.2.2)"))
+  if (routeMethods.includes("QUERY") && sh["accept-query"] !== "application/json" && res.status !== 401) out.push(bad(HTP.acceptQuery, "every response from a route that accepts QUERY carries Accept-Query: application/json (ATIP-0037 2.2)"))
   if (res.status === 201) {
     const data = isObject(env.data) ? env.data : {}
     const segs = ["", surface]

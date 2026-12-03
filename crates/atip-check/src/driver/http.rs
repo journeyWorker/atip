@@ -1,4 +1,4 @@
-//! The HTTP driver (ATIP-0037, ATIP-0038, HTTP binding 3 to 7; approaches/checker.md 3.4): the tool runs as a server, started by the fixture's
+//! The HTTP driver (ATIP-0037, ATIP-0038, ATIP-0014 to ATIP-0017, ATIP-0025 3.1, ATIP-0046, ATIP-0049 to ATIP-0052; approaches/checker.md 3.4): the tool runs as a server, started by the fixture's
 //! `serve` entry once per sequence in its copy of the fixture state and stopped with its process group when the
 //! sequence is over; a request becomes the HTTP request ATIP-0037 Table T9 folds it into (its route under `/{surface}`, its
 //! method, its query string, its `Idempotency-Key` and its JSON body), rendered from the catalog, with the credential
@@ -247,8 +247,8 @@ impl Routes {
     }
 
     /// Whether HTTP can carry `request` to its operation: it renders (ATIP-0037 4 step 1), its route takes the
-    /// method it renders to (2.2.2: a route whose operation has no body argument takes no `QUERY`), and its
-    /// `idempotencyKey`, which travels in a header, is a string (3.4).
+    /// method it renders to (ATIP-0037 2.2: a route whose operation has no body argument takes no `QUERY`), and its
+    /// `idempotencyKey`, which travels in a header, is a string (ATIP-0049 1.1).
     ///
     /// # Errors
     /// Why the binding cannot carry it.
@@ -259,7 +259,7 @@ impl Routes {
             .is_some_and(|key| !key.is_string())
         {
             return Err(
-                "idempotencyKey travels in the Idempotency-Key header, which carries a string (HTTP binding 3.4)"
+                "idempotencyKey travels in the Idempotency-Key header, which carries a string (ATIP-0049 1)"
                     .to_string(),
             );
         }
