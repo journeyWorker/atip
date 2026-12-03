@@ -26,7 +26,8 @@ Built on the crate `atip` 0.4.1.
   ATIP-0037 3). `ID_PATTERN` is `^[A-Za-z0-9._~:@-]+$`, so the `Input` schema, the checks of input documents and the
   rendering of a step accept an `id` such as `sha256:<hex>` or `name@1.0`; the refused values are as before (`/`, `#`, a
   space, `%`, `.` and `..`). A step renders such an `id` into an HTTP path as it is written (`step::encode_segment`
-  leaves `:` and `@`), and so does the `Location` of a created item.
+  leaves `:` and `@`), and so does the `Location` of a created item. `step::matches_id_pattern` is the pattern as a
+  function, the one place the crate states the character set.
 - **A shared argument may be defined in full by an operation** (ATIP-0019 5.1). `atip::check` no longer refuses an
   operation whose own argument object carries the name of a shared argument, if the operation does not also name it by a
   string and keeps the value type, `repeatable`, `domain` and `cli.valueName` of the shared argument (an enum keeps a

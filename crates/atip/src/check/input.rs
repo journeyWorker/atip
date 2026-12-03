@@ -210,14 +210,6 @@ pub(crate) fn collection_action_verbs<'c>(
         })
 }
 
-/// Whether `value` matches `^[A-Za-z0-9._~:@-]+$`.
-fn is_identifier_value(value: &str) -> bool {
-    !value.is_empty()
-        && value.bytes().all(|b| {
-            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b':' | b'@' | b'-')
-        })
-}
-
 /// The pattern, dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4, 1.3), for a value that is a string.
 pub(crate) fn identifier_problems(
     catalog: &Catalog,
@@ -238,7 +230,7 @@ pub(crate) fn identifier_problems(
         let Some(value) = document[name].as_str() else {
             continue;
         };
-        if !is_identifier_value(value) {
+        if !crate::step::matches_id_pattern(value) {
             out.push(bad(
                 pattern_rule,
                 format!("/{name} {} does not match {ID_PATTERN}", json!(value)),

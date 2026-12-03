@@ -22,7 +22,7 @@ use crate::domain;
 use crate::error::{pointer, Error};
 use crate::help::nearest;
 use crate::id;
-use crate::step::is_identifier;
+use crate::step::{is_identifier, matches_id_pattern};
 
 /// The arguments of the query profile a request gives, each only when the operation declares it.
 #[derive(Debug, Clone, Copy, Default)]
@@ -272,12 +272,7 @@ pub fn identifiers(
                 .argument(name)
                 .received(text.as_str())
         };
-        if !(!text.is_empty()
-            && text.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric()
-                    || matches!(byte, b'.' | b'_' | b'~' | b':' | b'@' | b'-')
-            }))
-        {
+        if !matches_id_pattern(text) {
             out.push(refuse(format!("{name} matches ^[A-Za-z0-9._~:@-]+$")));
         } else if !is_identifier(text) {
             out.push(refuse(format!("{name} is neither . nor ..")));

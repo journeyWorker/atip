@@ -86,14 +86,18 @@ impl std::fmt::Display for RenderError {
 
 impl std::error::Error for RenderError {}
 
-/// Whether `value` may stand as an `id` or `parent` (ATIP-0018 1.4): the pattern, and neither `.` nor `..`.
-pub fn is_identifier(value: &str) -> bool {
+/// Whether `value` matches the pattern of `id` and `parent`, `^[A-Za-z0-9._~:@-]+$` (ATIP-0018 1.4). The one place the
+/// crate states the character set.
+pub fn matches_id_pattern(value: &str) -> bool {
     !value.is_empty()
-        && value != "."
-        && value != ".."
         && value.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b':' | b'@' | b'-')
         })
+}
+
+/// Whether `value` may stand as an `id` or `parent` (ATIP-0018 1.4): the pattern, and neither `.` nor `..`.
+pub fn is_identifier(value: &str) -> bool {
+    value != "." && value != ".." && matches_id_pattern(value)
 }
 
 /// A string percent-encoded as ECMAScript's `encodeURIComponent` does: every byte of its UTF-8 but `A-Z a-z 0-9` and
@@ -323,6 +327,24 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn the_id_pattern_admits_colon_and_at_and_no_other_delimiter() {
+        for value in [
+            "a",
+            "sha256:9f2c1ab4",
+            "name@1.0",
+            "team:core@1.0",
+            "A.b_c~d-e",
+            ".",
+        ] {
+            assert!(matches_id_pattern(value), "{value}");
+        }
+        for value in ["", "a#b", "a/b", "a b", "a%3Ab", "a?b", "a=b", "é"] {
+            assert!(!matches_id_pattern(value), "{value}");
+        }
+        assert!(is_identifier("sha256:9f2c1ab4") && !is_identifier(".") && !is_identifier(".."));
+    }
 
     fn step(value: Value) -> Step {
         serde_json::from_value(value).expect("a step")
