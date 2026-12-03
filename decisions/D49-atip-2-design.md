@@ -39,4 +39,4 @@ choices:
 
 Still open: which tool first proves the MCP binding. The proposal recommends forca, which is pending forca-owner.
 
-Amended by [D65](D65-four-level-rows.md) (2026-12-03): the owner set four levels the table above did not give: effects (`ATIP-0008`) at L0, the MCP umbrella tools, derived `tools/list` and `server/discover` instructions from L1, the HTTP registry entry URL a MUST from L1 (SHOULD at L0), and paging mandatory on every list.
+Amended by [D65](D65-four-level-rows.md) (2026-12-03): the owner set four levels the design table (`proposals/atip-2.md`) did not give: effects (`ATIP-0008`) at L0, the MCP umbrella tools, derived `tools/list` and `server/discover` instructions from L1, the HTTP registry entry URL a MUST from L1 (SHOULD at L0), and paging mandatory on every list.
