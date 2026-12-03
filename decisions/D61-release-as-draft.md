@@ -25,5 +25,4 @@ What it settles:
   its section 5 is made then, not before.
 
 What it does not settle: what a specification must show to become `candidate` beyond ATIP-0000 7 and the parameters of
-`spec/PARAMETERS.md`; and the patch number and the string `2.0.0-draft`, which are with the owner (decision queue
-ticket 93).
+`spec/PARAMETERS.md`. The patch number and the string `2.0.0-draft` are settled by [D62](D62-no-patch-number.md).

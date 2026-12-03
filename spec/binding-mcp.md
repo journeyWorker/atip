@@ -1,6 +1,6 @@
 # ATIP 2: MCP Binding (`atip/2`)
 
-Status: **2.0.0-draft**, 2026-12-01. Normative binding for the Model Context Protocol (MCP) transport of
+Status: divided into the numbered specifications (`spec/INDEX.md`), each of which states its own status. Binding for the Model Context Protocol (MCP) transport of
 `spec/core.md`.
 
 Contents: 1 Scope, MCP revision and mapping summary · 2 Umbrella tools and request framing · 3 Response framing, step

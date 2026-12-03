@@ -1,4 +1,4 @@
-# Annex Q: query profile (`atip/2`, 2.0.0-draft)
+# Annex Q: query profile (`atip/2`)
 
 Moved to `ATIP-0031` (Q1 to Q4 and Q6 but for its rule 3) and `ATIP-0032` (Q5 and Q6 rule 3).
 

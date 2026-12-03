@@ -1,6 +1,6 @@
 # ATIP 2: Agent Transport-Independent Protocol (`atip/2`) — Core
 
-Status: **2.0.0-draft**, 2026-12-01.
+Status: divided into the numbered specifications (`spec/INDEX.md`), each of which states its own status.
 
 Annexes, which hold pointers only: `spec/annex-fields.md` (F, field selection: moved to `ATIP-0029`, `ATIP-0030` and `ATIP-0032`), `spec/annex-domains.md` (V, argument domains and numbers: moved to `ATIP-0020` and `ATIP-0019`),
 `spec/annex-design.md` (S, operation design and self-description rules: moved to `ATIP-0027` and the specifications its stubs name), `spec/annex-query.md` (Q, query profile: moved to `ATIP-0031` and `ATIP-0032`).

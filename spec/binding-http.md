@@ -1,6 +1,6 @@
 # ATIP 2: HTTP Binding (`atip/2`)
 
-Status: **2.0.0-draft**, 2026-12-01. Normative binding for the HTTP transport of `spec/core.md`.
+Status: divided into the numbered specifications (`spec/INDEX.md`), each of which states its own status. Binding for the HTTP transport of `spec/core.md`.
 
 Contents: 1 Scope and mapping summary · 2 Routes, methods and request framing · 3 Response framing, step rendering,
 caching and exchanges · 4 Outcome, HTTP status mapping and request processing order · 5 Discovery and derived OpenAPI
