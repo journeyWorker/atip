@@ -117,7 +117,8 @@ fn steps(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// An argument of `arguments` changed to another valid value, to bind a cursor to other arguments: another possible
-/// value, a switch turned on, an integer moved within its domain.
+/// value, a switch turned on. An argument the step leaves out stands at its `default`, so the default is not "another
+/// value": a tool may bind its cursor to the arguments as given or with defaults filled in (ATIP-0028 1.2).
 fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, Value)> {
     for argument in arguments {
         let name = atip::catalog::name_of(argument);
@@ -126,7 +127,7 @@ fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, V
         }
         match atip::catalog::value_type_of(argument) {
             "enum" => {
-                let current = given.get(name);
+                let current = given.get(name).or_else(|| argument.get("default"));
                 let other = argument["possibleValues"]
                     .as_array()
                     .into_iter()
@@ -138,7 +139,10 @@ fn changed(arguments: &[Value], given: &Map<String, Value>) -> Option<(String, V
                     return Some((name.to_string(), other.clone()));
                 }
             }
-            "boolean" if given.get(name) != Some(&Value::Bool(true)) => {
+            "boolean"
+                if given.get(name).or_else(|| argument.get("default"))
+                    != Some(&Value::Bool(true)) =>
+            {
                 return Some((name.to_string(), json!(true)));
             }
             _ => {}
@@ -1256,7 +1260,30 @@ fn effects(ctx: &mut Ctx<'_>) -> Res<()> {
 mod tests {
     use serde_json::json;
 
-    use super::{filled, step_problems};
+    use super::{changed, filled, step_problems};
+
+    #[test]
+    fn an_argument_left_at_its_default_is_not_changed_to_that_default() {
+        let none = serde_json::Map::new();
+        let state = json!({"name": "state", "valueType": "enum", "possibleValues": ["open", "resolved"],
+            "default": "open"});
+        assert_eq!(
+            changed(std::slice::from_ref(&state), &none),
+            Some(("state".to_string(), json!("resolved")))
+        );
+        let given = json!({"state": "resolved"});
+        assert_eq!(
+            changed(&[state], given.as_object().unwrap()),
+            Some(("state".to_string(), json!("open")))
+        );
+        let on = json!({"name": "archived", "valueType": "boolean", "default": true});
+        let off = json!({"name": "deep", "valueType": "boolean"});
+        assert_eq!(changed(std::slice::from_ref(&on), &none), None);
+        assert_eq!(
+            changed(&[on, off], &none),
+            Some(("deep".to_string(), json!(true)))
+        );
+    }
 
     #[test]
     fn a_guide_step_is_a_request_of_the_catalog_with_its_placeholders_left_to_fill() {
