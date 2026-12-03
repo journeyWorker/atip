@@ -1,4 +1,4 @@
-# Annex V: argument domains and numbers (`atip/2`, 2.0.0-draft)
+# Annex V: argument domains and numbers (`atip/2`)
 
 Moved to `ATIP-0020` (V1 and V2) and `ATIP-0019` (V3).
 

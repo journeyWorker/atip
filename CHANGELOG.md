@@ -3,14 +3,27 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## `atip/2`: one declaration folded into three surfaces (unreleased)
+## `atip/2`: one declaration folded into three surfaces (2026-12-03)
 
-`atip/2` (spec `2.0.0-draft`, contract id `atip/2`, minor `2.0`) declares each operation once as `[collection "."] verb`
-with one JSON input document and folds that declaration mechanically onto the command line (`spec/binding-cli.md`),
-HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D53-standards-first.md),
-[D54](decisions/D54-one-declaration-three-surfaces.md); rationale in
+`atip/2` (contract id `atip/2`, minor `2.0`) declares each operation once as `[collection "."] verb` with one JSON input
+document and folds that declaration mechanically onto the command line, HTTP and MCP
+([D53](decisions/D53-standards-first.md), [D54](decisions/D54-one-declaration-three-surfaces.md); rationale in
 [`proposals/standards-alignment.md`](proposals/standards-alignment.md)). The published JSON Schemas (`schema/`) use the
 `$id` base `https://atip.chorok.dev/2/` ([D55](decisions/D55-atip-chorok-dev.md)).
+
+- **55 numbered specifications.** The protocol is written as `ATIP-0001` to `ATIP-0055`, one protocol to a number
+  (`spec/INDEX.md`), under the grammar of `spec/ATIP-0000.md` ([D57](decisions/D57-numbered-specifications.md),
+  [D58](decisions/D58-spec-split.md)). Each has its own status, revision, dependencies and registries
+  (`spec/PARAMETERS.md`, `spec/registries/`); `spec/core.md` and the three binding documents they were divided from now
+  name, section by section, where each rule went; three tables have not moved (the conformance levels, `spec/core.md`
+  3.2, and accepted work and framing failures on the command line, `spec/binding-cli.md` 6.2 and 6.4). The division
+  changed no rule. The bullets below cite the numbered
+  specifications.
+- **Status and versions.** Every specification is `draft`, and the packages are released in that state
+  ([D61](decisions/D61-release-as-draft.md)). A minor of `atip/2` is a fixed list of specification revisions
+  ([D60](decisions/D60-minor-is-a-list-of-revisions.md)); the list of `2.0` is open (`spec/MINORS.md`) and closes when
+  the specifications are `candidate`. A contract version is `MAJOR.MINOR`, with no patch number
+  ([D62](decisions/D62-no-patch-number.md)); a tool declares `meta.contractVersion` `"2.0"`.
 
 - **Operation ids and collections (ATIP-0018 1, ATIP-0022 3.1, 4.1).** An operation id is `{collection}.{verb}`
   (`members.list`, `members.get`, `plan-items.create`) or a bare root `verb` (`schema`, `lint`, `build`), each word
@@ -63,7 +76,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   takes `idempotencyKey` and is not `replay-safe` registers a `REQUIRED` code of its own (such as
   `RECONCILIATION_REQUIRED`) and refuses an unreconciled repeat with an inspection step in `hint` or `meta.next`,
   keeping the key reserved; a `replay-safe` operation may run the work again under the reserved key.
-- **HTTP binding: resource routes, `QUERY`, RFC 9457 problem details and OpenAPI 3.2.1 (`spec/binding-http.md`).**
+- **HTTP binding: resource routes, `QUERY`, RFC 9457 problem details and OpenAPI 3.2.1 (ATIP-0014 to ATIP-0017, ATIP-0037, ATIP-0038, ATIP-0049 to ATIP-0052).**
   Every operation folds into a route under `{base}/{surface}` (`tree.surface`, such as `"v1"`): `GET`, `HEAD` and
   `QUERY` (RFC 10008) on `/{surface}/c` for `c.list` and on `/{surface}/c/{id}` for `c.get`; `POST /{surface}/c` for
   `c.create`; `PATCH /{surface}/c/{id}` for `c.update`; `DELETE /{surface}/c/{id}` for `c.delete`; `/{surface}/c/{verb}`
@@ -90,7 +103,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   `/{surface}/openapi.json`, `/{surface}/schema/errors/{CODE}`, `/.well-known/api-catalog`) carry `Cache-Control` with
   `max-age` and an `ETag` (answering `304 Not Modified` on `If-None-Match`); every other answer carries
   `Cache-Control: no-store`. `GET {base}/{surface}/openapi.json` serves the mechanically derived OpenAPI 3.2.1 document.
-- **MCP binding: MCP `2026-07-28` alone, three umbrella tools, Tasks and Skills (`spec/binding-mcp.md`).** The binding
+- **MCP binding: MCP `2026-07-28` alone, three umbrella tools, Tasks and Skills (ATIP-0012, ATIP-0013, ATIP-0039, ATIP-0040, ATIP-0053 to ATIP-0055).** The binding
   speaks MCP `2026-07-28` and no other revision ([D52](decisions/D52-mcp-latest-revision.md)): there is no `initialize`
   handshake, every request carries `io.modelcontextprotocol/protocolVersion` and
   `io.modelcontextprotocol/clientCapabilities` in `params._meta` (`-32602` without them or on `initialize`; `-32022`
@@ -110,7 +123,7 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
   extension (`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`) and `resources` (`resources/list`,
   `resources/templates/list`, `resources/read` serving `skill://<id>/SKILL.md` and optional `references/full.md`).
 
-## Removal of `atip/1` from main (unreleased)
+## Removal of `atip/1` from main (2026-12-03)
 
 `atip/2` is the repository's only protocol. `atip/1` is kept at the tag `v1.6.2` (spec 1.6.2) and in the published crate
 `atip` 0.3, checker `atip-check` 0.4 and TypeScript package `@journeykit/atip` 0.1; a tool on `atip/1` stays on those.
@@ -131,12 +144,15 @@ HTTP (`spec/binding-http.md`) and MCP (`spec/binding-mcp.md`) ([D53](decisions/D
 - **Kept.** `examples/plan-digest/`, the plan digest test vectors that `scripts/plan-digest.ts` and the crate's test
   `plan_digest_vectors` run; `proposals/` and `decisions/` as history.
 
-## Checker atip-check 0.5.0 (unreleased)
+## Checker atip-check 0.5.0 (2026-12-03)
 
 `atip check` checks `atip/2` tools, and nothing of `atip/1`: a tool still on `atip/1` stays on `atip-check` 0.4. The
 checker builds on the workspace crate `atip` 0.4 with its feature `validate` and reuses `atip::check` for the rules of
 catalogs, envelopes, streams and input documents. `approaches/checker.md` describes it.
 
+- **Rules cite the numbered specifications.** Each rule a report names carries the sections it judges as
+  `ATIP-NNNN <section>` (`ATIP-0037 2.1`), the form `spec/INDEX.md` resolves. Three rules also cite a table that has
+  not moved, as `cli 6.2` or `cli 6.4` (`spec/binding-cli.md`): `L0.unknown-argument`, `L1.input-framing` and `L2.work`.
 - **Drivers.** The checks send requests `{operation, arguments}` to a driver and read answers: the JSON documents, the
   measured changes and the transport facts. The CLI driver renders a request by ATIP-0034 Table T9 as argv. The HTTP driver
   (`--binding http`) starts the tool as a server once per sequence in that sequence's copy of the fixture state, renders
@@ -190,7 +206,7 @@ catalogs, envelopes, streams and input documents. `approaches/checker.md` descri
   `OPERATION_REQUIRED`, `SKILL_NOT_FOUND`). CI checks the claim with
   `atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep`.
 
-## Crate atip 0.4.0 (unreleased)
+## Crate atip 0.4.0 (2026-12-03)
 
 The crate speaks `atip/2` (`spec/`, contract `atip/2`, minor `2.0`) on the CLI, HTTP and MCP bindings, and nothing of
 `atip/1`: a tool still on `atip/1` stays on `atip = "0.3"`, and `atip-check` 0.5 builds on this version. Everything a
@@ -234,10 +250,11 @@ tool calls changes; the table maps the 0.3 pieces to their 0.4 ones.
   `schema_copy` keeps it byte-identical) and `check` applies the rules a schema cannot state to catalogs, envelopes,
   streams, input documents and recorded exchanges of the three bindings.
 
-## TypeScript 0.3.0 (unreleased)
+## TypeScript 0.3.0 (2026-12-03)
 
 `@journeykit/atip` speaks `atip/2` (contract version `2.0`, `spec/`) and no longer `atip/1`; a tool that stays on
-`atip/1` stays on 0.2. You declare collections with `defineCollection` and operations (`[collection "."] verb`) with
+`atip/1` stays on 0.1 (0.2.0 was never published). You declare collections with `defineCollection` and operations
+(`[collection "."] verb`) with
 `defineOperation`: the package derives the catalog, the registries, each operation's `Input` and layered query schemas,
 and the OpenAPI 3.2.1 document from those declarations, answers every request through one transport-free core, and
 serves that core on the CLI (`runCli`), HTTP (`fetchHandler`) and MCP (`mcpHandler`: MCP `2026-07-28` alone, with three
@@ -346,7 +363,7 @@ const acme = defineTool({ name: "acme", version: "1.0.0", level: "L1", surface: 
 process.exitCode = await runCli(acme, process.argv.slice(2));
 ```
 
-## TypeScript 0.2.0 (unreleased)
+## TypeScript 0.2.0 (never published)
 
 No spec change; the protocol stays `atip/1` with the minors 1.1 to 1.6. `@journeykit/atip` moves every schema from
 Effect Schema to zod 4 ([D47](decisions/D47-zod.md)). This is a breaking release for a tool author: the input and the

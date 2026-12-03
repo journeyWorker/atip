@@ -11,7 +11,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0001` | 1.0 | draft | Response envelope |
 | `ATIP-0002` | 1.0 | draft | Errors |
 | `ATIP-0003` | 1.0 | draft | Warnings |
-| `ATIP-0004` | 2.0 | draft | Versions |
+| `ATIP-0004` | 3.0 | draft | Versions |
 | `ATIP-0005` | 1.0 | draft | Caller tolerance |
 | `ATIP-0006` | 1.0 | draft | Redaction |
 | `ATIP-0007` | 1.0 | draft | Caller identity |

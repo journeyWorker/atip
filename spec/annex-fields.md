@@ -1,4 +1,4 @@
-# Annex F: field selection (`atip/2`, 2.0.0-draft)
+# Annex F: field selection (`atip/2`)
 
 Moved to `ATIP-0029` (F1), `ATIP-0030` (F2 to F6) and `ATIP-0032` (the two clauses on relations of F5).
 

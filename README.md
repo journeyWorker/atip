@@ -16,11 +16,18 @@ The transport-free core (`atip/2`) fixes what a tool offers and how it answers:
 
 Three bindings fold each declaration onto a transport:
 
-- the command line (`spec/binding-cli.md`);
-- HTTP (`spec/binding-http.md`): resource routes with `GET`, `QUERY`, `POST`, `PATCH` and `DELETE` under `/{surface}`,
-  RFC 9457 `application/problem+json` failures, and a derived OpenAPI 3.2.1 document;
-- MCP (`spec/binding-mcp.md`): MCP `2026-07-28` with three umbrella tools by effect, plus the Tasks and Skills
-  extensions.
+- the command line: [ATIP-0010](spec/ATIP-0010-cli-json-mode.md), [ATIP-0011](spec/ATIP-0011-cli-exit-status.md),
+  [ATIP-0033](spec/ATIP-0033-cli-command-line.md) to [ATIP-0036](spec/ATIP-0036-cli-artifacts.md),
+  [ATIP-0047](spec/ATIP-0047-cli-batches.md) and [ATIP-0048](spec/ATIP-0048-cli-streams.md);
+- HTTP: [ATIP-0014](spec/ATIP-0014-http-status.md) to [ATIP-0017](spec/ATIP-0017-http-authentication.md),
+  [ATIP-0037](spec/ATIP-0037-http-request.md), [ATIP-0038](spec/ATIP-0038-http-request-order.md) and
+  [ATIP-0049](spec/ATIP-0049-http-idempotency-key.md) to [ATIP-0052](spec/ATIP-0052-http-openapi.md): resource routes
+  with `GET`, `QUERY`, `POST`, `PATCH` and `DELETE` under `/{surface}`, RFC 9457 `application/problem+json` failures, and
+  a derived OpenAPI 3.2.1 document;
+- MCP: [ATIP-0012](spec/ATIP-0012-mcp-revision.md), [ATIP-0013](spec/ATIP-0013-mcp-result.md),
+  [ATIP-0039](spec/ATIP-0039-mcp-call.md), [ATIP-0040](spec/ATIP-0040-mcp-tools.md) and
+  [ATIP-0053](spec/ATIP-0053-mcp-skills.md) to [ATIP-0055](spec/ATIP-0055-mcp-tasks.md): MCP `2026-07-28` with three
+  umbrella tools by effect, plus the Tasks and Skills extensions.
 
 The core says what an answer is; a binding says how it travels.
 
@@ -29,8 +36,11 @@ The core says what an answer is; a binding says how it travels.
 
 ## Status
 
-Spec 2.0.0-draft (contract id `atip/2`, minor `2.0`). Rust crate `atip` 0.4.0, checker `atip-check` 0.5.0 (command
-`atip`; its CLI, HTTP and MCP drivers) and TypeScript package `@journeykit/atip` 0.3.0, all unreleased.
+The protocol is `atip/2`, minor `2.0`: 55 numbered specifications, `ATIP-0001` to `ATIP-0055`
+([spec/INDEX.md](spec/INDEX.md)), each with its own status and revision. All are `draft` today, and the minor `2.0`,
+the list of their revisions ([spec/MINORS.md](spec/MINORS.md)), is open: it may still change until the specifications
+are `candidate`. Rust crate `atip` 0.4.0, checker `atip-check` 0.5.0 (command `atip`; its CLI, HTTP and MCP drivers) and
+TypeScript package `@journeykit/atip` 0.3.0 implement it.
 [CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
 their reasons, and [proposals/](proposals/) holds the design proposals (`proposals/standards-alignment.md` is the
 rationale for the `atip/2` standards-first redesign).
@@ -155,10 +165,10 @@ and `mcpHandler` serve on the CLI, HTTP and MCP bindings (MCP `2026-07-28` as th
 
 | Path | What |
 |---|---|
-| [spec/core.md](spec/core.md) | The normative core: collections and operations (`[collection "."] verb`), the input document, the envelope, errors and conditions, the `schema` self-description, effects, idempotency, preview and commit, paging, field selection, the query profile, accepted work, streams, guides (`skills.list`, `skills.get`), conformance levels L0, L1, L2. |
-| [spec/ATIP-0000.md](spec/ATIP-0000.md) | The grammar of numbered specifications, shared with effectrum and pelago: ids, the header ([schema](spec/ATIP-0000.header.schema.json)), status words, registries, revisions, and the seven rules of a check. It holds nothing of the protocol. The documents above take their numbers one protocol at a time. |
-| [spec/binding-cli.md](spec/binding-cli.md), [binding-http.md](spec/binding-http.md), [binding-mcp.md](spec/binding-mcp.md) | Normative bindings: how the core folds onto the command line, onto HTTP (`GET`, `QUERY`, `POST`, `PATCH`, `DELETE`, RFC 9457 `application/problem+json`, OpenAPI 3.2.1) and onto MCP (`2026-07-28`, umbrella tools, Tasks and Skills extensions). |
-| [spec/annex-fields.md](spec/annex-fields.md), [annex-design.md](spec/annex-design.md), [annex-query.md](spec/annex-query.md) | Pointers to where the annexes went: field paths (F) are [ATIP-0029](spec/ATIP-0029-field-paths.md) and field selection and projection [ATIP-0030](spec/ATIP-0030-field-selection.md); operation design (S1) is [ATIP-0027](spec/ATIP-0027-operation-design.md) and the self-description rules (S2) are the registry `catalog-rules`; the query profile (`where`, `sort`) is [ATIP-0031](spec/ATIP-0031-query-profile.md) and `include` is [ATIP-0032](spec/ATIP-0032-included-relations.md). Argument domains and the pattern dialect (V) are [ATIP-0020](spec/ATIP-0020-argument-domains.md) and [ATIP-0019](spec/ATIP-0019-input-document.md) 2. |
+| [spec/INDEX.md](spec/INDEX.md) | The 55 numbered specifications of `atip/2`, `ATIP-0001` to `ATIP-0055`, one protocol to a number, each with its status, whether it is mandatory, and whom it binds: the envelope, errors, versions, operations, the input document, the `schema` self-description, effects, idempotency, preview and commit, paging, field selection, the query profile, accepted work, streams, guides (`skills.list`, `skills.get`), conformance, and the rules of the command line, HTTP (`GET`, `QUERY`, `POST`, `PATCH`, `DELETE`, RFC 9457 `application/problem+json`, OpenAPI 3.2.1) and MCP (`2026-07-28`, umbrella tools, Tasks and Skills extensions). [spec/CHANGES.md](spec/CHANGES.md) lists their revisions, [spec/MINORS.md](spec/MINORS.md) the revisions that make the minor `2.0`, and [spec/PARAMETERS.md](spec/PARAMETERS.md) the registries. |
+| [spec/ATIP-0000.md](spec/ATIP-0000.md) | The grammar of numbered specifications, shared with effectrum and pelago: ids, the header ([schema](spec/ATIP-0000.header.schema.json)), status words, registries, revisions, and the seven rules of a check. It holds nothing of the protocol. |
+| [spec/core.md](spec/core.md), [binding-cli.md](spec/binding-cli.md), [binding-http.md](spec/binding-http.md), [binding-mcp.md](spec/binding-mcp.md) | The four documents the numbered specifications were divided from. Each section names the specification it moved to. Three tables have not moved: the conformance levels (`spec/core.md` 3.2), and accepted work and framing failures on the command line (`spec/binding-cli.md` 6.2 and 6.4). |
+| [spec/annex-fields.md](spec/annex-fields.md), [annex-design.md](spec/annex-design.md), [annex-query.md](spec/annex-query.md), [annex-domains.md](spec/annex-domains.md) | Pointers to where the annexes went: field paths (F) are [ATIP-0029](spec/ATIP-0029-field-paths.md) and field selection and projection [ATIP-0030](spec/ATIP-0030-field-selection.md); operation design (S1) is [ATIP-0027](spec/ATIP-0027-operation-design.md) and the self-description rules (S2) are the registry `catalog-rules`; the query profile (`where`, `sort`) is [ATIP-0031](spec/ATIP-0031-query-profile.md) and `include` is [ATIP-0032](spec/ATIP-0032-included-relations.md). Argument domains and the pattern dialect (V) are [ATIP-0020](spec/ATIP-0020-argument-domains.md) and [ATIP-0019](spec/ATIP-0019-input-document.md) 2. |
 | [schema/](schema/) | JSON Schemas, draft 2020-12, normative for wire shapes. The `$id`s under `https://atip.chorok.dev/2/` are identifiers, not locations (and are also served at `https://atip.chorok.dev/2/`; see [site/README.md](site/README.md)). |
 | [examples/](examples/README.md) | Documents and recorded exchanges that must pass, in `examples/{core,cli,http,mcp}/`, and ones that must be rejected, in their `invalid/` directories; plan digest test vectors in `examples/plan-digest/`. |
 | [approaches/](approaches/) | Not normative: [Rust](approaches/rust.md), [TypeScript](approaches/typescript.md) and [the checker](approaches/checker.md). |

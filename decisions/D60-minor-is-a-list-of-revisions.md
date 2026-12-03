@@ -38,3 +38,7 @@ still has its PATCH bullet. Whether the contract keeps a patch number now that e
 own (`MAJOR.MINOR`, `ATIP-0000` 6.1), and what the string `2.0.0-draft` (the status line of `spec/core.md`, the annexes
 and the bindings, the README, the changelog and two proposals) names, is not settled by this record. Nor is when the minor `2.0` closes, or what status its specifications must have
 by then; that bears on the release of the packages, which declare `2.0`.
+
+Amended by [D61](D61-release-as-draft.md) (2026-12-03): the owner ruled when the minor `2.0` closes (when its specifications are `candidate`) and that the packages are released before that.
+
+Amended by [D62](D62-no-patch-number.md) (2026-12-03): the owner ruled that the contract has no patch number; the PATCH bullet this record names is gone from `ATIP-0004` 2.1.

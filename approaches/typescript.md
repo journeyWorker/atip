@@ -5,7 +5,7 @@ TypeScript tools built on Effect 4, with operation schemas in zod 4 or Effect Sc
 `spec/core.md` (`core`), `spec/binding-cli.md` (`binding-cli`), `spec/binding-http.md` (`binding-http`),
 `spec/binding-mcp.md` (`binding-mcp`), and the numbered specifications of `spec/`, among them `spec/ATIP-0020-argument-domains.md`
 (ATIP-0020), `spec/ATIP-0030-field-selection.md` (ATIP-0030) and `spec/ATIP-0031-query-profile.md` (ATIP-0031). Tools that implement `atip/1` stay on
-`@journeykit/atip` 0.2.
+`@journeykit/atip` 0.1.
 
 ## 1. Why one schema object is the single source of an operation's input
 
