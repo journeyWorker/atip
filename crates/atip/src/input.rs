@@ -3,7 +3,7 @@
 //! [`read`] turns what a parse of the tool's clap command left (`ArgMatches`) and the process around it (the environment,
 //! stdin, files: [`Host`]) into the operation's input document, or into the refusal that stops the request:
 //!
-//! 1. **Read and frame** `--input <JSON|FILE|->` ([`frame`], ATIP-0034 1 and 2, CLI binding 7.2.2): `input.maxBytes` before parsing
+//! 1. **Read and frame** `--input <JSON|FILE|->` ([`frame`], ATIP-0034 1 and 2, ATIP-0047 1.1): `input.maxBytes` before parsing
 //!    (`INPUT_TOO_LARGE`, `TOO_MANY_BYTES`), then `EMPTY`, `UNREADABLE`, `STDIN_TTY`, `NOT_JSON`, `NOT_OBJECT`,
 //!    `BATCH_UNSUPPORTED` or `CONTROL_IN_DOCUMENT` (`INPUT_INVALID`), a batch over `input.maxItems` `TOO_MANY_ITEMS`,
 //!    all with `field` `""` except where a member or item is at fault (`/<key>`, `/<index>/…`). `--input` given twice is
@@ -130,11 +130,11 @@ impl Request {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Received {
     One(Request),
-    /// The items of a batch, each preflighted (CLI binding 7.5).
+    /// The items of a batch, each preflighted (ATIP-0047 2).
     Batch(Vec<Request>),
 }
 
-/// What `--input` held (ATIP-0034 2.1, CLI binding 7.2.2).
+/// What `--input` held (ATIP-0034 2.1, ATIP-0047 1.1).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Frame {
     One(Map<String, Value>),
@@ -253,7 +253,7 @@ fn too_many_bytes(limit: u64) -> Error {
     .field("")
 }
 
-/// Reads and frames the `--input` value `source` (ATIP-0034 1, 2 and 3.1, CLI binding 7.2.2): inline JSON when it starts with `{` or
+/// Reads and frames the `--input` value `source` (ATIP-0034 1, 2 and 3.1, ATIP-0047 1.1): inline JSON when it starts with `{` or
 /// `[`, `-` for stdin, else a file; a batch is a JSON array of objects or NDJSON.
 ///
 /// # Errors
@@ -494,7 +494,7 @@ fn combine(mut errors: Vec<Error>) -> Option<Error> {
     }
 }
 
-/// The error with `/<index>` in front of its `field` and those of its details: a CLI batch item (CLI binding 7.5.2).
+/// The error with `/<index>` in front of its `field` and those of its details: a CLI batch item (ATIP-0047 2.2).
 fn at_item(error: Error, index: usize) -> Error {
     let prefix = |field: Option<&str>| format!("/{index}{}", field.unwrap_or_default());
     let details: Vec<Error> = error

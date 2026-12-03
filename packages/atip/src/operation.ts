@@ -377,7 +377,7 @@ export interface OperationSpec<
   readonly outputs: O;
   /** Named schemas the output schemas refer to as `#/schemas/<Name>` (JSON Schema outputs). */
   readonly schemas?: Readonly<Record<string, JsonSchema>>;
-  /** A CLI batch (binding-cli 7.5): its report output and the most items one batch takes. */
+  /** A CLI batch (ATIP-0047 2): its report output and the most items one batch takes. */
   readonly batch?: { readonly name: string; readonly schema: OutputSchema; readonly when?: string; readonly maxItems: number };
   /** `input.maxBytes` (ATIP-0022 5.1), default 65536. */
   readonly maxBytes?: number;
@@ -491,7 +491,7 @@ export function defineOperation<
   if (spec.outputs.some((output) => output.kind === "stream") && names.includes("idempotencyKey"))
     throw new Error(`${spec.operation}: this package replays no stream; a stream operation takes no idempotencyKey`);
   if (spec.batch !== undefined && spec.effect === "destructive")
-    throw new Error(`${spec.operation}: a destructive operation takes no batch (binding-cli 7.5.1)`);
+    throw new Error(`${spec.operation}: a destructive operation takes no batch (ATIP-0047 2.1)`);
   const keyed = names.includes("idempotencyKey");
   if (spec.reconciliation !== undefined) {
     if (!keyed) throw new Error(`${spec.operation}: reconciliation is for an operation that takes idempotencyKey (ATIP-0043 1)`);

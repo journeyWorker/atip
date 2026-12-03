@@ -51,3 +51,5 @@
 | ATIP-0044 | Accepted work | draft | optional | tool, caller | — | [ATIP-0044-accepted-work.md](ATIP-0044-accepted-work.md) |
 | ATIP-0045 | Streams | draft | optional | tool, caller | — | [ATIP-0045-streams.md](ATIP-0045-streams.md) |
 | ATIP-0046 | Guides | draft | mandatory | tool | — | [ATIP-0046-guides.md](ATIP-0046-guides.md) |
+| ATIP-0047 | CLI batches | draft | optional | tool, caller | — | [ATIP-0047-cli-batches.md](ATIP-0047-cli-batches.md) |
+| ATIP-0048 | CLI streams | draft | optional | tool | — | [ATIP-0048-cli-streams.md](ATIP-0048-cli-streams.md) |

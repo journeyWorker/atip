@@ -58,7 +58,7 @@ pub enum Registry {
     Listed(Vec<Row>),
 }
 
-/// A batch the fixture expects to stop at `index` during its execution (CLI binding 7.5).
+/// A batch the fixture expects to stop at `index` during its execution (ATIP-0047 2).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BatchCase {

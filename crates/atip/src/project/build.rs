@@ -292,11 +292,14 @@ fn operation(
         .iter()
         .any(|output| matches!(output, Output::Report { batch: true, .. }));
     if row.batch.is_some() != batch_output {
-        return Err(problem("an operation has a batch output exactly when it accepts a batch (CLI binding 9.2 rule 5)".to_string()));
+        return Err(problem(
+            "an operation has a batch output exactly when it accepts a batch (ATIP-0047 3)"
+                .to_string(),
+        ));
     }
     if row.batch.is_some() && row.effect == Effect::Destructive {
         return Err(problem(
-            "a destructive operation accepts no batch (CLI binding 7.5.1)".to_string(),
+            "a destructive operation accepts no batch (ATIP-0047 2.1)".to_string(),
         ));
     }
     if row.max_bytes == 0 {

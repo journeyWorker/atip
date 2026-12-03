@@ -1425,7 +1425,7 @@ fn preview_problems(operation: &Value, envelope: &Value, request: Option<&Reques
     out
 }
 
-/// Core 8.1: paging. `nextCursor` is present exactly when `meta.next` holds the same step with `cursor`.
+/// ATIP-0028 1: paging. `nextCursor` is present exactly when `meta.next` holds the same step with `cursor`.
 fn page_problems(envelope: &Value, request: Option<&Request>) -> Vec<String> {
     let meta = &envelope["meta"];
     let page = &meta["page"];

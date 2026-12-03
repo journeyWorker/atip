@@ -415,7 +415,7 @@ only".
 | Id | | Mode | Group | Pass when | Rules |
 |---|---|---|---|---|---|
 | L1.tree | M | I | Catalog | `schema` answers a valid tree of the run's binding at the claimed level or above, as the operation `schema` | ATIP-0022 1, 3.1, ATIP-0009 1.2 |
-| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (ATIP-0022 7, the derived `Input`, examples, schemas, registries, ATIP-0033 5.2, ATIP-0036 2, cli 9.2 rule 5) | ATIP-0022 7; ATIP-0033 5.2; ATIP-0036 2; cli 9.2 rule 5 |
+| L1.catalog | M | D | Catalog | every `schema` answer is valid and the catalog has no problem of `atip::check::catalog_problems` (ATIP-0022 7, the derived `Input`, examples, schemas, registries, ATIP-0033 5.2, ATIP-0036 2, ATIP-0047 3) | ATIP-0022 7; ATIP-0033 5.2; ATIP-0036 2; ATIP-0047 3 |
 | L1.schema-answers | M | D | Catalog | every `schema` answer is what the catalog says for its arguments; each registry entry answers; what names nothing is refused at its argument's pointer | ATIP-0022 1, 1.3, 1.4 |
 | L1.no-state | M | D | Catalog | `schema` answers in an empty directory without fixture variables and writes nothing | ATIP-0022 2.1, ATIP-0008 2 |
 | L1.deterministic | S | D | Catalog | the tree and each operation document are the same bytes twice | ATIP-0022 2.1 |
@@ -440,7 +440,7 @@ only".
 | L1.flag-form | M | D | CLI only | every request answers the same in its T9 form and its flag and operand form | ATIP-0034 1.1, 4 |
 | L1.input-conflict | M | D | CLI only | an argument on argv and in `--input` with different values is `INPUT_CONFLICT` at its pointer; the same value merges | ATIP-0034 3.2 |
 | L1.control-in-document | M | D | CLI only | a control argument inside `--input` is `INPUT_INVALID`, reason `CONTROL_IN_DOCUMENT` | ATIP-0019 4.2; ATIP-0034 3.1 |
-| L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, 7.2.2; ATIP-0034 1, 2 |
+| L1.input-framing | M | D | CLI only | each framing failure of `--input` is refused at `""` with its code and reserved reason | cli 6.4, ATIP-0047 1.1; ATIP-0034 1, 2 |
 | L1.argv-grammar | M | D | CLI only | joined and separate values answer the same, operands the same after `--`, a comma list the same split and repeated, an empty piece refused | ATIP-0033 2, 3.2 |
 | L1.http-request | M | I | HTTP only | `QUERY /{surface}/schema` with an empty body or an empty chunked body of `application/json`, and with `application/json; charset=utf-8`, answers the tree its `GET` answers | ATIP-0037 2.1, 3.3 |
 | L1.mcp-discover | M | I | MCP only | `server/discover` answers a result of `resultType` `"complete"` with `supportedVersions` `["2026-07-28"]`, the `tools` capability, `cacheScope` `"public"` and an integer `ttlMs`; the first line of its `instructions` names `read` with `{"operation":"schema"}`, and at L2 `skills.list` and `skills.get` | ATIP-0040 3.1, ATIP-0012 3.1 |
@@ -462,8 +462,8 @@ only".
 | L2.idempotency | M | D | Idempotency | a repeated `ok` write: `replay-safe` and `content-keyed` change nothing more, `once` is refused | ATIP-0008 3 |
 | L2.idempotency-key | M | D | Idempotency | a repeated key answers the first answer; a concurrent pair answers one result; another payload is `IDEMPOTENCY_KEY_CONFLICT` | ATIP-0043 1 |
 | L2.work | M | D | Work | accepted work leads with its monitor; driven to `done`, `failed` and the time limit, each ends as the core says; an unknown work id is a `NOT_FOUND` code | ATIP-0044 1; cli 6.2 |
-| L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | ATIP-0045 1; cli 8; mcp 6.1 |
-| L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | cli 7.5 |
+| L2.stream | M | D | Stream | start, events and end by `atip::check::stream_problems` (on MCP the `end` line's envelope); a refusal before the stream is one plain envelope | ATIP-0045 1; ATIP-0048 1; mcp 6.1 |
+| L2.batch | M | D | CLI only | an all-`ok` batch succeeds; a stateless failure is refused at `/<index>/…` with no `data`; a stop is `BATCH_INCOMPLETE` with statuses | ATIP-0047 2 |
 | L2.skills | M | D | Guide | `skills.list` answers without state and changes nothing; `skills.get` answers each guide it lists; an unknown id is refused at `/id` with `expected` | ATIP-0046 1; ATIP-0035 3 |
 | L2.guide-commands | M | D | Guide | every fenced step line of a guide (`{"operation", "arguments"}`) validates against its operation's `Input`; on the CLI, every fenced line that starts with the tool name parses as a request of the catalog | ATIP-0046 1.2; ATIP-0035 3 |
 | L2.search | S | D | Guide | each fixture query ranks its expected operation among the first five | ATIP-0026 1.1 |

@@ -1131,7 +1131,7 @@ export const handle = async (
   return { kind: "stream", lines: lines.drain() };
 };
 
-/** A failure's pointer and message moved under batch item `index` (binding-cli 7.5.2). */
+/** A failure's pointer and message moved under batch item `index` (ATIP-0047 2.2). */
 const underItem = (failure: ToolFailure, index: number): ToolFailure => {
   const { details } = failure;
   const prefixed = (field: string | undefined) => `/${index}${field ?? ""}`;
@@ -1146,7 +1146,7 @@ const underItem = (failure: ToolFailure, index: number): ToolFailure => {
 };
 
 /**
- * A CLI batch (binding-cli 7.5): every item through steps 1-3 first, then each item in order until one fails. The
+ * A CLI batch (ATIP-0047 2): every item through steps 1-3 first, then each item in order until one fails. The
  * answer is the batch report: every item written or unchanged, or a stop with `BATCH_INCOMPLETE`.
  */
 export const handleBatch = async (
@@ -1224,8 +1224,7 @@ export const handleBatch = async (
 };
 
 /**
- * The one context of a batch's items (ATIP-0001 1.6), or `undefined` when an item resolved none or another one. binding-cli
- * 7.5 says nothing of `meta.context` on a batch report, and one `meta` cannot hold several contexts.
+ * The one context of a batch's items (ATIP-0001 1.6), or `undefined` when an item resolved none or another one. ATIP-0047 2 says nothing of `meta.context` on a batch report, and one `meta` cannot hold several contexts.
  */
 const shared = (contexts: ReadonlyArray<JsonObject | undefined>): JsonObject | undefined => {
   const [first] = contexts;

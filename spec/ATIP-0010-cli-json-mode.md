@@ -25,7 +25,7 @@ protocol.
 
 1.2. Every operation whose outputs (ATIP-0022 5.3) include a `report`, an `artifact` or a `stream` MUST
 accept `--json`. With `--json`, a `report` or `artifact` operation prints one compact response envelope (2.1), and a
-`stream` operation prints NDJSON stream lines (`spec/binding-cli.md` 8).
+`stream` operation prints NDJSON stream lines (ATIP-0048 1).
 
 1.3. The output kind and the JSON shape MUST NOT depend on whether stdout or stdin is a terminal, on environment
 variables (such as `CI` or `TERM`), or on user configuration. Response content MAY reflect declared inputs (`cli.env`
@@ -40,7 +40,7 @@ accepted before the command words.
 
 2.1. **stdout in JSON mode.** In JSON mode, stdout MUST contain exactly one compact UTF-8 JSON envelope followed by a
 single LF (`\n`), both on success and on failure (or, for a `stream` output that starts, one compact UTF-8 JSON line
-per stream item, `spec/binding-cli.md` 8.1).
+per stream item, ATIP-0048 1.1).
 
 2.2. **stderr in JSON mode.** In JSON mode, stderr MUST NOT carry the result or the error and SHOULD be empty except for
 human progress diagnostics; callers MUST NOT parse stderr.

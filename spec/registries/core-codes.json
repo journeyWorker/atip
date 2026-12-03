@@ -211,16 +211,21 @@
     },
     {
       "key": "BATCH_INCOMPLETE",
-      "spec": "cli-batches",
+      "spec": "ATIP-0047",
       "anchor": "ATIP-0002 4.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "condition": "INCOMPLETE",
         "refused": false,
         "retryable": false,
-        "when": "A CLI batch stopped during execution (`spec/binding-cli.md` 7.5)"
+        "when": "A CLI batch stopped during execution (ATIP-0047 2)"
       }
     },
     {

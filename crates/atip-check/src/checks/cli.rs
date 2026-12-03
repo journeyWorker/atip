@@ -784,7 +784,7 @@ fn control_in_document(ctx: &mut Ctx<'_>) -> Res<()> {
 }
 
 /// `L1.input-framing`: each framing failure of `--input` is refused at `""` with its code and, when the tool gives one,
-/// its reserved reason (ATIP-0034 1 and 2, CLI binding 6.4 and 7.2.2).
+/// its reserved reason (ATIP-0034 1 and 2, CLI binding 6.4 and ATIP-0047 1.1).
 fn input_framing(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L1.input-framing";
     let Some((id, _)) = ctx
@@ -1045,7 +1045,7 @@ fn item(arguments: &Map<String, Value>) -> Value {
 
 /// `L2.batch`: a batch of `ok` requests succeeds with every item written or unchanged; a batch whose last item breaks a
 /// stateless check is refused at `/<index>/…` with no `data`; a batch the fixture expects to stop at an item fails with
-/// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (CLI binding 7.5).
+/// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (ATIP-0047 2).
 fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.batch";
     let ops: Vec<String> = ctx

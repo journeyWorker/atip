@@ -186,7 +186,7 @@ In addition to ATIP-0022 7, every `schema` catalog with `binding: "cli"` satisfi
    `cli.count: true` declares `cli.valueName` or `possibleValues`.
 4. **Default values in `cli`.** Default-valued members of `cli` (`variadic: false`, `commaList: false`, `count: false`,
    and `valueName` when equal to the argument name converted to `UPPER_SNAKE_CASE`) are omitted (ATIP-0022 5.2).
-5. **Batches and artifacts.** This rule has two halves: the half on `mediaType` is in `ATIP-0036` 2, and the half on batches stays in `spec/binding-cli.md` 9.2 rule 5 until its own specification takes it.
+5. **Batches and artifacts.** This rule has two halves: the half on `mediaType` is in `ATIP-0036` 2, and the half on batches is in `ATIP-0047` 3.
 6. **Comma lists.** An argument with `cli.commaList: true` has `repeatable: true`, `cli.position` absent, `valueType`
    in `["string", "integer", "number", "path", "enum"]`, and (apart from bracketed field path keys in `sort`,
    ATIP-0031 5) cannot admit `,` in any single value: no member of `possibleValues` and no element of

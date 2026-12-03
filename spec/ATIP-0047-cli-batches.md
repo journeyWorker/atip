@@ -1,0 +1,54 @@
+---
+id: ATIP-0047
+title: CLI batches
+status: draft
+requirement: optional
+binds: [tool, caller]
+wire: atip/2
+depends: [ATIP-0034@1.0]
+registers: [core-codes, reasons, unknown-values]
+x-level: L2
+revisions:
+  - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how one command line runs an operation over several input documents and reports each, moved from the CLI binding without a change of rule"}
+---
+
+# ATIP-0047: CLI batches
+
+This specification defines, in the `atip/2` contract, how one command line runs an operation over several input documents and reports each.
+
+The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be read as in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+
+Shape: `schema/batch-report.schema.json`.
+
+## 1. Batch input
+
+1.1. The document of one invocation is in `ATIP-0034` 2.1. A JSON array of objects, or a file or stdin containing more than one whitespace-separated JSON object (NDJSON),
+is a **batch** (section 2). Passing an array or NDJSON to an operation that does not declare `input.batch: true` is refused
+with `INPUT_INVALID`, reason `BATCH_UNSUPPORTED`, `field` `""`.
+
+## 2. Batches
+
+2.1. An operation that is not `destructive` MAY accept batch input on the CLI by declaring `input: {maxBytes, batch:
+true, maxItems}` and an output with `batch: true` in its CLI operation document (ATIP-0022 5.3). A batch is
+submitted via `--input` as a JSON array of at least one input document or as NDJSON (1.1). A batch with more than
+`input.maxItems` items is refused before execution with `INPUT_TOO_LARGE`, reason `TOO_MANY_ITEMS`, `field` `""`.
+
+2.2. **Preflight and execution.** Preflight runs ATIP-0034 3.2 steps 1–5 on every item in the batch before any item executes.
+Execution then runs items sequentially in index order (`0`, `1`, …) and stops at the first item that fails:
+
+| Outcome | Exit | `ok` | `error.code` | `data` |
+|---|---|---|---|---|
+| Any item fails preflight (steps 1–5) | `2` | `false` | The first failing item's code, `refused: true`, `field` `"/<index>/…"` | Omitted |
+| Every item succeeds | `0` | `true` | — | Batch report (`schema/batch-report.schema.json`), every item `status: "written"` or `"unchanged"` with `data` |
+| Item `<index>` fails during step 6 | `1` | `false` | `BATCH_INCOMPLETE`, `refused: false`, `field` `"/<index>"` | Partial batch report: items `< <index>` `"written"` or `"unchanged"` with `data`; item `<index>` `"failed"` with `error`; items `> <index>` `"skipped"` |
+
+2.3. A batch is not an atomic transaction: items before a failed item retain their effects, and the failed item's own
+`error.refused` states whether that item refused before making effects (`true`) or failed during execution (`false`).
+
+The rest of what a batch touches is in other specifications, and stays there: the marker `batch: true` of an output is in `ATIP-0022` 5.3, the version of the output that a failed batch answers with is in `ATIP-0001` 1.7, and the selection of `fields` by a batch input is in `ATIP-0030` 6.
+
+## 3. Batches in the CLI catalog
+
+This is the half of rule 5 of `ATIP-0033` 5.2 that concerns batches; the half on `mediaType` is in `ATIP-0036` 2.
+
+An operation has an output with `batch: true` if and only if `input.batch` is `true`, and `input.maxItems` is present if and only if `input.batch` is `true`; a `destructive` operation never has `input.batch: true`.

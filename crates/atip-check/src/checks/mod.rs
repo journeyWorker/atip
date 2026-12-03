@@ -212,12 +212,7 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         false,
-        &[
-            "ATIP-0022 7",
-            "ATIP-0033 5.2",
-            "ATIP-0036 2",
-            "cli 9.2 rule 5",
-        ],
+        &["ATIP-0022 7", "ATIP-0033 5.2", "ATIP-0036 2", "ATIP-0047 3"],
     ),
     def(
         "L1.schema-answers",
@@ -311,7 +306,7 @@ pub const CHECKS: [Def; 88] = [
         1,
         M,
         false,
-        &["cli 6.4", "ATIP-0034 1", "ATIP-0034 2", "cli 7.2.2"],
+        &["cli 6.4", "ATIP-0034 1", "ATIP-0034 2", "ATIP-0047 1.1"],
     )
     .on(CLI),
     def(
@@ -342,9 +337,9 @@ pub const CHECKS: [Def; 88] = [
         2,
         M,
         false,
-        &["ATIP-0045 1", "cli 8", "mcp 6.1"],
+        &["ATIP-0045 1", "ATIP-0048 1", "mcp 6.1"],
     ),
-    def("L2.batch", 2, M, false, &["cli 7.5"]).on(CLI),
+    def("L2.batch", 2, M, false, &["ATIP-0047 2"]).on(CLI),
     def("L2.skills", 2, M, false, &["ATIP-0046 1", "ATIP-0035 3"]),
     def(
         "L2.guide-commands",

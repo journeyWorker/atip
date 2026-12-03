@@ -25,6 +25,6 @@ In text mode (without `--json`), the operation writes the raw artifact bytes of 
 
 ## 2. `mediaType` in the catalog
 
-This is the half of rule 5 of `ATIP-0033` 5.2 that concerns artifacts; the half on batches stays in `spec/binding-cli.md` 9.2 rule 5.
+This is the half of rule 5 of `ATIP-0033` 5.2 that concerns artifacts; the half on batches is in `ATIP-0047` 3.
 
 An output has `mediaType` if and only if its `kind` is `"artifact"`.
