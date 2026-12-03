@@ -422,3 +422,8 @@ input-acme.members.list.include-fields-before-limit.json	query.include-fields
 schema-tree-acme.search-entry-differs.json	schema.search-entry-differs
 schema-operation-acme.members.create.reconciliation-code-is-core.json	cat.idempotency-required-code	cat.implied-code-listed	the only core codes of condition REQUIRED, AUTHENTICATION_REQUIRED and OPERATION_REQUIRED, are implied codes that no operation lists
 schema-operation-acme.deploys.get.monitor-requires-team.json	cat.async-monitor-arguments
+input-acme.members.get.id-hash.json	id.pattern
+schema-operation-acme.members.export.shared-argument-type-differs.json	cat.argument-type-differs
+schema-operation-acme.members.export.shared-argument-repeatable-differs.json	cat.argument-type-differs
+schema-operation-acme.members.export.shared-argument-domain-differs.json	cat.argument-type-differs
+schema-operation-acme.members.export.shared-argument-value-name-differs.json	cat.argument-type-differs

@@ -282,7 +282,7 @@ const isRefusalCode = (code: string): boolean | undefined => {
   return condition === undefined ? undefined : !NOT_REFUSALS.includes(condition)
 }
 const SAFE = 9007199254740991
-const ID_PATTERN = "^[A-Za-z0-9._~-]+$"
+const ID_PATTERN = "^[A-Za-z0-9._~:@-]+$"
 const KEY_PATTERN = "^[!-~]{1,255}$"
 
 type Reserved = { valueType: string; repeatable?: boolean; domain?: JO; control: boolean; code?: string }
@@ -394,6 +394,28 @@ type Catalog = {
 const opIds = (cat: Catalog) => objects(cat.tree.operations).map((e) => String(e.operation))
 const argType = (a: JO) => (isStr(a.valueType) ? a.valueType : "string")
 const argRepeatable = (a: JO) => a.repeatable === true
+/**
+ * What an operation's own definition of a shared argument changes that ATIP-0027 1.3 fixes (ATIP-0019 5.1 lets it change `required`, `default`, the
+ * `cli` member and an enum to a subset of the shared one): the value type, `repeatable`, the `domain`, `cli.valueName` (the same name with another
+ * value name is another meaning; an absent one is the default) and, of an enum, a value the shared enum does not list. `help` is restated and not compared.
+ */
+function sharedDifferences(own: JO, shared: JO): string[] {
+  const out: string[] = []
+  if (argType(own) !== argType(shared)) out.push(`is ${argType(own)} here and ${argType(shared)} as the shared argument of the tree`)
+  else if (argType(own) === "enum") {
+    const held = asList(shared.possibleValues)
+    if (asList(own.possibleValues).some((v) => !held.includes(v))) out.push("lists values the shared enum of the tree does not")
+  }
+  // the placeholder a document omits when it is the name in UPPER_SNAKE_CASE (ATIP-0033 3.1 and 5.2 rule 4), so an absent one is that name
+  const valueName = (a: JO): J => (isObject(a.cli) && isStr((a.cli as JO).valueName) ? (a.cli as JO).valueName : String(a.name).replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()) as J
+  const pairs: Array<[string, J, J]> = [
+    ["repeatable", argRepeatable(own), argRepeatable(shared)],
+    ["domain", (own.domain ?? null) as J, (shared.domain ?? null) as J],
+    ["cli.valueName", valueName(own), valueName(shared)],
+  ]
+  for (const [name, here, there] of pairs) if (!same(here, there)) out.push(`has ${name} ${JSON.stringify(here)} here and ${JSON.stringify(there)} as the shared argument of the tree`)
+  return out
+}
 const nameOfRef = (ref: string) => ref.replace("#/schemas/", "")
 
 /** The collection an operation belongs to, as the tree declares it. */
@@ -954,9 +976,11 @@ function decodeSegment(segment: string | undefined): string | undefined {
     return undefined
   }
 }
+/** A path segment: `encodeURIComponent` but for `:` and `@`, which RFC 3986 3.3 allows in a segment (`pchar`) and ATIP-0018 1.4 admits in an `id`. */
+const encodeSegment = (value: string): string => encodeURIComponent(value).replace(/%3A/g, ":").replace(/%40/g, "@")
 /** The path of a step's request (ATIP-0037 4 step 2). */
 function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
-  return base + routeSegments(cat, op).map((s) => `/${encodeURIComponent("lit" in s ? s.lit : String(args[s.param]))}`).join("")
+  return base + routeSegments(cat, op).map((s) => `/${encodeSegment("lit" in s ? s.lit : String(args[s.param]))}`).join("")
 }
 
 /** The HTTP statuses an error code maps to (ATIP-0014 Table T3), over the instances that can differ (`hasItemId`: `EXPIRED` on `/id` is 410). */
@@ -2320,8 +2344,15 @@ function catalogProblems(cat: Catalog): string[] {
         if (treeArgs.includes(a) && a in RESERVED) out.push(bad(CAT.argShared, `${where}: ${a} names a shared and a reserved argument`))
       } else if (isObject(a)) {
         if (treeArgs.includes(String(a.name))) {
-          sharedAndFull = true
-          out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is given in full and shared (ATIP-0022 7 rule 15)`))
+          // An operation may define a shared argument in full (ATIP-0019 5.1), so long as it does not also name it by a string
+          // (ATIP-0022 7 rule 15) and keeps what ATIP-0027 1.3 fixes: the value type, `repeatable`, the `domain`, `cli.valueName` and, of an
+          // enum, a subset of its values
+          if (own.some((other) => other === a.name)) {
+            sharedAndFull = true
+            out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is named by a string and given in full (ATIP-0022 7 rule 15)`))
+          }
+          const shared = (asList(tree.arguments) as JO[]).find((s) => s.name === a.name)
+          if (shared !== undefined) for (const difference of sharedDifferences(a, shared)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} ${difference} (ATIP-0027 1.3)`))
         }
         const prev = types.get(String(a.name))
         if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (ATIP-0027 1.3)`))
@@ -4461,7 +4492,7 @@ function inputOperation(cat: Catalog, name: string): JO | undefined {
   return id === undefined ? undefined : cat.ops.get(id)
 }
 
-function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean): string[] {
+function checkCoreFile(dir: string, name: string, cat: Catalog, substituted: boolean): string[] {
   const path = join(dir, name)
   if (name.endsWith(".ndjson")) {
     const text = readFileSync(path, "utf8")
@@ -4499,7 +4530,7 @@ function checkCoreFile(dir: string, name: string, cat: Catalog, invalid: boolean
         if (!own) problems.push(bad(EXF.searchEntry, `the search answer lists ${String(e.operation)}, which the catalog lacks`))
         else if (!same(e, own)) problems.push(bad(EXF.searchDiffers, `the search answer's entry ${String(e.operation)} is not the tree's entry`))
       }
-    } else if (invalid) problems.push(...catalogProblems(substitute(cat, doc)))
+    } else if (substituted) problems.push(...catalogProblems(substitute(cat, doc)))
     return problems
   }
   return envelopeProblems(doc, { cat })
@@ -4642,6 +4673,8 @@ function main() {
     report(`the ${bindingName} catalog projected from it (no cli, no batch${stdio ? "" : ", no path argument"}; ATIP-0025 4 rule 16)`, true, catalogProblems(projected))
   }
   for (const f of files(coreDir)) report(`core/${f}`, true, checkCoreFile(coreDir, f, cat, false))
+  // a document of core/accepted/ takes the place of its counterpart in the catalog, as an invalid one does, and the catalog must have no problem
+  for (const f of files(join(coreDir, "accepted"))) report(`core/accepted/${f}`, true, checkCoreFile(join(coreDir, "accepted"), f, cat, true))
   const dirs: [string, string, (f: string) => string[]][] = [["core", join(coreDir, "invalid"), (f) => checkCoreFile(join(coreDir, "invalid"), f, cat, true)]]
   for (const binding of ["cli", "http", "mcp"]) {
     const dir = join(EXAMPLES, binding)

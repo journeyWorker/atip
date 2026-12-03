@@ -306,6 +306,60 @@ fn comma_pattern(pattern: &str) -> bool {
     admits && !class_first
 }
 
+/// The `--help` placeholder of an argument: its `cli.valueName`, which a document omits when it is the name in
+/// `UPPER_SNAKE_CASE` (ATIP-0033 3.1 and 5.2 rule 4), so that an absent one is that name.
+fn value_name(argument: &Value) -> Value {
+    if let Some(shown) = argument["cli"]["valueName"].as_str() {
+        return json!(shown);
+    }
+    let mut snake = String::new();
+    for c in text(&argument["name"]).chars() {
+        if c.is_ascii_uppercase() {
+            snake.push('_');
+        }
+        snake.push(c.to_ascii_uppercase());
+    }
+    json!(snake)
+}
+
+/// What an operation's own definition of a shared argument changes that ATIP-0027 1.3 fixes (ATIP-0019 5.1 lets it change
+/// `required`, `default`, the `cli` member and an enum to a subset of the shared one): the value type, `repeatable`, the
+/// `domain`, `cli.valueName` (the same name with another value name is another meaning; an absent one is the default) and, of an enum, a value the shared
+/// enum does not list. `help` is restated and not compared.
+fn shared_differences(own: &Value, shared: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    let (own_type, kept_type) = (value_type_of(own), value_type_of(shared));
+    if own_type != kept_type {
+        out.push(format!(
+            "is {own_type} here and {kept_type} as the shared argument of the tree"
+        ));
+    } else if own_type == "enum" {
+        let held = list(&shared["possibleValues"]);
+        if list(&own["possibleValues"])
+            .iter()
+            .any(|value| !held.contains(value))
+        {
+            out.push("lists values the shared enum of the tree does not".to_string());
+        }
+    }
+    for (member, here, there) in [
+        (
+            "repeatable",
+            json!(is_repeatable(own)),
+            json!(is_repeatable(shared)),
+        ),
+        ("domain", own["domain"].clone(), shared["domain"].clone()),
+        ("cli.valueName", value_name(own), value_name(shared)),
+    ] {
+        if here != there {
+            out.push(format!(
+                "has {member} {here} here and {there} as the shared argument of the tree"
+            ));
+        }
+    }
+    out
+}
+
 fn argument_problems(
     catalog: &Catalog,
     argument: &Value,
@@ -1405,13 +1459,32 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             } else if argument.is_object() {
                 let name = text(&argument["name"]).into_owned();
                 if tree_arguments.contains(&name) {
-                    shared_and_full = true;
-                    out.push(bad(
-                        ARG_SHARED,
-                        format!(
-                            "{at}: argument {name} is given in full and shared (ATIP-0022 7 rule 15)"
-                        ),
-                    ));
+                    // An operation may define a shared argument in full (ATIP-0019 5.1), so long as it does not also name it by a
+                    // string (ATIP-0022 7 rule 15) and keeps what ATIP-0027 1.3 fixes: the value type, `repeatable`, the `domain`,
+                    // `cli.valueName` and, of an enum, a subset of its values.
+                    if list(&operation["arguments"])
+                        .iter()
+                        .any(|other| other.as_str() == Some(name.as_str()))
+                    {
+                        shared_and_full = true;
+                        out.push(bad(
+                            ARG_SHARED,
+                            format!(
+                                "{at}: argument {name} is named by a string and given in full (ATIP-0022 7 rule 15)"
+                            ),
+                        ));
+                    }
+                    if let Some(shared) = list(&tree["arguments"])
+                        .iter()
+                        .find(|shared| text(&shared["name"]) == name.as_str())
+                    {
+                        for difference in shared_differences(argument, shared) {
+                            out.push(bad(
+                                ARG_TYPE,
+                                format!("{at}: argument {name} {difference} (ATIP-0027 1.3)"),
+                            ));
+                        }
+                    }
                 }
                 let value_type = value_type_of(argument).to_string();
                 if let Some(previous) = types.get(&name) {

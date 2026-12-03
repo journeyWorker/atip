@@ -86,6 +86,31 @@ describe("Effect Schema arguments", () => {
       }),
     ).toThrow(/list: shared argument team differs from its other uses; .* without sharedArgument/);
   });
+
+  test("defineTool emits the object of an operation that declares its own argument under a shared name, and derives Input from it (ATIP-0019 5.1)", () => {
+    const team = effectShared("team", Schema.String.annotate({ description: "The team", cli: { short: "t" } }));
+    const operation = (id: string, input: InputSchema, examples: ReadonlyArray<Record<string, string>>) =>
+      defineOperation(
+        { operation: id, summary: "Run", effect: "read", input, outputs: [report("Report", { type: "object" })], examples },
+        () => Effect.succeed({}),
+      );
+    const own = Schema.optionalKey(Schema.String.annotate({ description: "The team to list, any when absent" }));
+    const probe = defineTool({
+      name: "probe",
+      version: "1.0.0",
+      level: "L1",
+      surface: "v1",
+      operations: [operation("show", Schema.Struct({ team }), [{ team: "core" }]), operation("list", Schema.Struct({ team: own }), [{}])],
+    }).catalog("cli");
+    expect(probe.tree["arguments"]).toEqual([{ name: "team", required: true, help: "The team", cli: { short: "t" } }]);
+    expect(probe.operations.get("show")?.document["arguments"]).toEqual(["team"]);
+    expect(probe.operations.get("list")?.document["arguments"]).toEqual([{ name: "team", help: "The team to list, any when absent" }]);
+    // the derived `Input` follows the operation's own object: `team` is optional here and required where the shared one is named
+    const input = (id: string) => (probe.operations.get(id)?.schemas["schemas"] as { Input: { properties: object; required?: ReadonlyArray<string> } }).Input;
+    expect(input("list").properties).toMatchObject({ team: { type: "string", description: "The team to list, any when absent" } });
+    expect(input("list").required ?? []).not.toContain("team");
+    expect(input("show").required).toContain("team");
+  });
 });
 
 describe("zod arguments", () => {

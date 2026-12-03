@@ -10,6 +10,7 @@ registers: [catalog-rules, core-codes, reserved-arguments]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation is named, what collections, parents, singletons and root operations are, the five standard verbs and the rules on `id` and `parent`, moved from the core and Annex S without a change of rule"}
+  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "the value of `id` and `parent` also admits `:` and `@`, which RFC 3986 §3.3 allows in a path segment: the pattern is `^[A-Za-z0-9._~:@-]+$`"}
 ---
 
 # ATIP-0018: Operations
@@ -90,8 +91,10 @@ five rules (section 2):
    `^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$`. No argument name ends in `Id` (ATIP-0027 1.2).
 2. The reserved arguments `id` (the target item of an operation on an item, or a client-chosen `id` on `create` when the
    tool declares one) and `parent` (the parent item's identifier) MUST satisfy two conditions on every binding:
-   - **Pattern:** the value matches `^[A-Za-z0-9._~-]+$` (non-empty RFC 3986 unreserved characters, carried in the
-     derived `Input` schema as `domain.pattern`).
+   - **Pattern:** the value matches `^[A-Za-z0-9._~:@-]+$` (non-empty; the characters are the RFC 3986 unreserved
+     characters, which are letters, digits, `.`, `_`, `~` and `-`, and `:` and `@`. RFC 3986 §3.3 allows each of them in a
+     path segment without percent-encoding: `pchar = unreserved / pct-encoded / sub-delims / ":" / "@"`. The pattern is
+     carried in the derived `Input` schema as `domain.pattern`).
    - **No dot-segment:** the value is neither `"."` nor `".."`. Because the pattern admits `"."` and `".."`, the tool
      enforces this rule directly on every binding (and a client rendering an HTTP path refuses `"."` and `".."` before
      sending).

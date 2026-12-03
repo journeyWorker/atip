@@ -1328,7 +1328,7 @@ fn success_status(ctx: &mut Ctx<'_>, answer: &Answer, envelope: &Value, status: 
     if created {
         let collection = atip::id::split(operation).0.unwrap_or_default();
         let item = answer.data().and_then(|data| data["id"].as_str());
-        let suffix = item.map(|id| format!("/{collection}/{}", atip::step::encode_component(id)));
+        let suffix = item.map(|id| format!("/{collection}/{}", atip::step::encode_segment(id)));
         let location = header(answer, "location");
         if status != 201 {
             ctx.fail_at(

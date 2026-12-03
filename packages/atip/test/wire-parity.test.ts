@@ -258,6 +258,9 @@ for (const binding of ["core", "cli", "http", "mcp"])
     const dir = invalid ? join(EXAMPLES, binding, "invalid") : join(EXAMPLES, binding)
     for (const name of jsonFiles(dir)) examples.push({ rel: `${binding}/${invalid ? "invalid/" : ""}${name}`, invalid, docs: fileDocs(binding, dir, name) })
   }
+// core/accepted/: documents that must pass, whose catalog scripts/check.ts judges with each in place of its counterpart
+for (const name of jsonFiles(join(EXAMPLES, "core", "accepted")))
+  examples.push({ rel: `core/accepted/${name}`, invalid: false, docs: fileDocs("core", join(EXAMPLES, "core", "accepted"), name) })
 
 const verdict = (shape: ShapeName, value: unknown) => ({
   wire: SHAPES[shape].wire.safeParse(value).success,

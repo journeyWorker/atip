@@ -22,7 +22,7 @@ use crate::domain;
 use crate::error::{pointer, Error};
 use crate::help::nearest;
 use crate::id;
-use crate::step::is_identifier;
+use crate::step::{is_identifier, matches_id_pattern};
 
 /// The arguments of the query profile a request gives, each only when the operation declares it.
 #[derive(Debug, Clone, Copy, Default)]
@@ -249,7 +249,7 @@ pub fn limits(catalog: &Catalog, query: &Value, arguments: QueryArguments<'_>) -
     out
 }
 
-/// Class (b): on `id` and then on `parent` (ATIP-0018 1.4, 1.3 R2), each a string, the pattern `^[A-Za-z0-9._~-]+$`, then
+/// Class (b): on `id` and then on `parent` (ATIP-0018 1.4, 1.3 R2), each a string, the pattern `^[A-Za-z0-9._~:@-]+$`, then
 /// neither `.` nor `..`, then not the verb of an action with `on: "collection"` on its collection (for `parent`, the
 /// parent collection). A value that is no string is left to the `Input` schema.
 pub fn identifiers(
@@ -272,12 +272,8 @@ pub fn identifiers(
                 .argument(name)
                 .received(text.as_str())
         };
-        if !(!text.is_empty()
-            && text.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b'-')
-            }))
-        {
-            out.push(refuse(format!("{name} matches ^[A-Za-z0-9._~-]+$")));
+        if !matches_id_pattern(text) {
+            out.push(refuse(format!("{name} matches ^[A-Za-z0-9._~:@-]+$")));
         } else if !is_identifier(text) {
             out.push(refuse(format!("{name} is neither . nor ..")));
         } else if let Some(scope) = scope.filter(|scope| {

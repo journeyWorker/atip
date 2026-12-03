@@ -995,12 +995,12 @@ pub fn respond(
                     ) {
                         location.push_str(&format!(
                             "/{parent_collection}/{}",
-                            crate::step::encode_component(parent)
+                            crate::step::encode_segment(parent)
                         ));
                     }
                     location.push_str(&format!(
                         "/{collection}/{}",
-                        crate::step::encode_component(item)
+                        crate::step::encode_segment(item)
                     ));
                     response.header("Location", location);
                 }

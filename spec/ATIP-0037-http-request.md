@@ -9,6 +9,7 @@ depends: [ATIP-0015@1.0, ATIP-0021@1.0, ATIP-0024@1.0, ATIP-0029@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation becomes an HTTP request: method and path, where each argument travels, how a caller renders a step, and what a URL never carries, moved from the HTTP binding and the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "an `id` and a `parent` travel in a path segment unencoded and match `^[A-Za-z0-9._~:@-]+$`; a client renders `:` and `@` of a segment as they are"}
 ---
 
 # ATIP-0037: HTTP request
@@ -104,7 +105,7 @@ document before running `Input` validation (ATIP-0024 1.1 step 2). Each argument
 
 | Argument | HTTP carrier | Reassembled key in input document | `error.field` on fault |
 |---|---|---|---|
-| `id` of an operation on an item (`get`, `update`, `delete`, `on: "item"`); `parent` | URL path segment, unencoded (`^[A-Za-z0-9._~-]+$`, neither `.` nor `..`, not a collection action verb by R2) | `"id"`, `"parent"` | `"/id"`, `"/parent"` |
+| `id` of an operation on an item (`get`, `update`, `delete`, `on: "item"`); `parent` | URL path segment, unencoded (`^[A-Za-z0-9._~:@-]+$`, neither `.` nor `..`, not a collection action verb by R2) | `"id"`, `"parent"` | `"/id"`, `"/parent"` |
 | `id` of `create` or an `on: "collection"` action (where declared) | Member of the JSON request body | `"id"` | `"/id"` |
 | The six control arguments: `limit`, `cursor`, `all`, `fields`, `commit`, `planDigest` | URL query parameters, at most one occurrence each, in the text form of 3.1 | `"limit"`, `"cursor"`, `"all"`, `"fields"`, `"commit"`, `"planDigest"` | `"/limit"`, `"/cursor"`, `"/all"`, `"/fields"`, `"/commit"`, `"/planDigest"` |
 | `idempotencyKey` | Request header `Idempotency-Key` as an RFC 9651 Structured Field String (ATIP-0049 1), on `POST`, `PATCH` or `DELETE` | `"idempotencyKey"` | `"/idempotencyKey"` |
@@ -158,7 +159,7 @@ A caller renders a core step `{operation, arguments}` into an HTTP request using
 
 1. **Validate path arguments locally.** If `arguments` holds `parent`, or holds `id` for an operation on an item (`get`,
    `update`, `delete`, or an action with `on: "item"` on a non-singleton collection), verify that each value matches
-   `^[A-Za-z0-9._~-]+$`, is neither `"."` nor `".."`, for `id` does not equal the verb of any `on: "collection"` action
+   `^[A-Za-z0-9._~:@-]+$`, is neither `"."` nor `".."`, for `id` does not equal the verb of any `on: "collection"` action
    on that collection, and for `parent` does not equal the verb of any `on: "collection"` action on the parent
    collection (ATIP-0018 1.3 R2, 1.4). Refuse to render if any check fails.
 2. **Build the URL path:**

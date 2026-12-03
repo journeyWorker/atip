@@ -3,6 +3,46 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## Checker atip-check 0.5.1 (2026-12-03)
+
+Built on the crate `atip` 0.4.1.
+
+- **`id` and `parent` may hold `:` and `@`.** The checker accepts the ids `sha256:<hex>` and `name@1.0` on the three
+  bindings and refuses `/`, `#`, a space and `%` as before ([D64](decisions/D64-id-admits-colon-and-at.md); ATIP-0018
+  1.4). On HTTP it expects `Location` of a created item with the `id` as written, not as `%3A` and `%40`.
+- **An operation's own definition of a shared argument is no longer refused.** 0.5.0 refused every operation that gave the
+  argument object of a shared argument. Now an operation that defines it in full (ATIP-0019 5.1) may change `required`,
+  `default`, the `cli` member except `cli.valueName`, the wording of `help`, and an enum to a subset of the shared one; it
+  passes `cat.argument-shared-and-full`, which refuses it only when the same operation also names the argument by a string
+  (ATIP-0022 7 rule 15). What it may not change is checked, which 0.5.0 never saw, by `cat.argument-type-differs` with
+  the member named in the message: the value type, `repeatable`, the `domain`, `cli.valueName` (the same name with another
+  value name is another meaning; an absent one is the name in `UPPER_SNAKE_CASE`) and an enum that lists a value the shared enum does not (ATIP-0027 1.3). A catalog
+  that changed one of these in an operation's own definition of a shared argument, which 0.5.0 refused anyway, is still
+  refused, now for that member.
+
+## Crate atip 0.4.1 (2026-12-03)
+
+- **`id` and `parent` may hold `:` and `@`** ([D64](decisions/D64-id-admits-colon-and-at.md); ATIP-0018 1.4,
+  ATIP-0037 3). `ID_PATTERN` is `^[A-Za-z0-9._~:@-]+$`, so the `Input` schema, the checks of input documents and the
+  rendering of a step accept an `id` such as `sha256:<hex>` or `name@1.0`; the refused values are as before (`/`, `#`, a
+  space, `%`, `.` and `..`). A step renders such an `id` into an HTTP path as it is written (`step::encode_segment`
+  leaves `:` and `@`), and so does the `Location` of a created item. `step::matches_id_pattern` is the pattern as a
+  function, the one place the crate states the character set.
+- **A shared argument may be defined in full by an operation** (ATIP-0019 5.1). `atip::check` no longer refuses an
+  operation whose own argument object carries the name of a shared argument, if the operation does not also name it by a
+  string and keeps the value type, `repeatable`, `domain` and `cli.valueName` of the shared argument (an enum keeps a
+  subset of its values); `required`, `default`, the rest of `cli` and the wording of `help` may change.
+
+## TypeScript 0.3.1 (2026-12-03)
+
+- **`id` and `parent` may hold `:` and `@`** ([D64](decisions/D64-id-admits-colon-and-at.md); ATIP-0018 1.4,
+  ATIP-0037 3). `ID_PATTERN` is `^[A-Za-z0-9._~:@-]+$`: a tool accepts `sha256:<hex>` and `name@1.0` as the `id` of an
+  item, and publishes the pattern in `Input` and in the OpenAPI document. `renderHttpStep` and the `Location` of `201`
+  write `:` and `@` of a path segment as they are (`encodeSegment`).
+- **Nothing else changes for a tool author.** An operation that declares its own argument under the name of a shared
+  one, without `sharedArgument`, has always defined it in full; the checker (`scripts/check.ts`, `atip check`) no longer
+  refuses that catalog.
+
 ## `atip/2`: one declaration folded into three surfaces (2026-12-03)
 
 `atip/2` (contract id `atip/2`, minor `2.0`) declares each operation once as `[collection "."] verb` with one JSON input

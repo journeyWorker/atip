@@ -42,7 +42,7 @@
         }
       },
       "data": {
-        "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
+        "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~:@-]+$`",
         "meaning": "Target item identifier on `get`, `update`, `delete` and `on: \"item\"` actions (`required: true`, ATIP-0018 1.4)",
         "control": false
       }
@@ -60,7 +60,7 @@
         }
       },
       "data": {
-        "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~-]+$`",
+        "value": "`string`, `domain.pattern` `^[A-Za-z0-9._~:@-]+$`",
         "meaning": "Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, 1.4)",
         "control": false
       }

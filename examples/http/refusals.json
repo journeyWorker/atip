@@ -83,12 +83,12 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "id must match ^[A-Za-z0-9._~-]+$",
+          "detail": "id must match ^[A-Za-z0-9._~:@-]+$",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "INVALID_VALUE",
-            "message": "id must match ^[A-Za-z0-9._~-]+$",
+            "message": "id must match ^[A-Za-z0-9._~:@-]+$",
             "field": "/id",
             "received": "a b",
             "retryable": false,
@@ -1075,6 +1075,144 @@
           },
           "meta": {
             "operation": "members.list",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/members/sha256:9f2c1ab4",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/MEMBER_NOT_FOUND",
+          "title": "No member has this id",
+          "status": 404,
+          "detail": "no member has id sha256:9f2c1ab4",
+          "ok": false,
+          "error": {
+            "code": "MEMBER_NOT_FOUND",
+            "reason": "NEVER_EXISTED",
+            "message": "no member has id sha256:9f2c1ab4",
+            "field": "/id",
+            "hint": {
+              "text": "list the members of the team",
+              "operation": "members.list",
+              "arguments": {},
+              "missing": [
+                "team"
+              ]
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/members/name@1.0",
+        "headers": {
+          "authorization": "Bearer example-token"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "accept-query": "application/json"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/MEMBER_NOT_FOUND",
+          "title": "No member has this id",
+          "status": 404,
+          "detail": "no member has id name@1.0",
+          "ok": false,
+          "error": {
+            "code": "MEMBER_NOT_FOUND",
+            "reason": "NEVER_EXISTED",
+            "message": "no member has id name@1.0",
+            "field": "/id",
+            "hint": {
+              "text": "list the members of the team",
+              "operation": "members.list",
+              "arguments": {},
+              "missing": [
+                "team"
+              ]
+            },
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "members.get",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pages/team:core@1.0/comments",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "body": "hi"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store"
+        },
+        "body": {
+          "type": "/api/v1/schema/errors/PAGE_NOT_FOUND",
+          "title": "No page has this slug",
+          "status": 404,
+          "detail": "no page has the slug team:core@1.0",
+          "ok": false,
+          "error": {
+            "code": "PAGE_NOT_FOUND",
+            "message": "no page has the slug team:core@1.0",
+            "field": "/parent",
+            "retryable": false,
+            "refused": true
+          },
+          "meta": {
+            "operation": "comments.create",
             "contract": "atip/2",
             "contractVersion": "2.0",
             "schemaVersion": "1.0",
