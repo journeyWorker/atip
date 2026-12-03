@@ -295,7 +295,7 @@ An operation with a `stream` output receives `context.emit(event)` (`src/core.ts
 
 ### 3.5 CLI batches
 
-`handleBatch` (`src/core.ts`, `binding-cli 7.5`) checks that the operation declares `input.batch: true` and a batch
+`handleBatch` (`src/core.ts`, `ATIP-0047 2`) checks that the operation declares `input.batch: true` and a batch
 output, verifies `1 <= items.length <= maxItems` (`INPUT_INVALID` with `EMPTY` or `INPUT_TOO_LARGE` with
 `TOO_MANY_ITEMS`), and runs `validate` on every item first. Any step-2 or step-3 refusal on item $i$ prefixes pointers
 with `/${i}` (`underItem`) and refuses the whole batch before item 0 executes. During execution, items run sequentially;
@@ -363,7 +363,7 @@ reach production:
   `"write"` or `"destructive"` (`ATIP-0008 3`), requires `{ plan, commit }` plus `commit` and `planDigest` inputs on
   `destructive` operations (`ATIP-0041 1.1`), requires at least one output and at least one example (`ATIP-0022 5.1`), allows
   at most one stream output, rejects `idempotencyKey` on stream operations, rejects `batch` on `destructive` operations
-  (`binding-cli 7.5.1`), and requires `reconciliation`, with a code whose condition is `REQUIRED`, of an operation that
+  (`ATIP-0047 2.1`), and requires `reconciliation`, with a code whose condition is `REQUIRED`, of an operation that
   takes `idempotencyKey` and is neither `read` nor `replay-safe` (`ATIP-0043 1` step 5).
 - **`buildCatalog` and `defineTool` (`src/catalog.ts`, `src/tool.ts`):** checks kebab-case tool name (`ATIP-0001 1.5`) and
   `surface` (`^v[1-9][0-9]*$`, `ATIP-0022 3.1`), requires at least one guide at `level: "L2"` (`ATIP-0046 1`), enforces the

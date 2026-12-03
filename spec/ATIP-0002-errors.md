@@ -158,7 +158,7 @@ a scope that was read and contains zero findings is a success (`ok: true`).
 | `PLAN_STALE` | `STALE` | `true` | `false` | The recomputed destructive plan has a digest different from `planDigest` (ATIP-0041 1) |
 | `CURSOR_INVALID` | `INVALID` | `true` | `false` | A `cursor` was issued by another operation, for other arguments, or for another caller (ATIP-0028 1) |
 | `IDEMPOTENCY_KEY_CONFLICT` | `CONFLICT` | `true` | `false` | An `idempotencyKey` was reused with a different argument payload (ATIP-0043 1) |
-| `BATCH_INCOMPLETE` | `INCOMPLETE` | `false` | `false` | A CLI batch stopped during execution (`spec/binding-cli.md` 7.5) |
+| `BATCH_INCOMPLETE` | `INCOMPLETE` | `false` | `false` | A CLI batch stopped during execution (ATIP-0047 2) |
 | `INTERNAL` | — | `false` | `false` | An unexpected defect in the tool |
 | `UNVERIFIABLE` | — | `false` | `false` | A check ran but could examine nothing in its scope (3.3; a verdict by definition, 5.1) |
 

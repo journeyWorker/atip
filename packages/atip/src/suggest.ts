@@ -1,5 +1,5 @@
 /**
- * Near names for a refusal's `suggestions` (spec 7.1): the candidates a mistyped word most likely meant, nearest first.
+ * Near names for a refusal's `suggestions` (ATIP-0002 1.1): the candidates a mistyped word most likely meant, nearest first.
  * The parser suggests commands and options with it, `schema` commands and codes, `skills show` guides.
  */
 

@@ -22,7 +22,7 @@ export interface Tool {
   catalog(binding: Binding, stdio?: boolean): Catalog;
   /** One request on a binding (ATIP-0024 1.1): one envelope, or a stream of lines. */
   handle(binding: Binding, request: Request, context?: RequestContext & { readonly stdio?: boolean }): Promise<Answer_>;
-  /** A CLI batch (binding-cli 7.5). */
+  /** A CLI batch (ATIP-0047 2). */
   handleBatch(operation: string, items: ReadonlyArray<unknown>, context?: RequestContext): Promise<JsonObject>;
   /** The OpenAPI 3.2.1 document of the HTTP catalog (binding-http 5.2). */
   openApi(): JsonObject;

@@ -96,7 +96,7 @@ Every other schema (a leaf, a member kept whole, a member outside every declared
 
 Selection is declared per output: an operation whose answer takes one of two shapes declares two report outputs, each
 with its own `fields`, and `fields` is read against the output the request selects. An output whose root or record
-schema is a union other than the nullable form of section 5 declares no `fields`. On the CLI (`spec/binding-cli.md` 7.5),
+schema is a union other than the nullable form of section 5 declares no `fields`. On the CLI (ATIP-0047 2),
 a batch input selects the batch output: `fields` is read against that output's `fields`, as paths into the batch
 report, and is refused with `INPUT_INVALID` when that output declares none.
 

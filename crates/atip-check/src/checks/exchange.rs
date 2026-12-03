@@ -901,7 +901,7 @@ fn work(ctx: &mut Ctx<'_>) -> Res<()> {
 
 /// `L2.stream`: each request of a stream operation answers `start`, events and `end` by the rules of
 /// `atip::check::stream_problems` (on MCP, which has no stream frame, the `end` line's envelope), and a refusal before
-/// the stream is one plain failure envelope (ATIP-0045 1, CLI binding 8, MCP binding 6.1).
+/// the stream is one plain failure envelope (ATIP-0045 1, ATIP-0048 1, MCP binding 6.1).
 fn stream(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.stream";
     let ops = operations_where(ctx, |op, _| {

@@ -2974,7 +2974,7 @@ const PAG = {
   nextArguments: rule("page.step-arguments"),
   returned: rule("page.returned-differs"),
 }
-/** Core 8.1: paging. `nextCursor` is present exactly when `meta.next` holds the same step with `cursor`. */
+/** ATIP-0028 1: paging. `nextCursor` is present exactly when `meta.next` holds the same step with `cursor`. */
 function pageProblems(cat: Catalog, op: JO, env: JO, request: Request | undefined): string[] {
   const meta = env.meta as JO
   if (!isObject(meta.page)) return []

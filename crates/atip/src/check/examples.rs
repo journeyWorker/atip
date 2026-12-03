@@ -206,7 +206,7 @@ pub fn core_file_problems(
     envelope_problems(catalog, &document, None)
 }
 
-/// Why `document` is not a value of the CLI's `--input` for `operation` (ATIP-0034 1 and 2, CLI binding 7.2.2 and 7.5): the shape
+/// Why `document` is not a value of the CLI's `--input` for `operation` (ATIP-0034 1 and 2, ATIP-0047 1.1 and 2): the shape
 /// `cli-input.schema.json` gives, a batch only where `input.batch` is `true` and within `input.maxItems`, and each item a
 /// complete input document.
 pub fn cli_input_problems(catalog: &Catalog, operation: &Value, document: &Value) -> Vec<String> {

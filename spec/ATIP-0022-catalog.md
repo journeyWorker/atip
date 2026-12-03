@@ -122,7 +122,7 @@ such as a request identifier.
 - `errors` (OPTIONAL): array of non-implied error codes the operation can emit (5.2).
 - `outputs` (REQUIRED): non-empty array of output declarations (5.3).
 - `input` (REQUIRED): `{maxBytes, batch?, maxItems?}` bounding input size (and declaring CLI batch support where offered,
-  `spec/binding-cli.md` 7.5).
+  ATIP-0047 2).
 - `examples` (REQUIRED): non-empty array of complete valid input documents (`{...}`) that satisfy the operation's
   `Input` schema, the dot-segment and R2 rules on `id` and `parent`, the query profile rules, `constraints` and
   `validators`.
@@ -154,7 +154,7 @@ default is omitted: `required: false`, `repeatable: false`, `singleton: false`, 
   operation has more than one output. `fields` (OPTIONAL, `{records, paths, keep?, default?}`) declares field selection
   (ATIP-0030 1.1 and 2 to 6, ATIP-0029 1; when the collection declares `query.relations`, the output's selectable paths and cut
   nodes include each relation's target selectable paths, ATIP-0032 2). `batch: true` (OPTIONAL, CLI catalog
-  only) marks a CLI batch report output (`spec/binding-cli.md` 7.5).
+  only) marks a CLI batch report output (ATIP-0047 2).
 - **Stream output** (`kind: "stream"`, REQUIRED; at most one stream output per operation): `{kind: "stream", schemaRef,
   eventRef, schemaVersion?, when?}`. `eventRef` (`"#/schemas/<Name>"`, REQUIRED) is the JSON Schema of stream `event`
   item `data`, and `schemaRef` is the JSON Schema of the `end` item's `result.data` (ATIP-0045 1.1).
@@ -185,7 +185,7 @@ shared tree arguments and reserved arguments it names by string, and the reserve
    answer holds exactly the schemas reachable from the operation's `outputs` and `Input` via `#/schemas/<Name>`, plus
    `Input` itself (which no `schemaRef` or `eventRef` takes) and `rejects` when the operation declares `validators`.
    Every member compiles under JSON Schema draft 2020-12; no two outputs share a `schemaRef`.
-7. **Outputs.** Outputs are told apart pairwise by `when` (or `batch` on the CLI, `spec/binding-cli.md` 9.2 rule 5); at most
+7. **Outputs.** Outputs are told apart pairwise by `when` (or `batch` on the CLI, `ATIP-0047` 3); at most
    one has neither.
 11. **Examples.** Every entry of `examples` in an operation document is an input document that validates against the
     operation's derived `Input` schema (and any `Where`/`Include` schemas it references) and satisfies the dot-segment

@@ -54,3 +54,5 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0044` | 1.0 | draft | Accepted work |
 | `ATIP-0045` | 1.0 | draft | Streams |
 | `ATIP-0046` | 1.0 | draft | Guides |
+| `ATIP-0047` | 1.0 | draft | CLI batches |
+| `ATIP-0048` | 1.0 | draft | CLI streams |

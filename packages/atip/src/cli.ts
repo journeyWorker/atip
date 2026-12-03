@@ -1,8 +1,8 @@
 /**
  * The CLI binding (binding-cli): argv to `{operation, arguments}`, the envelope or the NDJSON stream on stdout, exit
- * 0, 1 or 2 from `ok` and `error.refused`. The argv grammar of 2.2 (long options joined or separate, declared shorts,
+ * 0, 1 or 2 from `ok` and `error.refused`. The argv grammar of ATIP-0033 2 (long options joined or separate, declared shorts,
  * operands by `cli.position`, comma lists, counts, `--`), `--input` from inline JSON, a file or stdin, merged with argv
- * (7.3) or run as a batch (7.5), `cli.env`, `--help` and `--version`, and text mode for a person.
+ * (ATIP-0034 3) or run as a batch (ATIP-0047 2), `cli.env`, `--help` and `--version`, and text mode for a person.
  */
 import { readFile } from "node:fs/promises";
 import type { CatalogOperation } from "./catalog.ts";
@@ -176,7 +176,7 @@ const parseOptions = (id: string, args: ReadonlyArray<Argument>, argv: ReadonlyA
   return { document, ...(input === undefined ? {} : { input }), help, version };
 };
 
-/** The values of a `--input` source (ATIP-0034 1 and 2, binding-cli 7.2.2): one document, or a batch (an array or NDJSON). */
+/** The values of a `--input` source (ATIP-0034 1 and 2, ATIP-0047 1.1): one document, or a batch (an array or NDJSON). */
 const parseInput = (text: string): { readonly document: JsonObject } | { readonly batch: ReadonlyArray<Json> } => {
   if (text.trim() === "") throw new Refusal("INPUT_INVALID", { message: "the --input source is empty", reason: "EMPTY", field: "" });
   let whole: unknown;

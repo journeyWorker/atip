@@ -4,7 +4,7 @@
 //! root, by size and SHA-256, and every symlink by its target. A bare
 //! directory is not an entry: a directory made to hold an allowed file is
 //! not an effect (checker.md 1.3.1 section 4). Two snapshots differ in
-//! exactly the paths that were created, removed or changed (spec 8.2: a
+//! exactly the paths that were created, removed or changed (ATIP-0002 1.2: a
 //! refusal changes nothing).
 //!
 //! A copy of the template is measured without reading every file of it again. A file of the copy still holds what the

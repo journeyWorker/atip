@@ -157,11 +157,16 @@
     },
     {
       "key": "batch-item-status",
-      "spec": "cli-batches",
+      "spec": "ATIP-0047",
       "anchor": "ATIP-0005 1.1",
       "state": "active",
       "stability": "alpha",
-      "levels": {},
+      "levels": {
+        "alpha": {
+          "date": "2026-12-03",
+          "rev": "1.0"
+        }
+      },
       "data": {
         "in": "A CLI batch item's `status`",
         "caller": "Treats the item's outcome as unknown and reads state before repeating"

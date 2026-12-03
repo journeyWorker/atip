@@ -297,7 +297,7 @@ const bundleOutput = artifact("Bundle", "application/gzip", z.object({ sha256: z
   reserved `fields` argument to the operation, checks requested paths against `paths` (and one key deep into map
   objects, ATIP-0030 3), projects each record at the RFC 6901 pointer `records`, and sets `meta.fields` to the kept paths.
 - **CLI batches (`batch`).** A `read` or `write` operation can accept an array or NDJSON stream of input documents via
-  `--input` on the CLI (`binding-cli 7.5`) by declaring `batch: { name, schema, when?, maxItems }` on `defineOperation`.
+  `--input` on the CLI (`ATIP-0047 2`) by declaring `batch: { name, schema, when?, maxItems }` on `defineOperation`.
   Every item is validated through steps 1–3 before item 0 runs; if item $k$ fails at runtime, the batch stops and
   answers `BATCH_INCOMPLETE` with items $0 \dots k-1$ (`written` or `unchanged`), item $k$ (`failed`), and items $k+1
   \dots$ (`skipped`).

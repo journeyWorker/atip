@@ -313,7 +313,7 @@ fn tree(ctx: &mut Ctx<'_>) {
 }
 
 /// `L1.catalog`: every `schema` answer is a valid catalog document, and the catalog they make has no problem of the rules
-/// of `atip::check::catalog_problems` (ATIP-0022 7, ATIP-0033 5.2, ATIP-0036 2, CLI binding 9.2 rule 5, the derived `Input`, examples, schemas, registries).
+/// of `atip::check::catalog_problems` (ATIP-0022 7, ATIP-0033 5.2, ATIP-0036 2, ATIP-0047 3, the derived `Input`, examples, schemas, registries).
 fn catalog(ctx: &mut Ctx<'_>) {
     const ID: &str = "L1.catalog";
     for (args, answer) in ctx.schema_answers.clone() {

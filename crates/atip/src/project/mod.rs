@@ -172,7 +172,7 @@ pub struct Op {
     pub examples: Vec<Value>,
     /// `input.maxBytes`.
     pub max_bytes: u64,
-    /// `input.maxItems` of an operation that accepts a CLI batch (ATIP-0022 5.1, CLI binding 7.5).
+    /// `input.maxItems` of an operation that accepts a CLI batch (ATIP-0022 5.1, ATIP-0047 2).
     pub batch: Option<u64>,
     /// The rows of its arguments, by argument name.
     pub arguments: BTreeMap<String, ArgRow>,
@@ -277,7 +277,7 @@ impl Op {
         })
     }
 
-    /// The report of a CLI batch (CLI binding 7.5), chosen when `when`.
+    /// The report of a CLI batch (ATIP-0047 2), chosen when `when`.
     #[must_use]
     pub fn batch_report(self, name: &str, when: &str) -> Op {
         self.output(Output::Report {
