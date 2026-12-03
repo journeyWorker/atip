@@ -9,6 +9,7 @@ depends: [ATIP-0019@1.0, ATIP-0022@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a tool author names and shapes operations and arguments, moved from the core and Annex S without a change of rule; the sentences that `ATIP-0018` 1 states in the same words are dropped"}
+  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "an `id` and a `parent` match `^[A-Za-z0-9._~:@-]+$`"}
 ---
 
 # ATIP-0027: Operation design
@@ -29,7 +30,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 1.2. **Identifiers (`id`, `parent`, and bare-noun arguments).** An operation on one item (`get`, `update`, `delete`, or an
    action with `on: "item"`) of a non-singleton collection takes the reserved argument `id`; every operation of a
    collection with a `parent` takes the reserved argument `parent` (ATIP-0018 1.2, ATIP-0019 4.1). Both match
-   `^[A-Za-z0-9._~-]+$`, neither is `.` or `..`, and an `id` never equals the verb of an action on its collection
+   `^[A-Za-z0-9._~:@-]+$`, neither is `.` or `..`, and an `id` never equals the verb of an action on its collection
    (ATIP-0018 1.3 rule R2). Other identifier arguments are bare camelCase nouns (`change`, `run`, `finding`); no
    argument name ends in `Id` (ATIP-0018 1.4).
 

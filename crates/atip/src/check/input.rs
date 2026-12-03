@@ -210,12 +210,12 @@ pub(crate) fn collection_action_verbs<'c>(
         })
 }
 
-/// Whether `value` matches `^[A-Za-z0-9._~-]+$`.
+/// Whether `value` matches `^[A-Za-z0-9._~:@-]+$`.
 fn is_identifier_value(value: &str) -> bool {
     !value.is_empty()
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-'))
+        && value.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b':' | b'@' | b'-')
+        })
 }
 
 /// The pattern, dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4, 1.3), for a value that is a string.

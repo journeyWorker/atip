@@ -13,7 +13,7 @@ import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import { splitId } from "./operation.ts";
 import { failureStatus, openApi } from "./openapi.ts";
 import { canonicalJson, sha256Hex } from "./plan.ts";
-import { bodyless, CONTROL_ORDER, operationMethods, renderPath, resolveRoute, type Route, unresolvedPrefix } from "./routes.ts";
+import { bodyless, CONTROL_ORDER, encodeSegment, operationMethods, renderPath, resolveRoute, type Route, unresolvedPrefix } from "./routes.ts";
 import { renderHttpStep } from "./steps.ts";
 import type { Tool } from "./tool.ts";
 
@@ -208,7 +208,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       status = 201;
       const data = envelope["data"];
       if (isJsonObject(data) && typeof data["id"] === "string")
-        headers["location"] = `${base}${renderPath(catalog, operation, args)}/${encodeURIComponent(data["id"])}`;
+        headers["location"] = `${base}${renderPath(catalog, operation, args)}/${encodeSegment(data["id"])}`;
     }
     const response = respond(status, envelope, headers);
     return request.method === "HEAD" ? new Response(null, { status, headers: response.headers }) : response;

@@ -1405,13 +1405,39 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             } else if argument.is_object() {
                 let name = text(&argument["name"]).into_owned();
                 if tree_arguments.contains(&name) {
-                    shared_and_full = true;
-                    out.push(bad(
-                        ARG_SHARED,
-                        format!(
-                            "{at}: argument {name} is given in full and shared (ATIP-0022 7 rule 15)"
-                        ),
-                    ));
+                    // An operation may define a shared argument in full (ATIP-0019 5.1), so long as it does not also name it by a
+                    // string (ATIP-0022 7 rule 15) and keeps the value type of the shared argument and, of an enum, a subset of its
+                    // values (ATIP-0027 1.3).
+                    if list(&operation["arguments"])
+                        .iter()
+                        .any(|other| other.as_str() == Some(name.as_str()))
+                    {
+                        shared_and_full = true;
+                        out.push(bad(
+                            ARG_SHARED,
+                            format!(
+                                "{at}: argument {name} is named by a string and given in full (ATIP-0022 7 rule 15)"
+                            ),
+                        ));
+                    }
+                    if let Some(shared) = list(&tree["arguments"])
+                        .iter()
+                        .find(|shared| text(&shared["name"]) == name.as_str())
+                    {
+                        let own = value_type_of(argument);
+                        let kept = value_type_of(shared);
+                        if own != kept {
+                            out.push(bad(ARG_TYPE, format!("{at}: argument {name} is {own} here and {kept} as the shared argument of the tree (ATIP-0027 1.3)")));
+                        } else if own == "enum" {
+                            let held = list(&shared["possibleValues"]);
+                            if list(&argument["possibleValues"])
+                                .iter()
+                                .any(|value| !held.contains(value))
+                            {
+                                out.push(bad(ARG_TYPE, format!("{at}: argument {name} lists values the shared enum of the tree does not (ATIP-0027 1.3)")));
+                            }
+                        }
+                    }
                 }
                 let value_type = value_type_of(argument).to_string();
                 if let Some(previous) = types.get(&name) {

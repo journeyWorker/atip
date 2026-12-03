@@ -45,3 +45,5 @@ approve those recommendations. Question 3 (a feature of six lines is a number of
 - **(d) Parties.** `binds` names `tool`, `caller`, `host` or `checker`. `host` is bound only by the specifications of
   the MCP binding, where it acts on what the server declares. `checker` is bound by none until the fixture and the
   report of the checker are proposed as a specification, which this division does not do.
+
+Amended by [D63](D63-level-is-per-sentence.md) (2026-12-03): the owner ruled that a conformance level is stated per sentence; the header of choice (b) names the level of the body of the document, and a sentence of another level says "At Lx".

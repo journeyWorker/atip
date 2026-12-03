@@ -101,6 +101,86 @@
           }
         }
       }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "name": "Alan Turing",
+          "id": "sha256:9f2c1ab4"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "location": "/api/v1/members/sha256:9f2c1ab4"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "sha256:9f2c1ab4",
+            "name": "Alan Turing",
+            "profile": null,
+            "tags": []
+          },
+          "meta": {
+            "operation": "members.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/members",
+        "headers": {
+          "authorization": "Bearer example-token",
+          "content-type": "application/json"
+        },
+        "body": {
+          "team": "core",
+          "name": "Mary Somerville",
+          "id": "name@1.0"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          "location": "/api/v1/members/name@1.0"
+        },
+        "body": {
+          "ok": true,
+          "data": {
+            "id": "name@1.0",
+            "name": "Mary Somerville",
+            "profile": null,
+            "tags": []
+          },
+          "meta": {
+            "operation": "members.create",
+            "contract": "atip/2",
+            "contractVersion": "2.0",
+            "schemaVersion": "1.0",
+            "tool": "acme",
+            "toolVersion": "1.0.0"
+          }
+        }
+      }
     }
   ]
 }

@@ -220,7 +220,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id must match ^[A-Za-z0-9._~-]+$\",\"field\":\"/id\",\"received\":\"a b\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id must match ^[A-Za-z0-9._~:@-]+$\",\"field\":\"/id\",\"received\":\"a b\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -228,7 +228,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "INVALID_VALUE",
-              "message": "id must match ^[A-Za-z0-9._~-]+$",
+              "message": "id must match ^[A-Za-z0-9._~:@-]+$",
               "field": "/id",
               "received": "a b",
               "retryable": false,
@@ -2127,6 +2127,193 @@
             },
             "meta": {
               "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 35,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": "sha256:9f2c1ab4"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 35,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"MEMBER_NOT_FOUND\",\"reason\":\"NEVER_EXISTED\",\"message\":\"no member has id sha256:9f2c1ab4\",\"field\":\"/id\",\"hint\":{\"text\":\"list the members of the team\",\"operation\":\"members.list\",\"arguments\":{},\"missing\":[\"team\"]},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "MEMBER_NOT_FOUND",
+              "reason": "NEVER_EXISTED",
+              "message": "no member has id sha256:9f2c1ab4",
+              "field": "/id",
+              "hint": {
+                "text": "list the members of the team",
+                "operation": "members.list",
+                "arguments": {},
+                "missing": [
+                  "team"
+                ]
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 36,
+        "method": "tools/call",
+        "params": {
+          "name": "read",
+          "arguments": {
+            "operation": "members.get",
+            "arguments": {
+              "id": "name@1.0"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 36,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"MEMBER_NOT_FOUND\",\"reason\":\"NEVER_EXISTED\",\"message\":\"no member has id name@1.0\",\"field\":\"/id\",\"hint\":{\"text\":\"list the members of the team\",\"operation\":\"members.list\",\"arguments\":{},\"missing\":[\"team\"]},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"members.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "MEMBER_NOT_FOUND",
+              "reason": "NEVER_EXISTED",
+              "message": "no member has id name@1.0",
+              "field": "/id",
+              "hint": {
+                "text": "list the members of the team",
+                "operation": "members.list",
+                "arguments": {},
+                "missing": [
+                  "team"
+                ]
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          },
+          "isError": true
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 37,
+        "method": "tools/call",
+        "params": {
+          "name": "write",
+          "arguments": {
+            "operation": "comments.create",
+            "arguments": {
+              "parent": "team:core@1.0",
+              "body": "hi"
+            }
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "example",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 37,
+        "result": {
+          "resultType": "complete",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"ok\":false,\"error\":{\"code\":\"PAGE_NOT_FOUND\",\"message\":\"no page has the slug team:core@1.0\",\"field\":\"/parent\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"comments.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+            }
+          ],
+          "structuredContent": {
+            "ok": false,
+            "error": {
+              "code": "PAGE_NOT_FOUND",
+              "message": "no page has the slug team:core@1.0",
+              "field": "/parent",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "comments.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

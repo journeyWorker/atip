@@ -136,7 +136,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "INVALID_VALUE",
-              "message": "id must match ^[A-Za-z0-9._~-]+$",
+              "message": "id must match ^[A-Za-z0-9._~:@-]+$",
               "field": "/id",
               "received": "a b",
               "retryable": false,
@@ -1020,6 +1020,126 @@
             },
             "meta": {
               "operation": "members.list",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "argv": [
+          "members",
+          "get",
+          "sha256:9f2c1ab4",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "MEMBER_NOT_FOUND",
+              "reason": "NEVER_EXISTED",
+              "message": "no member has id sha256:9f2c1ab4",
+              "field": "/id",
+              "hint": {
+                "text": "list the members of the team",
+                "operation": "members.list",
+                "arguments": {},
+                "missing": [
+                  "team"
+                ]
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "argv": [
+          "members",
+          "get",
+          "name@1.0",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "MEMBER_NOT_FOUND",
+              "reason": "NEVER_EXISTED",
+              "message": "no member has id name@1.0",
+              "field": "/id",
+              "hint": {
+                "text": "list the members of the team",
+                "operation": "members.list",
+                "arguments": {},
+                "missing": [
+                  "team"
+                ]
+              },
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "members.get",
+              "contract": "atip/2",
+              "contractVersion": "2.0",
+              "schemaVersion": "1.0",
+              "tool": "acme",
+              "toolVersion": "1.0.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "argv": [
+          "comments",
+          "create",
+          "--parent",
+          "team:core@1.0",
+          "--body",
+          "hi",
+          "--json"
+        ]
+      },
+      "response": {
+        "exit": 2,
+        "stdout": [
+          {
+            "ok": false,
+            "error": {
+              "code": "PAGE_NOT_FOUND",
+              "message": "no page has the slug team:core@1.0",
+              "field": "/parent",
+              "retryable": false,
+              "refused": true
+            },
+            "meta": {
+              "operation": "comments.create",
               "contract": "atip/2",
               "contractVersion": "2.0",
               "schemaVersion": "1.0",

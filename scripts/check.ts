@@ -282,7 +282,7 @@ const isRefusalCode = (code: string): boolean | undefined => {
   return condition === undefined ? undefined : !NOT_REFUSALS.includes(condition)
 }
 const SAFE = 9007199254740991
-const ID_PATTERN = "^[A-Za-z0-9._~-]+$"
+const ID_PATTERN = "^[A-Za-z0-9._~:@-]+$"
 const KEY_PATTERN = "^[!-~]{1,255}$"
 
 type Reserved = { valueType: string; repeatable?: boolean; domain?: JO; control: boolean; code?: string }
@@ -954,9 +954,11 @@ function decodeSegment(segment: string | undefined): string | undefined {
     return undefined
   }
 }
+/** A path segment: `encodeURIComponent` but for `:` and `@`, which RFC 3986 3.3 allows in a segment (`pchar`) and ATIP-0018 1.4 admits in an `id`. */
+const encodeSegment = (value: string): string => encodeURIComponent(value).replace(/%3A/g, ":").replace(/%40/g, "@")
 /** The path of a step's request (ATIP-0037 4 step 2). */
 function renderPath(cat: Catalog, base: string, op: JO, args: JO): string {
-  return base + routeSegments(cat, op).map((s) => `/${encodeURIComponent("lit" in s ? s.lit : String(args[s.param]))}`).join("")
+  return base + routeSegments(cat, op).map((s) => `/${encodeSegment("lit" in s ? s.lit : String(args[s.param]))}`).join("")
 }
 
 /** The HTTP statuses an error code maps to (ATIP-0014 Table T3), over the instances that can differ (`hasItemId`: `EXPIRED` on `/id` is 410). */
@@ -2320,8 +2322,20 @@ function catalogProblems(cat: Catalog): string[] {
         if (treeArgs.includes(a) && a in RESERVED) out.push(bad(CAT.argShared, `${where}: ${a} names a shared and a reserved argument`))
       } else if (isObject(a)) {
         if (treeArgs.includes(String(a.name))) {
-          sharedAndFull = true
-          out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is given in full and shared (ATIP-0022 7 rule 15)`))
+          // An operation may define a shared argument in full (ATIP-0019 5.1), so long as it does not also name it by a string
+          // (ATIP-0022 7 rule 15) and keeps the value type of the shared argument and, of an enum, a subset of its values (ATIP-0027 1.3)
+          if (own.some((other) => other === a.name)) {
+            sharedAndFull = true
+            out.push(bad(CAT.argShared, `${where}: argument ${String(a.name)} is named by a string and given in full (ATIP-0022 7 rule 15)`))
+          }
+          const shared = (asList(tree.arguments) as JO[]).find((s) => s.name === a.name)
+          if (shared !== undefined) {
+            if (argType(a) !== argType(shared)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${argType(shared)} as the shared argument of the tree (ATIP-0027 1.3)`))
+            else if (argType(a) === "enum") {
+              const held = asList(shared.possibleValues)
+              if (asList(a.possibleValues).some((v) => !held.includes(v))) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} lists values the shared enum of the tree does not (ATIP-0027 1.3)`))
+            }
+          }
         }
         const prev = types.get(String(a.name))
         if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (ATIP-0027 1.3)`))

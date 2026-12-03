@@ -23,7 +23,7 @@ use crate::doc::Binding;
 use crate::http::{resolve, Target};
 use crate::id;
 use crate::schema::Shape;
-use crate::step::{encode_component, sf_string, CONTROL_ARGUMENTS};
+use crate::step::{encode_component, encode_segment, sf_string, CONTROL_ARGUMENTS};
 
 const BINDING: &str = "exchange.binding";
 pub(crate) const SHAPE: &str = "exchange.shape";
@@ -400,7 +400,7 @@ pub(crate) fn render_path(
             RouteSegment::Parent => js_text(arguments.get("parent")),
         };
         path.push('/');
-        path.push_str(&encode_component(&word));
+        path.push_str(&encode_segment(&word));
     }
     path
 }

@@ -249,7 +249,7 @@ pub fn limits(catalog: &Catalog, query: &Value, arguments: QueryArguments<'_>) -
     out
 }
 
-/// Class (b): on `id` and then on `parent` (ATIP-0018 1.4, 1.3 R2), each a string, the pattern `^[A-Za-z0-9._~-]+$`, then
+/// Class (b): on `id` and then on `parent` (ATIP-0018 1.4, 1.3 R2), each a string, the pattern `^[A-Za-z0-9._~:@-]+$`, then
 /// neither `.` nor `..`, then not the verb of an action with `on: "collection"` on its collection (for `parent`, the
 /// parent collection). A value that is no string is left to the `Input` schema.
 pub fn identifiers(
@@ -274,10 +274,11 @@ pub fn identifiers(
         };
         if !(!text.is_empty()
             && text.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b'-')
+                byte.is_ascii_alphanumeric()
+                    || matches!(byte, b'.' | b'_' | b'~' | b':' | b'@' | b'-')
             }))
         {
-            out.push(refuse(format!("{name} matches ^[A-Za-z0-9._~-]+$")));
+            out.push(refuse(format!("{name} matches ^[A-Za-z0-9._~:@-]+$")));
         } else if !is_identifier(text) {
             out.push(refuse(format!("{name} is neither . nor ..")));
         } else if let Some(scope) = scope.filter(|scope| {

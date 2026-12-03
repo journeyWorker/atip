@@ -29,8 +29,8 @@ use crate::step::CONTROL_ARGUMENTS;
 /// The largest integer every JSON parser reads exactly, `2^53 − 1` (ATIP-0019 2).
 pub const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
-/// The domain of `id` and `parent` (ATIP-0018 1.4): non-empty RFC 3986 unreserved characters.
-pub const ID_PATTERN: &str = "^[A-Za-z0-9._~-]+$";
+/// The domain of `id` and `parent` (ATIP-0018 1.4): non-empty, of the RFC 3986 unreserved characters and `:` and `@`.
+pub const ID_PATTERN: &str = "^[A-Za-z0-9._~:@-]+$";
 
 /// The domain of `idempotencyKey` (ATIP-0019 4.1): 1 to 255 printable ASCII characters, no space, no control character.
 pub const IDEMPOTENCY_KEY_PATTERN: &str = "^[!-~]{1,255}$";

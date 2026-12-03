@@ -10,6 +10,7 @@ registers: [catalog-rules, core-codes, reasons, unknown-values]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the input document, the value types, the derived `Input` schema, the reserved arguments, the argument object and the size bound, moved from the core and Annexes S and V without a change of rule"}
+  - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "the `domain.pattern` of the reserved arguments `id` and `parent` is `^[A-Za-z0-9._~:@-]+$`"}
 ---
 
 # ATIP-0019: Input document
@@ -83,8 +84,8 @@ declares them by name in `arguments` (or implies `fields` when an output declare
 
 | Name | `valueType` and domain | Meaning | Control |
 |---|---|---|---|
-| `id` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Target item identifier on `get`, `update`, `delete` and `on: "item"` actions (`required: true`, ATIP-0018 1.4) | No |
-| `parent` | `string`, `domain.pattern` `^[A-Za-z0-9._~-]+$` | Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, 1.4) | No |
+| `id` | `string`, `domain.pattern` `^[A-Za-z0-9._~:@-]+$` | Target item identifier on `get`, `update`, `delete` and `on: "item"` actions (`required: true`, ATIP-0018 1.4) | No |
+| `parent` | `string`, `domain.pattern` `^[A-Za-z0-9._~:@-]+$` | Parent item identifier on every operation of a collection with `parent` (`required: true`, ATIP-0018 1.2, 1.4) | No |
 | `where` | `json` (schema `#/schemas/Where`, ATIP-0031 6) | Filter conditions on a collection with `query` (ATIP-0031 1.1, 2–4) | No |
 | `sort` | repeatable `string` | Sort order field paths (`-field` for descending) on a collection with `query` (ATIP-0031 1.1, 5) | No |
 | `include` | `json` (schema `#/schemas/Include`, ATIP-0032 3) | Related items to embed per item on a collection with `query.relations` (ATIP-0032 1.1, 2) | No |
@@ -161,7 +162,7 @@ every query (ATIP-0031 4).
    equal the derivation from the collection's `query` registry (ATIP-0031 6, ATIP-0032 3).
 
 8. **Reserved arguments.** A listed reserved argument (4.1) has its fixed shape (`id` and `parent` are
-   `string` with `domain.pattern` `^[A-Za-z0-9._~-]+$`; `where` and `include` are `json`; `sort` and `fields` are
+   `string` with `domain.pattern` `^[A-Za-z0-9._~:@-]+$`; `where` and `include` are `json`; `sort` and `fields` are
    repeatable `string`; `commit`, `all`, `dryRun`, `wait` are `boolean`; `planDigest`, `cursor`, `timeout` are `string`;
    `idempotencyKey` is `string` with `domain.pattern` `^[!-~]{1,255}$`; `limit` is `integer` with `minimum: 1`, and
    `maximum: query.limits.maxLimit` when the collection declares `query`). No operation defines an argument named

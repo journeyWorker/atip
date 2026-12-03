@@ -39,8 +39,8 @@ The core says what an answer is; a binding says how it travels.
 The protocol is `atip/2`, minor `2.0`: 55 numbered specifications, `ATIP-0001` to `ATIP-0055`
 ([spec/INDEX.md](spec/INDEX.md)), each with its own status and revision. All are `draft` today, and the minor `2.0`,
 the list of their revisions ([spec/MINORS.md](spec/MINORS.md)), is open: it may still change until the specifications
-are `candidate`. Rust crate `atip` 0.4.0, checker `atip-check` 0.5.0 (command `atip`; its CLI, HTTP and MCP drivers) and
-TypeScript package `@journeykit/atip` 0.3.0 implement it.
+are `candidate`. Rust crate `atip` 0.4.1, checker `atip-check` 0.5.1 (command `atip`; its CLI, HTTP and MCP drivers) and
+TypeScript package `@journeykit/atip` 0.3.1 implement it.
 [CHANGELOG.md](CHANGELOG.md) lists every version; [decisions/](decisions/README.md) holds the owner's decisions and
 their reasons, and [proposals/](proposals/) holds the design proposals (`proposals/standards-alignment.md` is the
 rationale for the `atip/2` standards-first redesign).

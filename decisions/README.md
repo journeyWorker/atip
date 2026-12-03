@@ -71,3 +71,5 @@ that mapped the 1.2 sections to the 1.3 ones went with it. Non-normative documen
 | D60 | 2026-12-03 | 2.0 (draft) | [A minor of `atip/2` is a fixed list of specification revisions](D60-minor-is-a-list-of-revisions.md) |
 | D61 | 2026-12-03 | 2.0 (draft) | [The packages are released while the specifications are `draft`; minor `2.0` closes at `candidate`](D61-release-as-draft.md) |
 | D62 | 2026-12-03 | 2.0 (draft) | [A contract version of `atip/2` is `MAJOR.MINOR`: there is no patch number](D62-no-patch-number.md) |
+| D63 | 2026-12-03 | 2.0 (draft) | [A conformance level is stated per sentence: the header names the level of the body, a sentence of another level says "At Lx"](D63-level-is-per-sentence.md) |
+| D64 | 2026-12-03 | 2.0 (draft) | [`id` and `parent` admit `:` and `@`: the pattern is `^[A-Za-z0-9._~:@-]+$`](D64-id-admits-colon-and-at.md) |

@@ -205,3 +205,74 @@ fn every_example_gets_the_verdict_its_directory_says() {
         verdicts.wrong.iter().chain(&verdicts.other_rule).cloned().collect::<Vec<_>>().join("\n")
     );
 }
+
+/// The rules a catalog breaks when `members.export` of acme takes `arguments` in place of its own.
+fn export_with(catalog: &Catalog, arguments: Value) -> Vec<String> {
+    let mut document = catalog
+        .operation("members.export")
+        .expect("acme has members.export")
+        .clone();
+    document["arguments"] = arguments;
+    catalog_problems(&atip::check::substitute(catalog, &document))
+        .iter()
+        .map(|problem| rule_of(problem).to_string())
+        // the examples of the operation keep a `team` of the shared type: another type makes them invalid, which is a consequence
+        .filter(|rule| rule != "cat.example-invalid")
+        .collect()
+}
+
+/// ATIP-0019 5.1: an operation may define a shared argument in full, keeping its value type (ATIP-0027 1.3) and not naming it
+/// besides (ATIP-0022 7 rule 15).
+#[test]
+fn an_operation_may_define_a_shared_argument_in_full() {
+    let core = examples().join("core");
+    let answers: Vec<Value> = files(&core)
+        .iter()
+        .filter(|name| name.starts_with("schema-") && name.ends_with(".json") && !is_foreign(name))
+        .map(|name| json(&core.join(name)))
+        .collect();
+    let catalog = Catalog::from_answers(&answers);
+    assert!(
+        catalog_problems(&catalog).is_empty(),
+        "the reference catalog of acme has a problem"
+    );
+    // `string` is the default value type and is not written (ATIP-0022 7 rule 15)
+    let own = |value_type: Option<&str>| {
+        let mut argument =
+            json!({"name": "team", "required": true, "help": "The team", "cli": {"short": "t"}});
+        if let Some(value_type) = value_type {
+            argument["valueType"] = json!(value_type);
+        }
+        argument
+    };
+
+    // the same value type: it is the operation's own definition of `team`, and no rule is broken
+    assert_eq!(
+        export_with(&catalog, json!([own(None)])),
+        Vec::<String>::new()
+    );
+    // another value type than the shared argument's
+    assert_eq!(
+        export_with(&catalog, json!([own(Some("integer"))])),
+        vec!["cat.argument-type-differs".to_string()]
+    );
+    // the string and the object give the same argument twice (the doubled definition breaks more, after this)
+    assert_eq!(
+        export_with(&catalog, json!(["team", own(None)])).first(),
+        Some(&"cat.argument-shared-and-full".to_string())
+    );
+
+    // an enum keeps a subset of the shared enum's values
+    let mut with_enum = catalog;
+    with_enum.tree["arguments"]
+        .as_array_mut()
+        .expect("acme's tree has shared arguments")
+        .push(json!({"name": "mode", "valueType": "enum", "possibleValues": ["a", "b"], "help": "A mode"}));
+    let mode = |values: Value| json!([{"name": "mode", "valueType": "enum", "possibleValues": values, "help": "A mode"}]);
+    let mut subset = export_with(&with_enum, mode(json!(["a"])));
+    subset.retain(|rule| rule != "cat.shared-argument-unused");
+    assert_eq!(subset, Vec::<String>::new());
+    let mut beyond = export_with(&with_enum, mode(json!(["a", "c"])));
+    beyond.retain(|rule| rule != "cat.shared-argument-unused");
+    assert_eq!(beyond, vec!["cat.argument-type-differs".to_string()]);
+}

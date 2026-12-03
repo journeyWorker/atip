@@ -65,7 +65,7 @@ pub struct HttpRequest {
 pub enum RenderError {
     /// The operation is not in the catalog.
     UnknownOperation(String),
-    /// `id` or `parent` is missing, is no string, breaks `^[A-Za-z0-9._~-]+$`, is `.` or `..`, or is the verb of an
+    /// `id` or `parent` is missing, is no string, breaks `^[A-Za-z0-9._~:@-]+$`, is `.` or `..`, or is the verb of an
     /// action on its collection (ATIP-0018 1.3 R2, 1.4): the argument's name.
     PathArgument(&'static str),
 }
@@ -78,7 +78,7 @@ impl std::fmt::Display for RenderError {
             }
             RenderError::PathArgument(name) => write!(
                 f,
-                "{name} cannot be a path segment: it is missing, breaks ^[A-Za-z0-9._~-]+$, is . or .., or is the verb of a collection action"
+                "{name} cannot be a path segment: it is missing, breaks ^[A-Za-z0-9._~:@-]+$, is . or .., or is the verb of a collection action"
             ),
         }
     }
@@ -91,9 +91,9 @@ pub fn is_identifier(value: &str) -> bool {
     !value.is_empty()
         && value != "."
         && value != ".."
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b'-'))
+        && value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b':' | b'@' | b'-')
+        })
 }
 
 /// A string percent-encoded as ECMAScript's `encodeURIComponent` does: every byte of its UTF-8 but `A-Z a-z 0-9` and
@@ -113,6 +113,14 @@ pub fn encode_component(text: &str) -> String {
         }
     }
     out
+}
+
+/// A path segment: `encode_component` but for `:` and `@`, which RFC 3986 3.3 allows in a segment (`pchar`) and which the
+/// pattern of `id` and `parent` admits (ATIP-0018 1.4), so an `id` travels as it is written.
+pub fn encode_segment(text: &str) -> String {
+    encode_component(text)
+        .replace("%3A", ":")
+        .replace("%40", "@")
 }
 
 /// A string as an RFC 9651 Structured Field String: in double quotes, `\` and `"` escaped.
@@ -206,7 +214,7 @@ impl Step {
             let (name, scope) = match segment {
                 RouteSegment::Literal(word) => {
                     path.push('/');
-                    path.push_str(&encode_component(word));
+                    path.push_str(&encode_segment(word));
                     continue;
                 }
                 RouteSegment::Id => ("id", collection),
@@ -223,7 +231,7 @@ impl Step {
                 })
                 .ok_or(RenderError::PathArgument(name))?;
             path.push('/');
-            path.push_str(&encode_component(value));
+            path.push_str(&encode_segment(value));
         }
         let mut query: Vec<String> = Vec::new();
         for name in CONTROL_ARGUMENTS {

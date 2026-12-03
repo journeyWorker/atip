@@ -34,8 +34,8 @@ export const splitId = (id: string): { readonly collection?: string; readonly ve
   return dot < 0 ? { verb: id } : { collection: id.slice(0, dot), verb: id.slice(dot + 1) };
 };
 
-/** The pattern of the reserved arguments `id` and `parent` (ATIP-0018 1.4): RFC 3986 unreserved characters. */
-export const ID_PATTERN = "^[A-Za-z0-9._~-]+$";
+/** The pattern of the reserved arguments `id` and `parent` (ATIP-0018 1.4): RFC 3986 unreserved characters, `:` and `@`. */
+export const ID_PATTERN = "^[A-Za-z0-9._~:@-]+$";
 
 export type Effect_ = "read" | "write" | "destructive";
 export type Idempotency = "replay-safe" | "content-keyed" | "appends" | "once";

@@ -170,7 +170,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   },
                   {
@@ -347,7 +347,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   },
                   {
@@ -751,7 +751,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   }
                 ],
@@ -909,7 +909,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   }
                 ],
@@ -1857,7 +1857,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   },
                   {
@@ -2020,7 +2020,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   },
                   {
@@ -2159,7 +2159,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   },
                   {
@@ -2325,7 +2325,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   },
                   {
@@ -3398,7 +3398,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   }
                 ],
@@ -3567,7 +3567,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   }
                 ],
@@ -4281,7 +4281,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   }
                 ],
@@ -4409,7 +4409,7 @@
                     "required": true,
                     "schema": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._~-]+$"
+                      "pattern": "^[A-Za-z0-9._~:@-]+$"
                     }
                   }
                 ],
