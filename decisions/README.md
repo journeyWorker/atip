@@ -69,3 +69,5 @@ that mapped the 1.2 sections to the 1.3 ones went with it. Non-normative documen
 | D58 | 2026-12-02 | 2.0 (draft) | [`spec/` is divided into 55 numbered specifications](D58-spec-split.md) |
 | D59 | 2026-12-03 | 2.0 (draft) | [The atip owner agent is the editor](D59-editor.md) |
 | D60 | 2026-12-03 | 2.0 (draft) | [A minor of `atip/2` is a fixed list of specification revisions](D60-minor-is-a-list-of-revisions.md) |
+| D61 | 2026-12-03 | 2.0 (draft) | [The packages are released while the specifications are `draft`; minor `2.0` closes at `candidate`](D61-release-as-draft.md) |
+| D62 | 2026-12-03 | 2.0 (draft) | [A contract version of `atip/2` is `MAJOR.MINOR`: there is no patch number](D62-no-patch-number.md) |

@@ -11,6 +11,7 @@ x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: versions, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D60-minor-is-a-list-of-revisions.md, summary: "a minor of atip/2 is a fixed list of specification revisions; a closed list is written in the specification, an open one is generated into spec/MINORS.md"}
+  - {rev: "3.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D62-no-patch-number.md, summary: "a contract version is MAJOR.MINOR: the patch number and its bullet are removed; an editorial change changes no minor"}
 ---
 
 # ATIP-0004: Versions
@@ -28,19 +29,19 @@ them. Where prose and a schema disagree, the schema wins for shape and the prose
 
 ## 2. Versions
 
-2.1. **Classes of change.** `atip/2` names the major contract; specification versions are `MAJOR.MINOR.PATCH`. A minor of
+2.1. **Classes of change.** `atip/2` names the major contract; a contract version is `MAJOR.MINOR`. A minor of
 `atip/2` (`2.0`, `2.1`) is a fixed list of specification revisions: the list names each specification at a revision,
 written `<ID>@<revision>` as `ATIP-0000` 3.2 writes a dependency. A tool declares the minor (2.4), never the list; section 5
 says where the lists are kept.
 
-- A **PATCH** changes no rule.
 - A **MINOR** (`2.1`, `2.2`) only adds OPTIONAL members, reserved arguments, kinds, conditions or listed string values,
   SHOULD or MAY rules, and MUST rules that bind only documents declaring that minor.
 - A **MAJOR** (`atip/3`) removes or renames a member, reserved argument, core code or kind, changes an existing
   meaning, changes an HTTP method or status mapping, or adds a MUST rule that an existing conforming tool can fail.
 
-The list of a minor differs from the list of the minor before it only by revisions whose changes are those the **PATCH** or
-**MINOR** bullets allow; a change the **MAJOR** bullet names cannot enter any minor of `atip/2`.
+The list of a minor differs from the list of the minor before it only by revisions whose changes are those the
+**MINOR** bullet allows; a change the **MAJOR** bullet names cannot enter any minor of `atip/2`. A change that alters no rule
+is editorial (`ATIP-0000` 6.2): it changes no revision of a specification, so it changes no list and no minor.
 
 2.2. **`toolVersion`, `surface` and `schemaVersion`.** `meta.toolVersion` is informational and implies nothing about
 contract compatibility. `tree.surface` (`"v1"`, ATIP-0022 3.1) is the tool's surface version segment on HTTP; a change of
