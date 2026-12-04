@@ -2,10 +2,12 @@
 // and every citation of a numbered specification in its `rules`, the rule's level is one of the levels the cited section holds.
 // A section holds the level of its header when one of its sentences carries no phrase "At Lx" (or carries one after some text of
 // its own), and the levels of its phrases (scripts/specs.ts, X6). In a table the reach of a phrase is the row; a list or a table
-// a sentence introduces with a colon belongs to it. A section cited by its number alone is its own text when it has any, else its
-// paragraphs; a rule that cites such a whole section which also holds a sentence of a level above the rule's must cite the paragraph it
-// judges (`ATIP-0008` 3 holds 3.1, L1, and 3.2, L0: an L0 rule citing "3" passed and judged 3.1). That is the simpler sound check: it
-// asks for a citation, not for a reading of which sentences the rule judges. A pair that does not hold fails the run.
+// a sentence introduces with a colon belongs to it. A section cited by its number alone is its lead (the prose before its first paragraph, which
+// has no number of its own) when it has a lead and no table or list; otherwise it is the whole section, its table and paragraphs included.
+// A rule that cites a whole section which also holds a sentence of a level above the rule's must cite the paragraph, or the steps of the
+// table, it judges (`ATIP-0008` 3 holds 3.1, L1, and 3.2, L0: an L0 rule citing "3" passed and judged 3.1; `ATIP-0038` 1 is a table
+// of L0, L1 and L2 steps). That is the simpler sound check: it asks for a citation, not for a reading of which sentences the rule
+// judges. A citation that names steps is read as those steps. A pair that does not hold fails the run.
 //
 //   bun run scripts/levels.ts [repo]        one line per pair that does not hold; exits 1 on any
 //
@@ -17,7 +19,7 @@ import { dirRoot, levelOf, LEVEL_PHRASE, LEVEL_TOKEN, loadSpecs, withoutCode } f
 
 const EXCEPTIONS: string[] = []
 
-type Unit = { section: string; step: string; levels: Set<string> }
+type Unit = { section: string; step: string; levels: Set<string>; table: boolean }
 type Rule = { id: string; level: string; cites: string[] }
 
 /** The text of a unit with its marker (heading number, paragraph number, bold title, list marker) taken off. */
@@ -69,7 +71,7 @@ const unitsOf = (body: string, header: string): Unit[] => {
     if (!row && !item) {
       if (!text.trimEnd().endsWith(":")) inherit = undefined
     }
-    units.push({ section: current.section, step: current.step, levels })
+    units.push({ section: current.section, step: current.step, levels, table: row || item })
     current = undefined
   }
   lines.forEach((line, i) => {
@@ -147,14 +149,17 @@ const main = () => {
         continue
       }
       pairs++
-      // A section cited by its number is its own text when it has any (the lines before its first paragraph), else its paragraphs.
+      // A section cited by its number alone is its lead (the prose before its first paragraph, which has no number of its own) when it
+      // has a lead and no table or list; otherwise it is the whole section: its own text, its table and its paragraphs. Steps named
+      // in the citation narrow it to those steps.
       const own = held.filter((unit) => parsed.sections.includes(unit.section) && (parsed.steps.length === 0 || parsed.steps.includes(unit.step)))
-      const inside = own.length > 0 ? own : held.filter((unit) => {
+      const lead = parsed.steps.length === 0 && own.length > 0 && own.every((unit) => !unit.table)
+      const inside = lead ? own : held.filter((unit) => {
         if (parsed.sections.length === 0) return true
         if (!parsed.sections.some((s) => unit.section === s || unit.section.startsWith(`${s}.`))) return false
         return parsed.steps.length === 0 || parsed.steps.includes(unit.step)
       })
-      const wholeSection = own.length === 0 && parsed.steps.length === 0 && parsed.sections.some((x) => !x.includes("."))
+      const wholeSection = !lead && parsed.steps.length === 0 && parsed.sections.some((x) => !x.includes("."))
       const levels = new Set(inside.flatMap((unit) => [...unit.levels]))
       if (inside.length === 0) {
         failed.push(`${rule.id} ${cite}: the section holds no sentence`)
@@ -164,7 +169,7 @@ const main = () => {
       // citation does not say which the rule judges (ATIP-0008 3 holds 3.1, L1, and 3.2, L0): it must name the paragraph.
       const above = [...levels].filter((level) => level > rule.level)
       if (levels.has(rule.level) && above.length > 0 && wholeSection) {
-        failed.push(`${rule.id} (${rule.level}) cites ${cite}, a section that also holds ${above.sort().join(" and ")}: cite the paragraph it judges`)
+        failed.push(`${rule.id} (${rule.level}) cites ${cite}, a section that also holds ${above.sort().join(" and ")}: cite the paragraph or the steps it judges`)
         continue
       }
       if (levels.has(rule.level)) continue
