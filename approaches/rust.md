@@ -151,7 +151,7 @@ checked-in catalog with the projection, as canon's `cli_spec.rs` does.
 
 Refused as `Problem::Unsupported`: `SetFalse` (a boolean is `true` when its flag is given), aliases (an argument has one
 name, ATIP-0004 4.1), hidden arguments, a value delimiter other than `,`, an option of more than one word. `repeatable`
-is `ArgAction::Append` or a variadic operand; `required` is `is_required_set()`; `cli.commaList` is
+is `ArgAction::Append` or a variadic operand; `required` is `is_required_set()`, except `id` of an operation on an item, which is always required (a row that says `required(false)` for it is a `Problem::Table`; ATIP-0018 1.5); `cli.commaList` is
 `value_delimiter(',')`; positionals take `cli.position` in order. A default is parsed with the argument's type and
 refused when it does not parse; a default computed at run time is no clap default but `ArgRow::default_note`. The name is
 `id::clap_argument_name`: the long option back to camelCase, else the camelCase of the id, which is also what

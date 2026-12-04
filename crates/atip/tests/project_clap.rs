@@ -436,5 +436,5 @@ fn a_table_row_cannot_make_the_id_of_an_operation_on_an_item_optional() {
         words.contains("`prompts.get`") && words.contains("`id`"),
         "{words}"
     );
-    assert!(words.contains("ATIP-0018 1.4"), "{words}");
+    assert!(words.contains("ATIP-0018 1.5"), "{words}");
 }
