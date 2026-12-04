@@ -18,6 +18,12 @@ versions are at the top.
   the whole table, which also holds the L1 route and reassembly steps and the L2 `Idempotency-Key` step. The judgement is
   the same; the `rules` member of its result changes.
 
+## TypeScript (unreleased)
+
+- **`defineTool` refuses an operation on an item whose `id` is optional.** A `sharedArgument("id", …)` that is not
+  required, on `get`, `update`, `delete` or an action `on: "item"`, built and declared an optional `id`; it now throws,
+  naming the operation (ATIP-0018 1.5 and 2, ATIP-0019 4.1; issue #81). The reserved `id` was already required.
+
 ## Crate atip 0.5.0 (2026-12-05)
 
 - **A `list` that takes no `cursor` fails the catalog rules.** `cat.list-without-paging`: every `list` takes `limit` and
