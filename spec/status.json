@@ -1,0 +1,1186 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": {
+    "name": "atip-status",
+    "version": "1.0.0"
+  },
+  "inputsDigest": "5d7769a174a746e227298d07e914d5fc573ea3f65f608b127e7bd17fa84db6f8",
+  "readingGuide": [
+    "- A row is one numbered specification or one published package. The specifications sit under the layer of their part, the packages under **Packages**. The layer summary at the top counts the specifications of each layer: `num/den` is the specifications that have the status or the level, out of those of the layer. Governance holds the specifications outside the `atip/2` contract (`wire: none`) and is not counted.",
+    "- A specification's own status (`draft`, `candidate`, `stable`, `deprecated`, `withdrawn`) is the `Status` column. The run state that the shared schema calls `status` is empty for every row: this repository records no verification result per specification or package.",
+    "- **Level** is the conformance level of the specification's body; individual rules can name another level. See [Levels](LEVELS.md). **Requirement** says whether a party the specification binds may omit it (`optional`) or not (`mandatory`). **Revision** is the latest revision of the header.",
+    "- An open minor closes when all its listed specifications are `candidate` ([D61](../decisions/D61-release-as-draft.md)). Each open minor is counted from [MINORS.md](MINORS.md).",
+    "- The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out.",
+    "- What changed is read with `git diff <rev> -- spec/status.json`. The history of the specifications is in [CHANGES.md](CHANGES.md) and the decisions are in `decisions/`."
+  ],
+  "canon": {
+    "version": "0.49.0",
+    "statusVersion": 4,
+    "subjects": [],
+    "scenarios": {},
+    "reviewedScenarios": []
+  },
+  "repository": {
+    "layers": [
+      {
+        "id": "core",
+        "title": "Core",
+        "denominators": [
+          {
+            "label": "draft",
+            "num": 30,
+            "den": 30
+          },
+          {
+            "label": "candidate",
+            "num": 0,
+            "den": 30
+          },
+          {
+            "label": "stable",
+            "num": 0,
+            "den": 30
+          },
+          {
+            "label": "deprecated",
+            "num": 0,
+            "den": 30
+          },
+          {
+            "label": "withdrawn",
+            "num": 0,
+            "den": 30
+          },
+          {
+            "label": "L0",
+            "num": 9,
+            "den": 30
+          },
+          {
+            "label": "L1",
+            "num": 15,
+            "den": 30
+          },
+          {
+            "label": "L2",
+            "num": 6,
+            "den": 30
+          }
+        ],
+        "rows": [
+          {
+            "kind": "spec",
+            "id": "ATIP-0001",
+            "title": "Response envelope",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "Core",
+            "file": "ATIP-0001-envelope.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0002",
+            "title": "Errors",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0002-errors.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0003",
+            "title": "Warnings",
+            "status": null,
+            "level": "L0",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0003-warnings.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0004",
+            "title": "Versions",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "3.0",
+            "part": "Core",
+            "file": "ATIP-0004-versions.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0005",
+            "title": "Caller tolerance",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0005-caller-tolerance.md",
+            "binds": [
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0006",
+            "title": "Redaction",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0006-redaction.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0007",
+            "title": "Caller identity",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0007-caller-identity.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0008",
+            "title": "Effects",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "Core",
+            "file": "ATIP-0008-effects.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0009",
+            "title": "Conformance",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "Core",
+            "file": "ATIP-0009-conformance.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0018",
+            "title": "Operations",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "3.0",
+            "part": "Core",
+            "file": "ATIP-0018-operations.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0019",
+            "title": "Input document",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "4.0",
+            "part": "Core",
+            "file": "ATIP-0019-input-document.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0020",
+            "title": "Argument domains",
+            "status": null,
+            "level": "L1",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0020-argument-domains.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0021",
+            "title": "Steps",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0021-steps.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0022",
+            "title": "Catalog",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0022-catalog.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0023",
+            "title": "Argument constraints",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0023-argument-constraints.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0024",
+            "title": "Request processing",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0024-request-processing.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0025",
+            "title": "Binding projection",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0025-binding-projection.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0026",
+            "title": "Catalog search",
+            "status": null,
+            "level": "L1",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0026-catalog-search.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0027",
+            "title": "Operation design",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "Core",
+            "file": "ATIP-0027-operation-design.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0028",
+            "title": "Paging",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "2.1",
+            "part": "Core",
+            "file": "ATIP-0028-paging.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0029",
+            "title": "Field paths",
+            "status": null,
+            "level": "L1",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0029-field-paths.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0030",
+            "title": "Field selection",
+            "status": null,
+            "level": "L1",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0030-field-selection.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0031",
+            "title": "Query profile",
+            "status": null,
+            "level": "L1",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0031-query-profile.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0032",
+            "title": "Included relations",
+            "status": null,
+            "level": "L1",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0032-included-relations.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0041",
+            "title": "Preview and commit",
+            "status": null,
+            "level": "L2",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "Core",
+            "file": "ATIP-0041-preview-commit.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0042",
+            "title": "Dry run",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0042-dry-run.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0043",
+            "title": "Idempotency keys",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0043-idempotency-keys.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0044",
+            "title": "Accepted work",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0044-accepted-work.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0045",
+            "title": "Streams",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0045-streams.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0046",
+            "title": "Guides",
+            "status": null,
+            "level": "L2",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Core",
+            "file": "ATIP-0046-guides.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          }
+        ]
+      },
+      {
+        "id": "cli",
+        "title": "CLI binding",
+        "denominators": [
+          {
+            "label": "draft",
+            "num": 8,
+            "den": 8
+          },
+          {
+            "label": "candidate",
+            "num": 0,
+            "den": 8
+          },
+          {
+            "label": "stable",
+            "num": 0,
+            "den": 8
+          },
+          {
+            "label": "deprecated",
+            "num": 0,
+            "den": 8
+          },
+          {
+            "label": "withdrawn",
+            "num": 0,
+            "den": 8
+          },
+          {
+            "label": "L0",
+            "num": 2,
+            "den": 8
+          },
+          {
+            "label": "L1",
+            "num": 4,
+            "den": 8
+          },
+          {
+            "label": "L2",
+            "num": 2,
+            "den": 8
+          }
+        ],
+        "rows": [
+          {
+            "kind": "spec",
+            "id": "ATIP-0010",
+            "title": "CLI JSON mode",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "CLI binding",
+            "file": "ATIP-0010-cli-json-mode.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0011",
+            "title": "CLI exit status",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "CLI binding",
+            "file": "ATIP-0011-cli-exit-status.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0033",
+            "title": "CLI command line",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "CLI binding",
+            "file": "ATIP-0033-cli-command-line.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0034",
+            "title": "CLI input document",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "CLI binding",
+            "file": "ATIP-0034-cli-input.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0035",
+            "title": "CLI help and discovery",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "CLI binding",
+            "file": "ATIP-0035-cli-help.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0036",
+            "title": "CLI artifacts",
+            "status": null,
+            "level": "L1",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "CLI binding",
+            "file": "ATIP-0036-cli-artifacts.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0047",
+            "title": "CLI batches",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "2.0",
+            "part": "CLI binding",
+            "file": "ATIP-0047-cli-batches.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0048",
+            "title": "CLI streams",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "CLI binding",
+            "file": "ATIP-0048-cli-streams.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          }
+        ]
+      },
+      {
+        "id": "http",
+        "title": "HTTP binding",
+        "denominators": [
+          {
+            "label": "draft",
+            "num": 10,
+            "den": 10
+          },
+          {
+            "label": "candidate",
+            "num": 0,
+            "den": 10
+          },
+          {
+            "label": "stable",
+            "num": 0,
+            "den": 10
+          },
+          {
+            "label": "deprecated",
+            "num": 0,
+            "den": 10
+          },
+          {
+            "label": "withdrawn",
+            "num": 0,
+            "den": 10
+          },
+          {
+            "label": "L0",
+            "num": 5,
+            "den": 10
+          },
+          {
+            "label": "L1",
+            "num": 2,
+            "den": 10
+          },
+          {
+            "label": "L2",
+            "num": 3,
+            "den": 10
+          }
+        ],
+        "rows": [
+          {
+            "kind": "spec",
+            "id": "ATIP-0014",
+            "title": "HTTP status",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0014-http-status.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0015",
+            "title": "HTTP problem details",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0015-http-problem-details.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0016",
+            "title": "HTTP caching",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0016-http-caching.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0017",
+            "title": "HTTP authentication",
+            "status": null,
+            "level": "L0",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0017-http-authentication.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0037",
+            "title": "HTTP request",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "3.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0037-http-request.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0038",
+            "title": "HTTP request order",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "3.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0038-http-request-order.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0049",
+            "title": "HTTP Idempotency-Key header",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0049-http-idempotency-key.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0050",
+            "title": "HTTP streams",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0050-http-streams.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0051",
+            "title": "HTTP accepted work",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0051-http-accepted-work.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0052",
+            "title": "Derived OpenAPI document",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "HTTP binding",
+            "file": "ATIP-0052-http-openapi.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          }
+        ]
+      },
+      {
+        "id": "mcp",
+        "title": "MCP binding",
+        "denominators": [
+          {
+            "label": "draft",
+            "num": 7,
+            "den": 7
+          },
+          {
+            "label": "candidate",
+            "num": 0,
+            "den": 7
+          },
+          {
+            "label": "stable",
+            "num": 0,
+            "den": 7
+          },
+          {
+            "label": "deprecated",
+            "num": 0,
+            "den": 7
+          },
+          {
+            "label": "withdrawn",
+            "num": 0,
+            "den": 7
+          },
+          {
+            "label": "L0",
+            "num": 2,
+            "den": 7
+          },
+          {
+            "label": "L1",
+            "num": 2,
+            "den": 7
+          },
+          {
+            "label": "L2",
+            "num": 3,
+            "den": 7
+          }
+        ],
+        "rows": [
+          {
+            "kind": "spec",
+            "id": "ATIP-0012",
+            "title": "MCP revision",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "MCP binding",
+            "file": "ATIP-0012-mcp-revision.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0013",
+            "title": "MCP result",
+            "status": null,
+            "level": "L0",
+            "requirement": "mandatory",
+            "revision": "2.0",
+            "part": "MCP binding",
+            "file": "ATIP-0013-mcp-result.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0039",
+            "title": "MCP call",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "MCP binding",
+            "file": "ATIP-0039-mcp-call.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0040",
+            "title": "MCP tools",
+            "status": null,
+            "level": "L1",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "MCP binding",
+            "file": "ATIP-0040-mcp-tools.md",
+            "binds": [
+              "tool",
+              "caller"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0053",
+            "title": "MCP Skills extension",
+            "status": null,
+            "level": "L2",
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "MCP binding",
+            "file": "ATIP-0053-mcp-skills.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0054",
+            "title": "MCP progress notifications",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "MCP binding",
+            "file": "ATIP-0054-mcp-progress.md",
+            "binds": [
+              "tool"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          },
+          {
+            "kind": "spec",
+            "id": "ATIP-0055",
+            "title": "MCP Tasks extension",
+            "status": null,
+            "level": "L2",
+            "requirement": "optional",
+            "revision": "1.0",
+            "part": "MCP binding",
+            "file": "ATIP-0055-mcp-tasks.md",
+            "binds": [
+              "tool",
+              "host"
+            ],
+            "specStatus": "draft",
+            "x-wire": "atip/2"
+          }
+        ]
+      },
+      {
+        "id": "governance",
+        "title": "Governance",
+        "denominators": [],
+        "rows": [
+          {
+            "kind": "spec",
+            "id": "ATIP-0000",
+            "title": "Numbered specifications",
+            "status": null,
+            "requirement": "mandatory",
+            "revision": "1.0",
+            "part": "Governance",
+            "file": "ATIP-0000.md",
+            "binds": [
+              "repository"
+            ],
+            "specStatus": "draft",
+            "x-wire": "none"
+          }
+        ]
+      },
+      {
+        "id": "packages",
+        "title": "Packages",
+        "denominators": [],
+        "rows": [
+          {
+            "kind": "package",
+            "id": "crates/atip",
+            "title": "atip",
+            "status": null,
+            "x-version": "0.5.0",
+            "x-manifest": "crates/atip/Cargo.toml"
+          },
+          {
+            "kind": "package",
+            "id": "crates/atip-check",
+            "title": "atip-check",
+            "status": null,
+            "x-version": "0.6.0",
+            "x-manifest": "crates/atip-check/Cargo.toml"
+          },
+          {
+            "kind": "package",
+            "id": "packages/atip",
+            "title": "@journeykit/atip",
+            "status": null,
+            "x-version": "0.3.1",
+            "x-manifest": "packages/atip/package.json"
+          }
+        ]
+      }
+    ],
+    "open": [],
+    "x-minors": [
+      {
+        "wire": "atip/2",
+        "minor": "2.0",
+        "total": 55,
+        "candidates": 0
+      }
+    ]
+  }
+}
