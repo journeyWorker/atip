@@ -15,6 +15,11 @@ versions are at the top.
 
 Built on the crate `atip` 0.4.2: the `batch.item-data` change above reaches `L2.batch`.
 
+- **`L1.fields` reads `keep` from the output the answer names.** It took `keep` and `records` from the first output
+  that selects fields; an operation whose dry run answers another report with its own `keep` failed although
+  `meta.fields` held exactly the selection and that output's `keep`. The check now uses the output `meta.output` names,
+  and the first output that selects fields only when the answer names none (ATIP-0030; issue #88).
+
 ## Checker atip-check 0.5.2 (2026-12-04)
 
 Built on the crate `atip` 0.4.1.
