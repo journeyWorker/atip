@@ -145,7 +145,7 @@ fn discover() -> Value {
     let mut result = atip::mcp::discover_result(&CATALOG, TTL_MS);
     if seeded("mcpInstructionsOld") {
         result["instructions"] = json!(format!(
-            "{TOOL}: call the tool `schema` to discover the operations."
+            "{TOOL}: call the tool `schema` to discover the operations; skills.list and skills.get give the guides."
         ));
     }
     result

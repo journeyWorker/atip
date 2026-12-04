@@ -218,9 +218,10 @@ impl Server<'_> {
             refusal.respond(self.catalog, &self.deployment)
         });
         if seeded("httpNoAllow") {
-            response
-                .headers
-                .retain(|(name, _)| !name.eq_ignore_ascii_case("allow"));
+            // the 405 of the discovery routes is the one of `L1.http-method`
+            response.headers.retain(|(name, value)| {
+                !name.eq_ignore_ascii_case("allow") || value == "GET, HEAD, OPTIONS"
+            });
         }
         response
     }
@@ -395,7 +396,16 @@ fn respond(
         Framed::Options {
             allow,
             accept_query,
-        } => atip::http::options(catalog, server.deployment.base, &allow, accept_query),
+        } => {
+            let mut response =
+                atip::http::options(catalog, server.deployment.base, &allow, accept_query);
+            if seeded("httpOptionsNoLink") {
+                response
+                    .headers
+                    .retain(|(name, _)| !name.eq_ignore_ascii_case("link"));
+            }
+            response
+        }
         Framed::Discovery(target) => {
             let mut response = atip::http::discovery(catalog, &server.deployment, &target, &head);
             if seeded("httpOpenApiStale") && target == Target::OpenApi {

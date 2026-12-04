@@ -120,7 +120,7 @@ pub fn discover(ctx: &mut Ctx<'_>, from_tree: bool) -> Res<()> {
 /// The checks of this module, in the order of the report.
 pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     unknown_operation(ctx)?;
-    if ctx.runs("L0.bare") {
+    if ctx.runs("L0.bare") || ctx.runs("L1.bare") {
         bare(ctx)?;
     }
     if ctx.runs("L1.tree") {
@@ -153,10 +153,12 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
 /// The id of an operation no catalog has, in the grammar of ATIP-0018 1.1.
 const UNKNOWN: &str = "nosuch-xyz";
 
-/// `L0.unknown-operation`: an id outside the catalog is refused with `OPERATION_NOT_FOUND`, `expected` listing the root
-/// ids, no `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (ATIP-0018 1.2, ATIP-0001 1.5, 1.7, ATIP-0002 1.1).
+/// `L0.unknown-operation`: an id outside the catalog is refused with `OPERATION_NOT_FOUND`, a non-empty `expected`, no
+/// `meta.operation` and no `field`, `meta.schemaVersion` `1.0` (ATIP-0002 4.1, 1.1, ATIP-0001 1.5, 1.7). `L1.unknown-operation`:
+/// `expected` lists the root ids of the tree (ATIP-0018 1.2, ATIP-0033 1.1).
 fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.unknown-operation";
+    const TREE: &str = "L1.unknown-operation";
     let answer = ctx.send(&plain(ctx, Request::new(UNKNOWN, Map::new())))?;
     let Some(envelope) = answer.envelope() else {
         ctx.fail_at(ID, &answer, "an unknown operation answered no envelope");
@@ -178,10 +180,15 @@ fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
         .map_or_default(|items| items.iter().filter_map(Value::as_str).collect());
     if got.is_empty() {
         problems.push("error.expected does not list the operations and collections".to_string());
-    } else if got != want {
-        problems.push(format!(
-            "error.expected is {got:?}, not the ids valid at that position {want:?}: the root operations, then the collections (ATIP-0018 1.2)"
-        ));
+    } else if ctx.catalog.is_some() {
+        if got != want {
+            ctx.fail_at(
+                TREE,
+                &answer,
+                format!("error.expected is {got:?}, not the ids valid at that position {want:?}: the root operations, then the collections (ATIP-0018 1.2)"),
+            );
+        }
+        ctx.judged(TREE);
     }
     if envelope["meta"].get("operation").is_some() {
         problems.push("meta.operation is present though no operation resolved".to_string());
@@ -202,9 +209,11 @@ fn unknown_operation(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L0.bare`: a request that names no operation is refused with `OPERATION_REQUIRED` and `expected` (ATIP-0018 1.2).
+/// `L0.bare`: a request that names no operation is refused with `OPERATION_REQUIRED` and a non-empty `expected`
+/// (ATIP-0002 4.1). `L1.bare`: `expected` is the root entries of the tree (ATIP-0018 1.2, ATIP-0033 1.1).
 fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L0.bare";
+    const TREE: &str = "L1.bare";
     let answer = ctx.send(&plain(ctx, Request::new("", Map::new())))?;
     if answer.code() != Some("OPERATION_REQUIRED") {
         ctx.fail_at(
@@ -231,12 +240,15 @@ fn bare(ctx: &mut Ctx<'_>) -> Res<()> {
                 &answer,
                 "OPERATION_REQUIRED lists no operation in expected",
             );
-        } else if got != want {
-            ctx.fail_at(
-                ID,
-                &answer,
-                format!("OPERATION_REQUIRED at the root lists {got:?} in expected, not the root entries {want:?}"),
-            );
+        } else if ctx.catalog.is_some() {
+            if got != want {
+                ctx.fail_at(
+                    TREE,
+                    &answer,
+                    format!("OPERATION_REQUIRED at the root lists {got:?} in expected, not the root entries {want:?}"),
+                );
+            }
+            ctx.judged(TREE);
         }
     }
     Ok(())

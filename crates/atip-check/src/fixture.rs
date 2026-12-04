@@ -171,6 +171,11 @@ pub struct HttpServe {
     /// The operations that answer a request without a caller: the deployment's choice (ATIP-0017 2.1).
     #[serde(default)]
     pub open: Vec<String>,
+    /// The bound of the probe's operation on a request body, in bytes. `L0.http-too-large` reads `input.maxBytes` of the
+    /// operation document when the tool answers one, and this member otherwise: the L0 bound is the tool's own until it
+    /// serves operation documents (ATIP-0019 6.1).
+    #[serde(default)]
+    pub max_bytes: Option<u64>,
 }
 
 impl HttpServe {

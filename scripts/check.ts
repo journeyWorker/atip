@@ -1919,6 +1919,7 @@ const CAT = {
   asyncArguments: rule("cat.async-monitor-arguments"),
   commit: rule("cat.commit-digest-pair"),
   cursor: rule("cat.cursor-without-limit"),
+  listPaging: rule("cat.list-without-paging"),
   batch: rule("cat.batch"),
   outputs: rule("cat.outputs"),
   outputsTold: rule("cat.outputs-not-told-apart"),
@@ -2376,6 +2377,7 @@ function catalogProblems(cat: Catalog): string[] {
         for (const n of names) if (!["id", "parent", "commit", "planDigest", "idempotencyKey"].includes(n)) out.push(bad(CAT.deleteArguments, `${where}: delete takes only id, parent, commit, planDigest and idempotencyKey, not ${n}`))
       }
       const q = isObject(coll.query)
+      if (verb === "list" && !names.includes("cursor")) out.push(bad(CAT.listPaging, `${where}: a list takes limit and cursor (ATIP-0028 1.1)`))
       if (verb === "list" && q && !(names.includes("where") && names.includes("sort"))) out.push(bad(CAT.queryArguments, `${where}: a list of a collection with query takes where and sort`))
       if ((verb === "list" || verb === "get") && q && asList(prop(coll.query, "relations")).length && !names.includes("include")) out.push(bad(CAT.queryArguments, `${where}: ${verb} of a collection with relations takes include`))
       if (!q && (names.includes("where") || names.includes("sort") || names.includes("include"))) out.push(bad(CAT.queryArguments, `${where}: where, sort and include need a query registry on the collection`))

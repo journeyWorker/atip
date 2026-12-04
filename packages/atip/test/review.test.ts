@@ -292,7 +292,7 @@ describe("a path outside the base tells no more than an unknown route (ATIP-0038
     }
   });
 
-  test("its method is not judged: the route is (ATIP-0038 Table T10 step 2), so any method is the same 401", async () => {
+  test("its method is not judged: the route is (ATIP-0038 1.3), so any method is the same 401", async () => {
     const posted = await send(authenticated);
     const got = await authenticated(new Request("https://acme.example/other"));
     expect(got.status).toBe(401);

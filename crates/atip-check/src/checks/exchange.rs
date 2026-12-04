@@ -30,7 +30,7 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L2.dry-run") {
         dry_run(ctx)?;
     }
-    if ctx.runs("L2.idempotency") {
+    if ctx.runs("L0.idempotency") {
         idempotency(ctx)?;
     }
     if ctx.runs("L2.idempotency-key") {
@@ -45,10 +45,10 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L2.skills") {
         skills(ctx)?;
     }
-    if ctx.runs("L2.search") {
+    if ctx.runs("L1.search") {
         search(ctx)?;
     }
-    if ctx.runs("L2.effects") {
+    if ctx.runs("L0.effects") {
         effects(ctx)?;
     }
     Ok(())
@@ -608,10 +608,10 @@ fn unexplained(ctx: &Ctx<'_>, op: &str, answer: &Answer) -> Vec<String> {
         .collect()
 }
 
-/// `L2.idempotency`: each `ok` request of a `write` operation repeated in the state it left: `replay-safe` and
+/// `L0.idempotency`: each `ok` request of a `write` operation repeated in the state it left: `replay-safe` and
 /// `content-keyed` change nothing more, `once` is refused and changes nothing (ATIP-0008 3).
 fn idempotency(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L2.idempotency";
+    const ID: &str = "L0.idempotency";
     let writes = operations_where(ctx, |op, _| {
         op["effect"] == "write" && op["async"].is_null()
     });
@@ -1313,9 +1313,9 @@ fn is_extension(key: &str) -> bool {
     })
 }
 
-/// `L2.search`: each fixture query answers a tree with `query` whose first five operations hold the expected one (ATIP-0026 1.1).
+/// `L1.search`: each fixture query answers a tree with `query` whose first five operations hold the expected one (ATIP-0026 1.1).
 fn search(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L2.search";
+    const ID: &str = "L1.search";
     if ctx.fixture.search.is_empty() {
         ctx.set(ID, CheckResult::Unsupported);
         return Ok(());
@@ -1344,10 +1344,10 @@ fn search(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L2.effects`, for the requests: a successful `read` of the fixture changes nothing but the paths its `allowedEffects`
+/// `L0.effects`, for the requests: a successful `read` of the fixture changes nothing but the paths its `allowedEffects`
 /// lists, when its document notes them (ATIP-0008 2).
 fn effects(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L2.effects";
+    const ID: &str = "L0.effects";
     let mut requests = Vec::new();
     for op in ctx.operation_ids() {
         if ctx.effect(&op) != "read"

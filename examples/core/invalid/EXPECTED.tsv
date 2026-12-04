@@ -216,6 +216,7 @@ schema-operation-acme.build.domain-bound-unsafe.json	domain.safe-integer
 schema-operation-acme.build.stream-without-event-ref.json	shape.catalog
 schema-operation-acme.comments.create.parent-argument-missing.json	cat.parent-argument	cat.example-invalid	an example of the operation still carries the argument the case removes
 schema-operation-acme.comments.list.cursor-without-limit.json	cat.cursor-without-limit	cat.example-invalid	an example of comments.list still passes limit
+schema-operation-acme.comments.list.no-cursor.json	cat.list-without-paging
 schema-operation-acme.comments.list.parent-argument-missing.json	cat.parent-argument	cat.example-invalid	an example of the operation still carries the argument the case removes
 schema-operation-acme.deploys.create.async-monitor-missing.json	cat.async
 schema-operation-acme.deploys.create.async-monitor-not-read.json	cat.async
@@ -305,7 +306,7 @@ schema-operation-acme.members.tag.validator-code-unlisted.json	cat.validator
 schema-operation-acme.members.update.effect-read.json	cat.verb-effect	cat.idempotency	a read operation declares no idempotency
 schema-operation-acme.pages.comments.action-named-as-child.json	cat.r3-action-is-child	cat.schemas-missing	the added operation document has no schemas answer
 schema-operation-acme.quota.get.argument-added.json	cat.example-invalid
-schema-operation-acme.quota.get.singleton-list.json	cat.singleton-verb	cat.schemas-missing	the added operation document has no schemas answer
+schema-operation-acme.quota.get.singleton-list.json	cat.singleton-verb	cat.schemas-missing,cat.list-without-paging	the added operation document has no schemas answer; its verb is list, which takes limit and cursor
 schema-operation-acme.schema.requires-then.json	shape.catalog
 schema-operation-acme.skills.search.collection-offers-only-list-and-get.json	cat.r5-reserved-name	cat.schemas-missing	the added operation document has no schemas answer
 schema-schemas-acme.build.schema-ref-unresolved.json	cat.schema-does-not-compile

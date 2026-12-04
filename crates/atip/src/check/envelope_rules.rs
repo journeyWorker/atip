@@ -868,6 +868,45 @@ pub fn envelope_problems(
     out
 }
 
+/// The rules of [`envelope_problems`] that need no catalog, by their ids: what `atip-check` judges of a tool that serves no tree
+/// (`L0.answers`: no `meta.operation` where an operation resolved, none on `AUTHENTICATION_REQUIRED` or `OPERATION_NOT_FOUND`,
+/// `retryAfter` only on a retryable error; `L0.error-field`: `field` resolves in the request and a framing failure names the
+/// document as a whole).
+const WITHOUT_CATALOG: [&str; 7] = [
+    OPERATION_ABSENT,
+    NOT_FOUND_OPERATION,
+    AUTH_OPERATION,
+    RETRY_AFTER,
+    FIELD_UNRESOLVED,
+    FIELD_FRAME,
+    FIELD_NOT_OBJECT,
+];
+
+/// The rules of [`envelope_problems`] that need no catalog, over `envelope` of a tool served over `binding` (`cli`, `http` or
+/// `mcp`), and of the request it answers when that is known. Without the declared arguments an argument the caller may add (a
+/// constraint's pointer) is not known, so `field` is judged as it stands: it resolves in the request's input document.
+#[must_use]
+pub fn envelope_problems_without_catalog(
+    binding: &str,
+    envelope: &Value,
+    request: Option<&Request>,
+) -> Vec<String> {
+    let mut catalog = Catalog::new("", "");
+    catalog.insert(json!({"kind": "tree", "binding": binding}));
+    // A pointer the document lacks may name an argument the caller can add to satisfy a constraint, which only the
+    // declared constraints say (ATIP-0023 1.1): without them it is judged for an input failure that names no constraint.
+    let code = text(&envelope["error"]["code"]);
+    let may_add =
+        envelope["error"]["reason"] == "CONSTRAINT" || crate::condition::core_code(&code).is_none();
+    envelope_problems(&catalog, envelope, request)
+        .into_iter()
+        .filter(|line| {
+            let rule = rule_of(line);
+            WITHOUT_CATALOG.contains(&rule) && !(rule == FIELD_UNRESOLVED && may_add)
+        })
+        .collect()
+}
+
 /// The output `data` follows: the one `meta.output` names, or the operation's only one.
 fn output_of<'o>(operation: &'o Value, meta: &Value) -> Option<&'o Value> {
     let outputs: Vec<&Value> = list(&operation["outputs"])
