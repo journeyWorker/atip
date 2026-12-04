@@ -308,6 +308,9 @@ const catalogOperation = (definition: AnyOperation, context: Context): CatalogOp
   const own = (argument: string) => entries.some((entry) => typeof entry !== "string" && entry.name === argument);
   if (item && (!names.includes("id") || own("id")))
     throw new Error(`${id}: an operation on one item takes the reserved argument id, as reserved.id (ATIP-0018 1.5)`);
+  // a shared argument named id comes back from `resolve` as it was declared: the reserved shape of id on an item is required
+  if (item && args.some((argument) => argument.name === "id" && argument.required !== true))
+    throw new Error(`${id}: the argument id of an operation on one item is required (ATIP-0018 1.5 and 2, ATIP-0019 4.1)`);
   if (collection?.singleton === true && names.includes("id")) throw new Error(`${id}: an operation of a singleton takes no id (ATIP-0018 1.2)`);
   if (collection?.parent !== undefined && (!names.includes("parent") || own("parent")))
     throw new Error(`${id}: every operation of a collection with a parent takes the reserved argument parent (ATIP-0018 1.2)`);
