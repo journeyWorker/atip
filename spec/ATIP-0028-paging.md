@@ -11,7 +11,7 @@ x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a tool returns part of a result and tells the caller how to get the rest, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "every `list` operation declares the reserved control arguments `limit` and `cursor`"}
-  - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "a cursor binds no `commit` or `planDigest`, so the commit step of a paged preview carries the page's cursor (issue #90)"}
+  - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "the arguments a cursor does not bind are the six control arguments, `commit` and `planDigest` included, as ATIP-0019 4.2 already says (issue #90)"}
 ---
 
 # ATIP-0028: Paging

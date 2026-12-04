@@ -10,7 +10,7 @@ registers: [core-codes, reserved-arguments]
 x-level: L2
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a destructive operation previews its plan and commits only that plan: `commit`, `planDigest`, `PLAN_STALE`, moved from the core without a change of rule"}
-  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "paging a plan: paging controls on a preview or a commit shape only the effects the answer lists; a commit carries out the whole plan its `planDigest` covers (issue #90)"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "paging a plan: `limit`, `cursor`, `all` and `fields` on a preview or a commit shape only what the answer lists; a commit carries out the whole plan its `planDigest` covers, and accepts the cursor its commit step repeats (issue #90)"}
 ---
 
 # ATIP-0041: Preview and commit
@@ -58,7 +58,8 @@ operation on any binding: no other argument, HTTP conditional header (`If-Match`
 prompt. An operation that only a human may run SHOULD refuse automated callers with a `DENIED` code and a `hint` for the
 person.
 
-1.5. **Paging a plan.** When an operation pages the effects of its plan (ATIP-0028), the paging controls `limit`,
-`cursor`, `all` and `fields` on a preview or on a commit shape only the effects the answer lists. A commit MUST carry
-out the whole plan its `planDigest` covers, never only the page it lists. The commit step in `meta.next[0]` of a preview
-page carries that page's paging controls, and the operation MUST accept its cursor there (ATIP-0028 1.2).
+1.5. **Paging a plan.** When an operation pages the effects of its plan (ATIP-0028), `limit`, `cursor` and `all` on a
+preview or on a commit shape only which effects the answer lists, and `fields` only which of their members it shows. A
+commit MUST carry out the whole plan its `planDigest` covers, never only the effects it lists. The commit step in
+`meta.next[0]` of a preview repeats these controls as the request that the preview answers gave them, its `cursor`
+included, and the operation MUST accept that cursor on the commit (ATIP-0028 1.2).
