@@ -69,4 +69,4 @@
 
 ## Minor changes
 
-None.
+- 2026-12-05 · ATIP-0009@1.1 · the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say "At Lx"; the prose columns of the core's former table (what each level adds on each binding) are dropped, since the generated table lists the specifications and sentences of each level; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table (author atip-COL; reviewer Pr86Review; decision decisions/D63-level-is-per-sentence.md)

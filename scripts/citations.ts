@@ -102,6 +102,8 @@ const SCANNED: string[] = [
   "README.md",
   "CHANGELOG.md",
 ].filter((p) => existsSync(join(repo, p)) && statSync(join(repo, p)).isFile())
+/** The generated files that list revisions (`ATIP-0009@1.1`, a cell `1.1`): a number in them is a revision, never a section. */
+const REVISION_LISTS = ["spec/CHANGES.md", "spec/MINORS.md"]
 
 /** The lines of a file that carry citations: all of them, but of CHANGELOG.md only the entries whose `## ` heading says `(unreleased)` (the rest is history). */
 const sourceOf = (path: string): Source => {
@@ -284,11 +286,11 @@ const scan = (source: Source) => {
       const list = readList(text, m.index + m[0].length, source.doc)
       for (const entry of list) add(m.index, entry.end, { form: "section N (spec)", ...(source.doc === undefined ? {} : { doc: source.doc }), anchor: entry.anchor, steps: entry.steps, ...(entry.named === undefined ? {} : { named: entry.named }), kind: "section" })
     }
-    // a bare number in the spec's own words, `(7.4)`, `12.4 step 5`: in the document the file is
+    // a bare number in the spec's own words, `(7.4)`, `12.4 step 5`: in the document the file is; not in the generated lists of revisions, whose `1.1` is a revision
     const bare = /(?<![\w./`"'§$#:=-])(\d+(?:\.\d+)+)(?![\w]|-\d|\.\d)/g
     const qualifier = new RegExp(QUALIFIER, "y")
     for (let m = bare.exec(text); m !== null; m = bare.exec(text)) {
-      if (isConsumed(m.index) || isAnchorDefinition(text, m.index)) continue
+      if (isConsumed(m.index) || isAnchorDefinition(text, m.index) || REVISION_LISTS.includes(source.path)) continue
       const before = text.slice(Math.max(0, m.index - 14), m.index)
       if (/(?:OpenAPI|ATIP|RFC|YAML|version|minor|draft|ES|v)\s*$/.test(before)) continue
       if (m[1]?.split(".").includes("0")) continue

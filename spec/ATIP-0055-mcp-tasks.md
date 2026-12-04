@@ -41,7 +41,7 @@ request's `params._meta["io.modelcontextprotocol/clientCapabilities"].extensions
 
 ## 2. The MCP Tasks extension (`io.modelcontextprotocol/tasks`)
 
-2.1. **Negotiation and when a task is returned.** An L2 server whose catalog includes at least one operation with
+2.1. **Negotiation and when a task is returned.** At L2, a server whose catalog includes at least one operation with
 `async` MUST advertise `"io.modelcontextprotocol/tasks": {}` under `capabilities.extensions` in `server/discover`
 (3.1), and MUST issue unguessable `meta.work.id` identifiers with high entropy. Because the Tasks extension forbids
 returning a task to a client that did not declare the extension on that request, the response to a `tools/call` on an
