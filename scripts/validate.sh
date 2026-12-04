@@ -27,8 +27,6 @@ if [ ! -d "$repo/packages/atip/node_modules/zod" ] || [ ! -x "$repo/packages/ati
 fi
 # bun runs the scripts without checking their types; scripts/tsconfig.json does, with the tsc packages/atip installs
 "$repo/packages/atip/node_modules/.bin/tsc" -p "$repo/scripts/tsconfig.json"
-bun run "$repo/scripts/check.ts" "$repo"
-
 echo
 # every citation of a spec section resolves (scripts/citations.ts)
 bun run "$repo/scripts/citations.ts" "$repo"
@@ -48,6 +46,16 @@ else
   echo "note  no base ('$specs_base' is not a commit here): the rules of ATIP-0000 11 that compare with a base were skipped"
   bun run "$repo/scripts/specs.ts" "$repo"
 fi
+
+# The status page is generated from the checked spec headers, MINORS.md and package manifests.
+bun run "$repo/scripts/status.ts" > "$work/status.md"
+if ! diff -u "$repo/spec/STATUS.md" "$work/status.md"; then
+  echo 'scripts/validate.sh: spec/STATUS.md is stale; run bun scripts/status.ts --write' >&2
+  exit 1
+fi
+
+echo
+bun run "$repo/scripts/check.ts" "$repo"
 
 echo
 bun run "$repo/scripts/plan-digest.ts" "$repo"
