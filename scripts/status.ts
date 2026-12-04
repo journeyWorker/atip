@@ -1,18 +1,20 @@
 // The status of this repository, on the shared status schema (scripts/schemas/status.schema.json, owned by effectrum).
 //
-//   bun scripts/status.ts --write     collect, then render: writes spec/status.json and spec/STATUS.md. Asks canon, so it needs
-//                                     `bun x` to reach the pinned canon; it is the only mode that does.
-//   bun scripts/status.ts --check     what scripts/validate.sh runs, without canon: spec/status.json validates against the
-//                                     vendored schema, a fresh collect (with the canon section the file holds) equals it, and a
-//                                     fresh render of it equals spec/STATUS.md
+//   bun scripts/status.ts --write     collect, then render: writes spec/status.json and spec/STATUS.md. It asks canon (`bun x`
+//                                     reaches the pinned canon) and builds and runs the checker against atip (`cargo build`,
+//                                     then `atip check`, as the CI job "atip check of atip" does); it is the only mode that does.
+//   bun scripts/status.ts --check     what scripts/validate.sh runs, offline: spec/status.json validates against the vendored
+//                                     schema, a fresh collect (with the canon section and the checker run the file holds) equals
+//                                     it, and a fresh render of it equals spec/STATUS.md
 //   bun scripts/status.ts --collect   prints the document that --write would write to spec/status.json
 //   bun scripts/status.ts --render    prints the page of spec/status.json (it reads nothing else)
 //
 // `collect` reads the headers of spec/ATIP-*.md, spec/MINORS.md, the manifests of the Cargo workspace and of the TypeScript
-// package, and asks canon for the `canon` section. `render` reads spec/status.json only.
+// package, the canon section and the run of the checker. `render` reads spec/status.json only.
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
 import { type JO, type Json, validate } from "./specs.ts"
 
 const repo = join(import.meta.dir, "..")
@@ -23,14 +25,20 @@ const schemaSourceFile = "scripts/schemas/status.schema.source"
 const minorsFile = "spec/MINORS.md"
 const cargoFile = "Cargo.toml"
 const npmFile = "packages/atip/package.json"
-const generatedBy = { name: "atip-status", version: "1.0.0" }
+const fixtureFile = "crates/atip-check/tests/self/atip.fixture.json"
+const generatedBy = { name: "atip-status", version: "1.1.0" }
 // The canon this repository is on, and the `statusVersion` of its `canon status --json` that this collector reads.
 const canonVersion = "0.49.0"
 const canonStatusVersion = 4
 const regenerate = "run bun scripts/status.ts --write"
+// The run of the CI job "atip check of atip (ATIP 2.0 CLI L2)", whose result the states of the rows come from.
+const checkArgs = ["--bin", "atip", "--fixture", fixtureFile, "--level", "L2", "--deep"]
+const checkCommand = `atip check ${checkArgs.join(" ")}`
 
 const statuses = ["draft", "candidate", "stable", "deprecated", "withdrawn"] as const
 const levels = ["L0", "L1", "L2"] as const
+// The run states of the shared schema that apply to a specification. `안 쓰임` (no app reaches it) does not.
+const states = ["돈다", "멈춤", "확인 안 됨"] as const
 // A part of the specifications is a layer of the page. A specification with `wire: none` is governance, outside the contract: its
 // layer has no counts.
 const layers = [
@@ -42,15 +50,18 @@ const layers = [
 ] as const
 
 const readingGuide = [
-  "- A row is one numbered specification or one published package. The specifications sit under the layer of their part, the packages under **Packages**. The layer summary at the top counts the specifications of each layer: `num/den` is the specifications that have the status or the level, out of those of the layer. Governance holds the specifications outside the `atip/2` contract (`wire: none`) and is not counted.",
-  "- A specification's own status (`draft`, `candidate`, `stable`, `deprecated`, `withdrawn`) is the `Status` column. The run state that the shared schema calls `status` is empty for every row: this repository records no verification result per specification or package.",
-  "- **Level** is the conformance level of the specification's body; individual rules can name another level. See [Levels](LEVELS.md). **Requirement** says whether a party the specification binds may omit it (`optional`) or not (`mandatory`). **Revision** is the latest revision of the header.",
+  "- **State** is the verdict of the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"). A specification is `돈다` (it runs) when at least one check cites it, none of the checks that cite it failed and none is unprovided; `멈춤` (stopped) when a check that cites it failed; `확인 안 됨` (unverified) when no check cites it, or only checks that do not apply to atip do. `안 쓰임` (no app reaches it) does not apply to a specification.",
+  "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",
+  "- **Status** is the status in the specification's own header (`draft`, `candidate`, `stable`, `deprecated`, `withdrawn`). **Level** is the conformance level of its body; individual rules can name another level (see [Levels](LEVELS.md)). **Requirement** says whether a party the specification binds may omit it (`optional`) or not (`mandatory`). **Revision** is the latest revision of the header.",
+  "- The layer summary counts the specifications of each layer: `12/30` is 12 of the 30 specifications of the layer. Governance, the specifications outside the `atip/2` contract (`wire: none`), is not counted.",
   "- An open minor closes when all its listed specifications are `candidate` ([D61](../decisions/D61-release-as-draft.md)). Each open minor is counted from [MINORS.md](MINORS.md).",
-  "- The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out.",
+  "- The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out. `atip-check` takes its state from the run above, since the run checks its binary; the other packages have none, because nothing here records a verification result for them.",
+  "- The run is kept in `x-checkRun` of [status.json](status.json) and refreshed only by `bun scripts/status.ts --write`, which builds the checker. The sources the checker is built from are inputs of `inputsDigest`, so a change to them that is not followed by a new run fails `scripts/validate.sh`.",
   "- What changed is read with `git diff <rev> -- spec/status.json`. The history of the specifications is in [CHANGES.md](CHANGES.md) and the decisions are in `decisions/`.",
 ]
 
 type Level = (typeof levels)[number]
+type State = (typeof states)[number]
 type SpecHeader = {
   id: string
   title: string
@@ -64,11 +75,16 @@ type SpecHeader = {
 type Spec = { file: string; header: SpecHeader; part: string; revision: string }
 type Package = { name: string; version: string; dir: string; manifest: string }
 type OpenMinor = { wire: string; minor: string; total: number; candidates: number }
+type Check = { id: string; strength: string; result: string; rules: string[] }
+/** The result of the run of the checker, as `atip check --json` printed it, less what the fixture says. */
+type CheckRun = { command: string; binding: string; level: string; contractVersion: string; mode: string; passed: boolean; checks: Check[] }
+/** The checks that cite a row, by result. */
+type Verification = { checks: number; passed: number; failed: number; unprovided: number; unsupported: number; entailed: number }
 type Row = {
   kind: string
   id: string
   title: string
-  status: null
+  status: State | null
   level?: Level
   requirement?: string
   revision?: string
@@ -79,6 +95,7 @@ type Row = {
   "x-wire"?: string
   "x-version"?: string
   "x-manifest"?: string
+  "x-verification"?: Verification
 }
 type Denominator = { label: string; num: number; den: number; group?: string }
 type Layer = { id: string; title: string; denominators: Denominator[]; rows: Row[] }
@@ -90,6 +107,7 @@ type Status = {
   inputsDigest: string
   readingGuide: string[]
   canon: Canon
+  "x-checkRun": CheckRun
   repository: { layers: Layer[]; open: OpenRow[]; "x-minors": OpenMinor[] }
 }
 
@@ -158,7 +176,11 @@ function readCrates(): { packages: Package[]; manifests: string[] } {
   return { packages, manifests }
 }
 
-/** The files `collect` reads, with the files that canon's section depends on: the inputs of `inputsDigest`, in path order. */
+/**
+ * The files `collect` reads, the files the canon section depends on and the files the checker is built from, whose run states the
+ * rows: the inputs of `inputsDigest`, in path order. The checker is built from the sources and the schemas of the two crates (the
+ * `include` of their manifests), the lock file and the toolchain; its fixture is what it runs against.
+ */
 function inputFiles(manifests: string[]): string[] {
   const glob = (pattern: string) => [...new Bun.Glob(pattern).scanSync({ cwd: repo, dot: true })]
   const files = new Set([
@@ -171,6 +193,12 @@ function inputFiles(manifests: string[]): string[] {
     ...glob(".canon/{changes,specs}/**"),
     // The scenario index under ledger/kind=scenario/ is derived from the .feature files and not committed (.gitignore).
     ...glob(".canon/ledger/**").filter((file) => !file.startsWith(".canon/ledger/kind=scenario/")),
+    ...glob("crates/{atip,atip-check}/src/**"),
+    ...glob("crates/atip/schema/*.json"),
+    ...glob("crates/atip-check/guides/**"),
+    fixtureFile,
+    "Cargo.lock",
+    "rust-toolchain.toml",
   ])
   return [...files].filter((file) => existsSync(join(repo, file))).sort()
 }
@@ -194,13 +222,47 @@ function askCanon(): Canon {
   return { version: data.canonVersion, statusVersion: data.statusVersion, subjects: [], scenarios: {}, reviewedScenarios: [] }
 }
 
-function specRow({ file, header, part, revision }: Spec): Row {
+/** Builds the checker as the CI job does and runs it against atip; a failed level is a result (its `data` is there), not an error. */
+function runChecker(): CheckRun {
+  const build = Bun.spawnSync(["cargo", "build", "--release", "--locked", "-p", "atip-check", "--bin", "atip"], { cwd: repo, stdout: "pipe", stderr: "pipe" })
+  if (!build.success) return fail(`cargo build of atip-check failed: ${build.stderr.toString().trim().split("\n").slice(-5).join(" | ")}`)
+  const bin = join(resolve(repo, process.env["CARGO_TARGET_DIR"] ?? "target"), "release", "atip")
+  // The fixture's `prepare` writes its files into the working directory: a scratch one.
+  const scratch = mkdtempSync(join(tmpdir(), "atip-status-"))
+  try {
+    const args = ["check", "--json", ...checkArgs.map((arg) => (arg === "atip" ? bin : arg === fixtureFile ? join(repo, fixtureFile) : arg))]
+    const run = Bun.spawnSync([bin, ...args], { cwd: scratch, stdout: "pipe", stderr: "pipe" })
+    const { data } = JSON.parse(run.stdout.toString()) as { data?: { binding: string; level: string; contractVersion: string; mode: string; passed: boolean; checks?: (Check & { skipped?: string[] })[] } }
+    if (data?.checks === undefined) return fail(`${checkCommand} exited ${run.exitCode} and printed no checks: ${run.stderr.toString().trim() || run.stdout.toString().trim().slice(0, 200)}`)
+    const { binding, level, contractVersion, mode, passed, checks } = data
+    return { command: checkCommand, binding, level, contractVersion, mode, passed, checks: checks.map(({ id, strength, result, rules }) => ({ id, strength, result, rules })) }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
+/** The checks that cite a specification (by id, in their `rules` as `ATIP-0001 1.4`), counted by result. */
+function verification(id: string, checks: Check[]): Verification {
+  const cites = checks.filter(({ rules }) => rules.some((rule) => rule.split(" ")[0] === id))
+  const count = (result: string) => cites.filter((check) => check.result === result).length
+  const found = { checks: cites.length, passed: count("pass"), failed: count("fail"), unprovided: count("unprovided"), unsupported: count("unsupported"), entailed: count("entailed") }
+  if (found.passed + found.failed + found.unprovided + found.unsupported + found.entailed !== found.checks) fail(`${id}: a check cites it with a result this collector does not know`)
+  return found
+}
+
+/** A row's run state: a failed check stops it, a pass with nothing unprovided runs it, and anything else is not verified. */
+function stateOf({ failed, passed, unprovided }: Verification): State {
+  return failed > 0 ? "멈춤" : passed > 0 && unprovided === 0 ? "돈다" : "확인 안 됨"
+}
+
+function specRow({ file, header, part, revision }: Spec, run: CheckRun): Row {
   const level = header["x-level"]
+  const found = verification(header.id, run.checks)
   return {
     kind: "spec",
     id: header.id,
     title: header.title,
-    status: null,
+    status: stateOf(found),
     ...(level === undefined ? {} : { level }),
     requirement: header.requirement,
     revision,
@@ -209,19 +271,21 @@ function specRow({ file, header, part, revision }: Spec): Row {
     binds: header.binds,
     specStatus: header.status,
     "x-wire": header.wire,
+    "x-verification": found,
   }
 }
 
 function denominators(rows: Row[]): Denominator[] {
   const count = (has: (row: Row) => boolean) => rows.filter(has).length
   return [
+    ...states.map((label) => ({ label, num: count((r) => r.status === label), den: rows.length })),
     ...statuses.map((label) => ({ label, num: count((r) => r.specStatus === label), den: rows.length })),
     ...levels.map((label) => ({ label, num: count((r) => r.level === label), den: rows.length })),
   ]
 }
 
-/** The document, from the files and the canon section. `check` passes the section the committed file holds. */
-function collect(canon: Canon): Status {
+/** The document, from the files, the canon section and the run of the checker. `check` passes what the committed file holds. */
+function collect(canon: Canon, run: CheckRun): Status {
   const specs = [...new Bun.Glob("spec/ATIP-*.md").scanSync({ cwd: repo })].sort().map((file) => readSpec(file, read(file)))
   const { packages: crates, manifests } = readCrates()
   const { name, version } = JSON.parse(read(npmFile)) as { name: string; version: string }
@@ -231,14 +295,24 @@ function collect(canon: Canon): Status {
   const known = new Set<string>(layers.map(({ part }) => part))
   for (const { file, part } of specs) if (!known.has(part)) fail(`${file}: the part ${part} has no layer`)
   const specLayers = layers.map(({ id, part }): Layer => {
-    const rows = specs.filter((spec) => spec.part === part).map(specRow)
+    const rows = specs.filter((spec) => spec.part === part).map((spec) => specRow(spec, run))
     return { id, title: part, denominators: id === "governance" ? [] : denominators(rows), rows }
   })
   const packageLayer: Layer = {
     id: "packages",
     title: "Packages",
     denominators: [],
-    rows: packages.map((p) => ({ kind: "package", id: p.dir, title: p.name, status: null, "x-version": p.version, "x-manifest": p.manifest })),
+    // The checker run checks the binary of `atip-check`: its state is the run's, as a package's `tests` would be. The other
+    // packages have no run in this repository.
+    rows: packages.map((p): Row => ({
+      kind: "package",
+      id: p.dir,
+      title: p.name,
+      status: p.name === "atip-check" ? (run.passed ? "돈다" : "멈춤") : null,
+      "x-version": p.version,
+      "x-manifest": p.manifest,
+      ...(p.name === "atip-check" ? { "x-verification": { checks: run.checks.length, ...tally(run.checks) } } : {}),
+    })),
   }
   return {
     schemaVersion: 1,
@@ -246,24 +320,31 @@ function collect(canon: Canon): Status {
     inputsDigest: inputsDigest(inputFiles(manifests)),
     readingGuide,
     canon,
+    "x-checkRun": run,
     repository: { layers: [...specLayers, packageLayer], open: [], "x-minors": minors },
   }
 }
 
+/** The results of the checks, counted. */
+function tally(checks: Check[]): Omit<Verification, "checks"> {
+  const count = (result: string) => checks.filter((check) => check.result === result).length
+  return { passed: count("pass"), failed: count("fail"), unprovided: count("unprovided"), unsupported: count("unsupported"), entailed: count("entailed") }
+}
+
 // ---- render ----
 
-/** The cells of the layer summary: one column per label, in the order the labels first appear. */
+/** The cells of the layer summary: one column per label, in the order the labels first appear. A layer without counts has no row. */
 function summary(status: Status): string[] {
-  const all = status.repository.layers
-  const labels = [...new Set(all.flatMap((layer) => layer.denominators.map(({ label }) => label)))]
+  const counted = status.repository.layers.filter((layer) => layer.denominators.length > 0)
+  const labels = [...new Set(counted.flatMap((layer) => layer.denominators.map(({ label }) => label)))]
   if (labels.length === 0) return []
   const show = (items: Denominator[]) => (items.length === 0 ? "—" : items.map(({ group, num, den }) => `${group === undefined ? "" : `${group} `}${num}/${den}`).join(" · "))
   const out = ["## Layer summary", "", ...table(["Layer", ...labels])]
-  for (const layer of all) out.push(row([layer.title, ...labels.map((label) => show(layer.denominators.filter((item) => item.label === label)))]))
+  for (const layer of counted) out.push(row([layer.title, ...labels.map((label) => show(layer.denominators.filter((item) => item.label === label)))]))
   // The total sums the counts of the items with one label (and group) over the layers.
   const total = labels.map((label) => {
     const sums = new Map<string | undefined, Denominator>()
-    for (const { denominators } of all) {
+    for (const { denominators } of counted) {
       for (const item of denominators.filter((d) => d.label === label)) {
         const sum = sums.get(item.group) ?? { ...item, num: 0, den: 0 }
         sums.set(item.group, { ...sum, num: sum.num + item.num, den: sum.den + item.den })
@@ -275,30 +356,37 @@ function summary(status: Status): string[] {
   return out
 }
 
+/** `passed/cited`, then what is neither passed nor failed. */
+function checksCell({ checks, passed, failed, unprovided, unsupported, entailed }: Verification): string {
+  if (checks === 0) return "not cited"
+  const notRun = unprovided + unsupported + entailed
+  return `${passed}/${checks}${failed > 0 ? `, ${failed} failed` : ""}${notRun > 0 ? `, ${notRun} not run` : ""}`
+}
+
 function render(status: Status): string {
   const { layers: pageLayers, open, "x-minors": minors } = status.repository
   const closure = minors.find(({ wire, minor }) => wire === "atip/2" && minor === "2.0")
   const lead = closure === undefined
     ? (minors.length === 0 ? "No minors are open." : "See [Open minors](#open-minors) for the current revision lists.")
     : `**${closure.candidates} of ${closure.total}** specifications in minor \`2.0\` are \`candidate\`; the minor closes when all are ([D61](../decisions/D61-release-as-draft.md)).`
+  const run = status["x-checkRun"]
+  const found = tally(run.checks)
   const out = [
     "# ATIP status",
     "",
     lead,
     "",
-    "Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edit by hand.",
+    `Last verification, the checker's own run against atip (\`${run.command}\`, ${run.binding} binding, contract ${run.contractVersion}): **${found.passed} of ${run.checks.length}** checks passed, **${found.failed}** failed, **${found.unprovided}** unprovided, **${found.unsupported + found.entailed}** do not apply or are entailed.`,
     "",
-    "## Reading",
+    "Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edit by hand. How to read the tables is at the end.",
     "",
-    ...status.readingGuide,
-    "",
+    ...summary(status),
   ]
   if (open.length > 0) {
     out.push(`## Open questions (${open.length})`, "", ...table(["Id", "Question", "Answer", "Waits on", "Touches"]))
     for (const { id, question, answer, waitsOn, touches } of open) out.push(row([id, cellText(question), cellText(answer), waitsOn, touches.join(", ") || "—"]))
     out.push("")
   }
-  out.push(...summary(status))
   for (const layer of pageLayers) {
     out.push(`## ${layer.title}`, "")
     const specs = layer.rows.filter(({ kind }) => kind === "spec")
@@ -307,13 +395,18 @@ function render(status: Status): string {
     // A layer of one kind of row needs no sub-heading under its own.
     const split = specs.length > 0 && packages.length > 0
     if (specs.length > 0) {
-      out.push(...(split ? ["### Specifications", ""] : []), ...table(["Id", "Title", "Level", "Status", "Requirement", "Revision"]))
-      for (const r of specs) out.push(row([`[${r.id}](${r.file ?? fail(`${r.id}: no file`)})`, cellText(r.title), r.level ?? "—", r.specStatus ?? "—", r.requirement ?? "—", r.revision ?? "—"]))
+      out.push(...(split ? ["### Specifications", ""] : []), ...table(["Id", "Title", "State", "Checks", "Level", "Status", "Requirement", "Revision"]))
+      for (const r of specs) {
+        const id = `[${r.id}](${r.file ?? fail(`${r.id}: no file`)})`
+        out.push(row([id, cellText(r.title), r.status ?? "—", r["x-verification"] === undefined ? "—" : checksCell(r["x-verification"]), r.level ?? "—", r.specStatus ?? "—", r.requirement ?? "—", r.revision ?? "—"]))
+      }
       out.push("")
     }
     if (packages.length > 0) {
-      out.push(...(split ? ["### Packages", ""] : []), ...table(["Package", "Version", "Manifest"]))
-      for (const r of packages) out.push(row([`\`${r.title}\``, r["x-version"] ?? "—", `[\`${r["x-manifest"]}\`](../${r["x-manifest"]})`]))
+      out.push(...(split ? ["### Packages", ""] : []), ...table(["Package", "Version", "State", "Checks", "Manifest"]))
+      for (const r of packages) {
+        out.push(row([`\`${r.title}\``, r["x-version"] ?? "—", r.status ?? "—", r["x-verification"] === undefined ? "—" : checksCell(r["x-verification"]), `[\`${r["x-manifest"]}\`](../${r["x-manifest"]})`]))
+      }
       out.push("")
     }
   }
@@ -323,6 +416,7 @@ function render(status: Status): string {
     const count = `**${candidates} of ${total}** listed specifications are \`candidate\`.`
     out.push(wire === "atip/2" && minor === "2.0" ? `${count} **${total - candidates}** remain before the minor can close.` : count)
   }
+  out.push("", "## Reading", "", ...status.readingGuide)
   return `${out.join("\n")}\n`
 }
 
@@ -345,22 +439,27 @@ function differences(path: string, stored: unknown, fresh: unknown, out: string[
   }
 }
 
-/** The problems of the committed files, each a line; empty when they are what a fresh run would write. Needs no canon. */
+/** The problems of the committed files, each a line; empty when they are what a fresh run would write. Needs no canon and no build. */
 function check(): string[] {
   const shown = 10
   const source = read(schemaSourceFile)
   const wanted = /^sha256: ([0-9a-f]{64})$/m.exec(source)?.[1]
   const schemaText = read(schemaFile)
   if (wanted !== sha256(schemaText)) return [`${schemaFile}: is not the copy ${schemaSourceFile} names (sha256 ${wanted}); copy it again from the pinned commit`]
-  const text = existsSync(join(repo, statusFile)) ? read(statusFile) : fail(`${statusFile} is missing; ${regenerate}`)
-  const stored = JSON.parse(text) as Status
+  if (!existsSync(join(repo, statusFile))) return [`${statusFile}: is missing; ${regenerate}`]
+  const stored = JSON.parse(read(statusFile)) as Status
   const errors: string[] = []
   const schema = JSON.parse(schemaText) as JO
   validate(schema, stored as unknown as Json, schema, "", errors)
   if (errors.length > 0) return errors.slice(0, shown).map((error) => `${statusFile}: does not validate against ${schemaFile}: ${error}`)
+  if (stored["x-checkRun"] === undefined) return [`${statusFile}: has no x-checkRun, the run of the checker the states come from; ${regenerate}`]
   const found: string[] = []
-  differences("", stored, collect(stored.canon), found)
-  const problems = found.slice(0, shown).map((line) => `${statusFile}: ${line.replace(/^\./, "")}; ${regenerate}`)
+  differences("", stored, collect(stored.canon, stored["x-checkRun"]), found)
+  const problems = found.slice(0, shown).map((line) =>
+    line.startsWith(".inputsDigest:")
+      ? `${statusFile}: an input changed since the last collect (a specification, MINORS.md, a manifest, a source the checker is built from, the checker's fixture or a canon file): ${line.slice(1)}; ${regenerate}`
+      : `${statusFile}: ${line.replace(/^\./, "")}; ${regenerate}`,
+  )
   if (found.length > shown) problems.push(`${statusFile}: ${found.length - shown} more members differ; ${regenerate}`)
   const page = existsSync(join(repo, pageFile)) ? read(pageFile) : ""
   const fresh = render(stored)
@@ -382,18 +481,23 @@ if (process.argv.length !== 3 || mode === undefined || !modes.includes(mode)) {
   console.error(`Usage: bun scripts/status.ts ${modes.join(" | ")}`)
   process.exit(2)
 }
-if (mode === "--write") {
-  const status = collect(askCanon())
-  writeFileSync(join(repo, statusFile), json(status))
-  writeFileSync(join(repo, pageFile), render(load()))
-  console.log(`wrote ${statusFile} and ${pageFile}`)
-} else if (mode === "--collect") {
-  process.stdout.write(json(collect(askCanon())))
-} else if (mode === "--render") {
-  process.stdout.write(render(load()))
-} else {
-  const problems = check()
-  for (const problem of problems) console.error(`scripts/status.ts: ${problem}`)
-  if (problems.length > 0) process.exit(1)
-  console.log(`ok  ${statusFile} validates, equals a fresh collect, and ${pageFile} equals its render`)
+try {
+  if (mode === "--write") {
+    writeFileSync(join(repo, statusFile), json(collect(askCanon(), runChecker())))
+    writeFileSync(join(repo, pageFile), render(load()))
+    console.log(`wrote ${statusFile} and ${pageFile}`)
+  } else if (mode === "--collect") {
+    process.stdout.write(json(collect(askCanon(), runChecker())))
+  } else if (mode === "--render") {
+    process.stdout.write(render(load()))
+  } else {
+    const problems = check()
+    for (const problem of problems) console.error(`scripts/status.ts: ${problem}`)
+    if (problems.length > 0) process.exit(1)
+    console.log(`ok  ${statusFile} validates, equals a fresh collect, and ${pageFile} equals its render`)
+  }
+} catch (error) {
+  // A run that cannot go on (a file that is not there, canon or the build failing) is one line, not a stack.
+  console.error(`scripts/status.ts: ${error instanceof Error ? error.message : String(error)}`)
+  process.exit(2)
 }

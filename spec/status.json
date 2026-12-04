@@ -2,15 +2,17 @@
   "schemaVersion": 1,
   "generatedBy": {
     "name": "atip-status",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
-  "inputsDigest": "5d7769a174a746e227298d07e914d5fc573ea3f65f608b127e7bd17fa84db6f8",
+  "inputsDigest": "8c9b29a44d134ecf7bbbae99dc92969610e122006659b36f8abd799636be0ab2",
   "readingGuide": [
-    "- A row is one numbered specification or one published package. The specifications sit under the layer of their part, the packages under **Packages**. The layer summary at the top counts the specifications of each layer: `num/den` is the specifications that have the status or the level, out of those of the layer. Governance holds the specifications outside the `atip/2` contract (`wire: none`) and is not counted.",
-    "- A specification's own status (`draft`, `candidate`, `stable`, `deprecated`, `withdrawn`) is the `Status` column. The run state that the shared schema calls `status` is empty for every row: this repository records no verification result per specification or package.",
-    "- **Level** is the conformance level of the specification's body; individual rules can name another level. See [Levels](LEVELS.md). **Requirement** says whether a party the specification binds may omit it (`optional`) or not (`mandatory`). **Revision** is the latest revision of the header.",
+    "- **State** is the verdict of the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"). A specification is `돈다` (it runs) when at least one check cites it, none of the checks that cite it failed and none is unprovided; `멈춤` (stopped) when a check that cites it failed; `확인 안 됨` (unverified) when no check cites it, or only checks that do not apply to atip do. `안 쓰임` (no app reaches it) does not apply to a specification.",
+    "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",
+    "- **Status** is the status in the specification's own header (`draft`, `candidate`, `stable`, `deprecated`, `withdrawn`). **Level** is the conformance level of its body; individual rules can name another level (see [Levels](LEVELS.md)). **Requirement** says whether a party the specification binds may omit it (`optional`) or not (`mandatory`). **Revision** is the latest revision of the header.",
+    "- The layer summary counts the specifications of each layer: `12/30` is 12 of the 30 specifications of the layer. Governance, the specifications outside the `atip/2` contract (`wire: none`), is not counted.",
     "- An open minor closes when all its listed specifications are `candidate` ([D61](../decisions/D61-release-as-draft.md)). Each open minor is counted from [MINORS.md](MINORS.md).",
-    "- The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out.",
+    "- The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out. `atip-check` takes its state from the run above, since the run checks its binary; the other packages have none, because nothing here records a verification result for them.",
+    "- The run is kept in `x-checkRun` of [status.json](status.json) and refreshed only by `bun scripts/status.ts --write`, which builds the checker. The sources the checker is built from are inputs of `inputsDigest`, so a change to them that is not followed by a new run fails `scripts/validate.sh`.",
     "- What changed is read with `git diff <rev> -- spec/status.json`. The history of the specifications is in [CHANGES.md](CHANGES.md) and the decisions are in `decisions/`."
   ],
   "canon": {
@@ -20,12 +22,618 @@
     "scenarios": {},
     "reviewedScenarios": []
   },
+  "x-checkRun": {
+    "command": "atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep",
+    "binding": "cli",
+    "level": "L2",
+    "contractVersion": "2.0",
+    "mode": "deep",
+    "passed": true,
+    "checks": [
+      {
+        "id": "L0.envelope",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0001 1"
+        ]
+      },
+      {
+        "id": "L0.no-null",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0001 1.4"
+        ]
+      },
+      {
+        "id": "L0.compact",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0001 1"
+        ]
+      },
+      {
+        "id": "L0.contract",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0001 1.5",
+          "ATIP-0004 2.4"
+        ]
+      },
+      {
+        "id": "L0.outcome",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0001 1.2",
+          "ATIP-0002 1.3",
+          "ATIP-0011 1.1",
+          "ATIP-0014 3",
+          "ATIP-0013 3.1",
+          "ATIP-0013 3.2"
+        ]
+      },
+      {
+        "id": "L0.error-class",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0002 1.2",
+          "ATIP-0002 2.2",
+          "ATIP-0002 5.2"
+        ]
+      },
+      {
+        "id": "L0.registry",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0002 5",
+          "ATIP-0003 1",
+          "ATIP-0002 6"
+        ]
+      },
+      {
+        "id": "L0.refusal-effects",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0002 3.1"
+        ]
+      },
+      {
+        "id": "L0.unknown-operation",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0002 4.1",
+          "ATIP-0001 1.5",
+          "ATIP-0001 1.7",
+          "ATIP-0002 1.1"
+        ]
+      },
+      {
+        "id": "L1.unknown-operation",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0018 1.2",
+          "ATIP-0033 1.1"
+        ]
+      },
+      {
+        "id": "L0.bare",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0002 4.1"
+        ]
+      },
+      {
+        "id": "L1.bare",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0018 1.2",
+          "ATIP-0033 1.1"
+        ]
+      },
+      {
+        "id": "L1.unknown-argument",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0024 1.1",
+          "cli 6.4"
+        ]
+      },
+      {
+        "id": "L1.version",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0035 1.1"
+        ]
+      },
+      {
+        "id": "L1.version-format",
+        "strength": "SHOULD",
+        "result": "pass",
+        "rules": [
+          "ATIP-0035 1.1"
+        ]
+      },
+      {
+        "id": "L0.text-refusal",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0010 2.3"
+        ]
+      },
+      {
+        "id": "L0.json-mode",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0010 1.4"
+        ]
+      },
+      {
+        "id": "L0.one-document",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0010 2.1"
+        ]
+      },
+      {
+        "id": "L0.stderr",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0010 2.2"
+        ]
+      },
+      {
+        "id": "L0.stderr-quiet",
+        "strength": "SHOULD",
+        "result": "pass",
+        "rules": [
+          "ATIP-0010 2.2"
+        ]
+      },
+      {
+        "id": "L0.no-prompt",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0010 2.4"
+        ]
+      },
+      {
+        "id": "L0.no-env-switch",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0010 1.3"
+        ]
+      },
+      {
+        "id": "L1.tree",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0022 1",
+          "ATIP-0022 3.1",
+          "ATIP-0009 1.2"
+        ]
+      },
+      {
+        "id": "L1.catalog",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0022 7",
+          "ATIP-0033 5.2",
+          "ATIP-0036 2",
+          "ATIP-0047 3"
+        ]
+      },
+      {
+        "id": "L1.schema-answers",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0022 1",
+          "ATIP-0022 1.3",
+          "ATIP-0022 1.4"
+        ]
+      },
+      {
+        "id": "L1.no-state",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0022 2.1"
+        ]
+      },
+      {
+        "id": "L1.deterministic",
+        "strength": "SHOULD",
+        "result": "pass",
+        "rules": [
+          "ATIP-0022 2.1"
+        ]
+      },
+      {
+        "id": "L1.collections",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0018 1.2",
+          "ATIP-0001 1.5"
+        ]
+      },
+      {
+        "id": "L0.answers",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0001 1.5",
+          "ATIP-0002 1.1"
+        ]
+      },
+      {
+        "id": "L1.answers",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0001 1.5",
+          "ATIP-0021 1.1, 2.1"
+        ]
+      },
+      {
+        "id": "L0.error-field",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0002 1.1"
+        ]
+      },
+      {
+        "id": "L1.error-field",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0023 1.1",
+          "ATIP-0024 1.1"
+        ]
+      },
+      {
+        "id": "L1.output-data",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0022 5.3"
+        ]
+      },
+      {
+        "id": "L1.examples",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0022 5.1"
+        ]
+      },
+      {
+        "id": "L1.not-run",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0009 1.4",
+          "ATIP-0022 5.1"
+        ]
+      },
+      {
+        "id": "L1.input-unknown",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0024 1.1"
+        ]
+      },
+      {
+        "id": "L1.input-type",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0019 1.1",
+          "ATIP-0024 1.1"
+        ]
+      },
+      {
+        "id": "L1.input-missing",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0024 1.1"
+        ]
+      },
+      {
+        "id": "L1.domains",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0024 1.1",
+          "ATIP-0020",
+          "ATIP-0019 2"
+        ]
+      },
+      {
+        "id": "L1.constraints",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0023 1.1"
+        ]
+      },
+      {
+        "id": "L1.validators",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0023 1.1"
+        ]
+      },
+      {
+        "id": "L1.check-order",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0024 1.1"
+        ]
+      },
+      {
+        "id": "L1.steps",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0021 1.1"
+        ]
+      },
+      {
+        "id": "L1.paging",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0028 1"
+        ]
+      },
+      {
+        "id": "L1.fields",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0030",
+          "ATIP-0029 1"
+        ]
+      },
+      {
+        "id": "L1.help-line",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0035 1.3"
+        ]
+      },
+      {
+        "id": "L1.help-json",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0035 1.2"
+        ]
+      },
+      {
+        "id": "L1.flag-form",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0034 1.1",
+          "ATIP-0034 4"
+        ]
+      },
+      {
+        "id": "L1.input-conflict",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0034 3.2"
+        ]
+      },
+      {
+        "id": "L1.control-in-document",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0019 4.2",
+          "ATIP-0034 3.1"
+        ]
+      },
+      {
+        "id": "L1.input-framing",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "cli 6.4",
+          "ATIP-0034 1",
+          "ATIP-0034 2",
+          "ATIP-0047 1.1"
+        ]
+      },
+      {
+        "id": "L1.argv-grammar",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0033 2",
+          "ATIP-0033 3.2"
+        ]
+      },
+      {
+        "id": "L2.help-guide",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0035 1.3"
+        ]
+      },
+      {
+        "id": "L2.destructive-preview",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0041 1.1"
+        ]
+      },
+      {
+        "id": "L2.destructive-stale",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0041 1.3"
+        ]
+      },
+      {
+        "id": "L2.destructive-half",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0041 1.3"
+        ]
+      },
+      {
+        "id": "L2.destructive-commit",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0041 1.3"
+        ]
+      },
+      {
+        "id": "L2.dry-run",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0042 1"
+        ]
+      },
+      {
+        "id": "L1.idempotency",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0008 3.1"
+        ]
+      },
+      {
+        "id": "L2.idempotency-key",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0043 1"
+        ]
+      },
+      {
+        "id": "L2.work",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0044 1",
+          "cli 6.2"
+        ]
+      },
+      {
+        "id": "L2.stream",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0045 1",
+          "ATIP-0045 1.1",
+          "ATIP-0048 1",
+          "ATIP-0054 1.1"
+        ]
+      },
+      {
+        "id": "L2.batch",
+        "strength": "MUST",
+        "result": "unsupported",
+        "rules": [
+          "ATIP-0047 2"
+        ]
+      },
+      {
+        "id": "L2.skills",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0046 1",
+          "ATIP-0035 3"
+        ]
+      },
+      {
+        "id": "L2.guide-commands",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0046 1.2",
+          "ATIP-0035 3"
+        ]
+      },
+      {
+        "id": "L1.search",
+        "strength": "SHOULD",
+        "result": "pass",
+        "rules": [
+          "ATIP-0026 1.1"
+        ]
+      },
+      {
+        "id": "L0.effects",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0008 1.1",
+          "ATIP-0008 2"
+        ]
+      }
+    ]
+  },
   "repository": {
     "layers": [
       {
         "id": "core",
         "title": "Core",
         "denominators": [
+          {
+            "label": "돈다",
+            "num": 18,
+            "den": 30
+          },
+          {
+            "label": "멈춤",
+            "num": 0,
+            "den": 30
+          },
+          {
+            "label": "확인 안 됨",
+            "num": 12,
+            "den": 30
+          },
           {
             "label": "draft",
             "num": 30,
@@ -72,7 +680,7 @@
             "kind": "spec",
             "id": "ATIP-0001",
             "title": "Response envelope",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -83,13 +691,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 9,
+              "passed": 9,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0002",
             "title": "Errors",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -100,13 +716,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 8,
+              "passed": 8,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0003",
             "title": "Warnings",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "optional",
             "revision": "1.0",
@@ -117,13 +741,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0004",
             "title": "Versions",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "3.0",
@@ -134,13 +766,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0005",
             "title": "Caller tolerance",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -150,13 +790,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0006",
             "title": "Redaction",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -166,13 +814,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0007",
             "title": "Caller identity",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -182,13 +838,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0008",
             "title": "Effects",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -198,13 +862,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 2,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0009",
             "title": "Conformance",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -215,13 +887,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 2,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0018",
             "title": "Operations",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "3.0",
@@ -232,13 +912,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 3,
+              "passed": 3,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0019",
             "title": "Input document",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "4.0",
@@ -248,13 +936,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 3,
+              "passed": 3,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0020",
             "title": "Argument domains",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "optional",
             "revision": "1.0",
@@ -264,13 +960,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0021",
             "title": "Steps",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -281,13 +985,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 2,
+              "passed": 2,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0022",
             "title": "Catalog",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -297,13 +1009,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 8,
+              "passed": 7,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0023",
             "title": "Argument constraints",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -313,13 +1033,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 3,
+              "passed": 2,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0024",
             "title": "Request processing",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -329,13 +1057,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 7,
+              "passed": 7,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0025",
             "title": "Binding projection",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -345,13 +1081,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0026",
             "title": "Catalog search",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "optional",
             "revision": "1.0",
@@ -361,13 +1105,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0027",
             "title": "Operation design",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -377,13 +1129,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0028",
             "title": "Paging",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "2.1",
@@ -394,13 +1154,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0029",
             "title": "Field paths",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "optional",
             "revision": "1.0",
@@ -411,13 +1179,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0030",
             "title": "Field selection",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "optional",
             "revision": "1.0",
@@ -427,13 +1203,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0031",
             "title": "Query profile",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "optional",
             "revision": "1.0",
@@ -443,13 +1227,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0032",
             "title": "Included relations",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "optional",
             "revision": "1.0",
@@ -460,13 +1252,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0041",
             "title": "Preview and commit",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -476,13 +1276,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 4,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 4,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0042",
             "title": "Dry run",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -492,13 +1300,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0043",
             "title": "Idempotency keys",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -509,13 +1325,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0044",
             "title": "Accepted work",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -526,13 +1350,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0045",
             "title": "Streams",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -543,13 +1375,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0046",
             "title": "Guides",
-            "status": null,
+            "status": "돈다",
             "level": "L2",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -559,7 +1399,15 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 2,
+              "passed": 2,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           }
         ]
       },
@@ -567,6 +1415,21 @@
         "id": "cli",
         "title": "CLI binding",
         "denominators": [
+          {
+            "label": "돈다",
+            "num": 7,
+            "den": 8
+          },
+          {
+            "label": "멈춤",
+            "num": 0,
+            "den": 8
+          },
+          {
+            "label": "확인 안 됨",
+            "num": 1,
+            "den": 8
+          },
           {
             "label": "draft",
             "num": 8,
@@ -613,7 +1476,7 @@
             "kind": "spec",
             "id": "ATIP-0010",
             "title": "CLI JSON mode",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -624,13 +1487,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 7,
+              "passed": 7,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0011",
             "title": "CLI exit status",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -640,13 +1511,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0033",
             "title": "CLI command line",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -657,13 +1536,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 4,
+              "passed": 4,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0034",
             "title": "CLI input document",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -674,13 +1561,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 4,
+              "passed": 4,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0035",
             "title": "CLI help and discovery",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -690,13 +1585,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 7,
+              "passed": 7,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0036",
             "title": "CLI artifacts",
-            "status": null,
+            "status": "돈다",
             "level": "L1",
             "requirement": "optional",
             "revision": "1.0",
@@ -706,13 +1609,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0047",
             "title": "CLI batches",
-            "status": null,
+            "status": "돈다",
             "level": "L2",
             "requirement": "optional",
             "revision": "2.0",
@@ -723,13 +1634,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 3,
+              "passed": 2,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0048",
             "title": "CLI streams",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -739,7 +1658,15 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           }
         ]
       },
@@ -747,6 +1674,21 @@
         "id": "http",
         "title": "HTTP binding",
         "denominators": [
+          {
+            "label": "돈다",
+            "num": 1,
+            "den": 10
+          },
+          {
+            "label": "멈춤",
+            "num": 0,
+            "den": 10
+          },
+          {
+            "label": "확인 안 됨",
+            "num": 9,
+            "den": 10
+          },
           {
             "label": "draft",
             "num": 10,
@@ -793,7 +1735,7 @@
             "kind": "spec",
             "id": "ATIP-0014",
             "title": "HTTP status",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -804,13 +1746,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0015",
             "title": "HTTP problem details",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -821,13 +1771,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0016",
             "title": "HTTP caching",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -837,13 +1795,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0017",
             "title": "HTTP authentication",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "optional",
             "revision": "1.0",
@@ -854,13 +1820,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0037",
             "title": "HTTP request",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "3.0",
@@ -871,13 +1845,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0038",
             "title": "HTTP request order",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "3.0",
@@ -887,13 +1869,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0049",
             "title": "HTTP Idempotency-Key header",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -903,13 +1893,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0050",
             "title": "HTTP streams",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -919,13 +1917,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0051",
             "title": "HTTP accepted work",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -935,13 +1941,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0052",
             "title": "Derived OpenAPI document",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -951,7 +1965,15 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           }
         ]
       },
@@ -959,6 +1981,21 @@
         "id": "mcp",
         "title": "MCP binding",
         "denominators": [
+          {
+            "label": "돈다",
+            "num": 1,
+            "den": 7
+          },
+          {
+            "label": "멈춤",
+            "num": 0,
+            "den": 7
+          },
+          {
+            "label": "확인 안 됨",
+            "num": 6,
+            "den": 7
+          },
           {
             "label": "draft",
             "num": 7,
@@ -1005,7 +2042,7 @@
             "kind": "spec",
             "id": "ATIP-0012",
             "title": "MCP revision",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -1015,13 +2052,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0013",
             "title": "MCP result",
-            "status": null,
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -1032,13 +2077,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 1,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0039",
             "title": "MCP call",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -1049,13 +2102,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0040",
             "title": "MCP tools",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -1066,13 +2127,21 @@
               "caller"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0053",
             "title": "MCP Skills extension",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "mandatory",
             "revision": "1.0",
@@ -1082,13 +2151,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0054",
             "title": "MCP progress notifications",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -1098,13 +2175,21 @@
               "tool"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 1,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 1,
+              "entailed": 0
+            }
           },
           {
             "kind": "spec",
             "id": "ATIP-0055",
             "title": "MCP Tasks extension",
-            "status": null,
+            "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
             "revision": "1.0",
@@ -1115,7 +2200,15 @@
               "host"
             ],
             "specStatus": "draft",
-            "x-wire": "atip/2"
+            "x-wire": "atip/2",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           }
         ]
       },
@@ -1128,7 +2221,7 @@
             "kind": "spec",
             "id": "ATIP-0000",
             "title": "Numbered specifications",
-            "status": null,
+            "status": "확인 안 됨",
             "requirement": "mandatory",
             "revision": "1.0",
             "part": "Governance",
@@ -1137,7 +2230,15 @@
               "repository"
             ],
             "specStatus": "draft",
-            "x-wire": "none"
+            "x-wire": "none",
+            "x-verification": {
+              "checks": 0,
+              "passed": 0,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 0,
+              "entailed": 0
+            }
           }
         ]
       },
@@ -1158,9 +2259,17 @@
             "kind": "package",
             "id": "crates/atip-check",
             "title": "atip-check",
-            "status": null,
+            "status": "돈다",
             "x-version": "0.6.0",
-            "x-manifest": "crates/atip-check/Cargo.toml"
+            "x-manifest": "crates/atip-check/Cargo.toml",
+            "x-verification": {
+              "checks": 67,
+              "passed": 55,
+              "failed": 0,
+              "unprovided": 0,
+              "unsupported": 12,
+              "entailed": 0
+            }
           },
           {
             "kind": "package",
