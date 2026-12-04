@@ -9,7 +9,7 @@ depends: [ATIP-0037@1.0]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the order in which a server judges an HTTP request and the answer of each framing failure, moved from the HTTP binding without a change of rule"}
-  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the body of the table is of level L0, the level of the framing failures of a binding; the route step, the Link of an OPTIONS answer and the reassembly and input validation step say \"At L1\", since the routes, openapi.json and the input document are L1"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the body of the table is of level L0, the level of the framing failures of a binding; the route step, the Link of an OPTIONS answer and the reassembly and input validation step say \"At L1\", since the routes, openapi.json and the input document are L1; the 401 that a closed deployment gives an unknown route is stated apart from the route step, at L0"}
 ---
 
 # ATIP-0038: HTTP request order
@@ -26,8 +26,8 @@ A server evaluates an incoming HTTP request in the order of Table T10. The first
 | Step | Fails when | HTTP status | `error.code` and `reason` | Additional headers / `error.field` |
 |---|---|---|---|---|
 | 1. Credential | A credential is presented and is invalid or expired, on any route, the discovery routes (ATIP-0052 1.2) included. A request that presents none proceeds with no caller | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` | `WWW-Authenticate`, `field` omitted |
-| 2. Route | At L1: the URL path matches no operation or discovery route: bare `{base}` or `{base}/{surface}` (`OPERATION_REQUIRED`), or an unknown path or empty segment (`OPERATION_NOT_FOUND`, ATIP-0037 1.3). When the request has no caller and the deployment requires authentication for any operation, both answer `401` instead (ATIP-0017 2.1) | `400 Bad Request` or `404 Not Found`; `401 Unauthorized` without a caller on a closed deployment | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND` (with `expected`); or `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate` on `401`; `field` omitted |
-| 3. Caller | The matched route (or every operation on that path) requires a caller and the request has none (ATIP-0017 1.1). The answer is identical to step 2's `401` for an unknown route (ATIP-0017 2.1) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
+| 2. Route | At L1: the URL path matches no operation or discovery route: bare `{base}` or `{base}/{surface}` (`OPERATION_REQUIRED`), or an unknown path or empty segment (`OPERATION_NOT_FOUND`, ATIP-0037 1.3) | `400 Bad Request` or `404 Not Found` | `OPERATION_REQUIRED` or `OPERATION_NOT_FOUND` (with `expected`) | `field` omitted |
+| 3. Caller | The matched route (or every operation on that path) requires a caller and the request has none (ATIP-0017 1.1). The answer is identical to the `401` that 1.3 gives an unknown route (ATIP-0017 2.1) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
 | 4. Method | The HTTP method is not accepted by any operation on the matched route (or `OPTIONS`, ATIP-0037 2.3). If the method is `OPTIONS`, the server answers `204 No Content` with `Allow`, `Accept-Query` (if `QUERY` is accepted) and, at L1, `Link` (ATIP-0037 2.3) and stops | `405 Method Not Allowed` | `INPUT_INVALID`, reason `SYNTAX` | `Allow: <methods>`, `field` `""` |
 | 5. Operation caller | When a path serves both a public operation (e.g. `GET`) and a restricted operation (e.g. `POST`) and the selected method's operation requires a caller while the request has none (ATIP-0017 2.1) | `401 Unauthorized` | `AUTHENTICATION_REQUIRED`, reason `MISSING` | `WWW-Authenticate`, `field` omitted |
 | 6. Body presence and media type | On `GET`, `HEAD`, `DELETE`: the request has a body (ATIP-0037 3.3). On `QUERY`: `Content-Type` is missing (`400`) or not `application/json` (`415`). On `POST`, `PATCH`: the request has a body and `Content-Type` is missing (`400`) or not `application/json` (`415`) | `400 Bad Request` or `415 Unsupported Media Type` | `INPUT_INVALID`, reason `SYNTAX` | On `415`: `Accept-Query: application/json` (if route accepts `QUERY`) or `Accept: application/json`; `field` `""` |
@@ -44,6 +44,10 @@ that operation's id and `meta.schemaVersion` set to the version of the output th
 (ATIP-0001 1.7).
 
 1.2. An unhandled crash before a problem envelope can be constructed answers `500 Internal Server Error`.
+
+1.3. At L0, when the request has no caller and the deployment requires authentication for any operation, a request whose path matches no
+route is answered at the place of step 2 with `401 Unauthorized`, `AUTHENTICATION_REQUIRED`, reason `MISSING`, `WWW-Authenticate` and
+`field` omitted, and not with the `400` or `404` of step 2 (ATIP-0017 2.1).
 
 ## 2. Bodies without a declared length
 
