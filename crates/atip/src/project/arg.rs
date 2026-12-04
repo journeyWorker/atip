@@ -526,7 +526,16 @@ pub fn project(
             )));
         }
     }
-    let required = rows.required().unwrap_or_else(|| arg.is_required_set());
+    // The reserved shape of `id` on an item operation is required (ATIP-0018 1.5 and 2, ATIP-0019 4.1): the table or clap saying so is not needed,
+    // and the table saying otherwise is refused.
+    let fixed_required = name == "id" && item;
+    if fixed_required && rows.required() == Some(false) {
+        return Err(table(
+            "the reserved argument `id` of an operation on an item is required: a table row cannot make it optional (ATIP-0018 1.5 and 2, ATIP-0019 4.1)"
+                .to_string(),
+        ));
+    }
+    let required = fixed_required || rows.required().unwrap_or_else(|| arg.is_required_set());
     if required && kind != Kind::Valued {
         return Err(unsupported(
             "a boolean or a count is never required (ATIP-0019 1.1)".to_string(),

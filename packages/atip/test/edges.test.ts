@@ -21,7 +21,7 @@ import {
   report,
   runCli,
 } from "../src/index.ts";
-import { reserved } from "../src/zod.ts";
+import { reserved, sharedArgument } from "../src/zod.ts";
 import { acme } from "./acme.ts";
 
 const errorOf = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
@@ -468,4 +468,37 @@ test("a step that lacks the id or parent its path needs is not rendered (ATIP-00
   const catalog = acme().catalog("http");
   expect(() => renderHttpStep(catalog, { operation: "members.get", arguments: {} })).toThrow("ATIP-0037 4 step 1");
   expect(() => renderHttpStep(catalog, { operation: "comments.list", arguments: {} })).toThrow("ATIP-0037 4 step 1");
+});
+
+describe("the id of an operation on one item is required, whoever declares it (ATIP-0018 1.5, ATIP-0019 4.1)", () => {
+  const tool = (id: z.ZodType) =>
+    defineTool({
+      name: "notes",
+      version: "1.0.0",
+      level: "L1",
+      surface: "v1",
+      collections: [defineCollection({ collection: "notes", summary: "Notes: get" })],
+      operations: [
+        defineOperation(
+          {
+            operation: "notes.get",
+            summary: "Show a note",
+            effect: "read",
+            input: z.object({ id }),
+            outputs: [report("Note", z.object({ id: z.string() }))],
+            examples: [{ id: "n1" }],
+          },
+          (args) => Effect.succeed({ id: String(args["id"]) }),
+        ),
+      ],
+    });
+
+  test("a shared argument named id that is optional is refused when the tool is defined", () => {
+    expect(() => tool(sharedArgument("id", z.string().optional().describe("Which note")))).toThrow(/notes\.get: the argument id of an operation on one item is required/);
+  });
+
+  test("the reserved id and a required shared id are accepted", () => {
+    expect(() => tool(reserved.id)).not.toThrow();
+    expect(() => tool(sharedArgument("id", z.string().describe("Which note")))).not.toThrow();
+  });
 });

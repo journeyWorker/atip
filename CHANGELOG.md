@@ -3,11 +3,26 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## Crate atip (unreleased)
+
+- **The `id` of an operation on an item is required, and a table row cannot say otherwise.** The projection took an item
+  operation whose `id` operand clap does not require (as `approaches/rust.md` 4 recommends) and whose row does not say
+  `required`, and gave it an optional `id`; the catalog it built then failed `cat.verb-id`, and so did `L1.catalog`. The reserved
+  shape fixes `id` as required on `get`, `update`, `delete` and the actions `on: "item"` (ATIP-0018 1.5 and 2, ATIP-0019 4.1), so the projection now
+  makes it required, and a row that says `ArgRow::required(false)` for it is refused with a `Problem::Table` naming the
+  operation (issue #81).
+
 ## Checker atip-check (unreleased)
 
 - **`L0.http-order` cites the steps it judges.** `ATIP-0038` 1 steps 1, 3, 4, 6, 7, 9 and 10 (its L0 steps), not
   the whole table, which also holds the L1 route and reassembly steps and the L2 `Idempotency-Key` step. The judgement is
   the same; the `rules` member of its result changes.
+
+## TypeScript (unreleased)
+
+- **`defineTool` refuses an operation on an item whose `id` is optional.** A `sharedArgument("id", …)` that is not
+  required, on `get`, `update`, `delete` or an action `on: "item"`, built and declared an optional `id`; it now throws,
+  naming the operation (ATIP-0018 1.5 and 2, ATIP-0019 4.1; issue #81). The reserved `id` was already required.
 
 ## Crate atip 0.5.0 (2026-12-05)
 
