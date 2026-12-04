@@ -22,6 +22,10 @@ Built on the crate `atip` 0.4.2: the `batch.item-data` change above reaches `L2.
 - **A preview's commit step on a last page is no next-page step.** `page.cursor-step-without-next-cursor` counted every
   step with a `cursor`; the commit step of a paged preview carries the page's own cursor (ATIP-0041 1.1), so a last
   page with no `nextCursor` failed. Steps with `commit: true` are not counted (issue #88).
+- **`L2.batch` sends one `ok` request as its all-`ok` batch.** It sent the fixture's first `ok` request twice in one
+  batch and required both items written or unchanged; a create answers the second copy with its own conflict, so a
+  correct tool failed. The batch now holds the request once; batches of several items come from the refused case and
+  the fixture's `batchFailsAt` (ATIP-0047 2; found by canon's deep run).
 
 ## Checker atip-check 0.5.2 (2026-12-04)
 

@@ -1043,7 +1043,8 @@ fn item(arguments: &Map<String, Value>) -> Value {
     )
 }
 
-/// `L2.batch`: a batch of `ok` requests succeeds with every item written or unchanged; a batch whose last item breaks a
+/// `L2.batch`: a batch of one `ok` request succeeds with its item written or unchanged (the same request twice would ask a
+/// create to succeed twice); a batch whose last item breaks a
 /// stateless check is refused at `/<index>/…` with no `data`; a batch the fixture expects to stop at an item fails with
 /// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (ATIP-0047 2).
 fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
@@ -1078,10 +1079,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
             words.push("--json".to_string());
             Call::new(words)
         };
-        let mut calls = vec![
-            call(&json!([one.clone(), one.clone()])),
-            call(&json!([one, bad])),
-        ];
+        let mut calls = vec![call(&json!([one.clone()])), call(&json!([one, bad]))];
         calls.extend(
             entries
                 .batch_fails_at
@@ -1100,7 +1098,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
         };
         let all = statuses(&answers[0]);
         if !answers[0].succeeded()
-            || all.len() != 2
+            || all.len() != 1
             || all
                 .iter()
                 .any(|status| status != "written" && status != "unchanged")
