@@ -23,7 +23,7 @@ specification needs it (the last section).
 ## 1. Prefix and home
 
 The prefix is `ATIP` (`ATIP-0000` 10). The home is `spec/`: a specification is `spec/ATIP-NNNN.md` or
-`spec/ATIP-NNNN-<slug>.md` (`ATIP-0000` 2.5), beside `spec/INDEX.md`, `spec/CHANGES.md`, `spec/MINORS.md` and `spec/registries/`.
+`spec/ATIP-NNNN-<slug>.md` (`ATIP-0000` 2.5), beside `spec/INDEX.md`, `spec/CHANGES.md`, `spec/MINORS.md`, `spec/LEVELS.md` and `spec/registries/`.
 
 ## 2. Owner, editor and approver
 
@@ -97,7 +97,7 @@ A header may carry members whose name begins with `x-` (`ATIP-0000` 3.6). atip u
 
 | Member | Value | Present when |
 | --- | --- | --- |
-| `x-level` | `L0`, `L1` or `L2`: the conformance level of `spec/core.md` 3.2 at which the specification's requirements are claimed | The specification's `wire` is not `none` |
+| `x-level` | `L0`, `L1` or `L2`: the conformance level of the body of the specification, which is every sentence of it that does not say "At Lx". A sentence of another level says so with the words "At L0", "At L1" or "At L2". `spec/LEVELS.md` is generated from both | The specification's `wire` is not `none` |
 
 ## 10. What the check does with an unset parameter
 

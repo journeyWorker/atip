@@ -1,0 +1,1 @@
+X6 spec/ATIP-0002-new.md: line 24 names a level in words the levels table does not read (a level is named by "At L0", "At L1" or "At L2" and by nothing else): "L2\"` An L0 tool follows the span, and so does at L1 here."

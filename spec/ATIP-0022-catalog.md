@@ -47,7 +47,7 @@ except that `schemas: true` requires `operation` naming an operation and forbids
 
 1.3. At L1, calling `schema` with `errors: true` returns the full error registry, and with `error: "<CODE>"` returns
 that code's entry (section 1). An unknown code, or a code present only in the warning registry (with `hint` pointing to
-`schema` with `warning: "<CODE>"`), is refused with `INPUT_INVALID`, `field` `"/error"`. An L0 tool SHOULD offer both.
+`schema` with `warning: "<CODE>"`), is refused with `INPUT_INVALID`, `field` `"/error"`. At L0, a tool SHOULD offer both.
 
 1.4. Calling `schema` with `warnings: true` returns the warning registry, and with `warning: "<CODE>"` returns one
 entry. A tool that registers no warning code answers `warnings: true` with an empty `warnings` array; a `warning` code

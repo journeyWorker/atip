@@ -73,14 +73,7 @@ is an MCP server.
 
 3.1. Moved to `ATIP-0009` 1.1.
 
-3.2. **Claims and levels.** The claim moved to `ATIP-0009` 1.2; the levels stay here.
-Levels are cumulative and mean the same capability set on every binding:
-
-| Level | Core rules | Sections | CLI binding adds | HTTP binding adds | MCP binding adds |
-|---|---|---|---|---|---|
-| **L0** | Envelope, error object, registries, outcome and `refused`, versioning, security | ATIP-0001 to ATIP-0005, 14 | `--json`, stdout and stderr, exits 0/1/2, no prompt | Status mapping, `application/json` and `application/problem+json` bodies, framing failures, `Cache-Control` | Result and `isError` mapping, `structuredContent` + text, framing failures |
-| **L1** | Operation ids (`[collection "."] verb`), standard verbs, input document and stateless checks, `schema`, steps that resolve and run, paging, field selection and the query profile where offered | ATIP-0018 to ATIP-0032 | `<tool> [collection] <verb>`, `id` operand, `--input` on every operation, reserved flags, CLI design rules, root `--help` line | Resource routes under `/{surface}`, `GET`/`QUERY`/`POST`/`PATCH`/`DELETE`, argument placement, derived OpenAPI 3.2.1 `openapi.json` | Umbrella `tools/list` derived from the catalog (`read`, `write`, `destructive`, each with the `enum` of its operations), annotations, `x-mcp-header`, `instructions` line |
-| **L2** | Preview and commit, dry run, idempotency keys, accepted work and monitors, streams, `skills.list` and `skills.get` | ATIP-0008, ATIP-0041 to ATIP-0046 | Batches where offered, NDJSON streams, `skills list` and `skills get` | 202 with `Location` and monitor routes, `Idempotency-Key` header, SSE streams | Tasks extension (`io.modelcontextprotocol/tasks`) beside monitor, progress notifications, `skills.list` / `skills.get` and Skills extension (`io.modelcontextprotocol/skills`) |
+3.2. Moved to `ATIP-0009` 1.2; the table of levels is `spec/LEVELS.md`.
 
 3.3. Moved to `ATIP-0009` 1.3.
 

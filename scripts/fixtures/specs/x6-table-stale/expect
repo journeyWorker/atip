@@ -1,0 +1,1 @@
+X6 spec/LEVELS.md: differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)
