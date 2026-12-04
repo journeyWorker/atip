@@ -1,4 +1,4 @@
-sourceCommit: 0d965cdc053115da2d87a5a0e85e85b9eeed55ee
+sourceCommit: fccdbd1d29d47b4b40d6fad68d7fa0eb71d0818b
 
 # ATIP status
 
@@ -10,7 +10,7 @@ This page shows the specifications by part, status and conformance level, the pa
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Core | 30 | 0 | 0 | 0 | 0 | 8 | 15 | 7 |
 | CLI binding | 8 | 0 | 0 | 0 | 0 | 2 | 4 | 2 |
-| HTTP binding | 10 | 0 | 0 | 0 | 0 | 4 | 3 | 3 |
+| HTTP binding | 10 | 0 | 0 | 0 | 0 | 5 | 2 | 3 |
 | MCP binding | 7 | 0 | 0 | 0 | 0 | 2 | 2 | 3 |
 
 ## Specifications
@@ -26,7 +26,7 @@ This page shows the specifications by part, status and conformance level, the pa
 | [ATIP-0006](ATIP-0006-redaction.md) | Redaction | Core | L0 | draft | mandatory | 1.0 | draft |
 | [ATIP-0007](ATIP-0007-caller-identity.md) | Caller identity | Core | L0 | draft | mandatory | 1.0 | draft |
 | [ATIP-0008](ATIP-0008-effects.md) | Effects | Core | L2 | draft | mandatory | 1.0 | draft |
-| [ATIP-0009](ATIP-0009-conformance.md) | Conformance | Core | L0 | draft | mandatory | 1.0 | draft |
+| [ATIP-0009](ATIP-0009-conformance.md) | Conformance | Core | L0 | draft | mandatory | 1.1 | draft |
 | [ATIP-0010](ATIP-0010-cli-json-mode.md) | CLI JSON mode | CLI binding | L0 | draft | mandatory | 1.0 | draft |
 | [ATIP-0011](ATIP-0011-cli-exit-status.md) | CLI exit status | CLI binding | L0 | draft | mandatory | 1.0 | draft |
 | [ATIP-0012](ATIP-0012-mcp-revision.md) | MCP revision | MCP binding | L0 | draft | mandatory | 1.0 | draft |
@@ -36,7 +36,7 @@ This page shows the specifications by part, status and conformance level, the pa
 | [ATIP-0016](ATIP-0016-http-caching.md) | HTTP caching | HTTP binding | L0 | draft | mandatory | 1.0 | draft |
 | [ATIP-0017](ATIP-0017-http-authentication.md) | HTTP authentication | HTTP binding | L0 | draft | optional | 1.0 | draft |
 | [ATIP-0018](ATIP-0018-operations.md) | Operations | Core | L1 | draft | mandatory | 2.0 | draft |
-| [ATIP-0019](ATIP-0019-input-document.md) | Input document | Core | L1 | draft | mandatory | 2.0 | draft |
+| [ATIP-0019](ATIP-0019-input-document.md) | Input document | Core | L1 | draft | mandatory | 3.0 | draft |
 | [ATIP-0020](ATIP-0020-argument-domains.md) | Argument domains | Core | L1 | draft | optional | 1.0 | draft |
 | [ATIP-0021](ATIP-0021-steps.md) | Steps | Core | L1 | draft | mandatory | 1.0 | draft |
 | [ATIP-0022](ATIP-0022-catalog.md) | Catalog | Core | L1 | draft | mandatory | 1.0 | draft |
@@ -54,8 +54,8 @@ This page shows the specifications by part, status and conformance level, the pa
 | [ATIP-0034](ATIP-0034-cli-input.md) | CLI input document | CLI binding | L1 | draft | mandatory | 1.0 | draft |
 | [ATIP-0035](ATIP-0035-cli-help.md) | CLI help and discovery | CLI binding | L1 | draft | mandatory | 1.0 | draft |
 | [ATIP-0036](ATIP-0036-cli-artifacts.md) | CLI artifacts | CLI binding | L1 | draft | optional | 1.0 | draft |
-| [ATIP-0037](ATIP-0037-http-request.md) | HTTP request | HTTP binding | L1 | draft | mandatory | 2.0 | draft |
-| [ATIP-0038](ATIP-0038-http-request-order.md) | HTTP request order | HTTP binding | L1 | draft | mandatory | 1.0 | draft |
+| [ATIP-0037](ATIP-0037-http-request.md) | HTTP request | HTTP binding | L1 | draft | mandatory | 3.0 | draft |
+| [ATIP-0038](ATIP-0038-http-request-order.md) | HTTP request order | HTTP binding | L0 | draft | mandatory | 2.0 | draft |
 | [ATIP-0039](ATIP-0039-mcp-call.md) | MCP call | MCP binding | L1 | draft | mandatory | 1.0 | draft |
 | [ATIP-0040](ATIP-0040-mcp-tools.md) | MCP tools | MCP binding | L1 | draft | mandatory | 1.0 | draft |
 | [ATIP-0041](ATIP-0041-preview-commit.md) | Preview and commit | Core | L2 | draft | mandatory | 1.0 | draft |
