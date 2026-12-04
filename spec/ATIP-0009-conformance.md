@@ -9,7 +9,7 @@ depends: [ATIP-0004@1.0, ATIP-0005@1.0]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the conformance claim and the declared exception, moved from the core without a change of rule; the table of levels stays in the core"}
-  - {rev: "1.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say \"At Lx\"; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table"}
+  - {rev: "1.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say \"At Lx\"; the prose columns of the core's former table (what each level adds on each binding) are dropped, since the generated table lists the specifications and sentences of each level; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the rule that an exception is declared through the output kind and `effectNote` says \"At L1\": the declaration lives in the operation document, which exists from L1"}
 ---
 
