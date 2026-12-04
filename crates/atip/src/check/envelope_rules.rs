@@ -1729,9 +1729,12 @@ fn batch_problems(
             ));
         }
     }
-    let single = list(&operation["outputs"])
+    // An item's data follows one of the operation's single outputs: an operation may answer a written item and a dry
+    // run with different reports (ATIP-0047 2.2 names no one output).
+    let singles: Vec<&Value> = list(&operation["outputs"])
         .iter()
-        .find(|output| output.is_object() && output["batch"] != true);
+        .filter(|output| output.is_object() && output["batch"] != true)
+        .collect();
     let empty = Map::new();
     let schemas = catalog
         .schemas
@@ -1778,16 +1781,22 @@ fn batch_problems(
                 ));
             }
         }
-        if let (Some(value), Some(single)) = (item.get("data"), single) {
-            if let Some(why) =
-                named_rejection(schemas, name_of_ref(&text(&single["schemaRef"])), value)
-            {
+        if let (Some(value), false) = (item.get("data"), singles.is_empty()) {
+            let rejections: Vec<String> = singles
+                .iter()
+                .map_while(|single| {
+                    let reference = text(&single["schemaRef"]);
+                    named_rejection(schemas, name_of_ref(&reference), value)
+                        .map(|why| format!("{reference}: {why}"))
+                })
+                .collect();
+            if rejections.len() == singles.len() {
                 out.push(bad(
                     BATCH_ITEM_DATA,
                     format!(
-                        "item {}: data does not follow {}: {why}",
+                        "item {}: data follows none of the operation's outputs ({})",
                         text(&item["index"]),
-                        text(&single["schemaRef"])
+                        rejections.join("; ")
                     ),
                 ));
             }
@@ -1949,7 +1958,32 @@ pub fn stream_problems(
 
 #[cfg(test)]
 mod tests {
-    use super::epoch_millis;
+    use serde_json::json;
+
+    use super::{batch_problems, epoch_millis, BATCH_ITEM_DATA};
+    use crate::Catalog;
+
+    #[test]
+    fn a_batch_item_follows_any_single_output_of_its_operation() {
+        let mut catalog = Catalog::new("fake", "1.0.0");
+        let operation = json!({"kind": "operation", "operation": "items.export", "effect": "write",
+            "outputs": [{"schemaRef": "#/schemas/Written"}, {"schemaRef": "#/schemas/Preview"},
+                {"batch": true, "schemaRef": "#/schemas/Batch"}]});
+        catalog.insert(operation.clone());
+        catalog.insert(json!({"kind": "schemas", "operation": "items.export", "schemas": {
+            "Written": {"type": "object", "required": ["path"], "properties": {"path": {"type": "string"}}},
+            "Preview": {"type": "object", "required": ["dryRun"], "properties": {"dryRun": {"const": true}}}}}));
+        let report = |data: serde_json::Value| json!({"ok": true, "data": {"items": [{"index": 0, "status": "written", "data": data}]}});
+        let item_data = |data| {
+            batch_problems(&catalog, &operation, &report(data), None)
+                .into_iter()
+                .filter(|problem| problem.contains(BATCH_ITEM_DATA))
+                .count()
+        };
+        assert_eq!(item_data(json!({"path": "out.parquet"})), 0);
+        assert_eq!(item_data(json!({"dryRun": true})), 0);
+        assert_eq!(item_data(json!({"other": 1})), 1);
+    }
 
     #[test]
     fn a_timestamp_reads_as_date_parse_reads_it() {

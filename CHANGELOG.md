@@ -3,6 +3,18 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## Crate atip (unreleased)
+
+- **A batch item's `data` may follow any of the operation's single outputs.** `batch.item-data` checked every item
+  against the first output that is not the batch output; an operation that answers a written item and a dry run with
+  different reports (a manifest and a preview) failed for its dry-run items. An item now passes when its `data`
+  follows one of the operation's single outputs, and the message names each one when none fits (ATIP-0047 2.2; issue
+  #88).
+
+## Checker atip-check (unreleased)
+
+Built on the crate `atip` 0.4.2: the `batch.item-data` change above reaches `L2.batch`.
+
 ## Checker atip-check 0.5.2 (2026-12-04)
 
 Built on the crate `atip` 0.4.1.
