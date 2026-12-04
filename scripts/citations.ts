@@ -103,7 +103,7 @@ const SCANNED: string[] = [
   "CHANGELOG.md",
 ].filter((p) => existsSync(join(repo, p)) && statSync(join(repo, p)).isFile())
 /** The generated files that list revisions (`ATIP-0009@1.1`, a cell `1.1`): a number in them is a revision, never a section. */
-const REVISION_LISTS = ["spec/CHANGES.md", "spec/MINORS.md"]
+const REVISION_LISTS = ["spec/CHANGES.md", "spec/MINORS.md", "spec/STATUS.md"]
 
 /** The lines of a file that carry citations: all of them, but of CHANGELOG.md only the entries whose `## ` heading says `(unreleased)` (the rest is history). */
 const sourceOf = (path: string): Source => {

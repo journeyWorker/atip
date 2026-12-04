@@ -5,6 +5,7 @@
 # scripts/regex-cases.json (ATIP-0020 3), and the rules of ATIP-0000 11 over spec/ with scripts/specs.ts: its own fixtures
 # (scripts/fixtures/specs/), then the headers, INDEX.md, CHANGES.md, MINORS.md, LEVELS.md, the registries and the parameters of spec/, compared
 # with SPECS_BASE (default origin/main) for the rules that need a base; where CI is set a base that cannot be resolved fails.
+# It also verifies that STATUS.md matches the offline status generator (scripts/status.ts).
 #
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
@@ -47,6 +48,13 @@ elif [ -n "${CI:-}" ] || [ -n "${SPECS_BASE:-}" ]; then
 else
   echo "note  no base ('$specs_base' is not a commit here): the rules of ATIP-0000 11 that compare with a base were skipped"
   bun run "$repo/scripts/specs.ts" "$repo"
+fi
+
+# The status page is generated from the checked spec headers, MINORS.md and package manifests.
+bun run "$repo/scripts/status.ts" > "$work/status.md"
+if ! diff -u "$repo/spec/STATUS.md" "$work/status.md"; then
+  echo 'scripts/validate.sh: spec/STATUS.md is stale; run bun scripts/status.ts --write' >&2
+  exit 1
 fi
 
 echo
