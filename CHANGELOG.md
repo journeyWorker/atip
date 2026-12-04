@@ -11,8 +11,9 @@ versions are at the top.
 - **`atip::check::envelope_problems_without_catalog`.** The rules of `envelope_problems` that need only the envelope
   and its request (`meta.operation-absent`, `meta.operation-on-authentication`, `meta.operation-on-not-found`,
   `error.retry-after-not-retryable`, `error.field-unresolved`, `error.field-frame`, `error.field-not-object`), for a
-  tool that answers no tree. A pointer the document lacks is not judged there when the error is a constraint's or has a
-  code of the tool's own, since only the declared constraints say which argument a caller may add (ATIP-0023 1.1).
+  tool that answers no tree. A pointer the document lacks is not judged there when the error's reason is
+  `INVALID_VALUE`, `CONSTRAINT`, `MISSING_ARGUMENT` or `UNKNOWN_ARGUMENT`, or its code is the tool's own, since only
+  the declared arguments and constraints say which pointer a request may name (ATIP-0023 1.1).
 - **`atip::mcp::instructions_problem` takes the instructions alone.** Its second parameter (the L2 clause that the
   first line names `skills.list` and `skills.get`) is the new `atip::mcp::instructions_guides_problem`, which the
   checker applies from L2.
@@ -25,7 +26,7 @@ has 95 rules, 7 more than 0.5.3. A rule that moves keeps its `kind` (the id with
 it in both halves. An L2 run judges what it judged, apart from the `list` rule above: every judgement that moves stays
 at or below L2.
 
-| 0.5.3 | Unreleased | What changes |
+| 0.5.3 | 0.6.0 | What changes |
 |---|---|---|
 | `L0.unknown-argument` | `L1.unknown-argument` | moves; CLI |
 | `L0.version` | `L1.version` | moves; CLI |

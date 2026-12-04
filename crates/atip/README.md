@@ -15,7 +15,7 @@ atip = "0.5"
 
 [dev-dependencies]
 # The JSON Schema validators and the document rules (`atip::schema`, `atip::check`), for the tool's tests.
-atip = { version = "0.4", features = ["validate"] }
+atip = { version = "0.5", features = ["validate"] }
 ```
 
 `atip::CONTRACT_VERSION` is the minor of `atip/2` the crate implements (`2.0`). The feature `validate` (off by default)

@@ -21,7 +21,7 @@ The same operation is then served on the CLI, over HTTP and over MCP from one ca
 atip = "0.5"
 
 [dev-dependencies]
-atip = { version = "0.4", features = ["validate"] }
+atip = { version = "0.5", features = ["validate"] }
 ```
 
 The feature `validate` links `jsonschema`; a tool that only builds documents and refuses arguments leaves it off, and its
