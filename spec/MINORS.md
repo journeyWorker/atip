@@ -35,7 +35,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0025` | 1.0 | draft | Binding projection |
 | `ATIP-0026` | 1.0 | draft | Catalog search |
 | `ATIP-0027` | 2.0 | draft | Operation design |
-| `ATIP-0028` | 2.0 | draft | Paging |
+| `ATIP-0028` | 3.0 | draft | Paging |
 | `ATIP-0029` | 1.0 | draft | Field paths |
 | `ATIP-0030` | 1.0 | draft | Field selection |
 | `ATIP-0031` | 1.0 | draft | Query profile |
@@ -48,7 +48,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0038` | 3.0 | draft | HTTP request order |
 | `ATIP-0039` | 1.0 | draft | MCP call |
 | `ATIP-0040` | 1.0 | draft | MCP tools |
-| `ATIP-0041` | 1.0 | draft | Preview and commit |
+| `ATIP-0041` | 2.0 | draft | Preview and commit |
 | `ATIP-0042` | 1.0 | draft | Dry run |
 | `ATIP-0043` | 1.0 | draft | Idempotency keys |
 | `ATIP-0044` | 1.0 | draft | Accepted work |

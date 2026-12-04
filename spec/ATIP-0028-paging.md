@@ -11,6 +11,7 @@ x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a tool returns part of a result and tells the caller how to get the rest, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "every `list` operation declares the reserved control arguments `limit` and `cursor`"}
+  - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "a cursor binds no `commit` or `planDigest`, so the commit step of a paged preview carries the page's cursor (issue #90)"}
 ---
 
 # ATIP-0028: Paging
@@ -35,7 +36,7 @@ and `"cursor": "<meta.page.nextCursor>"`. Absence of `nextCursor` is the sole si
 end. `meta.page` is authoritative over any pagination fields inside `data`.
 
 1.2. **Cursor binding.** A cursor is bound to the operation id, to every argument that decides the result set (every
-argument except the control arguments `limit`, `all`, `cursor` and `fields`—including `where`, `sort`, `include` and
+argument except the control arguments `limit`, `all`, `cursor`, `fields`, `commit` and `planDigest`—including `where`, `sort`, `include` and
 values resolved from environment variables or context), and, where there is one, to the authenticated caller (ATIP-0007 2.1). If
 a request supplies a cursor issued by another operation, for different non-control arguments, for another caller, or
 after the cursor has lapsed, the operation refuses with `CURSOR_INVALID`, `field` `"/cursor"` (with reason `FOREIGN`,
