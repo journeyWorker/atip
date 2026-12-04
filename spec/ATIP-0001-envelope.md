@@ -10,6 +10,7 @@ registers: [meta-members]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: response envelope, moved from the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the rule that `meta.operation` on `OPERATION_REQUIRED` is the collection name the request named says \"At L1\": a collection is part of the operation ids"}
 ---
 
 # ATIP-0001: Response envelope
@@ -43,7 +44,7 @@ as its output schema declares.
 | `contract`, `contractVersion` | Always | `"atip/2"` and the declared minor (`"2.0"`, ATIP-0004 2.4) |
 | `schemaVersion` | Always | Version `<major>.<minor>` of the output schema `data` follows (1.7); on a `schema` answer, the declared minor |
 | `tool`, `toolVersion` | Always | The tool name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`) and its release string |
-| `operation` | On every answer, success or failure, once the operation resolved: on a failure after the operation is known (`INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. On `OPERATION_REQUIRED` always the collection name the request named, because the request resolved to that collection; omitted only when it named none (the bare root). Omitted on a failure before the operation resolved: a framing failure of the binding, `OPERATION_NOT_FOUND`, and every `AUTHENTICATION_REQUIRED`, which tells a caller without a credential nothing about the route | The operation id (`members.get`), or the collection name of an `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` or `collection` argument |
+| `operation` | On every answer, success or failure, once the operation resolved: on a failure after the operation is known (`INPUT_TOO_LARGE`, a body that is not JSON or not an object, every input error, `INTERNAL`) as on a success. At L1, on `OPERATION_REQUIRED` always the collection name the request named, because the request resolved to that collection; omitted only when it named none (the bare root). Omitted on a failure before the operation resolved: a framing failure of the binding, `OPERATION_NOT_FOUND`, and every `AUTHENTICATION_REQUIRED`, which tells a caller without a credential nothing about the route | The operation id (`members.get`), or the collection name of an `OPERATION_REQUIRED`. `OPERATION_NOT_FOUND` carries `schema` only on the `schema` operation's own refusal of an unknown `operation` or `collection` argument |
 | `output` | With `data`, when the operation declares more than one output | Which output schema in `schemas` `data` follows |
 | `work` | On an accepted async answer and every non-refusal answer of a monitor operation (`refused: true` never carries `work`) | `{id, state, createdAt, updatedAt}` of the asynchronous work (ATIP-0044 1.1) |
 | `context` | OPTIONAL | Resolved context arguments the operation used (1.6) |

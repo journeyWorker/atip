@@ -9,6 +9,7 @@ depends: [ATIP-0014@1.0, ATIP-0016@1.0]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a failure travels as an RFC 9457 problem object that carries the envelope, moved from the HTTP binding without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "the server MUST serve the registry entry of a code at its `type` URL from L1; at L0 it SHOULD"}
 ---
 
 # ATIP-0015: HTTP problem details
@@ -67,7 +68,7 @@ standard RFC 9457 problem details members with the entire `atip/2` failure envel
 ## 2. Error registry entry URIs (`GET {base}/{surface}/schema/errors/{CODE}`)
 
 2.1. **Error registry entry URIs (`GET {base}/{surface}/schema/errors/{CODE}`).** Because every RFC 9457 problem body
-sets `type` to `"{base}/{surface}/schema/errors/<CODE>"` (1.1), the server MUST serve
+sets `type` to `"{base}/{surface}/schema/errors/<CODE>"` (1.1), at L1 the server MUST serve
 `GET {base}/{surface}/schema/errors/{CODE}` (and `HEAD`), returning the exact same response envelope as `QUERY
 {base}/{surface}/schema` with `{"error": "<CODE>"}` (`200 OK` with `data.kind: "error"`, or `422 Unprocessable Content`
-with `INPUT_INVALID` and `field: "/error"` when `<CODE>` is not in the error registry), with the caching headers of ATIP-0016 1.
+with `INPUT_INVALID` and `field: "/error"` when `<CODE>` is not in the error registry), with the caching headers of ATIP-0016 1; at L0 it SHOULD.

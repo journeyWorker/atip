@@ -10,6 +10,7 @@ x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the conformance claim and the declared exception, moved from the core without a change of rule; the table of levels stays in the core"}
   - {rev: "1.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say \"At Lx\"; the prose columns of the core's former table (what each level adds on each binding) are dropped, since the generated table lists the specifications and sentences of each level; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the rule that an exception is declared through the output kind and `effectNote` says \"At L1\": the declaration lives in the operation document, which exists from L1"}
 ---
 
 # ATIP-0009: Conformance
@@ -33,7 +34,7 @@ claim a level whose rules it does not follow.
 1.3. A rule never requires a feature of a higher level; a mention of one applies only to a tool that offers it. A tool
 MAY offer higher-level features; what it offers MUST follow the specifications of `atip/2` and its binding.
 
-1.4. **Exceptions** (such as a CLI passthrough command or a hook whose stdin another program owns) MUST be declared
+1.4. **Exceptions.** At L1, an exception (such as a CLI passthrough command or a hook whose stdin another program owns) MUST be declared
 through the output kind (ATIP-0022 5.3) and `effectNote` (ATIP-0022 5.1); there is no other exception mechanism.
 
 ## 2. Claims on a binding

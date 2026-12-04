@@ -10,6 +10,7 @@ registers: [core-codes, meta-members, reasons, reserved-arguments]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a tool returns part of a result and tells the caller how to get the rest, moved from the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "every `list` operation declares the reserved control arguments `limit` and `cursor`"}
 ---
 
 # ATIP-0028: Paging
@@ -21,8 +22,8 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 ## 1. Paging and list responses
 
 1.1. **List response shape and `meta.page`.** On every binding, a `list` operation (ATIP-0018 1.5) returns its items in
-`data.items` (`data: {"items": [...]}`) and its pagination metadata in `meta.page`. Any operation that pages its output
-declares the reserved control arguments `limit` and `cursor`, and optionally `all` (ATIP-0019 4.1), and carries `meta.page`:
+`data.items` (`data: {"items": [...]}`) and its pagination metadata in `meta.page`. Every `list` operation declares the reserved control
+arguments `limit` and `cursor`, and optionally `all` (ATIP-0019 4.1). Any other operation that pages its output declares them too and carries `meta.page`:
 
 - `returned` (REQUIRED): non-negative integer count of items in this page.
 - `nextCursor` (OPTIONAL): opaque non-empty string token, present if and only if more items follow.
