@@ -265,6 +265,11 @@ A checker release that needs a new `atip` waits for it on crates.io, so push the
 TypeScript workflow checks, tests, builds and runs `npm publish --provenance --access public`; a version with a hyphen
 goes to the dist-tag `next`. The workflows are in `.github/workflows/`.
 
+A release PR also refreshes the verification numbers of the status: `bun scripts/status.ts --run` builds the checker, runs
+it against `atip` as the CI job does, refuses a run that did not pass and stores the result in `spec/status.json` (then
+it does what `--write` does). A PR that changes specifications runs `bun scripts/status.ts --write`, which builds nothing
+and asks canon only when a canon file changed. `scripts/validate.sh` asks for neither the run nor a build.
+
 ## The checker's own claim
 
 `atip` is **ATIP 2.0 CLI L2**. Its operations only read, and none streams or runs long, so the checks of writes,

@@ -950,6 +950,17 @@ const selfTest = (repo: string): number => {
       for (const line of got.filter((l) => !expected.includes(l))) console.log(`        got:      ${line}`)
     } else console.log(`ok    fixture ${name}: ${expected.length === 0 ? "valid" : expected[0]}`)
   }
+  // The JSON Schema check itself. `minimum` is a keyword no schema of spec/ uses; the shared status schema does (scripts/status.ts).
+  const atLeastOne: JO = { type: "integer", minimum: 1 }
+  for (const [value, expected] of [[1, []], [7, []], [0, ["/: is less than 1"]], [-3, ["/: is less than 1"]]] as [number, string[]][]) {
+    const got: string[] = []
+    validate(atLeastOne, value, atLeastOne, "", got)
+    if (same(got, expected)) console.log(`ok    validator minimum: ${value} ${expected[0] ?? "is valid"}`)
+    else {
+      failed++
+      console.log(`FAIL  validator minimum: ${value} gave ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`)
+    }
+  }
   for (const rule of ["R1", "R2", "R3", "R4", "R5", "R6", "R7"]) {
     if (!rulesBroken.has(rule)) {
       failed++
