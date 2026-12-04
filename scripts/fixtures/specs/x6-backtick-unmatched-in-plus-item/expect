@@ -1,0 +1,1 @@
+X6 spec/ATIP-0002-new.md: line 23 names L2 in words the levels table does not read (a level is named by "At L0", "At L1" or "At L2", several as "At L0, L1 and L2", and by nothing else): "+ a ` b L2 c"

@@ -102,7 +102,7 @@ const SCANNED: string[] = [
   "README.md",
   "CHANGELOG.md",
 ].filter((p) => existsSync(join(repo, p)) && statSync(join(repo, p)).isFile())
-/** The generated files that list revisions (`ATIP-0009@1.1`, a cell `1.1`): a number in them is a revision, never a section. */
+/** The generated files that list revisions: a cell `1.1` is a revision, and the summaries they copy from headers say `1.2` of the specification the line names, not of the list. (A pin `ATIP-0009@1.1` is a revision anywhere: the bare rule leaves a number after `@` alone.) */
 const REVISION_LISTS = ["spec/CHANGES.md", "spec/MINORS.md", "spec/STATUS.md"]
 
 /** The lines of a file that carry citations: all of them, but of CHANGELOG.md only the entries whose `## ` heading says `(unreleased)` (the rest is history). */
@@ -287,7 +287,7 @@ const scan = (source: Source) => {
       for (const entry of list) add(m.index, entry.end, { form: "section N (spec)", ...(source.doc === undefined ? {} : { doc: source.doc }), anchor: entry.anchor, steps: entry.steps, ...(entry.named === undefined ? {} : { named: entry.named }), kind: "section" })
     }
     // a bare number in the spec's own words, `(7.4)`, `12.4 step 5`: in the document the file is; not in the generated lists of revisions, whose `1.1` is a revision
-    const bare = /(?<![\w./`"'§$#:=-])(\d+(?:\.\d+)+)(?![\w]|-\d|\.\d)/g
+    const bare = /(?<![\w./`"'§$#:=@-])(\d+(?:\.\d+)+)(?![\w]|-\d|\.\d)/g
     const qualifier = new RegExp(QUALIFIER, "y")
     for (let m = bare.exec(text); m !== null; m = bare.exec(text)) {
       if (isConsumed(m.index) || isAnchorDefinition(text, m.index) || REVISION_LISTS.includes(source.path)) continue
@@ -302,7 +302,7 @@ const scan = (source: Source) => {
   }
   // a section number with no document outside the spec: it leans on its context and is listed, not checked
   if (!source.spec) {
-    const loneNumber = /(?<![\w./`"'§$#:=-])(\d+(?:\.\d+)+)(?![\w]|-\d|\.\d)/g
+    const loneNumber = /(?<![\w./`"'§$#:=@-])(\d+(?:\.\d+)+)(?![\w]|-\d|\.\d)/g
     for (let m = loneNumber.exec(text); m !== null; m = loneNumber.exec(text)) {
       const before = text.slice(Math.max(0, m.index - 14), m.index)
       if (isConsumed(m.index) || /RFC\s*\d+[^)]{0,40}$/.test(text.slice(Math.max(0, m.index - 60), m.index)) || /(?:OpenAPI|ATIP|RFC|YAML|version|minor|draft|ES|v|Bun|MSRV|crate|atip|atip-check|ECMA-262|JSON-RPC|Spec|Unicode|\.md`?)\s*$/.test(before) || m[1]?.split(".").includes("0")) continue
