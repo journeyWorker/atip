@@ -12,6 +12,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the input document, the value types, the derived `Input` schema, the reserved arguments, the argument object and the size bound, moved from the core and Annexes S and V without a change of rule"}
   - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "the `domain.pattern` of the reserved arguments `id` and `parent` is `^[A-Za-z0-9._~:@-]+$`; an operation that defines a shared argument in full may change `required`, `default`, the `cli` member except `cli.valueName` and an enum to a subset, and keeps its `valueType`, `repeatable` and `domain` (stated in `ATIP-0027` 1.3)"}
   - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the bound on a request body is stated at L0: at L0 every request body has a bound and a body over it is refused before JSON parsing; the bound of an operation is its `input.maxBytes`"}
+  - {rev: "4.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the L0 bound on a request body is the `input.maxBytes` of an operation once the tool serves operation documents, and one bound of the tool's own before that; a CLI `--input` payload is bounded before its JSON is parsed"}
 ---
 
 # ATIP-0019: Input document
@@ -144,8 +145,9 @@ ATIP-0027 1.3. An argument object carries:
 ## 6. Input bounds
 
 6.1. **Input bounds.** At L0, every request body has a bound, and a body over it is refused before JSON parsing begins
-(`INPUT_TOO_LARGE`, ATIP-0024 1.1). The bound of an operation is its `input.maxBytes` (ATIP-0022 5.1), which also bounds every CLI
-`--input` payload, and `query.limits` bounds the depth, condition count, list length and page size of every query (ATIP-0031 4).
+(`INPUT_TOO_LARGE`, ATIP-0024 1.1). The bound is the `input.maxBytes` of the operation (ATIP-0022 5.1) once the tool serves operation
+documents, and before that one bound of the tool's own for every request body. `input.maxBytes` also bounds every CLI `--input` payload before
+its JSON is parsed, and `query.limits` bounds the depth, condition count, list length and page size of every query (ATIP-0031 4).
 
 ## 7. Times and durations
 

@@ -26,7 +26,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0016` | 1.0 | draft | HTTP caching |
 | `ATIP-0017` | 1.0 | draft | HTTP authentication |
 | `ATIP-0018` | 3.0 | draft | Operations |
-| `ATIP-0019` | 3.0 | draft | Input document |
+| `ATIP-0019` | 4.0 | draft | Input document |
 | `ATIP-0020` | 1.0 | draft | Argument domains |
 | `ATIP-0021` | 1.0 | draft | Steps |
 | `ATIP-0022` | 1.0 | draft | Catalog |
@@ -45,7 +45,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0035` | 2.0 | draft | CLI help and discovery |
 | `ATIP-0036` | 1.0 | draft | CLI artifacts |
 | `ATIP-0037` | 3.0 | draft | HTTP request |
-| `ATIP-0038` | 2.0 | draft | HTTP request order |
+| `ATIP-0038` | 3.0 | draft | HTTP request order |
 | `ATIP-0039` | 1.0 | draft | MCP call |
 | `ATIP-0040` | 1.0 | draft | MCP tools |
 | `ATIP-0041` | 1.0 | draft | Preview and commit |
