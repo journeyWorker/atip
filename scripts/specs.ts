@@ -339,9 +339,14 @@ const generate = (specs: Spec[]): Record<string, string> => {
 }
 
 // ---- spec/LEVELS.md (ATIP-0009 1.2): the level of each body, and the sentences of another level ----
+// X6 reads the numbered specifications (`spec/ATIP-*.md`) and no other file of spec/. The four documents they were divided from
+// (`spec/core.md`, `spec/binding-*.md`) and the annexes have no `x-level`, so no level is theirs to state, and what they hold is a
+// pointer to the specification a section moved to (the two tables that have not moved, `binding-cli.md` 6.2 and 6.4, name no level):
+// a lower-case "at L2" or an "(L1)" in them describes where to look, and the levels table lists specifications, not those documents.
+// When their sections are removed, so are these sentences.
 // The `x-level` of a header is the level of the body of its document. A sentence of another level says so with the words "At L0", "At L1"
-// or "At L2" ("at" in either case; two levels joined by a comma, "and" or "or"), and a body names a level in no other words outside code.
-const LEVEL_PHRASE = /\b[Aa]t\s+L[0-2](?:(?:,|\s+and|\s+or)\s+L[0-2])*\b/g
+// or "At L2" ("at" in either case; levels joined by commas, "and" or "or", with or without a comma before them: "At L0, L1, and L2", "At L1, or L2"), and a body names a level in no other words outside code.
+const LEVEL_PHRASE = /\b[Aa]t\s+L[0-2](?:(?:,?\s+(?:and|or)|,)\s+L[0-2])*\b/g
 const LEVEL_TOKEN = /\bL[0-2]\b/g
 const LEVEL_NAMES = ["L0", "L1", "L2"]
 const BINDINGS = ["Core", "CLI", "HTTP", "MCP"]
@@ -405,7 +410,7 @@ const withoutCode = (text: string): string[] => {
       fenced = !fenced
     } else if (fenced || line.trim() === "") flush()
     else {
-      if (/^\s*(?:\||#{1,6}\s|[-*]\s|\d+(?:\.\d+)*\.\s)/.test(line)) flush()
+      if (/^\s*(?:\||#{1,6}\s|[-*+]\s|\d+(?:\.\d+)*\.\s)/.test(line)) flush()
       unit.push(i)
     }
   })
@@ -414,7 +419,7 @@ const withoutCode = (text: string): string[] => {
 }
 type LevelPhrase = { levels: string[]; where: string }
 /** The phrases of a body that name a level (with the section, or the step of a table row or numbered item, each stands in) and the tokens `L0`, `L1`, `L2` outside code that are no part of a phrase (line number in the body, text around it). */
-const levelMentions = (body: string): { phrases: LevelPhrase[]; stray: Array<{ line: number; near: string }> } => {
+const levelMentions = (body: string): { phrases: LevelPhrase[]; stray: Array<{ line: number; token: string; near: string }> } => {
   const lines = withoutCode(body)
   const where: string[] = []
   let section = ""
@@ -438,7 +443,7 @@ const levelMentions = (body: string): { phrases: LevelPhrase[]; stray: Array<{ l
   const source = body.split("\n")
   const stray = [...rest.matchAll(LEVEL_TOKEN)].map((m) => {
     const line = lineAt(m.index)
-    return { line, near: (source[line] ?? "").trim().slice(0, 100) }
+    return { line, token: m[0], near: (source[line] ?? "").trim().slice(0, 100) }
   })
   return { phrases, stray }
 }
@@ -893,7 +898,7 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
     if (have === undefined) bad("X6", "spec/LEVELS.md", "does not exist; run scripts/specs.ts --write")
     else if (have !== generateLevels(specs)) bad("X6", "spec/LEVELS.md", "differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)")
     for (const s of specs.filter(levelled)) {
-      for (const { line, near } of levelMentions(s.body).stray) bad("X6", `spec/${s.file}`, `line ${s.offset + line + 1} names a level in words the levels table does not read (a level is named by "At L0", "At L1" or "At L2" and by nothing else): ${JSON.stringify(near)}`)
+      for (const { line, token, near } of levelMentions(s.body).stray) bad("X6", `spec/${s.file}`, `line ${s.offset + line + 1} names ${token} in words the levels table does not read (a level is named by "At L0", "At L1" or "At L2", several as "At L0, L1 and L2", and by nothing else): ${JSON.stringify(near)}`)
     }
   }
 
