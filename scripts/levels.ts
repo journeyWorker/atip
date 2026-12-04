@@ -7,7 +7,7 @@
 // A rule that cites a whole section which also holds a sentence of a level above the rule's must cite the paragraph, or the steps of the
 // table, it judges (`ATIP-0008` 3 holds 3.1, L1, and 3.2, L0: an L0 rule citing "3" passed and judged 3.1; `ATIP-0038` 1 is a table
 // of L0, L1 and L2 steps). That is the simpler sound check: it asks for a citation, not for a reading of which sentences the rule
-// judges. A citation that names steps is read as those steps. A pair that does not hold fails the run.
+// judges. A citation that names steps is read step by step: each listed step must hold a sentence of the rule's level, or none above it. A pair that does not hold fails the run.
 //
 //   bun run scripts/levels.ts [repo]        one line per pair that does not hold; exits 1 on any
 //
@@ -170,6 +170,15 @@ const main = () => {
       const above = [...levels].filter((level) => level > rule.level)
       if (levels.has(rule.level) && above.length > 0 && wholeSection) {
         failed.push(`${rule.id} (${rule.level}) cites ${cite}, a section that also holds ${above.sort().join(" and ")}: cite the paragraph or the steps it judges`)
+        continue
+      }
+      // A steps list is read step by step: a step that holds only levels above the rule's is a sentence the rule does not judge.
+      const stepsAbove = parsed.steps.filter((step) => {
+        const held = inside.filter((unit) => unit.step === step).flatMap((unit) => [...unit.levels])
+        return held.length === 0 || (!held.includes(rule.level) && held.some((level) => level > rule.level))
+      })
+      if (stepsAbove.length > 0) {
+        failed.push(`${rule.id} (${rule.level}) cites ${cite}: step ${stepsAbove.join(", ")} holds no sentence of that level`)
         continue
       }
       if (levels.has(rule.level)) continue
