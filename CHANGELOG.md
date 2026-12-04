@@ -3,7 +3,7 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## Crate atip (unreleased)
+## Crate atip 0.4.2 (2026-12-04)
 
 - **A batch item's `data` may follow any of the operation's single outputs.** `batch.item-data` checked every item
   against the first output that is not the batch output; an operation that answers a written item and a dry run with
@@ -15,7 +15,7 @@ versions are at the top.
   `cursor` among them, so a last page with no `nextCursor` failed. Steps with `commit: true` are not counted (issue
   #88).
 
-## Checker atip-check (unreleased)
+## Checker atip-check 0.5.3 (2026-12-04)
 
 Built on the crate `atip` 0.4.2: the `batch.item-data` and commit-step changes above reach `L2.batch` and `L1.paging`.
 
