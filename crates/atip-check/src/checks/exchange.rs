@@ -30,7 +30,7 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L2.dry-run") {
         dry_run(ctx)?;
     }
-    if ctx.runs("L0.idempotency") {
+    if ctx.runs("L1.idempotency") {
         idempotency(ctx)?;
     }
     if ctx.runs("L2.idempotency-key") {
@@ -608,10 +608,10 @@ fn unexplained(ctx: &Ctx<'_>, op: &str, answer: &Answer) -> Vec<String> {
         .collect()
 }
 
-/// `L0.idempotency`: each `ok` request of a `write` operation repeated in the state it left: `replay-safe` and
+/// `L1.idempotency`: each `ok` request of a `write` operation repeated in the state it left: `replay-safe` and
 /// `content-keyed` change nothing more, `once` is refused and changes nothing (ATIP-0008 3).
 fn idempotency(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L0.idempotency";
+    const ID: &str = "L1.idempotency";
     let writes = operations_where(ctx, |op, _| {
         op["effect"] == "write" && op["async"].is_null()
     });

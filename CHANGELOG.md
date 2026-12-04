@@ -20,7 +20,7 @@ versions are at the top.
 ## Checker atip-check (unreleased)
 
 The level of a rule is the level of the sentence it checks (D63). Built on the crate `atip` above. Eight rules change
-level (five by D63; the unknown tool of MCP, `L0.effects` and `L0.idempotency` by D65), eight are split; the checker
+level (five by D63; the unknown tool of MCP, `L0.effects` and `L1.idempotency` by D65), eight are split; the checker
 has 95 rules, 7 more than 0.5.3. A rule that moves keeps its `kind` (the id without its level), and a rule split keeps
 it in both halves. An L2 run judges what it judged, apart from the `list` rule above: every judgement that moves stays
 at or below L2.
@@ -33,8 +33,8 @@ at or below L2.
 | `L0.mcp-tools-list` | `L1.mcp-tools-list` | moves; MCP |
 | `L0.mcp-unknown-tool` | `L1.mcp-unknown-tool` | moves; MCP |
 | `L2.search` | `L1.search` | moves; SHOULD |
-| `L2.effects` | `L0.effects` | moves |
-| `L2.idempotency` | `L0.idempotency` | moves |
+| `L2.effects` | `L0.effects` | moves; cites ATIP-0008 1.1 (the definition of `read`) and 2 |
+| `L2.idempotency` | `L1.idempotency` | moves; it judges the class ATIP-0008 3.1 (L1) has an operation declare, so it follows that sentence to L1 |
 | `L0.unknown-operation` | `L0.unknown-operation`, `L1.unknown-operation` | L0: the code, a non-empty `expected`, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0`. L1: `expected` is the root entries of the tree |
 | `L0.bare` | `L0.bare`, `L1.bare` | L0: `OPERATION_REQUIRED` and a non-empty `expected`. L1: `expected` is the root entries of the tree |
 | `L0.http-method` | `L0.http-method`, `L1.http-method` | L0: `405` with `Allow`; `OPTIONS` is `204` with `Allow` and `Accept-Query` where the route takes `QUERY`. L1: the `Link` to `openapi.json`, `Accept-Query` on every response of a `QUERY` route, the `POST` to `openapi.json` |
@@ -64,10 +64,15 @@ Citations that change with no change of level or of judgement:
 | `L0.http-method` | ATIP-0038 1 step 4 (`L1.http-method`: ATIP-0037 2.2, 2.3; ATIP-0052 1.2) |
 | `L0.http-media-type`, `L0.http-query`, `L0.http-body`, `L0.http-order` | ATIP-0038 1 steps 6, 7, 10 and the order of 1 |
 | `L0.http-authentication` | ATIP-0017 1.1, 2.1, 2.2; ATIP-0038 1 steps 1, 3 and 5; ATIP-0038 1.3 (`L1.http-authentication`: ATIP-0052 1.2) |
-| `L0.mcp-result` | ATIP-0013 1, 2, 3 |
+| `L0.mcp-result` | ATIP-0013 1, 2, 3.1 |
 | `L1.mcp-unknown-tool` | ATIP-0040 1.2; ATIP-0013 3.1 |
 | `L0.mcp-no-prompt` | ATIP-0012 1.1 |
+| `L0.outcome` | ATIP-0001 1.2; ATIP-0002 1.3; ATIP-0011 1.1; ATIP-0014 3; ATIP-0013 3.1, 3.2 |
+| `L0.mcp-revision` | ATIP-0012 1.1, 2.1, 2.2, 2.4 |
+| `L1.http-openapi` | ATIP-0052 1.1, 1.2 |
 | `L2.destructive-preview`, `L2.dry-run` | no longer cite ATIP-0008 2, a sentence of level L0 |
+| `L0.effects` | ATIP-0008 1.1, 2 |
+| `L1.idempotency` | ATIP-0008 3.1 |
 
 - **The size bound of an L0 HTTP server.** `L0.http-too-large` read `input.maxBytes` of an operation document, which only an
   L1 tool answers, so an L0 server with no tree stayed `unprovided`. The fixture's `serve.http` entry takes `maxBytes`,
@@ -80,7 +85,7 @@ Citations that change with no change of level or of judgement:
 - **What a claim at each level now judges.** Rules a run at L0 no longer runs: an unknown option is refused,
   `--version`, `tools/list` equal to the derivation, `expected` equal to the tree, the `Link` to `openapi.json`,
   `Accept-Query` on every response of a `QUERY` route, `openapi.json` under a credential, the lines of a stream.
-  Rules it newly runs: `L0.mcp-discover` (MCP), `L0.answers`, `L0.error-field`, `L0.effects`, `L0.idempotency`. An L1 run adds `L1.search`, a SHOULD
+  Rules it newly runs: `L0.mcp-discover` (MCP), `L0.answers`, `L0.error-field`, and `L0.effects` (the text flags `--help` and `--version`; its reads and the rule `L1.idempotency` need a tree, so a tool without one gets `unsupported` for them). An L1 run adds `L1.search`, a SHOULD
   that is an advisory and never a failure. An L2 run judges what it judged.
 
 ## Crate atip 0.4.2 (2026-12-04)

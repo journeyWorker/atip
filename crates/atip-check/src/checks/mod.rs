@@ -151,7 +151,8 @@ pub const CHECKS: [Def; 95] = [
             "ATIP-0002 1.3",
             "ATIP-0011 1.1",
             "ATIP-0014 3",
-            "ATIP-0013 3",
+            "ATIP-0013 3.1",
+            "ATIP-0013 3.2",
         ],
     ),
     def(
@@ -332,7 +333,7 @@ pub const CHECKS: [Def; 95] = [
     def("L2.destructive-half", 2, M, false, &["ATIP-0041 1.3"]),
     def("L2.destructive-commit", 2, M, false, &["ATIP-0041 1.3"]),
     def("L2.dry-run", 2, M, false, &["ATIP-0042 1"]),
-    def("L0.idempotency", 0, M, false, &["ATIP-0008 3"]),
+    def("L1.idempotency", 1, M, false, &["ATIP-0008 3.1"]),
     def("L2.idempotency-key", 2, M, false, &["ATIP-0043 1"]),
     def("L2.work", 2, M, false, &["ATIP-0044 1", "cli 6.2"]),
     def(
@@ -357,7 +358,7 @@ pub const CHECKS: [Def; 95] = [
         &["ATIP-0046 1.2", "ATIP-0035 3"],
     ),
     def("L1.search", 1, S, false, &["ATIP-0026 1.1"]),
-    def("L0.effects", 0, M, false, &["ATIP-0008 2"]),
+    def("L0.effects", 0, M, false, &["ATIP-0008 1.1", "ATIP-0008 2"]),
     def(
         "L0.http-status",
         0,
@@ -418,7 +419,7 @@ pub const CHECKS: [Def; 95] = [
         &["ATIP-0037 2.1", "ATIP-0037 3.3"],
     )
     .on(HTTP),
-    def("L1.http-openapi", 1, M, false, &["ATIP-0052 1"]).on(HTTP),
+    def("L1.http-openapi", 1, M, false, &["ATIP-0052 1.1", "ATIP-0052 1.2"]).on(HTTP),
     def("L2.http-accepted", 2, M, false, &["ATIP-0051 1.1"]).on(HTTP),
     def(
         "L2.http-sse",
@@ -441,7 +442,7 @@ pub const CHECKS: [Def; 95] = [
         0,
         M,
         true,
-        &["ATIP-0013 1", "ATIP-0013 2", "ATIP-0013 3"],
+        &["ATIP-0013 1", "ATIP-0013 2", "ATIP-0013 3.1"],
     )
     .on(MCP),
     def(
@@ -458,7 +459,7 @@ pub const CHECKS: [Def; 95] = [
         0,
         M,
         true,
-        &["ATIP-0012 1.1", "ATIP-0012 2"],
+        &["ATIP-0012 1.1", "ATIP-0012 2.1", "ATIP-0012 2.2", "ATIP-0012 2.4"],
     )
     .on(MCP),
     def("L0.mcp-discover", 0, M, true, &["ATIP-0012 3.1"]).on(MCP),

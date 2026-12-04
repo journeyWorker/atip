@@ -70,7 +70,7 @@ const SEEDS: [(&str, &str); 67] = [
     ("halfCommits", "L2.destructive-half"),
     ("commitNoop", "L2.destructive-commit"),
     ("dryRunWrites", "L2.dry-run"),
-    ("addAppends", "L0.idempotency"),
+    ("addAppends", "L1.idempotency"),
     ("keyIgnored", "L2.idempotency-key"),
     ("waitDoneFails", "L2.work"),
     ("streamNoEnd", "L2.stream"),
@@ -277,4 +277,26 @@ fn every_mcp_seed_fails_exactly_its_own_check_on_mcp() {
 #[test]
 fn every_parity_seed_fails_exactly_its_own_check() {
     each_seed("cli,mcp", &PARITY_SEEDS);
+}
+
+/// A tool that answers no tree is an L0 tool: the L0 halves that need no catalog judge it (approaches/checker.md 6).
+#[test]
+fn a_tool_that_serves_no_tree_is_judged_at_l0_without_a_catalog() {
+    let judged = |seeds: &[&str]| {
+        let dir = scratch();
+        let bin = seeded_fake(dir.path(), seeds);
+        let output = check_deep_on(dir.path(), &bin, "L0", "cli");
+        output
+            .results()
+            .into_iter()
+            .filter(|(_, strength, result)| strength == "MUST" && result != "pass")
+            .map(|(id, _, result)| format!("{id} {result}"))
+            .collect::<Vec<_>>()
+    };
+    // the registry is the tree's to answer: nothing else is held against a conforming tool without one
+    let unprovided = ["L0.error-class unprovided", "L0.registry unprovided"];
+    assert_eq!(judged(&["noTree"]), unprovided);
+    let mut failing = judged(&["noTree", "statusNoOperation"]);
+    failing.sort();
+    assert_eq!(failing, ["L0.answers fail", unprovided[0], unprovided[1]]);
 }

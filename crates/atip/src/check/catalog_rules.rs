@@ -1584,7 +1584,7 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             if verb == "list" && !has_name("cursor") {
                 out.push(bad(
                     LIST_PAGING,
-                    format!("{at}: a list takes limit and cursor (ATIP-0028 1.1)"),
+                    format!("{at}: a list takes a cursor, with its limit (ATIP-0028 1.1)"),
                 ));
             }
             if verb == "list" && query && !(has_name("where") && has_name("sort")) {

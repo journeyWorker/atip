@@ -1092,6 +1092,12 @@ fn work_id() -> String {
 fn run(operation: &str, request: &atip::input::Request, flags_only: bool) -> Reply {
     let args = &request.arguments;
     let result = match operation {
+        "schema" if seeded("noTree") => {
+            return failure(
+                None,
+                Error::core("OPERATION_NOT_FOUND", "no operation schema").expected(["status"]),
+            );
+        }
         "schema" => {
             let reply = schema(args);
             if seeded("schemaWrites") && matches!(&reply, Reply::One(envelope) if envelope.ok()) {
@@ -1855,6 +1861,11 @@ fn postprocess(envelope: &mut Value) {
         }
         if seeded("contractVersion21") {
             envelope["meta"]["contractVersion"] = json!("2.1");
+        }
+    }
+    if seeded("statusNoOperation") && operation == "status" && envelope["ok"] == true {
+        if let Some(meta) = envelope["meta"].as_object_mut() {
+            meta.remove("operation");
         }
     }
     if seeded("toolVersionDiffers") && operation == "items.get" && envelope["ok"] == true {
