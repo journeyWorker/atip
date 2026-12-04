@@ -10,7 +10,7 @@ registers: [catalog-rules, unknown-values]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: effects and idempotency classes, moved from the core without a change of rule"}
-  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "the body is of level L0, since a refusal makes no effect and the effect classes are what every other specification rests on; that an operation declares `effect` and `idempotency` and the catalog rule on them say \"At L1\""}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "the body is of level L0, since a refusal makes no effect and the effect classes are what every other specification rests on; that an operation declares `effect` and `idempotency` and the catalog rule on `idempotency` say \"At L1\", and the catalog rule on `async` says \"At L2\""}
 ---
 
 # ATIP-0008: Effects
@@ -50,5 +50,5 @@ with the same arguments:
 ## 4. Effect and `idempotency` in the catalog
 
 6. **Effect, `idempotency` and `async`.** At L1, `idempotency` is present exactly for `write` and `destructive` operations (and
-   for `delete` is never `"appends"`); `async` is present only on an operation whose `async.monitor` names a `read`
+   for `delete` is never `"appends"`). At L2, `async` is present only on an operation whose `async.monitor` names a `read`
    operation in the same catalog, one that requires no argument other than `id` (ATIP-0044 1.1).

@@ -14,7 +14,7 @@ The `x-level` of a specification is the level of the body of its document: every
 | L1 | CLI | `ATIP-0033` to `ATIP-0035`, `ATIP-0036` (optional) | `ATIP-0047` 1.1, 3 |
 | L1 | HTTP | `ATIP-0037`, `ATIP-0052` | `ATIP-0015` 2.1; `ATIP-0038` 1 step 2, step 4, step 11 |
 | L1 | MCP | `ATIP-0039`, `ATIP-0040` | `ATIP-0012` 2.3, 3.1; `ATIP-0013` 3.1 |
-| L2 | Core | `ATIP-0041`, `ATIP-0042` (optional), `ATIP-0043` (optional), `ATIP-0044` (optional), `ATIP-0045` (optional), `ATIP-0046` | `ATIP-0009` 1.2; `ATIP-0018` 2 step 1; `ATIP-0025` 2.1, 3.1, 3.2 |
+| L2 | Core | `ATIP-0041`, `ATIP-0042` (optional), `ATIP-0043` (optional), `ATIP-0044` (optional), `ATIP-0045` (optional), `ATIP-0046` | `ATIP-0008` 4 step 6; `ATIP-0009` 1.2; `ATIP-0018` 2 step 1; `ATIP-0025` 2.1, 3.1, 3.2 |
 | L2 | CLI | `ATIP-0047` (optional), `ATIP-0048` (optional) | `ATIP-0035` 1.3, 3 |
 | L2 | HTTP | `ATIP-0049` (optional), `ATIP-0050` (optional), `ATIP-0051` (optional) | `ATIP-0052` 1.1 step 1 |
 | L2 | MCP | `ATIP-0053`, `ATIP-0054` (optional), `ATIP-0055` (optional) | `ATIP-0012` 1.1, 2.3; `ATIP-0040` 3.1 |
