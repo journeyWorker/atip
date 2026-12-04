@@ -419,7 +419,14 @@ pub const CHECKS: [Def; 95] = [
         &["ATIP-0037 2.1", "ATIP-0037 3.3"],
     )
     .on(HTTP),
-    def("L1.http-openapi", 1, M, false, &["ATIP-0052 1.1", "ATIP-0052 1.2"]).on(HTTP),
+    def(
+        "L1.http-openapi",
+        1,
+        M,
+        false,
+        &["ATIP-0052 1.1", "ATIP-0052 1.2"],
+    )
+    .on(HTTP),
     def("L2.http-accepted", 2, M, false, &["ATIP-0051 1.1"]).on(HTTP),
     def(
         "L2.http-sse",
@@ -459,7 +466,12 @@ pub const CHECKS: [Def; 95] = [
         0,
         M,
         true,
-        &["ATIP-0012 1.1", "ATIP-0012 2.1", "ATIP-0012 2.2", "ATIP-0012 2.4"],
+        &[
+            "ATIP-0012 1.1",
+            "ATIP-0012 2.1",
+            "ATIP-0012 2.2",
+            "ATIP-0012 2.4",
+        ],
     )
     .on(MCP),
     def("L0.mcp-discover", 0, M, true, &["ATIP-0012 3.1"]).on(MCP),
