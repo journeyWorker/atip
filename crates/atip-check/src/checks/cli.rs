@@ -84,13 +84,13 @@ pub fn run_after(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L2.batch") {
         batch(ctx)?;
     }
-    if ctx.runs("L2.effects") {
+    if ctx.runs("L0.effects") {
         text_effects(ctx)?;
     }
     Ok(())
 }
 
-/// `L0.version`, `L0.version-format`: `--version` exits 0 and prints `<tool> <version>` on stdout, nothing on stderr (ATIP-0035 1.1).
+/// `L1.version`, `L1.version-format`: `--version` exits 0 and prints `<tool> <version>` on stdout, nothing on stderr (ATIP-0035 1.1).
 fn version(ctx: &mut Ctx<'_>) -> Res<()> {
     let answer = send_call(ctx, &Call::new(["--version"]))?;
     let text = stdout(&answer);
@@ -99,7 +99,7 @@ fn version(ctx: &mut Ctx<'_>) -> Res<()> {
         || !answer.cli().stderr.is_empty()
     {
         ctx.fail_at(
-            "L0.version",
+            "L1.version",
             &answer,
             format!(
                 "--version exited {:?} with stdout {:?} and stderr of {} bytes",
@@ -113,7 +113,7 @@ fn version(ctx: &mut Ctx<'_>) -> Res<()> {
     let tool = ctx.tool_name().to_string();
     if text.trim().lines().count() != 1 || words.len() != 2 || words[0] != tool {
         ctx.fail_at(
-            "L0.version-format",
+            "L1.version-format",
             &answer,
             format!(
                 "--version printed {:?}, not `{tool} <version>`",
@@ -143,12 +143,12 @@ fn text_refusal(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L0.unknown-argument` and `L0.json-mode`: the probe with an unknown option is refused as an input problem of the
+/// `L1.unknown-argument` and `L0.json-mode`: the probe with an unknown option is refused as an input problem of the
 /// probe's operation, and in JSON mode with `--json` before or after the unknown option; after `--`, `--json` is an
 /// operand and selects nothing (ATIP-0010 1.4, CLI binding 6.4).
 fn probe_variants(ctx: &mut Ctx<'_>) -> Res<()> {
     let Some(probe) = ctx.probe() else {
-        for id in ["L0.unknown-argument", "L0.json-mode"] {
+        for id in ["L1.unknown-argument", "L0.json-mode"] {
             ctx.unprovided(
                 id,
                 Detail::new(
@@ -177,7 +177,7 @@ fn probe_variants(ctx: &mut Ctx<'_>) -> Res<()> {
         .is_some_and(|condition| condition == atip::Condition::Invalid);
     if !after.refused() || !invalid || after.meta()["operation"] != probe.operation.as_str() {
         ctx.fail_at(
-            "L0.unknown-argument",
+            "L1.unknown-argument",
             &after,
             format!(
                 "an unknown option answered {}, not an INVALID refusal of {}",
@@ -1168,7 +1168,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L2.effects`, for the text flags: `--help` and `--version` change nothing (ATIP-0008 2).
+/// `L0.effects`, for the text flags: `--help` and `--version` change nothing (ATIP-0008 2).
 fn text_effects(ctx: &mut Ctx<'_>) -> Res<()> {
     let answers = send_calls(
         ctx,
@@ -1180,7 +1180,7 @@ fn text_effects(ctx: &mut Ctx<'_>) -> Res<()> {
     for answer in answers {
         if !answer.changes.is_empty() {
             ctx.fail_at(
-                "L2.effects",
+                "L0.effects",
                 &answer,
                 format!(
                     "{} changed {}",

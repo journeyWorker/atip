@@ -35,6 +35,10 @@ echo
 bun run "$repo/scripts/citations.ts" "$repo"
 
 echo
+# every rule of the checker sits at a level its cited sentences hold (scripts/levels.ts, D63)
+bun run "$repo/scripts/levels.ts" "$repo"
+
+echo
 # the seven rules of ATIP-0000 11: the fixtures that prove them, then the specifications of spec/
 bun run "$repo/scripts/specs.ts" "$repo" --self-test | grep -v '^ok  '
 # The rules that compare with a base need one: SPECS_BASE (a commit or ref), else origin/main. In CI (CI is set) a base that cannot

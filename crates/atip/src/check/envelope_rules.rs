@@ -868,6 +868,48 @@ pub fn envelope_problems(
     out
 }
 
+/// The rules of [`envelope_problems`] that need no catalog, by their ids: what `atip-check` judges of a tool that serves no tree
+/// (`L0.answers`: no `meta.operation` where an operation resolved, none on `AUTHENTICATION_REQUIRED` or `OPERATION_NOT_FOUND`,
+/// `retryAfter` only on a retryable error; `L0.error-field`: `field` resolves in the request and a framing failure names the
+/// document as a whole).
+const WITHOUT_CATALOG: [&str; 7] = [
+    OPERATION_ABSENT,
+    NOT_FOUND_OPERATION,
+    AUTH_OPERATION,
+    RETRY_AFTER,
+    FIELD_UNRESOLVED,
+    FIELD_FRAME,
+    FIELD_NOT_OBJECT,
+];
+
+/// The rules of [`envelope_problems`] that need no catalog, over `envelope` of a tool served over `binding` (`cli`, `http` or
+/// `mcp`), and of the request it answers when that is known. Without the declared arguments only what the request alone
+/// proves is judged: a pointer the request lacks is not (it may name an argument to add, or a value from the environment).
+#[must_use]
+pub fn envelope_problems_without_catalog(
+    binding: &str,
+    envelope: &Value,
+    request: Option<&Request>,
+) -> Vec<String> {
+    let mut catalog = Catalog::new("", "");
+    catalog.insert(json!({"kind": "tree", "binding": binding}));
+    // The request is what the checker sent. A pointer it lacks may name an argument the caller can add to satisfy a
+    // constraint (ATIP-0023 1.1), one the tool filled from its environment or a default (ATIP-0034 3.2), or one of the
+    // tool's own: none of that is known without the declared arguments, so such a pointer is not judged.
+    let code = text(&envelope["error"]["code"]);
+    let may_add = matches!(
+        text(&envelope["error"]["reason"]).as_ref(),
+        "CONSTRAINT" | "INVALID_VALUE" | "MISSING_ARGUMENT" | "UNKNOWN_ARGUMENT"
+    ) || crate::condition::core_code(&code).is_none();
+    envelope_problems(&catalog, envelope, request)
+        .into_iter()
+        .filter(|line| {
+            let rule = rule_of(line);
+            WITHOUT_CATALOG.contains(&rule) && !(rule == FIELD_UNRESOLVED && may_add)
+        })
+        .collect()
+}
+
 /// The output `data` follows: the one `meta.output` names, or the operation's only one.
 fn output_of<'o>(operation: &'o Value, meta: &Value) -> Option<&'o Value> {
     let outputs: Vec<&Value> = list(&operation["outputs"])
@@ -1963,8 +2005,119 @@ pub fn stream_problems(
 mod tests {
     use serde_json::json;
 
-    use super::{batch_problems, epoch_millis, page_problems, BATCH_ITEM_DATA, PAGE_CURSOR_STEP};
+    use super::{
+        batch_problems, envelope_problems_without_catalog, epoch_millis, page_problems,
+        BATCH_ITEM_DATA, PAGE_CURSOR_STEP,
+    };
+    use crate::check::{rule_of, Request};
     use crate::Catalog;
+
+    /// The rules `envelope_problems_without_catalog` reports for `envelope` on every binding, which must agree.
+    fn without_catalog(envelope: &serde_json::Value, request: Option<&Request>) -> Vec<String> {
+        let mut each: Vec<Vec<String>> = ["cli", "http", "mcp"]
+            .iter()
+            .map(|binding| {
+                envelope_problems_without_catalog(binding, envelope, request)
+                    .iter()
+                    .map(|line| rule_of(line).to_string())
+                    .collect()
+            })
+            .collect();
+        let first = each.remove(0);
+        assert!(
+            each.iter().all(|rules| *rules == first),
+            "{each:?} {first:?}"
+        );
+        first
+    }
+
+    fn failure(code: &str, extra: serde_json::Value) -> serde_json::Value {
+        let mut error = json!({"code": code, "message": "m", "refused": true, "retryable": false});
+        for (name, member) in extra.as_object().expect("members") {
+            error[name] = member.clone();
+        }
+        json!({"ok": false, "error": error, "meta": {"contract": "atip/2", "contractVersion": "2.0", "schemaVersion": "1.0",
+            "tool": "fake", "toolVersion": "1.0.0"}})
+    }
+
+    fn success(meta: serde_json::Value) -> serde_json::Value {
+        let mut answer = json!({"ok": true, "data": {}, "meta": {"contract": "atip/2", "contractVersion": "2.0",
+            "schemaVersion": "1.0", "tool": "fake", "toolVersion": "1.0.0"}});
+        for (name, member) in meta.as_object().expect("members") {
+            answer["meta"][name] = member.clone();
+        }
+        answer
+    }
+
+    #[test]
+    fn answers_that_need_no_catalog_are_judged_without_one() {
+        let ok = success(json!({"operation": "items.get"}));
+        assert!(without_catalog(&ok, None).is_empty());
+        let not_found = failure("OPERATION_NOT_FOUND", json!({"expected": ["items"]}));
+        assert!(without_catalog(&not_found, None).is_empty());
+        let invalid = failure("INPUT_INVALID", json!({"reason": "SYNTAX", "field": ""}));
+        assert!(without_catalog(&invalid, None).is_empty());
+
+        let no_operation = success(json!({}));
+        assert_eq!(
+            without_catalog(&no_operation, None),
+            ["meta.operation-absent"]
+        );
+        let mut authentication = failure("AUTHENTICATION_REQUIRED", json!({"reason": "MISSING"}));
+        authentication["meta"]["operation"] = json!("items.get");
+        assert_eq!(
+            without_catalog(&authentication, None),
+            ["meta.operation-on-authentication"]
+        );
+        let mut not_found = failure("OPERATION_NOT_FOUND", json!({"expected": ["items"]}));
+        not_found["meta"]["operation"] = json!("items.get");
+        assert_eq!(
+            without_catalog(&not_found, None),
+            ["meta.operation-on-not-found"]
+        );
+        let mut retry = failure("UNAVAILABLE", json!({"retryAfter": 5}));
+        retry["meta"]["operation"] = json!("items.get");
+        assert_eq!(
+            without_catalog(&retry, None),
+            ["error.retry-after-not-retryable"]
+        );
+        let framing = failure(
+            "INPUT_INVALID",
+            json!({"reason": "NOT_JSON", "field": "/name"}),
+        );
+        assert_eq!(without_catalog(&framing, None), ["error.field-frame"]);
+    }
+
+    #[test]
+    fn a_pointer_the_request_lacks_is_not_judged_without_the_declared_arguments() {
+        let request = Request {
+            operation: Some("items.list".to_string()),
+            attempted: Some("items.list".to_string()),
+            arguments: serde_json::Map::new(),
+            batch: None,
+        };
+        // the value came from the tool's environment (ATIP-0034 3.2), a constraint or a default: none is in the request
+        for reason in [
+            "INVALID_VALUE",
+            "CONSTRAINT",
+            "MISSING_ARGUMENT",
+            "UNKNOWN_ARGUMENT",
+        ] {
+            let mut answer = failure(
+                "INPUT_INVALID",
+                json!({"reason": reason, "field": "/limit"}),
+            );
+            answer["meta"]["operation"] = json!("items.list");
+            assert!(
+                without_catalog(&answer, Some(&request)).is_empty(),
+                "{reason}"
+            );
+        }
+        // a code of the tool's own is not judged either
+        let mut own = failure("JOB_NOT_FOUND", json!({"field": "/idx"}));
+        own["meta"]["operation"] = json!("jobs.get");
+        assert!(without_catalog(&own, Some(&request)).is_empty());
+    }
 
     #[test]
     fn a_last_pages_commit_step_keeps_its_cursor_and_is_no_next_page() {

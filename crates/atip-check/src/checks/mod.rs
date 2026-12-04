@@ -130,8 +130,8 @@ const M: Strength = Strength::Must;
 const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
-pub const CHECKS: [Def; 88] = [
-    def("L0.envelope", 0, M, true, &["ATIP-0001 1", "ATIP-0045 1.1"]),
+pub const CHECKS: [Def; 95] = [
+    def("L0.envelope", 0, M, true, &["ATIP-0001 1"]),
     def("L0.no-null", 0, M, true, &["ATIP-0001 1.4"]),
     def("L0.compact", 0, M, true, &["ATIP-0001 1"]),
     def(
@@ -151,7 +151,8 @@ pub const CHECKS: [Def; 88] = [
             "ATIP-0002 1.3",
             "ATIP-0011 1.1",
             "ATIP-0014 3",
-            "ATIP-0013 3",
+            "ATIP-0013 3.1",
+            "ATIP-0013 3.2",
         ],
     ),
     def(
@@ -168,31 +169,38 @@ pub const CHECKS: [Def; 88] = [
         true,
         &["ATIP-0002 5", "ATIP-0003 1", "ATIP-0002 6"],
     ),
-    def(
-        "L0.refusal-effects",
-        0,
-        M,
-        false,
-        &["ATIP-0024 1.1", "ATIP-0008 2"],
-    ),
+    def("L0.refusal-effects", 0, M, false, &["ATIP-0002 3.1"]),
     def(
         "L0.unknown-operation",
         0,
         M,
         true,
+        &[
+            "ATIP-0002 4.1",
+            "ATIP-0001 1.5",
+            "ATIP-0001 1.7",
+            "ATIP-0002 1.1",
+        ],
+    ),
+    def(
+        "L1.unknown-operation",
+        1,
+        M,
+        true,
         &["ATIP-0018 1.2", "ATIP-0033 1.1"],
     ),
-    def("L0.bare", 0, M, true, &["ATIP-0018 1.2", "ATIP-0033 1.1"]).except(MCP),
+    def("L0.bare", 0, M, true, &["ATIP-0002 4.1"]).except(MCP),
+    def("L1.bare", 1, M, true, &["ATIP-0018 1.2", "ATIP-0033 1.1"]).except(MCP),
     def(
-        "L0.unknown-argument",
-        0,
+        "L1.unknown-argument",
+        1,
         M,
         true,
         &["ATIP-0024 1.1", "cli 6.4"],
     )
     .on(CLI),
-    def("L0.version", 0, M, true, &["ATIP-0035 1.1"]).on(CLI),
-    def("L0.version-format", 0, S, true, &["ATIP-0035 1.1"]).on(CLI),
+    def("L1.version", 1, M, true, &["ATIP-0035 1.1"]).on(CLI),
+    def("L1.version-format", 1, S, true, &["ATIP-0035 1.1"]).on(CLI),
     def("L0.text-refusal", 0, M, true, &["ATIP-0010 2.3"]).on(CLI),
     def("L0.json-mode", 0, M, true, &["ATIP-0010 1.4"]).on(CLI),
     def("L0.one-document", 0, M, true, &["ATIP-0010 2.1"]).on(CLI),
@@ -221,13 +229,7 @@ pub const CHECKS: [Def; 88] = [
         false,
         &["ATIP-0022 1", "ATIP-0022 1.3", "ATIP-0022 1.4"],
     ),
-    def(
-        "L1.no-state",
-        1,
-        M,
-        false,
-        &["ATIP-0022 2.1", "ATIP-0008 2"],
-    ),
+    def("L1.no-state", 1, M, false, &["ATIP-0022 2.1"]),
     def("L1.deterministic", 1, S, false, &["ATIP-0022 2.1"]),
     def(
         "L1.collections",
@@ -238,20 +240,28 @@ pub const CHECKS: [Def; 88] = [
     )
     .except(HTTP),
     def(
+        "L0.answers",
+        0,
+        M,
+        false,
+        &["ATIP-0001 1.5", "ATIP-0002 1.1"],
+    ),
+    def(
         "L1.answers",
         1,
         M,
         false,
-        &["ATIP-0001 1", "ATIP-0002", "ATIP-0021 1.1, 2.1"],
+        &["ATIP-0001 1.5", "ATIP-0021 1.1, 2.1"],
     ),
-    def("L1.error-field", 1, M, false, &["ATIP-0002 1.1"]),
+    def("L0.error-field", 0, M, false, &["ATIP-0002 1.1"]),
     def(
-        "L1.output-data",
+        "L1.error-field",
         1,
         M,
         false,
-        &["ATIP-0001 1.7", "ATIP-0022 5.3"],
+        &["ATIP-0023 1.1", "ATIP-0024 1.1"],
     ),
+    def("L1.output-data", 1, M, false, &["ATIP-0022 5.3"]),
     def("L1.examples", 1, M, false, &["ATIP-0022 5.1"]),
     def(
         "L1.not-run",
@@ -318,18 +328,12 @@ pub const CHECKS: [Def; 88] = [
     )
     .on(CLI),
     def("L2.help-guide", 2, M, true, &["ATIP-0035 1.3"]).on(CLI),
-    def(
-        "L2.destructive-preview",
-        2,
-        M,
-        false,
-        &["ATIP-0041 1.1", "ATIP-0008 2"],
-    ),
+    def("L2.destructive-preview", 2, M, false, &["ATIP-0041 1.1"]),
     def("L2.destructive-stale", 2, M, false, &["ATIP-0041 1.3"]),
     def("L2.destructive-half", 2, M, false, &["ATIP-0041 1.3"]),
     def("L2.destructive-commit", 2, M, false, &["ATIP-0041 1.3"]),
-    def("L2.dry-run", 2, M, false, &["ATIP-0042 1", "ATIP-0008 2"]),
-    def("L2.idempotency", 2, M, false, &["ATIP-0008 3"]),
+    def("L2.dry-run", 2, M, false, &["ATIP-0042 1"]),
+    def("L1.idempotency", 1, M, false, &["ATIP-0008 3.1"]),
     def("L2.idempotency-key", 2, M, false, &["ATIP-0043 1"]),
     def("L2.work", 2, M, false, &["ATIP-0044 1", "cli 6.2"]),
     def(
@@ -337,7 +341,12 @@ pub const CHECKS: [Def; 88] = [
         2,
         M,
         false,
-        &["ATIP-0045 1", "ATIP-0048 1", "ATIP-0054 1.1"],
+        &[
+            "ATIP-0045 1",
+            "ATIP-0045 1.1",
+            "ATIP-0048 1",
+            "ATIP-0054 1.1",
+        ],
     ),
     def("L2.batch", 2, M, false, &["ATIP-0047 2"]).on(CLI),
     def("L2.skills", 2, M, false, &["ATIP-0046 1", "ATIP-0035 3"]),
@@ -348,8 +357,8 @@ pub const CHECKS: [Def; 88] = [
         false,
         &["ATIP-0046 1.2", "ATIP-0035 3"],
     ),
-    def("L2.search", 2, S, false, &["ATIP-0026 1.1"]),
-    def("L2.effects", 2, M, false, &["ATIP-0008 2"]),
+    def("L1.search", 1, S, false, &["ATIP-0026 1.1"]),
+    def("L0.effects", 0, M, false, &["ATIP-0008 1.1", "ATIP-0008 2"]),
     def(
         "L0.http-status",
         0,
@@ -363,43 +372,20 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &[
-            "ATIP-0014 1.1",
-            "ATIP-0015 1.1",
-            "ATIP-0016 1",
-            "ATIP-0050 1.1",
-        ],
+        &["ATIP-0014 1.1", "ATIP-0015 1.1", "ATIP-0016 1"],
     )
     .on(HTTP),
+    def("L0.http-method", 0, M, true, &["ATIP-0038 1 step 4"]).on(HTTP),
     def(
-        "L0.http-method",
-        0,
+        "L1.http-method",
+        1,
         M,
         true,
-        &[
-            "ATIP-0037 2.2",
-            "ATIP-0037 2.3",
-            "ATIP-0038 1 step 4",
-            "ATIP-0052 1.2",
-        ],
+        &["ATIP-0037 2.2", "ATIP-0037 2.3", "ATIP-0052 1.2"],
     )
     .on(HTTP),
-    def(
-        "L0.http-media-type",
-        0,
-        M,
-        true,
-        &["ATIP-0037 2.2", "ATIP-0037 3.3", "ATIP-0038 1 step 6"],
-    )
-    .on(HTTP),
-    def(
-        "L0.http-query",
-        0,
-        M,
-        true,
-        &["ATIP-0037 3.1", "ATIP-0038 1 step 7"],
-    )
-    .on(HTTP),
+    def("L0.http-media-type", 0, M, true, &["ATIP-0038 1 step 6"]).on(HTTP),
+    def("L0.http-query", 0, M, true, &["ATIP-0038 1 step 7"]).on(HTTP),
     def(
         "L0.http-authentication",
         0,
@@ -409,12 +395,12 @@ pub const CHECKS: [Def; 88] = [
             "ATIP-0017 1.1",
             "ATIP-0017 2.1",
             "ATIP-0017 2.2",
-            "ATIP-0038 1 steps 1, 2, 3 and 5",
-            "ATIP-0052 1.2",
-            "ATIP-0024 1.1",
+            "ATIP-0038 1 steps 1, 3 and 5",
+            "ATIP-0038 1.3",
         ],
     )
     .on(HTTP),
+    def("L1.http-authentication", 1, M, true, &["ATIP-0052 1.2"]).on(HTTP),
     def(
         "L0.http-too-large",
         0,
@@ -423,22 +409,8 @@ pub const CHECKS: [Def; 88] = [
         &["ATIP-0019 6.1", "ATIP-0038 1 step 9", "ATIP-0038 2"],
     )
     .on(HTTP),
-    def(
-        "L0.http-body",
-        0,
-        M,
-        true,
-        &["ATIP-0037 3.3", "ATIP-0038 1 step 10"],
-    )
-    .on(HTTP),
-    def(
-        "L0.http-order",
-        0,
-        M,
-        false,
-        &["ATIP-0038 1", "ATIP-0024 1.1"],
-    )
-    .on(HTTP),
+    def("L0.http-body", 0, M, true, &["ATIP-0038 1 step 10"]).on(HTTP),
+    def("L0.http-order", 0, M, false, &["ATIP-0038 1"]).on(HTTP),
     def(
         "L1.http-request",
         1,
@@ -447,7 +419,14 @@ pub const CHECKS: [Def; 88] = [
         &["ATIP-0037 2.1", "ATIP-0037 3.3"],
     )
     .on(HTTP),
-    def("L1.http-openapi", 1, M, false, &["ATIP-0052 1"]).on(HTTP),
+    def(
+        "L1.http-openapi",
+        1,
+        M,
+        false,
+        &["ATIP-0052 1.1", "ATIP-0052 1.2"],
+    )
+    .on(HTTP),
     def("L2.http-accepted", 2, M, false, &["ATIP-0051 1.1"]).on(HTTP),
     def(
         "L2.http-sse",
@@ -458,8 +437,8 @@ pub const CHECKS: [Def; 88] = [
     )
     .on(HTTP),
     def(
-        "L0.mcp-tools-list",
-        0,
+        "L1.mcp-tools-list",
+        1,
         M,
         true,
         &["ATIP-0040 4.1", "ATIP-0040 4.2"],
@@ -470,37 +449,38 @@ pub const CHECKS: [Def; 88] = [
         0,
         M,
         true,
-        &["ATIP-0013 1", "ATIP-0013 2", "ATIP-0013 3", "ATIP-0039 2.4"],
+        &["ATIP-0013 1", "ATIP-0013 2", "ATIP-0013 3.1"],
     )
     .on(MCP),
     def(
-        "L0.mcp-unknown-tool",
-        0,
+        "L1.mcp-unknown-tool",
+        1,
         M,
         true,
-        &["ATIP-0040 1.2", "ATIP-0013 3"],
+        &["ATIP-0040 1.2", "ATIP-0013 3.1"],
     )
     .on(MCP),
-    def("L0.mcp-no-prompt", 0, M, true, &["ATIP-0039 2.4"]).on(MCP),
+    def("L0.mcp-no-prompt", 0, M, true, &["ATIP-0012 1.1"]).on(MCP),
     def(
         "L0.mcp-revision",
         0,
         M,
         true,
-        &["ATIP-0012 1.1", "ATIP-0012 2"],
+        &[
+            "ATIP-0012 1.1",
+            "ATIP-0012 2.1",
+            "ATIP-0012 2.2",
+            "ATIP-0012 2.4",
+        ],
     )
     .on(MCP),
+    def("L0.mcp-discover", 0, M, true, &["ATIP-0012 3.1"]).on(MCP),
     def(
         "L1.mcp-discover",
         1,
         M,
         true,
-        &[
-            "ATIP-0040 3.1",
-            "ATIP-0012 3.1",
-            "ATIP-0053 2.1",
-            "ATIP-0055 3.1",
-        ],
+        &["ATIP-0040 3.1", "ATIP-0012 3.1"],
     )
     .on(MCP),
     def(
@@ -523,10 +503,17 @@ pub const CHECKS: [Def; 88] = [
         2,
         M,
         false,
-        &["ATIP-0055 1.1", "ATIP-0055 2"],
+        &["ATIP-0055 1.1", "ATIP-0055 2", "ATIP-0055 3.1"],
     )
     .on(MCP),
-    def("L2.mcp-skills", 2, M, false, &["ATIP-0053 1"]).on(MCP),
+    def(
+        "L2.mcp-skills",
+        2,
+        M,
+        false,
+        &["ATIP-0053 1", "ATIP-0053 2.1", "ATIP-0040 3.1"],
+    )
+    .on(MCP),
     def(
         "L1.parity-catalog",
         1,

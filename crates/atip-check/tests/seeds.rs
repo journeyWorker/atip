@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use support::{check_deep_on, scratch, seeded_fake};
 
 /// Each seed of the fake tool and the one check it fails.
-const SEEDS: [(&str, &str); 63] = [
+const SEEDS: [(&str, &str); 67] = [
     ("extraMember", "L0.envelope"),
     ("nullHint", "L0.no-null"),
     ("indented", "L0.compact"),
@@ -22,9 +22,11 @@ const SEEDS: [(&str, &str); 63] = [
     ("refusalWrites", "L0.refusal-effects"),
     ("notFoundNoExpected", "L0.unknown-operation"),
     ("bareNotFound", "L0.bare"),
-    ("unknownArgumentUnresolved", "L0.unknown-argument"),
-    ("versionStderr", "L0.version"),
-    ("versionWords", "L0.version-format"),
+    ("notFoundExpectedShort", "L1.unknown-operation"),
+    ("bareExpectedShort", "L1.bare"),
+    ("unknownArgumentUnresolved", "L1.unknown-argument"),
+    ("versionStderr", "L1.version"),
+    ("versionWords", "L1.version-format"),
     ("textRefusalStdout", "L0.text-refusal"),
     ("jsonModeLate", "L0.json-mode"),
     ("extraNewline", "L0.one-document"),
@@ -38,8 +40,10 @@ const SEEDS: [(&str, &str); 63] = [
     ("schemaWrites", "L1.no-state"),
     ("schemaUnstable", "L1.deterministic"),
     ("collectionExpectedShort", "L1.collections"),
-    ("noOperationOnSuccess", "L1.answers"),
-    ("jobFieldWrong", "L1.error-field"),
+    ("noOperationOnSuccess", "L0.answers"),
+    ("toolVersionDiffers", "L1.answers"),
+    ("jobFieldWrong", "L0.error-field"),
+    ("missingFieldWrong", "L1.error-field"),
     ("dataBreaksSchema", "L1.output-data"),
     ("exampleRefused", "L1.examples"),
     ("unknownKeyIgnored", "L1.input-unknown"),
@@ -66,27 +70,28 @@ const SEEDS: [(&str, &str); 63] = [
     ("halfCommits", "L2.destructive-half"),
     ("commitNoop", "L2.destructive-commit"),
     ("dryRunWrites", "L2.dry-run"),
-    ("addAppends", "L2.idempotency"),
+    ("addAppends", "L1.idempotency"),
     ("keyIgnored", "L2.idempotency-key"),
     ("waitDoneFails", "L2.work"),
     ("streamNoEnd", "L2.stream"),
     ("batchNoItems", "L2.batch"),
     ("skillsUnknownOk", "L2.skills"),
     ("guideBadLine", "L2.guide-commands"),
-    ("searchMisses", "L2.search"),
-    ("readWrites", "L2.effects"),
+    ("searchMisses", "L1.search"),
+    ("readWrites", "L0.effects"),
 ];
 
 /// Each seed of the fake tool's HTTP binding and the one check it fails.
-const HTTP_SEEDS: [(&str, &str); 19] = [
+const HTTP_SEEDS: [(&str, &str); 20] = [
     ("httpRefusalOk", "L0.outcome"),
     ("httpStaleStatus400", "L0.http-status"),
     ("httpTextContentType", "L0.http-content-type"),
     ("httpNoAllow", "L0.http-method"),
+    ("httpOptionsNoLink", "L1.http-method"),
     ("httpMediaIgnored", "L0.http-media-type"),
     ("httpQueryIgnored", "L0.http-query"),
     ("httpNoChallenge", "L0.http-authentication"),
-    ("httpDiscoveryOpen", "L0.http-authentication"),
+    ("httpDiscoveryOpen", "L1.http-authentication"),
     ("httpEnumerableRoutes", "L0.http-authentication"),
     ("httpBareChallenge", "L0.http-authentication"),
     ("httpMissingChallengeError", "L0.http-authentication"),
@@ -101,14 +106,15 @@ const HTTP_SEEDS: [(&str, &str); 19] = [
 ];
 
 /// Each seed of the fake tool's MCP binding and the one check it fails.
-const MCP_SEEDS: [(&str, &str); 13] = [
+const MCP_SEEDS: [(&str, &str); 14] = [
     ("mcpIsErrorFalse", "L0.outcome"),
-    ("mcpToolsListOrder", "L0.mcp-tools-list"),
-    ("mcpToolsListNoEnum", "L0.mcp-tools-list"),
+    ("mcpToolsListOrder", "L1.mcp-tools-list"),
+    ("mcpToolsListNoEnum", "L1.mcp-tools-list"),
     ("mcpTextDiffers", "L0.mcp-result"),
-    ("mcpUnknownToolResult", "L0.mcp-unknown-tool"),
+    ("mcpUnknownToolResult", "L1.mcp-unknown-tool"),
     ("mcpElicits", "L0.mcp-no-prompt"),
     ("mcpAnyVersion", "L0.mcp-revision"),
+    ("mcpDiscoverNoHints", "L0.mcp-discover"),
     ("mcpInstructionsOld", "L1.mcp-discover"),
     ("mcpWrongToolRuns", "L1.mcp-resolution"),
     ("mcpProgressWithoutToken", "L2.mcp-progress"),
@@ -125,7 +131,7 @@ const CORE_ON_MCP: [(&str, &str); 7] = [
     ("dataBreaksSchema", "L1.output-data"),
     ("previewWrites", "L2.destructive-preview"),
     ("keyIgnored", "L2.idempotency-key"),
-    ("readWrites", "L2.effects"),
+    ("readWrites", "L0.effects"),
 ];
 
 /// Each seed of the parity checks, which makes the fake's MCP binding differ from its CLI, and the one check it fails.
@@ -144,8 +150,13 @@ const CORE_ON_HTTP: [(&str, &str); 8] = [
     ("previewWrites", "L2.destructive-preview"),
     ("keyIgnored", "L2.idempotency-key"),
     ("streamNoEnd", "L2.stream"),
-    ("readWrites", "L2.effects"),
+    ("readWrites", "L0.effects"),
 ];
+
+/// A check a seed fails besides its owner, because both judge the same line: a wrong pointer on `MISSING_ARGUMENT` is the
+/// subject of `L1.input-missing` (the refusal is at the argument) and of `L1.error-field` (the pointer names a declared
+/// argument the document lacks).
+const ALSO: [(&str, &str); 1] = [("missingFieldWrong", "L1.input-missing")];
 
 /// The conforming fake on `binding`: every check of L2 passes, every check has its seed among `seeds`, and every check
 /// `owned` names is in the report.
@@ -203,6 +214,7 @@ fn each_seed(binding: &str, seeds: &[(&str, &str)]) {
                     .iter()
                     .filter(|(id, strength, result)| {
                         id != owner
+                            && !ALSO.contains(&(*seed, id.as_str()))
                             && strength == "MUST"
                             && (result == "fail" || result == "unprovided")
                     })
@@ -265,4 +277,26 @@ fn every_mcp_seed_fails_exactly_its_own_check_on_mcp() {
 #[test]
 fn every_parity_seed_fails_exactly_its_own_check() {
     each_seed("cli,mcp", &PARITY_SEEDS);
+}
+
+/// A tool that answers no tree is an L0 tool: the L0 halves that need no catalog judge it (approaches/checker.md 6).
+#[test]
+fn a_tool_that_serves_no_tree_is_judged_at_l0_without_a_catalog() {
+    let judged = |seeds: &[&str]| {
+        let dir = scratch();
+        let bin = seeded_fake(dir.path(), seeds);
+        let output = check_deep_on(dir.path(), &bin, "L0", "cli");
+        output
+            .results()
+            .into_iter()
+            .filter(|(_, strength, result)| strength == "MUST" && result != "pass")
+            .map(|(id, _, result)| format!("{id} {result}"))
+            .collect::<Vec<_>>()
+    };
+    // the registry is the tree's to answer: nothing else is held against a conforming tool without one
+    let unprovided = ["L0.error-class unprovided", "L0.registry unprovided"];
+    assert_eq!(judged(&["noTree"]), unprovided);
+    let mut failing = judged(&["noTree", "statusNoOperation"]);
+    failing.sort();
+    assert_eq!(failing, ["L0.answers fail", unprovided[0], unprovided[1]]);
 }

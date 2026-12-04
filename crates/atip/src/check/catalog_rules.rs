@@ -83,6 +83,7 @@ const ASYNC: &str = "cat.async";
 const ASYNC_ARGUMENTS: &str = "cat.async-monitor-arguments";
 const COMMIT: &str = "cat.commit-digest-pair";
 const CURSOR: &str = "cat.cursor-without-limit";
+const LIST_PAGING: &str = "cat.list-without-paging";
 const BATCH: &str = "cat.batch";
 const OUTPUTS: &str = "cat.outputs";
 const OUTPUTS_TOLD: &str = "cat.outputs-not-told-apart";
@@ -1580,6 +1581,12 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
             }
             let query = owner["query"].is_object();
             let relations = !list(&owner["query"]["relations"]).is_empty();
+            if verb == "list" && !has_name("cursor") {
+                out.push(bad(
+                    LIST_PAGING,
+                    format!("{at}: a list takes a cursor, with its limit (ATIP-0028 1.1)"),
+                ));
+            }
             if verb == "list" && query && !(has_name("where") && has_name("sort")) {
                 out.push(bad(
                     QUERY_ARGUMENTS,

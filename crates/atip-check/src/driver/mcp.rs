@@ -988,7 +988,7 @@ impl Driver for McpDriver {
 
     /// ATIP-0013 Table T3 on MCP (ATIP-0013 3): a call of an umbrella tool answers a result, `isError: true` exactly when `ok`
     /// is `false` (`isError` omitted is `false`); only an unknown tool name answers a JSON-RPC error, `-32602`, which
-    /// `L0.mcp-unknown-tool` owns.
+    /// `L1.mcp-unknown-tool` owns.
     fn outcome_problems(&self, answer: &Answer) -> Vec<String> {
         let Some(exchange) = answer.mcp() else {
             return Vec::new();

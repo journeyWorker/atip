@@ -148,15 +148,25 @@ pub fn instructions(tool: &str, level: Level) -> String {
 }
 
 /// What keeps the server's `instructions` from pointing at discovery (ATIP-0040 3.1): its first line names the tool
-/// `read` with `{"operation":"schema"}`, and at L2 (`guides`) names `skills.list` and `skills.get`. `None` when it does.
-pub fn instructions_problem(instructions: &str, guides: bool) -> Option<String> {
+/// `read` with `{"operation":"schema"}`. `None` when it does.
+pub fn instructions_problem(instructions: &str) -> Option<String> {
     let first = instructions.split('\n').next().unwrap_or_default();
     let points = first.contains("`read`") && first.contains(r#"{"operation":"schema"}"#);
-    let names = first.contains("skills.list") && first.contains("skills.get");
-    (!points || (guides && !names)).then(|| {
+    (!points).then(|| {
         format!(
-            r#"the first line of the server instructions points at `read` with {{"operation":"schema"}}{}: {first:?}"#,
-            if guides { " and names skills.list and skills.get" } else { "" }
+            r#"the first line of the server instructions points at `read` with {{"operation":"schema"}}: {first:?}"#
+        )
+    })
+}
+
+/// What keeps the first line of the server's `instructions` from naming `skills.list` and `skills.get`, which a server at L2
+/// does (ATIP-0040 3.1): the clause of L2 alone, whether or not the line points at `schema`. `None` when it does.
+pub fn instructions_guides_problem(instructions: &str) -> Option<String> {
+    let first = instructions.split('\n').next().unwrap_or_default();
+    let names = first.contains("skills.list") && first.contains("skills.get");
+    (!names).then(|| {
+        format!(
+            "the first line of the server instructions names skills.list and skills.get: {first:?}"
         )
     })
 }
@@ -837,12 +847,14 @@ mod tests {
         );
         assert_eq!(tool_effect("write"), Some(Effect::Write));
         assert_eq!(tool_effect("members.get"), None);
+        assert_eq!(instructions_problem(&instructions("acme", Level::L1)), None);
+        assert_eq!(instructions_problem(&instructions("acme", Level::L2)), None);
+        assert!(instructions_problem("acme: call the tool `schema`").is_some());
         assert_eq!(
-            instructions_problem(&instructions("acme", Level::L2), true),
+            instructions_guides_problem(&instructions("acme", Level::L2)),
             None
         );
-        assert!(instructions_problem("acme: call the tool `schema`", false).is_some());
-        assert!(instructions_problem(&instructions("acme", Level::L1), true).is_some());
+        assert!(instructions_guides_problem(&instructions("acme", Level::L1)).is_some());
     }
 
     /// `members` with the destructive `members.purge` and the read `members.get`.

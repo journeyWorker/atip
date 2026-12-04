@@ -36,7 +36,7 @@ pub fn run(ctx: &mut Ctx<'_>) {
         if ctx.runs("L0.refusal-effects") {
             refusal_effects(ctx, answer);
         }
-        if ctx.runs("L1.answers") {
+        if ctx.runs("L0.answers") || ctx.runs("L1.answers") {
             rules(ctx, answer);
         }
     }
@@ -137,7 +137,7 @@ fn contract_problems(document: &Value) -> Vec<String> {
 /// holds no `null` outside `data`, and carries the contract and the minor. A schema finding that is a `null` or a marker
 /// is reported by its own check. An answer with no document at all is `L0.json-mode`'s on the CLI and `L0.envelope`'s on
 /// HTTP, whose body is the envelope (ATIP-0014 1.1, ATIP-0015 1.1), and on MCP, whose result carries it (ATIP-0013 1); a call of
-/// a tool that is none of the three is `L0.mcp-unknown-tool`'s.
+/// a tool that is none of the three is `L1.mcp-unknown-tool`'s.
 fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
     if answer.documents.is_empty() {
         if !answer.ended_early() {
@@ -199,7 +199,12 @@ fn envelope(ctx: &mut Ctx<'_>, answer: &Answer) {
             Shape::Envelope
         };
         if let Some(why) = atip::check::contract_problem(shape, document) {
-            ctx.fail_at("L0.envelope", answer, why);
+            // a stream line is a stream's, judged from L2 (ATIP-0045 1.1)
+            ctx.fail_at(
+                if stream { "L2.stream" } else { "L0.envelope" },
+                answer,
+                why,
+            );
         }
     }
     if let Some(tool) = answer.meta()["tool"].as_str() {
@@ -496,7 +501,7 @@ fn route(line: &str) -> Option<&'static str> {
     let family = rule.split('.').next().unwrap_or_default();
     match rule {
         // the checks that judge a route and the ids valid at it (`L0.unknown-operation`, `L0.bare`, `L1.collections`,
-        // `L0.unknown-argument`) own the lines about where an answer stopped
+        // `L1.unknown-argument`) own the lines about where an answer stopped
         "error.expected-differs"
         | "error.expected-missing"
         | "error.expected-unknown"
@@ -525,6 +530,13 @@ fn route(line: &str) -> Option<&'static str> {
             "error.hint" => "L1.steps",
             "error.batch-incomplete-without-data" => "L2.batch",
             "meta.work-on-refusal" => "L2.work",
+            "meta.operation-absent"
+            | "meta.operation-on-authentication"
+            | "meta.operation-on-not-found"
+            | "error.retry-after-not-retryable" => "L0.answers",
+            "error.field-unresolved" | "error.field-frame" | "error.field-not-object" => {
+                "L0.error-field"
+            }
             _ if rule.starts_with("error.field-") => "L1.error-field",
             _ => "L1.answers",
         },
@@ -532,11 +544,9 @@ fn route(line: &str) -> Option<&'static str> {
 }
 
 /// The document rules of `atip::check::envelope_problems` over `answer` in the context of the catalog and its request,
-/// each finding given to its owner (`L1.answers` for the rest). A stream is `L2.stream`'s.
+/// each finding given to its owner (`L1.answers` for the rest). A stream is `L2.stream`'s. The lines that need only the
+/// envelope and its request (`L0.answers`, `L0.error-field`) are judged without a catalog too.
 fn rules(ctx: &mut Ctx<'_>, answer: &Answer) {
-    let Some(catalog) = ctx.catalog.as_ref() else {
-        return;
-    };
     if answer.is_stream() || !answer.json_mode() {
         return;
     }
@@ -547,7 +557,14 @@ fn rules(ctx: &mut Ctx<'_>, answer: &Answer) {
         return;
     }
     let request = answer.request();
-    let lines = atip::check::envelope_problems(catalog, envelope, request.as_ref());
+    let lines = match ctx.catalog.as_ref() {
+        Some(catalog) => atip::check::envelope_problems(catalog, envelope, request.as_ref()),
+        None => atip::check::envelope_problems_without_catalog(
+            ctx.binding.as_str(),
+            envelope,
+            request.as_ref(),
+        ),
+    };
     for line in lines {
         let Some(owner) = route(&line) else {
             continue;
@@ -583,6 +600,10 @@ mod tests {
         );
         assert_eq!(
             route("error.field-unresolved: error: field /x does not resolve in the input document"),
+            Some("L0.error-field")
+        );
+        assert_eq!(
+            route("error.field-missing-argument: error: field /x names no argument"),
             Some("L1.error-field")
         );
         assert_eq!(
@@ -611,7 +632,8 @@ mod tests {
         );
         assert_eq!(
             route("meta.operation-absent: meta.operation is absent although an operation resolved"),
-            Some("L1.answers")
+            Some("L0.answers")
         );
+        assert_eq!(route("meta.tool: meta.tool a is not b"), Some("L1.answers"));
     }
 }

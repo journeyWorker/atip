@@ -3,6 +3,93 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## Crate atip (unreleased)
+
+- **A `list` that takes no `cursor` fails the catalog rules.** `cat.list-without-paging`: every `list` takes `limit` and
+  `cursor` (ATIP-0028 1.1). Paging is mandatory, as the text says; the catalog rules only refused a `cursor` without a
+  `limit`.
+- **`atip::check::envelope_problems_without_catalog`.** The rules of `envelope_problems` that need only the envelope
+  and its request (`meta.operation-absent`, `meta.operation-on-authentication`, `meta.operation-on-not-found`,
+  `error.retry-after-not-retryable`, `error.field-unresolved`, `error.field-frame`, `error.field-not-object`), for a
+  tool that answers no tree. A pointer the document lacks is not judged there when the error is a constraint's or has a
+  code of the tool's own, since only the declared constraints say which argument a caller may add (ATIP-0023 1.1).
+- **`atip::mcp::instructions_problem` takes the instructions alone.** Its second parameter (the L2 clause that the
+  first line names `skills.list` and `skills.get`) is the new `atip::mcp::instructions_guides_problem`, which the
+  checker applies from L2.
+
+## Checker atip-check (unreleased)
+
+The level of a rule is the level of the sentence it checks (D63). Built on the crate `atip` above. Eight rules change
+level (five by D63; the unknown tool of MCP, `L0.effects` and `L1.idempotency` by D65), eight are split; the checker
+has 95 rules, 7 more than 0.5.3. A rule that moves keeps its `kind` (the id without its level), and a rule split keeps
+it in both halves. An L2 run judges what it judged, apart from the `list` rule above: every judgement that moves stays
+at or below L2.
+
+| 0.5.3 | Unreleased | What changes |
+|---|---|---|
+| `L0.unknown-argument` | `L1.unknown-argument` | moves; CLI |
+| `L0.version` | `L1.version` | moves; CLI |
+| `L0.version-format` | `L1.version-format` | moves; CLI, SHOULD |
+| `L0.mcp-tools-list` | `L1.mcp-tools-list` | moves; MCP |
+| `L0.mcp-unknown-tool` | `L1.mcp-unknown-tool` | moves; MCP |
+| `L2.search` | `L1.search` | moves; SHOULD |
+| `L2.effects` | `L0.effects` | moves; cites ATIP-0008 1.1 (the definition of `read`) and 2 |
+| `L2.idempotency` | `L1.idempotency` | moves; it judges the class ATIP-0008 3.1 (L1) has an operation declare, so it follows that sentence to L1 |
+| `L0.unknown-operation` | `L0.unknown-operation`, `L1.unknown-operation` | L0: the code, a non-empty `expected`, no `meta.operation`, no `field`, `meta.schemaVersion` `1.0`. L1: `expected` is the root entries of the tree |
+| `L0.bare` | `L0.bare`, `L1.bare` | L0: `OPERATION_REQUIRED` and a non-empty `expected`. L1: `expected` is the root entries of the tree |
+| `L0.http-method` | `L0.http-method`, `L1.http-method` | L0: `405` with `Allow`; `OPTIONS` is `204` with `Allow` and `Accept-Query` where the route takes `QUERY`. L1: the `Link` to `openapi.json`, `Accept-Query` on every response of a `QUERY` route, the `POST` to `openapi.json` |
+| `L0.http-authentication` | `L0.http-authentication`, `L1.http-authentication` | L0: the `401` answers of the probe's route and of an unknown route. L1: the two `GET` of `openapi.json` |
+| `L0.envelope` | `L0.envelope`, `L2.stream` | the lines of a stream are judged by `L2.stream`; below L2 a stream line is skipped |
+| `L1.mcp-discover` | `L0.mcp-discover`, `L1.mcp-discover`, `L2.mcp-skills` | `server/discover` is answered at every level (ATIP-0012 2.3, 3.1). L0: a result of `resultType` `"complete"` with `supportedVersions`, `capabilities` and the caching hints. L1: the `tools` capability and the `instructions` pointer. L2: the clause that the first line of `instructions` names `skills.list` and `skills.get`, in `L2.mcp-skills` |
+| `L1.answers` | `L0.answers`, `L1.answers` | L0: the lines that need the envelope and its request (`meta.operation-absent`, `meta.operation-on-authentication`, `meta.operation-on-not-found`, `error.retry-after-not-retryable`), judged without a catalog. L1: those that need it |
+| `L1.error-field` | `L0.error-field`, `L1.error-field` | L0: `error.field-unresolved`, `error.field-frame`, `error.field-not-object`, judged without a catalog. L1: the pointers that need the declared arguments |
+
+Citations that change with no change of level or of judgement:
+
+| Rule | Cites |
+|---|---|
+| `L0.envelope` | ATIP-0001 1 |
+| `L0.refusal-effects` | ATIP-0002 3.1 |
+| `L0.unknown-operation` | ATIP-0002 4.1; ATIP-0001 1.5, 1.7; ATIP-0002 1.1 (`L1.unknown-operation`: ATIP-0018 1.2; ATIP-0033 1.1) |
+| `L0.bare` | ATIP-0002 4.1 (`L1.bare`: ATIP-0018 1.2; ATIP-0033 1.1) |
+| `L1.no-state` | ATIP-0022 2.1 |
+| `L1.answers` | ATIP-0001 1.5; ATIP-0021 1.1, 2.1 (`L0.answers`: ATIP-0001 1.5; ATIP-0002 1.1) |
+| `L1.error-field` | ATIP-0023 1.1; ATIP-0024 1.1 (`L0.error-field`: ATIP-0002 1.1) |
+| `L1.output-data` | ATIP-0022 5.3 |
+| `L1.mcp-discover` | ATIP-0040 3.1; ATIP-0012 3.1 (`L0.mcp-discover`: ATIP-0012 3.1) |
+| `L2.mcp-skills` | ATIP-0053 1, 2.1; ATIP-0040 3.1 |
+| `L2.mcp-tasks` | ATIP-0055 1.1, 2, 3.1 |
+| `L2.stream` | ATIP-0045 1, 1.1; ATIP-0048 1; ATIP-0054 1.1 |
+| `L0.http-content-type` | ATIP-0014 1.1; ATIP-0015 1.1; ATIP-0016 1 |
+| `L0.http-method` | ATIP-0038 1 step 4 (`L1.http-method`: ATIP-0037 2.2, 2.3; ATIP-0052 1.2) |
+| `L0.http-media-type`, `L0.http-query`, `L0.http-body`, `L0.http-order` | ATIP-0038 1 steps 6, 7, 10 and the order of 1 |
+| `L0.http-authentication` | ATIP-0017 1.1, 2.1, 2.2; ATIP-0038 1 steps 1, 3 and 5; ATIP-0038 1.3 (`L1.http-authentication`: ATIP-0052 1.2) |
+| `L0.mcp-result` | ATIP-0013 1, 2, 3.1 |
+| `L1.mcp-unknown-tool` | ATIP-0040 1.2; ATIP-0013 3.1 |
+| `L0.mcp-no-prompt` | ATIP-0012 1.1 |
+| `L0.outcome` | ATIP-0001 1.2; ATIP-0002 1.3; ATIP-0011 1.1; ATIP-0014 3; ATIP-0013 3.1, 3.2 |
+| `L0.mcp-revision` | ATIP-0012 1.1, 2.1, 2.2, 2.4 |
+| `L1.http-openapi` | ATIP-0052 1.1, 1.2 |
+| `L2.destructive-preview`, `L2.dry-run` | no longer cite ATIP-0008 2, a sentence of level L0 |
+| `L0.effects` | ATIP-0008 1.1, 2 |
+| `L1.idempotency` | ATIP-0008 3.1 |
+
+- **The size bound of an L0 HTTP server.** `L0.http-too-large` read `input.maxBytes` of an operation document, which only an
+  L1 tool answers, so an L0 server with no tree stayed `unprovided`. The fixture's `serve.http` entry takes `maxBytes`,
+  the bound of the probe's operation in bytes, and the rule reads it where the tool answers no operation document
+  (ATIP-0019 6.1). With neither the rule is `unprovided` as before.
+- **`L0.answers` and `L0.error-field` judge a tool that answers no tree.** The function returned when the run had no
+  catalog, so an L0 tool was never judged on them. A tool whose answers lack `meta.operation` after the operation
+  resolved, or whose `error.field` does not resolve in the request, now fails them at L0.
+- **`L1.catalog` refuses a `list` with no `cursor`** through the crate's new `cat.list-without-paging` (ATIP-0028 1.1).
+- **What a claim at each level now judges.** Rules a run at L0 no longer runs: an unknown option is refused,
+  `--version`, `tools/list` equal to the derivation, `expected` equal to the tree, the `Link` to `openapi.json`,
+  `Accept-Query` on every response of a `QUERY` route, `openapi.json` under a credential, the lines of a stream.
+  Rules it newly runs: `L0.mcp-discover` (MCP), `L0.answers`, `L0.error-field`, and `L0.effects` (the text flags
+  `--help` and `--version`; its reads need a tree, so a tool without one gets `unsupported` for them). An L1 run newly
+  runs `L1.idempotency` with `--deep`, a MUST that can fail (it was `L2.idempotency`; it needs a tree), and `L1.search`,
+  a SHOULD that is an advisory and never a failure. An L2 run judges what it judged.
+
 ## Crate atip 0.4.2 (2026-12-04)
 
 - **A batch item's `data` may follow any of the operation's single outputs.** `batch.item-data` checked every item
