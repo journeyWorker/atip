@@ -64,15 +64,11 @@ function collect(): StatusData {
     minorsFile,
     packageFile,
   ].sort()
-  const hash = createHash("sha256")
   const specs: Spec[] = []
   const packages: Package[] = []
   let minors: OpenMinor[] = []
   for (const file of files) {
-    const bytes = readFileSync(join(repo, file))
-    // Length-prefix each path and content so file boundaries are unambiguous even for arbitrary bytes.
-    hash.update(`${Buffer.byteLength(file)}:${file}${bytes.length}:`).update(bytes)
-    const text = bytes.toString("utf8")
+    const text = readFileSync(join(repo, file), "utf8")
     if (file === minorsFile) {
       minors = readMinors(text)
     } else if (file === packageFile) {
@@ -88,7 +84,15 @@ function collect(): StatusData {
     }
   }
   packages.sort((a, b) => Number(a.file === packageFile) - Number(b.file === packageFile) || a.name.localeCompare(b.name, "en"))
-  return { sourceDigest: `sha256:${hash.digest("hex")}`, specs, packages, minors }
+  // The digest covers what the page shows, not the files' bytes: a wording edit in a specification leaves it alone, so two
+  // pull requests that edit different specifications do not conflict on the stamp.
+  const shown = {
+    specs: specs.map(({ file, header, part, revision }) => [file, header.id, header.title, part, header["x-level"] ?? null, header.status, header.requirement, revision]),
+    packages: packages.map(({ name, version, file }) => [name, version, file]),
+    minors: minors.map(({ wire, minor, total, candidates }) => [wire, minor, total, candidates]),
+  }
+  const sourceDigest = `sha256:${createHash("sha256").update(JSON.stringify(shown)).digest("hex")}`
+  return { sourceDigest, specs, packages, minors }
 }
 
 function render({ sourceDigest, specs, packages, minors }: StatusData): string {
