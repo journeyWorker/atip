@@ -5,9 +5,10 @@
 use clap::{value_parser, Arg, ArgAction, Command};
 use serde_json::{json, Value};
 
+use atip::check::catalog_problems;
 use atip::doc::{Constraint, Level, ValueType};
 use atip::project::{help_line, point_help_at_schema, schema_command};
-use atip::{ArgRow, Op, Problem, Projection, Table};
+use atip::{ArgRow, Collection, Op, Problem, Projection, Table};
 
 /// A one-operation tool (`tool run`) at L1: the operation's command, and its row, with an output and the examples given.
 fn tool(run: Command, row: Op) -> Result<Projection, Problem> {
@@ -368,4 +369,72 @@ fn the_first_line_of_help_names_schema_and_at_l2_the_guide() {
             "{help}"
         );
     }
+}
+
+/// `prompts get`: an operation on one item whose `id` is an operand clap does not require (`approaches/rust.md` 4), and the row of
+/// the table that says whether the tool wants it required.
+fn prompts_get(row: Op) -> Result<Projection, Problem> {
+    let root = Command::new("tool")
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .global(true)
+                .action(ArgAction::SetTrue),
+        )
+        .subcommand(
+            Command::new("prompts").about("Prompts").subcommand(
+                Command::new("get")
+                    .about("Show a prompt")
+                    .arg(Arg::new("id").help("Which prompt")),
+            ),
+        )
+        .subcommand(schema_command());
+    Table::new("tool", "0.1.0", Level::L1)
+        .schema_example("prompts.get")
+        .collection("prompts", Collection::new().item("Bundle"))
+        .op("prompts.get", row)
+        .project(&root)
+}
+
+fn bundle_row() -> Op {
+    Op::read()
+        .report("Bundle")
+        .schema("Bundle", json!({ "type": "object" }))
+        .example(json!({ "id": "reviewer@1.0" }))
+}
+
+#[test]
+fn the_id_of_an_operation_on_an_item_is_required_though_neither_clap_nor_the_table_says_so() {
+    let projection = prompts_get(bundle_row()).expect("the projection");
+    let id = projection
+        .operations
+        .iter()
+        .find(|operation| operation.operation == "prompts.get")
+        .and_then(|operation| {
+            serde_json::to_value(&operation.arguments)
+                .expect("arguments serialize")
+                .as_array()
+                .and_then(|arguments| arguments.iter().find(|a| a["name"] == "id").cloned())
+        })
+        .expect("the id argument");
+    assert_eq!(id["required"], true, "{id}");
+    // the registry rows are the tool's to add: the catalog rules on the operations are what the issue is about
+    let rules: Vec<String> = catalog_problems(&projection.catalog)
+        .into_iter()
+        .filter(|problem| problem.starts_with("cat."))
+        .collect();
+    assert!(rules.is_empty(), "{rules:?}");
+}
+
+#[test]
+fn a_table_row_cannot_make_the_id_of_an_operation_on_an_item_optional() {
+    let row = bundle_row().argument("id", ArgRow::new().required(false));
+    let problem = prompts_get(row).expect_err("a refusal");
+    assert!(matches!(problem, Problem::Table { .. }), "{problem}");
+    let words = problem.to_string();
+    assert!(
+        words.contains("`prompts.get`") && words.contains("`id`"),
+        "{words}"
+    );
+    assert!(words.contains("ATIP-0018 1.4"), "{words}");
 }
