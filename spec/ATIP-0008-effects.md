@@ -21,11 +21,13 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 1. Effects
 
-1.1. At L1, every operation declares an **effect**:
+1.1. The **effect** of an operation is one of:
 
 - `read`: makes no change to state the tool or its user owns (beyond any incidental effect declared in `effectNote`).
 - `write`: creates or updates state.
 - `destructive`: deletes or overwrites data others depend on, or makes a change that is costly or impossible to undo.
+
+At L1, every operation declares its effect.
 
 ## 2. Operations that make no effect
 

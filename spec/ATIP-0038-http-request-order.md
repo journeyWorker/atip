@@ -53,6 +53,6 @@ route is answered at the place of step 2 with `401 Unauthorized`, `AUTHENTICATIO
 
 ## 2. Bodies without a declared length
 
-A body that declares no `Content-Length` (a chunked body) is read until it ends or until `input.maxBytes + 1` bytes have
+A body that declares no `Content-Length` (a chunked body) is read until it ends or until one byte more than the bound has
 arrived. In the second case the server stops reading, refuses with step 9 (`413`) and SHOULD close the connection
 (`Connection: close`), as it should after a `413` given on a declared `Content-Length` without reading the body.

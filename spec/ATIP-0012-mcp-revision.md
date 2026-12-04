@@ -9,7 +9,7 @@ depends: []
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the MCP revision, the protocol fields of every request and `server/discover`, moved from the MCP binding without a change of rule"}
-  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "an MCP server at L0 maps results and framing failures and answers `tools/call` with the envelope; `server/discover`, `tools/list` and the umbrella tools are answered from L1"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "an MCP server at L0 maps results and framing failures, answers `tools/call` with the envelope and answers `server/discover`; the `instructions` and `capabilities.tools` of its result, `tools/list` and the umbrella tools are L1"}
 ---
 
 # ATIP-0012: MCP revision
@@ -44,9 +44,9 @@ of a server that supports only per-request metadata. The server keeps nothing fr
 with the JSON-RPC error `-32022` (`UnsupportedProtocolVersion`), `error.data` `{"supported": ["2026-07-28"],
 "requested": "<the version asked for>"}`, and is not processed further.
 
-2.3. **Methods.** At L1, the server answers `server/discover` (3.1), `tools/list` (ATIP-0040 4) and `tools/call` through the umbrella tools
+2.3. **Methods.** The server answers `server/discover` (3.1) at every level. At L1, it also answers `tools/list` (ATIP-0040 4) and `tools/call` through the umbrella tools
 (ATIP-0039, ATIP-0040 1). At L0, the server answers `tools/call` with the response envelope and the outcome as ATIP-0013 maps them, and
-answers the framing failures of 2.4 as that table gives them; no other method is asked of it. At L2, the server also answers the methods of the Skills extension and resources (`skills/list`, `skills/get`,
+answers the framing failures of 2.4 as that table gives them. At L2, the server also answers the methods of the Skills extension and resources (`skills/list`, `skills/get`,
 `resources/list`, `resources/templates/list`, `resources/read`, ATIP-0053 1) and, when the server offers an `async` operation,
 the methods of the Tasks extension (`tasks/get`, `tasks/update`, `tasks/cancel`, `subscriptions/listen`, ATIP-0055 2). A request
 method the server does not offer is answered with the JSON-RPC error `-32601` (`Method not found`). A notification from the client gets no
@@ -64,11 +64,11 @@ answer.
 
 ## 3. `server/discover`
 
-3.1. **`server/discover`.** At L1, the server answers `server/discover` (a request with only the protocol fields of section 2 in
-its params) with a result that has `resultType: "complete"`, `supportedVersions: ["2026-07-28"]`, `capabilities`, the
-`instructions` of ATIP-0040 3.1, `_meta["io.modelcontextprotocol/serverInfo"]` (the tool's name and version), and the caching
+3.1. **`server/discover`.** The server answers `server/discover` (a request with only the protocol fields of section 2 in
+its params) with a result that has `resultType: "complete"`, `supportedVersions: ["2026-07-28"]`, `capabilities`,
+`_meta["io.modelcontextprotocol/serverInfo"]` (the tool's name and version), and the caching
 hints MCP requires of it (`cacheScope: "public"`, since the result names no caller, and `ttlMs`, an integer of at least
-`0` chosen by the deployment):
+`0` chosen by the deployment). At L1, the result also has the `instructions` of ATIP-0040 3.1 and:
 
 - At L1, `capabilities` holds `tools: {}` (the list is that of the catalog the server serves, which does not change while
   the server runs, so there is no `listChanged`).

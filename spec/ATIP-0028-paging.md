@@ -23,7 +23,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 1.1. **List response shape and `meta.page`.** On every binding, a `list` operation (ATIP-0018 1.5) returns its items in
 `data.items` (`data: {"items": [...]}`) and its pagination metadata in `meta.page`. Every `list` operation declares the reserved control
-arguments `limit` and `cursor`, and optionally `all` (ATIP-0019 4.1); so does any other operation that pages its output, and it carries `meta.page`:
+arguments `limit` and `cursor`, and optionally `all` (ATIP-0019 4.1). Any other operation that pages its output declares them too and carries `meta.page`:
 
 - `returned` (REQUIRED): non-negative integer count of items in this page.
 - `nextCursor` (OPTIONAL): opaque non-empty string token, present if and only if more items follow.
