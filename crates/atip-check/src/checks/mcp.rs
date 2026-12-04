@@ -53,16 +53,16 @@ fn base_of(ctx: &Ctx<'_>, id: &str) -> Map<String, Value> {
 
 /// Runs the checks of the MCP binding that send calls of their own, before the core's input checks.
 pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
-    if ctx.runs("L0.mcp-tools-list") {
+    if ctx.runs("L1.mcp-tools-list") {
         tools_list(ctx)?;
     }
-    if ctx.runs("L0.mcp-unknown-tool") {
+    if ctx.runs("L1.mcp-unknown-tool") {
         unknown_tool(ctx)?;
     }
     if ctx.runs("L0.mcp-revision") {
         revision(ctx)?;
     }
-    if ctx.runs("L1.mcp-discover") {
+    if ctx.runs("L0.mcp-discover") || ctx.runs("L1.mcp-discover") {
         discover(ctx)?;
     }
     if ctx.runs("L1.mcp-resolution") {
@@ -131,7 +131,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
 /// What breaks the tool result of ATIP-0013 1 in `exchange`: a call of an umbrella tool answers a JSON-RPC result
 /// (not an error) of `resultType` `"complete"` whose `structuredContent` is the envelope and whose `content` is one text
 /// block holding the same JSON; no `nextCursor`; nothing but JSON-RPC messages on stdout. The JSON-RPC error of an unknown tool is
-/// `L0.mcp-unknown-tool`'s; an unhandled crash's `-32603` leaves no envelope, which `L0.envelope` reports.
+/// `L1.mcp-unknown-tool`'s; an unhandled crash's `-32603` leaves no envelope, which `L0.envelope` reports.
 fn result_problems(exchange: &Exchange) -> Vec<String> {
     let mut out: Vec<String> = exchange
         .stray
@@ -195,7 +195,7 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
     out
 }
 
-/// `L0.mcp-tools-list`: `tools/list` is the list of ATIP-0040 4: `read`, `write`, `destructive` in that order, those
+/// `L1.mcp-tools-list`: `tools/list` is the list of ATIP-0040 4: `read`, `write`, `destructive` in that order, those
 /// with an operation in the catalog, each with its description, its `inputSchema` whose `operation` is an `enum` of the
 /// ids of its effect in the order of the catalog, the shared `outputSchema` and the annotations of ATIP-0040 Table T3b, nothing
 /// else (no `title`, no `execution`, no `openWorldHint`); the result of `resultType` `"complete"`, with no
@@ -204,7 +204,7 @@ fn result_problems(exchange: &Exchange) -> Vec<String> {
 /// environment (the credential over stdio) and neither `tools/list` nor `schema` adds any, so both are answered to the
 /// same caller.
 fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L0.mcp-tools-list";
+    const ID: &str = "L1.mcp-tools-list";
     let state = state(ctx);
     let exchange = ctx.mcp().rpc(&Raw::method("tools/list"), state)?;
     let detail =
@@ -290,11 +290,11 @@ fn tools_list(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L0.mcp-unknown-tool`: a `tools/call` of a name that is none of the three tools, an operation id among them, is the
+/// `L1.mcp-unknown-tool`: a `tools/call` of a name that is none of the three tools, an operation id among them, is the
 /// JSON-RPC error `-32602` whose `data` is the failure envelope `OPERATION_NOT_FOUND`, refused, `expected` the three
 /// names, and no result (ATIP-0040 1.2, ATIP-0013 Table T3).
 fn unknown_tool(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L0.mcp-unknown-tool";
+    const ID: &str = "L1.mcp-unknown-tool";
     for name in ["nosuch_tool", "schema"] {
         let answer = send(ctx, &Raw::call(name, json!({"operation": "schema"})))?;
         for problem in unknown_tool_problems(&answer) {
@@ -403,18 +403,20 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
-/// `supportedVersions`, the `tools` capability and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`), and
-/// the first line of its `instructions` points at `read` with `{"operation":"schema"}`, at L2 naming `skills.list` and
-/// `skills.get` too; at L2 `capabilities` also holds `resources`, the Skills extension and, when an operation is `async`, the Tasks
-/// extension (ATIP-0040 3.1, ATIP-0012 3.1, ATIP-0053 2.1, ATIP-0055 3.1).
+/// `L0.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
+/// `supportedVersions`, with `capabilities` and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`)
+/// (ATIP-0012 3.1). `L1.mcp-discover`: the `tools` capability, and the first line of its `instructions` points at `read`
+/// with `{"operation":"schema"}` (ATIP-0040 3.1, ATIP-0012 3.1). What the discovery of an L2 server adds is
+/// `L2.mcp-skills`' and `L2.mcp-tasks`'.
 fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L1.mcp-discover";
+    const BASE: &str = "L0.mcp-discover";
+    const TOOLS: &str = "L1.mcp-discover";
     let state = state(ctx);
     let exchange = ctx.mcp().rpc(&Raw::method("server/discover"), state)?;
-    let mut problems = Vec::new();
+    let mut base = Vec::new();
+    let mut tools = Vec::new();
     match exchange.result() {
-        None => problems.push(format!(
+        None => base.push(format!(
             "server/discover answered no result: {}",
             exchange
                 .error
@@ -423,43 +425,47 @@ fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
         )),
         Some(result) => {
             if result["resultType"] != "complete" {
-                problems.push(format!(
+                base.push(format!(
                     "resultType is {}, not \"complete\"",
                     result["resultType"]
                 ));
             }
             if result["supportedVersions"] != json!([atip::mcp::REVISION]) {
-                problems.push(format!(
+                base.push(format!(
                     "supportedVersions is {}, not [\"{}\"]",
                     result["supportedVersions"],
                     atip::mcp::REVISION
                 ));
             }
-            if !result["capabilities"]["tools"].is_object() {
-                problems.push("capabilities declares no tools".to_string());
+            if !result["capabilities"].is_object() {
+                base.push("the result has no capabilities".to_string());
+            } else if !result["capabilities"]["tools"].is_object() {
+                tools.push("capabilities declares no tools".to_string());
             }
             if result["cacheScope"] != "public" || result["ttlMs"].as_u64().is_none() {
-                problems.push(format!(
+                base.push(format!(
                     "the caching hints are ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\"",
                     result["ttlMs"], result["cacheScope"]
                 ));
             }
             match result["instructions"].as_str() {
-                None => problems.push("the result has no instructions".to_string()),
+                None => tools.push("the result has no instructions".to_string()),
                 Some(text) => {
-                    problems.extend(atip::mcp::instructions_problem(text, ctx.level >= 2));
+                    tools.extend(atip::mcp::instructions_problem(text));
                 }
             }
         }
     }
-    for problem in problems {
-        ctx.fail(
-            ID,
-            Detail::new("mcp-discover", format!("server/discover: {problem}"))
-                .with_mcp(exchange.rendering()),
-        );
+    for (id, problems) in [(BASE, base), (TOOLS, tools)] {
+        for problem in problems {
+            ctx.fail(
+                id,
+                Detail::new("mcp-discover", format!("server/discover: {problem}"))
+                    .with_mcp(exchange.rendering()),
+            );
+        }
+        ctx.judged(id);
     }
-    ctx.judged(ID);
     Ok(())
 }
 
@@ -598,7 +604,7 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
     } else {
         "read"
     };
-    // the unknown tool alone is `L0.mcp-unknown-tool`'s: the pair is judged only where the server answers it right
+    // the unknown tool alone is `L1.mcp-unknown-tool`'s: the pair is judged only where the server answers it right
     let single = send(
         ctx,
         &Raw::call("nosuch_tool", json!({"operation": "schema"})),
@@ -1142,7 +1148,8 @@ fn skill_file_problems(file: &str, id: &str, description: &str, text: &str) -> V
 }
 
 /// `L2.mcp-skills`: the guides of `skills.list` and `skills.get` through `read` are served by the Skills extension and
-/// `resources` (ATIP-0053 1): `server/discover` declares both; `skills/list` holds one entry per guide in order, its
+/// `resources` (ATIP-0053 1, 2.1): `server/discover` declares both and the first line of its `instructions` names
+/// `skills.list` and `skills.get` (ATIP-0040 3.1); `skills/list` holds one entry per guide in order, its
 /// frontmatter and a static manifest whose `digest` and `size` are those of the file `resources/read` serves, the
 /// `SKILL.md` of the guide's text; `skills/get` answers the same entry; `resources/list` lists each file and
 /// `resources/templates/list` none; an unknown skill or resource is `-32602`.
@@ -1169,6 +1176,13 @@ fn skills(ctx: &mut Ctx<'_>) -> Res<()> {
                 atip::mcp::SKILLS
             ),
         );
+    }
+    if let Some(problem) = discover
+        .result()
+        .and_then(|result| result["instructions"].as_str())
+        .and_then(atip::mcp::instructions_guides_problem)
+    {
+        fail_rpc(ctx, ID, &discover, format!("server/discover: {problem}"));
     }
     let listed = send(
         ctx,

@@ -769,7 +769,17 @@ fn clap_refusal(error: &clap::Error, args: &[String]) -> Reply {
     let words = path_words(args);
     let resolved = match help::resolve(catalog, &words) {
         Ok(resolved) => resolved,
-        Err(error) => return failure(None, error),
+        Err(mut error) => {
+            if seeded("notFoundExpectedShort")
+                && words.len() == 1
+                && error.expected_values().len() >= 2
+            {
+                let mut expected = error.expected_values().to_vec();
+                expected.pop();
+                error = error.expected(expected);
+            }
+            return failure(None, error);
+        }
     };
     let id = resolved_id(&resolved);
     let invalid = |reason: &'static str, message: String| {
@@ -931,6 +941,14 @@ fn answer(mut args: Vec<String>) -> Reply {
                     Error::core("OPERATION_NOT_FOUND", "nothing named").expected(["status"]),
                 );
             }
+            if collection.is_none()
+                && error.expected_values().len() >= 2
+                && (seeded("bareExpectedShort") && error.code() == "OPERATION_REQUIRED")
+            {
+                let mut expected = error.expected_values().to_vec();
+                expected.pop();
+                error = error.expected(expected);
+            }
             if seeded("collectionExpectedShort")
                 && collection.is_some()
                 && error.expected_values().len() >= 2
@@ -1074,6 +1092,12 @@ fn work_id() -> String {
 fn run(operation: &str, request: &atip::input::Request, flags_only: bool) -> Reply {
     let args = &request.arguments;
     let result = match operation {
+        "schema" if seeded("noTree") => {
+            return failure(
+                None,
+                Error::core("OPERATION_NOT_FOUND", "no operation schema").expected(["status"]),
+            );
+        }
         "schema" => {
             let reply = schema(args);
             if seeded("schemaWrites") && matches!(&reply, Reply::One(envelope) if envelope.ok()) {
@@ -1838,6 +1862,17 @@ fn postprocess(envelope: &mut Value) {
         if seeded("contractVersion21") {
             envelope["meta"]["contractVersion"] = json!("2.1");
         }
+    }
+    if seeded("statusNoOperation") && operation == "status" && envelope["ok"] == true {
+        if let Some(meta) = envelope["meta"].as_object_mut() {
+            meta.remove("operation");
+        }
+    }
+    if seeded("toolVersionDiffers") && operation == "items.get" && envelope["ok"] == true {
+        envelope["meta"]["toolVersion"] = json!("0.0.0");
+    }
+    if seeded("missingFieldWrong") && envelope["error"]["reason"] == "MISSING_ARGUMENT" {
+        envelope["error"]["field"] = json!("/nosuch");
     }
     if seeded("noOperationOnSuccess") && operation == "items.get" && envelope["ok"] == true {
         if let Some(meta) = envelope["meta"].as_object_mut() {

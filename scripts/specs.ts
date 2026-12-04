@@ -981,5 +981,5 @@ const main = () => {
   if (problems.length > 0) process.exit(1)
 }
 
-export { readSource, fixtureProblems }
+export { readSource, fixtureProblems, dirRoot, loadSpecs, withoutCode, levelOf, LEVEL_PHRASE, LEVEL_TOKEN }
 if (import.meta.main) main()

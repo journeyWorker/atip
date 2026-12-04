@@ -40,7 +40,9 @@ use serde_json::{Map, Value};
 
 pub use argv::{parse_argv, render_cli_forms, ParsedArgv};
 pub use catalog_rules::catalog_problems;
-pub use envelope_rules::{contract_problem, envelope_problems, stream_problems};
+pub use envelope_rules::{
+    contract_problem, envelope_problems, envelope_problems_without_catalog, stream_problems,
+};
 pub use examples::{
     cli_input_problems, core_file_problems, exchange_file_problems, is_foreign, REFERENCE_TOOL,
 };

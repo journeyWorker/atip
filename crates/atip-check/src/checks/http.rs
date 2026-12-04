@@ -277,10 +277,12 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
         ctx,
         &[
             "L0.http-method",
+            "L1.http-method",
             "L0.http-media-type",
             "L0.http-query",
             "L0.http-body",
             "L0.http-authentication",
+            "L1.http-authentication",
             "L0.http-too-large",
             "L0.http-order",
         ],
@@ -288,7 +290,7 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
         return Ok(());
     };
     let mut singles = Singles::default();
-    if ctx.runs("L0.http-method") {
+    if ctx.runs("L0.http-method") || ctx.runs("L1.http-method") {
         singles.method = method(ctx, &probe)?;
     }
     if ctx.runs("L0.http-media-type") {
@@ -300,12 +302,13 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L0.http-body") {
         singles.not_json = body(ctx, &probe)?;
     }
-    if ctx.runs("L0.http-authentication") {
+    if ctx.runs("L0.http-authentication") || ctx.runs("L1.http-authentication") {
         (singles.credential, singles.caller) = authentication(ctx, &probe)?;
     }
     let max = ctx
         .op(&probe.body_operation)
-        .and_then(|op| op["input"]["maxBytes"].as_u64());
+        .and_then(|op| op["input"]["maxBytes"].as_u64())
+        .or_else(|| ctx.http().max_bytes());
     if ctx.runs("L0.http-too-large") {
         singles.size = too_large(ctx, &probe, max)?;
     }
@@ -368,11 +371,13 @@ fn allow_problems(answer: &Answer, want: Option<&BTreeSet<String>>, refused: &st
 }
 
 /// `L0.http-method`: a method no operation of the route takes is `405` with `Allow` the methods it takes,
-/// `INPUT_INVALID` reason `SYNTAX` at `""` (ATIP-0038 Table T10 step 4); `OPTIONS` is `204` with `Allow`, `Accept-Query` when
-/// the route takes `QUERY` and the `Link` of the OpenAPI document (ATIP-0037 2.3); from L1, a `POST` to
-/// `openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS` (ATIP-0052 1).
+/// `INPUT_INVALID` reason `SYNTAX` at `""` (ATIP-0038 Table T10 step 4); `OPTIONS` is `204` with `Allow` and `Accept-Query`
+/// when the route takes `QUERY`. `L1.http-method`: the `OPTIONS` answer carries the `Link` of the OpenAPI document
+/// (ATIP-0037 2.3), a `POST` to `openapi.json` is `405` with `Allow: GET, HEAD, OPTIONS`, and every response of a route that
+/// takes `QUERY` carries `Accept-Query` (ATIP-0052 1.2).
 fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     const ID: &str = "L0.http-method";
+    const TREE: &str = "L1.http-method";
     let want = route_methods(ctx, &probe.target);
     let mut raw = probe.get();
     raw.method = "PUT".to_string();
@@ -386,11 +391,12 @@ fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
     options.method = "OPTIONS".to_string();
     let answer = send(ctx, &options)?;
     let mut problems = Vec::new();
+    let mut link_problems = Vec::new();
     if status(&answer) == Some(204) {
         problems.extend(allow_problems(&answer, want.as_ref(), "PUT"));
         let link = header(&answer, "link").unwrap_or_default();
         if !(link.contains("openapi.json") && link.contains("rel=\"service-desc\"")) {
-            problems.push(format!(
+            link_problems.push(format!(
                 "{} answered Link {link:?}, not <{{base}}/{{surface}}/openapi.json>; rel=\"service-desc\"",
                 answer.rendering()
             ));
@@ -413,6 +419,9 @@ fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
         ));
     }
     expect(ctx, ID, &answer, problems);
+    if ctx.runs(TREE) {
+        expect(ctx, TREE, &answer, link_problems);
+    }
     if ctx.level >= 1 {
         let surface = ctx.http().surface().to_string();
         let openapi = Raw::new("POST", format!("/{surface}/openapi.json"), None).json(&b"{}"[..]);
@@ -422,7 +431,7 @@ fn method(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<bool> {
         if status(&answer) == Some(405) {
             problems.extend(allow_problems(&answer, Some(&want), "POST"));
         }
-        expect(ctx, ID, &answer, problems);
+        expect(ctx, TREE, &answer, problems);
     }
     Ok(held)
 }
@@ -624,17 +633,20 @@ fn rendered_raw(ctx: &mut Ctx<'_>, id: &str) -> Option<Raw> {
 /// `L0.http-authentication`: with the fixture's credential made invalid, the probe is `401` with
 /// `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` (ATIP-0038 Table T10 step 1); without a credential an operation the
 /// fixture does not list as open is `401`, reason `MISSING`, an open one is not refused for want of one, and an unknown
-/// route is `401` where any operation requires a caller, each closed `401` the same answer (steps 2, 3 and 5, ATIP-0017 2.1). `GET openapi.json` with the invalid credential is `401` too, and without one answers where `schema`
-/// does. Every `401` carries `WWW-Authenticate` ([`judge`]). Without credentials in the fixture the deployment takes
+/// route is `401` where any operation requires a caller, each closed `401` the same answer (steps 3 and 5, ATIP-0017 2.1, ATIP-0038 1.3). `L1.http-authentication`: `GET openapi.json` with the invalid credential is
+/// `401` too, and without one answers where `schema` does (ATIP-0052 1.2). Every `401` carries `WWW-Authenticate` ([`judge`]). Without credentials in the fixture the deployment takes
 /// none, which no catalog says: `unsupported`. The steps that held: the invalid credential, and the probe without one.
 fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
     const ID: &str = "L0.http-authentication";
+    const TREE: &str = "L1.http-authentication";
     if !ctx.http().has_credentials() {
-        ctx.set(ID, CheckResult::Unsupported);
-        ctx.note(
-            ID,
-            "the fixture's serve entry gives no credentials: the deployment takes none",
-        );
+        for id in [ID, TREE] {
+            ctx.set(id, CheckResult::Unsupported);
+            ctx.note(
+                id,
+                "the fixture's serve entry gives no credentials: the deployment takes none",
+            );
+        }
         return Ok((false, false));
     }
     let open: Vec<String> = ctx.http().open().to_vec();
@@ -715,8 +727,11 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
         let problems = alike_problems(&refused, &answer, &id);
         expect(ctx, ID, &refused, problems);
     }
-    // The discovery routes: an invalid credential is refused there too, and a request without one answers where `schema`
-    // does.
+    // The discovery routes, an L1 matter (ATIP-0052 1.2): an invalid credential is refused there too, and a request
+    // without one answers where `schema` does.
+    if !ctx.runs(TREE) {
+        return Ok((credential, caller && !probe_open));
+    }
     let discovery = |credential: Credential| {
         let mut raw = Raw::new("GET", format!("/{surface}/openapi.json"), None);
         raw.credential = credential;
@@ -735,7 +750,7 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
         "AUTHENTICATION_REQUIRED",
         &["INVALID", "EXPIRED"],
     );
-    expect(ctx, ID, &answer, problems);
+    expect(ctx, TREE, &answer, problems);
     let answer = ctx.http().send_raw(&discovery(Credential::Absent), state)?;
     let problems = if open.iter().any(|id| id == "schema") {
         if status(&answer) == Some(200) {
@@ -751,7 +766,7 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
         ctx.seen(&answer);
         refusal_problems(&answer, 401, "AUTHENTICATION_REQUIRED", &["MISSING"])
     };
-    expect(ctx, ID, &answer, problems);
+    expect(ctx, TREE, &answer, problems);
     Ok((credential, caller && !probe_open))
 }
 
@@ -769,7 +784,8 @@ fn padded(length: u64, json: bool) -> Vec<u8> {
     text.into_bytes()
 }
 
-/// `L0.http-too-large`: a body of `input.maxBytes` + 1 bytes is `413` with `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`,
+/// `L0.http-too-large`: a body of the bound (`input.maxBytes`, or the fixture's `serve.http.maxBytes` where the tool
+/// answers no operation document) + 1 bytes is `413` with `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`,
 /// at `""`, and so is a request whose `Content-Length` says so before any of the body is sent, and one whose body has no
 /// length (chunked) and is longer than the bound (ATIP-0019 6.1, ATIP-0038 Table T10 step 9, ATIP-0038 2); each carries
 /// `Connection: close`. `true` when the first held.
@@ -781,7 +797,7 @@ fn too_large(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>) -> Res<bool> {
             Detail::new(
                 "missing-fixture-entry",
                 format!(
-                    "{} has no operation document with input.maxBytes",
+                    "{} has no operation document with input.maxBytes, and the fixture's serve.http.maxBytes gives no bound",
                     probe.body_operation
                 ),
             ),
@@ -1155,7 +1171,7 @@ fn is_discovery(operation: &str) -> bool {
 /// The checks of the HTTP binding over every answer of the run: the status of ATIP-0014 Table T3 and the `201` with `Location`
 /// of ATIP-0014 2 (`L0.http-status`, a success of accepted work `L2.http-accepted`), the media type (ATIP-0014 1.1, ATIP-0015 1.1),
 /// the problem body (ATIP-0015 1.1) and `Cache-Control` (ATIP-0016 1) (`L0.http-content-type`), `Accept-Query` on a route that
-/// takes `QUERY` (ATIP-0014 3, `L0.http-method`), `WWW-Authenticate` on a `401` (ATIP-0017 2, `L0.http-authentication`), and the
+/// takes `QUERY` (ATIP-0014 3, ATIP-0052 1.2, `L1.http-method`), `WWW-Authenticate` on a `401` (ATIP-0017 2, `L0.http-authentication`), and the
 /// framing of an event stream (`L2.http-sse`).
 pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
     let Some(exchange) = answer.http() else {
@@ -1234,14 +1250,14 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
         }
     }
     let missing_caller = response.status == 401 && answer.reason() == Some("MISSING");
-    if ctx.runs("L0.http-method") && !missing_caller {
+    if ctx.runs("L1.http-method") && !missing_caller {
         let path = exchange.request.target.clone();
         let base_len = path.find(&format!("/{surface}")).unwrap_or(0);
         let takes_query =
             route_methods(ctx, &path[base_len..]).is_some_and(|methods| methods.contains("QUERY"));
         if takes_query && response.header("accept-query") != Some(atip::http::JSON) {
             ctx.fail_at(
-                "L0.http-method",
+                "L1.http-method",
                 answer,
                 format!(
                     "{} answered without Accept-Query: application/json, though its route takes QUERY",

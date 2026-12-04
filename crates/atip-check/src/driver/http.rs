@@ -787,6 +787,11 @@ impl HttpDriver {
         &self.serve.open
     }
 
+    /// The bound on a request body the fixture gives for a tool that answers no operation document.
+    pub fn max_bytes(&self) -> Option<u64> {
+        self.serve.max_bytes
+    }
+
     /// The server of the shared sequence, started at the first request that needs it.
     fn shared_server(&mut self) -> Result<usize, RunError> {
         let (number, root, _) = self.runner.shared_sequence()?;

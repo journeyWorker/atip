@@ -143,9 +143,14 @@ fn handle(line: &str) {
 /// The result of `server/discover`; with `mcpInstructionsOld`, instructions that point at a tool named `schema`.
 fn discover() -> Value {
     let mut result = atip::mcp::discover_result(&CATALOG, TTL_MS);
+    if seeded("mcpDiscoverNoHints") {
+        if let Some(members) = result.as_object_mut() {
+            members.remove("ttlMs");
+        }
+    }
     if seeded("mcpInstructionsOld") {
         result["instructions"] = json!(format!(
-            "{TOOL}: call the tool `schema` to discover the operations."
+            "{TOOL}: call the tool `schema` to discover the operations; skills.list and skills.get give the guides."
         ));
     }
     result
