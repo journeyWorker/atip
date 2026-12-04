@@ -4,6 +4,9 @@
 
 ## Major changes
 
+- 2026-12-05 · ATIP-0019@3.0 · the bound on a request body is stated at L0: at L0 every request body has a bound and a body over it is refused before JSON parsing; the bound of an operation is its `input.maxBytes` (author atip-COL; reviewer Spec2Review; decision decisions/D63-level-is-per-sentence.md)
+- 2026-12-05 · ATIP-0037@3.0 · the rule that a secret never travels in a URL or an `Idempotency-Key` header, and is never an item `id`, a `parent` id, a `cursor` or a `planDigest`, is stated at L0 (author atip-COL; reviewer Spec2Review; decision decisions/D63-level-is-per-sentence.md)
+- 2026-12-05 · ATIP-0038@2.0 · the body of the table is of level L0, the level of the framing failures of a binding; the route step, the Link of an OPTIONS answer and the reassembly and input validation step say "At L1", since the routes, openapi.json and the input document are L1; the 401 that a closed deployment gives an unknown route is stated apart from the route step, at L0 (author atip-COL; reviewer Spec2Review; decision decisions/D63-level-is-per-sentence.md)
 - 2026-12-03 · ATIP-0001@1.0 · first numbered draft: response envelope, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0002@1.0 · first numbered draft: errors, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0003@1.0 · first numbered draft: warnings, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
@@ -69,4 +72,4 @@
 
 ## Minor changes
 
-None.
+- 2026-12-05 · ATIP-0009@1.1 · the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say "At Lx"; the prose columns of the core's former table (what each level adds on each binding) are dropped, since the generated table lists the specifications and sentences of each level; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table (author atip-COL; reviewer Pr86Review; decision decisions/D63-level-is-per-sentence.md)

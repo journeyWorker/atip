@@ -1,10 +1,10 @@
 // The check of ATIP-0000 for this repository. It reads the headers of the specifications in `spec/` and applies the seven
-// rules of ATIP-0000 11 as that section words them (R1 to R7), generates spec/INDEX.md and spec/CHANGES.md (ATIP-0000 5.1, 6.5),
+// rules of ATIP-0000 11 as that section words them (R1 to R7), generates spec/INDEX.md, spec/CHANGES.md and spec/LEVELS.md (ATIP-0000 5.1, 6.5),
 // and holds the registries of spec/registries/ (ATIP-0000 5) to the tables of the specification they were taken from. Bun reads
 // YAML itself (YAML 1.2 core schema), so the script needs no package.
 //
 //   bun run scripts/specs.ts [repo] [--base <git ref>]   one line per problem, led by its rule; exits 1 on any
-//   bun run scripts/specs.ts [repo] --write              writes spec/INDEX.md, spec/CHANGES.md and spec/MINORS.md from the headers
+//   bun run scripts/specs.ts [repo] --write              writes spec/INDEX.md, spec/CHANGES.md, spec/MINORS.md and spec/LEVELS.md from the headers
 //   bun run scripts/specs.ts [repo] --self-test          runs the sets of scripts/fixtures/specs/
 //
 // A part of a rule that compares with the base (R1: an id the base has; R5: a retired key reused; R6: a revision, a decision, a
@@ -19,12 +19,14 @@
 //   X4  the minors of a wire contract (ATIP-0004 5): spec/MINORS.md, the list of each open minor, is generated from the headers;
 //       a closed minor is written once in the specification of versions, and its rows must hold
 //   X5  a specification that owns a row of a registry names that registry in `registers` (ATIP-0000 3.3; R5 holds the other way)
+//   X6  the levels of the bodies (ATIP-0009 1.2): spec/LEVELS.md is generated from the `x-level` headers and the phrases "At L0", "At L1"
+//       and "At L2"; a body names a level in a phrase and in no other words, outside code
 //
 // Fixtures. Each directory of scripts/fixtures/specs/ is a set of files laid over the files of `valid/`. Its file `expect` lists,
 // one per line, every problem the check must find in it, as the check words it (rule, file, message; empty for a valid set); the
 // self-test compares the lines, not only the rules. A file `against-base` says the set is checked against a base: `valid/` with
 // the files of the set's own `base/` directory laid over it. A file `delete` lists paths removed from `valid/`. spec/INDEX.md and
-// spec/CHANGES.md and spec/MINORS.md of a set are generated from its headers, except in the sets named `r4-*` (INDEX.md and CHANGES.md) and `x4-stale-*` (MINORS.md), which carry their own.
+// spec/CHANGES.md, spec/MINORS.md and spec/LEVELS.md of a set are generated from its headers, except in the sets named `r4-*` (INDEX.md and CHANGES.md), `x4-stale-*` (MINORS.md) and `x6-table-*` (LEVELS.md), which carry their own.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -78,15 +80,16 @@ const walk = (dir: string, prefix = "", into = new Map<string, string>()): Map<s
 }
 
 // ---- YAML front matter ----
-const frontMatter = (text: string): { header?: JO; body: string; error?: string } => {
+const frontMatter = (text: string): { header?: JO; body: string; offset: number; error?: string } => {
   const m = /^---\n([\s\S]*?)\n---\n?/.exec(text)
-  if (m === null) return { body: text, error: "no YAML front matter" }
+  if (m === null) return { body: text, offset: 0, error: "no YAML front matter" }
   const body = text.slice(m[0].length)
+  const offset = m[0].split("\n").length - 1
   try {
     const header = Bun.YAML.parse(m[1] ?? "") as Json
-    return isObject(header) ? { header, body } : { body, error: "the front matter is not a mapping" }
+    return isObject(header) ? { header, body, offset } : { body, offset, error: "the front matter is not a mapping" }
   } catch (e) {
-    return { body, error: `the front matter does not parse: ${e instanceof Error ? e.message : String(e)}` }
+    return { body, offset, error: `the front matter does not parse: ${e instanceof Error ? e.message : String(e)}` }
   }
 }
 
@@ -147,7 +150,7 @@ const validate = (schema: Json, value: Json, root: JO, path: string, out: string
 }
 
 // ---- the specifications of a set ----
-type Spec = { file: string; id: string; header: JO; body: string; problems: string[] }
+type Spec = { file: string; id: string; header: JO; body: string; offset: number; problems: string[] }
 const STATUS_RANK: Record<string, number> = { draft: 0, candidate: 1, stable: 2 }
 const STABILITY_RANK: Record<string, number> = { alpha: 0, beta: 1, stable: 2 }
 const statusOf = (s: Spec): string => asString(s.header["status"])
@@ -163,7 +166,7 @@ const loadSpecs = (root: Root): Spec[] =>
       const fm = frontMatter(root.read(`spec/${file}`) ?? "")
       const header = fm.header ?? {}
       const id = typeof header["id"] === "string" ? header["id"] : (/^([A-Z]{2,4}-\d{4})/.exec(file)?.[1] ?? file)
-      return { file, id, header, body: fm.body, problems: fm.error === undefined ? [] : [fm.error] }
+      return { file, id, header, body: fm.body, offset: fm.offset, problems: fm.error === undefined ? [] : [fm.error] }
     })
 
 // ---- the registries of a set ----
@@ -335,6 +338,166 @@ const generate = (specs: Spec[]): Record<string, string> => {
   return { "INDEX.md": `${index.join("\n")}\n`, "CHANGES.md": `${changes.join("\n").replace(/\n+$/, "")}\n` }
 }
 
+// ---- spec/LEVELS.md (ATIP-0009 1.2): the level of each body, and the sentences of another level ----
+// The `x-level` of a header is the level of the body of its document. A sentence of another level says so with the words "At L0", "At L1"
+// or "At L2" ("at" in either case; two levels joined by a comma, "and" or "or"), and a body names a level in no other words outside code.
+const LEVEL_PHRASE = /\b[Aa]t\s+L[0-2](?:(?:,|\s+and|\s+or)\s+L[0-2])*\b/g
+const LEVEL_TOKEN = /\bL[0-2]\b/g
+const LEVEL_NAMES = ["L0", "L1", "L2"]
+const BINDINGS = ["Core", "CLI", "HTTP", "MCP"]
+const levelOf = (s: Spec): string => asString(s.header["x-level"])
+/** A specification in the table: one that states a level and is not replaced or withdrawn. */
+const levelled = (s: Spec): boolean => s.problems.length === 0 && LEVEL_NAMES.includes(levelOf(s)) && !["deprecated", "withdrawn"].includes(statusOf(s))
+/** The binding a specification belongs to, read from its slug (`ATIP-0035-cli-help`); a file with none of the three is the core. */
+const bindingOf = (s: Spec): string => {
+  const word = /^[A-Z]{2,4}-\d{4}-(cli|http|mcp)-/.exec(s.file)?.[1]
+  return word === undefined ? "Core" : word.toUpperCase()
+}
+/** `text` with every code span (which may run over several lines of one paragraph, list item or table row) and every line of fenced code replaced by spaces, line by line. */
+const withoutCode = (text: string): string[] => {
+  const lines = text.split("\n")
+  const out = lines.map(() => "")
+  const blank = (s: string): string => {
+    let result = ""
+    let i = 0
+    while (i < s.length) {
+      if (s[i] === "\\") {
+        result += s.slice(i, i + 2)
+        i += 2
+      } else if (s[i] !== "`") result += s[i++]
+      else {
+        let n = 0
+        while (s[i + n] === "`") n++
+        let close = -1
+        for (let j = i + n; j < s.length && close < 0; ) {
+          if (s[j] !== "`") j++
+          else {
+            let m = 0
+            while (s[j + m] === "`") m++
+            if (m === n) close = j
+            j += m
+          }
+        }
+        if (close < 0) {
+          result += s.slice(i, i + n)
+          i += n
+        } else {
+          result += s.slice(i, close + n).replace(/[^\n]/g, " ")
+          i = close + n
+        }
+      }
+    }
+    return result
+  }
+  let unit: number[] = []
+  const flush = () => {
+    if (unit.length === 0) return
+    const blanked = blank(unit.map((i) => lines[i] ?? "").join("\n")).split("\n")
+    unit.forEach((i, k) => {
+      out[i] = blanked[k] ?? ""
+    })
+    unit = []
+  }
+  let fenced = false
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) {
+      flush()
+      fenced = !fenced
+    } else if (fenced || line.trim() === "") flush()
+    else {
+      if (/^\s*(?:\||#{1,6}\s|[-*]\s|\d+(?:\.\d+)*\.\s)/.test(line)) flush()
+      unit.push(i)
+    }
+  })
+  flush()
+  return out
+}
+type LevelPhrase = { levels: string[]; where: string }
+/** The phrases of a body that name a level (with the section, or the step of a table row or numbered item, each stands in) and the tokens `L0`, `L1`, `L2` outside code that are no part of a phrase (line number in the body, text around it). */
+const levelMentions = (body: string): { phrases: LevelPhrase[]; stray: Array<{ line: number; near: string }> } => {
+  const lines = withoutCode(body)
+  const where: string[] = []
+  let section = ""
+  let step = ""
+  lines.forEach((line, i) => {
+    const previousBlank = i === 0 || (lines[i - 1] ?? "").trim() === ""
+    const heading = /^#{1,6}\s+(\d+(?:\.\d+)*)\.?\s/.exec(line)
+    const paragraph = /^\s*(?:[-*]\s+)?(\d+(?:\.\d+)+)\.\s/.exec(line)
+    const numbered = /^\s*\|\s*(\d+)\.\s/.exec(line) ?? /^\s{0,3}(\d+)\.\s/.exec(line)
+    if (heading !== null || paragraph !== null) {
+      section = (heading ?? paragraph)?.[1] ?? ""
+      step = ""
+    } else if (numbered !== null) step = numbered[1] ?? ""
+    else if ((previousBlank && /^\S/.test(line)) || /^\s*\|/.test(line)) step = ""
+    where[i] = step === "" ? section : `${section} step ${step}`
+  })
+  const text = lines.join("\n")
+  const lineAt = (index: number) => text.slice(0, index).split("\n").length - 1
+  const phrases = [...text.matchAll(LEVEL_PHRASE)].map((m) => ({ levels: [...m[0].matchAll(LEVEL_TOKEN)].map((t) => t[0]), where: where[lineAt(m.index)] ?? "" }))
+  const rest = text.replace(LEVEL_PHRASE, (m) => m.replace(/[^\n]/g, " "))
+  const source = body.split("\n")
+  const stray = [...rest.matchAll(LEVEL_TOKEN)].map((m) => {
+    const line = lineAt(m.index)
+    return { line, near: (source[line] ?? "").trim().slice(0, 100) }
+  })
+  return { phrases, stray }
+}
+/** `ATIP-0001` to `ATIP-0007`, `ATIP-0009`: runs of three or more consecutive numbers are written as a range; a requirement other than `mandatory` follows its specification in parentheses, and ends a run. */
+const idList = (list: Spec[]): string => {
+  const items = list.map((s) => ({ id: s.id, n: Number(/(\d+)$/.exec(s.id)?.[1] ?? "-1"), mark: asString(s.header["requirement"]) === "mandatory" ? "" : ` (${asString(s.header["requirement"])})` }))
+  const out: string[] = []
+  for (let i = 0; i < items.length; ) {
+    let j = i
+    while (j + 1 < items.length && items[j]?.mark === "" && items[j + 1]?.mark === "" && (items[j + 1]?.n ?? 0) === (items[j]?.n ?? 0) + 1) j++
+    const first = items[i]
+    const last = items[j]
+    if (first === undefined || last === undefined) break
+    if (j - i >= 2) out.push(`\`${first.id}\` to \`${last.id}\``)
+    else for (let k = i; k <= j; k++) out.push(`\`${items[k]?.id ?? ""}\`${items[k]?.mark ?? ""}`)
+    i = j + 1
+  }
+  return out.join(", ")
+}
+/** `ATIP-0009` 1.2, 1.4; `ATIP-0038` 1 step 2, step 4: the sentences of one level in the specifications of another, by section. */
+const sentenceList = (list: Array<{ spec: Spec; where: string[] }>): string =>
+  list
+    .map(({ spec, where }) => {
+      const bySection = new Map<string, string[]>()
+      for (const w of where) {
+        const [section = "", step = ""] = w.split(" step ")
+        bySection.set(section, [...(bySection.get(section) ?? []), ...(step === "" ? [] : [`step ${step}`])])
+      }
+      const parts = [...bySection].flatMap(([section, steps]) => (steps.length === 0 ? [section] : [`${section} ${steps.join(", ")}`])).filter((p) => p !== "")
+      return `\`${spec.id}\`${parts.length === 0 ? "" : ` ${parts.join(", ")}`}`
+    })
+    .join("; ")
+const generateLevels = (specs: Spec[]): string => {
+  const current = specs.filter(levelled).sort((a, b) => a.id.localeCompare(b.id))
+  const mentions = new Map(current.map((s) => [s.id, levelMentions(s.body).phrases]))
+  const rows: string[] = []
+  for (const level of LEVEL_NAMES) {
+    for (const binding of BINDINGS) {
+      const own = current.filter((s) => levelOf(s) === level && bindingOf(s) === binding)
+      const other = current
+        .filter((s) => bindingOf(s) === binding && levelOf(s) !== level)
+        .map((s) => ({ spec: s, where: [...new Set((mentions.get(s.id) ?? []).filter((p) => p.levels.includes(level)).map((p) => p.where))] }))
+        .filter(({ where }) => where.length > 0)
+      rows.push(`| ${level} | ${binding} | ${own.length === 0 ? "—" : idList(own)} | ${other.length === 0 ? "—" : sentenceList(other)} |`)
+    }
+  }
+  return `${[
+    "# Levels of the specifications",
+    "",
+    GENERATED,
+    "",
+    "The `x-level` of a specification is the level of the body of its document: every sentence of it that does not say \"At Lx\". A sentence of another level says so with the words \"At L0\", \"At L1\" or \"At L2\" (`ATIP-0009` 1.2). Levels are cumulative and mean the same capability set on every binding. A specification is listed under the binding its file name gives (`cli-`, `http-`, `mcp-`; none is the core); one that is not `mandatory` carries its requirement.",
+    "",
+    "| Level | Binding | Specifications whose body is of this level | Sentences of this level in a specification of another |",
+    "| --- | --- | --- | --- |",
+    ...rows,
+  ].join("\n")}\n`
+}
+
 // ---- the minors of a wire contract (ATIP-0004 5) ----
 // A closed minor is written once, in a section "The minors of `<wire>`" of a specification of that wire, as a paragraph
 // "N.M. **The list of `X.Y`.**" and a table of `Specification` and `Revision`; it is fixed and is only checked. The open minor of a
@@ -421,7 +584,7 @@ const slugsOf = (root: Root): string[] => {
 
 // ---- the check ----
 type Result = { problems: string[]; notes: string[] }
-const RULE_ORDER = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "X1", "X2", "X3", "X4", "X5"]
+const RULE_ORDER = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "X1", "X2", "X3", "X4", "X5", "X6"]
 const PINNED_REFERENCE = /^[\w.-]+\/[\w.-]+@[0-9a-f]{7,64}$/
 
 const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[]): Result => {
@@ -724,6 +887,16 @@ const check = (head: Root, base: Root | undefined, schemas: Root, slugs: string[
     if (level === undefined && asString(s.header["wire"]) !== "none" && s.problems.length === 0) bad("X3", `spec/${s.file}`, "its wire is not none and its header states no x-level")
   }
 
+  // X6: spec/LEVELS.md is what the headers and the phrases give, and a body names a level in a phrase and in no other words
+  {
+    const have = head.read("spec/LEVELS.md")
+    if (have === undefined) bad("X6", "spec/LEVELS.md", "does not exist; run scripts/specs.ts --write")
+    else if (have !== generateLevels(specs)) bad("X6", "spec/LEVELS.md", "differs from the generated one; nobody edits it by hand (run scripts/specs.ts --write)")
+    for (const s of specs.filter(levelled)) {
+      for (const { line, near } of levelMentions(s.body).stray) bad("X6", `spec/${s.file}`, `line ${s.offset + line + 1} names a level in words the levels table does not read (a level is named by "At L0", "At L1" or "At L2" and by nothing else): ${JSON.stringify(near)}`)
+    }
+  }
+
   problems.sort((a, b) => RULE_ORDER.indexOf(a.split(" ")[0] ?? "") - RULE_ORDER.indexOf(b.split(" ")[0] ?? ""))
   return { problems, notes }
 }
@@ -749,6 +922,7 @@ const fixtureProblems = (repo: string, name: string): string[] => {
     const specs = loadSpecs(memRoot(head))
     for (const [file, text] of Object.entries({ ...generate(specs), "MINORS.md": generateMinors(specs) })) head.set(`spec/${file}`, text)
   }
+  if (!name.startsWith("x6-table-")) head.set("spec/LEVELS.md", generateLevels(loadSpecs(memRoot(head))))
   const base = own.has("against-base") ? layer(valid, (rel) => (rel.startsWith("base/") ? rel.slice("base/".length) : undefined)) : undefined
   return check(memRoot(head), base === undefined ? undefined : memRoot(base), dirRoot(repo), slugsOf(memRoot(head))).problems
 }
@@ -788,8 +962,8 @@ const main = () => {
   const head = dirRoot(repo)
   if (args.includes("--write")) {
     const specs = loadSpecs(head)
-    for (const [file, text] of Object.entries({ ...generate(specs), "MINORS.md": generateMinors(specs) })) writeFileSync(join(repo, "spec", file), text)
-    console.log("wrote spec/INDEX.md, spec/CHANGES.md and spec/MINORS.md")
+    for (const [file, text] of Object.entries({ ...generate(specs), "MINORS.md": generateMinors(specs), "LEVELS.md": generateLevels(specs) })) writeFileSync(join(repo, "spec", file), text)
+    console.log("wrote spec/INDEX.md, spec/CHANGES.md, spec/MINORS.md and spec/LEVELS.md")
     return
   }
   const ref = args.includes("--base") ? args[args.indexOf("--base") + 1] : undefined

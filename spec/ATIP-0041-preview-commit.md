@@ -20,7 +20,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 1. Preview and commit
 
-1.1. **Preview by default** (L2). A `destructive` operation declares the reserved control arguments `commit` and
+1.1. **Preview by default.** A `destructive` operation declares the reserved control arguments `commit` and
 `planDigest` (ATIP-0019 4.1). Invoked without `commit` (or with `commit: false`), it computes the execution plan, changes
 nothing (ATIP-0008 2), and succeeds (`ok: true`) with:
 

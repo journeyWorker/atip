@@ -10,6 +10,7 @@ x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation becomes an HTTP request: method and path, where each argument travels, how a caller renders a step, and what a URL never carries, moved from the HTTP binding and the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "an `id` and a `parent` travel in a path segment unencoded and match `^[A-Za-z0-9._~:@-]+$`; a client renders `:` and `@` of a segment as they are"}
+  - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the rule that a secret never travels in a URL or an `Idempotency-Key` header, and is never an item `id`, a `parent` id, a `cursor` or a `planDigest`, is stated at L0"}
 ---
 
 # ATIP-0037: HTTP request
@@ -188,5 +189,5 @@ A caller renders a core step `{operation, arguments}` into an HTTP request using
 ## 5. URLs and secrets
 
 5.1. On HTTP (section 3), an item's `id`, its `parent` id, and the six
-control arguments (`limit`, `cursor`, `all`, `fields`, `commit`, `planDigest`) travel in the URL path or query string and may appear in access logs. A secret MUST NOT be used as an item
+control arguments (`limit`, `cursor`, `all`, `fields`, `commit`, `planDigest`) travel in the URL path or query string and may appear in access logs. At L0, a secret MUST NOT be used as an item
 `id`, a `parent` id, a `cursor` or a `planDigest`, and never travels in a URL or an `Idempotency-Key` header.
