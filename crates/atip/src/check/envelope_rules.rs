@@ -1433,12 +1433,15 @@ fn page_problems(envelope: &Value, request: Option<&Request>) -> Vec<String> {
         return Vec::new();
     }
     let mut out = Vec::new();
+    // A next-page step carries a cursor; a preview's commit step echoes the page's own cursor with `commit: true`
+    // (ATIP-0041 1.1) and is no next page.
     let cursor_steps: Vec<&Value> = list(&meta["next"])
         .iter()
         .filter(|step| {
-            step["arguments"]
-                .as_object()
-                .is_some_and(|arguments| arguments.contains_key("cursor"))
+            step["arguments"].as_object().is_some_and(|arguments| {
+                arguments.contains_key("cursor")
+                    && arguments.get("commit") != Some(&Value::Bool(true))
+            })
         })
         .collect();
     if let Some(next_cursor) = page["nextCursor"].as_str() {
@@ -1960,8 +1963,27 @@ pub fn stream_problems(
 mod tests {
     use serde_json::json;
 
-    use super::{batch_problems, epoch_millis, BATCH_ITEM_DATA};
+    use super::{batch_problems, epoch_millis, page_problems, BATCH_ITEM_DATA, PAGE_CURSOR_STEP};
     use crate::Catalog;
+
+    #[test]
+    fn a_last_pages_commit_step_keeps_its_cursor_and_is_no_next_page() {
+        let page = |next: serde_json::Value| {
+            json!({"ok": true, "data": {"items": [{"id": "a"}]},
+                "meta": {"operation": "items.prune", "page": {"returned": 1}, "next": next}})
+        };
+        let cursor_step = |problems: Vec<String>| {
+            problems
+                .iter()
+                .filter(|problem| problem.contains(PAGE_CURSOR_STEP))
+                .count()
+        };
+        let commit = json!([{"operation": "items.prune",
+            "arguments": {"cursor": "c2", "commit": true, "planDigest": "sha256:ab"}}]);
+        assert_eq!(cursor_step(page_problems(&page(commit), None)), 0);
+        let next_page = json!([{"operation": "items.prune", "arguments": {"cursor": "c3"}}]);
+        assert_eq!(cursor_step(page_problems(&page(next_page), None)), 1);
+    }
 
     #[test]
     fn a_batch_item_follows_any_single_output_of_its_operation() {

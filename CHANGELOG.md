@@ -19,6 +19,9 @@ Built on the crate `atip` 0.4.2: the `batch.item-data` change above reaches `L2.
   that selects fields; an operation whose dry run answers another report with its own `keep` failed although
   `meta.fields` held exactly the selection and that output's `keep`. The check now uses the output `meta.output` names,
   and the first output that selects fields only when the answer names none (ATIP-0030; issue #88).
+- **A preview's commit step on a last page is no next-page step.** `page.cursor-step-without-next-cursor` counted every
+  step with a `cursor`; the commit step of a paged preview carries the page's own cursor (ATIP-0041 1.1), so a last
+  page with no `nextCursor` failed. Steps with `commit: true` are not counted (issue #88).
 
 ## Checker atip-check 0.5.2 (2026-12-04)
 

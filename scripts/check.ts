@@ -3011,7 +3011,8 @@ function pageProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
   if (!isObject(meta.page)) return []
   const out: string[] = []
   const next = asList(meta.next) as JO[]
-  const cursorSteps = next.filter((s) => isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor"))
+  // A preview's commit step echoes the page's own cursor with commit: true (ATIP-0041 1.1) and is no next page.
+  const cursorSteps = next.filter((s) => isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor") && s.arguments.commit !== true)
   const nextCursor = meta.page.nextCursor
   if (typeof nextCursor === "string") {
     const step = cursorSteps.find((s) => s.operation === meta.operation && prop(s.arguments, "cursor") === nextCursor)
