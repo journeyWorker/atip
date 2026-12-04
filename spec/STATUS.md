@@ -8,6 +8,8 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 
 ## Layer summary
 
+**State**: `돈다` = at least one check that cites the specification ran and passed, and none that cites it failed or is unprovided; `멈춤` = a check that cites it failed; `확인 안 됨` = no check of it ran (none cites it, or the checks that cite it do not apply to atip). **Checks** is `passed/cited`, with the checks that did not run after it.
+
 | Layer | 돈다 | 멈춤 | 확인 안 됨 | draft | candidate | stable | deprecated | withdrawn | L0 | L1 | L2 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Core | 18/30 | 0/30 | 12/30 | 30/30 | 0/30 | 0/30 | 0/30 | 0/30 | 9/30 | 15/30 | 6/30 |
@@ -115,11 +117,11 @@ See [MINORS.md](MINORS.md) for the specifications and revisions in each open min
 
 ## Reading
 
-- **State** is the verdict of the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job "atip check of atip"). A specification is `돈다` (it runs) when at least one check cites it, none of the checks that cite it failed and none is unprovided; `멈춤` (stopped) when a check that cites it failed; `확인 안 됨` (unverified) when no check cites it, or only checks that do not apply to atip do. `안 쓰임` (no app reaches it) does not apply to a specification.
+- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job "atip check of atip"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked. `안 쓰임` (no app reaches it) does not apply to a specification.
 - **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.
 - **Status** is the status in the specification's own header (`draft`, `candidate`, `stable`, `deprecated`, `withdrawn`). **Level** is the conformance level of its body; individual rules can name another level (see [Levels](LEVELS.md)). **Requirement** says whether a party the specification binds may omit it (`optional`) or not (`mandatory`). **Revision** is the latest revision of the header.
 - The layer summary counts the specifications of each layer: `12/30` is 12 of the 30 specifications of the layer. Governance, the specifications outside the `atip/2` contract (`wire: none`), is not counted.
 - An open minor closes when all its listed specifications are `candidate` ([D61](../decisions/D61-release-as-draft.md)). Each open minor is counted from [MINORS.md](MINORS.md).
 - The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out. `atip-check` takes its state from the run above, since the run checks its binary; the other packages have none, because nothing here records a verification result for them.
-- The run is kept in `x-checkRun` of [status.json](status.json), stamped with the version of `atip-check` that ran, and refreshed only by `bun scripts/status.ts --write`, which builds the checker. It may be older than the head: `scripts/validate.sh` does not ask for a new run when a crate changes, so a release PR refreshes it (README, Releases).
+- The run is kept in `x-checkRun` of [status.json](status.json), stamped with the version of `atip-check` that ran, and refreshed only by `bun scripts/status.ts --run`, which builds the checker and refuses a run that did not pass. `--write` keeps it. It may be older than the head: `scripts/validate.sh` does not ask for a new run when a crate changes, so a release PR refreshes it (README, Releases).
 - What changed is read with `git diff <rev> -- spec/status.json`. The history of the specifications is in [CHANGES.md](CHANGES.md) and the decisions are in `decisions/`.
