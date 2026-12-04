@@ -26,6 +26,10 @@ Built on the crate `atip` 0.4.2: the `batch.item-data` change above reaches `L2.
   batch and required both items written or unchanged; a create answers the second copy with its own conflict, so a
   correct tool failed. The batch now holds the request once; batches of several items come from the refused case and
   the fixture's `batchFailsAt` (ATIP-0047 2; found by canon's deep run).
+- **A clock reading no longer fails `L1.flag-form` or the joined-and-separate form check.** Both learn which members
+  change from run to run by sending the reference form twice, and sent both before the compared form; when the two
+  runs fell in the same second, a timestamp written a second later by the compared form counted as a difference. The
+  reference form now runs again after the compared forms (ATIP-0034 1.1; found by canon's deep run).
 
 ## Checker atip-check 0.5.2 (2026-12-04)
 
