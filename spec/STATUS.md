@@ -2,7 +2,7 @@
 
 **0 of 55** specifications in minor `2.0` are `candidate`; the minor closes when all are ([D61](../decisions/D61-release-as-draft.md)).
 
-Last verification, the checker's own run against atip (`atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep`, cli binding, contract 2.0): **55 of 67** checks passed, **0** failed, **0** unprovided, **12** do not apply or are entailed.
+Last verification, the checker's own run against atip (`atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep` by atip-check 0.6.0, cli binding, contract 2.0): **55 of 67** checks passed, **0** failed, **0** unprovided, **12** do not apply or are entailed. It may be older than the head; see Reading.
 
 Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edit by hand. How to read the tables is at the end.
 
@@ -121,5 +121,5 @@ See [MINORS.md](MINORS.md) for the specifications and revisions in each open min
 - The layer summary counts the specifications of each layer: `12/30` is 12 of the 30 specifications of the layer. Governance, the specifications outside the `atip/2` contract (`wire: none`), is not counted.
 - An open minor closes when all its listed specifications are `candidate` ([D61](../decisions/D61-release-as-draft.md)). Each open minor is counted from [MINORS.md](MINORS.md).
 - The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out. `atip-check` takes its state from the run above, since the run checks its binary; the other packages have none, because nothing here records a verification result for them.
-- The run is kept in `x-checkRun` of [status.json](status.json) and refreshed only by `bun scripts/status.ts --write`, which builds the checker. The sources the checker is built from are inputs of `inputsDigest`, so a change to them that is not followed by a new run fails `scripts/validate.sh`.
+- The run is kept in `x-checkRun` of [status.json](status.json), stamped with the version of `atip-check` that ran, and refreshed only by `bun scripts/status.ts --write`, which builds the checker. It may be older than the head: `scripts/validate.sh` does not ask for a new run when a crate changes, so a release PR refreshes it (README, Releases).
 - What changed is read with `git diff <rev> -- spec/status.json`. The history of the specifications is in [CHANGES.md](CHANGES.md) and the decisions are in `decisions/`.

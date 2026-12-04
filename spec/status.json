@@ -4,7 +4,7 @@
     "name": "atip-status",
     "version": "1.1.0"
   },
-  "inputsDigest": "8c9b29a44d134ecf7bbbae99dc92969610e122006659b36f8abd799636be0ab2",
+  "inputsDigest": "5d7769a174a746e227298d07e914d5fc573ea3f65f608b127e7bd17fa84db6f8",
   "readingGuide": [
     "- **State** is the verdict of the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"). A specification is `돈다` (it runs) when at least one check cites it, none of the checks that cite it failed and none is unprovided; `멈춤` (stopped) when a check that cites it failed; `확인 안 됨` (unverified) when no check cites it, or only checks that do not apply to atip do. `안 쓰임` (no app reaches it) does not apply to a specification.",
     "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",
@@ -12,7 +12,7 @@
     "- The layer summary counts the specifications of each layer: `12/30` is 12 of the 30 specifications of the layer. Governance, the specifications outside the `atip/2` contract (`wire: none`), is not counted.",
     "- An open minor closes when all its listed specifications are `candidate` ([D61](../decisions/D61-release-as-draft.md)). Each open minor is counted from [MINORS.md](MINORS.md).",
     "- The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out. `atip-check` takes its state from the run above, since the run checks its binary; the other packages have none, because nothing here records a verification result for them.",
-    "- The run is kept in `x-checkRun` of [status.json](status.json) and refreshed only by `bun scripts/status.ts --write`, which builds the checker. The sources the checker is built from are inputs of `inputsDigest`, so a change to them that is not followed by a new run fails `scripts/validate.sh`.",
+    "- The run is kept in `x-checkRun` of [status.json](status.json), stamped with the version of `atip-check` that ran, and refreshed only by `bun scripts/status.ts --write`, which builds the checker. It may be older than the head: `scripts/validate.sh` does not ask for a new run when a crate changes, so a release PR refreshes it (README, Releases).",
     "- What changed is read with `git diff <rev> -- spec/status.json`. The history of the specifications is in [CHANGES.md](CHANGES.md) and the decisions are in `decisions/`."
   ],
   "canon": {
@@ -24,6 +24,7 @@
   },
   "x-checkRun": {
     "command": "atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep",
+    "checkerVersion": "0.6.0",
     "binding": "cli",
     "level": "L2",
     "contractVersion": "2.0",

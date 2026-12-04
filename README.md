@@ -265,6 +265,10 @@ A checker release that needs a new `atip` waits for it on crates.io, so push the
 TypeScript workflow checks, tests, builds and runs `npm publish --provenance --access public`; a version with a hyphen
 goes to the dist-tag `next`. The workflows are in `.github/workflows/`.
 
+A release PR also refreshes the status: `bun scripts/status.ts --write` builds the checker, runs it against `atip` and
+stores the result in `spec/status.json`, so that the numbers of `spec/STATUS.md` are those of the version it ships.
+`scripts/validate.sh` does not ask for it on any other PR.
+
 ## The checker's own claim
 
 `atip` is **ATIP 2.0 CLI L2**. Its operations only read, and none streams or runs long, so the checks of writes,

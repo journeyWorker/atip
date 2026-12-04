@@ -10,7 +10,9 @@
 //   bun scripts/status.ts --render    prints the page of spec/status.json (it reads nothing else)
 //
 // `collect` reads the headers of spec/ATIP-*.md, spec/MINORS.md, the manifests of the Cargo workspace and of the TypeScript
-// package, the canon section and the run of the checker. `render` reads spec/status.json only.
+// package and the canon section. The run of the checker is the one spec/status.json holds, from the last --write: a run is
+// older than the head until someone refreshes it (a release PR at least), and the page says which checker version made it.
+// `render` reads spec/status.json only.
 import { createHash } from "node:crypto"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -56,7 +58,7 @@ const readingGuide = [
   "- The layer summary counts the specifications of each layer: `12/30` is 12 of the 30 specifications of the layer. Governance, the specifications outside the `atip/2` contract (`wire: none`), is not counted.",
   "- An open minor closes when all its listed specifications are `candidate` ([D61](../decisions/D61-release-as-draft.md)). Each open minor is counted from [MINORS.md](MINORS.md).",
   "- The packages are the published crates of the Cargo workspace, where `publish` is read through `workspace.package` for a crate that says `publish.workspace = true`, and the npm package. A crate that is not published is left out. `atip-check` takes its state from the run above, since the run checks its binary; the other packages have none, because nothing here records a verification result for them.",
-  "- The run is kept in `x-checkRun` of [status.json](status.json) and refreshed only by `bun scripts/status.ts --write`, which builds the checker. The sources the checker is built from are inputs of `inputsDigest`, so a change to them that is not followed by a new run fails `scripts/validate.sh`.",
+  "- The run is kept in `x-checkRun` of [status.json](status.json), stamped with the version of `atip-check` that ran, and refreshed only by `bun scripts/status.ts --write`, which builds the checker. It may be older than the head: `scripts/validate.sh` does not ask for a new run when a crate changes, so a release PR refreshes it (README, Releases).",
   "- What changed is read with `git diff <rev> -- spec/status.json`. The history of the specifications is in [CHANGES.md](CHANGES.md) and the decisions are in `decisions/`.",
 ]
 
@@ -77,7 +79,7 @@ type Package = { name: string; version: string; dir: string; manifest: string }
 type OpenMinor = { wire: string; minor: string; total: number; candidates: number }
 type Check = { id: string; strength: string; result: string; rules: string[] }
 /** The result of the run of the checker, as `atip check --json` printed it, less what the fixture says. */
-type CheckRun = { command: string; binding: string; level: string; contractVersion: string; mode: string; passed: boolean; checks: Check[] }
+type CheckRun = { command: string; checkerVersion: string; binding: string; level: string; contractVersion: string; mode: string; passed: boolean; checks: Check[] }
 /** The checks that cite a row, by result. */
 type Verification = { checks: number; passed: number; failed: number; unprovided: number; unsupported: number; entailed: number }
 type Row = {
@@ -177,9 +179,8 @@ function readCrates(): { packages: Package[]; manifests: string[] } {
 }
 
 /**
- * The files `collect` reads, the files the canon section depends on and the files the checker is built from, whose run states the
- * rows: the inputs of `inputsDigest`, in path order. The checker is built from the sources and the schemas of the two crates (the
- * `include` of their manifests), the lock file and the toolchain; its fixture is what it runs against.
+ * The files `collect` reads and the files the canon section depends on: the inputs of `inputsDigest`, in path order. The sources of
+ * the checker are not among them: the run that states the rows is data kept in spec/status.json, not recomputed from them.
  */
 function inputFiles(manifests: string[]): string[] {
   const glob = (pattern: string) => [...new Bun.Glob(pattern).scanSync({ cwd: repo, dot: true })]
@@ -193,12 +194,6 @@ function inputFiles(manifests: string[]): string[] {
     ...glob(".canon/{changes,specs}/**"),
     // The scenario index under ledger/kind=scenario/ is derived from the .feature files and not committed (.gitignore).
     ...glob(".canon/ledger/**").filter((file) => !file.startsWith(".canon/ledger/kind=scenario/")),
-    ...glob("crates/{atip,atip-check}/src/**"),
-    ...glob("crates/atip/schema/*.json"),
-    ...glob("crates/atip-check/guides/**"),
-    fixtureFile,
-    "Cargo.lock",
-    "rust-toolchain.toml",
   ])
   return [...files].filter((file) => existsSync(join(repo, file))).sort()
 }
@@ -235,7 +230,8 @@ function runChecker(): CheckRun {
     const { data } = JSON.parse(run.stdout.toString()) as { data?: { binding: string; level: string; contractVersion: string; mode: string; passed: boolean; checks?: (Check & { skipped?: string[] })[] } }
     if (data?.checks === undefined) return fail(`${checkCommand} exited ${run.exitCode} and printed no checks: ${run.stderr.toString().trim() || run.stdout.toString().trim().slice(0, 200)}`)
     const { binding, level, contractVersion, mode, passed, checks } = data
-    return { command: checkCommand, binding, level, contractVersion, mode, passed, checks: checks.map(({ id, strength, result, rules }) => ({ id, strength, result, rules })) }
+    const checkerVersion = readCrates().packages.find(({ name }) => name === "atip-check")?.version ?? fail("crates/atip-check/Cargo.toml: no published crate atip-check")
+    return { command: checkCommand, checkerVersion, binding, level, contractVersion, mode, passed, checks: checks.map(({ id, strength, result, rules }) => ({ id, strength, result, rules })) }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
@@ -376,7 +372,7 @@ function render(status: Status): string {
     "",
     lead,
     "",
-    `Last verification, the checker's own run against atip (\`${run.command}\`, ${run.binding} binding, contract ${run.contractVersion}): **${found.passed} of ${run.checks.length}** checks passed, **${found.failed}** failed, **${found.unprovided}** unprovided, **${found.unsupported + found.entailed}** do not apply or are entailed.`,
+    `Last verification, the checker's own run against atip (\`${run.command}\` by atip-check ${run.checkerVersion}, ${run.binding} binding, contract ${run.contractVersion}): **${found.passed} of ${run.checks.length}** checks passed, **${found.failed}** failed, **${found.unprovided}** unprovided, **${found.unsupported + found.entailed}** do not apply or are entailed. It may be older than the head; see Reading.`,
     "",
     "Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edit by hand. How to read the tables is at the end.",
     "",
@@ -457,7 +453,7 @@ function check(): string[] {
   differences("", stored, collect(stored.canon, stored["x-checkRun"]), found)
   const problems = found.slice(0, shown).map((line) =>
     line.startsWith(".inputsDigest:")
-      ? `${statusFile}: an input changed since the last collect (a specification, MINORS.md, a manifest, a source the checker is built from, the checker's fixture or a canon file): ${line.slice(1)}; ${regenerate}`
+      ? `${statusFile}: an input changed since the last collect (a specification, MINORS.md, a manifest or a canon file): ${line.slice(1)}; ${regenerate}`
       : `${statusFile}: ${line.replace(/^\./, "")}; ${regenerate}`,
   )
   if (found.length > shown) problems.push(`${statusFile}: ${found.length - shown} more members differ; ${regenerate}`)
