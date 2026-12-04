@@ -21,7 +21,7 @@ versions are at the top.
 
 The level of a rule is the level of the sentence it checks (D63). Built on the crate `atip` above. Eight rules change
 level (five by D63; the unknown tool of MCP, `L0.effects` and `L0.idempotency` by D65), eight are split; the checker
-has 94 rules, 6 more than 0.5.3. A rule that moves keeps its `kind` (the id without its level), and a rule split keeps
+has 95 rules, 7 more than 0.5.3. A rule that moves keeps its `kind` (the id without its level), and a rule split keeps
 it in both halves. An L2 run judges what it judged, apart from the `list` rule above: every judgement that moves stays
 at or below L2.
 
@@ -40,7 +40,7 @@ at or below L2.
 | `L0.http-method` | `L0.http-method`, `L1.http-method` | L0: `405` with `Allow`; `OPTIONS` is `204` with `Allow` and `Accept-Query` where the route takes `QUERY`. L1: the `Link` to `openapi.json`, `Accept-Query` on every response of a `QUERY` route, the `POST` to `openapi.json` |
 | `L0.http-authentication` | `L0.http-authentication`, `L1.http-authentication` | L0: the `401` answers of the probe's route and of an unknown route. L1: the two `GET` of `openapi.json` |
 | `L0.envelope` | `L0.envelope`, `L2.stream` | the lines of a stream are judged by `L2.stream`; below L2 a stream line is skipped |
-| `L1.mcp-discover` | `L1.mcp-discover`, `L2.mcp-skills` | the clause of L2, that the first line of `instructions` names `skills.list` and `skills.get`, goes to `L2.mcp-skills` |
+| `L1.mcp-discover` | `L0.mcp-discover`, `L1.mcp-discover`, `L2.mcp-skills` | `server/discover` is answered at every level (ATIP-0012 2.3, 3.1). L0: a result of `resultType` `"complete"` with `supportedVersions`, `capabilities` and the caching hints. L1: the `tools` capability and the `instructions` pointer. L2: the clause that the first line of `instructions` names `skills.list` and `skills.get`, in `L2.mcp-skills` |
 | `L1.answers` | `L0.answers`, `L1.answers` | L0: the lines that need the envelope and its request (`meta.operation-absent`, `meta.operation-on-authentication`, `meta.operation-on-not-found`, `error.retry-after-not-retryable`), judged without a catalog. L1: those that need it |
 | `L1.error-field` | `L0.error-field`, `L1.error-field` | L0: `error.field-unresolved`, `error.field-frame`, `error.field-not-object`, judged without a catalog. L1: the pointers that need the declared arguments |
 
@@ -56,7 +56,7 @@ Citations that change with no change of level or of judgement:
 | `L1.answers` | ATIP-0001 1.5; ATIP-0021 1.1, 2.1 (`L0.answers`: ATIP-0001 1.5; ATIP-0002 1.1) |
 | `L1.error-field` | ATIP-0023 1.1; ATIP-0024 1.1 (`L0.error-field`: ATIP-0002 1.1) |
 | `L1.output-data` | ATIP-0022 5.3 |
-| `L1.mcp-discover` | ATIP-0040 3.1; ATIP-0012 3.1 |
+| `L1.mcp-discover` | ATIP-0040 3.1; ATIP-0012 3.1 (`L0.mcp-discover`: ATIP-0012 3.1) |
 | `L2.mcp-skills` | ATIP-0053 1, 2.1; ATIP-0040 3.1 |
 | `L2.mcp-tasks` | ATIP-0055 1.1, 2, 3.1 |
 | `L2.stream` | ATIP-0045 1, 1.1; ATIP-0048 1; ATIP-0054 1.1 |
@@ -80,7 +80,7 @@ Citations that change with no change of level or of judgement:
 - **What a claim at each level now judges.** Rules a run at L0 no longer runs: an unknown option is refused,
   `--version`, `tools/list` equal to the derivation, `expected` equal to the tree, the `Link` to `openapi.json`,
   `Accept-Query` on every response of a `QUERY` route, `openapi.json` under a credential, the lines of a stream.
-  Rules it newly runs: `L0.answers`, `L0.error-field`, `L0.effects`, `L0.idempotency`. An L1 run adds `L1.search`, a SHOULD
+  Rules it newly runs: `L0.mcp-discover` (MCP), `L0.answers`, `L0.error-field`, `L0.effects`, `L0.idempotency`. An L1 run adds `L1.search`, a SHOULD
   that is an advisory and never a failure. An L2 run judges what it judged.
 
 ## Crate atip 0.4.2 (2026-12-04)

@@ -130,7 +130,7 @@ const M: Strength = Strength::Must;
 const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
-pub const CHECKS: [Def; 94] = [
+pub const CHECKS: [Def; 95] = [
     def("L0.envelope", 0, M, true, &["ATIP-0001 1"]),
     def("L0.no-null", 0, M, true, &["ATIP-0001 1.4"]),
     def("L0.compact", 0, M, true, &["ATIP-0001 1"]),
@@ -461,6 +461,7 @@ pub const CHECKS: [Def; 94] = [
         &["ATIP-0012 1.1", "ATIP-0012 2"],
     )
     .on(MCP),
+    def("L0.mcp-discover", 0, M, true, &["ATIP-0012 3.1"]).on(MCP),
     def(
         "L1.mcp-discover",
         1,

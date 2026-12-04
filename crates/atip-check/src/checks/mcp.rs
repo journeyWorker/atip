@@ -62,7 +62,7 @@ pub fn run(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L0.mcp-revision") {
         revision(ctx)?;
     }
-    if ctx.runs("L1.mcp-discover") {
+    if ctx.runs("L0.mcp-discover") || ctx.runs("L1.mcp-discover") {
         discover(ctx)?;
     }
     if ctx.runs("L1.mcp-resolution") {
@@ -403,17 +403,20 @@ fn revision(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// `L1.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
-/// `supportedVersions`, the `tools` capability and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`), and
-/// the first line of its `instructions` points at `read` with `{"operation":"schema"}` (ATIP-0040 3.1, ATIP-0012 3.1).
-/// What the discovery of an L2 server adds is `L2.mcp-skills`' and `L2.mcp-tasks`'.
+/// `L0.mcp-discover`: `server/discover` answers a result of `resultType` `"complete"` naming `2026-07-28` alone in
+/// `supportedVersions`, with `capabilities` and the caching hints (`cacheScope` `"public"`, an integer `ttlMs`)
+/// (ATIP-0012 3.1). `L1.mcp-discover`: the `tools` capability, and the first line of its `instructions` points at `read`
+/// with `{"operation":"schema"}` (ATIP-0040 3.1, ATIP-0012 3.1). What the discovery of an L2 server adds is
+/// `L2.mcp-skills`' and `L2.mcp-tasks`'.
 fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
-    const ID: &str = "L1.mcp-discover";
+    const BASE: &str = "L0.mcp-discover";
+    const TOOLS: &str = "L1.mcp-discover";
     let state = state(ctx);
     let exchange = ctx.mcp().rpc(&Raw::method("server/discover"), state)?;
-    let mut problems = Vec::new();
+    let mut base = Vec::new();
+    let mut tools = Vec::new();
     match exchange.result() {
-        None => problems.push(format!(
+        None => base.push(format!(
             "server/discover answered no result: {}",
             exchange
                 .error
@@ -422,43 +425,47 @@ fn discover(ctx: &mut Ctx<'_>) -> Res<()> {
         )),
         Some(result) => {
             if result["resultType"] != "complete" {
-                problems.push(format!(
+                base.push(format!(
                     "resultType is {}, not \"complete\"",
                     result["resultType"]
                 ));
             }
             if result["supportedVersions"] != json!([atip::mcp::REVISION]) {
-                problems.push(format!(
+                base.push(format!(
                     "supportedVersions is {}, not [\"{}\"]",
                     result["supportedVersions"],
                     atip::mcp::REVISION
                 ));
             }
-            if !result["capabilities"]["tools"].is_object() {
-                problems.push("capabilities declares no tools".to_string());
+            if !result["capabilities"].is_object() {
+                base.push("the result has no capabilities".to_string());
+            } else if !result["capabilities"]["tools"].is_object() {
+                tools.push("capabilities declares no tools".to_string());
             }
             if result["cacheScope"] != "public" || result["ttlMs"].as_u64().is_none() {
-                problems.push(format!(
+                base.push(format!(
                     "the caching hints are ttlMs {} and cacheScope {}, not an integer of at least 0 and \"public\"",
                     result["ttlMs"], result["cacheScope"]
                 ));
             }
             match result["instructions"].as_str() {
-                None => problems.push("the result has no instructions".to_string()),
+                None => tools.push("the result has no instructions".to_string()),
                 Some(text) => {
-                    problems.extend(atip::mcp::instructions_problem(text));
+                    tools.extend(atip::mcp::instructions_problem(text));
                 }
             }
         }
     }
-    for problem in problems {
-        ctx.fail(
-            ID,
-            Detail::new("mcp-discover", format!("server/discover: {problem}"))
-                .with_mcp(exchange.rendering()),
-        );
+    for (id, problems) in [(BASE, base), (TOOLS, tools)] {
+        for problem in problems {
+            ctx.fail(
+                id,
+                Detail::new("mcp-discover", format!("server/discover: {problem}"))
+                    .with_mcp(exchange.rendering()),
+            );
+        }
+        ctx.judged(id);
     }
-    ctx.judged(ID);
     Ok(())
 }
 
