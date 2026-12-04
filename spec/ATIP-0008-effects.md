@@ -7,9 +7,10 @@ binds: [tool]
 wire: atip/2
 depends: [ATIP-0002@1.0]
 registers: [catalog-rules, unknown-values]
-x-level: L2
+x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: effects and idempotency classes, moved from the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "the body is of level L0, since a refusal makes no effect and the effect classes are what every other specification rests on; that an operation declares `effect` and `idempotency` and the catalog rule on them say \"At L1\""}
 ---
 
 # ATIP-0008: Effects
@@ -20,7 +21,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 1. Effects
 
-1.1. Every operation declares an **effect**:
+1.1. At L1, every operation declares an **effect**:
 
 - `read`: makes no change to state the tool or its user owns (beyond any incidental effect declared in `effectNote`).
 - `write`: creates or updates state.
@@ -35,7 +36,7 @@ an effect.
 
 ## 3. Idempotency classes
 
-3.1. Every `write` and `destructive` operation declares `idempotency`, describing the effect of repeating the same request
+3.1. At L1, every `write` and `destructive` operation declares `idempotency`, describing the effect of repeating the same request
 with the same arguments:
 
 - `replay-safe`: repeating makes no further effect and returns the same result (or an unchanged status).
@@ -48,6 +49,6 @@ with the same arguments:
 
 ## 4. Effect and `idempotency` in the catalog
 
-6. **Effect, `idempotency` and `async`.** `idempotency` is present exactly for `write` and `destructive` operations (and
+6. **Effect, `idempotency` and `async`.** At L1, `idempotency` is present exactly for `write` and `destructive` operations (and
    for `delete` is never `"appends"`); `async` is present only on an operation whose `async.monitor` names a `read`
    operation in the same catalog, one that requires no argument other than `id` (ATIP-0044 1.1).

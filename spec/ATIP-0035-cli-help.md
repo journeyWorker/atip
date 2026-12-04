@@ -10,6 +10,7 @@ registers: [cli-flags]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: what `--help` and `--version` do and how the command line points an agent at `schema` and at the guides, moved from the CLI binding without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "what `skills get` and `skills list` print, and that a fenced command line of a guide parses, say \"At L2\": the guide is of level L2"}
 ---
 
 # ATIP-0035: CLI help and discovery
@@ -67,7 +68,7 @@ At L2, the guide operations `skills.list` and `skills.get` (ATIP-0046 1) are inv
 - `<tool> skills get <ID> [--full] [--json]` (where `id` has `cli.position: 0`, required, and `--input` is also
   accepted).
 
-Without `--json`, `skills get` prints the guide's Markdown `text` on stdout and exits 0; with `--json`, `skills list`
+At L2, without `--json`, `skills get` prints the guide's Markdown `text` on stdout and exits 0; with `--json`, `skills list`
 and `skills get` print a response envelope whose `data` conforms to `{"items": [...]}` and `schema/guide.schema.json`
-respectively. Every fenced code line in a guide's Markdown `text` that starts with `<tool> ` MUST parse by ATIP-0033 2 once
+respectively. At L2, every fenced code line in a guide's Markdown `text` that starts with `<tool> ` MUST parse by ATIP-0033 2 once
 `<UPPER_CASE>` placeholders are replaced with valid values (shell pipelines are exempt).

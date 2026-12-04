@@ -10,6 +10,7 @@ registers: [core-codes, reasons, unknown-values]
 x-level: L2
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how one command line runs an operation over several input documents and reports each, moved from the CLI binding without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the refusal of a batch passed to an operation that declares no batch input, and the rule that an operation has a batch output and `input.maxItems` exactly when it declares `input.batch`, say \"At L1\": they bind the operation and its catalog entry, not only a tool that offers batches"}
 ---
 
 # ATIP-0047: CLI batches
@@ -23,7 +24,7 @@ Shape: `schema/batch-report.schema.json`.
 ## 1. Batch input
 
 1.1. The document of one invocation is in `ATIP-0034` 2.1. A JSON array of objects, or a file or stdin containing more than one whitespace-separated JSON object (NDJSON),
-is a **batch** (section 2). Passing an array or NDJSON to an operation that does not declare `input.batch: true` is refused
+is a **batch** (section 2). At L1, passing an array or NDJSON to an operation that does not declare `input.batch: true` is refused
 with `INPUT_INVALID`, reason `BATCH_UNSUPPORTED`, `field` `""`.
 
 ## 2. Batches
@@ -51,4 +52,4 @@ The rest of what a batch touches is in other specifications, and stays there: th
 
 This is the half of rule 5 of `ATIP-0033` 5.2 that concerns batches; the half on `mediaType` is in `ATIP-0036` 2.
 
-An operation has an output with `batch: true` if and only if `input.batch` is `true`, and `input.maxItems` is present if and only if `input.batch` is `true`; a `destructive` operation never has `input.batch: true`.
+At L1, an operation has an output with `batch: true` if and only if `input.batch` is `true`, and `input.maxItems` is present if and only if `input.batch` is `true`; a `destructive` operation never has `input.batch: true`.

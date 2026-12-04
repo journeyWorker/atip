@@ -11,6 +11,7 @@ x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation is named, what collections, parents, singletons and root operations are, the five standard verbs and the rules on `id` and `parent`, moved from the core and Annex S without a change of rule"}
   - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "the value of `id` and `parent` also admits `:` and `@`, which RFC 3986 §3.3 allows in a path segment: the pattern is `^[A-Za-z0-9._~:@-]+$`"}
+  - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the `fields` argument of `list` and `get` is taken when the output declares field selection, which is optional"}
 ---
 
 # ATIP-0018: Operations
@@ -109,8 +110,8 @@ binding:
 
 | Standard verb | Scope (`on`) | `effect` | Arguments | `data` on success |
 |---|---|---|---|---|
-| `list` | collection | `"read"` | `parent` (if nested); `limit`, `cursor`, `all`, `fields`; `where`, `sort`, `include` when the collection declares `query` (ATIP-0031 1.1) | `{"items": [<item>, …]}`, with `meta.page` (ATIP-0028 1) |
-| `get` | item (or singleton) | `"read"` | `id` (unless singleton), `parent` (if nested); `fields`; `include` when the collection declares `query.relations` | The item object |
+| `list` | collection | `"read"` | `parent` (if nested); `limit`, `cursor`, `all`; `fields` when the output declares it (ATIP-0030 1.1); `where`, `sort`, `include` when the collection declares `query` (ATIP-0031 1.1) | `{"items": [<item>, …]}`, with `meta.page` (ATIP-0028 1) |
+| `get` | item (or singleton) | `"read"` | `id` (unless singleton), `parent` (if nested); `fields` when the output declares it (ATIP-0030 1.1); `include` when the collection declares `query.relations` | The item object |
 | `create` | collection | `"write"` | `parent` (if nested); the arguments for a new item (including an optional or required `id` only if the tool lets the caller choose the new item's id); `dryRun`, `idempotencyKey` where offered | The created item object (carrying `id`) |
 | `update` | item (or singleton) | `"write"` or `"destructive"` | `id` (unless singleton), `parent` (if nested); the members to change; control/reserved arguments where offered | The updated item object (or preview/commit report when `destructive`) |
 | `delete` | item | `"write"` or `"destructive"` (`idempotency` never `"appends"`) | `id`, `parent` (if nested), and no other arguments except control arguments (`commit`, `planDigest`) and `idempotencyKey` (never `dryRun`, ATIP-0042 1) | The tool's deletion report (for a `destructive` delete, the preview report and then the commit report, ATIP-0041 1) |

@@ -9,6 +9,7 @@ depends: [ATIP-0012@1.0, ATIP-0002@1.0]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a `tools/call` result carries the envelope and signals the outcome in `isError`, moved from the MCP binding without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "the result of `tools/call` is mapped for any tool, not only an umbrella tool; the error for a tool name that is none of the three umbrella tools says \"At L1\""}
 ---
 
 # ATIP-0013: MCP result
@@ -19,7 +20,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 ## 1. Structured mode tool result (Table T4)
 
-1.1. Every `tools/call` response of an umbrella tool (other than a `CreateTaskResult` when an `async` operation accepts work
+1.1. Every `tools/call` response of a tool (other than a `CreateTaskResult` when an `async` operation accepts work
 for a task-capable client, ATIP-0055 2) returns a JSON-RPC `result` object carrying the entire ATIP response envelope
 (`schema/envelope.schema.json`, ATIP-0001 1) in two places simultaneously:
 
@@ -53,7 +54,7 @@ allowed and carries no `atip/2` meaning.
 
 ## 3. Outcome mapping (Table T3)
 
-3.1. For every call of an umbrella tool, the outcome is returned as a JSON-RPC `result` (never a JSON-RPC protocol `error`)
+3.1. For every call of a tool, the outcome is returned as a JSON-RPC `result` (never a JSON-RPC protocol `error`)
 so that the model receives the structured ATIP failure envelope and can self-correct using `error.code`, `error.field`,
 `error.expected`, `error.hint` and `meta.next`:
 
@@ -61,9 +62,9 @@ so that the model receives the structured ATIP failure envelope and can self-cor
 |---|---|---|---|
 | Success (`ok: true`, including preview, dry run, and monitor without `wait`) | `true` | — | JSON-RPC `result` (`resultType: "complete"`) with `isError: false` (or `isError` omitted), `structuredContent` and `content[0].text` holding the success envelope |
 | Accepted async start (`ok: true`, `async` operation, ATIP-0055 1 and 2) | `true` | — | When client declared `io.modelcontextprotocol/tasks`: `CreateTaskResult` (`resultType: "task"`, ATIP-0055 2); otherwise: JSON-RPC `result` (`resultType: "complete"`) with `isError: false` and the accepted envelope |
-| Any failure of a call of an umbrella tool, a wrong tool (`WRONG_TOOL`) and an unknown or missing operation included (`INVALID`, `REQUIRED`, `NOT_FOUND`, `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED`, `DENIED`, `UNSUPPORTED`, `TOO_LARGE`, `LIMITED`, `CORRUPT`, `UNAVAILABLE`, `FAILED`, `INCOMPLETE`, `TIMEOUT`, `INTERNAL`, `UNVERIFIABLE`, `INPUT_TOO_LARGE`, `PLAN_STALE`, `CURSOR_INVALID`, `IDEMPOTENCY_KEY_CONFLICT`) | `false` | `true` or `false` (per condition) | JSON-RPC `result` (`resultType: "complete"`) with `isError: true`, `structuredContent` and `content[0].text` holding the failure envelope |
+| Any failure of a call of a tool, a wrong tool (`WRONG_TOOL`) and an unknown or missing operation included (`INVALID`, `REQUIRED`, `NOT_FOUND`, `EXISTS`, `CONFLICT`, `STALE`, `EXPIRED`, `DENIED`, `UNSUPPORTED`, `TOO_LARGE`, `LIMITED`, `CORRUPT`, `UNAVAILABLE`, `FAILED`, `INCOMPLETE`, `TIMEOUT`, `INTERNAL`, `UNVERIFIABLE`, `INPUT_TOO_LARGE`, `PLAN_STALE`, `CURSOR_INVALID`, `IDEMPOTENCY_KEY_CONFLICT`) | `false` | `true` or `false` (per condition) | JSON-RPC `result` (`resultType: "complete"`) with `isError: true`, `structuredContent` and `content[0].text` holding the failure envelope |
 | `AUTHENTICATION_REQUIRED` | `false` | `true` | Over stdio (or when handled inside `tools/call`): JSON-RPC `result` with `isError: true` and the failure envelope; over HTTP transport: as MCP HTTP authorization specifies (HTTP 401 with `WWW-Authenticate` and the failure envelope) |
-| `params.name` is none of the three tool names (ATIP-0040 1.2) | `false` | `true` | JSON-RPC `error` with `code: -32602` (`Invalid params`) and `error.data` set to the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
+| At L1: `params.name` is none of the three tool names (ATIP-0040 1.2) | `false` | `true` | JSON-RPC `error` with `code: -32602` (`Invalid params`) and `error.data` set to the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
 
 3.2. `isError` is `true` if and only if `ok` is `false` (the `verdict` registry member does not change `isError`). Because
 `isError: true` is set for both refusals (`error.refused: true`) and failures after work started
