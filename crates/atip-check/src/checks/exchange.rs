@@ -333,19 +333,33 @@ fn fields(ctx: &mut Ctx<'_>) -> Res<()> {
         if !ctx.listed_ok(ID, &whole) {
             continue;
         }
-        let keep: Vec<String> = declared["keep"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|path| path.as_str().map(str::to_string))
-            .collect();
-        let records = declared["records"].as_str().unwrap_or_default().to_string();
+        let outputs: Vec<Value> = ctx
+            .op(&id)
+            .and_then(|op| op["outputs"].as_array().cloned())
+            .unwrap_or_default();
         for selection in selections {
             let projected =
                 ctx.send(&Request::new(id.clone(), base.clone()).with("fields", json!(selection)))?;
             if !ctx.listed_ok(ID, &projected) {
                 continue;
             }
+            // The answer's `meta.output` names the output its data follows; an operation may select fields in more
+            // than one output (a written report and a preview), each with its own `keep`.
+            let fields = projected.meta()["output"]
+                .as_str()
+                .and_then(|name| {
+                    outputs.iter().find(|output| {
+                        output["schemaRef"].as_str().map(atip::catalog::name_of_ref) == Some(name)
+                    })
+                })
+                .map_or(&declared, |output| &output["fields"]);
+            let keep: Vec<String> = fields["keep"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|path| path.as_str().map(str::to_string))
+                .collect();
+            let records = fields["records"].as_str().unwrap_or_default().to_string();
             let expected: BTreeSet<String> = selection.iter().chain(&keep).cloned().collect();
             let got: BTreeSet<String> = projected.meta()["fields"]
                 .as_array()

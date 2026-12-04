@@ -592,7 +592,9 @@ fn compared(ctx: &Ctx<'_>) -> Vec<(String, Map<String, Value>)> {
     out
 }
 
-/// `L1.flag-form`: every request answers the same in its T9 form (`--input`) and its flag and operand form (ATIP-0034 1.1, 4). What differs between two runs of the T9 form is left out.
+/// `L1.flag-form`: every request answers the same in its T9 form (`--input`) and its flag and operand form (ATIP-0034
+/// 1.1, 4). What differs between two runs of the T9 form is left out; the second runs after the flag form, so a clock
+/// reading that moved between the compared answers moved between the two runs too.
 fn flag_form_check(ctx: &mut Ctx<'_>, requests: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.flag-form";
     for (id, arguments) in requests {
@@ -601,8 +603,8 @@ fn flag_form_check(ctx: &mut Ctx<'_>, requests: &[(String, Map<String, Value>)])
         };
         let request = Request::new(id.clone(), arguments.clone());
         let first = ctx.send(&request)?;
-        let second = ctx.send(&request)?;
         let flags = ctx.cli().run(&Call::new(argv))?;
+        let second = ctx.send(&request)?;
         ctx.seen(&flags);
         let mut volatile = BTreeSet::new();
         differences(
@@ -921,29 +923,29 @@ fn argv_grammar(ctx: &mut Ctx<'_>) -> Res<()> {
             continue;
         }
         tried = true;
-        let mut calls = vec![
-            Call::new(argv.clone()),
-            Call::new(argv),
-            Call::new(separate),
-        ];
+        // The joined form runs first and again after the others, so a clock reading differs between its two answers
+        // whenever it differs between the first and a form in between.
+        let first = send_calls(ctx, &[Call::new(argv.clone())])?.remove(0);
+        let mut calls = vec![Call::new(separate)];
         calls.extend(dashed.map(Call::new));
-        let answers = send_calls(ctx, &calls)?;
+        let between = send_calls(ctx, &calls)?;
+        let last = send_calls(ctx, &[Call::new(argv)])?.remove(0);
         let mut volatile = BTreeSet::new();
         differences(
-            answers[0].data().unwrap_or(&Value::Null),
-            answers[1].data().unwrap_or(&Value::Null),
+            first.data().unwrap_or(&Value::Null),
+            last.data().unwrap_or(&Value::Null),
             "",
             &mut volatile,
         );
-        for answer in &answers[2..] {
-            if !same_answer(&answers[0], answer, &volatile) {
+        for answer in &between {
+            if !same_answer(&first, answer, &volatile) {
                 ctx.fail_at(
                     ID,
                     answer,
                     format!(
                         "this form answered {}, the joined form {}",
                         answer.outcome_words(),
-                        answers[0].outcome_words()
+                        first.outcome_words()
                     ),
                 );
             }
@@ -1043,7 +1045,8 @@ fn item(arguments: &Map<String, Value>) -> Value {
     )
 }
 
-/// `L2.batch`: a batch of `ok` requests succeeds with every item written or unchanged; a batch whose last item breaks a
+/// `L2.batch`: a batch of one `ok` request succeeds with its item written or unchanged (the same request twice would
+/// ask a create to succeed twice); a batch whose last item breaks a
 /// stateless check is refused at `/<index>/…` with no `data`; a batch the fixture expects to stop at an item fails with
 /// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (ATIP-0047 2).
 fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
@@ -1078,10 +1081,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
             words.push("--json".to_string());
             Call::new(words)
         };
-        let mut calls = vec![
-            call(&json!([one.clone(), one.clone()])),
-            call(&json!([one, bad])),
-        ];
+        let mut calls = vec![call(&json!([one.clone()])), call(&json!([one, bad]))];
         calls.extend(
             entries
                 .batch_fails_at
@@ -1100,7 +1100,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
         };
         let all = statuses(&answers[0]);
         if !answers[0].succeeded()
-            || all.len() != 2
+            || all.len() != 1
             || all
                 .iter()
                 .any(|status| status != "written" && status != "unchanged")
@@ -1109,7 +1109,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
                 ID,
                 &answers[0],
                 format!(
-                    "a batch of ok requests answered {} with statuses {all:?}",
+                    "a batch of one ok request answered {} with statuses {all:?}",
                     answers[0].outcome_words()
                 ),
             );

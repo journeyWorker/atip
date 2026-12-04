@@ -3011,7 +3011,8 @@ function pageProblems(cat: Catalog, op: JO, env: JO, request: Request | undefine
   if (!isObject(meta.page)) return []
   const out: string[] = []
   const next = asList(meta.next) as JO[]
-  const cursorSteps = next.filter((s) => isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor"))
+  // A preview's commit step echoes the page's own cursor with commit: true (ATIP-0041 1.1) and is no next page.
+  const cursorSteps = next.filter((s) => isObject(s.arguments) && Object.hasOwn(s.arguments, "cursor") && s.arguments.commit !== true)
   const nextCursor = meta.page.nextCursor
   if (typeof nextCursor === "string") {
     const step = cursorSteps.find((s) => s.operation === meta.operation && prop(s.arguments, "cursor") === nextCursor)
@@ -3110,7 +3111,8 @@ function batchProblems(cat: Catalog, op: JO, env: JO, request: Request | undefin
   const failed = items.filter((it) => it.status === "failed")
   if (failed.length > 1) out.push(bad(BAT.twoFailed, "at most one item failed"))
   if (request?.batch && items.length !== request.batch.length) out.push(bad(BAT.count, `the report has ${items.length} items for ${request.batch.length} submitted`))
-  const single = asList(op.outputs).find((o): o is JO => isObject(o) && o.batch !== true)
+  // An item's data follows one of the operation's single outputs (ATIP-0047 2.2 names no one output).
+  const singles = asList(op.outputs).filter((o): o is JO => isObject(o) && o.batch !== true)
   const answer = cat.schemas.get(String(op.operation)) as JO
   for (const it of items) {
     if (isObject(it.error)) {
@@ -3119,9 +3121,14 @@ function batchProblems(cat: Catalog, op: JO, env: JO, request: Request | undefin
       else if (e.refused !== it.error.refused || e.retryable !== it.error.retryable) out.push(bad(BAT.itemError, `item ${String(it.index)}: refused or retryable differs from the registry`))
       if (it.error.refused === true && it.error.code !== undefined && isRefusalCode(String(it.error.code)) === false) out.push(bad(BAT.itemError, `item ${String(it.index)}: refused contradicts the condition`))
     }
-    if (it.data !== undefined && single) {
-      const w = rejection(namedShape(answer.schemas as JO, nameOfRef(String(single.schemaRef))), it.data)
-      if (w) out.push(bad(BAT.itemData, `item ${String(it.index)}: data does not follow ${String(single.schemaRef)}: ${w}`))
+    if (it.data !== undefined && singles.length > 0) {
+      const why: string[] = []
+      for (const single of singles) {
+        const w = rejection(namedShape(answer.schemas as JO, nameOfRef(String(single.schemaRef))), it.data)
+        if (!w) break
+        why.push(`${String(single.schemaRef)}: ${w}`)
+      }
+      if (why.length === singles.length) out.push(bad(BAT.itemData, `item ${String(it.index)}: data follows none of the operation's outputs (${why.join("; ")})`))
     }
   }
   const error = isObject(env.error) ? env.error : undefined
