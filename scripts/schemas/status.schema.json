@@ -1,0 +1,676 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The status of a repository: spec/status.json, the input of the page spec/STATUS.md",
+  "description": "Owned by effectrum; atip and pelago pin a copy by commit. A collector writes the document, a renderer turns it into a page and a checker recomputes it. `canon` holds what only the canon command knows. `repository` holds what every machine recomputes from the files of the repository and the `canon` section. A member whose name starts with `x-` is the extension of one repository: the schema and the renderers of the others ignore it. The schema asks only for what every repository shares; a collector keeps its own rows richer and its own tests check them.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "inputsDigest",
+    "canon",
+    "repository"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {
+      "description": "An extension member of one repository."
+    }
+  },
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "The version of this schema. A reader refuses a document with another version."
+    },
+    "generatedBy": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "The collector that wrote the document.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collector's name."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collector's own version, not the schema's."
+        }
+      }
+    },
+    "sourceCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$",
+      "description": "The commit the inputs were last changed in. A repository whose inputs are committed together with the document cannot fill it."
+    },
+    "changedSince": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The id of a row."
+      },
+      "description": "The ids of the rows that changed since a revision the collector names. A collector that leaves the change to `git diff` omits it."
+    },
+    "inputsDigest": {
+      "$ref": "#/$defs/digest",
+      "description": "The sha256 of the sorted lines `<sha256 of the file>  <path>` over the input files of the collector, so that a checker without canon sees an input that changed after the last collect."
+    },
+    "readingGuide": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "One line of the reading section, markdown."
+      },
+      "description": "The lines of the page's reading section. The renderer prints them as they are, so each repository states its own rules."
+    },
+    "canon": {
+      "$ref": "#/$defs/canon",
+      "description": "What only the canon command knows: subjects, scenarios and reviews. Written on a desktop, read everywhere."
+    },
+    "repository": {
+      "$ref": "#/$defs/repository",
+      "description": "What every machine recomputes from the repository's files and the canon section: the layers with their rows, and the open questions."
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "A sha256 as 64 lower-case hex digits."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "A count."
+    },
+    "stage": {
+      "enum": [
+        "proposed",
+        "specced",
+        "building",
+        "verifying",
+        "shipped"
+      ],
+      "description": "The stage of a subject in canon, earliest first."
+    },
+    "state": {
+      "enum": [
+        "돈다",
+        "멈춤",
+        "안 쓰임",
+        "확인 안 됨",
+        null
+      ],
+      "description": "The run state of a row: 돈다 its last verification passed, 멈춤 it failed or its subject diverges or is blocked, 안 쓰임 no app reaches it, 확인 안 됨 nothing verifies it; null when the row has none."
+    },
+    "canon": {
+      "type": "object",
+      "required": [
+        "version",
+        "statusVersion",
+        "subjects",
+        "scenarios",
+        "reviewedScenarios"
+      ],
+      "additionalProperties": false,
+      "description": "What only the canon command knows. Written on a desktop, read everywhere.",
+      "patternProperties": {
+        "^x-": {
+          "description": "An extension member of one repository."
+        }
+      },
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The canon version that printed the values."
+        },
+        "statusVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The `statusVersion` of `canon status --json` that was read."
+        },
+        "subjects": {
+          "type": "array",
+          "description": "The subjects of canon status, sorted by id.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "scenarios",
+              "evidenced",
+              "reviewed",
+              "divergent",
+              "openBlockers",
+              "changes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The subject's id."
+              },
+              "status": {
+                "$ref": "#/$defs/stage",
+                "description": "The subject's stage."
+              },
+              "scenarios": {
+                "$ref": "#/$defs/count",
+                "description": "How many scenarios the subject has."
+              },
+              "evidenced": {
+                "$ref": "#/$defs/count",
+                "description": "How many of them have evidence."
+              },
+              "reviewed": {
+                "$ref": "#/$defs/count",
+                "description": "How many of them are reviewed."
+              },
+              "divergent": {
+                "$ref": "#/$defs/count",
+                "description": "How many scenarios diverge from their evidence."
+              },
+              "openBlockers": {
+                "$ref": "#/$defs/count",
+                "description": "How many blockers are open."
+              },
+              "changes": {
+                "type": "array",
+                "description": "The changes of the subject in the order canon lists them.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "change",
+                    "brief",
+                    "ticket",
+                    "approvedAt"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "change": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The change's id."
+                    },
+                    "brief": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The brief's path, null when the file does not exist."
+                    },
+                    "ticket": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "description": "The number of the guillotine ticket that approved the brief, null when none did."
+                    },
+                    "approvedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The time of the approval line of the brief, null when there is none."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "scenarios": {
+          "type": "object",
+          "description": "Scenario id to the id of its subject.",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The subject's id."
+          }
+        },
+        "reviewedScenarios": {
+          "type": "array",
+          "description": "The ids of the scenarios that a review record names, sorted.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A scenario id."
+          }
+        }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "required": [
+        "layers",
+        "open"
+      ],
+      "additionalProperties": false,
+      "description": "What every machine recomputes from the repository's files and the canon section.",
+      "patternProperties": {
+        "^x-": {
+          "description": "An extension member of one repository."
+        }
+      },
+      "properties": {
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/layer"
+          },
+          "description": "The layers of the page, in the order the page shows them."
+        },
+        "open": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/openRow"
+          },
+          "description": "The open questions."
+        }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "denominators",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "description": "A group of rows under one heading, with the counts the summary table shows.",
+      "patternProperties": {
+        "^x-": {
+          "description": "An extension member of one repository."
+        }
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The layer's id."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The layer's heading."
+        },
+        "denominators": {
+          "type": "array",
+          "description": "The counts of the layer, in the order the summary table shows them as columns. Items with one label share a column.",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "num",
+              "den"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What is counted, which is the column's name."
+              },
+              "num": {
+                "$ref": "#/$defs/count",
+                "description": "How many rows have it."
+              },
+              "den": {
+                "$ref": "#/$defs/count",
+                "description": "Out of how many rows."
+              },
+              "group": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What kind of row the item counts when one label counts two kinds, such as spec rows and package rows."
+              }
+            }
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/row"
+          },
+          "description": "The layer's rows."
+        }
+      }
+    },
+    "openRow": {
+      "type": "object",
+      "required": [
+        "id",
+        "question",
+        "answer",
+        "waitsOn",
+        "touches"
+      ],
+      "additionalProperties": false,
+      "description": "An open question.",
+      "patternProperties": {
+        "^x-": {
+          "description": "An extension member of one repository."
+        }
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The question's number."
+        },
+        "question": {
+          "type": "string",
+          "description": "The question's text."
+        },
+        "answer": {
+          "type": "string",
+          "description": "How the question gets answered."
+        },
+        "waitsOn": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who the question waits on: operator, owner, canon-owner or none, optionally followed by `#` and a reference."
+        },
+        "touches": {
+          "type": "array",
+          "description": "The ids of the rows the question touches, without repeats.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A row id."
+          }
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": [
+        "kind",
+        "id",
+        "title",
+        "status"
+      ],
+      "additionalProperties": false,
+      "description": "One row of a layer. Only the members every repository shares are required; a collector fills the members of its own kinds and its own tests assert them.",
+      "patternProperties": {
+        "^x-": {
+          "description": "An extension member of one repository."
+        }
+      },
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the row is: effectrum writes `spec` and `package`, another repository names its own kinds."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The row's id, which is unique in the document."
+        },
+        "title": {
+          "type": "string",
+          "description": "The row's title."
+        },
+        "status": {
+          "$ref": "#/$defs/state",
+          "description": "The row's run state, null when it has none."
+        },
+        "level": {
+          "enum": [
+            "L0",
+            "L1",
+            "L2"
+          ],
+          "description": "The level of the row, for a repository that grades its rows."
+        },
+        "requirement": {
+          "type": "string",
+          "description": "Whether the row is required, as the row's source says."
+        },
+        "revision": {
+          "type": "string",
+          "description": "The revision of the row's source."
+        },
+        "part": {
+          "type": "string",
+          "description": "The part of a larger whole that the row belongs to."
+        },
+        "open": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An open question's number."
+          },
+          "description": "The numbers of the open questions that touch the row."
+        },
+        "ruledBy": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A decision's number."
+          },
+          "description": "The decisions that rule the row."
+        },
+        "usedEvidence": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the row counts as used, null when nothing says so."
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A spec row's file name inside the home."
+        },
+        "binds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A party the spec binds."
+          },
+          "description": "The parties a spec row binds."
+        },
+        "specStatus": {
+          "type": "string",
+          "description": "A spec row's own status."
+        },
+        "stability": {
+          "type": "object",
+          "required": [
+            "alpha",
+            "beta",
+            "stable"
+          ],
+          "additionalProperties": false,
+          "description": "How many shapes of a spec row are at each stability.",
+          "properties": {
+            "alpha": {
+              "$ref": "#/$defs/count",
+              "description": "Shapes at alpha."
+            },
+            "beta": {
+              "$ref": "#/$defs/count",
+              "description": "Shapes at beta."
+            },
+            "stable": {
+              "$ref": "#/$defs/count",
+              "description": "Shapes at stable."
+            }
+          }
+        },
+        "registry": {
+          "type": "object",
+          "required": [
+            "active",
+            "reserved"
+          ],
+          "additionalProperties": false,
+          "description": "How many registry rows a spec row owns, by state.",
+          "properties": {
+            "active": {
+              "$ref": "#/$defs/count",
+              "description": "Active rows."
+            },
+            "reserved": {
+              "$ref": "#/$defs/count",
+              "description": "Reserved rows."
+            }
+          }
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A package's path."
+          },
+          "description": "The packages that declare a spec row."
+        },
+        "declares": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A spec id."
+          },
+          "description": "The specs a package row's source implements."
+        },
+        "hasTests": {
+          "type": "boolean",
+          "description": "Whether a package row has a test script."
+        },
+        "stage": {
+          "enum": [
+            "proposed",
+            "specced",
+            "building",
+            "verifying",
+            "shipped",
+            null
+          ],
+          "description": "The earliest stage of the subjects a package row's junit file names, null when it names none."
+        },
+        "scenarios": {
+          "type": "object",
+          "required": [
+            "found",
+            "reviewed"
+          ],
+          "additionalProperties": false,
+          "description": "The scenarios a package row's own junit file names.",
+          "properties": {
+            "found": {
+              "$ref": "#/$defs/count",
+              "description": "Distinct scenario ids found in the file."
+            },
+            "reviewed": {
+              "$ref": "#/$defs/count",
+              "description": "How many of them have a review record."
+            }
+          }
+        },
+        "tests": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "testcases",
+            "failures",
+            "errors"
+          ],
+          "additionalProperties": false,
+          "description": "The counts of a package row's junit file, null without one.",
+          "properties": {
+            "testcases": {
+              "$ref": "#/$defs/count",
+              "description": "Testcases."
+            },
+            "failures": {
+              "$ref": "#/$defs/count",
+              "description": "Failures."
+            },
+            "errors": {
+              "$ref": "#/$defs/count",
+              "description": "Errors."
+            }
+          }
+        },
+        "evidenceChange": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The change whose junit file was read, null without one."
+        },
+        "subjects": {
+          "type": "array",
+          "description": "The subjects a package row's junit file names, with their own totals.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "stage",
+              "scenarios",
+              "evidenced",
+              "reviewed",
+              "brief"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The subject's id."
+              },
+              "stage": {
+                "$ref": "#/$defs/stage",
+                "description": "The subject's stage."
+              },
+              "scenarios": {
+                "$ref": "#/$defs/count",
+                "description": "The subject's scenarios, whatever package runs them."
+              },
+              "evidenced": {
+                "$ref": "#/$defs/count",
+                "description": "The subject's evidenced scenarios."
+              },
+              "reviewed": {
+                "$ref": "#/$defs/count",
+                "description": "The subject's reviewed scenarios."
+              },
+              "brief": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The brief of the subject's last change, null without a file."
+              }
+            }
+          }
+        },
+        "ticket": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "The number of the last guillotine ticket of the subjects, null when none."
+        }
+      }
+    }
+  }
+}

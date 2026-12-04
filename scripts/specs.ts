@@ -94,7 +94,7 @@ const frontMatter = (text: string): { header?: JO; body: string; offset: number;
 }
 
 // ---- JSON Schema 2020-12: the keywords the schemas of spec/ use; any other keyword stops the run ----
-const KEYWORDS = new Set(["$schema", "$id", "title", "description", "type", "required", "additionalProperties", "patternProperties", "properties", "enum", "const", "pattern", "minLength", "minItems", "uniqueItems", "items", "oneOf", "allOf", "if", "then", "$ref", "$defs"])
+const KEYWORDS = new Set(["$schema", "$id", "title", "description", "type", "required", "additionalProperties", "patternProperties", "properties", "enum", "const", "pattern", "minLength", "minimum", "minItems", "uniqueItems", "items", "oneOf", "allOf", "if", "then", "$ref", "$defs"])
 const typeOf = (v: Json): string => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v)
 const validate = (schema: Json, value: Json, root: JO, path: string, out: string[]): void => {
   if (schema === true) return
@@ -116,6 +116,7 @@ const validate = (schema: Json, value: Json, root: JO, path: string, out: string
     if (typeof schema["pattern"] === "string" && !new RegExp(schema["pattern"], "u").test(value)) out.push(`${at}: ${JSON.stringify(value)} does not match ${schema["pattern"]}`)
     if (typeof schema["minLength"] === "number" && value.length < schema["minLength"]) out.push(`${at}: is shorter than ${schema["minLength"]}`)
   }
+  if (typeof value === "number" && typeof schema["minimum"] === "number" && value < schema["minimum"]) out.push(`${at}: is less than ${schema["minimum"]}`)
   if (Array.isArray(value)) {
     if (typeof schema["minItems"] === "number" && value.length < schema["minItems"]) out.push(`${at}: has fewer than ${schema["minItems"]} items`)
     if (schema["uniqueItems"] === true && new Set(value.map((v) => canonical(v))).size !== value.length) out.push(`${at}: has an item twice`)
@@ -986,5 +987,6 @@ const main = () => {
   if (problems.length > 0) process.exit(1)
 }
 
-export { readSource, fixtureProblems, dirRoot, loadSpecs, withoutCode, levelOf, LEVEL_PHRASE, LEVEL_TOKEN }
+export { readSource, fixtureProblems, dirRoot, loadSpecs, validate, withoutCode, levelOf, LEVEL_PHRASE, LEVEL_TOKEN }
+export type { Json, JO }
 if (import.meta.main) main()
