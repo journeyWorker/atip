@@ -349,10 +349,7 @@ fn fields(ctx: &mut Ctx<'_>) -> Res<()> {
                 .as_str()
                 .and_then(|name| {
                     outputs.iter().find(|output| {
-                        output["schemaRef"]
-                            .as_str()
-                            .and_then(|r| r.rsplit('/').next())
-                            == Some(name)
+                        output["schemaRef"].as_str().map(atip::catalog::name_of_ref) == Some(name)
                     })
                 })
                 .map_or(&declared, |output| &output["fields"]);

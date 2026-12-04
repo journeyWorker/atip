@@ -10,22 +10,25 @@ versions are at the top.
   different reports (a manifest and a preview) failed for its dry-run items. An item now passes when its `data`
   follows one of the operation's single outputs, and the message names each one when none fits (ATIP-0047 2.2; issue
   #88).
+- **A preview's commit step on a last page is no next-page step.** `page.cursor-step-without-next-cursor` counted every
+  step with a `cursor`; the commit step of a paged preview repeats the preview's arguments (ATIP-0041 1.1), its
+  `cursor` among them, so a last page with no `nextCursor` failed. Steps with `commit: true` are not counted (issue
+  #88).
 
 ## Checker atip-check (unreleased)
 
-Built on the crate `atip` 0.4.2: the `batch.item-data` change above reaches `L2.batch`.
+Built on the crate `atip` 0.4.2: the `batch.item-data` and commit-step changes above reach `L2.batch` and `L1.paging`.
 
 - **`L1.fields` reads `keep` from the output the answer names.** It took `keep` and `records` from the first output
   that selects fields; an operation whose dry run answers another report with its own `keep` failed although
   `meta.fields` held exactly the selection and that output's `keep`. The check now uses the output `meta.output` names,
-  and the first output that selects fields only when the answer names none (ATIP-0030; issue #88).
-- **A preview's commit step on a last page is no next-page step.** `page.cursor-step-without-next-cursor` counted every
-  step with a `cursor`; the commit step of a paged preview carries the page's own cursor (ATIP-0041 1.1), so a last
-  page with no `nextCursor` failed. Steps with `commit: true` are not counted (issue #88).
+  and the first output that selects fields when the answer names none or an output the operation does not declare
+  (ATIP-0030; issue #88).
 - **`L2.batch` sends one `ok` request as its all-`ok` batch.** It sent the fixture's first `ok` request twice in one
   batch and required both items written or unchanged; a create answers the second copy with its own conflict, so a
   correct tool failed. The batch now holds the request once; batches of several items come from the refused case and
-  the fixture's `batchFailsAt` (ATIP-0047 2; found by canon's deep run).
+  the fixture's `batchFailsAt`, so a tool whose fixture lists no `batchFailsAt` is no longer checked with a batch of
+  several written items (ATIP-0047 2; found by canon's deep run).
 - **A clock reading no longer fails `L1.flag-form` or the joined-and-separate form check.** Both learn which members
   change from run to run by sending the reference form twice, and sent both before the compared form; when the two
   runs fell in the same second, a timestamp written a second later by the compared form counted as a difference. The

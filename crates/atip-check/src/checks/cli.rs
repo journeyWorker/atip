@@ -592,7 +592,9 @@ fn compared(ctx: &Ctx<'_>) -> Vec<(String, Map<String, Value>)> {
     out
 }
 
-/// `L1.flag-form`: every request answers the same in its T9 form (`--input`) and its flag and operand form (ATIP-0034 1.1, 4). What differs between two runs of the T9 form is left out; the second runs after the flag form, so a clock reading or a counter that moved between the compared answers moved between the two runs too.
+/// `L1.flag-form`: every request answers the same in its T9 form (`--input`) and its flag and operand form (ATIP-0034
+/// 1.1, 4). What differs between two runs of the T9 form is left out; the second runs after the flag form, so a clock
+/// reading that moved between the compared answers moved between the two runs too.
 fn flag_form_check(ctx: &mut Ctx<'_>, requests: &[(String, Map<String, Value>)]) -> Res<()> {
     const ID: &str = "L1.flag-form";
     for (id, arguments) in requests {
@@ -921,8 +923,8 @@ fn argv_grammar(ctx: &mut Ctx<'_>) -> Res<()> {
             continue;
         }
         tried = true;
-        // The joined form runs first and again after the others, so what changes from run to run (a clock reading, a
-        // counter) differs between its two answers whenever it differs between the first and a form in between.
+        // The joined form runs first and again after the others, so a clock reading differs between its two answers
+        // whenever it differs between the first and a form in between.
         let first = send_calls(ctx, &[Call::new(argv.clone())])?.remove(0);
         let mut calls = vec![Call::new(separate)];
         calls.extend(dashed.map(Call::new));
@@ -1043,8 +1045,8 @@ fn item(arguments: &Map<String, Value>) -> Value {
     )
 }
 
-/// `L2.batch`: a batch of one `ok` request succeeds with its item written or unchanged (the same request twice would ask a
-/// create to succeed twice); a batch whose last item breaks a
+/// `L2.batch`: a batch of one `ok` request succeeds with its item written or unchanged (the same request twice would
+/// ask a create to succeed twice); a batch whose last item breaks a
 /// stateless check is refused at `/<index>/…` with no `data`; a batch the fixture expects to stop at an item fails with
 /// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (ATIP-0047 2).
 fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
@@ -1107,7 +1109,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
                 ID,
                 &answers[0],
                 format!(
-                    "a batch of ok requests answered {} with statuses {all:?}",
+                    "a batch of one ok request answered {} with statuses {all:?}",
                     answers[0].outcome_words()
                 ),
             );
