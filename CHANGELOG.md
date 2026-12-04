@@ -3,6 +3,12 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## Checker atip-check (unreleased)
+
+- **`L0.http-order` cites the steps it judges.** `ATIP-0038` 1 steps 1, 3, 4, 6, 7, 9 and 10 (its L0 steps), not
+  the whole table, which also holds the L1 route and reassembly steps and the L2 `Idempotency-Key` step. The judgement is
+  the same; the `rules` member of its result changes.
+
 ## Crate atip 0.5.0 (2026-12-05)
 
 - **A `list` that takes no `cursor` fails the catalog rules.** `cat.list-without-paging`: every `list` takes `limit` and

@@ -410,7 +410,14 @@ pub const CHECKS: [Def; 95] = [
     )
     .on(HTTP),
     def("L0.http-body", 0, M, true, &["ATIP-0038 1 step 10"]).on(HTTP),
-    def("L0.http-order", 0, M, false, &["ATIP-0038 1"]).on(HTTP),
+    def(
+        "L0.http-order",
+        0,
+        M,
+        false,
+        &["ATIP-0038 1 steps 1, 3, 4, 6, 7, 9 and 10"],
+    )
+    .on(HTTP),
     def(
         "L1.http-request",
         1,
