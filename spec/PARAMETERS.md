@@ -23,7 +23,8 @@ specification needs it (the last section).
 ## 1. Prefix and home
 
 The prefix is `ATIP` (`ATIP-0000` 10). The home is `spec/`: a specification is `spec/ATIP-NNNN.md` or
-`spec/ATIP-NNNN-<slug>.md` (`ATIP-0000` 2.5), beside `spec/INDEX.md`, `spec/CHANGES.md`, `spec/MINORS.md`, `spec/LEVELS.md` and `spec/registries/`.
+`spec/ATIP-NNNN-<slug>.md` (`ATIP-0000` 2.5), beside `spec/INDEX.md`, `spec/CHANGES.md`, `spec/MINORS.md`,
+`spec/LEVELS.md`, `spec/STATUS.md` and `spec/registries/`.
 
 ## 2. Owner, editor and approver
 

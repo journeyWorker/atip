@@ -1,5 +1,5 @@
 // `bun scripts/status.ts --write` refreshes spec/STATUS.md; without --write it prints the fresh page for validate.sh.
-import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -22,14 +22,16 @@ type SpecHeader = {
   "x-level"?: (typeof levels)[number]
   revisions: { rev: string }[]
 }
-type Package = { name: string; version: string }
+type Spec = { file: string; header: SpecHeader; part: string; revision: string }
+type Package = { name: string; version: string; file: string }
+type OpenMinor = { wire: string; minor: string; total: number; candidates: number }
+type StatusData = { sourceDigest: string; specs: Spec[]; packages: Package[]; minors: OpenMinor[] }
 
-const read = (file: string) => readFileSync(join(repo, file), "utf8")
 const row = (cells: readonly (string | number)[]) => `| ${cells.join(" | ")} |`
 const table = (head: readonly string[]) => [row(head), row(head.map(() => "---"))]
 
-function readSpec(file: string) {
-  const yaml = /^---\n([\s\S]*?)\n---\n/.exec(read(file))?.[1]
+function readSpec(file: string, text: string): Spec {
+  const yaml = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1]
   if (yaml === undefined) throw new Error(`${file}: no YAML front matter`)
   // The checked headers give the wire, but not the binding. Binding specs have a cli-, http- or mcp- slug.
   const header = Bun.YAML.parse(yaml) as SpecHeader
@@ -40,53 +42,109 @@ function readSpec(file: string) {
   return { file, header, part, revision }
 }
 
-function generate(): string {
-  // Use the last commit touching an input, not HEAD itself: committing the generated page must not change its stamp.
-  // Commit input changes first, then refresh this page in a separate commit. Keep both commits when merging.
-  const sourceCommit = execFileSync("git", ["log", "-1", "--format=%H", "HEAD", "--", `:(glob)${specGlob}`, minorsFile, `:(glob)${crateGlob}`, packageFile], { cwd: repo, encoding: "utf8" }).trim()
-  if (sourceCommit === "") throw new Error("no committed status inputs in Git history")
-  const specs = [...new Bun.Glob(specGlob).scanSync({ cwd: repo })].sort().map(readSpec)
+function readMinors(text: string): OpenMinor[] {
+  return text.split(/^## /m).slice(1).map((section) => {
+    const heading = /^`([^`]+)`, minor `(\d+\.\d+)`\n/.exec(section)
+    if (heading === null) throw new Error(`${minorsFile}: expected a wire and minor heading`)
+    const [, wire, minor] = heading
+    let total = 0
+    let candidates = 0
+    for (const [, status] of section.matchAll(/^\| `ATIP-\d{4}` \| [\d.]+ \| (\w+) \|/gm)) {
+      total++
+      if (status === "candidate") candidates++
+    }
+    return { wire, minor, total, candidates }
+  })
+}
+
+function collect(): StatusData {
+  const files = [
+    ...new Bun.Glob(specGlob).scanSync({ cwd: repo }),
+    ...new Bun.Glob(crateGlob).scanSync({ cwd: repo }),
+    minorsFile,
+    packageFile,
+  ].sort()
+  const hash = createHash("sha256")
+  const specs: Spec[] = []
+  const packages: Package[] = []
+  let minors: OpenMinor[] = []
+  for (const file of files) {
+    const bytes = readFileSync(join(repo, file))
+    // Length-prefix each path and content so file boundaries are unambiguous even for arbitrary bytes.
+    hash.update(`${Buffer.byteLength(file)}:${file}${bytes.length}:`).update(bytes)
+    const text = bytes.toString("utf8")
+    if (file === minorsFile) {
+      minors = readMinors(text)
+    } else if (file === packageFile) {
+      const { name, version } = JSON.parse(text) as Pick<Package, "name" | "version">
+      packages.push({ name, version, file })
+    } else if (file.startsWith("crates/")) {
+      const { package: { name, version, publish } } = Bun.TOML.parse(text) as {
+        package: Pick<Package, "name" | "version"> & { publish?: boolean | string[] }
+      }
+      if (publish !== false) packages.push({ name, version, file })
+    } else {
+      specs.push(readSpec(file, text))
+    }
+  }
+  packages.sort((a, b) => Number(a.file === packageFile) - Number(b.file === packageFile) || a.name.localeCompare(b.name, "en"))
+  return { sourceDigest: `sha256:${hash.digest("hex")}`, specs, packages, minors }
+}
+
+function render({ sourceDigest, specs, packages, minors }: StatusData): string {
+  const closure = minors.find(({ wire, minor }) => wire === "atip/2" && minor === "2.0")
+  const lead = closure === undefined
+    ? (minors.length === 0 ? "No minors are open." : "See [Open minors](#open-minors) for the current revision lists.")
+    : `**${closure.candidates} of ${closure.total}** specifications in minor \`2.0\` are \`candidate\`; the minor closes when all are ([D61](../decisions/D61-release-as-draft.md)).`
   const out = [
-    `sourceCommit: ${sourceCommit}`,
-    "",
     "# ATIP status",
     "",
-    "This page shows the specifications by part, status and conformance level, the package versions in this checkout, and progress toward closing the open minor. It is generated by `bun scripts/status.ts --write`; the summary counts wire specifications only.",
+    lead,
+    "",
+    `sourceDigest: ${sourceDigest}`,
+    "",
+    "Generated by `bun scripts/status.ts --write`. The summary excludes specifications outside the protocol contract.",
     "",
     "## Summary",
     "",
     ...table(["Part", ...statuses, ...levels]),
   ]
+  const totals = Array<number>(statuses.length + levels.length).fill(0)
   for (const part of parts) {
-    const headers = specs.filter((s) => s.part === part).map((s) => s.header)
-    out.push(row([part, ...statuses.map((status) => headers.filter((h) => h.status === status).length), ...levels.map((level) => headers.filter((h) => h["x-level"] === level).length)]))
+    const counts = Array<number>(totals.length).fill(0)
+    for (const spec of specs) {
+      if (spec.part !== part) continue
+      counts[statuses.indexOf(spec.header.status)]++
+      const level = spec.header["x-level"]
+      if (level !== undefined) counts[statuses.length + levels.indexOf(level)]++
+    }
+    for (const [index, count] of counts.entries()) totals[index] += count
+    out.push(row([part, ...counts]))
   }
+  out.push(row(["**Total**", ...totals]))
 
-  out.push("", "## Specifications", "", ...table(["Id", "Title", "Part", "Level", "Status", "Requirement", "Revision", "State"]))
+  out.push(
+    "", "## Specifications", "",
+    "- **Level**: the conformance level of the specification's body; individual rules can name another level. See [Levels](LEVELS.md).",
+    "- **Requirement**: whether a party the specification binds may omit it (`optional`) or not (`mandatory`).",
+    "- **Part**: the transport-independent core, a transport binding, or governance for the specifications themselves.",
+    "- **Wire**: the versioned protocol contract (`atip/2`); a specification with `wire: none` is outside that contract.",
+    "",
+    ...table(["Id", "Title", "Part", "Level", "Status", "Requirement", "Revision"]),
+  )
   for (const { file, header, part, revision } of specs) {
-    out.push(row([`[${header.id}](${file.slice("spec/".length)})`, header.title.replace(/\|/g, "\\|"), part, header["x-level"] ?? "—", header.status, header.requirement, revision, header.status]))
+    out.push(row([`[${header.id}](${file.slice("spec/".length)})`, header.title.replace(/\|/g, "\\|"), part, header["x-level"] ?? "—", header.status, header.requirement, revision]))
   }
 
   out.push("", "## Packages", "", ...table(["Package", "Version", "Manifest"]))
-  for (const file of [...new Bun.Glob(crateGlob).scanSync({ cwd: repo })].sort()) {
-    const { package: { name, version } } = Bun.TOML.parse(read(file)) as { package: Package }
+  for (const { file, name, version } of packages) {
     out.push(row([`\`${name}\``, version, `[\`${file}\`](../${file})`]))
   }
-  const { name, version } = JSON.parse(read(packageFile)) as Package
-  out.push(row([`\`${name}\``, version, `[\`${packageFile}\`](../${packageFile})`]))
   out.push("", "## Open minors", "", "See [MINORS.md](MINORS.md) for the specifications and revisions in each open minor.")
-  for (const section of read(minorsFile).split(/^## /m).slice(1)) {
-    const heading = /^`([^`]+)`, minor `(\d+\.\d+)`\n/.exec(section)
-    if (heading === null) throw new Error(`${minorsFile}: expected a wire and minor heading`)
-    const [, wire, minor] = heading
-    const entries = [...section.matchAll(/^\| `ATIP-\d{4}` \| [\d.]+ \| (\w+) \|/gm)]
-    const candidates = entries.filter((entry) => entry[1] === "candidate").length
-    out.push("", `### ${heading[0].trimEnd()}`, "")
-    if (wire === "atip/2" && minor === "2.0") {
-      out.push(`To close it, every listed specification must be \`candidate\` ([D61](../decisions/D61-release-as-draft.md)). **${candidates} of ${entries.length}** meet that requirement; **${entries.length - candidates}** remain.`)
-    } else {
-      out.push(`**${candidates} of ${entries.length}** listed specifications are \`candidate\`.`)
-    }
+  for (const { wire, minor, total, candidates } of minors) {
+    out.push("", `### \`${wire}\`, minor \`${minor}\``, "")
+    const count = `**${candidates} of ${total}** listed specifications are \`candidate\`.`
+    out.push(wire === "atip/2" && minor === "2.0" ? `${count} **${total - candidates}** remain before the minor can close.` : count)
   }
   return `${out.join("\n")}\n`
 }
@@ -96,7 +154,7 @@ if (args.length > 1 || (args.length === 1 && args[0] !== "--write")) {
   console.error("Usage: bun scripts/status.ts [--write]")
   process.exit(2)
 }
-const status = generate()
+const status = render(collect())
 if (args[0] === "--write") {
   writeFileSync(join(repo, statusFile), status)
   console.log(`wrote ${statusFile}`)

@@ -5,6 +5,7 @@
 # scripts/regex-cases.json (ATIP-0020 3), and the rules of ATIP-0000 11 over spec/ with scripts/specs.ts: its own fixtures
 # (scripts/fixtures/specs/), then the headers, INDEX.md, CHANGES.md, MINORS.md, LEVELS.md, the registries and the parameters of spec/, compared
 # with SPECS_BASE (default origin/main) for the rules that need a base; where CI is set a base that cannot be resolved fails.
+# It also verifies that STATUS.md matches the offline status generator (scripts/status.ts).
 #
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
@@ -27,6 +28,8 @@ if [ ! -d "$repo/packages/atip/node_modules/zod" ] || [ ! -x "$repo/packages/ati
 fi
 # bun runs the scripts without checking their types; scripts/tsconfig.json does, with the tsc packages/atip installs
 "$repo/packages/atip/node_modules/.bin/tsc" -p "$repo/scripts/tsconfig.json"
+bun run "$repo/scripts/check.ts" "$repo"
+
 echo
 # every citation of a spec section resolves (scripts/citations.ts)
 bun run "$repo/scripts/citations.ts" "$repo"
@@ -53,9 +56,6 @@ if ! diff -u "$repo/spec/STATUS.md" "$work/status.md"; then
   echo 'scripts/validate.sh: spec/STATUS.md is stale; run bun scripts/status.ts --write' >&2
   exit 1
 fi
-
-echo
-bun run "$repo/scripts/check.ts" "$repo"
 
 echo
 bun run "$repo/scripts/plan-digest.ts" "$repo"
