@@ -18,7 +18,7 @@ The same operation is then served on the CLI, over HTTP and over MCP from one ca
 
 ```toml
 [dependencies]
-atip = "0.4"
+atip = "0.5"
 
 [dev-dependencies]
 atip = { version = "0.4", features = ["validate"] }

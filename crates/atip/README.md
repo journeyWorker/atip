@@ -11,7 +11,7 @@ contract's own JSON Schemas.
 
 ```toml
 [dependencies]
-atip = "0.4"
+atip = "0.5"
 
 [dev-dependencies]
 # The JSON Schema validators and the document rules (`atip::schema`, `atip::check`), for the tool's tests.

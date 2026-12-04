@@ -3,7 +3,7 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## Crate atip (unreleased)
+## Crate atip 0.5.0 (2026-12-05)
 
 - **A `list` that takes no `cursor` fails the catalog rules.** `cat.list-without-paging`: every `list` takes `limit` and
   `cursor` (ATIP-0028 1.1). Paging is mandatory, as the text says; the catalog rules only refused a `cursor` without a
@@ -17,7 +17,7 @@ versions are at the top.
   first line names `skills.list` and `skills.get`) is the new `atip::mcp::instructions_guides_problem`, which the
   checker applies from L2.
 
-## Checker atip-check (unreleased)
+## Checker atip-check 0.6.0 (2026-12-05)
 
 The level of a rule is the level of the sentence it checks (D63). Built on the crate `atip` above. Eight rules change
 level (five by D63; the unknown tool of MCP, `L0.effects` and `L1.idempotency` by D65), eight are split; the checker

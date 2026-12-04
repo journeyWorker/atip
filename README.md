@@ -127,7 +127,7 @@ Link the shared crate from crates.io:
 
 ```toml
 [dependencies]
-atip = "0.4"
+atip = "0.5"
 ```
 
 The crate `atip` 0.4 speaks `atip/2` on the CLI, HTTP and MCP bindings: it projects a clap tree and a table of
