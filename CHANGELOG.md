@@ -85,8 +85,10 @@ Citations that change with no change of level or of judgement:
 - **What a claim at each level now judges.** Rules a run at L0 no longer runs: an unknown option is refused,
   `--version`, `tools/list` equal to the derivation, `expected` equal to the tree, the `Link` to `openapi.json`,
   `Accept-Query` on every response of a `QUERY` route, `openapi.json` under a credential, the lines of a stream.
-  Rules it newly runs: `L0.mcp-discover` (MCP), `L0.answers`, `L0.error-field`, and `L0.effects` (the text flags `--help` and `--version`; its reads and the rule `L1.idempotency` need a tree, so a tool without one gets `unsupported` for them). An L1 run adds `L1.search`, a SHOULD
-  that is an advisory and never a failure. An L2 run judges what it judged.
+  Rules it newly runs: `L0.mcp-discover` (MCP), `L0.answers`, `L0.error-field`, and `L0.effects` (the text flags
+  `--help` and `--version`; its reads need a tree, so a tool without one gets `unsupported` for them). An L1 run newly
+  runs `L1.idempotency` with `--deep`, a MUST that can fail (it was `L2.idempotency`; it needs a tree), and `L1.search`,
+  a SHOULD that is an advisory and never a failure. An L2 run judges what it judged.
 
 ## Crate atip 0.4.2 (2026-12-04)
 
