@@ -3,7 +3,9 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## Checker atip-check (unreleased)
+## Checker atip-check 0.5.2 (2026-12-04)
+
+Built on the crate `atip` 0.4.1.
 
 - **`L1.paging` no longer fails a tool for accepting its own default.** To test that a cursor is bound to its arguments
   the checker sends the next-page step with one argument changed. For an enum left out of the step it chose the first

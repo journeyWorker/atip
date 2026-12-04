@@ -26,8 +26,8 @@ crates.io as `atip-check`. A tool's CI installs a released checker, pinned to a 
 built binary:
 
 ```
-bunx @journeykit/atip-check@0.5.1 check --bin target/release/<tool> --fixture atip.fixture.json --level L2
-cargo install atip-check --version 0.5.1 --locked   # then: atip check ...
+bunx @journeykit/atip-check@0.5.2 check --bin target/release/<tool> --fixture atip.fixture.json --level L2
+cargo install atip-check --version 0.5.2 --locked   # then: atip check ...
 ```
 
 ```
