@@ -168,8 +168,14 @@ export const contractComponents = (wanted: Wanted): Record<string, Json> => {
   return Object.fromEntries(Object.entries(out).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 };
 
-/** Every `$ref` anywhere in `value` that names a published `$id`, rewritten in place, its schema added to `wanted`. */
-const rewriteEverywhere = (value: Json, wanted: Wanted): void => {
+/** Members whose values are data, not schemas: a `$ref` in them is a value and stays as it is. */
+const DATA_MEMBERS: Record<string, true> = { example: true, examples: true, default: true, enum: true, const: true };
+
+/** Members whose values are maps of name to schema: a member named `default` there is a schema, not data. */
+const NAMED_SCHEMAS: Record<string, true> = { properties: true, patternProperties: true, $defs: true, schemas: true, dependentSchemas: true };
+
+/** Every `$ref` anywhere in `value` (outside data members) that names a published `$id`, rewritten in place, its schema added to `wanted`. */
+const rewriteEverywhere = (value: Json, wanted: Wanted, named = false): void => {
   if (Array.isArray(value)) {
     for (const member of value) rewriteEverywhere(member, wanted);
     return;
@@ -177,12 +183,13 @@ const rewriteEverywhere = (value: Json, wanted: Wanted): void => {
   if (!isJsonObject(value)) return;
   const node = value as Record<string, Json>;
   const reference = node["$ref"];
-  const found = typeof reference === "string" ? publishedRef(reference) : undefined;
+  const found = typeof reference === "string" && !named ? publishedRef(reference) : undefined;
   if (found !== undefined) {
     node["$ref"] = `${COMPONENTS}${componentName(found)}`;
     wanted.set(componentName(found), found);
   }
-  for (const member of Object.values(node)) rewriteEverywhere(member, wanted);
+  for (const [key, member] of Object.entries(node))
+    if (named || !Object.hasOwn(DATA_MEMBERS, key)) rewriteEverywhere(member, wanted, !named && Object.hasOwn(NAMED_SCHEMAS, key));
 };
 
 /**

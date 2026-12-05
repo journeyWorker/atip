@@ -143,3 +143,17 @@ test("a document written elsewhere is bundled as the derivation bundles it, inli
 test("a hand-written document with a component named atip.* is refused", () => {
   expect(() => bundleContract({ components: { schemas: { "atip.mine": { type: "object" } } } })).toThrow("ATIP-0052 1.1 item 5");
 });
+
+test("a value shaped like a published reference inside example data is left as it is", () => {
+  const value = { $ref: "https://atip.chorok.dev/2/guide.schema.json" };
+  const bundled = bundleContract({ components: { schemas: { Shown: { type: "object", example: value, default: value } } } });
+  expect(bundled.components.schemas.Shown.example).toEqual(value);
+  expect(bundled.components.schemas.Shown.default).toEqual(value);
+});
+
+test("a property named like a data member is still a schema", () => {
+  const bundled = bundleContract({
+    components: { schemas: { Shown: { type: "object", properties: { default: { $ref: "https://atip.chorok.dev/2/guide.schema.json" } } } } },
+  });
+  expect(bundled.components.schemas.Shown.properties.default).toEqual({ $ref: "#/components/schemas/atip.guide" });
+});
