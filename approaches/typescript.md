@@ -1,6 +1,6 @@
 # TypeScript, Effect 4, zod and Effect Schema: one core across CLI, HTTP and MCP
 
-Not normative. How `@journeykit/atip` 0.4.0 (`packages/atip`) implements `atip/2` (contract version `2.0`) for
+Not normative. How `@journeykit/atip` 0.4.1 (`packages/atip`) implements `atip/2` (contract version `2.0`) for
 TypeScript tools built on Effect 4, with operation schemas in zod 4 or Effect Schema. Normative rules live in
 `spec/core.md` (`core`), `spec/binding-cli.md` (`binding-cli`), `spec/binding-http.md` (`binding-http`),
 `spec/binding-mcp.md` (`binding-mcp`), and the numbered specifications of `spec/`, among them `spec/ATIP-0020-argument-domains.md`
@@ -14,7 +14,7 @@ description (`valueType`, `required`, `default`, `domain`, CLI flags) and once i
 side drifts, callers that trust `schema` construct requests the handler refuses, or the handler accepts values the
 published schema says are invalid.
 
-In `@journeykit/atip` 0.4.0, each operation is declared once with `defineOperation(spec, handler)`. Its `input` is a zod
+In `@journeykit/atip` 0.4.1, each operation is declared once with `defineOperation(spec, handler)`. Its `input` is a zod
 object (`z.object`) or an Effect Schema struct (`Schema.Struct`), one member per named argument (`ATIP-0019 1.1`); its
 outputs are zod schemas, Effect schemas or JSON Schemas as they stand ([D51](../decisions/D51-schema-libraries.md)). The
 wire shapes of the package itself (`Wire`) stay in zod ([D47](../decisions/D47-zod.md)). Effect 4 is used where
@@ -171,6 +171,10 @@ where `relaxSchemas` (`src/fields.ts`) drops `required` from object cut nodes at
 responses validate against the published output schema (ATIP-0030 5). MCP's `tools/list` is the tools `read`, `write` and `destructive` that have
 an operation (`toolsList(catalog)`), with an `{operation, arguments}` input schema (`operation` an `enum` of the ids of the
 tool's effect, carrying `"x-mcp-header": "Operation"`), the envelope as output schema and annotations by effect.
+
+A tool that writes its OpenAPI document itself, rather than serving `openApi`'s, passes it through `bundleContract(document)`
+(`src/bundle.ts`): the returned copy names every schema of the contract it refers to by the component
+`atip.<file>.<def>`, with those components in the typed profile, as `openApi` derives them (`ATIP-0052 1.1` item 5).
 
 ### 2.2 What the three adapters do
 

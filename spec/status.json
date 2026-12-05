@@ -4,7 +4,7 @@
     "name": "atip-status",
     "version": "1.1.0"
   },
-  "inputsDigest": "3116ecef5a2c1c52a49061dbce8b63d9f768fc2d98f256c0abab6c97992615ec",
+  "inputsDigest": "ebd68b1132b6f05bdcf199c62e39d7e14b1f4abdb43a6126e26d9f0925e8f393",
   "readingGuide": [
     "- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked. `안 쓰임` (no app reaches it) does not apply to a specification.",
     "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",
@@ -2278,7 +2278,7 @@
             "id": "packages/atip",
             "title": "@journeykit/atip",
             "status": null,
-            "x-version": "0.4.0",
+            "x-version": "0.4.1",
             "x-manifest": "packages/atip/package.json"
           }
         ]

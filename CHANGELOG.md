@@ -14,6 +14,15 @@ versions are at the top.
 
 - **The preview step and hint of `PLAN_STALE` drop the `cursor`** of the commit request, as the crate does (ATIP-0041 1.3).
 
+## TypeScript 0.4.1 (2026-12-05)
+
+- **`bundleContract(document)` for an OpenAPI document written elsewhere.** It returns a copy of the document in which
+  every `$ref` to a published `$id` (in `components.schemas`, in an inline schema under `paths`, anywhere) names the
+  component `atip.<file>.<def>`, with those components added in the typed profile, as `openApi()` derives them
+  (ATIP-0052 1.1 item 5). The input is not changed, and a document that already has a component named `atip.*` is
+  refused. A tool that writes its own document (one not derived by `openApi()`) carries the contract's schemas with no
+  `$ref` to a published `$id` and no copy of the conversion.
+
 ## Crate atip 0.6.0 (2026-12-05)
 
 - **The `id` of an operation on an item is required, and a table row cannot say otherwise.** The projection took an item

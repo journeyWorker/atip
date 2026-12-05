@@ -9,7 +9,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { contractComponents, publishedRef } from "../src/bundle.ts";
 import { CONTRACT_SCHEMAS } from "../src/contract-schemas.ts";
-import { defineCollection, defineOperation, defineTool, type JsonObject, report } from "../src/index.ts";
+import { bundleContract, defineCollection, defineOperation, defineTool, type JsonObject, report } from "../src/index.ts";
 import { isJsonObject, type Json } from "../src/json.ts";
 
 const tool = defineTool({
@@ -101,4 +101,59 @@ test("no operation is named atip and no collection, since the components of its 
   expect(() => defineOperation({ operation: "atip", ...ping }, () => Effect.succeed({}))).toThrow("ATIP-0052 1.1 item 5");
   expect(() => defineOperation({ operation: "atip.list", ...ping }, () => Effect.succeed({}))).toThrow("ATIP-0052 1.1 item 5");
   expect(() => defineCollection({ collection: "atip", summary: "Atip" })).toThrow("ATIP-0052 1.1 item 5");
+});
+
+test("a document written elsewhere is bundled as the derivation bundles it, inline schemas included, the input untouched", () => {
+  const derived = tool.openApi();
+  // the document a tool writes by hand: the derivation's, with the two discovery answers back on the published $id
+  const written = structuredClone(derived) as Record<string, Json>;
+  const schemas = schemasOf(written as JsonObject) as Record<string, Json>;
+  for (const name of Object.keys(schemas)) if (name.startsWith("atip.")) delete schemas[name];
+  schemas["schema.SchemaAnswer"] = { $ref: "https://atip.chorok.dev/2/catalog.schema.json#/$defs/data" };
+  schemas["skills.get.Guide"] = { $ref: "https://atip.chorok.dev/2/guide.schema.json" };
+  const before = structuredClone(written);
+  expect(bundleContract(written)).toEqual(derived);
+  expect(written, "the input is not changed").toEqual(before);
+
+  // an inline schema under a path and one under properties
+  const inline = {
+    openapi: "3.2.1",
+    paths: {
+      "/v1/step": {
+        post: {
+          requestBody: { content: { "application/json": { schema: { $ref: "https://atip.chorok.dev/2/step.schema.json" } } } },
+          responses: {
+            "200": {
+              description: "OK",
+              content: { "application/json": { schema: { type: "object", properties: { guide: { $ref: "https://atip.chorok.dev/2/guide.schema.json" } } } } },
+            },
+          },
+        },
+      },
+    },
+  };
+  const bundled = bundleContract(inline) as unknown as Json;
+  expect(JSON.stringify(bundled)).not.toContain("atip.chorok.dev");
+  const made = schemasOf(bundled as JsonObject);
+  expect(Object.hasOwn(made, "atip.step")).toBe(true);
+  expect(Object.hasOwn(made, "atip.guide")).toBe(true);
+  for (const reference of refs(bundled)) expect(Object.hasOwn(made, reference.slice("#/components/schemas/".length)), `${reference} dangles`).toBe(true);
+});
+
+test("a hand-written document with a component named atip.* is refused", () => {
+  expect(() => bundleContract({ components: { schemas: { "atip.mine": { type: "object" } } } })).toThrow("ATIP-0052 1.1 item 5");
+});
+
+test("a value shaped like a published reference inside example data is left as it is", () => {
+  const value = { $ref: "https://atip.chorok.dev/2/guide.schema.json" };
+  const bundled = bundleContract({ components: { schemas: { Shown: { type: "object", example: value, default: value } } } });
+  expect(bundled.components.schemas.Shown.example).toEqual(value);
+  expect(bundled.components.schemas.Shown.default).toEqual(value);
+});
+
+test("a property named like a data member is still a schema", () => {
+  const bundled = bundleContract({
+    components: { schemas: { Shown: { type: "object", properties: { default: { $ref: "https://atip.chorok.dev/2/guide.schema.json" } } } } },
+  });
+  expect(bundled.components.schemas.Shown.properties.default).toEqual({ $ref: "#/components/schemas/atip.guide" });
 });
