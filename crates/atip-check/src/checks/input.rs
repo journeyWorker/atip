@@ -95,6 +95,7 @@ fn expect_refused(
     for ((_, field, what), answer) in probes.into_iter().zip(answers) {
         if refused_at(&answer, &field) {
             ctx.judged(id);
+            super::documents::no_echo(ctx, &answer);
         } else {
             ctx.fail_at(
                 id,

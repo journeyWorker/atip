@@ -133,7 +133,6 @@ report-failure-code-command-required.json	error.code-of-atip1
 report-failure-code-operation-reused.json	error.code-of-atip1
 report-failure-code-unknown-command.json	error.code-of-atip1
 report-failure-code-unregistered.json	error.code-unregistered
-report-failure-input-invalid-with-received.json	error.received-on-core-code
 report-failure-code-usage.json	error.code-of-atip1
 report-failure-details-code-unregistered.json	error.details-code-unregistered
 report-failure-details-one-item.json	shape.envelope

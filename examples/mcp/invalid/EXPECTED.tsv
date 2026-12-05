@@ -34,7 +34,7 @@ not-found-expected-whole-catalog.json	error.expected-differs
 not-object-accepted-as-success.json	mcp.arguments-not-object
 not-object-answered-as-empty.json	input.accepted-though-invalid
 not-object-field-empty.json	error.field-not-object
-not-object-with-received.json	mcp.not-object-echo	error.received-on-core-code	the NOT_OBJECT answer repeats the arguments in received, which no refusal of the framework does
+not-object-with-received.json	mcp.not-object-echo
 not-object-without-field.json	error.field-not-object
 not-object-wrong-reason.json	mcp.arguments-not-object
 operation-differs-from-request.json	meta.operation-differs-from-request	data.schema,fields.projection-without-meta	the answer is checked against the schema of the operation it names; the answer is checked against the projection of the operation it names

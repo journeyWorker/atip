@@ -507,10 +507,11 @@ export const validate = (
     const invalid = (why: string, field: string) => problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message: `${argument.name} ${why}`, field });
     const broken = (found: Violation, ...base: ReadonlyArray<string>) => {
       const field = pointer(argument.name, ...base, ...found.path);
-      const why = `${found.shown} ${found.why}`.trim();
+      // `shown` starts with the member's own punctuation (`.harness`, `[1]`), so it follows the argument's name without a space
+      const message = `${argument.name}${found.shown} ${found.why}`;
       if (found.missing)
-        problems.push({ code: "INPUT_INVALID", reason: "MISSING_ARGUMENT", message: `${argument.name} ${why}`, field, hint: { text: `give ${found.path.at(-1) as string}` } });
-      else invalid(why, field);
+        problems.push({ code: "INPUT_INVALID", reason: "MISSING_ARGUMENT", message, field, hint: { text: `give ${found.path.at(-1) as string}` } });
+      else problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message, field });
     };
     if (argument.repeatable) {
       if (!Array.isArray(value)) invalid("must be a list", `/${argument.name}`);
@@ -1032,7 +1033,6 @@ const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperat
     const decoded = /^skill:(0|[1-9][0-9]*)$/.exec(Buffer.from(args["cursor"], "base64url").toString());
     offset = decoded === null ? -1 : Number(decoded[1]);
     if (offset < 0 || offset > guides.length) {
-      const first = Object.fromEntries(Object.entries(args).filter(([name]) => name !== "cursor"));
       return operationFailure(
         core,
         operation,
@@ -1041,7 +1041,7 @@ const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperat
           message: "skills.list printed no such cursor",
           reason: "FOREIGN",
           field: "/cursor",
-          hint: { text: "start again from the first page", operation: "skills.list", arguments: first },
+          hint: { text: "start again from the first page: repeat the request without cursor" },
         }),
       );
     }
@@ -1160,7 +1160,6 @@ export const handle = async (
   if (id === "skills.get") return single(skillsGetAnswer(core, catalog, operation, validated));
   if (validated.echo["cursor"] === "") {
     // an empty cursor was printed by no operation (ATIP-0019 4.1, ATIP-0028 1.2): the first page is the way on
-    const first = Object.fromEntries(Object.entries(validated.echo).filter(([name]) => name !== "cursor"));
     return single(
       failureEnvelope(
         core,
@@ -1170,7 +1169,7 @@ export const handle = async (
           message: "an empty cursor was printed by no operation",
           reason: "FOREIGN",
           field: "/cursor",
-          hint: { text: "start again from the first page", operation: id, arguments: first },
+          hint: { text: "start again from the first page: repeat the request without cursor" },
         }),
       ),
     );

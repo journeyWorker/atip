@@ -14,7 +14,7 @@ versions are at the top.
   message of `IDEMPOTENCY_KEY_CONFLICT` and of the reconciliation refusal names no key; the stale plan digest, a cursor and
   the control arguments are not repeated. `observe` and `RequestContext.defect` hold no input value either (a value a host
   throws is passed unchanged). The hint of `WRONG_TOOL` is the step of the operation without `arguments`: they were not
-  read. A tool's own `defineError` failure may still set `received`, for a value it knows holds no secret. The recorded answers
+  read, and the hint of `CURSOR_INVALID` is prose, not a restart step with the request's arguments. A tool's own `defineError` failure may still set `received`, for a value it knows holds no secret. The recorded answers
   of `examples/` changed with the messages.
 - **A refusal of a member of a nested object argument names that member.** An error inside a `json` argument that holds an
   object reports the deepest pointer (`/host/harness`) with the reason of that member: `MISSING_ARGUMENT` for a required
@@ -29,8 +29,9 @@ versions are at the top.
   rule, not the value (`no route matches this path`, `an argument the operation does not declare`, `the value is not one of the
   values this argument takes`). `Error::received` stays for a tool's own refusal. The hint of `WRONG_TOOL` is the step of the
   operation without `arguments` (`mcp::wrong_tool` lost its `arguments` parameter), and `SchemaRefusal::error` lost its
-  `arguments`. The rule `error.received-on-core-code` of `atip::check` fails an answer whose core code carries `received`, and
-  `mcp.not-object-received` became `mcp.not-object-echo`: a `NOT_OBJECT` carries none.
+  `arguments`. The hint of `CURSOR_INVALID` is prose (`cursor::Reason::error` and `cursor::expired` take no
+  arguments): it no longer repeats the request. `mcp.not-object-received` became `mcp.not-object-echo`: a `NOT_OBJECT`
+  carries none.
 
 - **The preview step of `PLAN_STALE` is the first page of the new plan.** `plan::preview_step` dropped `commit` and `planDigest`
   from the request; a commit of a paged preview carries a `cursor` (ATIP-0041 1.5), which the step kept, so the recovery resumed
@@ -50,8 +51,10 @@ versions are at the top.
 
 ## Checker atip-check (unreleased)
 
-- **`L0.no-echo`, a MUST at L0.** An answer whose core code carries `received`, in `error` or in an item of `details`, fails:
-  a refusal of the framework repeats no value the caller sent (ATIP-0006 1.1). A tool's own code may carry it. `L1.mcp-resolution` no longer asks for `received` on `NOT_OBJECT` and wants the hint of
+- **`L0.no-echo`, a MUST at L0.** An answer to a probe of the input rules the checker sends (an unknown key, a wrong type, a
+  missing argument) fails when its `error` or an item of `details` carries `received`: the framework answers it, and
+  repeats no value the caller sent (ATIP-0006 1.1). An answer a tool gives from its own handler is never judged; its own
+  code may carry `received` (the fake tool's `ITEM_NOT_FOUND` does, and passes). `L1.mcp-resolution` no longer asks for `received` on `NOT_OBJECT` and wants the hint of
   `WRONG_TOOL` without arguments (ATIP-0040 1.4). `L1.http-method` no longer asks for `Accept-Query` on any `401`
   `AUTHENTICATION_REQUIRED`, whatever its reason, not only `MISSING` (ATIP-0037 2.2).
 

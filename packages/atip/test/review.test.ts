@@ -25,8 +25,9 @@ describe("empty control strings (ATIP-0019 4.1)", () => {
     expect(error(answer)).toMatchObject({
       code: "CURSOR_INVALID",
       field: "/cursor",
-      hint: { operation: "members.list", arguments: { team: "core" } },
+      hint: { text: "start again from the first page: repeat the request without cursor" },
     });
+    expect((error(answer) as { hint: object }).hint).not.toHaveProperty("arguments");
   });
 
   test("an idempotencyKey of 1 to 255 printable ASCII characters is the whole domain (ATIP-0019 4.1)", async () => {

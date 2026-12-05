@@ -70,7 +70,7 @@ pub fn list(arguments: &Map<String, Value>) -> Result<Listed, Error> {
         Some(cursor) => atip::cursor::resume(cursor, OPERATION, arguments, &context, None)?
             .parse::<usize>()
             .ok()
-            .ok_or_else(|| atip::cursor::expired(OPERATION, arguments))?,
+            .ok_or_else(atip::cursor::expired)?,
         None => 0,
     };
     let rest = GUIDES.get(start..).unwrap_or_default();

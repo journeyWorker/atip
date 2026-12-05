@@ -60,7 +60,6 @@ const REFUSAL_WORK: &str = "meta.work-on-refusal";
 const DETAILS_CODE: &str = "error.details-code-unregistered";
 const DETAILS_REASON: &str = "error.details-reason-unregistered";
 const RETIRED: &str = "error.code-of-atip1";
-pub(crate) const ECHO: &str = "error.received-on-core-code";
 const RETRY_AFTER: &str = "error.retry-after-not-retryable";
 const WARNING: &str = "meta.warning-unregistered";
 
@@ -690,12 +689,6 @@ pub fn envelope_problems(
                 }
             }
         }
-        if has(error, "received") && crate::condition::core_code(&code).is_some() {
-            out.push(bad(
-                ECHO,
-                format!("{code} carries received: a refusal of the framework repeats no value the caller sent (ATIP-0006 1.1)"),
-            ));
-        }
         if has(error, "retryAfter") && error["retryable"] != true {
             out.push(bad(
                 RETRY_AFTER,
@@ -799,17 +792,6 @@ pub fn envelope_problems(
         for (index, detail) in list(&error["details"]).iter().enumerate() {
             if !detail.is_object() {
                 continue;
-            }
-            if has(detail, "received")
-                && crate::condition::core_code(&text(&detail["code"])).is_some()
-            {
-                out.push(bad(
-                    ECHO,
-                    format!(
-                        "error.details[{index}] of {} carries received: a refusal of the framework repeats no value the caller sent (ATIP-0006 1.1)",
-                        text(&detail["code"])
-                    ),
-                ));
             }
             match code_entry(catalog, &text(&detail["code"])) {
                 None => out.push(bad(

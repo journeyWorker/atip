@@ -33,9 +33,6 @@ pub fn run(ctx: &mut Ctx<'_>) {
         outcome(ctx, answer);
         error_class(ctx, answer);
         registered(ctx, answer);
-        if ctx.runs("L0.no-echo") {
-            no_echo(ctx, answer);
-        }
         if ctx.runs("L0.refusal-effects") {
             refusal_effects(ctx, answer);
         }
@@ -477,31 +474,39 @@ fn registry(ctx: &mut Ctx<'_>) {
     }
 }
 
-/// `L0.no-echo`: a refusal of the framework (a core code) repeats no value the caller sent: no `received` in the error or in
-/// an item of `details` (ATIP-0006 1.1). A tool's own refusal may carry `received` for a value it knows holds no secret.
-fn no_echo(ctx: &mut Ctx<'_>, answer: &Answer) {
+/// The `received` members of `envelope`'s error and of the items of its `details`, each as a finding: a refusal the framework
+/// answers repeats no value the caller sent (ATIP-0006 1.1).
+fn echoes(envelope: &Value) -> Vec<String> {
+    let error = &envelope["error"];
+    std::iter::once(error)
+        .chain(error["details"].as_array().into_iter().flatten())
+        .filter(|error| error.get("received").is_some())
+        .map(|error| {
+            format!(
+                "{} carries received {}: a refusal of the framework repeats no value the caller sent",
+                error["code"].as_str().unwrap_or_default(),
+                error["received"]
+            )
+        })
+        .collect()
+}
+
+/// `L0.no-echo`, for an answer to a probe the checker sent to break the input rules (an unknown key, a wrong type, a missing
+/// argument): the framework answers it, so its refusal carries no `received` (ATIP-0006 1.1). An answer a tool gives from
+/// its own handler is never judged here: a tool's own refusal may carry `received` for a value it knows holds no secret.
+pub fn no_echo(ctx: &mut Ctx<'_>, answer: &Answer) {
+    if !ctx.runs("L0.no-echo") || !answer.refused() {
+        return;
+    }
     let Some(envelope) = answer.envelope() else {
         return;
     };
-    let error = &envelope["error"];
-    let mut errors = vec![error];
-    errors.extend(error["details"].as_array().into_iter().flatten());
-    for error in errors {
-        let Some(code) = error["code"].as_str() else {
-            continue;
-        };
-        if atip::condition::core_code(code).is_none() {
-            continue;
-        }
-        if error.get("received").is_some() {
-            ctx.fail_at(
-                "L0.no-echo",
-                answer,
-                format!("{code} carries received {}: a refusal of the framework repeats no value the caller sent", error["received"]),
-            );
-        } else {
-            ctx.judged("L0.no-echo");
-        }
+    let found = echoes(envelope);
+    if found.is_empty() {
+        ctx.judged("L0.no-echo");
+    }
+    for problem in found {
+        ctx.fail_at("L0.no-echo", answer, problem);
     }
 }
 
@@ -543,7 +548,6 @@ fn route(line: &str) -> Option<&'static str> {
         | "error.details-code-unregistered"
         | "error.details-reason-unregistered"
         | "error.reason-unregistered"
-        | "error.received-on-core-code"
         | "error.refused-differs-from-registry"
         | "error.retryable-differs-from-registry"
         | "error.refusal-with-data"
@@ -611,7 +615,21 @@ fn rules(ctx: &mut Ctx<'_>, answer: &Answer) {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_compact, route};
+    use serde_json::json;
+
+    use super::{echoes, is_compact, route};
+
+    #[test]
+    fn a_refusal_of_the_framework_is_judged_for_received_in_its_error_and_its_details() {
+        let clean = json!({"error": {"code": "INPUT_INVALID", "message": "m", "details": [{"code": "INPUT_INVALID", "message": "m"}]}});
+        assert!(echoes(&clean).is_empty());
+        let echoing = json!({"error": {"code": "INPUT_INVALID", "received": "x", "details": [{"code": "INPUT_INVALID", "received": 1}]}});
+        assert_eq!(echoes(&echoing).len(), 2);
+        // the probes of the input rules are the only answers it judges: a tool's own refusal, such as ITEM_NOT_FOUND of the
+        // fake tool with `received`, is no probe's answer and is never passed to it (tests/seeds.rs runs the conforming fake)
+        let own = json!({"error": {"code": "ITEM_NOT_FOUND", "received": "7"}});
+        assert_eq!(echoes(&own).len(), 1);
+    }
 
     #[test]
     fn compactness_is_read_outside_strings() {

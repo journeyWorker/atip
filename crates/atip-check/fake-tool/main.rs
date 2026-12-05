@@ -1415,8 +1415,11 @@ fn page_len(data: &Value) -> usize {
 
 fn items_get(args: &Map<String, Value>) -> Result<Value, Error> {
     let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
-    let found =
-        read_item(id).ok_or_else(|| own("ITEM_NOT_FOUND", format!("no item {id}")).field("/id"))?;
+    let found = read_item(id).ok_or_else(|| {
+        own("ITEM_NOT_FOUND", format!("no item {id}"))
+            .field("/id")
+            .received(id)
+    })?;
     if seeded("readWrites") {
         let _written = std::fs::write("access.log", "shown\n");
     }

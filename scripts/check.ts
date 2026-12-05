@@ -2781,7 +2781,6 @@ const ENV = {
   authOperation: rule("meta.operation-on-authentication"),
   resolved: rule("meta.operation-differs-from-request"),
   codeUnregistered: rule("error.code-unregistered"),
-  echo: rule("error.received-on-core-code"),
   refusedRegistry: rule("error.refused-differs-from-registry"),
   retryableRegistry: rule("error.retryable-differs-from-registry"),
   reason: rule("error.reason-unregistered"),
@@ -2847,7 +2846,6 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       if (entry.retryable !== error.retryable) out.push(bad(ENV.retryableRegistry, `error.retryable ${String(error.retryable)} differs from the registry's ${String(entry.retryable)} for ${code}`))
       if (error.reason !== undefined && !asList(entry.reasons).some((r) => isObject(r) && r.reason === error.reason)) out.push(bad(ENV.reason, `error.reason ${String(error.reason)} is not registered under ${code}`))
     }
-    if (CORE_CODES[code] !== undefined && error.received !== undefined) out.push(bad(ENV.echo, `${code} carries received: a refusal of the framework repeats no value the caller sent (ATIP-0006 1.1)`))
     if (error.retryAfter !== undefined && error.retryable !== true) out.push(bad(ENV.retryAfter, "error.retryAfter only when retryable is true (ATIP-0002 1.1)"))
     if (error.refused === true && env.data !== undefined) out.push(bad(ENV.refusalData, "a refusal carries no data"))
     if (code === "BATCH_INCOMPLETE" && !(isObject(env.data) && Array.isArray(env.data.items))) out.push(bad(ENV.batchData, "BATCH_INCOMPLETE carries the batch report in data"))
@@ -2872,7 +2870,6 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
     if (error.refused === true && meta.work !== undefined) out.push(bad(ENV.refusalWork, "a refusal carries no meta.work"))
     for (const [i, d] of asList(error.details).entries()) {
       if (!isObject(d)) continue
-      if (CORE_CODES[String(d.code)] !== undefined && d.received !== undefined) out.push(bad(ENV.echo, `error.details[${i}] of ${String(d.code)} carries received: a refusal of the framework repeats no value the caller sent (ATIP-0006 1.1)`))
       const e = codeEntry(cat, String(d.code))
       if (!e) out.push(bad(ENV.detailsCode, `error.details[${i}].code ${String(d.code)} is not in the registry`))
       else if (d.reason !== undefined && !asList(e.reasons).some((r) => isObject(r) && r.reason === d.reason)) out.push(bad(ENV.detailsReason, `error.details[${i}].reason ${String(d.reason)} is not registered under ${String(d.code)}`))

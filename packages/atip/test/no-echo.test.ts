@@ -53,6 +53,8 @@ describe("CLI", () => {
     ["a field path", ["members", "list", "-t", "core", `--fields=${SENTINEL}`]],
     ["an operator of a condition", ["members", "list", "-t", "core", `--where={"name":{"$lt":"${SENTINEL}"}}`]],
     ["a field of a condition", ["members", "list", "-t", "core", `--where={"${SENTINEL}":"Ada"}`], true],
+    ["a bare value of a typed field", ["members", "list", "-t", "core", `--where={"active":"${SENTINEL}"}`]],
+    ["a list of an enum field", ["members", "list", "-t", "core", `--where={"profile.timezone":{"$in":["${SENTINEL}"]}}`]],
     ["a sort path", ["members", "list", "-t", "core", `--sort=${SENTINEL}`]],
     ["a relation", ["members", "list", "-t", "core", `--include={"${SENTINEL}":{}}`], true],
     ["a word that names no operation", [SENTINEL]],
@@ -89,6 +91,8 @@ describe("HTTP", () => {
     ["a key of the body", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", [SENTINEL]: true }), {}, true],
     ["an operator of a condition", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { name: { $lt: SENTINEL } } })],
     ["a field of a condition", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { [SENTINEL]: "Ada" } }), {}, true],
+    ["a bare value of a typed field", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { active: SENTINEL } })],
+    ["a list of an enum field", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { "profile.timezone": { $in: [SENTINEL] } } })],
     ["a sort path", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", sort: [SENTINEL] })],
     ["a field path", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", fields: [SENTINEL] })],
     ["a field path of a relation", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", include: { owners: { fields: [SENTINEL] } } })],
@@ -143,6 +147,7 @@ describe("MCP", () => {
     ["a key of the arguments", "read", { operation: "members.list", arguments: { team: "core", [SENTINEL]: true } }, true],
     ["an integer", "read", { operation: "members.list", arguments: { team: "core", limit: SENTINEL } }],
     ["an operator of a condition", "read", { operation: "members.list", arguments: { team: "core", where: { name: { $lt: SENTINEL } } } }],
+    ["a bare value of a typed field", "read", { operation: "members.list", arguments: { team: "core", where: { active: SENTINEL } } }],
     ["a field path", "read", { operation: "members.list", arguments: { team: "core", fields: [SENTINEL] } }],
     ["a value of a tagged member", "write", { operation: "members.tag", arguments: { id: "7", tag: SENTINEL } }],
     ["a stale plan digest", "destructive", { operation: "members.purge", arguments: { team: "core", before: "2020-01-01", commit: true, planDigest: DIGEST } }],
@@ -229,6 +234,8 @@ describe("a nested argument", () => {
     const long = await refused({ host: { name: SENTINEL, harness: "alpha" } });
     expect(long.error).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/host/name" });
     const notObject = await refused({ host: SENTINEL });
+    // the message names the member as the schema spells it: no space between the argument and `.harness`
+    expect((wrong.error as { message: string }).message).toBe("host.harness must be one of alpha, beta");
     expect(notObject.error).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/host" });
     for (const answer of [wrong, missing, long, notObject]) expectNoEcho(JSON.stringify(answer));
     expect(log).toEqual([]);

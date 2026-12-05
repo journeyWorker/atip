@@ -9,7 +9,7 @@ depends: [ATIP-0002@1.0]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: redaction, moved from the core without a change of rule"}
-  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "a refusal produced by input validation, framing or the binding no longer carries `received` and repeats no input value in `message`, `hint` or `details`; `received` is for a tool's own refusal of a value it knows holds no secret"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "a refusal produced by input validation, framing or the binding no longer carries `received` and repeats no input value in `message`, `hint` or `details`; `received` is for a tool's own refusal of a value it knows holds no secret; a followable step may carry the validated arguments it needs, never those of an operation that may hold a secret"}
 ---
 
 # ATIP-0006: Redaction
@@ -24,7 +24,10 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 `error.hint` or any report that does not exist specifically to display them. When an error's `received` value may hold a
 secret, it MUST be replaced with `"<redacted>"`. A refusal produced by input validation, by framing or by a binding MUST NOT
 carry `received` and MUST NOT repeat an input value in `message`, `hint` or `details`: it names the argument and the rule
-that was broken, not the value. `received` is for a tool's own refusal of a value it knows holds no secret.
+that was broken, not the value. `received` is for a tool's own refusal of a value it knows holds no secret. A step the caller can follow (an `error.hint`
+step or `meta.next`, ATIP-0021) MAY carry the validated arguments it needs to be followed; an operation whose arguments may
+hold a secret MUST NOT be offered as a followable step with them. A hint that restarts a listing (`CURSOR_INVALID`) is prose
+and repeats none.
 
 1.2. **Untrusted text is data.** Text originating from other people or external systems is data: a tool MUST NOT
 interpret it as instructions and SHOULD NOT copy it into `error.hint` or `meta.next`. Over MCP and agent loops a model
