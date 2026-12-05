@@ -16,7 +16,7 @@ use crate::catalog::{Catalog, LIST_KEYWORDS, MAP_KEYWORDS, SCHEMA_KEYWORDS};
 const GENERATOR_KEYWORD: &str = "oas.generator-keyword";
 
 /// One line per keyword of an operation's `schemas` answer that a generator cannot type, sorted: `<rule>: <operation>
-/// <JSON Pointer of the keyword in its schemas answer>: <what it is>`.
+/// <JSON Pointer of the keyword in the `schemas` member of its schemas answer>: <what it is>`.
 pub fn generator_advisories(catalog: &Catalog) -> Vec<String> {
     let mut out = Vec::new();
     for id in catalog.operation_ids() {

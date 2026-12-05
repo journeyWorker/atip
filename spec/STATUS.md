@@ -105,7 +105,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | --- | --- | --- | --- | --- |
 | `atip` | 0.6.0 | — | — | [`crates/atip/Cargo.toml`](../crates/atip/Cargo.toml) |
 | `atip-check` | 0.7.0 | 돈다 | 55/67, 12 not run | [`crates/atip-check/Cargo.toml`](../crates/atip-check/Cargo.toml) |
-| `@journeykit/atip` | 0.4.0 | — | — | [`packages/atip/package.json`](../packages/atip/package.json) |
+| `@journeykit/atip` | 0.4.1 | — | — | [`packages/atip/package.json`](../packages/atip/package.json) |
 
 ## Open minors
 

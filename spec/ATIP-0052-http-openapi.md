@@ -148,11 +148,13 @@ contract's schemas it carries, item 5) of the schemas of the contract version th
    - **A tool's own schemas.** The profile does not apply to the schemas of a tool's operations (their outputs, events
      and derived `Input`), which the document copies as the catalog holds them. A tool whose client is generated from
      the document SHOULD keep them to the keywords a generator types, and so free of `not`, `patternProperties`,
-     `propertyNames` inside an `anyOf` or a `oneOf`, a `type` array that lists more than one type besides `null`, and an
-     `enum` with an object or an array among its values. (`if`, `then`, `else`, `unevaluatedProperties` and
-     `dependentSchemas` are outside the subset that ATIP-0022 7 rule 17 allows in any schema.) A checker names each
-     occurrence by the operation and the JSON Pointer of the keyword in that operation's `schemas` answer; it is advice
-     and never a failure.
+     `propertyNames` inside an `anyOf` or a `oneOf` (a generator maps a `propertyNames` beside the other keywords of an
+     object, and refuses it only in a union, as swagger_parser's structural union mapper does), a `type` array that
+     lists more than one type besides `null`, and an `enum` with an object or an array among its values. (`if`, `then`,
+     `else`, `unevaluatedProperties` and `dependentSchemas` are outside the subset that ATIP-0022 7 rule 17 allows in any
+     schema.) A checker names each occurrence by the operation and the JSON Pointer of the keyword in the `schemas`
+     member of that operation's `schemas` answer (`/<Name>/properties/…`, from the root of that member); it is advice and
+     never a failure.
    - **A view for generating clients.** The document is the view of the contract for a tool that generates a client from
      it, and for nothing else. The schemas of `schema/` stay the contract: a caller that validates an answer validates it
      against them (ATIP-0004 1.1, 2.5), never against these components, which are looser and omit the rules that need
