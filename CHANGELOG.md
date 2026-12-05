@@ -3,7 +3,7 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## TypeScript (unreleased)
+## TypeScript 0.4.4 (2026-12-05)
 
 - **A refusal of the package repeats nothing the caller sent (ATIP-0006 1.1, decision atip-COL).** No refusal that input
   validation, framing or a binding produces carries `received`, and no `message`, `hint`, `suggestions` or `details[]` item
@@ -22,7 +22,7 @@ versions are at the top.
 - **No `Accept-Query` on a `401`.** The tool never added it to an `AUTHENTICATION_REQUIRED` answer; a test now holds it for
   every reason (ATIP-0037 2.2).
 
-## Crate atip (unreleased)
+## Crate atip 0.7.0 (2026-12-05)
 
 - **A refusal of the crate repeats nothing the caller sent (ATIP-0006 1.1).** `input`, `fields`, `query`, `help`, `plan`, `mcp`,
   `http` and the `schema` answer no longer set `received` on what they refuse, and their messages name the argument and the
@@ -49,7 +49,7 @@ versions are at the top.
   the exchange checker reads the same status, and the reason is a framing reason (`field` `""`). A derived OpenAPI document
   does not declare it: bounding the time is a server's option, not an operation's.
 
-## Checker atip-check (unreleased)
+## Checker atip-check 0.8.0 (2026-12-05)
 
 - **`L0.no-echo`, a MUST at L0.** An answer to a probe of the input rules the checker sends (an unknown key, a wrong type, a
   missing argument) fails when its `error` or an item of `details` carries `received`: the framework answers it, and
