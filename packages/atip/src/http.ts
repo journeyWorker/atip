@@ -24,7 +24,9 @@ import type { Tool } from "./tool.ts";
  * judgement needs is down (the keys of its issuer, a directory): a `ToolFailure` of a code registered on the tool whose
  * condition is `UNAVAILABLE` (`Unavailable.make({ message, retryAfter })` of a defined error), answered with that code's
  * status (`503`, `Retry-After` when `retryAfter` is given) and without `meta.operation`, never as a missing or an invalid
- * credential. A failure of another code, of a code in no registry, or that is no `ToolFailure` is a defect: `500` `INTERNAL`.
+ * credential. The caller reads the failure's `message` as written, so build it without the cause: no host name, address or
+ * secret (`the credential cannot be checked now`, not the error that was thrown). A failure of another code, of a code in no
+ * registry, or that is no `ToolFailure` is a defect: `500` `INTERNAL`.
  */
 export type Authentication =
   | { readonly caller: string }
@@ -79,7 +81,8 @@ export interface FetchHandlerOptions {
    * Reads a request's credential (ATIP-0007 1.1); without it the deployment takes no credential and serves every request. It
    * is called for every request. When it cannot judge the credential (the issuer's keys, a directory are down) it answers
    * `{ failure }`, a `ToolFailure` of a registered `UNAVAILABLE` code: the request is answered `503` with the code (ATIP-0038 1.4),
-   * not as a request without a caller. It does not throw for that: a throw is a defect, `500` `INTERNAL`.
+   * not as a request without a caller; its `message` reaches the caller as written, so it names no host, address or secret. It
+   * does not throw for that: a throw is a defect, `500` `INTERNAL`.
    */
   readonly authenticate?: (request: Request) => Authentication | Promise<Authentication>;
   /**

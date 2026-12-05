@@ -291,7 +291,8 @@ afterwards.
 directory are down, answering `401` tells a caller with a good credential to fetch a new one, and treating the request as
 one without a caller serves it as anonymous on an open route. ATIP-0038 1.4 gives that case its own answer at step 1: the
 failure of a registered code whose condition is `UNAVAILABLE`, with that code's status (`503`, `Retry-After`), no
-`meta.operation`, no `WWW-Authenticate`. In `fetchHandler`, `authenticate` answers `{ failure }` with a `ToolFailure` (the
+`meta.operation`, no `WWW-Authenticate`. The caller reads the failure's `message` as written, unlike a thrown defect, which is
+reduced to a fixed message: the tool builds it without the cause (no host name or secret). In `fetchHandler`, `authenticate` answers `{ failure }` with a `ToolFailure` (the
 type `authorize` answers); `fetchHandler` accepts only a failure of such a code the tool registered, since a refusal of the
 credential itself is `{ refused }` (`401`), and anything else is a defect (`500` `INTERNAL`, the fixed message, the value to
 `observe`). `authenticate` is called for every request as before, and its answer applies to every route; `requestMeta` and

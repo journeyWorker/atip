@@ -640,7 +640,8 @@ operation.
 
 When `authenticate` cannot judge a credential because something it needs is down (the issuer's keys, a directory), it
 answers `{ failure: IssuerDown.make({ message, retryAfter: 5 }) }` instead of `{ refused }` or `{ missing }`: a `ToolFailure` of a
-code the tool registered whose condition is `UNAVAILABLE`. The request is then answered with that code's status (`503`,
+code the tool registered whose condition is `UNAVAILABLE`. Its `message` reaches the caller as written: build it without the cause
+("the credential cannot be checked now", not the error that was thrown, which may name a host or hold a secret). The request is then answered with that code's status (`503`,
 `Retry-After` when `retryAfter` is given), without `meta.operation` and without `WWW-Authenticate`, on every route, an open route
 and the discovery routes included, because a request that presents a credential is never served as one without a caller
 (ATIP-0038 1.4). A refused credential stays `401`: this answer is only for "could not check". A failure of any other code, of a
