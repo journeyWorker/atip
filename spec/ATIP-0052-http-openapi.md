@@ -10,6 +10,7 @@ x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are open components atip.<file>.<def> in a typed profile, no $ref names a published $id, and no collection or root operation is named atip; a client generated from it is fully typed (issue #83)"}
+  - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: a tool whose client is generated from the derived document SHOULD keep its own operation schemas free of the keywords a generator cannot type (not, patternProperties, propertyNames in a union, multi-type type arrays, enum of objects or arrays); a checker names each one (issue #83 follow-up)"}
 ---
 
 # ATIP-0052: Derived OpenAPI document
@@ -143,11 +144,17 @@ contract's schemas it carries, item 5) of the schemas of the contract version th
      lists more than one type besides `null` is replaced by a `oneOf` with one `{"type": "<type>"}` per listed type, in
      the listed order; a branch of an `allOf` that has none of `properties`, `$ref`, `type`, `items`, `enum`, `const` and
      `additionalProperties` is dropped, and an `allOf` left with no branch is removed. Each of these only loosens: it
-     admits every document the published schema admits, in the open reading ATIP-0004 2.5 gives a caller. The profile
-     does not apply to an operation's own schemas, which the document copies as the catalog holds them; a generator may
-     refuse a keyword of one that it cannot type (`not`, `patternProperties`, `if`/`then`/`else`, `propertyNames`, a
-     `type` array of several types, an `enum` of objects), and a tool whose client is generated keeps its schemas to the
-     keywords it types.
+     admits every document the published schema admits, in the open reading ATIP-0004 2.5 gives a caller.
+   - **A tool's own schemas.** The profile does not apply to the schemas of a tool's operations (their outputs, events
+     and derived `Input`), which the document copies as the catalog holds them. A tool whose client is generated from
+     the document SHOULD keep them to the keywords a generator types, and so free of `not`, `patternProperties`,
+     `propertyNames` inside an `anyOf` or a `oneOf` (a generator maps a `propertyNames` beside the other keywords of an
+     object, and refuses it only in a union, as swagger_parser's structural union mapper does), a `type` array that
+     lists more than one type besides `null`, and an `enum` with an object or an array among its values. (`if`, `then`,
+     `else`, `unevaluatedProperties` and `dependentSchemas` are outside the subset that ATIP-0022 7 rule 17 allows in any
+     schema.) A checker names each occurrence by the operation and the JSON Pointer of the keyword in the `schemas`
+     member of that operation's `schemas` answer (`/<Name>/properties/…`, from the root of that member); it is advice and
+     never a failure.
    - **A view for generating clients.** The document is the view of the contract for a tool that generates a client from
      it, and for nothing else. The schemas of `schema/` stay the contract: a caller that validates an answer validates it
      against them (ATIP-0004 1.1, 2.5), never against these components, which are looser and omit the rules that need

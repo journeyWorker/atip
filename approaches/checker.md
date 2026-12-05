@@ -458,6 +458,7 @@ only".
 | L1.parity-catalog | M | I | Parity | the operation documents both catalogs hold are equal once the removals of ATIP-0025 2.1 are made | ATIP-0025 1.1, 2.1 |
 | L1.parity-answers | M | D | Parity | each request the fixture lists to succeed answers the same envelope on both bindings, apart from what varies between two runs | ATIP-0025 1.1 |
 | L1.http-openapi | M | D | HTTP only | `GET {base}/{surface}/openapi.json` (with or without a query string) is `200`, `application/json`, and equals `atip::catalog::Catalog::openapi` of the catalog the `schema` answers make; `HEAD` answers the same status and headers with no body | ATIP-0052 1.1, 1.2 |
+| L1.generator-schemas | S | D | HTTP only | the schemas of the operations the catalog holds have no `not`, `patternProperties`, `propertyNames` inside a union, `type` array of several types or `enum` of objects or arrays: each one is an advisory naming the operation and the JSON Pointer of the keyword in its `schemas` answer (`atip::check::generator_advisories`) | ATIP-0052 1.1 item 5 |
 | L1.search | S | D | Guide | each fixture query ranks its expected operation among the first five | ATIP-0026 1.1 |
 
 ### L2
@@ -529,6 +530,7 @@ on the CLI, the HTTP checks (and `L0.outcome` read from the status) on HTTP, the
 | `readWrites`: a successful read writes a file its fixture does not allow | L0.effects |
 | `httpBodyBeforeLength`: the server reads the body before it holds `Content-Length` against `input.maxBytes` | L0.http-too-large |
 | `httpOrderSwapped`: the query string is judged before the media type | L0.http-order |
+| `generatorNot`: a member of `Item` has a schema that uses `not` | L1.generator-schemas (an advisory) |
 | `mcpWrongToolRuns`: an operation called through the tool of another effect runs | L1.mcp-resolution |
 | `mcpProgressWithoutToken`: stream events are sent as progress without a token | L2.mcp-progress |
 | `mcpAnyVersion`: a request of another MCP revision is answered as one of `2026-07-28` | L0.mcp-revision |

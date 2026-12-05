@@ -4645,6 +4645,51 @@ function checkExchangeFile(dir: string, name: string, cat: Catalog, ref: Referen
   return exchangeProblems(doc as unknown as ExchangeFile, ref)
 }
 
+// ---- the advisory on a tool's own schemas (ATIP-0052 1.1 item 5, a SHOULD) ----
+const GENERATOR_KEYWORD = "oas.generator-keyword"
+/** What a generator cannot type in the `schemas` answers of the catalog's operations, one line per keyword, sorted: `<rule>: <operation> <pointer>: <what>`. Advice, never a failure; `if`, `then`, `else`, `unevaluatedProperties` and `dependentSchemas` are refused in every schema by ATIP-0022 7 rule 17. */
+function generatorAdvisories(cat: Catalog): string[] {
+  const out: string[] = []
+  const token = (name: string) => name.replaceAll("~", "~0").replaceAll("/", "~1")
+  for (const id of opIds(cat)) {
+    const schemas = (cat.schemas.get(id) as JO | undefined)?.schemas
+    if (!isObject(schemas)) continue
+    const todo: [J, string, boolean][] = Object.entries(schemas).map(([name, schema]) => [schema, `/${token(name)}`, false])
+    for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
+      const [node, at, inUnion] = next
+      if (!isObject(node)) continue
+      const found = (keyword: string, what: string) => out.push(bad(GENERATOR_KEYWORD, `${id} ${at}/${keyword}: ${what}`))
+      if ("not" in node) found("not", "not")
+      if ("patternProperties" in node) found("patternProperties", "patternProperties")
+      if (inUnion && "propertyNames" in node) found("propertyNames", "propertyNames in a union")
+      if (Array.isArray(node.type) && node.type.filter((t) => t !== "null").length > 1) found("type", "a type of several types")
+      if (Array.isArray(node.enum) && node.enum.some((v) => isObject(v) || Array.isArray(v))) found("enum", "an enum of objects or arrays")
+      for (const key of ["items", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else", "unevaluatedProperties", "unevaluatedItems", "contentSchema"]) if (key in node) todo.push([node[key] as J, `${at}/${key}`, inUnion])
+      for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"]) {
+        const list = node[key]
+        if (Array.isArray(list)) list.forEach((child, i) => todo.push([child, `${at}/${key}/${i}`, inUnion || key === "anyOf" || key === "oneOf"]))
+      }
+      for (const key of ["properties", "patternProperties", "$defs", "dependentSchemas"]) {
+        const map = node[key]
+        if (isObject(map)) for (const [name, child] of Object.entries(map)) todo.push([child, `${at}/${key}/${token(name)}`, inUnion])
+      }
+    }
+  }
+  return out.toSorted()
+}
+/** The advisories of the HTTP catalog of acme, held to examples/advisories/generator-acme.tsv (`<operation> TAB <pointer> TAB <what>` per line): the record the crate's test `generator_advisories` holds `atip::check::generator_advisories` to as well. */
+function generatorAdvisoryProblems(cat: Catalog): string[] {
+  const recorded = readFileSync(join(EXAMPLES, "advisories", "generator-acme.tsv"), "utf8").split("\n").filter((line) => line !== "")
+  const expected = recorded.map((line) => {
+    const [operation, pointer, what] = line.split("\t")
+    return bad(GENERATOR_KEYWORD, `${operation} ${pointer}: ${what}`)
+  })
+  const found = generatorAdvisories(projectCatalog(cat, "http"))
+  const missing = expected.filter((line) => !found.includes(line)).map((line) => `${line} is recorded and not found`)
+  const extra = found.filter((line) => !expected.includes(line)).map((line) => `${line} is found and not recorded`)
+  return [...missing, ...extra].map((text) => bad("advisory.record", text))
+}
+
 // ---- the verdicts ----
 // The ids below report the example tree itself (a manifest line without a file, a rule without a witness, a file's layout), never a document's content, so no example can break them and they are not in ALL_RULES.
 const MANIFEST = "manifest.entry"
@@ -4759,6 +4804,7 @@ function main() {
   }
   const ref: Reference = { cat, envelopes, streams: streams as Map<string, JO[]> }
   report("core/ the reference catalog of acme (ATIP-0022 7, the registries)", true, catalogProblems(cat))
+  report("advisories/ the keywords a generator cannot type in the schemas of acme's operations (ATIP-0052 1.1 item 5)", true, generatorAdvisoryProblems(cat))
   for (const [bindingName, stdio] of [["http", false], ["mcp", true]] as const) {
     const projected = projectCatalog(cat, bindingName, stdio)
     report(`the ${bindingName} catalog projected from it (no cli, no batch${stdio ? "" : ", no path argument"}; ATIP-0025 4 rule 16)`, true, catalogProblems(projected))
@@ -4786,5 +4832,5 @@ function main() {
 
 if (import.meta.main) main()
 
-export { failureStatus, routesOf, METHOD_ORDER, sfString, MCP_REVISION, TASKS, SKILLS, skillFile, sha256, expectedAt, deriveInput, deriveOpenApi, mcpTools, expectedSchemaData, fullArguments, opIds, projectCatalog, renderCliForms, renderHttp, selectionPlan, deriveOperationSchemas, loadCatalog, inputProblems, catalogProblems }
+export { generatorAdvisories, failureStatus, routesOf, METHOD_ORDER, sfString, MCP_REVISION, TASKS, SKILLS, skillFile, sha256, expectedAt, deriveInput, deriveOpenApi, mcpTools, expectedSchemaData, fullArguments, opIds, projectCatalog, renderCliForms, renderHttp, selectionPlan, deriveOperationSchemas, loadCatalog, inputProblems, catalogProblems }
 export type { Catalog }

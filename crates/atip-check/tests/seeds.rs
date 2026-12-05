@@ -83,7 +83,7 @@ const SEEDS: [(&str, &str); 68] = [
 ];
 
 /// Each seed of the fake tool's HTTP binding and the one check it fails.
-const HTTP_SEEDS: [(&str, &str); 20] = [
+const HTTP_SEEDS: [(&str, &str); 21] = [
     ("httpRefusalOk", "L0.outcome"),
     ("httpStaleStatus400", "L0.http-status"),
     ("httpTextContentType", "L0.http-content-type"),
@@ -104,6 +104,7 @@ const HTTP_SEEDS: [(&str, &str); 20] = [
     ("httpHeadRefused", "L1.http-openapi"),
     ("httpAccepted200", "L2.http-accepted"),
     ("httpSseId", "L2.http-sse"),
+    ("generatorNot", "L1.generator-schemas"),
 ];
 
 /// Each seed of the fake tool's MCP binding and the one check it fails.
