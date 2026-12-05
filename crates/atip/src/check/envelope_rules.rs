@@ -1471,10 +1471,13 @@ fn preview_problems(operation: &Value, envelope: &Value, request: Option<&Reques
                     out.push(bad(PREVIEW_STALE_WRONG, "PLAN_STALE's meta.next[0] is the preview: the operation without commit and planDigest"));
                 }
                 if let Some(arguments) = &arguments {
-                    if !same(step_arguments, &omit(arguments, &["commit", "planDigest"])) {
+                    if !same(
+                        step_arguments,
+                        &omit(arguments, &["commit", "planDigest", "cursor"]),
+                    ) {
                         out.push(bad(
                             PREVIEW_STALE_ARGS,
-                            "PLAN_STALE's preview step repeats the request's other arguments",
+                            "PLAN_STALE's preview step repeats the request's other arguments, without its cursor (ATIP-0041 1.3)",
                         ));
                     }
                 }
@@ -2149,6 +2152,64 @@ mod tests {
             on_cli(&not_object("/1"), Some(&objects)),
             ["error.field-frame"]
         );
+    }
+
+    #[test]
+    fn the_preview_step_of_a_stale_commit_drops_the_cursor_and_keeps_the_other_controls() {
+        let mut catalog = Catalog::new("fake", "1.0.0");
+        catalog.insert(json!({"kind": "operation", "operation": "items.purge", "summary": "s", "effect": "destructive",
+            "on": "collection"}));
+        let request = Request {
+            operation: Some("items.purge".to_string()),
+            attempted: Some("items.purge".to_string()),
+            arguments:
+                json!({"limit": 2, "cursor": "c2", "commit": true, "planDigest": "sha256:old"})
+                    .as_object()
+                    .cloned()
+                    .expect("object"),
+            batch: None,
+        };
+        let stale = |step: serde_json::Value| {
+            let mut answer = failure("PLAN_STALE", json!({"field": "/planDigest"}));
+            answer["meta"]["operation"] = json!("items.purge");
+            answer["meta"]["next"] = json!([{"operation": "items.purge", "arguments": step}]);
+            super::envelope_problems(&catalog, &answer, Some(&request))
+                .iter()
+                .map(|line| rule_of(line).to_string())
+                .filter(|rule| rule == "preview.stale-next-arguments")
+                .count()
+        };
+        // ATIP-0041 1.5: the commit step of a preview repeats the controls it was given, its cursor included
+        let mut preview = json!({"ok": true, "data": {"committed": false, "planDigest": "sha256:a", "effects": []},
+            "meta": {"contract": "atip/2", "contractVersion": "2.0", "schemaVersion": "1.0", "tool": "fake", "toolVersion": "1.0.0",
+            "operation": "items.purge"}});
+        let paged = Request {
+            arguments: json!({"limit": 2, "cursor": "c2"})
+                .as_object()
+                .cloned()
+                .expect("object"),
+            ..request.clone()
+        };
+        let mut commit_step = |arguments: serde_json::Value| {
+            preview["meta"]["next"] = json!([{"operation": "items.purge", "arguments": arguments}]);
+            super::envelope_problems(&catalog, &preview, Some(&paged))
+                .iter()
+                .filter(|line| rule_of(line) == "preview.commit-step-arguments")
+                .count()
+        };
+        assert_eq!(
+            commit_step(
+                json!({"limit": 2, "cursor": "c2", "commit": true, "planDigest": "sha256:a"})
+            ),
+            0
+        );
+        assert_eq!(
+            commit_step(json!({"limit": 2, "commit": true, "planDigest": "sha256:a"})),
+            1
+        );
+        assert_eq!(stale(json!({"limit": 2})), 0);
+        assert_eq!(stale(json!({"limit": 2, "cursor": "c2"})), 1);
+        assert_eq!(stale(json!({"cursor": "c2"})), 1);
     }
 
     #[test]

@@ -242,9 +242,12 @@ pub fn commit_step(operation: &str, arguments: &Map<String, Value>, digest: &Pla
         .reason("carry out exactly the previewed plan")
 }
 
-/// The preview step that goes with `arguments` (ATIP-0041 1.3): the same arguments without `commit` and `planDigest`.
+/// The preview step that goes with `arguments` (ATIP-0041 1.3): the same arguments without `commit`, `planDigest` and `cursor`,
+/// the first page of the new plan, since the cursor of the plan that is gone resumes nothing.
 pub fn preview_step(operation: &str, arguments: &Map<String, Value>) -> Step {
-    Step::new(operation, without_commit(arguments)).reason("preview again for a new digest")
+    let mut first = without_commit(arguments);
+    first.remove("cursor");
+    Step::new(operation, first).reason("preview again for a new digest")
 }
 
 /// What a request asks of a destructive operation.
@@ -546,6 +549,25 @@ mod tests {
         assert_eq!(
             (error.code(), error.reason_name()),
             ("COMMIT_INVALID", None)
+        );
+    }
+
+    #[test]
+    fn the_preview_step_of_a_stale_commit_is_the_first_page_of_the_new_plan() {
+        let request = map(
+            json!({"team": "core", "limit": 2, "cursor": "c2", "commit": true, "planDigest": "sha256:old"}),
+        );
+        let stale = gate(
+            &Mode::Commit("sha256:old".to_string()),
+            "sha256:now",
+            "members.purge",
+            &request,
+        )
+        .expect_err("stale");
+        assert_eq!(
+            stale.next[0].arguments,
+            map(json!({"team": "core", "limit": 2})),
+            "no commit, planDigest or cursor; limit stays"
         );
     }
 

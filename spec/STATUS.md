@@ -46,7 +46,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0030](ATIP-0030-field-selection.md) | Field selection | 돈다 | 1/1 | L1 | draft | optional | 1.0 |
 | [ATIP-0031](ATIP-0031-query-profile.md) | Query profile | 확인 안 됨 | not cited | L1 | draft | optional | 1.0 |
 | [ATIP-0032](ATIP-0032-included-relations.md) | Included relations | 확인 안 됨 | not cited | L1 | draft | optional | 1.0 |
-| [ATIP-0041](ATIP-0041-preview-commit.md) | Preview and commit | 확인 안 됨 | 0/4, 4 not run | L2 | draft | mandatory | 2.0 |
+| [ATIP-0041](ATIP-0041-preview-commit.md) | Preview and commit | 확인 안 됨 | 0/4, 4 not run | L2 | draft | mandatory | 3.0 |
 | [ATIP-0042](ATIP-0042-dry-run.md) | Dry run | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
 | [ATIP-0043](ATIP-0043-idempotency-keys.md) | Idempotency keys | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
 | [ATIP-0044](ATIP-0044-accepted-work.md) | Accepted work | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
@@ -63,7 +63,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0034](ATIP-0034-cli-input.md) | CLI input document | 돈다 | 4/4 | L1 | draft | mandatory | 1.0 |
 | [ATIP-0035](ATIP-0035-cli-help.md) | CLI help and discovery | 돈다 | 7/7 | L1 | draft | mandatory | 2.0 |
 | [ATIP-0036](ATIP-0036-cli-artifacts.md) | CLI artifacts | 돈다 | 1/1 | L1 | draft | optional | 1.0 |
-| [ATIP-0047](ATIP-0047-cli-batches.md) | CLI batches | 돈다 | 2/3, 1 not run | L2 | draft | optional | 3.0 |
+| [ATIP-0047](ATIP-0047-cli-batches.md) | CLI batches | 돈다 | 2/3, 1 not run | L2 | draft | optional | 3.1 |
 | [ATIP-0048](ATIP-0048-cli-streams.md) | CLI streams | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
 
 ## HTTP binding

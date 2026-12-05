@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import { defineOperation, defineTool, fetchHandler, mcpHandler, PLAN_DIGEST_PATTERN, report, runCli } from "../src/index.ts";
+import { defineOperation, defineTool, fetchHandler, type JsonObject, mcpHandler, PLAN_DIGEST_PATTERN, report, runCli } from "../src/index.ts";
 import { reserved } from "../src/zod.ts";
 import { acme } from "./acme.ts";
 
@@ -289,6 +289,45 @@ describe("preview and commit", () => {
     expect(listed.map((entry) => entry["name"])).toEqual(["read", "destructive"]);
     const operations = listed.map((entry) => ((entry["inputSchema"] as { properties: { operation: { enum: string[] } } }).properties.operation.enum));
     expect(operations).toEqual([["schema"], ["purge"]]);
+  });
+
+  test("a stale commit of a paged plan leads with the first page of the new plan, without the cursor (ATIP-0041 1.3, 1.5)", async () => {
+    const paged = defineTool({
+      name: "logs",
+      version: "0.1.0",
+      level: "L1",
+      surface: "v1",
+      operations: [
+        defineOperation(
+          {
+            operation: "purge",
+            summary: "Delete the log",
+            effect: "destructive",
+            idempotency: "replay-safe",
+            input: z.object({ limit: reserved.limit, cursor: reserved.cursor, commit: reserved.commit, planDigest: reserved.planDigest }),
+            outputs: [report("Purged", z.object({ committed: z.boolean(), records: z.int() }))],
+            examples: [{}],
+          },
+          {
+            plan: () => Effect.succeed({ data: { records }, effects: [{ action: "delete", target: "log" }] }),
+            commit: () => Effect.sync(() => ({ records: 0 })),
+          },
+        ),
+      ],
+    });
+    // the commit step of a preview repeats the controls, its cursor included, and the commit accepts it (ATIP-0041 1.5)
+    const preview = await paged.handle("http", { operation: "purge", arguments: { limit: 2, cursor: "c2" } });
+    const previewed = preview.kind === "envelope" ? preview.envelope : {};
+    const step = (previewed["meta"] as { next: Array<{ arguments: { planDigest: string } }> }).next[0];
+    expect(step?.arguments).toMatchObject({ limit: 2, cursor: "c2", commit: true });
+    const committed = await paged.handle("http", { operation: "purge", arguments: step?.arguments as JsonObject });
+    expect(committed.kind === "envelope" && committed.envelope["ok"]).toBe(true);
+    const stale = await paged.handle("http", { operation: "purge", arguments: { limit: 2, cursor: "c2", commit: true, planDigest: "sha256:old" } });
+    const envelope = stale.kind === "envelope" ? stale.envelope : {};
+    expect(envelope["error"]).toMatchObject({ code: "PLAN_STALE", field: "/planDigest" });
+    const meta = envelope["meta"] as { next: Array<{ arguments: unknown }> };
+    expect(meta.next[0]?.arguments).toEqual({ limit: 2 });
+    expect((envelope["error"] as { hint: { arguments: unknown } }).hint.arguments).toEqual({ limit: 2 });
   });
 
   test("the package computes the digest, and a changed plan is stale", async () => {

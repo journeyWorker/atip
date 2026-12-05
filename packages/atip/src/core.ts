@@ -739,13 +739,15 @@ const execute = async (
     );
   if (values["planDigest"] !== digest) {
     const text = "preview again for a new digest";
+    // the first page of the new plan: the cursor of the plan that is gone resumes nothing (ATIP-0041 1.3)
+    const first = Object.fromEntries(Object.entries(preview).filter(([name]) => name !== "cursor"));
     const stale = failureOf("PLAN_STALE", {
       message: plan.staleMessage ?? "the plan changed since the preview; nothing was changed",
       field: "/planDigest",
       received: values["planDigest"] as Json,
-      hint: { text, operation: id, arguments: preview },
+      hint: { text, operation: id, arguments: first },
     });
-    return { envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, { next: [{ operation: id, arguments: preview, reason: text }] }), finish: "release" };
+    return { envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, { next: [{ operation: id, arguments: first, reason: text }] }), finish: "release" };
   }
   const committed = await run(() => halves.commit(values, plan, context));
   if (committed.kind === "failure") return ran(committed, "unknown");
