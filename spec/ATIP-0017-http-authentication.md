@@ -9,6 +9,7 @@ depends: [ATIP-0007@1.0, ATIP-0015@1.0]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a credential arrives over HTTP, the `WWW-Authenticate` challenge and the single `401` answer, moved from the HTTP binding without a change of rule"}
+  - {rev: "1.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1: a request whose credential the server cannot judge because something the judgement needs is unavailable is answered as ATIP-0038 1.4 says, neither as a request without a caller nor as a refused credential"}
 ---
 
 # ATIP-0017: HTTP authentication
@@ -25,6 +26,8 @@ credential has a **caller**; a request that presents none has no caller and proc
 (steps 2 to 5 of ATIP-0038 Table T10); a request that presents an invalid or expired credential is refused at step 1 (`401`).
 Which operations answer a request without a caller (typically `schema`, `skills.list` and `skills.get`) is the
 deployment's choice; the catalog does not record it.
+A request that presents a credential the server cannot judge because something the judgement needs is unavailable is neither
+a request without a caller nor one with a refused credential: it is answered at step 1 as ATIP-0038 1.4 says.
 
 ## 2. The `401` answers
 
