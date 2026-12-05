@@ -12,6 +12,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how one command line runs an operation over several input documents and reports each, moved from the CLI binding without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the refusal of a batch passed to an operation that declares no batch input, and the rule that an operation has a batch output and `input.maxItems` exactly when it declares `input.batch`, say \"At L1\": they bind the operation and its catalog entry, not only a tool that offers batches"}
   - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, decision: decisions/D66-batch-element-field.md, summary: "a batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; an element of an NDJSON batch is any JSON value"}
+  - {rev: "3.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "the order of the two refusals of the framing of a batch is stated: the elements are read in order and the first fault, a NOT_OBJECT element or a control argument inside an object, is the one refused; both runtimes already did so"}
 ---
 
 # ATIP-0047: CLI batches
@@ -30,7 +31,9 @@ with `INPUT_INVALID`, reason `BATCH_UNSUPPORTED`, `field` `""`.
 
 1.2. A batch one of whose elements is not a JSON object is refused in the framing of the document (`ATIP-0034` 3.2 step 1), before any
 element is preflighted, with `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/<index>"` naming the first such element, as
-`BATCH_INCOMPLETE` names `"/<index>"` (2.2). A document that is neither an object nor an array is refused with `NOT_OBJECT`, `field` `""`.
+`BATCH_INCOMPLETE` names `"/<index>"` (2.2). The elements are read in order and the first fault of the framing is the one refused: an
+element that is not an object (`NOT_OBJECT`) or an object that holds a control argument (`CONTROL_IN_DOCUMENT` at `"/<index>/<key>"`,
+`ATIP-0034` 3.1), so `[{"limit": 1}, 3]` is refused at `"/0/limit"`, not at `"/1"`. A document that is neither an object nor an array is refused with `NOT_OBJECT`, `field` `""`.
 
 ## 2. Batches
 

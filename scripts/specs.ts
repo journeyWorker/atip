@@ -341,9 +341,12 @@ const generate = (specs: Spec[]): Record<string, string> => {
 
 // ---- spec/LEVELS.md (ATIP-0009 1.2): the level of each body, and the sentences of another level ----
 // X6 reads the numbered specifications (`spec/ATIP-*.md`) and no other file of spec/. The four documents they were divided from
-// (`spec/core.md`, `spec/binding-*.md`) and the annexes have no `x-level`, so no level is theirs to state, and what they hold is a
-// pointer to the specification a section moved to (the two tables that have not moved, `binding-cli.md` 6.2 and 6.4, name no level):
-// a lower-case "at L2" or an "(L1)" in them describes where to look, and the levels table lists specifications, not those documents.
+// (`spec/core.md`, `spec/binding-*.md`) and the annexes have no `x-level`, so no level is theirs to state. Most of what they hold is a
+// pointer to the specification a section moved to (the two tables that have not moved, `binding-cli.md` 6.2 and 6.4, name no level).
+// The exception is the lists of what the checker verifies (`binding-mcp.md` 8.2, `binding-cli.md` 10.2): informative, they name levels
+// ("at L2", "(L1)") of checks. Those levels are the checker's, held by the table of `approaches/checker.md` 6, which `scripts/levels.ts`
+// measures against the specifications; the lists themselves are not measured, so they are kept true by review, and when a rule of the
+// checker changes level its entry in them is read again. The levels table lists specifications, not those documents.
 // When their sections are removed, so are these sentences.
 // The `x-level` of a header is the level of the body of its document. A sentence of another level says so with the words "At L0", "At L1"
 // or "At L2" ("at" in either case; levels joined by commas, "and" or "or", with or without a comma before them: "At L0, L1, and L2", "At L1, or L2"), and a body names a level in no other words outside code.

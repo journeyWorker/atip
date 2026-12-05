@@ -48,13 +48,13 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0038` | 3.0 | draft | HTTP request order |
 | `ATIP-0039` | 1.0 | draft | MCP call |
 | `ATIP-0040` | 1.0 | draft | MCP tools |
-| `ATIP-0041` | 2.0 | draft | Preview and commit |
+| `ATIP-0041` | 3.0 | draft | Preview and commit |
 | `ATIP-0042` | 1.0 | draft | Dry run |
 | `ATIP-0043` | 1.0 | draft | Idempotency keys |
 | `ATIP-0044` | 1.0 | draft | Accepted work |
 | `ATIP-0045` | 1.0 | draft | Streams |
 | `ATIP-0046` | 1.0 | draft | Guides |
-| `ATIP-0047` | 3.0 | draft | CLI batches |
+| `ATIP-0047` | 3.1 | draft | CLI batches |
 | `ATIP-0048` | 1.0 | draft | CLI streams |
 | `ATIP-0049` | 1.0 | draft | HTTP Idempotency-Key header |
 | `ATIP-0050` | 1.0 | draft | HTTP streams |

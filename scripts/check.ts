@@ -3077,7 +3077,7 @@ function previewProblems(op: JO, env: JO, request: Request | undefined): string[
     else {
       const a = isObject(step.arguments) ? step.arguments : {}
       if (step.operation !== meta.operation || Object.hasOwn(a, "commit") || Object.hasOwn(a, "planDigest")) out.push(bad(PRV.staleWrong, "PLAN_STALE's meta.next[0] is the preview: the operation without commit and planDigest"))
-      if (args && !same(a, omit(args, ["commit", "planDigest"]))) out.push(bad(PRV.staleArgs, "PLAN_STALE's preview step repeats the request's other arguments"))
+      if (args && !same(a, omit(args, ["commit", "planDigest", "cursor"]))) out.push(bad(PRV.staleArgs, "PLAN_STALE's preview step repeats the request's other arguments, without its cursor (ATIP-0041 1.3)"))
     }
   }
   return out

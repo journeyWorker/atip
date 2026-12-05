@@ -120,7 +120,7 @@ document, the api-catalog and the discovery methods; `routes.json` the methods o
 ## `advisories/`
 
 `generator-acme.tsv` lists what the advisory of ATIP-0052 1.1 item 5 names in the schemas of acme's operations (the HTTP
-catalog): one line per keyword a generator cannot type, `operation<TAB>JSON Pointer in the `schemas` member of its schemas answer<TAB>what it is`,
+catalog): one line per keyword a generator cannot type, `operation`, a tab, the JSON Pointer in the `schemas` member of its schemas answer, a tab, what it is,
 in the order `scripts/check.ts` and `atip::check::generator_advisories` both produce. They are acme's deliberate edge cases:
 `Member.badge` (an `enum` of objects), `Member.note` (`not`) and `Member.attributes` (a `type` array of several types) in
 each of the four operations that answer a `Member`, and the `filter` and `scope` arguments of `filters.test`. The checker and

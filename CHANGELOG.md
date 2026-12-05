@@ -5,6 +5,10 @@ versions are at the top.
 
 ## Crate atip (unreleased)
 
+- **The preview step of `PLAN_STALE` is the first page of the new plan.** `plan::preview_step` dropped `commit` and `planDigest`
+  from the request; a commit of a paged preview carries a `cursor` (ATIP-0041 1.5), which the step kept, so the recovery resumed
+  a position of a plan that is gone. It now drops `cursor` too and keeps `limit`, `all` and `fields` (ATIP-0041 1.3). The rule
+  `preview.stale-next-arguments` judges the same, so a step that keeps the cursor fails it, and `L2.destructive-stale` with it.
 - **`atip::check::generator_advisories`.** It names what a generator cannot type in the schemas of a catalog's operations
   (outputs, events and the derived `Input`), which the derived OpenAPI document copies as they are: `not`,
   `patternProperties`, `propertyNames` inside an `anyOf` or a `oneOf`, a `type` array of several types and an `enum` with
@@ -18,6 +22,10 @@ versions are at the top.
 - **`L1.generator-schemas`, a SHOULD on HTTP.** Each keyword `atip::check::generator_advisories` names in the catalog is an
   advisory of this check, with the operation and the pointer; the check never fails the level. The checker has 96
   rules, one more than 0.7.0 (ATIP-0052 1.1 item 5; issue #83).
+
+## TypeScript (unreleased)
+
+- **The preview step and hint of `PLAN_STALE` drop the `cursor`** of the commit request, as the crate does (ATIP-0041 1.3).
 
 ## TypeScript 0.4.1 (2026-12-05)
 
