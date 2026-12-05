@@ -10,6 +10,7 @@ registers: [cli-flags]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how argv names an operation and its arguments, the reserved flags and the rules a CLI catalog keeps, moved from the CLI binding and the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the refusal of an empty piece of a comma list carries no `received` (ATIP-0006 1.1)"}
 ---
 
 # ATIP-0033: CLI command line
@@ -106,7 +107,7 @@ ATIP-0029 1). Each of its argv values (`--tag=a,b`, `--tag a,b`, `-t a,b`) and i
 split on `,` into elements in order; each piece is validated as one value of the argument (`valueType`,
 `possibleValues`, `domain`), pieces are not trimmed, and multiple flag occurrences concatenate in order
 (`--tag a,b --tag c` yields `["a", "b", "c"]`). An empty piece (`a,,b`, `a,`, or `""`) is refused with `INPUT_INVALID`
-(reason `INVALID_VALUE`), `received` the empty piece. `default` and an `--input` value are typed JSON arrays and are not
+(reason `INVALID_VALUE`), no `received`. `default` and an `--input` value are typed JSON arrays and are not
 split on commas: an array element in `--input` that contains `,` fails the argument's `domain`.
 
 3.3. **Context precedence (`meta.context`).** For any argument that declares `cli.env`, an explicit value on argv or

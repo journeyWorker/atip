@@ -13,7 +13,7 @@
           "name": "read",
           "arguments": {
             "operation": "members.get",
-            "arguments": null
+            "arguments": "7"
           },
           "_meta": {
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",

@@ -113,7 +113,7 @@ export interface FailureDetails<Reason extends string = string> {
   readonly field?: string;
   readonly hint?: Hint;
   readonly expected?: ReadonlyArray<string>;
-  /** The rejected value; give `"<redacted>"` when it may hold a secret (ATIP-0006 1.1). */
+  /** The rejected value of a tool's own refusal, one it knows holds no secret: the package sets none for what it refuses (ATIP-0006 1.1). */
   readonly received?: Json;
   readonly suggestions?: ReadonlyArray<string>;
   /** Every problem of one input when it has several, the failure's own first (ATIP-0002 1.1). */

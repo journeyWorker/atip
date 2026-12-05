@@ -164,7 +164,7 @@ pub fn answer(arguments: &Map<String, Value>) -> Result<Value, Error> {
     let catalog = described().catalog();
     catalog
         .schema_answer(arguments)
-        .map_err(|refusal| refusal.error(catalog, arguments))
+        .map_err(|refusal| refusal.error(catalog))
 }
 
 #[cfg(test)]

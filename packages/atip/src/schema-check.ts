@@ -24,66 +24,93 @@ const typeOf = (value: Json): string =>
 
 const patterns = new Map<string, RegExp>();
 
-export const checkValue = (value: Json, schema: JsonObject): string | undefined => {
+/**
+ * Where a value breaks its schema (ATIP-0019 3.1): the path to the member at fault below the value (member names and
+ * list indexes), why in words that hold no input value (`must be an integer`, `must have harness`), and `missing` when a
+ * required member is absent (the path then names that member).
+ */
+export interface Violation {
+  readonly path: ReadonlyArray<string>;
+  /** The path as words: `.name` for a member the schema lists, `[0]` for a list item, `[member]` for a member of an open map (its key is the caller's). */
+  readonly shown: string;
+  readonly why: string;
+  readonly missing: boolean;
+}
+
+const under = (segment: string, shown: string, inner: Violation): Violation => ({ ...inner, path: [segment, ...inner.path], shown: shown + inner.shown });
+
+/**
+ * The first break of `value` in `schema`, at the deepest member that is at fault, or nothing when it passes. A message
+ * holds the schema's own names and numbers, never a piece of the value: the value may hold a secret.
+ */
+export const violation = (value: Json, schema: JsonObject): Violation | undefined => {
+  const at = (why: string): Violation => ({ path: [], shown: "", why, missing: false });
   const type = schema["type"];
   if (type !== undefined) {
     const types = (Array.isArray(type) ? type : [type]) as ReadonlyArray<string>;
     const actual = typeOf(value);
-    if (!types.includes(actual) && !(actual === "integer" && types.includes("number")))
-      return `must be ${types.map(article).join(" or ")}`;
+    if (!types.includes(actual) && !(actual === "integer" && types.includes("number"))) return at(`must be ${types.map(article).join(" or ")}`);
   }
   const choices = schema["enum"];
   if (Array.isArray(choices) && !choices.some((choice) => sameJson(choice, value)))
-    return `must be one of ${choices.map((choice) => (typeof choice === "string" ? choice : JSON.stringify(choice))).join(", ")}`;
-  if (Object.hasOwn(schema, "const") && !sameJson(schema["const"], value)) return `must be ${JSON.stringify(schema["const"])}`;
+    return at(`must be one of ${choices.map((choice) => (typeof choice === "string" ? choice : JSON.stringify(choice))).join(", ")}`);
+  if (Object.hasOwn(schema, "const") && !sameJson(schema["const"], value)) return at(`must be ${JSON.stringify(schema["const"])}`);
   if (typeof value === "number") {
     const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf } = schema;
-    if (typeof minimum === "number" && value < minimum) return `must be at least ${minimum}`;
-    if (typeof maximum === "number" && value > maximum) return `must be at most ${maximum}`;
-    if (typeof exclusiveMinimum === "number" && value <= exclusiveMinimum) return `must be more than ${exclusiveMinimum}`;
-    if (typeof exclusiveMaximum === "number" && value >= exclusiveMaximum) return `must be less than ${exclusiveMaximum}`;
-    if (typeof multipleOf === "number" && !Number.isInteger(value / multipleOf)) return `must be a multiple of ${multipleOf}`;
+    if (typeof minimum === "number" && value < minimum) return at(`must be at least ${minimum}`);
+    if (typeof maximum === "number" && value > maximum) return at(`must be at most ${maximum}`);
+    if (typeof exclusiveMinimum === "number" && value <= exclusiveMinimum) return at(`must be more than ${exclusiveMinimum}`);
+    if (typeof exclusiveMaximum === "number" && value >= exclusiveMaximum) return at(`must be less than ${exclusiveMaximum}`);
+    if (typeof multipleOf === "number" && !Number.isInteger(value / multipleOf)) return at(`must be a multiple of ${multipleOf}`);
   }
   if (typeof value === "string") {
     const length = [...value].length;
     const { minLength, maxLength, pattern } = schema;
-    if (typeof minLength === "number" && length < minLength)
-      return minLength === 1 ? "must not be empty" : `must be at least ${minLength} characters`;
-    if (typeof maxLength === "number" && length > maxLength) return `must be at most ${maxLength} characters`;
+    if (typeof minLength === "number" && length < minLength) return at(minLength === 1 ? "must not be empty" : `must be at least ${minLength} characters`);
+    if (typeof maxLength === "number" && length > maxLength) return at(`must be at most ${maxLength} characters`);
     if (typeof pattern === "string") {
       let regex = patterns.get(pattern);
       if (regex === undefined) {
         regex = new RegExp(pattern, "u");
         patterns.set(pattern, regex);
       }
-      if (!regex.test(value)) return `must match ${pattern}`;
+      if (!regex.test(value)) return at(`must match ${pattern}`);
     }
   }
   if (Array.isArray(value)) {
     const { minItems, maxItems, items } = schema;
-    if (typeof minItems === "number" && value.length < minItems)
-      return minItems === 1 ? "must be a non-empty list" : `must hold at least ${minItems} items`;
-    if (typeof maxItems === "number" && value.length > maxItems) return `must hold at most ${maxItems} items`;
+    if (typeof minItems === "number" && value.length < minItems) return at(minItems === 1 ? "must be a non-empty list" : `must hold at least ${minItems} items`);
+    if (typeof maxItems === "number" && value.length > maxItems) return at(`must hold at most ${maxItems} items`);
     if (isJsonObject(items))
       for (const [index, element] of value.entries()) {
-        const why = checkValue(element, items);
-        if (why !== undefined) return `[${index}] ${why}`;
+        const inner = violation(element, items);
+        if (inner !== undefined) return under(String(index), `[${index}]`, inner);
       }
   }
   if (isJsonObject(value)) {
     const properties = isJsonObject(schema["properties"]) ? schema["properties"] : {};
     const required = schema["required"];
     if (Array.isArray(required))
-      for (const name of required) if (typeof name === "string" && !Object.hasOwn(value, name)) return `must have ${name}`;
+      for (const name of required) if (typeof name === "string" && !Object.hasOwn(value, name)) return { path: [name], shown: "", why: `must have ${name}`, missing: true };
     for (const [name, member] of Object.entries(value)) {
       const own = properties[name];
       const rule = own ?? schema["additionalProperties"];
-      if (rule === false) return `must not have ${name}`;
+      if (rule === false) return { path: [name], shown: "[member]", why: "is no member the schema lists", missing: false };
       if (isJsonObject(rule)) {
-        const why = checkValue(member, rule);
-        if (why !== undefined) return `.${name} ${why}`;
+        const inner = violation(member, rule);
+        if (inner !== undefined) return under(name, own === undefined ? "[member]" : `.${name}`, inner);
       }
     }
   }
   return undefined;
+};
+
+/**
+ * Why a value fails its schema, as the end of a sentence that starts with the argument's name, or nothing when it passes:
+ * the break `violation` finds, said from the member it is at (`.harness must be a string`), for a check that only needs the words.
+ */
+export const checkValue = (value: Json, schema: JsonObject): string | undefined => {
+  const found = violation(value, schema);
+  if (found === undefined) return undefined;
+  return found.shown === "" ? found.why : `${found.shown} ${found.why}`;
 };

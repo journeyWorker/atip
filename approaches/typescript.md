@@ -217,7 +217,8 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   (`MISSING_ARGUMENT` or `INVALID_VALUE`, `field` `/operation`); an operation id the catalog lacks, or a collection
   without a verb, is the ordinary `OPERATION_NOT_FOUND` or `OPERATION_REQUIRED` envelope; an operation called through
   the tool of another effect is refused with `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation`, and a hint that
-  is the same step, so its rendering goes through the right tool. Operations run through `tool.handle("mcp", ...)` and
+  is the step of the operation without arguments (they were not read, and none is repeated), so its rendering goes
+  through the right tool. Operations run through `tool.handle("mcp", ...)` and
   return the envelope in both `result.structuredContent` and `result.content[0].text`, with
   `isError: envelope.ok !== true`. `renderMcpStep(catalog, step)` renders a step into that call.
 
@@ -326,7 +327,7 @@ commit request:
    digest, effects: plan.effects }`, and `meta.next[0]` is the commit step `{ operation, arguments: { ...previewArgs,
    commit: true, planDigest: digest }, reason: "carry out exactly this plan" }` (`ATIP-0041 1.2`).
 3. If `values.commit === true`, it compares `values.planDigest` against `digest`. On mismatch, `commit` is never called;
-   the core refuses with `PLAN_STALE` (`field: "/planDigest"`, `received`, a recovery `hint` and `meta.next[0]` set to a
+   the core refuses with `PLAN_STALE` (`field: "/planDigest"`, no `received`, a recovery `hint` and `meta.next[0]` set to a
    fresh preview step). On match, it runs `commit(values, plan, context)` and merges `{ ...plan.data, committed: true,
    ...result.data }`.
 

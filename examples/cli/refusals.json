@@ -64,9 +64,8 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "INVALID_VALUE",
-              "message": "purge is the verb of an action on members and is no id",
+              "message": "id is the verb of an action on members and names no item",
               "field": "/id",
-              "received": "purge",
               "retryable": false,
               "refused": true
             },
@@ -102,7 +101,6 @@
               "reason": "INVALID_VALUE",
               "message": "id is a dot-segment and names no item",
               "field": "/id",
-              "received": "..",
               "retryable": false,
               "refused": true
             },
@@ -138,7 +136,6 @@
               "reason": "INVALID_VALUE",
               "message": "id must match ^[A-Za-z0-9._~:@-]+$",
               "field": "/id",
-              "received": "a b",
               "retryable": false,
               "refused": true
             },
@@ -174,7 +171,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "UNKNOWN_ARGUMENT",
-              "message": "unknown argument bogus",
+              "message": "an argument the operation does not declare",
               "field": "/bogus",
               "expected": [
                 "team",
@@ -275,7 +272,7 @@
                 {
                   "code": "INPUT_INVALID",
                   "reason": "UNKNOWN_ARGUMENT",
-                  "message": "unknown argument bogus",
+                  "message": "an argument the operation does not declare",
                   "field": "/bogus",
                   "expected": [
                     "team",
@@ -376,7 +373,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "UNKNOWN_FIELD",
-              "message": "nickname is no queryable field of members",
+              "message": "a key is no queryable field of members",
               "field": "/where/nickname",
               "expected": [
                 "name",
@@ -420,7 +417,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "OPERATOR_NOT_ALLOWED",
-              "message": "$lt is not an operator of name",
+              "message": "an operator that is none of those of name",
               "field": "/where/name/$lt",
               "expected": [
                 "$eq",
@@ -504,7 +501,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "SORT_NOT_ALLOWED",
-              "message": "tags is not sortable",
+              "message": "a path of sort is not sortable",
               "field": "/sort/0",
               "expected": [
                 "id",
@@ -546,7 +543,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "RELATION_NOT_ALLOWED",
-              "message": "friends is no relation of members",
+              "message": "a key of include is no relation of members",
               "field": "/include/friends",
               "expected": [
                 "owners"
@@ -591,7 +588,6 @@
               "expected": [
                 "100"
               ],
-              "received": 500,
               "retryable": false,
               "refused": true
             },
@@ -735,7 +731,7 @@
             "ok": false,
             "error": {
               "code": "SKILL_NOT_FOUND",
-              "message": "no guide has the id nope",
+              "message": "no guide has this id",
               "field": "/id",
               "expected": [
                 "acme",
@@ -777,7 +773,6 @@
               "reason": "INVALID_VALUE",
               "message": "idempotencyKey must match ^[!-~]{1,255}$",
               "field": "/idempotencyKey",
-              "received": "deploy 7",
               "retryable": false,
               "refused": true
             },
@@ -809,7 +804,7 @@
             "ok": false,
             "error": {
               "code": "OPERATION_NOT_FOUND",
-              "message": "no operation members.lst",
+              "message": "no operation of the collection has this id",
               "expected": [
                 "members.create",
                 "members.delete",
@@ -862,7 +857,7 @@
             "ok": false,
             "error": {
               "code": "OPERATION_NOT_FOUND",
-              "message": "no operation or collection nope",
+              "message": "no operation or collection has this id",
               "expected": [
                 "build",
                 "lint",
@@ -910,7 +905,7 @@
             "ok": false,
             "error": {
               "code": "OPERATION_REQUIRED",
-              "message": "members is a collection, not an operation",
+              "message": "this is a collection, not an operation",
               "expected": [
                 "members.create",
                 "members.delete",
@@ -1007,14 +1002,13 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "INVALID_VALUE",
-              "message": "nope is not a selectable path of owners",
+              "message": "a path is not a selectable path of owners",
               "field": "/include/owners/fields/0",
               "expected": [
                 "name",
                 "email",
                 "id"
               ],
-              "received": "nope",
               "retryable": false,
               "refused": true
             },

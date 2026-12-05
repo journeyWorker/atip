@@ -32,7 +32,7 @@ import {
 } from "./operation.ts";
 import { planDigest } from "./plan.ts";
 import { limitFailure, maxLimitFailure, queryFailure, relationSelectable } from "./query.ts";
-import { checkValue } from "./schema-check.ts";
+import { violation, type Violation } from "./schema-check.ts";
 import { decodeInput } from "./schemas.ts";
 import { suggest } from "./suggest.ts";
 
@@ -311,7 +311,7 @@ export const unresolved = (core: Core, catalog: Catalog, id: string): Envelope =
       id,
       "1.0",
       failureOf("OPERATION_REQUIRED", {
-        message: `${id} is a collection, not an operation`,
+        message: "this is a collection, not an operation",
         expected: expectedAt(catalog, id),
         hint: { text: "pick one of the operations of the collection" },
       }),
@@ -324,7 +324,7 @@ export const unresolved = (core: Core, catalog: Catalog, id: string): Envelope =
     undefined,
     "1.0",
     failureOf("OPERATION_NOT_FOUND", {
-      message: known ? `no operation ${id}` : `no operation or collection ${id}`,
+      message: known ? "no operation of the collection has this id" : "no operation or collection has this id",
       expected,
       suggestions: suggest(id, expected),
       hint: known
@@ -428,10 +428,10 @@ const identifierFailure = (catalog: Catalog, operation: CatalogOperation, docume
   ] as const) {
     const value = document[name];
     if (typeof value !== "string") continue;
-    const refuse = (message: string) => failureOf("INPUT_INVALID", { reason: "INVALID_VALUE", message, field: `/${name}`, received: value });
+    const refuse = (message: string) => failureOf("INPUT_INVALID", { reason: "INVALID_VALUE", message, field: `/${name}` });
     if (!ID.test(value)) return refuse(`${name} must match ${ID_PATTERN}`);
     if (value === "." || value === "..") return refuse(`${name} is a dot-segment and names no item`);
-    if (actionVerbs(catalog, scope).includes(value)) return refuse(`${value} is the verb of an action on ${String(scope)} and is no ${name}`);
+    if (actionVerbs(catalog, scope).includes(value)) return refuse(`${name} is the verb of an action on ${String(scope)} and names no item`);
   }
   return undefined;
 };
@@ -495,7 +495,7 @@ export const validate = (
       problems.push({
         code: "INPUT_INVALID",
         reason: "UNKNOWN_ARGUMENT",
-        message: `unknown argument ${key}`,
+        message: "an argument the operation does not declare",
         field: pointer(key),
         expected: names,
         hint: { text: "the schema operation lists the arguments", operation: "schema", arguments: { operation: id } },
@@ -503,22 +503,33 @@ export const validate = (
   for (const argument of args) {
     if (!Object.hasOwn(document, argument.name)) continue;
     const value = document[argument.name] as Json;
-    const invalid = (why: string, field: string, received: Json) =>
-      problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message: `${argument.name} ${why}`, field, received });
+    // what is wrong is said by the schema's own words and the pointer to the deepest member at fault, never by a piece of the value (ATIP-0006 1.1)
+    const invalid = (why: string, field: string) => problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message: `${argument.name} ${why}`, field });
+    const broken = (found: Violation, ...base: ReadonlyArray<string>) => {
+      const field = pointer(argument.name, ...base, ...found.path);
+      // `shown` starts with the member's own punctuation (`.harness`, `[1]`), so it follows the argument's name without a space
+      const message = `${argument.name}${found.shown} ${found.why}`;
+      if (found.missing)
+        problems.push({ code: "INPUT_INVALID", reason: "MISSING_ARGUMENT", message, field, hint: { text: `give ${found.path.at(-1) as string}` } });
+      else problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message, field });
+    };
     if (argument.repeatable) {
-      if (!Array.isArray(value)) invalid("must be a list", `/${argument.name}`, value);
-      else if (value.length === 0 && argument.required) invalid("must be a non-empty list", `/${argument.name}`, value);
+      if (!Array.isArray(value)) invalid("must be a list", `/${argument.name}`);
+      else if (value.length === 0 && argument.required) invalid("must be a non-empty list", `/${argument.name}`);
       else
         for (const [index, element] of value.entries()) {
-          const why = checkValue(element, valueSchema(argument));
-          if (why !== undefined) {
-            invalid(why, `/${argument.name}/${index}`, element);
+          const found = violation(element, valueSchema(argument));
+          if (found !== undefined) {
+            broken(found, String(index));
             break;
           }
         }
     } else {
-      const why = value === null ? "must not be null" : checkValue(value, propertySchema(argument, scope?.query));
-      if (why !== undefined) invalid(why, `/${argument.name}`, value);
+      if (value === null) invalid("must not be null", `/${argument.name}`);
+      else {
+        const found = violation(value, propertySchema(argument, scope?.query));
+        if (found !== undefined) broken(found);
+      }
     }
   }
   if (problems.length === 1) {
@@ -531,7 +542,7 @@ export const validate = (
       message: `the request has ${problems.length} problems`,
       ...(first.reason === undefined ? {} : { reason: first.reason }),
       ...(first.field === undefined ? {} : { field: first.field }),
-      details: problems.map(({ hint: _hint, received: _received, ...detail }) => detail),
+      details: problems.map(({ hint: _hint, ...detail }) => detail),
     });
   }
   const explicit = Object.fromEntries(Object.entries(document).filter(([name]) => !filled.includes(name)));
@@ -544,8 +555,9 @@ export const validate = (
     if ("issues" in decoded) {
       const issue = decoded.issues[0];
       const path = issue?.path ?? [];
+      // the library's own text may quote the value it refused (an Effect Schema issue does), so the answer says only where
       return failureOf("INPUT_INVALID", {
-        message: `${path.join(".") || "the input document"} ${issue?.message ?? "is not valid"}`,
+        message: path.length === 0 ? "the input document is not valid" : "an argument is not valid",
         reason: "INVALID_VALUE",
         field: pointer(...path),
       });
@@ -579,11 +591,10 @@ export const validate = (
     const unknown = requested.findIndex((path) => !selectable(schemas, root, fields, path) && !underRelations.includes(path));
     if (unknown >= 0)
       return failureOf("INPUT_INVALID", {
-        message: `${requested[unknown] as string} is no field path of this answer`,
+        message: "a requested path is no field path of this answer",
         reason: "INVALID_VALUE",
         field: `/fields/${unknown}`,
         expected: fields.paths,
-        received: requested[unknown] as string,
       });
   }
   const plan = selectionPlan(fields, requested, relations);
@@ -826,7 +837,6 @@ const execute = async (
     const stale = failureOf("PLAN_STALE", {
       message: plan.staleMessage ?? "the plan changed since the preview; nothing was changed",
       field: "/planDigest",
-      received: values["planDigest"] as Json,
       hint: { text, operation: id, arguments: first },
     });
     return { envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, { next: [{ operation: id, arguments: first, reason: text }] }), finish: "release" };
@@ -898,7 +908,7 @@ const executeOnce = async (
       id,
       schemaVersionOf(operation),
       failureOf("IDEMPOTENCY_KEY_CONFLICT", {
-        message: `the key ${key} was used with other arguments`,
+        message: "the key was used with other arguments",
         field: "/idempotencyKey",
         hint: { text: "use a new key" },
       }),
@@ -953,9 +963,9 @@ const reconcile = async (
   await store.markUnknown(scope);
   const id = definition.spec.operation as string;
   const step = reconciliation.inspect(values);
-  const text = step.reason ?? `see whether the work of the key ${String(values["idempotencyKey"])} happened`;
+  const text = step.reason ?? "see whether the work of the first request with this key happened";
   const required = failureOf(reconciliation.error.code, {
-    message: `the outcome of the first request with the key ${String(values["idempotencyKey"])} is unknown, so the key stays reserved; nothing was started again`,
+    message: "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
     field: "/idempotencyKey",
     hint: { text, operation: step.operation, arguments: step.arguments },
   });
@@ -999,7 +1009,7 @@ const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ =
     return schemaFailure(
       core,
       failureOf("OPERATION_NOT_FOUND", {
-        message: selector === "collection" ? `no collection ${id}` : known ? `no operation ${id}` : `no operation or collection ${id}`,
+        message: selector === "collection" ? "no collection has this id" : known ? "no operation of the collection has this id" : "no operation or collection has this id",
         field: `/${selector}`,
         expected,
         suggestions: suggest(id, expected),
@@ -1023,7 +1033,6 @@ const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperat
     const decoded = /^skill:(0|[1-9][0-9]*)$/.exec(Buffer.from(args["cursor"], "base64url").toString());
     offset = decoded === null ? -1 : Number(decoded[1]);
     if (offset < 0 || offset > guides.length) {
-      const first = Object.fromEntries(Object.entries(args).filter(([name]) => name !== "cursor"));
       return operationFailure(
         core,
         operation,
@@ -1032,7 +1041,7 @@ const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperat
           message: "skills.list printed no such cursor",
           reason: "FOREIGN",
           field: "/cursor",
-          hint: { text: "start again from the first page", operation: "skills.list", arguments: first },
+          hint: { text: "start again from the first page: repeat the request without cursor" },
         }),
       );
     }
@@ -1065,7 +1074,7 @@ const skillsGetAnswer = (core: Core, catalog: Catalog, operation: CatalogOperati
       operation,
       validated,
       failureOf("SKILL_NOT_FOUND", {
-        message: `no guide has the id ${String(args["id"])}`,
+        message: "no guide has this id",
         field: "/id",
         expected: ids,
         suggestions: suggest(String(args["id"]), ids),
@@ -1151,7 +1160,6 @@ export const handle = async (
   if (id === "skills.get") return single(skillsGetAnswer(core, catalog, operation, validated));
   if (validated.echo["cursor"] === "") {
     // an empty cursor was printed by no operation (ATIP-0019 4.1, ATIP-0028 1.2): the first page is the way on
-    const first = Object.fromEntries(Object.entries(validated.echo).filter(([name]) => name !== "cursor"));
     return single(
       failureEnvelope(
         core,
@@ -1161,7 +1169,7 @@ export const handle = async (
           message: "an empty cursor was printed by no operation",
           reason: "FOREIGN",
           field: "/cursor",
-          hint: { text: "start again from the first page", operation: id, arguments: first },
+          hint: { text: "start again from the first page: repeat the request without cursor" },
         }),
       ),
     );

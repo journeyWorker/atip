@@ -36,9 +36,8 @@ pub fn ids() -> Vec<&'static str> {
 /// `SKILL_NOT_FOUND`, `field` `/id`, `expected` the guides, for an id that is no guide.
 pub fn get(id: &str, full: bool) -> Result<(Value, &'static str), Error> {
     let guide = GUIDES.iter().find(|guide| guide.id == id).ok_or_else(|| {
-        Error::new(&SKILL_NOT_FOUND, format!("no guide is named {id}"))
+        Error::new(&SKILL_NOT_FOUND, "no guide has this id")
             .field("/id")
-            .received(id)
             .expected(ids())
     })?;
     let mut data = json!({"id": guide.id, "description": guide.description, "text": guide.text});
@@ -71,7 +70,7 @@ pub fn list(arguments: &Map<String, Value>) -> Result<Listed, Error> {
         Some(cursor) => atip::cursor::resume(cursor, OPERATION, arguments, &context, None)?
             .parse::<usize>()
             .ok()
-            .ok_or_else(|| atip::cursor::expired(OPERATION, arguments))?,
+            .ok_or_else(atip::cursor::expired)?,
         None => 0,
     };
     let rest = GUIDES.get(start..).unwrap_or_default();

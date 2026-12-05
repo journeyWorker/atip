@@ -34,9 +34,8 @@ not-found-expected-whole-catalog.json	error.expected-differs
 not-object-accepted-as-success.json	mcp.arguments-not-object
 not-object-answered-as-empty.json	input.accepted-though-invalid
 not-object-field-empty.json	error.field-not-object
-not-object-null-with-received.json	mcp.not-object-received
+not-object-with-received.json	mcp.not-object-echo
 not-object-without-field.json	error.field-not-object
-not-object-without-received.json	mcp.not-object-received
 not-object-wrong-reason.json	mcp.arguments-not-object
 operation-differs-from-request.json	meta.operation-differs-from-request	data.schema,fields.projection-without-meta	the answer is checked against the schema of the operation it names; the answer is checked against the projection of the operation it names
 operation-named-as-tool.json	mcp.unknown-tool-name
@@ -140,7 +139,7 @@ where-limit-answered-invalid-value.json	query.limit-answered-invalid
 write-operation-through-destructive.json	mcp.wrong-tool
 wrong-tool-answered-with-invalid-value.json	mcp.wrong-tool
 wrong-tool-field-not-operation.json	error.field-wrong-tool
-wrong-tool-hint-differs.json	mcp.wrong-tool-hint
+wrong-tool-hint-repeats-arguments.json	mcp.wrong-tool-hint
 wrong-tool-hint-without-operation.json	mcp.wrong-tool-hint
 wrong-tool-not-refused.json	mcp.wrong-tool	error.refused-differs-from-registry	the registry fixes refused true for INPUT_INVALID
 wrong-tool-on-the-right-tool.json	mcp.wrong-tool

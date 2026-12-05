@@ -90,7 +90,6 @@
             "reason": "INVALID_VALUE",
             "message": "id must match ^[A-Za-z0-9._~:@-]+$",
             "field": "/id",
-            "received": "a b",
             "retryable": false,
             "refused": true
           },
@@ -130,12 +129,12 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "unknown argument bogus",
+          "detail": "an argument the operation does not declare",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "UNKNOWN_ARGUMENT",
-            "message": "unknown argument bogus",
+            "message": "an argument the operation does not declare",
             "field": "/bogus",
             "expected": [
               "team",
@@ -255,7 +254,7 @@
               {
                 "code": "INPUT_INVALID",
                 "reason": "UNKNOWN_ARGUMENT",
-                "message": "unknown argument bogus",
+                "message": "an argument the operation does not declare",
                 "field": "/bogus",
                 "expected": [
                   "team",
@@ -371,12 +370,12 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "nickname is no queryable field of members",
+          "detail": "a key is no queryable field of members",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "UNKNOWN_FIELD",
-            "message": "nickname is no queryable field of members",
+            "message": "a key is no queryable field of members",
             "field": "/where/nickname",
             "expected": [
               "name",
@@ -428,12 +427,12 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "$lt is not an operator of name",
+          "detail": "an operator that is none of those of name",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "OPERATOR_NOT_ALLOWED",
-            "message": "$lt is not an operator of name",
+            "message": "an operator that is none of those of name",
             "field": "/where/name/$lt",
             "expected": [
               "$eq",
@@ -544,12 +543,12 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "tags is not sortable",
+          "detail": "a path of sort is not sortable",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "SORT_NOT_ALLOWED",
-            "message": "tags is not sortable",
+            "message": "a path of sort is not sortable",
             "field": "/sort/0",
             "expected": [
               "id",
@@ -597,12 +596,12 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "friends is no relation of members",
+          "detail": "a key of include is no relation of members",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "RELATION_NOT_ALLOWED",
-            "message": "friends is no relation of members",
+            "message": "a key of include is no relation of members",
             "field": "/include/friends",
             "expected": [
               "owners"
@@ -655,7 +654,6 @@
             "expected": [
               "100"
             ],
-            "received": 500,
             "retryable": false,
             "refused": true
           },
@@ -826,11 +824,11 @@
           "type": "/api/v1/schema/errors/SKILL_NOT_FOUND",
           "title": "No guide has this id",
           "status": 404,
-          "detail": "no guide has the id nope",
+          "detail": "no guide has this id",
           "ok": false,
           "error": {
             "code": "SKILL_NOT_FOUND",
-            "message": "no guide has the id nope",
+            "message": "no guide has this id",
             "field": "/id",
             "expected": [
               "acme",
@@ -1057,19 +1055,18 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "nope is not a selectable path of owners",
+          "detail": "a path is not a selectable path of owners",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "INVALID_VALUE",
-            "message": "nope is not a selectable path of owners",
+            "message": "a path is not a selectable path of owners",
             "field": "/include/owners/fields/0",
             "expected": [
               "name",
               "email",
               "id"
             ],
-            "received": "nope",
             "retryable": false,
             "refused": true
           },

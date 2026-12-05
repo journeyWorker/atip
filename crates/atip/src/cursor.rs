@@ -92,9 +92,9 @@ impl Reason {
         }
     }
 
-    /// The refusal `CURSOR_INVALID` with this reason and `field` `/cursor`; its hint is the first page of the listing:
-    /// `operation` with `arguments` without the control arguments that make no sense there (`cursor`).
-    pub fn error(self, operation: &str, arguments: &Map<String, Value>) -> Error {
+    /// The refusal `CURSOR_INVALID` with this reason and `field` `/cursor`; its hint is prose, the registry's `fix` of the
+    /// reason: it repeats no argument of the request (ATIP-0006 1.1).
+    pub fn error(self) -> Error {
         let fix = CURSOR_INVALID_REASONS
             .iter()
             .find(|row| row.reason == self.as_str())
@@ -102,14 +102,14 @@ impl Reason {
         Error::core("CURSOR_INVALID", self.message())
             .reason(self.as_str())
             .field("/cursor")
-            .hint(Hint::from(first_page(operation, arguments)).with_text(fix))
+            .hint(Hint::text(fix))
     }
 }
 
 /// The refusal of a cursor whose position the tool can no longer resume (a record it points after is gone): the crate
-/// cannot know, so the tool says it. `operation` and `arguments` are the request's.
-pub fn expired(operation: &str, arguments: &Map<String, Value>) -> Error {
-    Reason::Expired.error(operation, arguments)
+/// cannot know, so the tool says it.
+pub fn expired() -> Error {
+    Reason::Expired.error()
 }
 
 /// The reasons of `CURSOR_INVALID` for a tool's code row, sorted by name (ATIP-0002 4.3, 6).
@@ -188,7 +188,7 @@ pub fn resume(
     context: &Map<String, Value>,
     caller: Option<&str>,
 ) -> Result<String, Error> {
-    let foreign = || Reason::Foreign.error(operation, arguments);
+    let foreign = || Reason::Foreign.error();
     let (body, check) = text.rsplit_once('.').ok_or_else(foreign)?;
     if checksum(body) != check {
         return Err(foreign());
@@ -211,7 +211,7 @@ pub fn resume(
     let position = unbase64(position).ok_or_else(foreign)?;
     let binding = binding(arguments, context).map_err(digest_error)?;
     if bound_to != binding.as_str() {
-        return Err(Reason::ArgumentsChanged.error(operation, arguments));
+        return Err(Reason::ArgumentsChanged.error());
     }
     Ok(position)
 }
@@ -353,7 +353,8 @@ mod tests {
     }
 
     #[test]
-    fn a_cursor_for_other_arguments_is_arguments_changed_and_its_hint_restarts_the_listing() {
+    fn a_cursor_for_other_arguments_is_arguments_changed_and_its_hint_says_to_restart_the_listing()
+    {
         let request = arguments(json!({"team": "core", "tag": ["a", "b"]}));
         let cursor = issue("members.list", &request, &none(), None, "p").expect("issued");
         let other = arguments(json!({"team": "ops", "tag": ["a", "b"], "cursor": cursor}));
@@ -364,12 +365,12 @@ mod tests {
             ("CURSOR_INVALID", Some("ARGUMENTS_CHANGED"), Some("/cursor"))
         );
         let hint = error.hint_value().expect("a hint");
-        assert_eq!(hint.operation.as_deref(), Some("members.list"));
-        assert_eq!(
-            hint.arguments,
-            Some(arguments(json!({"team": "ops", "tag": ["a", "b"]}))),
-            "the first page of the listing the request asked for"
-        );
+        assert_eq!(hint.operation, None, "prose: it repeats no argument");
+        assert_eq!(hint.arguments, None);
+        assert!(hint
+            .text
+            .as_deref()
+            .is_some_and(|text| text.contains("restart")));
         let reordered = arguments(json!({"tag": ["a", "b"], "team": "core"}));
         assert!(
             resume(&cursor, "members.list", &reordered, &none(), None).is_ok(),
@@ -456,10 +457,14 @@ mod tests {
 
     #[test]
     fn an_expired_position_is_the_tools_to_say() {
-        let error = expired("members.list", &arguments(json!({"team": "core"})));
+        let error = expired();
         assert_eq!(
             refusal(&error),
             ("CURSOR_INVALID", Some("EXPIRED"), Some("/cursor"))
+        );
+        assert!(
+            error.hint_value().is_some_and(|hint| hint.step().is_none()),
+            "the hint is prose: it repeats no argument of the request"
         );
         for reason in CURSOR_INVALID_REASONS {
             assert!(!reason.fix.is_empty() && !reason.meaning.is_empty());
@@ -477,7 +482,7 @@ mod tests {
     #[test]
     fn a_refusal_and_the_next_page_step_are_valid_documents() {
         let request = arguments(json!({"team": "core"}));
-        let error = Reason::ArgumentsChanged.error("members.list", &request);
+        let error = Reason::ArgumentsChanged.error();
         let value = serde_json::to_value(&error).expect("JSON");
         assert_eq!(
             crate::schema::problems(crate::schema::Shape::Error, &value),

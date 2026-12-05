@@ -45,7 +45,7 @@ describe("CLI", () => {
 
   test("an empty piece of a comma list is refused", async () => {
     const run = await cli(["members", "select", "-t", "core", "--tag", "lead,,oncall", "--json"]);
-    expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/tag/1", received: "" });
+    expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/tag/1" });
   });
 
   test("an atMostOne constraint names the argument to drop", async () => {
@@ -123,6 +123,21 @@ describe("HTTP", () => {
     const answer = await send("POST", "build", `{"verbose":${"1".repeat(5000)}}`);
     expect(answer.status).toBe(413);
     expect(((await answer.json()) as { error: unknown }).error).toMatchObject({ code: "INPUT_TOO_LARGE", field: "" });
+  });
+
+  test("a 401 of any reason carries no Accept-Query, though its route takes QUERY (ATIP-0037 2.2)", async () => {
+    const guarded = fetchHandler(acme(), {
+      base: "/api",
+      authenticate: (request) =>
+        request.headers.get("authorization") === null
+          ? { missing: { message: "no credential", reason: "MISSING" } }
+          : { refused: { message: "the credential is not valid", reason: "INVALID" } },
+    });
+    for (const headers of [{}, { authorization: "Bearer nope" }]) {
+      const answer = await guarded(new Request("https://acme.example/api/v1/members", { method: "QUERY", headers: { "content-type": "application/json", ...headers } }));
+      expect(answer.status).toBe(401);
+      expect(answer.headers.get("accept-query")).toBeNull();
+    }
   });
 
   test("an empty body is the empty input document", async () => {
@@ -231,18 +246,18 @@ describe("MCP", () => {
       reason: "WRONG_TOOL",
       refused: true,
       field: "/operation",
-      hint: { text: "call it through the destructive tool", operation: "members.purge", arguments: { team: "core", before: "2020-01-01" } },
+      hint: { text: "call it through the destructive tool", operation: "members.purge" },
     });
   });
 
   test("arguments that are not an object are refused, and only an omitted one is {}", async () => {
-    for (const [given, received] of [[[], []], ["bad", "bad"], [null, undefined]] as const) {
+    for (const given of [[], "bad", null]) {
       const answer = (await call(4, { operation: "schema", arguments: given })) as {
         result: { isError: boolean; structuredContent: { error: Record<string, unknown>; meta: { operation?: string } } };
       };
       expect(answer.result.isError).toBe(true);
       expect(answer.result.structuredContent.error).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/arguments" });
-      expect(answer.result.structuredContent.error["received"]).toEqual(received);
+      expect(answer.result.structuredContent.error).not.toHaveProperty("received");
       expect(answer.result.structuredContent.meta.operation).toBe("schema");
     }
     const wrong = (await call(5, { operation: "members.purge", arguments: [] })) as { result: { structuredContent: { error: { reason: string } } } };

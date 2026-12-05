@@ -276,7 +276,7 @@ describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
       const repeat = await jobs.handle("http", start);
       expect(error(repeat)).toEqual({
         code: "JOB_RECONCILIATION_REQUIRED",
-        message: "the outcome of the first request with the key k1 is unknown, so the key stays reserved; nothing was started again",
+        message: "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
         retryable: false,
         refused: true,
         field: "/idempotencyKey",

@@ -599,7 +599,7 @@ impl Declared {
     /// answer is the whole record, without `meta.fields`.
     ///
     /// # Errors
-    /// `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>`, `received` the item, `expected` the selectable
+    /// `INPUT_INVALID` (reason `INVALID_VALUE`), `field` `/fields/<index>`, no `received`, `expected` the selectable
     /// paths and `suggestions` the nearest, for an item that is not a path in its one spelling, not declared (nor a key of
     /// a declared map), or one of the always-kept paths.
     pub fn select(&self, requested: Option<&[String]>) -> Result<Option<Selection>, Error> {
@@ -616,15 +616,19 @@ impl Declared {
                 Error::core("INPUT_INVALID", why)
                     .reason("INVALID_VALUE")
                     .field(pointer(["fields", &index.to_string()]))
-                    .received(item.as_str())
                     .expected(expected)
                     .suggestions(suggestions)
             };
-            let path = FieldPath::parse(item).map_err(|error| refuse(error.to_string()))?;
+            let path = FieldPath::parse(item).map_err(|_unspelled| {
+                refuse(
+                    "an item of fields is not a path in its one spelling: a path is `name`, `name.name`, `name[]`, or a bracketed key (ATIP-0029 1)"
+                        .to_string(),
+                )
+            })?;
             if self.keep.contains(&path) {
-                return Err(refuse(format!(
-                    "`{item}` is always kept: it cannot be selected"
-                )));
+                return Err(refuse(
+                    "this path is always kept: it cannot be selected".to_string(),
+                ));
             }
             if !self.is_selectable(&path) {
                 let why = if self
@@ -632,9 +636,10 @@ impl Declared {
                     .iter()
                     .any(|declared| declared.0.len() > path.0.len() && path.covers(declared))
                 {
-                    format!("`{item}` is not a path of its own: select one of the paths below it")
+                    "this path is not a path of its own: select one of the paths below it"
+                        .to_string()
                 } else {
-                    format!("there is no field `{item}` to select")
+                    "there is no field of this path to select".to_string()
                 };
                 return Err(refuse(why));
             }
@@ -1291,7 +1296,7 @@ mod tests {
             ("INPUT_INVALID", Some("INVALID_VALUE"), true)
         );
         assert_eq!(error.field_pointer(), Some("/fields/1"));
-        assert_eq!(error.received_value(), Some(&json!("profile.nam")));
+        assert_eq!(error.received_value(), None);
         assert_eq!(
             error.expected_values(),
             [
@@ -1312,8 +1317,8 @@ mod tests {
             ("id", "always kept"),
             ("profile", "not a path of its own"),
             ("owners.email", "there is no field"),
-            ("[\"profile\"].name", "identifier"),
-            ("", "not a field path"),
+            ("[\"profile\"].name", "one spelling"),
+            ("", "one spelling"),
         ] {
             let error = declared.select(Some(&[text.to_string()])).expect_err(text);
             assert_eq!(error.field_pointer(), Some("/fields/0"), "{text}");

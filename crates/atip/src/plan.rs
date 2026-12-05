@@ -317,7 +317,7 @@ pub fn mode(arguments: &Map<String, Value>) -> Result<Mode, Unpaired> {
 /// `arguments` are the request's, for the preview step that leads `meta.next`.
 ///
 /// # Errors
-/// [`Failure`] holding `PLAN_STALE` (`field` `/planDigest`, `received` the digest given, nothing was changed, the hint
+/// [`Failure`] holding `PLAN_STALE` (`field` `/planDigest`, no `received`: the digest given is not repeated, nothing was changed, the hint
 /// and `next[0]` the preview step).
 pub fn gate(
     mode: &Mode,
@@ -328,14 +328,13 @@ pub fn gate(
     match mode {
         Mode::Preview => Ok(false),
         Mode::Commit(given) if given == current => Ok(true),
-        Mode::Commit(given) => {
+        Mode::Commit(_) => {
             let preview = preview_step(operation, arguments);
             let error = Error::core(
                 "PLAN_STALE",
-                format!("the plan changed since the preview (digest {given}, now {current}); nothing was changed"),
+                "the plan changed since the preview; nothing was changed",
             )
             .field("/planDigest")
-            .received(given.as_str())
             .hint(Hint::from(preview.clone()));
             Err(Failure {
                 error,
@@ -607,7 +606,7 @@ mod tests {
             ),
             ("PLAN_STALE", Some("/planDigest"), true, false)
         );
-        assert_eq!(error.received_value(), Some(&json!("sha256:old")));
+        assert_eq!(error.received_value(), None);
         assert_eq!(stale.next.len(), 1);
         assert_eq!(stale.next[0].operation, "members.purge");
         assert_eq!(

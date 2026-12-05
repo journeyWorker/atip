@@ -57,7 +57,7 @@
             "ok": false,
             "error": {
               "code": "RECONCILIATION_REQUIRED",
-              "message": "the outcome of the first request with the key release-43 is unknown, so the key stays reserved; nothing was started again",
+              "message": "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
               "field": "/idempotencyKey",
               "hint": {
                 "text": "see whether the deployment was recorded",

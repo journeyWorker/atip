@@ -335,7 +335,12 @@ export const MemberArchived = defineWarning({
   `meta.work` are never emitted (`ATIP-0002 1.3`, `9.3`). On a retryable code, `retryAfter` is `error.retryAfter`, the
   seconds after which a repeat may succeed, and over HTTP also the `Retry-After` header (`ATIP-0014 3`). A
   `FAILED` code that reports a negative verdict of an operation that ran to completion declares `verdict: true`
-  (`ATIP-0002 5.1`).
+  (`ATIP-0002 5.1`). `received` is for a refusal of a value the tool knows holds no secret: the package itself sets none, and
+  repeats no value of the request in a `message`, `hint`, `suggestions` or `details` it writes (`ATIP-0006 1.1`), so a
+  `received` of yours is the only echo an answer carries. The steps the package writes (`meta.next`, the hint of `PLAN_STALE`, the next page of a
+  listing) carry the request's validated arguments so that a caller can follow them: a tool whose operation takes a secret argument
+  must not rely on them, and should keep that operation out of paging and of a destructive preview (`ATIP-0006 1.1`). The hint of
+  `CURSOR_INVALID` is prose.
 - **Core codes (`CoreErrors`).** Every handler's error channel also accepts `CoreErrors.<CODE>.fail(...)` (such as
   `CoreErrors.CURSOR_INVALID` or `CoreErrors.UNVERIFIABLE`, also exported as `Unverifiable` and `SkillNotFound`). To
   customise a core code's registry `meaning` or `fix`, pass your own `defineError({ code: "CURSOR_INVALID", ... })` in

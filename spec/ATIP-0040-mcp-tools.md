@@ -10,6 +10,7 @@ registers: [reasons]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how operations are represented as MCP tools: the tools, `tools/list`, annotations, the wrong-tool refusal, the `instructions` pointer, and how a caller renders a step into a call, moved from the MCP binding and the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the hint of `WRONG_TOOL` is the step of the operation without `arguments`: the arguments were not read and are not repeated (ATIP-0006 1.1)"}
 ---
 
 # ATIP-0040: MCP tools
@@ -38,14 +39,13 @@ name.
 1.4. **Wrong tool.** An operation called through the tool of another effect is refused before any other check with
 `INPUT_INVALID`, reason `WRONG_TOOL`, `error.refused: true`, `field` `"/operation"`, and `meta.operation` the
 operation. This pointer, and the pointers of ATIP-0039 1.1 step 2, point into the arguments of the tool call and not into the
-operation's input document. `error.hint` is the step `{operation, arguments}` of the same operation with the same
-`arguments` as given, so that its rendering (section 2) goes through the tool of the right effect, and `hint.text` names that
-tool. The arguments are not read before this refusal: the hint repeats them even when they would not validate, has no
-`missing`, and the right tool refuses what is wrong in them once the caller follows it (ATIP-0021 2.1; 1.5). Nothing
-is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (ATIP-0002 4.3).
+operation's input document. `error.hint` is the step `{operation}` of the same operation, so that its rendering (section 2) goes through the tool of the
+right effect, and `hint.text` names that tool. The arguments are not read before this refusal: the hint repeats none of
+them, has no `missing`, and the caller supplies the arguments when it follows the step (ATIP-0006 1.1; ATIP-0021 2.1; 1.5).
+Nothing is read or changed. `WRONG_TOOL` is a reason of the MCP binding only (ATIP-0002 4.3).
 
-1.5. **Exception to `ATIP-0021` 2.1, last paragraph.** The one exception is the hint of `INPUT_INVALID` with reason `WRONG_TOOL` (1.4): the call was refused before its arguments were read, so the hint repeats
-them as given, without `missing`, and the right tool validates them when the caller follows it.
+1.5. **Exception to `ATIP-0021` 2.1, last paragraph.** The one exception is the hint of `INPUT_INVALID` with reason `WRONG_TOOL` (1.4): the call was refused before its arguments were read, so the hint has no `arguments` and no `missing`, and the right tool
+validates the arguments when the caller follows it.
 
 1.6. The split keeps what a host needs to decide a call before it is made: it may allow `read` without asking and ask
 its user per call of `destructive`.
@@ -59,7 +59,7 @@ A caller renders a core step `{operation, arguments}` into an MCP `tools/call` r
 - `params.arguments`: `{"operation": <operation>, "arguments": <arguments>}`, with `arguments` `{}` when the step has
   none.
 
-The rendering of a `WRONG_TOOL` hint therefore goes through the right tool without a second lookup.
+The rendering of a `WRONG_TOOL` hint therefore goes through the right tool without a second lookup, with `arguments` `{}`.
 
 ## 3. The `instructions` pointer
 

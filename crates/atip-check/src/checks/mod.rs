@@ -130,7 +130,7 @@ const M: Strength = Strength::Must;
 const S: Strength = Strength::Should;
 
 /// Every check, in the order the report lists them.
-pub const CHECKS: [Def; 96] = [
+pub const CHECKS: [Def; 97] = [
     def("L0.envelope", 0, M, true, &["ATIP-0001 1"]),
     def("L0.no-null", 0, M, true, &["ATIP-0001 1.4"]),
     def("L0.compact", 0, M, true, &["ATIP-0001 1"]),
@@ -170,6 +170,7 @@ pub const CHECKS: [Def; 96] = [
         &["ATIP-0002 5", "ATIP-0003 1", "ATIP-0002 6"],
     ),
     def("L0.refusal-effects", 0, M, false, &["ATIP-0002 3.1"]),
+    def("L0.no-echo", 0, M, false, &["ATIP-0006 1.1"]),
     def(
         "L0.unknown-operation",
         0,

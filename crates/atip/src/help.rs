@@ -117,7 +117,7 @@ fn schema_hint(resolved: &Resolved, text: &str) -> Hint {
 /// abbreviations (ATIP-0024 2.1, ATIP-0004 4).
 ///
 /// # Errors
-/// `OPERATION_NOT_FOUND` for a word that names nothing, with `received` the word, `expected` the ids valid at that
+/// `OPERATION_NOT_FOUND` for a word that names nothing, `expected` the ids valid at that
 /// position ([`Catalog::expected_at`]: the collection's operations after a known collection, else the root operations
 /// and the collections), `suggestions` the nearest of them, and a hint to `schema` there. It names no `field`.
 pub fn resolve(catalog: &Catalog, words: &[String]) -> Result<Resolved, Error> {
@@ -132,16 +132,16 @@ pub fn resolve(catalog: &Catalog, words: &[String]) -> Result<Resolved, Error> {
         if catalog.operation(&id).is_some() {
             return Ok(Resolved::Operation(id));
         }
-        return Err(not_found(catalog, &id, verb, Some(first)));
+        return Err(not_found(catalog, &id, Some(first)));
     }
     if id::split(first).0.is_none() && catalog.operation(first).is_some() {
         return Ok(Resolved::Operation(first.clone()));
     }
-    Err(not_found(catalog, first, first, None))
+    Err(not_found(catalog, first, None))
 }
 
-/// `OPERATION_NOT_FOUND` for `attempted`, the word `word` at the position of `collection` (the root for `None`).
-fn not_found(catalog: &Catalog, attempted: &str, word: &str, collection: Option<&str>) -> Error {
+/// `OPERATION_NOT_FOUND` for `attempted`, the id at the position of `collection` (the root for `None`), without repeating it.
+fn not_found(catalog: &Catalog, attempted: &str, collection: Option<&str>) -> Error {
     let expected: Vec<String> = catalog
         .expected_at(collection)
         .into_iter()
@@ -151,8 +151,12 @@ fn not_found(catalog: &Catalog, attempted: &str, word: &str, collection: Option<
     let at = collection.map_or(Resolved::Root, |name| {
         Resolved::Collection(name.to_string())
     });
-    Error::core("OPERATION_NOT_FOUND", format!("no operation {attempted}"))
-        .received(word)
+    let message = if collection.is_some() {
+        "no operation of the collection has this id"
+    } else {
+        "no operation or collection has this id"
+    };
+    Error::core("OPERATION_NOT_FOUND", message)
         .expected(expected)
         .suggestions(suggestions)
         .hint(schema_hint(
@@ -412,12 +416,12 @@ mod tests {
                 ("OPERATION_NOT_FOUND", true, false)
             );
             assert_eq!(error.field_pointer(), None, "the id did not resolve");
-            assert_eq!(error.received_value(), Some(&json!("nosuch-xyz")));
+            assert_eq!(error.received_value(), None);
             assert_eq!(error.expected_values(), ["build", "schema", "members"]);
         }
         let nested = refuse_help(&catalog, &words("members lst"));
         assert_eq!(nested.code(), "OPERATION_NOT_FOUND");
-        assert_eq!(nested.received_value(), Some(&json!("lst")));
+        assert_eq!(nested.received_value(), None);
         assert_eq!(nested.expected_values(), ["members.get", "members.list"]);
         assert_eq!(
             nested.suggested().first().map(String::as_str),

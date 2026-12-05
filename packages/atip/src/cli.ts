@@ -65,9 +65,9 @@ const convert = (argument: Argument, word: string, field: string): Json => {
     try {
       value = JSON.parse(word);
     } catch {
-      throw new Refusal("INPUT_INVALID", { message: `${argument.name} must be JSON`, reason: "INVALID_VALUE", field, received: word });
+      throw new Refusal("INPUT_INVALID", { message: `${argument.name} must be JSON`, reason: "INVALID_VALUE", field });
     }
-    if (value === null) throw new Refusal("INPUT_INVALID", { message: `${argument.name} must not be null`, reason: "INVALID_VALUE", field, received: word });
+    if (value === null) throw new Refusal("INPUT_INVALID", { message: `${argument.name} must not be null`, reason: "INVALID_VALUE", field });
     return value as Json;
   }
   return word;
@@ -78,18 +78,18 @@ const put = (document: Record<string, Json>, argument: Argument, word: string): 
   const name = argument.name;
   if (name === "fields") {
     const paths = splitFieldList(word);
-    if (paths === undefined) throw new Refusal("INPUT_INVALID", { message: `--fields: a bracketed key is not closed`, reason: "INVALID_VALUE", field: "/fields", received: word });
+    if (paths === undefined) throw new Refusal("INPUT_INVALID", { message: `--fields: a bracketed key is not closed`, reason: "INVALID_VALUE", field: "/fields" });
     document[name] = [...((document[name] as ReadonlyArray<Json> | undefined) ?? []), ...paths];
     return;
   }
   // `sort` lists field paths, so it splits as `--fields` does: at commas outside bracketed keys (ATIP-0031 5, ATIP-0029 1)
   const pieces = argument.cli?.commaList !== true ? [word] : name === "sort" ? splitFieldList(word) : word.split(",");
   if (pieces === undefined)
-    throw new Refusal("INPUT_INVALID", { message: `--${name}: a bracketed key is not closed`, reason: "INVALID_VALUE", field: `/${name}`, received: word });
+    throw new Refusal("INPUT_INVALID", { message: `--${name}: a bracketed key is not closed`, reason: "INVALID_VALUE", field: `/${name}` });
   const before = (document[name] as ReadonlyArray<Json> | undefined)?.length ?? 0;
   const empty = pieces.findIndex((piece) => piece === "");
   if (argument.cli?.commaList === true && empty >= 0)
-    throw new Refusal("INPUT_INVALID", { message: `${name} has an empty item`, reason: "INVALID_VALUE", field: `/${name}/${before + empty}`, received: "" });
+    throw new Refusal("INPUT_INVALID", { message: `${name} has an empty item`, reason: "INVALID_VALUE", field: `/${name}/${before + empty}` });
   const values = pieces.map((piece, index) => convert(argument, piece, argument.repeatable ? `/${name}/${before + index}` : `/${name}`));
   if (argument.repeatable) document[name] = [...((document[name] as ReadonlyArray<Json> | undefined) ?? []), ...values];
   else if (Object.hasOwn(document, name)) throw syntax(`${name} is given twice`);
@@ -136,7 +136,7 @@ const parseOptions = (id: string, args: ReadonlyArray<Argument>, argv: ReadonlyA
       const equals = word.indexOf("=");
       const flag = equals < 0 ? word.slice(2) : word.slice(2, equals);
       const joined = equals < 0 ? undefined : word.slice(equals + 1);
-      if (!NAME.test(flag)) throw syntax(`${word} is not an option`);
+      if (!NAME.test(flag)) throw syntax("a word that starts with -- is no option name");
       if (flag === "input") {
         if (input !== undefined) throw syntax("--input is given twice");
         input = valueOf(joined, "--input");
@@ -157,7 +157,7 @@ const parseOptions = (id: string, args: ReadonlyArray<Argument>, argv: ReadonlyA
     }
     if (word.startsWith("-") && word !== "-") {
       const argument = args.find((candidate) => candidate.cli?.short !== undefined && `-${candidate.cli.short}` === word);
-      if (argument === undefined) throw syntax(`${word} is not an option of ${id}`);
+      if (argument === undefined) throw syntax(`a short option that ${id} does not have`);
       if (argument.valueType === "boolean" || argument.cli?.count === true)
         document[argument.name] = argument.cli?.count === true ? ((document[argument.name] as number | undefined) ?? 0) + 1 : true;
       else put(document, argument, valueOf(undefined, word));
@@ -172,7 +172,7 @@ const parseOptions = (id: string, args: ReadonlyArray<Argument>, argv: ReadonlyA
     if (argument.cli?.variadic === true) for (const word of operands.splice(0)) put(document, argument, word);
     else put(document, argument, operands.shift() as string);
   }
-  if (operands.length > 0) throw syntax(`unexpected operand ${operands[0] as string}`);
+  if (operands.length > 0) throw syntax("an operand the operation does not take");
   return { document, ...(input === undefined ? {} : { input }), help, version };
 };
 
@@ -368,7 +368,7 @@ export const runCli = async (tool: Tool, argv: ReadonlyArray<string>, io: CliIo 
         try {
           raw = await io.readFile(source);
         } catch {
-          throw new Refusal("INPUT_INVALID", { message: `cannot read ${source}`, reason: "UNREADABLE", field: "" });
+          throw new Refusal("INPUT_INVALID", { message: "cannot read the --input source", reason: "UNREADABLE", field: "" });
         }
       }
       const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
@@ -389,7 +389,7 @@ export const runCli = async (tool: Tool, argv: ReadonlyArray<string>, io: CliIo 
       controlInDocument(read.document, "");
       for (const [name, value] of Object.entries(read.document)) {
         if (Object.hasOwn(explicit, name) && !sameJson(explicit[name], value))
-          throw new Refusal("INPUT_CONFLICT", { message: `${name} is given twice with different values`, field: `/${name}` });
+          throw new Refusal("INPUT_CONFLICT", { message: "an argument is given twice with different values", field: `/${name}` });
         document[name] = value;
       }
     }

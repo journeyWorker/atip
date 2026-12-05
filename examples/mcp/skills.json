@@ -453,14 +453,14 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"SKILL_NOT_FOUND\",\"message\":\"no guide has the id nope\",\"field\":\"/id\",\"expected\":[\"acme\",\"deploy\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"skills.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"SKILL_NOT_FOUND\",\"message\":\"no guide has this id\",\"field\":\"/id\",\"expected\":[\"acme\",\"deploy\"],\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"skills.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
             "ok": false,
             "error": {
               "code": "SKILL_NOT_FOUND",
-              "message": "no guide has the id nope",
+              "message": "no guide has this id",
               "field": "/id",
               "expected": [
                 "acme",

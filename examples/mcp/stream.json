@@ -295,7 +295,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"unknown argument bogus\",\"field\":\"/bogus\",\"expected\":[\"quiet\",\"verbose\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"build\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"UNKNOWN_ARGUMENT\",\"message\":\"an argument the operation does not declare\",\"field\":\"/bogus\",\"expected\":[\"quiet\",\"verbose\"],\"hint\":{\"text\":\"the schema operation lists the arguments\",\"operation\":\"schema\",\"arguments\":{\"operation\":\"build\"}},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"build\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -303,7 +303,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "UNKNOWN_ARGUMENT",
-              "message": "unknown argument bogus",
+              "message": "an argument the operation does not declare",
               "field": "/bogus",
               "expected": [
                 "quiet",

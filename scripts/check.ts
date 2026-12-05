@@ -4167,7 +4167,7 @@ const MCP = {
   wrongTool: rule("mcp.wrong-tool"),
   size: rule("mcp.arguments-too-large"),
   notObject: rule("mcp.arguments-not-object"),
-  notObjectReceived: rule("mcp.not-object-received"),
+  notObjectEcho: rule("mcp.not-object-echo"),
   hint: rule("mcp.wrong-tool-hint"),
   progress: rule("mcp.progress"),
   progressToken: rule("mcp.progress-without-token"),
@@ -4417,7 +4417,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (op.effect !== tool) {
     const hint = err && isObject(err.hint) ? err.hint : undefined
     if (!err || err.code !== "INPUT_INVALID" || err.reason !== "WRONG_TOOL" || err.refused !== true) out.push(bad(MCP.wrongTool, `${operation} has effect ${String(op.effect)}: through ${tool} it is INPUT_INVALID, reason WRONG_TOOL, refused`))
-    if (err && err.code === "INPUT_INVALID" && err.reason === "WRONG_TOOL" && (!hint || hint.operation !== operation || !same(hint.arguments ?? {}, inner) || hint.missing !== undefined)) out.push(bad(MCP.hint, "the WRONG_TOOL hint is the same step: the operation with the arguments given"))
+    if (err && err.code === "INPUT_INVALID" && err.reason === "WRONG_TOOL" && (!hint || hint.operation !== operation || !same(hint.arguments ?? {}, {}) || hint.missing !== undefined)) out.push(bad(MCP.hint, "the WRONG_TOOL hint is the step of the operation alone: it repeats none of the arguments, which the tool never read, and has no missing (ATIP-0040 1.4)"))
     out.push(...envelopeProblems(sc, { cat, request: { operation, arguments: inner } }))
     return out
   }
@@ -4432,7 +4432,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (notObject) {
     const given = toolArguments.arguments
     if (!err || err.code !== "INPUT_INVALID" || err.reason !== "NOT_OBJECT" || err.refused !== true) out.push(bad(MCP.notObject, "an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused"))
-    else if (given === null ? err.received !== undefined : !same(err.received, given)) out.push(bad(MCP.notObjectReceived, "NOT_OBJECT carries received, the value given, unless it is null"))
+    else if (err.received !== undefined) out.push(bad(MCP.notObjectEcho, "NOT_OBJECT carries no received: the value given is not repeated (ATIP-0006 1.1)"))
     out.push(...envelopeProblems(sc, { cat, request: { operation: String(operation), arguments: {} } }))
     return out
   }

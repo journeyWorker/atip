@@ -474,6 +474,42 @@ fn registry(ctx: &mut Ctx<'_>) {
     }
 }
 
+/// The `received` members of `envelope`'s error and of the items of its `details`, each as a finding: a refusal the framework
+/// answers repeats no value the caller sent (ATIP-0006 1.1).
+fn echoes(envelope: &Value) -> Vec<String> {
+    let error = &envelope["error"];
+    std::iter::once(error)
+        .chain(error["details"].as_array().into_iter().flatten())
+        .filter(|error| error.get("received").is_some())
+        .map(|error| {
+            format!(
+                "{} carries received {}: a refusal of the framework repeats no value the caller sent",
+                error["code"].as_str().unwrap_or_default(),
+                error["received"]
+            )
+        })
+        .collect()
+}
+
+/// `L0.no-echo`, for an answer to a probe the checker sent to break the input rules (an unknown key, a wrong type, a missing
+/// argument): the framework answers it, so its refusal carries no `received` (ATIP-0006 1.1). An answer a tool gives from
+/// its own handler is never judged here: a tool's own refusal may carry `received` for a value it knows holds no secret.
+pub fn no_echo(ctx: &mut Ctx<'_>, answer: &Answer) {
+    if !ctx.runs("L0.no-echo") || !answer.refused() {
+        return;
+    }
+    let Some(envelope) = answer.envelope() else {
+        return;
+    };
+    let found = echoes(envelope);
+    if found.is_empty() {
+        ctx.judged("L0.no-echo");
+    }
+    for problem in found {
+        ctx.fail_at("L0.no-echo", answer, problem);
+    }
+}
+
 /// `L0.refusal-effects`: a refusal changed nothing in the directory and `HOME`, nor the remote state the probe reports
 /// (ATIP-0024 1.1, ATIP-0008 2).
 fn refusal_effects(ctx: &mut Ctx<'_>, answer: &Answer) {
@@ -579,7 +615,21 @@ fn rules(ctx: &mut Ctx<'_>, answer: &Answer) {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_compact, route};
+    use serde_json::json;
+
+    use super::{echoes, is_compact, route};
+
+    #[test]
+    fn a_refusal_of_the_framework_is_judged_for_received_in_its_error_and_its_details() {
+        let clean = json!({"error": {"code": "INPUT_INVALID", "message": "m", "details": [{"code": "INPUT_INVALID", "message": "m"}]}});
+        assert!(echoes(&clean).is_empty());
+        let echoing = json!({"error": {"code": "INPUT_INVALID", "received": "x", "details": [{"code": "INPUT_INVALID", "received": 1}]}});
+        assert_eq!(echoes(&echoing).len(), 2);
+        // the probes of the input rules are the only answers it judges: a tool's own refusal, such as ITEM_NOT_FOUND of the
+        // fake tool with `received`, is no probe's answer and is never passed to it (tests/seeds.rs runs the conforming fake)
+        let own = json!({"error": {"code": "ITEM_NOT_FOUND", "received": "7"}});
+        assert_eq!(echoes(&own).len(), 1);
+    }
 
     #[test]
     fn compactness_is_read_outside_strings() {

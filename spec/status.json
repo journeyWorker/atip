@@ -709,7 +709,7 @@
             "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
-            "revision": "2.1",
+            "revision": "3.0",
             "part": "Core",
             "file": "ATIP-0002-errors.md",
             "binds": [
@@ -808,7 +808,7 @@
             "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
-            "revision": "1.0",
+            "revision": "2.0",
             "part": "Core",
             "file": "ATIP-0006-redaction.md",
             "binds": [
@@ -1318,7 +1318,7 @@
             "status": "확인 안 됨",
             "level": "L2",
             "requirement": "optional",
-            "revision": "1.0",
+            "revision": "2.0",
             "part": "Core",
             "file": "ATIP-0043-idempotency-keys.md",
             "binds": [
@@ -1529,7 +1529,7 @@
             "status": "돈다",
             "level": "L1",
             "requirement": "mandatory",
-            "revision": "1.0",
+            "revision": "2.0",
             "part": "CLI binding",
             "file": "ATIP-0033-cli-command-line.md",
             "binds": [
@@ -1838,7 +1838,7 @@
             "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
-            "revision": "3.0",
+            "revision": "4.0",
             "part": "HTTP binding",
             "file": "ATIP-0037-http-request.md",
             "binds": [
@@ -2095,7 +2095,7 @@
             "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
-            "revision": "1.0",
+            "revision": "2.0",
             "part": "MCP binding",
             "file": "ATIP-0039-mcp-call.md",
             "binds": [
@@ -2120,7 +2120,7 @@
             "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
-            "revision": "1.0",
+            "revision": "2.0",
             "part": "MCP binding",
             "file": "ATIP-0040-mcp-tools.md",
             "binds": [

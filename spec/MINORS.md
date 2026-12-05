@@ -9,11 +9,11 @@ The working list of each wire contract's open minor, generated from the headers 
 | Specification | Revision | Status | Title |
 | --- | --- | --- | --- |
 | `ATIP-0001` | 2.0 | draft | Response envelope |
-| `ATIP-0002` | 2.1 | draft | Errors |
+| `ATIP-0002` | 3.0 | draft | Errors |
 | `ATIP-0003` | 1.0 | draft | Warnings |
 | `ATIP-0004` | 3.1 | draft | Versions |
 | `ATIP-0005` | 1.0 | draft | Caller tolerance |
-| `ATIP-0006` | 1.0 | draft | Redaction |
+| `ATIP-0006` | 2.0 | draft | Redaction |
 | `ATIP-0007` | 1.0 | draft | Caller identity |
 | `ATIP-0008` | 2.0 | draft | Effects |
 | `ATIP-0009` | 2.0 | draft | Conformance |
@@ -40,17 +40,17 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0030` | 1.0 | draft | Field selection |
 | `ATIP-0031` | 1.0 | draft | Query profile |
 | `ATIP-0032` | 1.0 | draft | Included relations |
-| `ATIP-0033` | 1.0 | draft | CLI command line |
+| `ATIP-0033` | 2.0 | draft | CLI command line |
 | `ATIP-0034` | 1.0 | draft | CLI input document |
 | `ATIP-0035` | 2.0 | draft | CLI help and discovery |
 | `ATIP-0036` | 1.0 | draft | CLI artifacts |
-| `ATIP-0037` | 3.0 | draft | HTTP request |
+| `ATIP-0037` | 4.0 | draft | HTTP request |
 | `ATIP-0038` | 3.2 | draft | HTTP request order |
-| `ATIP-0039` | 1.0 | draft | MCP call |
-| `ATIP-0040` | 1.0 | draft | MCP tools |
+| `ATIP-0039` | 2.0 | draft | MCP call |
+| `ATIP-0040` | 2.0 | draft | MCP tools |
 | `ATIP-0041` | 3.0 | draft | Preview and commit |
 | `ATIP-0042` | 1.0 | draft | Dry run |
-| `ATIP-0043` | 1.0 | draft | Idempotency keys |
+| `ATIP-0043` | 2.0 | draft | Idempotency keys |
 | `ATIP-0044` | 1.0 | draft | Accepted work |
 | `ATIP-0045` | 1.0 | draft | Streams |
 | `ATIP-0046` | 1.0 | draft | Guides |

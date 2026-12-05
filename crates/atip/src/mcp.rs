@@ -173,13 +173,9 @@ pub fn instructions_guides_problem(instructions: &str) -> Option<String> {
 
 /// The refusal of `operation` called through the tool of `called` although its effect is `effect` (ATIP-0040 1.4):
 /// `INPUT_INVALID`, reason `WRONG_TOOL`, `field` `/operation` (a pointer into the tool's arguments), and a hint that is
-/// the same step, the operation with the `arguments` given, whose text names the right tool.
-pub fn wrong_tool(
-    operation: &str,
-    arguments: Map<String, Value>,
-    called: Effect,
-    effect: Effect,
-) -> Error {
+/// the step of the operation alone, whose text names the right tool: the arguments were not read, and none is repeated
+/// (ATIP-0006 1.1).
+pub fn wrong_tool(operation: &str, called: Effect, effect: Effect) -> Error {
     Error::core(
         "INPUT_INVALID",
         format!(
@@ -191,7 +187,7 @@ pub fn wrong_tool(
     )
     .reason("WRONG_TOOL")
     .field("/operation")
-    .hint(Hint::operation(operation, arguments).with_text(format!(
+    .hint(Hint::operation(operation, Map::new()).with_text(format!(
         "call {operation} through the tool {}",
         tool_name(effect)
     )))
@@ -379,7 +375,7 @@ pub fn progress(token: &Value, count: u64, data: &Value) -> Value {
 /// with the ids valid at that position, [`Catalog::expected_at`]); the tool of its effect ([`wrong_tool`]), before the
 /// arguments are read; the size of `arguments` serialised as compact JSON against `input.maxBytes` (`INPUT_TOO_LARGE`,
 /// `TOO_MANY_BYTES`, `field` `""`); then `arguments`: omitted is `{}`, an object is the input document, any other value
-/// `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `/arguments`, `received` unless `null`. On success, the operation id
+/// `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `/arguments`, no `received`. On success, the operation id
 /// and its input document, which the operation then validates.
 ///
 /// # Errors
@@ -395,7 +391,7 @@ pub fn resolve(
         return Err(Refusal::UnknownTool(
             Error::core(
                 "OPERATION_NOT_FOUND",
-                format!("no MCP tool {tool}: the tools are read, write and destructive"),
+                "no MCP tool has this name: the tools are read, write and destructive",
             )
             .expected(TOOLS.map(tool_name))
             .hint(
@@ -410,13 +406,12 @@ pub fn resolve(
     };
     let operation = match tool_arguments.get("operation") {
         Some(Value::String(operation)) => operation.as_str(),
-        Some(other) => {
+        Some(_) => {
             return Err(refused(
                 None,
                 Error::core("INPUT_INVALID", "operation is an operation id, a string")
                     .reason("INVALID_VALUE")
-                    .field("/operation")
-                    .received(other.clone()),
+                    .field("/operation"),
             ))
         }
         None => {
@@ -447,7 +442,7 @@ pub fn resolve(
             None,
             Error::core(
                 "OPERATION_NOT_FOUND",
-                format!("{operation} is not an operation of this server"),
+                "no operation of this server has this id",
             )
             .expected(catalog.expected_at(known)),
         ));
@@ -458,13 +453,9 @@ pub fn resolve(
         _ => Effect::Destructive,
     };
     if effect != called {
-        let arguments = given
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
         return Err(refused(
             Some(operation),
-            wrong_tool(operation, arguments, called, effect),
+            wrong_tool(operation, called, effect),
         ));
     }
     let bytes = given.map_or(2, |given| line(given).len());
@@ -483,15 +474,14 @@ pub fn resolve(
     match given {
         None => Ok((operation.to_string(), Map::new())),
         Some(Value::Object(arguments)) => Ok((operation.to_string(), arguments.clone())),
-        Some(other) => Err(refused(
+        Some(_) => Err(refused(
             Some(operation),
             Error::core(
                 "INPUT_INVALID",
                 "the tool's arguments member is the input document, a JSON object",
             )
             .reason("NOT_OBJECT")
-            .field("/arguments")
-            .received(other.clone()),
+            .field("/arguments"),
         )),
     }
 }
@@ -909,7 +899,7 @@ mod tests {
             .expect("a runnable hint");
         assert_eq!(
             step.to_mcp(Effect::Destructive),
-            json!({"name": "destructive", "arguments": {"operation": "members.purge", "arguments": {"team": "core"}}})
+            json!({"name": "destructive", "arguments": {"operation": "members.purge", "arguments": {}}})
         );
         assert!(matches!(
             call(&catalog, "members.purge", json!({})),
@@ -958,11 +948,7 @@ mod tests {
     #[test]
     fn the_wrong_tool_comes_before_the_size_and_the_shape_of_the_arguments() {
         let catalog = catalog();
-        for (given, received) in [
-            (json!([]), Some(json!([]))),
-            (json!("bad"), Some(json!("bad"))),
-            (json!(null), None),
-        ] {
+        for given in [json!([]), json!("bad"), json!(null)] {
             let refused = call(
                 &catalog,
                 "destructive",
@@ -976,7 +962,7 @@ mod tests {
                 (error.code(), error.reason_name(), error.field_pointer()),
                 ("INPUT_INVALID", Some("NOT_OBJECT"), Some("/arguments"))
             );
-            assert_eq!(error.received_value(), received.as_ref(), "{given}");
+            assert_eq!(error.received_value(), None, "{given}");
         }
         let large = json!({"operation": "members.purge", "arguments": {"team": "a long team name over the bound"}});
         assert!(matches!(call(&catalog, "write", large.clone()),

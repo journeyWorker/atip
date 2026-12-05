@@ -10,6 +10,7 @@ registers: [core-codes, reserved-arguments]
 x-level: L2
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a caller makes a write safe to repeat with a key of its own: `idempotencyKey`, moved from the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the `message` of `IDEMPOTENCY_KEY_CONFLICT` names no key (ATIP-0006 1.1)"}
 ---
 
 # ATIP-0043: Idempotency keys
@@ -31,7 +32,7 @@ reserved argument `idempotencyKey` (ATIP-0019 4.1); when `idempotencyKey` is giv
 3. **Replay.** A repeat with the same key and the same payload makes no new effect and returns the first request's
    answer (including an accepted async answer with the same `meta.work.id` while the work runs).
 4. **Conflict.** A repeat with the same key and a different payload is refused with `IDEMPOTENCY_KEY_CONFLICT`, `field`
-   `"/idempotencyKey"`.
+   `"/idempotencyKey"`; its `message` names no key (ATIP-0006 1.1).
 5. **Reconciliation.** If the outcome of the first request is unknown when a repeat arrives, the tool MUST attempt to
    reconcile with the system that holds the effect. If it still cannot determine the outcome, it refuses with a
    registered code of its own whose condition is `REQUIRED` (such as `RECONCILIATION_REQUIRED`, `refused: true`,

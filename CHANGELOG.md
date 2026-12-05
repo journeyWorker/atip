@@ -3,7 +3,35 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## TypeScript (unreleased)
+
+- **A refusal of the package repeats nothing the caller sent (ATIP-0006 1.1, decision atip-COL).** No refusal that input
+  validation, framing or a binding produces carries `received`, and no `message`, `hint`, `suggestions` or `details[]` item
+  repeats a value of the request: a CLI word, an HTTP body, query string or `Idempotency-Key`, the arguments of an MCP call,
+  an element of a batch, a control argument, a key of a document. The messages name the argument and the rule that broke
+  (`id must match ^[A-Za-z0-9._~:@-]+$`), not the value; `suggestions` come from the catalog's names only. An unknown
+  operation, collection, guide, tool, argument, operator, field, sort path or relation says that "this" one is unknown; the
+  message of `IDEMPOTENCY_KEY_CONFLICT` and of the reconciliation refusal names no key; the stale plan digest, a cursor and
+  the control arguments are not repeated. `observe` and `RequestContext.defect` hold no input value either (a value a host
+  throws is passed unchanged). The hint of `WRONG_TOOL` is the step of the operation without `arguments`: they were not
+  read, and the hint of `CURSOR_INVALID` is prose, not a restart step with the request's arguments. A tool's own `defineError` failure may still set `received`, for a value it knows holds no secret. The recorded answers
+  of `examples/` changed with the messages.
+- **A refusal of a member of a nested object argument names that member.** An error inside a `json` argument that holds an
+  object reports the deepest pointer (`/host/harness`) with the reason of that member: `MISSING_ARGUMENT` for a required
+  member the object lacks, `INVALID_VALUE` for a member of the wrong type or outside its domain.
+- **No `Accept-Query` on a `401`.** The tool never added it to an `AUTHENTICATION_REQUIRED` answer; a test now holds it for
+  every reason (ATIP-0037 2.2).
+
 ## Crate atip (unreleased)
+
+- **A refusal of the crate repeats nothing the caller sent (ATIP-0006 1.1).** `input`, `fields`, `query`, `help`, `plan`, `mcp`,
+  `http` and the `schema` answer no longer set `received` on what they refuse, and their messages name the argument and the
+  rule, not the value (`no route matches this path`, `an argument the operation does not declare`, `the value is not one of the
+  values this argument takes`). `Error::received` stays for a tool's own refusal. The hint of `WRONG_TOOL` is the step of the
+  operation without `arguments` (`mcp::wrong_tool` lost its `arguments` parameter), and `SchemaRefusal::error` lost its
+  `arguments`. The hint of `CURSOR_INVALID` is prose (`cursor::Reason::error` and `cursor::expired` take no
+  arguments): it no longer repeats the request. `mcp.not-object-received` became `mcp.not-object-echo`: a `NOT_OBJECT`
+  carries none.
 
 - **The preview step of `PLAN_STALE` is the first page of the new plan.** `plan::preview_step` dropped `commit` and `planDigest`
   from the request; a commit of a paged preview carries a `cursor` (ATIP-0041 1.5), which the step kept, so the recovery resumed
@@ -23,9 +51,16 @@ versions are at the top.
 
 ## Checker atip-check (unreleased)
 
+- **`L0.no-echo`, a MUST at L0.** An answer to a probe of the input rules the checker sends (an unknown key, a wrong type, a
+  missing argument) fails when its `error` or an item of `details` carries `received`: the framework answers it, and
+  repeats no value the caller sent (ATIP-0006 1.1). An answer a tool gives from its own handler is never judged; its own
+  code may carry `received` (the fake tool's `ITEM_NOT_FOUND` does, and passes). `L1.mcp-resolution` no longer asks for `received` on `NOT_OBJECT` and wants the hint of
+  `WRONG_TOOL` without arguments (ATIP-0040 1.4). `L1.http-method` no longer asks for `Accept-Query` on any `401`
+  `AUTHENTICATION_REQUIRED`, whatever its reason, not only `MISSING` (ATIP-0037 2.2).
+
 - **`L1.generator-schemas`, a SHOULD on HTTP.** Each keyword `atip::check::generator_advisories` names in the catalog is an
-  advisory of this check, with the operation and the pointer; the check never fails the level. The checker has 96
-  rules, one more than 0.7.0 (ATIP-0052 1.1 item 5; issue #83).
+  advisory of this check, with the operation and the pointer; the check never fails the level. The checker has 97
+  rules with `L0.no-echo`, two more than 0.7.0 (ATIP-0052 1.1 item 5; issue #83).
 
 ## TypeScript 0.4.3 (2026-12-05)
 

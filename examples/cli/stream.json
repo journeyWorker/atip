@@ -177,7 +177,7 @@
             "error": {
               "code": "INPUT_INVALID",
               "reason": "UNKNOWN_ARGUMENT",
-              "message": "unknown argument bogus",
+              "message": "an argument the operation does not declare",
               "field": "/bogus",
               "expected": [
                 "quiet",

@@ -172,7 +172,6 @@
             "code": "PLAN_STALE",
             "message": "the plan changed since the preview: 3 more records match; nothing was deleted",
             "field": "/planDigest",
-            "received": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
             "hint": {
               "text": "preview again for a new digest",
               "operation": "members.purge",
@@ -412,7 +411,6 @@
             "code": "PLAN_STALE",
             "message": "the plan changed since the preview: the member was edited; nothing was deleted",
             "field": "/planDigest",
-            "received": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
             "hint": {
               "text": "preview again for a new digest",
               "operation": "members.delete",

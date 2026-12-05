@@ -1266,8 +1266,7 @@ pub fn judge(ctx: &mut Ctx<'_>, answer: &Answer) {
             ctx.fail_at("L0.http-authentication", answer, problem);
         }
     }
-    let missing_caller = response.status == 401 && answer.reason() == Some("MISSING");
-    if ctx.runs("L1.http-method") && !missing_caller {
+    if ctx.runs("L1.http-method") && !is_unauthenticated(response.status, answer.code()) {
         let path = exchange.request.target.clone();
         let base_len = path.find(&format!("/{surface}")).unwrap_or(0);
         let takes_query =
@@ -1470,9 +1469,24 @@ fn sse(ctx: &mut Ctx<'_>, answer: &Answer, response: &wire::Response) {
     expect(ctx, ID, answer, problems);
 }
 
+/// Whether an answer is the `401 AUTHENTICATION_REQUIRED` of any reason: ATIP-0038 1 gives it at step 1, 3 or 5 before the
+/// route is resolved, and ATIP-0037 2.2 exempts it from `Accept-Query`, which would leak the shape of a route.
+fn is_unauthenticated(status: u16, code: Option<&str>) -> bool {
+    status == 401 && code == Some("AUTHENTICATION_REQUIRED")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{method_set, padded};
+    use super::{is_unauthenticated, method_set, padded};
+
+    #[test]
+    fn a_401_of_any_reason_is_exempt_from_accept_query() {
+        // the reasons MISSING, INVALID and EXPIRED share the code and the status, so none of them is judged for the header
+        assert!(is_unauthenticated(401, Some("AUTHENTICATION_REQUIRED")));
+        assert!(!is_unauthenticated(403, Some("AUTHENTICATION_REQUIRED")));
+        assert!(!is_unauthenticated(401, Some("INPUT_INVALID")));
+        assert!(!is_unauthenticated(422, None));
+    }
 
     #[test]
     fn a_padded_body_has_the_length_asked_for() {

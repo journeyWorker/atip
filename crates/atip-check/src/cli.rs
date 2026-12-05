@@ -189,20 +189,17 @@ pub fn refusal_of(error: &clap::Error, args: &[String]) -> Refusal {
             Ok(_) => invalid("SYNTAX", message).field(""),
         },
         ErrorKind::UnknownArgument => match argument_of(error) {
-            Some((name, true)) => invalid("UNKNOWN_ARGUMENT", format!("unknown argument {name}"))
-                .field(atip::pointer([name.as_str()])),
+            Some((name, true)) => invalid(
+                "UNKNOWN_ARGUMENT",
+                "an argument the operation does not declare".to_string(),
+            )
+            .field(atip::pointer([name.as_str()])),
             _ => invalid("SYNTAX", "an operand too many".to_string()).field(""),
         },
         ErrorKind::InvalidValue | ErrorKind::ValueValidation => {
-            let received = error
-                .get(ContextKind::InvalidValue)
-                .map(ToString::to_string);
             let mut refused = invalid("INVALID_VALUE", message);
             if let Some((name, _)) = argument_of(error) {
                 refused = refused.field(atip::pointer([name.as_str()]));
-            }
-            if let Some(received) = received {
-                refused = refused.received(received);
             }
             refused
         }
