@@ -172,6 +172,10 @@ responses validate against the published output schema (ATIP-0030 5). MCP's `too
 an operation (`toolsList(catalog)`), with an `{operation, arguments}` input schema (`operation` an `enum` of the ids of the
 tool's effect, carrying `"x-mcp-header": "Operation"`), the envelope as output schema and annotations by effect.
 
+A tool that writes its OpenAPI document itself, rather than serving `openApi`'s, passes it through `bundleContract(document)`
+(`src/bundle.ts`): the returned copy names every schema of the contract it refers to by the component
+`atip.<file>.<def>`, with those components in the typed profile, as `openApi` derives them (`ATIP-0052 1.1` item 5).
+
 ### 2.2 What the three adapters do
 
 Each adapter translates between its wire transport and `tool.handle(binding, { operation, arguments }, context)`:
