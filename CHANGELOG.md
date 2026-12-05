@@ -3,7 +3,7 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## TypeScript (unreleased)
+## TypeScript 0.4.1 (2026-12-05)
 
 - **`bundleContract(document)` for an OpenAPI document written elsewhere.** It returns a copy of the document in which
   every `$ref` to a published `$id` (in `components.schemas`, in an inline schema under `paths`, anywhere) names the
