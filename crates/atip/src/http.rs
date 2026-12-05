@@ -603,7 +603,7 @@ fn controls(query: &str, accepted: &[String]) -> Result<Map<String, Value>, Refu
         if !is_control(&name) || !accepted.contains(&name) {
             return Err(Refusal::syntax(
                 &field,
-                format!("{name} is no control argument of the operation"),
+                "this name is no control argument of the operation",
             ));
         }
         if out.contains_key(&name) {
@@ -672,7 +672,7 @@ pub fn frame<'c>(
             }
             return Err(Refusal::new(
                 404,
-                Error::core("OPERATION_NOT_FOUND", format!("no route {}", head.path))
+                Error::core("OPERATION_NOT_FOUND", "no route matches this path")
                     .expected(catalog.expected_at(deepest.as_deref())),
             ));
         }
@@ -687,10 +687,10 @@ pub fn frame<'c>(
                     allow,
                     accept_query: false,
                 }),
-                method => Err(Refusal {
+                _ => Err(Refusal {
                     status: 405,
                     allow,
-                    ..Refusal::syntax("", format!("{method} is not a method of a discovery route"))
+                    ..Refusal::syntax("", "this method is not a method of a discovery route")
                 }),
             };
         }
@@ -716,7 +716,7 @@ pub fn frame<'c>(
             status: 405,
             allow,
             accept_query,
-            ..Refusal::syntax("", format!("{} is not a method of this route", head.method))
+            ..Refusal::syntax("", "this method is not a method of this route")
         });
     };
     let id = operation["operation"].as_str().unwrap_or_default();
@@ -1105,13 +1105,9 @@ pub fn discovery(
                     (JSON, data, line(&envelope))
                 }
                 Err(refusal) => {
-                    let error = Error::core(
-                        refusal.code,
-                        format!("{code} is no code of the error registry"),
-                    )
-                    .reason("INVALID_VALUE")
-                    .field(refusal.field)
-                    .received(code.as_str());
+                    let error = Error::core(refusal.code, "this is no code of the error registry")
+                        .reason("INVALID_VALUE")
+                        .field(refusal.field);
                     let envelope: Envelope = Envelope::failure(error, meta);
                     let mut response = failure(catalog, deployment, 422, &envelope, false);
                     if head.method == "HEAD" {

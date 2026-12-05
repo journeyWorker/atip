@@ -41,7 +41,7 @@ const OPERATION: &str = "mcp.operation-member";
 const WRONG_TOOL: &str = "mcp.wrong-tool";
 const SIZE: &str = "mcp.arguments-too-large";
 const NOT_OBJECT: &str = "mcp.arguments-not-object";
-const NOT_OBJECT_RECEIVED: &str = "mcp.not-object-received";
+const NOT_OBJECT_ECHO: &str = "mcp.not-object-echo";
 const HINT: &str = "mcp.wrong-tool-hint";
 const PROGRESS: &str = "mcp.progress";
 const PROGRESS_TOKEN: &str = "mcp.progress-without-token";
@@ -842,16 +842,13 @@ pub(crate) fn mcp_exchange(
                 .filter(|hint| hint.is_object());
             let right = hint.is_some_and(|hint| {
                 hint["operation"] == operation_id
-                    && same(
-                        hint.get("arguments").unwrap_or(&empty),
-                        &Value::Object(inner.clone()),
-                    )
+                    && same(hint.get("arguments").unwrap_or(&empty), &empty)
                     && hint.get("missing").is_none()
             });
             if !right {
                 out.push(bad(
                     HINT,
-                    "the WRONG_TOOL hint is the same step: the operation with the arguments given",
+                    "the WRONG_TOOL hint is the step of the operation alone: it repeats none of the arguments, which the tool never read, and has no missing (ATIP-0040 1.4)",
                 ));
             }
         }
@@ -898,7 +895,6 @@ pub(crate) fn mcp_exchange(
         return out;
     }
     if not_object {
-        let given = &tool_arguments["arguments"];
         let refused = error.is_some_and(|error| {
             error.get("code") == Some(&json!("INPUT_INVALID"))
                 && error.get("reason") == Some(&json!("NOT_OBJECT"))
@@ -910,16 +906,10 @@ pub(crate) fn mcp_exchange(
                 "an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused",
             ));
         } else {
-            let received = error.and_then(|error| error.get("received"));
-            let right = if given.is_null() {
-                received.is_none()
-            } else {
-                received.is_some_and(|received| same(received, given))
-            };
-            if !right {
+            if error.is_some_and(|error| error.get("received").is_some()) {
                 out.push(bad(
-                    NOT_OBJECT_RECEIVED,
-                    "NOT_OBJECT carries received, the value given, unless it is null",
+                    NOT_OBJECT_ECHO,
+                    "NOT_OBJECT carries no received: the value given is not repeated (ATIP-0006 1.1)",
                 ));
             }
         }

@@ -2422,14 +2422,14 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation or collection nope\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"expected\":[\"build\",\"lint\",\"schema\",\"deploys\",\"filters\",\"members\",\"pages\",\"skills\",\"comments\",\"quota\",\"users\"]},\"meta\":{\"operation\":\"schema\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"2.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"OPERATION_NOT_FOUND\",\"message\":\"no operation or collection has this id\",\"retryable\":false,\"refused\":true,\"field\":\"/operation\",\"expected\":[\"build\",\"lint\",\"schema\",\"deploys\",\"filters\",\"members\",\"pages\",\"skills\",\"comments\",\"quota\",\"users\"]},\"meta\":{\"operation\":\"schema\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"2.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
             "ok": false,
             "error": {
               "code": "OPERATION_NOT_FOUND",
-              "message": "no operation or collection nope",
+              "message": "no operation or collection has this id",
               "retryable": false,
               "refused": true,
               "field": "/operation",

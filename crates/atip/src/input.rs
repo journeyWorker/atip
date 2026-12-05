@@ -278,10 +278,16 @@ pub fn frame(spec: &Spec<'_>, source: &str, host: &dyn Host) -> Result<Frame, Er
         read.map_err(|error| framing("UNREADABLE", format!("stdin could not be read: {error}")))?
     } else {
         let mut file = host.open(source).map_err(|error| {
-            framing("UNREADABLE", format!("{source} could not be read: {error}"))
+            framing(
+                "UNREADABLE",
+                format!("the --input source could not be read: {error}"),
+            )
         })?;
         read_bounded(&mut *file, limit).map_err(|error| {
-            framing("UNREADABLE", format!("{source} could not be read: {error}"))
+            framing(
+                "UNREADABLE",
+                format!("the --input source could not be read: {error}"),
+            )
         })?
     };
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
@@ -398,7 +404,7 @@ fn integer_word(word: &str) -> Option<i64> {
 /// The value of one argv or `cli.env` word of `argument` (ATIP-0033 2.3).
 fn word_value(argument: &Argument, word: &str, element: Option<usize>) -> Result<Value, Error> {
     let name = argument.name.as_str();
-    let refuse = |why: &str| invalid_value(name, element, why).received(word);
+    let refuse = |why: &str| invalid_value(name, element, why);
     match argument.value_type {
         ValueType::String | ValueType::Path | ValueType::Enum => {
             Ok(Value::String(word.to_string()))
@@ -450,14 +456,11 @@ fn words_value(argument: &Argument, words: &[String]) -> Result<Value, Vec<Error
     let (mut values, mut errors) = (Vec::new(), Vec::new());
     for (index, piece) in pieces.iter().enumerate() {
         if (comma || paths) && piece.is_empty() {
-            errors.push(
-                invalid_value(
-                    &argument.name,
-                    Some(index),
-                    "an empty piece of a comma-separated list",
-                )
-                .received(""),
-            );
+            errors.push(invalid_value(
+                &argument.name,
+                Some(index),
+                "an empty piece of a comma-separated list",
+            ));
             continue;
         }
         match word_value(argument, piece, Some(index)) {
@@ -620,9 +623,7 @@ pub fn merge(
             Some(other) if !same(value, other) => {
                 return Err(Error::core(
                     "INPUT_CONFLICT",
-                    format!(
-                        "{name} is given on the command line and in --input with different values"
-                    ),
+                    "an argument is given on the command line and in --input with different values",
                 )
                 .argument(name)
                 .hint(Hint::text(
@@ -684,14 +685,16 @@ fn unknown_argument(spec: &Spec<'_>, name: &str) -> Error {
         "operation".to_string(),
         Value::String(spec.operation.to_string()),
     );
-    invalid("UNKNOWN_ARGUMENT", format!("unknown argument {name}"))
-        .argument(name)
-        .expected(expected)
-        .suggestions(suggestions)
-        .hint(
-            Hint::operation("schema", arguments)
-                .with_text("the schema operation lists the arguments"),
-        )
+    invalid(
+        "UNKNOWN_ARGUMENT",
+        "an argument the operation does not declare",
+    )
+    .argument(name)
+    .expected(expected)
+    .suggestions(suggestions)
+    .hint(
+        Hint::operation("schema", arguments).with_text("the schema operation lists the arguments"),
+    )
 }
 
 /// A whole number within ±(2^53−1) as the integer it is.
@@ -745,7 +748,7 @@ fn element(argument: &Argument, value: &Value) -> Result<Value, (String, Vec<Str
         (ValueType::Enum, Value::String(text)) => {
             if !argument.possible_values.contains(text) {
                 return Err((
-                    format!("{text} is not one of the values this argument takes"),
+                    "the value is not one of the values this argument takes".to_string(),
                     argument.possible_values.clone(),
                 ));
             }
@@ -864,16 +867,12 @@ pub fn validate(
             }
             Err(problems) => {
                 for (index, (why, expected)) in problems {
-                    let received = index
-                        .and_then(|index| value.get(index))
-                        .unwrap_or(value)
-                        .clone();
-                    let suggestions = received
+                    let given = index.and_then(|index| value.get(index)).unwrap_or(value);
+                    let suggestions = given
                         .as_str()
                         .map_or_else(Vec::new, |text| nearest(text, &expected));
                     values.push(
                         invalid_value(name, index, why)
-                            .received(received)
                             .expected(expected)
                             .suggestions(suggestions),
                     );
@@ -1074,10 +1073,10 @@ impl Host for NoProcess {
         Box::new(std::io::empty())
     }
 
-    fn open(&self, path: &str) -> std::io::Result<Box<dyn std::io::Read>> {
+    fn open(&self, _path: &str) -> std::io::Result<Box<dyn std::io::Read>> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
-            format!("{path}: a body names no file"),
+            "a body names no file",
         ))
     }
 }
@@ -1574,7 +1573,7 @@ mod tests {
         assert_eq!(reason(&["--limit", "0"]), Some("INVALID_VALUE"));
         let error = refusal(run(&spec, &["--format", "xml"], &host));
         assert_eq!(error.expected_values(), ["csv", "json"]);
-        assert_eq!(error.received_value(), Some(&json!("xml")));
+        assert_eq!(error.received_value(), None);
         let ok = one(run(&spec, &["--filter", r#"{"a":1}"#, "--limit=5"], &host));
         assert!(ok.arguments.contains_key("filter"));
     }

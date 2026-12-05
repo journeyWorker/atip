@@ -122,7 +122,7 @@
             "ok": false,
             "error": {
               "code": "IDEMPOTENCY_KEY_CONFLICT",
-              "message": "the key release-42 was used with other arguments",
+              "message": "the key was used with other arguments",
               "field": "/idempotencyKey",
               "hint": {
                 "text": "use a new key"

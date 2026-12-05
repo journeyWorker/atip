@@ -2182,7 +2182,7 @@
             "ok": false,
             "error": {
               "code": "OPERATION_NOT_FOUND",
-              "message": "no operation or collection nope",
+              "message": "no operation or collection has this id",
               "retryable": false,
               "refused": true,
               "field": "/operation",

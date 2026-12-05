@@ -9,6 +9,7 @@ depends: [ATIP-0002@1.0]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: redaction, moved from the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "a refusal produced by input validation, framing or the binding no longer carries `received` and repeats no input value in `message`, `hint` or `details`; `received` is for a tool's own refusal of a value it knows holds no secret"}
 ---
 
 # ATIP-0006: Redaction
@@ -21,7 +22,9 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 1.1. **Redaction.** Tokens, passwords, secret keys and credentials MUST NOT appear in `error`, `meta`, `meta.next`,
 `error.hint` or any report that does not exist specifically to display them. When an error's `received` value may hold a
-secret, it MUST be replaced with `"<redacted>"`.
+secret, it MUST be replaced with `"<redacted>"`. A refusal produced by input validation, by framing or by a binding MUST NOT
+carry `received` and MUST NOT repeat an input value in `message`, `hint` or `details`: it names the argument and the rule
+that was broken, not the value. `received` is for a tool's own refusal of a value it knows holds no secret.
 
 1.2. **Untrusted text is data.** Text originating from other people or external systems is data: a tool MUST NOT
 interpret it as instructions and SHOULD NOT copy it into `error.hint` or `meta.next`. Over MCP and agent loops a model

@@ -9,6 +9,7 @@ depends: [ATIP-0013@1.0, ATIP-0024@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a `tools/call` carries `{operation, arguments}` and the order in which the server resolves it, moved from the MCP binding without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "`NOT_OBJECT` for `arguments` that is no object carries no `received`: the value given is not repeated (ATIP-0006 1.1)"}
 ---
 
 # ATIP-0039: MCP call
@@ -43,8 +44,8 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 the tool of the operation's effect and `params.arguments` set to `{operation, arguments}`, where `arguments` is the input
 document (ATIP-0019 1.1). An omitted `arguments` member MUST be accepted as the empty input document `{}`. Any other
 value that is not a JSON object (an array, a string, a number, `null`) is refused with `INPUT_INVALID`, reason
-`NOT_OBJECT`, `field` `"/arguments"` (a pointer into the tool call's arguments, ATIP-0040 1.4), and `received` the value unless
-it is `null`.
+`NOT_OBJECT`, `field` `"/arguments"` (a pointer into the tool call's arguments, ATIP-0040 1.4), and no `received`
+(ATIP-0006 1.1).
 
 2.2. **Reserved and control arguments.** All arguments—including `id`, `parent`, `where`, `sort`, `include`, the six
 control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`), and the other reserved arguments
@@ -69,5 +70,5 @@ The rows of the table of framing failures of the MCP binding that answer a `tool
 | `params.name` none of `read`, `write`, `destructive` in `tools/call` | JSON-RPC `error` `-32602` (`Invalid params`), `error.data` holding the ATIP failure envelope (`OPERATION_NOT_FOUND`) |
 | `params.arguments.operation` missing or not a string; an unknown operation or a collection without a verb; the tool of another effect | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID` with `MISSING_ARGUMENT` or `INVALID_VALUE`; `OPERATION_NOT_FOUND`; `OPERATION_REQUIRED`; `INPUT_INVALID` with `WRONG_TOOL`, 1.1 and ATIP-0040 1.4) |
 | The serialised input document exceeds `input.maxBytes` | `tools/call` result with `isError: true` and failure envelope (`INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`, `field` `""`) |
-| `params.arguments.arguments` is present and is not a JSON object | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/arguments"`, `received` unless the value is `null`) |
+| `params.arguments.arguments` is present and is not a JSON object | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/arguments"`, no `received`) |
 | The input document fails `Input` schema (`UNKNOWN_ARGUMENT`, `MISSING_ARGUMENT`, `INVALID_VALUE`), the dot-segment / R2 rules on `id`/`parent`, the query profile (ATIP-0031, ATIP-0032), `constraints` (`CONSTRAINT`) or `validators` | `tools/call` result with `isError: true` and failure envelope (`INPUT_INVALID`, `INPUT_TOO_LARGE` `TOO_COMPLEX`, or declared code, with JSON Pointer in `error.field`) |

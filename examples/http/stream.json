@@ -101,12 +101,12 @@
           "type": "/api/v1/schema/errors/INPUT_INVALID",
           "title": "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
           "status": 422,
-          "detail": "unknown argument bogus",
+          "detail": "an argument the operation does not declare",
           "ok": false,
           "error": {
             "code": "INPUT_INVALID",
             "reason": "UNKNOWN_ARGUMENT",
-            "message": "unknown argument bogus",
+            "message": "an argument the operation does not declare",
             "field": "/bogus",
             "expected": [
               "quiet",

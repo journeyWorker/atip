@@ -148,11 +148,11 @@
           "type": "/api/v1/schema/errors/IDEMPOTENCY_KEY_CONFLICT",
           "title": "The idempotency key was used before with other arguments",
           "status": 409,
-          "detail": "the key release-42 was used with other arguments",
+          "detail": "the key was used with other arguments",
           "ok": false,
           "error": {
             "code": "IDEMPOTENCY_KEY_CONFLICT",
-            "message": "the key release-42 was used with other arguments",
+            "message": "the key was used with other arguments",
             "field": "/idempotencyKey",
             "hint": {
               "text": "use a new key"
@@ -202,7 +202,6 @@
             "reason": "INVALID_VALUE",
             "message": "idempotencyKey must match ^[!-~]{1,255}$",
             "field": "/idempotencyKey",
-            "received": "deploy 7",
             "retryable": false,
             "refused": true
           },

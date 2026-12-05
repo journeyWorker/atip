@@ -12,6 +12,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: errors, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, decision: decisions/D66-batch-element-field.md, summary: "a CLI batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; a document that is neither an object nor an array keeps `\"\"`"}
   - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "4.3: the reserved reason BODY_TIMEOUT of INPUT_INVALID, for a request body not complete within the time a server bounds it (ATIP-0038 2.1)"}
+  - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "`received` is only for a tool's own refusal of a value it knows holds no secret; the refusals of input validation, framing and the binding carry none (ATIP-0006 1.1)"}
 ---
 
 # ATIP-0002: Errors
@@ -47,8 +48,9 @@ Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`.
   unknown argument (`UNKNOWN_ARGUMENT`) or a missing required argument (`MISSING_ARGUMENT`), `expected` MUST list every
   declared argument name of the operation so that the caller can form a valid request without an extra discovery round
   trip.
-- `received` (OPTIONAL): the rejected value (any JSON type except `null`), redacted to `"<redacted>"` when it may hold
-  a secret (ATIP-0006 1.1).
+- `received` (OPTIONAL): the rejected value (any JSON type except `null`) of a tool's own refusal of a value it knows holds
+  no secret, redacted to `"<redacted>"` when it may hold one. A refusal produced by input validation, framing or the
+  binding carries none (ATIP-0006 1.1).
 - `suggestions` (OPTIONAL): non-empty array of close matches from `expected`, best first.
 - `details` (OPTIONAL): array of at least two detail objects `{code, message, reason?, field?, hint?, expected?,
   received?, suggestions?}` when one input yields several errors.

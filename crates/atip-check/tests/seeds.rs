@@ -11,13 +11,14 @@ use std::sync::Mutex;
 use support::{check_deep_on, scratch, seeded_fake};
 
 /// Each seed of the fake tool and the one check it fails.
-const SEEDS: [(&str, &str); 68] = [
+const SEEDS: [(&str, &str); 69] = [
     ("extraMember", "L0.envelope"),
     ("nullHint", "L0.no-null"),
     ("indented", "L0.compact"),
     ("contractVersion21", "L0.contract"),
     ("refusalExit1", "L0.outcome"),
     ("inputRetryable", "L0.error-class"),
+    ("refusalEchoes", "L0.no-echo"),
     ("unregisteredWarning", "L0.registry"),
     ("refusalWrites", "L0.refusal-effects"),
     ("notFoundNoExpected", "L0.unknown-operation"),

@@ -257,9 +257,9 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
       return rpcError(
         id,
         -32602,
-        `Unknown tool: ${String(name)}`,
+        "Unknown tool",
         refusal(undefined, "1.0", "OPERATION_NOT_FOUND", {
-          message: `no MCP tool ${String(name)}: the tools are read, write and destructive`,
+          message: "no MCP tool has this name: the tools are read, write and destructive",
           expected: MCP_TOOLS,
           hint: { text: "call read with the operation schema to discover the operations", ...discover },
         }),
@@ -275,13 +275,13 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           "INPUT_INVALID",
           operationId === undefined
             ? { message: "operation is required", reason: "MISSING_ARGUMENT", field: "/operation" }
-            : { message: "operation must be a string", reason: "INVALID_VALUE", field: "/operation", received: operationId },
+            : { message: "operation must be a string", reason: "INVALID_VALUE", field: "/operation" },
         ),
       );
     const operation = catalog.operations.get(operationId);
     if (operation === undefined) return result(id, unresolved(tool.core, catalog, operationId));
     const given = input["arguments"];
-    // the wrong tool is refused before the arguments are read: the hint repeats them as given (ATIP-0040 1.4)
+    // the wrong tool is refused before the arguments are read, and the hint repeats none of them (ATIP-0040 1.4)
     const effect = operation.document["effect"] as McpTool;
     if (effect !== name)
       return result(
@@ -290,7 +290,7 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           message: `${operationId} has effect ${effect}: call it through the ${effect} tool`,
           reason: "WRONG_TOOL",
           field: "/operation",
-          hint: { text: `call it through the ${effect} tool`, operation: operationId, arguments: isJsonObject(given) ? given : {} },
+          hint: { text: `call it through the ${effect} tool`, operation: operationId },
         }),
       );
     // the size, once the operation resolved and before the input document is read (ATIP-0039 1.1 step 5)
@@ -308,7 +308,6 @@ export const mcpHandler = (tool: Tool, options: McpHandlerOptions = {}): McpHand
           message: "arguments is not an object",
           reason: "NOT_OBJECT",
           field: "/arguments",
-          ...(given === null ? {} : { received: given }),
         }),
       );
     // accepted work becomes a task for a client that declared the extension, which gets no progress (ATIP-0055 2.1, 2.3)

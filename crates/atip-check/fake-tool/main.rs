@@ -1185,7 +1185,7 @@ fn schema(args: &Map<String, Value>) -> Reply {
             success("schema", data)
         }
         Err(refusal) => {
-            let mut error = refusal.error(catalog, args);
+            let mut error = refusal.error(catalog);
             if seeded("unknownCodeNotFound") && refusal.field == "/error" {
                 error = Error::core("OPERATION_NOT_FOUND", "no such error")
                     .field("/error")
@@ -1223,9 +1223,8 @@ fn guides() -> Vec<atip::mcp::Guide> {
 fn skills_get(args: &Map<String, Value>) -> Result<Value, Error> {
     let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
     if id != "fake" && !seeded("skillsUnknownOk") {
-        return Err(Error::new(&SKILL_NOT_FOUND, format!("no guide {id}"))
+        return Err(Error::new(&SKILL_NOT_FOUND, "no guide has this id")
             .field("/id")
-            .received(id)
             .expected(["fake"]));
     }
     let mut data = json!({"id": "fake", "description": GUIDE_DESCRIPTION, "text": guide_text()});
@@ -1863,6 +1862,9 @@ fn postprocess(envelope: &mut Value) {
     }
     if seeded("inputRetryable") && code == "INPUT_INVALID" {
         envelope["error"]["retryable"] = json!(true);
+    }
+    if seeded("refusalEchoes") && code == "INPUT_INVALID" {
+        envelope["error"]["received"] = json!("what the caller sent");
     }
     if operation == "status" && envelope["ok"] == true {
         if seeded("extraMember") {

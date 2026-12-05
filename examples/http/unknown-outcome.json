@@ -81,11 +81,11 @@
           "type": "/api/v1/schema/errors/RECONCILIATION_REQUIRED",
           "title": "The first request with this idempotencyKey may have started the deployment, and acme cannot tell whether it did",
           "status": 400,
-          "detail": "the outcome of the first request with the key release-43 is unknown, so the key stays reserved; nothing was started again",
+          "detail": "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
           "ok": false,
           "error": {
             "code": "RECONCILIATION_REQUIRED",
-            "message": "the outcome of the first request with the key release-43 is unknown, so the key stays reserved; nothing was started again",
+            "message": "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
             "field": "/idempotencyKey",
             "hint": {
               "text": "see whether the deployment was recorded",

@@ -181,14 +181,14 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"IDEMPOTENCY_KEY_CONFLICT\",\"message\":\"the key release-42 was used with other arguments\",\"field\":\"/idempotencyKey\",\"hint\":{\"text\":\"use a new key\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"IDEMPOTENCY_KEY_CONFLICT\",\"message\":\"the key was used with other arguments\",\"field\":\"/idempotencyKey\",\"hint\":{\"text\":\"use a new key\"},\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
             "ok": false,
             "error": {
               "code": "IDEMPOTENCY_KEY_CONFLICT",
-              "message": "the key release-42 was used with other arguments",
+              "message": "the key was used with other arguments",
               "field": "/idempotencyKey",
               "hint": {
                 "text": "use a new key"
@@ -242,7 +242,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"idempotencyKey must match ^[!-~]{1,255}$\",\"field\":\"/idempotencyKey\",\"received\":\"deploy 7\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"idempotencyKey must match ^[!-~]{1,255}$\",\"field\":\"/idempotencyKey\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.create\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -252,7 +252,6 @@
               "reason": "INVALID_VALUE",
               "message": "idempotencyKey must match ^[!-~]{1,255}$",
               "field": "/idempotencyKey",
-              "received": "deploy 7",
               "retryable": false,
               "refused": true
             },

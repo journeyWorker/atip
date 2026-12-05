@@ -23,11 +23,11 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | Id | Title | State | Checks | Level | Status | Requirement | Revision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ATIP-0001](ATIP-0001-envelope.md) | Response envelope | 돈다 | 9/9 | L0 | draft | mandatory | 2.0 |
-| [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 2.1 |
+| [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 3.0 |
 | [ATIP-0003](ATIP-0003-warnings.md) | Warnings | 돈다 | 1/1 | L0 | draft | optional | 1.0 |
 | [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 3.1 |
 | [ATIP-0005](ATIP-0005-caller-tolerance.md) | Caller tolerance | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
-| [ATIP-0006](ATIP-0006-redaction.md) | Redaction | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
+| [ATIP-0006](ATIP-0006-redaction.md) | Redaction | 확인 안 됨 | not cited | L0 | draft | mandatory | 2.0 |
 | [ATIP-0007](ATIP-0007-caller-identity.md) | Caller identity | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0008](ATIP-0008-effects.md) | Effects | 돈다 | 1/2, 1 not run | L0 | draft | mandatory | 2.0 |
 | [ATIP-0009](ATIP-0009-conformance.md) | Conformance | 돈다 | 1/2, 1 not run | L0 | draft | mandatory | 2.0 |
@@ -48,7 +48,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0032](ATIP-0032-included-relations.md) | Included relations | 확인 안 됨 | not cited | L1 | draft | optional | 1.0 |
 | [ATIP-0041](ATIP-0041-preview-commit.md) | Preview and commit | 확인 안 됨 | 0/4, 4 not run | L2 | draft | mandatory | 3.0 |
 | [ATIP-0042](ATIP-0042-dry-run.md) | Dry run | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
-| [ATIP-0043](ATIP-0043-idempotency-keys.md) | Idempotency keys | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
+| [ATIP-0043](ATIP-0043-idempotency-keys.md) | Idempotency keys | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 2.0 |
 | [ATIP-0044](ATIP-0044-accepted-work.md) | Accepted work | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
 | [ATIP-0045](ATIP-0045-streams.md) | Streams | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
 | [ATIP-0046](ATIP-0046-guides.md) | Guides | 돈다 | 2/2 | L2 | draft | mandatory | 1.0 |
@@ -59,7 +59,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ATIP-0010](ATIP-0010-cli-json-mode.md) | CLI JSON mode | 돈다 | 7/7 | L0 | draft | mandatory | 1.0 |
 | [ATIP-0011](ATIP-0011-cli-exit-status.md) | CLI exit status | 돈다 | 1/1 | L0 | draft | mandatory | 1.0 |
-| [ATIP-0033](ATIP-0033-cli-command-line.md) | CLI command line | 돈다 | 4/4 | L1 | draft | mandatory | 1.0 |
+| [ATIP-0033](ATIP-0033-cli-command-line.md) | CLI command line | 돈다 | 4/4 | L1 | draft | mandatory | 2.0 |
 | [ATIP-0034](ATIP-0034-cli-input.md) | CLI input document | 돈다 | 4/4 | L1 | draft | mandatory | 1.0 |
 | [ATIP-0035](ATIP-0035-cli-help.md) | CLI help and discovery | 돈다 | 7/7 | L1 | draft | mandatory | 2.0 |
 | [ATIP-0036](ATIP-0036-cli-artifacts.md) | CLI artifacts | 돈다 | 1/1 | L1 | draft | optional | 1.0 |
@@ -74,7 +74,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0015](ATIP-0015-http-problem-details.md) | HTTP problem details | 확인 안 됨 | not cited | L0 | draft | mandatory | 2.0 |
 | [ATIP-0016](ATIP-0016-http-caching.md) | HTTP caching | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0017](ATIP-0017-http-authentication.md) | HTTP authentication | 확인 안 됨 | not cited | L0 | draft | optional | 1.1 |
-| [ATIP-0037](ATIP-0037-http-request.md) | HTTP request | 확인 안 됨 | not cited | L1 | draft | mandatory | 3.0 |
+| [ATIP-0037](ATIP-0037-http-request.md) | HTTP request | 확인 안 됨 | not cited | L1 | draft | mandatory | 4.0 |
 | [ATIP-0038](ATIP-0038-http-request-order.md) | HTTP request order | 확인 안 됨 | not cited | L0 | draft | mandatory | 3.2 |
 | [ATIP-0049](ATIP-0049-http-idempotency-key.md) | HTTP Idempotency-Key header | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
 | [ATIP-0050](ATIP-0050-http-streams.md) | HTTP streams | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
@@ -87,8 +87,8 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ATIP-0012](ATIP-0012-mcp-revision.md) | MCP revision | 확인 안 됨 | not cited | L0 | draft | mandatory | 2.0 |
 | [ATIP-0013](ATIP-0013-mcp-result.md) | MCP result | 돈다 | 1/1 | L0 | draft | mandatory | 2.0 |
-| [ATIP-0039](ATIP-0039-mcp-call.md) | MCP call | 확인 안 됨 | not cited | L1 | draft | mandatory | 1.0 |
-| [ATIP-0040](ATIP-0040-mcp-tools.md) | MCP tools | 확인 안 됨 | not cited | L1 | draft | mandatory | 1.0 |
+| [ATIP-0039](ATIP-0039-mcp-call.md) | MCP call | 확인 안 됨 | not cited | L1 | draft | mandatory | 2.0 |
+| [ATIP-0040](ATIP-0040-mcp-tools.md) | MCP tools | 확인 안 됨 | not cited | L1 | draft | mandatory | 2.0 |
 | [ATIP-0053](ATIP-0053-mcp-skills.md) | MCP Skills extension | 확인 안 됨 | not cited | L2 | draft | mandatory | 1.0 |
 | [ATIP-0054](ATIP-0054-mcp-progress.md) | MCP progress notifications | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
 | [ATIP-0055](ATIP-0055-mcp-tasks.md) | MCP Tasks extension | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |

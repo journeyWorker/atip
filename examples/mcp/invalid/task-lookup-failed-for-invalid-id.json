@@ -88,7 +88,7 @@
           "content": [
             {
               "type": "text",
-              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id must match ^[A-Za-z0-9._~:@-]+$\",\"field\":\"/id\",\"received\":\"a b\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
+              "text": "{\"ok\":false,\"error\":{\"code\":\"INPUT_INVALID\",\"reason\":\"INVALID_VALUE\",\"message\":\"id must match ^[A-Za-z0-9._~:@-]+$\",\"field\":\"/id\",\"retryable\":false,\"refused\":true},\"meta\":{\"operation\":\"deploys.get\",\"contract\":\"atip/2\",\"contractVersion\":\"2.0\",\"schemaVersion\":\"1.0\",\"tool\":\"acme\",\"toolVersion\":\"1.0.0\"}}"
             }
           ],
           "structuredContent": {
@@ -98,7 +98,6 @@
               "reason": "INVALID_VALUE",
               "message": "id must match ^[A-Za-z0-9._~:@-]+$",
               "field": "/id",
-              "received": "a b",
               "retryable": false,
               "refused": true
             },

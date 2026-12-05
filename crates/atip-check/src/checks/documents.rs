@@ -33,6 +33,9 @@ pub fn run(ctx: &mut Ctx<'_>) {
         outcome(ctx, answer);
         error_class(ctx, answer);
         registered(ctx, answer);
+        if ctx.runs("L0.no-echo") {
+            no_echo(ctx, answer);
+        }
         if ctx.runs("L0.refusal-effects") {
             refusal_effects(ctx, answer);
         }
@@ -474,6 +477,34 @@ fn registry(ctx: &mut Ctx<'_>) {
     }
 }
 
+/// `L0.no-echo`: a refusal of the framework (a core code) repeats no value the caller sent: no `received` in the error or in
+/// an item of `details` (ATIP-0006 1.1). A tool's own refusal may carry `received` for a value it knows holds no secret.
+fn no_echo(ctx: &mut Ctx<'_>, answer: &Answer) {
+    let Some(envelope) = answer.envelope() else {
+        return;
+    };
+    let error = &envelope["error"];
+    let mut errors = vec![error];
+    errors.extend(error["details"].as_array().into_iter().flatten());
+    for error in errors {
+        let Some(code) = error["code"].as_str() else {
+            continue;
+        };
+        if atip::condition::core_code(code).is_none() {
+            continue;
+        }
+        if error.get("received").is_some() {
+            ctx.fail_at(
+                "L0.no-echo",
+                answer,
+                format!("{code} carries received {}: a refusal of the framework repeats no value the caller sent", error["received"]),
+            );
+        } else {
+            ctx.judged("L0.no-echo");
+        }
+    }
+}
+
 /// `L0.refusal-effects`: a refusal changed nothing in the directory and `HOME`, nor the remote state the probe reports
 /// (ATIP-0024 1.1, ATIP-0008 2).
 fn refusal_effects(ctx: &mut Ctx<'_>, answer: &Answer) {
@@ -512,6 +543,7 @@ fn route(line: &str) -> Option<&'static str> {
         | "error.details-code-unregistered"
         | "error.details-reason-unregistered"
         | "error.reason-unregistered"
+        | "error.received-on-core-code"
         | "error.refused-differs-from-registry"
         | "error.retryable-differs-from-registry"
         | "error.refusal-with-data"

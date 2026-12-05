@@ -628,21 +628,17 @@ pub struct SchemaRefusal {
 impl SchemaRefusal {
     /// The error `schema` answers for this refusal of `arguments`: `OPERATION_NOT_FOUND` with `expected` the valid ids
     /// (the root operations and the collections, or the collections), `INPUT_INVALID` (reason `INVALID_VALUE`) with
-    /// `received` the code and `expected` the registry's codes for `/error` and `/warning`, and alone for `/schemas`.
-    pub fn error(&self, catalog: &Catalog, arguments: &Map<String, Value>) -> Error {
-        let given = arguments.get(&self.field[1..]).cloned().unwrap_or_default();
+    /// `expected` the registry's codes for `/error` and `/warning`, and alone for `/schemas`.
+    pub fn error(&self, catalog: &Catalog) -> Error {
         if self.code == "OPERATION_NOT_FOUND" {
             let expected = if self.field == "/collection" {
                 catalog.collection_names()
             } else {
                 catalog.expected_at(None)
             };
-            let named = given
-                .as_str()
-                .map_or_else(|| given.to_string(), str::to_string);
             return Error::core(
                 "OPERATION_NOT_FOUND",
-                format!("no operation or collection {named}"),
+                "no operation or collection has this id",
             )
             .field(self.field)
             .expected(expected);
@@ -658,7 +654,7 @@ impl SchemaRefusal {
             "/warning" => &catalog.warnings,
             _ => return error,
         };
-        error.received(given).expected(
+        error.expected(
             registry
                 .iter()
                 .filter_map(|entry| entry["code"].as_str())

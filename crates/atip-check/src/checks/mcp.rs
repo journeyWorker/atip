@@ -511,8 +511,8 @@ fn refusal_problems(
 /// `L1.mcp-resolution`: a `tools/call` is resolved in the order of ATIP-0039 1.1. A missing `operation` is
 /// `MISSING_ARGUMENT` and one that is no string `INVALID_VALUE`, at `/operation`; every operation called through either
 /// tool of another effect is refused with `WRONG_TOOL` at `/operation`, `meta.operation` the operation and the hint the
-/// same step (ATIP-0040 1.4); `arguments` that is present and no object is `NOT_OBJECT` at `/arguments` with `received` unless it
-/// is `null`, and an omitted one is `{}` (ATIP-0039 2.1); `arguments` longer than `input.maxBytes` is `INPUT_TOO_LARGE` at
+/// step of the operation alone, repeating none of the arguments (ATIP-0040 1.4); `arguments` that is present and no object
+/// is `NOT_OBJECT` at `/arguments` without `received`, and an omitted one is `{}` (ATIP-0039 2.1); `arguments` longer than `input.maxBytes` is `INPUT_TOO_LARGE` at
 /// `""`, also when it is no object (ATIP-0039 1.1 step 5). Two faults at once are answered for the earlier step. The unknown
 /// operation and the collection are `L0.unknown-operation`'s and `L1.collections`'.
 fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
@@ -545,7 +545,7 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
             omitted.outcome_words()
         )]);
     }
-    for (given, received) in [(json!([]), true), (json!("x"), true), (Value::Null, false)] {
+    for given in [json!([]), json!("x"), Value::Null] {
         let answer = send(
             ctx,
             &Raw::call("read", json!({"operation": "schema", "arguments": given})),
@@ -559,11 +559,9 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
         let got = answer
             .envelope()
             .and_then(|envelope| envelope["error"].get("received"));
-        if problems.is_empty()
-            && (got.is_some() != received || got.is_some_and(|got| *got != given))
-        {
+        if problems.is_empty() && got.is_some() {
             problems.push(format!(
-                "NOT_OBJECT for arguments {given} carries received {}: the value given, unless it is null",
+                "NOT_OBJECT for arguments {given} carries received {}: the value given is not repeated (ATIP-0006 1.1)",
                 got.map_or_else(|| "absent".to_string(), Value::to_string)
             ));
         }
@@ -588,7 +586,7 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
                 Some("/operation"),
             );
             if problems.is_empty() {
-                problems.extend(wrong_tool_problems(&answer, id, &effect, &base));
+                problems.extend(wrong_tool_problems(&answer, id, &effect));
             }
             fail(ctx, &answer, problems);
         }
@@ -677,14 +675,10 @@ fn resolution(ctx: &mut Ctx<'_>) -> Res<()> {
     Ok(())
 }
 
-/// What keeps a `WRONG_TOOL` refusal of `id` (effect `effect`) called with `base` from ATIP-0040 1.4:
-/// `meta.operation` the operation, the hint the same step, its text naming the tool of the effect.
-fn wrong_tool_problems(
-    answer: &Answer,
-    id: &str,
-    effect: &str,
-    base: &Map<String, Value>,
-) -> Vec<String> {
+/// What keeps a `WRONG_TOOL` refusal of `id` (effect `effect`) from ATIP-0040 1.4: `meta.operation` the operation, the
+/// hint the step of the operation alone (the arguments were not read, and none is repeated), its text naming the tool of
+/// the effect.
+fn wrong_tool_problems(answer: &Answer, id: &str, effect: &str) -> Vec<String> {
     let mut out = Vec::new();
     if answer.meta()["operation"] != id {
         out.push(format!(
@@ -696,12 +690,9 @@ fn wrong_tool_problems(
         .envelope()
         .map_or(&Value::Null, |envelope| &envelope["error"]["hint"]);
     let arguments = hint.get("arguments").cloned().unwrap_or_else(|| json!({}));
-    if hint["operation"] != id
-        || arguments != Value::Object(base.clone())
-        || hint.get("missing").is_some()
-    {
+    if hint["operation"] != id || arguments != json!({}) || hint.get("missing").is_some() {
         out.push(format!(
-            "WRONG_TOOL of {id} hints {hint}, not the same step: the operation with the arguments given"
+            "WRONG_TOOL of {id} hints {hint}, not the step of the operation alone: it repeats none of the arguments"
         ));
     } else if !hint["text"]
         .as_str()

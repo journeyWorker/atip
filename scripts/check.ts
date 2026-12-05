@@ -2781,6 +2781,7 @@ const ENV = {
   authOperation: rule("meta.operation-on-authentication"),
   resolved: rule("meta.operation-differs-from-request"),
   codeUnregistered: rule("error.code-unregistered"),
+  echo: rule("error.received-on-core-code"),
   refusedRegistry: rule("error.refused-differs-from-registry"),
   retryableRegistry: rule("error.retryable-differs-from-registry"),
   reason: rule("error.reason-unregistered"),
@@ -2846,6 +2847,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
       if (entry.retryable !== error.retryable) out.push(bad(ENV.retryableRegistry, `error.retryable ${String(error.retryable)} differs from the registry's ${String(entry.retryable)} for ${code}`))
       if (error.reason !== undefined && !asList(entry.reasons).some((r) => isObject(r) && r.reason === error.reason)) out.push(bad(ENV.reason, `error.reason ${String(error.reason)} is not registered under ${code}`))
     }
+    if (CORE_CODES[code] !== undefined && error.received !== undefined) out.push(bad(ENV.echo, `${code} carries received: a refusal of the framework repeats no value the caller sent (ATIP-0006 1.1)`))
     if (error.retryAfter !== undefined && error.retryable !== true) out.push(bad(ENV.retryAfter, "error.retryAfter only when retryable is true (ATIP-0002 1.1)"))
     if (error.refused === true && env.data !== undefined) out.push(bad(ENV.refusalData, "a refusal carries no data"))
     if (code === "BATCH_INCOMPLETE" && !(isObject(env.data) && Array.isArray(env.data.items))) out.push(bad(ENV.batchData, "BATCH_INCOMPLETE carries the batch report in data"))
@@ -2870,6 +2872,7 @@ function envelopeProblems(env: JO, ctx: Ctx): string[] {
     if (error.refused === true && meta.work !== undefined) out.push(bad(ENV.refusalWork, "a refusal carries no meta.work"))
     for (const [i, d] of asList(error.details).entries()) {
       if (!isObject(d)) continue
+      if (CORE_CODES[String(d.code)] !== undefined && d.received !== undefined) out.push(bad(ENV.echo, `error.details[${i}] of ${String(d.code)} carries received: a refusal of the framework repeats no value the caller sent (ATIP-0006 1.1)`))
       const e = codeEntry(cat, String(d.code))
       if (!e) out.push(bad(ENV.detailsCode, `error.details[${i}].code ${String(d.code)} is not in the registry`))
       else if (d.reason !== undefined && !asList(e.reasons).some((r) => isObject(r) && r.reason === d.reason)) out.push(bad(ENV.detailsReason, `error.details[${i}].reason ${String(d.reason)} is not registered under ${String(d.code)}`))
@@ -4167,7 +4170,7 @@ const MCP = {
   wrongTool: rule("mcp.wrong-tool"),
   size: rule("mcp.arguments-too-large"),
   notObject: rule("mcp.arguments-not-object"),
-  notObjectReceived: rule("mcp.not-object-received"),
+  notObjectEcho: rule("mcp.not-object-echo"),
   hint: rule("mcp.wrong-tool-hint"),
   progress: rule("mcp.progress"),
   progressToken: rule("mcp.progress-without-token"),
@@ -4417,7 +4420,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (op.effect !== tool) {
     const hint = err && isObject(err.hint) ? err.hint : undefined
     if (!err || err.code !== "INPUT_INVALID" || err.reason !== "WRONG_TOOL" || err.refused !== true) out.push(bad(MCP.wrongTool, `${operation} has effect ${String(op.effect)}: through ${tool} it is INPUT_INVALID, reason WRONG_TOOL, refused`))
-    if (err && err.code === "INPUT_INVALID" && err.reason === "WRONG_TOOL" && (!hint || hint.operation !== operation || !same(hint.arguments ?? {}, inner) || hint.missing !== undefined)) out.push(bad(MCP.hint, "the WRONG_TOOL hint is the same step: the operation with the arguments given"))
+    if (err && err.code === "INPUT_INVALID" && err.reason === "WRONG_TOOL" && (!hint || hint.operation !== operation || !same(hint.arguments ?? {}, {}) || hint.missing !== undefined)) out.push(bad(MCP.hint, "the WRONG_TOOL hint is the step of the operation alone: it repeats none of the arguments, which the tool never read, and has no missing (ATIP-0040 1.4)"))
     out.push(...envelopeProblems(sc, { cat, request: { operation, arguments: inner } }))
     return out
   }
@@ -4432,7 +4435,7 @@ function mcpExchange(ex: Exchange, cat: Catalog, ref: Reference, state: McpState
   if (notObject) {
     const given = toolArguments.arguments
     if (!err || err.code !== "INPUT_INVALID" || err.reason !== "NOT_OBJECT" || err.refused !== true) out.push(bad(MCP.notObject, "an `arguments` that is not an object is INPUT_INVALID, reason NOT_OBJECT, refused"))
-    else if (given === null ? err.received !== undefined : !same(err.received, given)) out.push(bad(MCP.notObjectReceived, "NOT_OBJECT carries received, the value given, unless it is null"))
+    else if (err.received !== undefined) out.push(bad(MCP.notObjectEcho, "NOT_OBJECT carries no received: the value given is not repeated (ATIP-0006 1.1)"))
     out.push(...envelopeProblems(sc, { cat, request: { operation: String(operation), arguments: {} } }))
     return out
   }

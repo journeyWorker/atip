@@ -267,11 +267,7 @@ pub fn identifiers(
         let Some(Value::String(text)) = value else {
             continue;
         };
-        let refuse = |why: String| {
-            invalid("INVALID_VALUE", why)
-                .argument(name)
-                .received(text.as_str())
-        };
+        let refuse = |why: String| invalid("INVALID_VALUE", why).argument(name);
         if !matches_id_pattern(text) {
             out.push(refuse(format!("{name} matches ^[A-Za-z0-9._~:@-]+$")));
         } else if !is_identifier(text) {
@@ -282,7 +278,7 @@ pub fn identifiers(
                 .contains(&text.as_str())
         }) {
             out.push(refuse(format!(
-                "{name} {text} is the verb of an action on {scope}"
+                "{name} is the verb of an action on {scope}"
             )));
         }
     }
@@ -378,10 +374,11 @@ fn condition<'d>(
                     .expected(declared),
                 );
             } else if !fits(field, scalar) {
-                out.push(
-                    invalid_at(trail, at, format!("the value is no value of {name}"))
-                        .received(scalar.clone()),
-                );
+                out.push(invalid_at(
+                    trail,
+                    at,
+                    format!("the value is no value of {name}"),
+                ));
             }
             return;
         }
@@ -401,7 +398,7 @@ fn condition<'d>(
             out.push(
                 invalid(
                     "OPERATOR_NOT_ALLOWED",
-                    format!("{operator} is no operator of {name}"),
+                    format!("an operator that is none of those of {name}"),
                 )
                 .field(trail.pointer(here))
                 .expected(declared.iter().cloned())
@@ -432,12 +429,7 @@ fn condition<'d>(
             _ => (!fits(field, operand)).then(|| format!("{operator} takes one value of {name}")),
         };
         if let Some(why) = why {
-            let error = invalid_at(trail, here, why);
-            out.push(if operand.is_object() || operand.is_array() {
-                error
-            } else {
-                error.received(operand.clone())
-            });
+            out.push(invalid_at(trail, here, why));
         }
     }
 }
@@ -523,12 +515,9 @@ fn filter_errors(query: &Value, filter: &Value, root: &str, out: &mut Vec<Error>
                         .field(trail.pointer(here)),
                     ),
                     _ => out.push(
-                        invalid(
-                            "OPERATOR_NOT_ALLOWED",
-                            format!("{key} is none of $and, $or, $not"),
-                        )
-                        .field(trail.pointer(here))
-                        .expected(LOGICAL),
+                        invalid("OPERATOR_NOT_ALLOWED", "a $ key is none of $and, $or, $not")
+                            .field(trail.pointer(here))
+                            .expected(LOGICAL),
                     ),
                 }
                 continue;
@@ -538,7 +527,7 @@ fn filter_errors(query: &Value, filter: &Value, root: &str, out: &mut Vec<Error>
                 None => {
                     let suggestions = nearest(key, &names);
                     out.push(
-                        invalid("UNKNOWN_FIELD", format!("{key} is no queryable field"))
+                        invalid("UNKNOWN_FIELD", "a key is no queryable field")
                             .field(trail.pointer(here))
                             .expected(names.iter().cloned())
                             .suggestions(suggestions),
@@ -576,15 +565,13 @@ pub fn profile(catalog: &Catalog, query: &Value, arguments: QueryArguments<'_>) 
             if !sortable.iter().any(|name| name == path) {
                 let suggestions = nearest(path, &sortable);
                 out.push(
-                    invalid("SORT_NOT_ALLOWED", format!("{path} is not sortable"))
+                    invalid("SORT_NOT_ALLOWED", "a path of sort is not sortable")
                         .field(at)
                         .expected(sortable.iter().cloned())
                         .suggestions(suggestions),
                 );
             } else if !seen.insert(path) {
-                out.push(
-                    invalid("INVALID_VALUE", format!("{path} appears twice in sort")).field(at),
-                );
+                out.push(invalid("INVALID_VALUE", "a path appears twice in sort").field(at));
             }
         }
     }
@@ -619,7 +606,7 @@ fn include_errors(
         out.push(
             invalid(
                 "RELATION_NOT_ALLOWED",
-                format!("{name} is no relation of the collection"),
+                "a key of include is no relation of the collection",
             )
             .field(at(&[]))
             .expected(relations.iter().cloned())
@@ -634,7 +621,7 @@ fn include_errors(
     for key in members.keys() {
         if !RELATION_OPTIONS.contains(&key.as_str()) {
             out.push(
-                invalid("INVALID_VALUE", format!("{key} is no option of a relation"))
+                invalid("INVALID_VALUE", "a key is no option of a relation")
                     .field(at(&[key]))
                     .expected(RELATION_OPTIONS),
             );
@@ -666,13 +653,9 @@ fn include_errors(
                 .expected(["fields"]),
             );
         } else if !is_integer(limit) || limit.as_f64().is_some_and(|limit| limit < 1.0) {
-            let error =
-                invalid("INVALID_VALUE", "limit is an integer of at least 1").field(at(&["limit"]));
-            out.push(if limit.is_object() || limit.is_array() {
-                error
-            } else {
-                error.received(limit.clone())
-            });
+            out.push(
+                invalid("INVALID_VALUE", "limit is an integer of at least 1").field(at(&["limit"])),
+            );
         }
     }
     match members.get("fields") {
@@ -690,10 +673,9 @@ fn include_errors(
                         out.push(
                             invalid(
                                 "INVALID_VALUE",
-                                format!("{path} is not selectable on {name}"),
+                                format!("a path is not selectable on {name}"),
                             )
                             .field(field)
-                            .received(path)
                             .expected(selectable.iter().cloned())
                             .suggestions(suggestions),
                         );
@@ -736,26 +718,24 @@ pub fn max_limits(query: &Value, arguments: QueryArguments<'_>) -> Vec<Error> {
             (Some(value), Some(max)) => value > max,
             _ => false,
         };
-    let refuse = |field: String, max: &Value, value: &Value| {
+    let refuse = |field: String, max: &Value| {
         invalid("INVALID_VALUE", format!("limit is at most {max}"))
             .field(field)
-            .received(value.clone())
             .expected([max.to_string()])
     };
     let mut out = Vec::new();
     let max = &query["limits"]["maxLimit"];
-    if let Some(limit) = arguments.limit.filter(|limit| over(Some(limit), max)) {
-        out.push(refuse("/limit".into(), max, limit));
+    if arguments.limit.is_some_and(|limit| over(Some(limit), max)) {
+        out.push(refuse("/limit".into(), max));
     }
     if let Some(Value::Object(include)) = arguments.include {
         for declared in list(&query["relations"]) {
             let name = name_of(declared);
             let limit = include.get(name).and_then(|options| options.get("limit"));
-            if let Some(limit) = limit.filter(|limit| over(Some(limit), &declared["maxLimit"])) {
+            if limit.is_some_and(|limit| over(Some(limit), &declared["maxLimit"])) {
                 out.push(refuse(
                     pointer(["include", name, "limit"]),
                     &declared["maxLimit"],
-                    limit,
                 ));
             }
         }

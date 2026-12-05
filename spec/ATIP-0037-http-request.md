@@ -11,6 +11,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how an operation becomes an HTTP request: method and path, where each argument travels, how a caller renders a step, and what a URL never carries, moved from the HTTP binding and the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D64-id-admits-colon-and-at.md, summary: "an `id` and a `parent` travel in a path segment unencoded and match `^[A-Za-z0-9._~:@-]+$`; a client renders `:` and `@` of a segment as they are"}
   - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the rule that a secret never travels in a URL or an `Idempotency-Key` header, and is never an item `id`, a `parent` id, a `cursor` or a `planDigest`, is stated at L0"}
+  - {rev: "4.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "every `401 Unauthorized` (`AUTHENTICATION_REQUIRED`, any reason) is exempt from `Accept-Query`, no longer only the reason `MISSING`: ATIP-0038 1 answers a `401` at step 1 before the route resolves, and the methods of a route would leak its shape"}
 ---
 
 # ATIP-0037: HTTP request
@@ -91,8 +92,11 @@ the segments from left to right against the HTTP catalog using the collision rul
 `required: true` body argument, and accepts `QUERY` unless the operation declares no body arguments at all (an operation
 that takes only `id`, `parent` and control arguments, such as a `get` on a collection without `query.relations`, takes
 only `GET`, `HEAD` and `OPTIONS`). Every response (2xx, 304, 4xx or 5xx, `OPTIONS` included) from a route that accepts
-`QUERY`—except a `401 Unauthorized` response with `reason: "MISSING"` (ATIP-0017 2.1)—MUST carry the header
-`Accept-Query: application/json` (an RFC 9651 Structured Field List, RFC 10008 §3).
+`QUERY`—except a `401 Unauthorized` response, `AUTHENTICATION_REQUIRED` with any reason (ATIP-0038 1 steps 1, 3 and 5)—MUST
+carry the header
+`Accept-Query: application/json` (an RFC 9651 Structured Field List, RFC 10008 §3). A `401` carries none, whatever its
+reason: the credential is judged at step 1 of ATIP-0038 1 before the route is resolved, so advertising the methods of a
+route would leak its shape to a request that is not allowed to know it.
 
 2.3. **`OPTIONS`.** Every route that serves one or more operations (and every discovery route of ATIP-0052 1) accepts
 `OPTIONS` in the order of ATIP-0038 1 (Table T10) and responds with HTTP `204 No Content`, `Allow` listing every method that
