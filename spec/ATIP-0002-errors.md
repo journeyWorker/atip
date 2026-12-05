@@ -10,7 +10,7 @@ registers: [catalog-rules, conditions, core-codes, meta-members]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: errors, moved from the core without a change of rule"}
-  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D66-batch-element-field.md, summary: "a CLI batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; a document that is neither an object nor an array keeps `\"\"`"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, decision: decisions/D66-batch-element-field.md, summary: "a CLI batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; a document that is neither an object nor an array keeps `\"\"`"}
 ---
 
 # ATIP-0002: Errors

@@ -4,7 +4,7 @@
     "name": "atip-status",
     "version": "1.1.0"
   },
-  "inputsDigest": "d32d83b891d893269a56b6ba38fa179fc083b25a8a41fc4ceeceed78a221daed",
+  "inputsDigest": "6ea61e2fcfbc3479655b37bd44ef7b8d13827f08927961a5529ebc1aecdf3f41",
   "readingGuide": [
     "- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked. `안 쓰임` (no app reaches it) does not apply to a specification.",
     "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",

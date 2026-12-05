@@ -6,7 +6,7 @@
 //! 1. **Read and frame** `--input <JSON|FILE|->` ([`frame`], ATIP-0034 1 and 2, ATIP-0047 1.1): `input.maxBytes` before parsing
 //!    (`INPUT_TOO_LARGE`, `TOO_MANY_BYTES`), then `EMPTY`, `UNREADABLE`, `STDIN_TTY`, `NOT_JSON`, `NOT_OBJECT`,
 //!    `BATCH_UNSUPPORTED` or `CONTROL_IN_DOCUMENT` (`INPUT_INVALID`), a batch over `input.maxItems` `TOO_MANY_ITEMS`,
-//!    all with `field` `""` except where a member or item is at fault (`/<key>`, `/<index>/…`). `--input` given twice is
+//!    all with `field` `""` except where a member or item is at fault (`/<key>`, `/<index>`, `/<index>/…`). `--input` given twice is
 //!    `SYNTAX`.
 //! 2. **Parse argv** ([`argv_document`]): only the values the command line gave, each argument named with
 //!    [`id::clap_argument_name`] and typed by its `valueType` (ATIP-0033 2.3): an integer word is
