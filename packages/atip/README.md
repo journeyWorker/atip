@@ -8,7 +8,7 @@ registries and the OpenAPI 3.2.1 document from those declarations, and serves th
 the CLI (`runCli`, `acme members list`), HTTP (`fetchHandler`, `GET /v1/members`) and MCP (`mcpHandler`, three tools
 named by effect: `read`, `write`, `destructive`) bindings.
 
-**Status: 0.4.0.** 0.3.0 cut over from `atip/1` to `atip/2`; no `atip/1` API remains in the package. Tools on `atip/1`
+**Status: 0.4.1.** 0.3.0 cut over from `atip/1` to `atip/2`; no `atip/1` API remains in the package. Tools on `atip/1`
 stay on `@journeykit/atip` 0.1.
 
 ## Install
