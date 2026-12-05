@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+use crate::bundle;
 use crate::doc::{Binding, ValueType};
 use crate::error::{pointer_tokens, Error};
 use crate::id;
@@ -400,7 +401,7 @@ fn where_layers(
 }
 
 /// The keywords whose value is one schema.
-const SCHEMA_KEYWORDS: [&str; 11] = [
+pub(crate) const SCHEMA_KEYWORDS: [&str; 11] = [
     "items",
     "additionalProperties",
     "contains",
@@ -414,9 +415,9 @@ const SCHEMA_KEYWORDS: [&str; 11] = [
     "contentSchema",
 ];
 /// The keywords whose value is a list of schemas.
-const LIST_KEYWORDS: [&str; 4] = ["allOf", "anyOf", "oneOf", "prefixItems"];
+pub(crate) const LIST_KEYWORDS: [&str; 4] = ["allOf", "anyOf", "oneOf", "prefixItems"];
 /// The keywords whose value maps names to schemas.
-const MAP_KEYWORDS: [&str; 4] = [
+pub(crate) const MAP_KEYWORDS: [&str; 4] = [
     "properties",
     "patternProperties",
     "$defs",
@@ -1415,6 +1416,7 @@ impl Catalog {
     pub fn openapi(&self) -> Value {
         let mut paths = Map::new();
         let mut components = Map::new();
+        let mut contract = BTreeSet::new();
         components.insert(
             "FailureProblem".into(),
             json!({"type": "object", "required": ["type", "title", "status", "detail", "ok", "error", "meta"],
@@ -1429,7 +1431,8 @@ impl Catalog {
                 continue;
             };
             let target = |name: &str| format!("#/components/schemas/{id}.{name}");
-            for (name, schema) in self.surface_schemas(operation, answer, &target) {
+            for (name, mut schema) in self.surface_schemas(operation, answer, &target) {
+                bundle::rewrite(&mut schema, &mut contract);
                 components.insert(format!("{id}.{name}"), schema);
             }
             let stream = list(&operation["outputs"])
@@ -1532,10 +1535,12 @@ impl Catalog {
                 }
                 document.insert("parameters".into(), Value::Array(params));
                 if has_body {
+                    let mut body = body_input(input, item, &target);
+                    bundle::rewrite(&mut body, &mut contract);
                     document.insert(
                         "requestBody".into(),
                         json!({"required": true, "content": {"application/json": {
-                            "schema": body_input(input, item, &target)}}}),
+                            "schema": body}}}),
                     );
                 }
                 let mut statuses: Vec<u16> =
@@ -1558,6 +1563,7 @@ impl Catalog {
                 path_item[method] = Value::Object(document);
             }
         }
+        components.extend(bundle::components(contract));
         let guides = if self.level() == "L2" {
             "; the guides are the operations skills.list and skills.get"
         } else {

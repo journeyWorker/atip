@@ -11,7 +11,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0001` | 2.0 | draft | Response envelope |
 | `ATIP-0002` | 2.0 | draft | Errors |
 | `ATIP-0003` | 1.0 | draft | Warnings |
-| `ATIP-0004` | 3.0 | draft | Versions |
+| `ATIP-0004` | 3.1 | draft | Versions |
 | `ATIP-0005` | 1.0 | draft | Caller tolerance |
 | `ATIP-0006` | 1.0 | draft | Redaction |
 | `ATIP-0007` | 1.0 | draft | Caller identity |
@@ -59,7 +59,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0049` | 1.0 | draft | HTTP Idempotency-Key header |
 | `ATIP-0050` | 1.0 | draft | HTTP streams |
 | `ATIP-0051` | 1.0 | draft | HTTP accepted work |
-| `ATIP-0052` | 1.0 | draft | Derived OpenAPI document |
+| `ATIP-0052` | 2.0 | draft | Derived OpenAPI document |
 | `ATIP-0053` | 1.0 | draft | MCP Skills extension |
 | `ATIP-0054` | 1.0 | draft | MCP progress notifications |
 | `ATIP-0055` | 1.0 | draft | MCP Tasks extension |

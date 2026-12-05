@@ -22,6 +22,7 @@
 - 2026-12-05 · ATIP-0041@2.0 · paging a plan: `limit`, `cursor`, `all` and `fields` on a preview or a commit shape only what the answer lists; a commit carries out the whole plan its `planDigest` covers, and accepts the cursor its commit step repeats (issue #90) (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0047@3.0 · a batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `"/<index>"` of the first such element, no longer `""`; an element of an NDJSON batch is any JSON value (author atip-COL; reviewer Pr86Review; decision decisions/D66-batch-element-field.md)
 - 2026-12-05 · ATIP-0047@2.0 · the refusal of a batch passed to an operation that declares no batch input, and the rule that an operation has a batch output and `input.maxItems` exactly when it declares `input.batch`, say "At L1": they bind the operation and its catalog entry, not only a tool that offers batches (author atip-COL; reviewer Spec2Review; decision decisions/D63-level-is-per-sentence.md)
+- 2026-12-05 · ATIP-0052@2.0 · the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are open components atip.<file>.<def> in a typed profile, no $ref names a published $id, and no collection or root operation is named atip; a client generated from it is fully typed (issue #83) (author atip-COL; reviewer Pr86Review)
 - 2026-12-03 · ATIP-0001@1.0 · first numbered draft: response envelope, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0002@1.0 · first numbered draft: errors, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
 - 2026-12-03 · ATIP-0003@1.0 · first numbered draft: warnings, moved from the core without a change of rule (author atip-COL; reviewer Spec2Review)
@@ -87,5 +88,6 @@
 
 ## Minor changes
 
+- 2026-12-05 · ATIP-0004@3.1 · 2.5.1: the site serves a copy of each published schema at its $id, and no client depends on it; the derived OpenAPI document (ATIP-0052) carries the contract's schemas it names as components, a client-generation view beside the published schemas (issue #83) (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0009@1.1 · the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say "At Lx"; the prose columns of the core's former table (what each level adds on each binding) are dropped, since the generated table lists the specifications and sentences of each level; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table (author atip-COL; reviewer Pr86Review; decision decisions/D63-level-is-per-sentence.md)
 - 2026-12-05 · ATIP-0028@2.1 · the arguments a cursor does not bind are the six control arguments, `commit` and `planDigest` included, as ATIP-0019 4.2 already says (issue #90) (author atip-COL; reviewer Pr86Review)

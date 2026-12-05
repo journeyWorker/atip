@@ -2,6 +2,7 @@
  * HTTP statuses (ATIP-0014 Table T3) and the derived OpenAPI 3.2.1 document (ATIP-0052 1): a pure function of
  * the HTTP catalog, its paths and component schemas in catalog order.
  */
+import { contractComponents, rewriteContractRefs, type Wanted } from "./bundle.ts";
 import { type Catalog, type CatalogOperation, impliedCodes } from "./catalog.ts";
 import { conditionOf } from "./codes.ts";
 import { type FieldsDeclaration, refName, relaxSchemas, walkRefs } from "./fields.ts";
@@ -169,6 +170,7 @@ const failureStatuses = (catalog: Catalog, operation: CatalogOperation, hasBody:
 /** The OpenAPI 3.2.1 document of an HTTP catalog (ATIP-0052 1). */
 export const openApi = (catalog: Catalog): JsonObject => {
   const paths: Record<string, Record<string, Json>> = {};
+  const contract: Wanted = new Map();
   const schemas: Record<string, Json> = {
     FailureProblem: {
       type: "object",
@@ -188,7 +190,10 @@ export const openApi = (catalog: Catalog): JsonObject => {
   for (const [id, operation] of catalog.operations) {
     const document = operation.document;
     const target = (name: string) => `#/components/schemas/${id}.${name}`;
-    for (const [name, schema] of Object.entries(surfaceSchemas(operation, target))) schemas[`${id}.${name}`] = schema;
+    for (const [name, schema] of Object.entries(surfaceSchemas(operation, target))) {
+      rewriteContractRefs(schema, contract);
+      schemas[`${id}.${name}`] = schema;
+    }
     const outputs = document["outputs"] as ReadonlyArray<JsonObject>;
     const stream = outputs.find((output) => output["kind"] === "stream");
     if (stream !== undefined)
@@ -213,7 +218,9 @@ export const openApi = (catalog: Catalog): JsonObject => {
       const left = ((copy["required"] as ReadonlyArray<string> | undefined) ?? []).filter((name) => !outside.includes(name));
       if (left.length === 0) delete copy["required"];
       else copy["required"] = left;
-      return rewriteRefs(copy, target);
+      const body = rewriteRefs(copy, target);
+      rewriteContractRefs(body, contract);
+      return body;
     };
     const data = outputs.map((output) => ({ $ref: target(refName(output["schemaRef"] as string)) }));
     const dataSchema: Json = data.length === 1 ? (data[0] as Json) : { oneOf: data };
@@ -266,6 +273,7 @@ export const openApi = (catalog: Catalog): JsonObject => {
       };
     }
   }
+  Object.assign(schemas, contractComponents(contract));
   const guides = catalog.level === "L2" ? "; the guides are the operations skills.list and skills.get" : "";
   return {
     openapi: "3.2.1",

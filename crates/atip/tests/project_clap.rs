@@ -438,3 +438,23 @@ fn a_table_row_cannot_make_the_id_of_an_operation_on_an_item_optional() {
     );
     assert!(words.contains("ATIP-0018 1.5"), "{words}");
 }
+
+#[test]
+fn a_root_operation_named_atip_is_refused_since_its_components_would_be_the_contract_s() {
+    let root = Command::new("tool")
+        .subcommand(Command::new("atip").about("Runs"))
+        .subcommand(schema_command());
+    let problem = Table::new("tool", "0.1.0", Level::L1)
+        .schema_example("atip")
+        .op("atip", row())
+        .project(&root)
+        .expect_err("a refusal");
+    assert!(
+        matches!(&problem, Problem::Unsupported { operation, .. } if operation == "atip"),
+        "{problem}"
+    );
+    assert!(
+        problem.to_string().contains("ATIP-0052 1.1 item 5"),
+        "{problem}"
+    );
+}

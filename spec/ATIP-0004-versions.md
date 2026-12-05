@@ -12,6 +12,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: versions, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D60-minor-is-a-list-of-revisions.md, summary: "a minor of atip/2 is a fixed list of specification revisions; a closed list is written in the specification, an open one is generated into spec/MINORS.md"}
   - {rev: "3.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D62-no-patch-number.md, summary: "a contract version is MAJOR.MINOR: the patch number and its bullet are removed; an editorial change changes no minor"}
+  - {rev: "3.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "2.5.1: the site serves a copy of each published schema at its $id, and no client depends on it; the derived OpenAPI document (ATIP-0052) carries the contract's schemas it names as components, a client-generation view beside the published schemas (issue #83)"}
 ---
 
 # ATIP-0004: Versions
@@ -61,10 +62,15 @@ across every binding it serves, and emits nothing defined only in a later minor.
 tools; a caller that validates responses at run time reads them open (`additionalProperties: false` dropped and unknown
 listed strings handled as ATIP-0005 1.1 says).
 
-2.5.1. An `$id` is an identifier, not a location: nothing is served at the URL, and a client MUST NOT need to
-dereference one. A `$ref` to a published `$id` (`https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`) names that
-schema; a client resolves it from the copy of `schema/` that ships with its implementation of this contract version. A
-schema a tool references by any other `$id` is embedded in the `schemas` answer that references it (ATIP-0022 6.1).
+2.5.1. An `$id` is an identifier, not a location, and a client MUST NOT need to dereference one. The project's site
+serves a copy of each published schema at its `$id` (`https://atip.chorok.dev/2/<name>.schema.json`, D55); that is a
+convenience, and nothing in the contract depends on it. A `$ref` to a published `$id`
+(`https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`) names that schema; a client resolves it from the copy of
+`schema/` that ships with its implementation of this contract version. A schema a tool references by any other `$id` is
+embedded in the `schemas` answer that references it (ATIP-0022 6.1). The derived OpenAPI document (ATIP-0052 1.1 item 5)
+is the document for clients that are no implementation of this contract: it carries a copy of each schema of the
+contract it names, in a typed profile, in place of a `$ref` to its `$id`. That copy is a view for generating clients; the
+published schemas are what a validator reads.
 
 ## 3. Extension members
 

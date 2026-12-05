@@ -124,6 +124,54 @@ fn openapi_json_is_the_document_derived_from_the_http_catalog() {
     assert_eq!(http.openapi(), recorded["response"]["body"]);
 }
 
+/// Every `$ref` value of `value`, wherever it is.
+fn refs<'v>(value: &'v Value, found: &mut Vec<&'v str>) {
+    match value {
+        Value::Object(object) => {
+            for (key, member) in object {
+                match (key.as_str(), member.as_str()) {
+                    ("$ref", Some(reference)) => found.push(reference),
+                    _ => refs(member, found),
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                refs(item, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn the_derived_document_names_no_published_id_and_every_reference_resolves_in_it() {
+    let document = acme().project(Binding::Http, false).openapi();
+    let schemas = document["components"]["schemas"]
+        .as_object()
+        .expect("components.schemas");
+    assert!(
+        !document.to_string().contains("atip.chorok.dev"),
+        "a published $id is left in the derived document"
+    );
+    assert_eq!(
+        schemas["schema.SchemaAnswer"],
+        serde_json::json!({"$ref": "#/components/schemas/atip.catalog.data"})
+    );
+    assert_eq!(
+        schemas["skills.get.Guide"],
+        serde_json::json!({"$ref": "#/components/schemas/atip.guide"})
+    );
+    let mut found = Vec::new();
+    refs(&document, &mut found);
+    for reference in found {
+        let name = reference
+            .strip_prefix("#/components/schemas/")
+            .unwrap_or_else(|| panic!("{reference} leaves the document"));
+        assert!(schemas.contains_key(name), "{reference} dangles");
+    }
+}
+
 /// The envelope an exchange's response carries on its binding.
 fn envelope_of<'e>(binding: &str, exchange: &'e Value) -> Option<&'e Value> {
     let response = &exchange["response"];

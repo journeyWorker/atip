@@ -1036,6 +1036,72 @@ const STATUS_TEXT: Record<number, string> = {
   504: "The wait ran out of time",
 }
 
+// ---- the contract's own schemas in the derived document (ATIP-0052 1.1 item 5, ATIP-0004 2.5.1) ----
+type ContractRef = { stem: string; def: string | undefined }
+const contractName = (r: ContractRef): string => (r.def === undefined ? `atip.${r.stem}` : `atip.${r.stem}.${r.def}`)
+/** The schema a `$ref` names: a published `$id` (`home` unset), or, inside the file `home`, `#` or `#/$defs/<name>`. */
+function contractRef(ref: string, home?: string): ContractRef | undefined {
+  if (home !== undefined && ref === "#") return { stem: home, def: undefined }
+  const m = REF.exec(ref)
+  if (!m || (m[1] === undefined && m[2] === undefined)) return undefined
+  const stem = m[1] ?? home
+  return stem !== undefined && loaded.has(`${stem}.schema.json`) ? { stem, def: m[2] } : undefined
+}
+/** Every `$ref` of `schema` that names a published `$id` rewritten to its component, and what it named added to `wanted`. */
+function rewriteContractRefs(schema: J, wanted: Map<string, ContractRef>): void {
+  walkSchemas(schema as JO, (node) => {
+    const found = typeof node.$ref === "string" ? contractRef(node.$ref) : undefined
+    if (found === undefined) return
+    node.$ref = `#/components/schemas/${contractName(found)}`
+    wanted.set(contractName(found), found)
+  })
+}
+const SHAPE_KEYWORDS = ["properties", "$ref", "type", "items", "enum", "const", "additionalProperties"]
+/** `node` in the typed profile of ATIP-0052 1.1 item 5, in place: references name components, `not` and `propertyNames` are dropped, `additionalProperties: false` and `patternProperties` become `additionalProperties: true`, a `type` array of several types a `oneOf`, a constraint-only `allOf` branch is dropped. */
+function typedSchema(node: J | undefined, home: string, found: Map<string, ContractRef>): void {
+  if (!isObject(node)) return
+  delete node.not
+  delete node.propertyNames
+  if ("patternProperties" in node || node.additionalProperties === false) {
+    delete node.patternProperties
+    node.additionalProperties = true
+  }
+  const target = typeof node.$ref === "string" ? contractRef(node.$ref, home) : undefined
+  if (target !== undefined) {
+    node.$ref = `#/components/schemas/${contractName(target)}`
+    found.set(contractName(target), target)
+  }
+  for (const key of ["items", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else", "unevaluatedProperties", "unevaluatedItems", "contentSchema"]) typedSchema(node[key], home, found)
+  for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"]) for (const child of asList(node[key])) typedSchema(child, home, found)
+  for (const key of ["properties", "patternProperties", "$defs", "dependentSchemas"]) if (isObject(node[key])) for (const child of Object.values(node[key] as JO)) typedSchema(child, home, found)
+  if (Array.isArray(node.type) && node.type.filter((t) => t !== "null").length > 1) {
+    node.oneOf = node.type.map((type) => ({ type }))
+    delete node.type
+  }
+  if (Array.isArray(node.allOf)) {
+    const kept = node.allOf.filter((branch) => isObject(branch) && SHAPE_KEYWORDS.some((key) => key in branch))
+    if (kept.length === 0) delete node.allOf
+    else node.allOf = kept
+  }
+}
+/** The components of what `wanted` names and of every schema of the contract those refer to, in name order. */
+function contractComponents(wanted: Map<string, ContractRef>): JO {
+  const out: JO = {}
+  const todo = [...wanted.values()]
+  for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
+    const name = contractName(next)
+    if (name in out) continue
+    const doc = loaded.get(`${next.stem}.schema.json`)?.doc
+    const source = next.def === undefined ? (doc === undefined ? undefined : omit(doc, ["$schema", "$id", "$defs"])) : (doc?.$defs as JO | undefined)?.[next.def]
+    if (source === undefined) continue
+    const schema = clone(source) as JO
+    const found = new Map<string, ContractRef>()
+    typedSchema(schema, next.stem, found)
+    todo.push(...found.values())
+    out[name] = schema
+  }
+  return Object.fromEntries(Object.entries(out).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+}
 // ---- the derived OpenAPI 3.2.1 document (ATIP-0052 1) ----
 const ERROR_FRAGMENT: JO = {
   type: "object",
@@ -1127,6 +1193,7 @@ const OAS_SECTIONS = {
 /** The OpenAPI 3.2.1 document of a catalog: a pure function of it, in catalog order (ATIP-0052 1.1). */
 function deriveOpenApi(cat: Catalog): JO {
   const paths: JO = {}
+  const contract = new Map<string, ContractRef>()
   const schemas: JO = {
     FailureProblem: {
       type: "object",
@@ -1139,7 +1206,10 @@ function deriveOpenApi(cat: Catalog): JO {
     const op = cat.ops.get(id) as JO
     const answer = cat.schemas.get(id) as JO
     const target = (n: string) => `#/components/schemas/${id}.${n}`
-    for (const [name, schema] of Object.entries(surfaceSchemas(cat, op, answer, target))) schemas[`${id}.${name}`] = schema
+    for (const [name, schema] of Object.entries(surfaceSchemas(cat, op, answer, target))) {
+      rewriteContractRefs(schema, contract)
+      schemas[`${id}.${name}`] = schema
+    }
     const stream = asList(op.outputs).find((o): o is JO => isObject(o) && o.kind === "stream")
     if (stream) schemas[`${id}.StreamItem`] = streamItem(target(nameOfRef(String(stream.eventRef))), target(nameOfRef(String(stream.schemaRef))))
     const input = prop(answer.schemas, "Input") as JO
@@ -1164,6 +1234,7 @@ function deriveOpenApi(cat: Catalog): JO {
       walkSchemas(copy, (node) => {
         if (typeof node.$ref === "string" && node.$ref.startsWith("#/schemas/")) node.$ref = target(nameOfRef(node.$ref))
       })
+      rewriteContractRefs(copy, contract)
       return copy
     }
     const own = op.async !== undefined ? "202" : splitId(id).verb === "create" ? "201" : "200"
@@ -1191,6 +1262,7 @@ function deriveOpenApi(cat: Catalog): JO {
       item[method] = doc
     }
   }
+  Object.assign(schemas, contractComponents(contract))
   const named = cat.level === "L2" ? "; the guides are the operations skills.list and skills.get" : ""
   return {
     openapi: "3.2.1",
@@ -1872,6 +1944,7 @@ const CAT = {
   r3: rule("cat.r3-action-is-child"),
   r4: rule("cat.r4-collection-twice"),
   r5: rule("cat.r5-reserved-name"),
+  atipPrefix: rule("cat.atip-prefix-reserved"),
   r5Child: rule("cat.r5-skills-child-collection"),
   parentMissing: rule("cat.parent-missing"),
   parentNested: rule("cat.parent-has-parent"),
@@ -2208,10 +2281,14 @@ function collectionProblems(cat: Catalog, out: string[]): void {
     if (collection === undefined) {
       if (names.includes(verb)) out.push(bad(CAT.r1, `the root operation ${id} has the name of a collection (R1)`))
       if ((verb === "skills" || verb === "schema") && id !== "schema") out.push(bad(CAT.r5, `${id}: the root operation names schema and skills are reserved (R5)`))
+      if (verb === "atip") out.push(bad(CAT.atipPrefix, `${id}: a root operation is named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`))
     } else if (!names.includes(collection)) out.push(bad(CAT.collectionUndeclared, `${id}: its collection ${collection} is not in tree.collections (ATIP-0018 2)`))
     if (collection === "schema") out.push(bad(CAT.r5, `${id}: no collection is named schema (R5)`))
   }
-  for (const n of names) if (n === "schema") out.push(bad(CAT.r5, "a collection is named schema (R5)"))
+  for (const n of names) {
+    if (n === "schema") out.push(bad(CAT.r5, "a collection is named schema (R5)"))
+    if (n === "atip") out.push(bad(CAT.atipPrefix, "a collection is named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)"))
+  }
   for (const [i, c] of summaries.entries()) {
     const name = String(c.collection)
     const own = entries.filter((e) => splitId(String(e.operation)).collection === name)

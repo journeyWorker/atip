@@ -698,6 +698,12 @@ fn project(table: &Table, root: &Command) -> Result<Projection, Problem> {
             "`schema` is the root self-description operation, never a collection (ATIP-0018 1.3 R5)",
         ));
     }
+    if tree.collections.iter().any(|(name, _)| name == "atip") || ids.contains("atip") {
+        return Err(unsupported(
+            "atip",
+            "`atip` is no collection and no root operation: the components `atip.*` of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)",
+        ));
+    }
     if ids.contains("skills") {
         return Err(unsupported(
             "skills",

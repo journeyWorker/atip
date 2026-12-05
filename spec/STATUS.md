@@ -25,7 +25,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0001](ATIP-0001-envelope.md) | Response envelope | 돈다 | 9/9 | L0 | draft | mandatory | 2.0 |
 | [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 2.0 |
 | [ATIP-0003](ATIP-0003-warnings.md) | Warnings | 돈다 | 1/1 | L0 | draft | optional | 1.0 |
-| [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 3.0 |
+| [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 3.1 |
 | [ATIP-0005](ATIP-0005-caller-tolerance.md) | Caller tolerance | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0006](ATIP-0006-redaction.md) | Redaction | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0007](ATIP-0007-caller-identity.md) | Caller identity | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
@@ -79,7 +79,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0049](ATIP-0049-http-idempotency-key.md) | HTTP Idempotency-Key header | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
 | [ATIP-0050](ATIP-0050-http-streams.md) | HTTP streams | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
 | [ATIP-0051](ATIP-0051-http-accepted-work.md) | HTTP accepted work | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
-| [ATIP-0052](ATIP-0052-http-openapi.md) | Derived OpenAPI document | 확인 안 됨 | not cited | L1 | draft | mandatory | 1.0 |
+| [ATIP-0052](ATIP-0052-http-openapi.md) | Derived OpenAPI document | 확인 안 됨 | not cited | L1 | draft | mandatory | 2.0 |
 
 ## MCP binding
 
