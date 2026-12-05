@@ -27,7 +27,7 @@ versions are at the top.
   advisory of this check, with the operation and the pointer; the check never fails the level. The checker has 96
   rules, one more than 0.7.0 (ATIP-0052 1.1 item 5; issue #83).
 
-## TypeScript (unreleased)
+## TypeScript 0.4.3 (2026-12-05)
 
 - **`authenticate` may answer `{ failure }`: a credential that cannot be checked.** When the issuer's keys or a directory are
   down, `authenticate` returns `{ failure: IssuerDown.make({ message, retryAfter? }) }`, a `ToolFailure` of a code registered
