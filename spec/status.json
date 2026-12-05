@@ -1813,7 +1813,7 @@
             "status": "확인 안 됨",
             "level": "L0",
             "requirement": "optional",
-            "revision": "1.0",
+            "revision": "1.1",
             "part": "HTTP binding",
             "file": "ATIP-0017-http-authentication.md",
             "binds": [
@@ -1863,7 +1863,7 @@
             "status": "확인 안 됨",
             "level": "L0",
             "requirement": "mandatory",
-            "revision": "3.1",
+            "revision": "3.2",
             "part": "HTTP binding",
             "file": "ATIP-0038-http-request-order.md",
             "binds": [

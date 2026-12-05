@@ -27,6 +27,18 @@ versions are at the top.
   advisory of this check, with the operation and the pointer; the check never fails the level. The checker has 96
   rules, one more than 0.7.0 (ATIP-0052 1.1 item 5; issue #83).
 
+## TypeScript (unreleased)
+
+- **`authenticate` may answer `{ failure }`: a credential that cannot be checked.** When the issuer's keys or a directory are
+  down, `authenticate` returns `{ failure: IssuerDown.make({ message, retryAfter? }) }`, a `ToolFailure` of a code registered
+  on the tool whose condition is `UNAVAILABLE`. The request is answered `503` (the code's status, `Retry-After` when
+  `retryAfter` is given, `Cache-Control: no-store`), without `meta.operation` and without `WWW-Authenticate`, with the
+  `requestMeta` members, and `observe` sees it; on every route, an open route and the discovery routes included, so a request
+  that presents a credential is never taken for one without a caller. A failure of another code, of a code in no registry or
+  that is no `ToolFailure` is a defect: `500` `INTERNAL` with the fixed message, the value to `observe`'s `error`. A
+  `{ refused }` credential stays `401` (ATIP-0038 1.4, ATIP-0017 1.1). `fetchHandler` also sends `Retry-After` on any
+  `429`, `503` or `504` it raises itself when the failure has `retryAfter`.
+
 ## TypeScript 0.4.2 (2026-12-05)
 
 - **The preview step and hint of `PLAN_STALE` drop the `cursor`** of the commit request, as the crate does (ATIP-0041 1.3).

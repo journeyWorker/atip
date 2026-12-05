@@ -6,7 +6,7 @@
  * Events; `openapi.json`, `/schema/errors/{CODE}` and the RFC 9727 api-catalog are the discovery routes (ATIP-0015 2.1, ATIP-0052 1.2 and 1.3).
  */
 import type { CatalogOperation } from "./catalog.ts";
-import type { FailureDetails } from "./codes.ts";
+import { conditionOf, type FailureDetails, ToolFailure } from "./codes.ts";
 import { type Envelope, failureEnvelope, failureOf, schemaVersionOf, unresolved } from "./core.ts";
 import { splitFieldList } from "./fields.ts";
 import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
@@ -20,12 +20,19 @@ import type { Tool } from "./tool.ts";
 /**
  * Who sent a request (ATIP-0038 Table T10 step 1): a caller id; the details of `AUTHENTICATION_REQUIRED` for a credential presented
  * and not valid (reason `INVALID` or `EXPIRED`); or, for a request that presents none, the details (reason `MISSING`)
- * it is answered with where a caller is required.
+ * it is answered with where a caller is required; or a failure, when the credential cannot be judged because something the
+ * judgement needs is down (the keys of its issuer, a directory): a `ToolFailure` of a code registered on the tool whose
+ * condition is `UNAVAILABLE` (`Unavailable.make({ message, retryAfter })` of a defined error), answered with that code's
+ * status (`503`, `Retry-After` when `retryAfter` is given) and without `meta.operation`, never as a missing or an invalid
+ * credential. The caller reads the failure's `message` as written, so build it without the cause: no host name, address or
+ * secret (`the credential cannot be checked now`, not the error that was thrown). A failure of another code, of a code in no
+ * registry, or that is no `ToolFailure` is a defect: `500` `INTERNAL`.
  */
 export type Authentication =
   | { readonly caller: string }
   | { readonly refused: FailureDetails }
-  | { readonly missing: FailureDetails };
+  | { readonly missing: FailureDetails }
+  | { readonly failure: ToolFailure };
 
 /** The caching of the discovery answers (ATIP-0016 1): `schema`, `skills.list`, `skills.get` and the discovery routes. */
 export interface DiscoveryCache {
@@ -70,7 +77,13 @@ const EXTENSION_MEMBER = /^x-[a-z][a-z0-9-]*$/u;
 export interface FetchHandlerOptions {
   /** The URL path prefix the tool is served under (`/api`; `""` at the root). */
   readonly base?: string;
-  /** Reads a request's credential (ATIP-0007 1.1); without it the deployment takes no credential and serves every request. */
+  /**
+   * Reads a request's credential (ATIP-0007 1.1); without it the deployment takes no credential and serves every request. It
+   * is called for every request. When it cannot judge the credential (the issuer's keys, a directory are down) it answers
+   * `{ failure }`, a `ToolFailure` of a registered `UNAVAILABLE` code: the request is answered `503` with the code (ATIP-0038 1.4),
+   * not as a request without a caller; its `message` reaches the caller as written, so it names no host, address or secret. It
+   * does not throw for that: a throw is a defect, `500` `INTERNAL`.
+   */
   readonly authenticate?: (request: Request) => Authentication | Promise<Authentication>;
   /**
    * The operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), with
@@ -280,7 +293,10 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         operation === undefined ? "1.0" : schemaVersionOf(operation),
         failure,
       );
-      return respond(status ?? failureStatus(catalog, envelope["error"] as JsonObject), envelope, headers);
+      const error = envelope["error"] as JsonObject;
+      const answered = status ?? failureStatus(catalog, error);
+      const retry = (answered === 429 || answered === 503 || answered === 504) && typeof error["retryAfter"] === "number" ? { "retry-after": String(error["retryAfter"]) } : {};
+      return respond(answered, envelope, { ...retry, ...headers });
     };
     const syntax = (message: string, field: string, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status = 400) =>
       fail(failureOf("INPUT_INVALID", { message, reason: "SYNTAX", field }), operation, headers, status);
@@ -392,6 +408,13 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       return fail(failureOf("AUTHENTICATION_REQUIRED", authentication.refused), undefined, {
         "www-authenticate": bearer ? `${challenge}, error="invalid_token"` : challenge,
       });
+    if (authentication !== undefined && "failure" in authentication) {
+      // the credential could not be checked: the failure of a retryable code the tool registered, at step 1, with no caller and no operation
+      const { failure } = authentication;
+      if (!(failure instanceof ToolFailure) || !core.registry.has(failure.code) || conditionOf(failure.code) !== "UNAVAILABLE")
+        throw new Error("authenticate answered a failure that is no ToolFailure of a registered UNAVAILABLE code");
+      return fail(failure, undefined);
+    }
     const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
     const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
     const closed = missing !== undefined && [...catalog.operations.keys()].some((id) => !isOpen(missing, id));
