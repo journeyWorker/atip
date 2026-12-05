@@ -3,7 +3,7 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## Crate atip (unreleased)
+## Crate atip 0.6.0 (2026-12-05)
 
 - **The `id` of an operation on an item is required, and a table row cannot say otherwise.** The projection took an item
   operation whose `id` operand clap does not require (as `approaches/rust.md` 4 recommends) and whose row does not say
@@ -27,7 +27,7 @@ versions are at the top.
   A root operation or collection named `atip` is refused by the projection (`Problem::Unsupported`) and by the catalog
   rule `cat.atip-prefix-reserved`, since the components of its operations would begin with the contract's `atip.`.
 
-## Checker atip-check (unreleased)
+## Checker atip-check 0.7.0 (2026-12-05)
 
 - **`L0.http-order` cites the steps it judges.** `ATIP-0038` 1 steps 1, 3, 4, 6, 7, 9 and 10 (its L0 steps), not
   the whole table, which also holds the L1 route and reassembly steps and the L2 `Idempotency-Key` step. The judgement is
@@ -42,7 +42,7 @@ versions are at the top.
   `atip.*` of the derived OpenAPI document are the contract's, and an operation's components begin with its id
   (ATIP-0052 1.1 item 5; issue #83).
 
-## TypeScript (unreleased)
+## TypeScript 0.4.0 (2026-12-05)
 
 - **`defineTool` refuses an operation on an item whose `id` is optional.** A `sharedArgument("id", …)` that is not
   required, on `get`, `update`, `delete` or an action `on: "item"`, built and declared an optional `id`; it now throws,
