@@ -221,6 +221,54 @@ Each adapter translates between its wire transport and `tool.handle(binding, { o
   return the envelope in both `result.structuredContent` and `result.content[0].text`, with
   `isError: envelope.ok !== true`. `renderMcpStep(catalog, step)` renders a step into that call.
 
+### 2.3 Authorization, request members, observation and the bound of a body
+
+**`authorize`.** A deployment that asks an authorization service about every request (the caller, the operation, the
+resource) needs that question asked in one place that no binding and no operation can skip. `defineTool({ authorize })` is
+that place. `handle` calls it after the input document passed validation (ATIP-0038 Table T10 step 11, ATIP-0024 1.1
+steps 2-3) and before any code of the operation: before the `context` resolver, before an idempotency key is reserved, before
+a handler, a stream or accepted work starts. It is given `{ operation, binding, caller?, request, arguments }`: the
+`ContextRequest` plus `arguments`, the validated document with its defaults, which is what the handler would receive.
+`handleBatch` asks it for every item, in order, before any item runs, as it validates every item before any runs, so a
+refused item leaves nothing written and the failure names the item (`field` `/<index>`). `runCli`, `fetchHandler` and
+`mcpHandler` all go through `handle` and `handleBatch`, and so does a monitor called by accepted work.
+
+The answer is `undefined` to proceed, or a `ToolFailure` of a code in the tool's registry (`Denied.make({ message })` of a
+defined error the operations list in `errors`). A refusal is an operation-level failure (ATIP-0002), after validation:
+its envelope, HTTP status (ATIP-0014 Table T3: a `DENIED` code is `403`), MCP result and CLI exit (`2` for a refusal) are
+those of a handler that refused before any effect. The spec needs no change: the order of ATIP-0038 and the failure model
+of ATIP-0002 already hold it.
+
+Nothing but `undefined` proceeds. A throw or a rejection of `authorize` is `INTERNAL` (message `an unexpected defect: ...`, as
+for a handler that throws; `500`, exit `1`); so is no answer within `authorizeTimeout` ms (optional; when set, a slower
+answer is a failure, and the late answer is dropped and runs nothing), an answer that is no `ToolFailure`, and a failure
+of a code in no registry. `INTERNAL` is the one core code for this: ATIP-0002 4.1 has no core
+`UNAVAILABLE`, only the condition, which a tool names itself (`AUTHZ_UNAVAILABLE`). A tool that wants a `503` when its
+authorization service is unreachable catches that error in `authorize` and returns its own `*_UNAVAILABLE` failure; the
+core's `INTERNAL` is the net under it, never a way through. The discovery builtins `schema`, `skills.list` and
+`skills.get` are not passed to `authorize` unless `authorizeDiscovery: true`. `tool.authorizes` says whether the tool has
+an `authorize`, so a host can refuse to start without one. `authorizeTimeout` and `authorizeDiscovery` without `authorize`
+are refused by `defineTool`.
+
+**`fetchHandler({ requestMeta, observe })`.** `requestMeta(request)` returns `x-` members that the handler adds to the
+`meta` of every envelope and problem of that request, a stream's `end` result included (`meta` allows the extension
+members `^x-[a-z][a-z0-9-]*$`, ATIP-0001 1.5): `x-request-id` from a header, say. A function's keys cannot be checked when
+the handler is defined, so a key outside the pattern, or a throw, answers that request `500` `INTERNAL` without the members and
+is observed. `observe(event)` is called once per request when its response is built (when the stream ended, for a stream),
+with `{ request, operation?, status, code?, error? }`: the access log. `operation` is there once the route and method select
+one, `code` is the `error.code` of a failure envelope, and `error` is the first value a handler, `context` resolver,
+`authorize`, `authenticate` or `requestMeta` threw, which the answer reduces to `INTERNAL`: the defect log. `observe`
+cannot change the response. A throw of `observe` is not swallowed silently and not rethrown (a rejection would lose the
+response the caller is owed): it is written to `console.error` and the response goes out. A throw of `authenticate` is
+answered `500` `INTERNAL` (ATIP-0038 1.2) and observed, not left to the host.
+
+**The bound of a body.** ATIP-0019 6.1 bounds every request body at L0; once a tool serves operation documents the bound
+is the operation's `input.maxBytes` (ATIP-0022 5.1 requires it in every operation document). An operation that declares no
+`maxBytes` has `65536`, applied by `buildCatalog`, and the discovery builtins `4096`; so no operation is unbounded and
+the package has no separate tool-wide bound. `fetchHandler` refuses a declared `Content-Length` over it before reading, and
+reads a body without one to at most the chunk that passes it (`413`, `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`); the CLI
+checks the `--input` source and `handle` the document's own size against the same value.
+
 ## 3. How protocol exchanges map onto handler results
 
 Handlers return an `Effect` yielding either raw output `data` or `answer(data, extras)` (`Answer<D>`), or failing with a

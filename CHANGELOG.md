@@ -26,6 +26,24 @@ versions are at the top.
 ## TypeScript (unreleased)
 
 - **The preview step and hint of `PLAN_STALE` drop the `cursor`** of the commit request, as the crate does (ATIP-0041 1.3).
+- **`defineTool({ authorize })`: one authorization check, before every operation, on every binding.** The core asks
+  `authorize({ operation, binding, caller?, request, arguments })` after the input document passed validation
+  (ATIP-0038 Table T10 step 11) and before any code of the operation: before the `context` resolver, an idempotency key, a
+  handler, a stream or accepted work; on a CLI batch for every item before any item runs. It answers `undefined` to
+  proceed or a `ToolFailure` of a code in the tool's registry, which is the envelope, HTTP status, MCP result and CLI exit
+  of a handler that refused before any effect. It fails closed: a throw, a rejection, no answer within the new
+  `authorizeTimeout` (ms), any other answer and a failure of a code in no registry answer `INTERNAL`, and the operation does not
+  run. `schema`, `skills.list` and `skills.get` are not passed to it unless `authorizeDiscovery: true`; `tool.authorizes`
+  says whether a tool has the hook. `RequestContext.defect` receives the value a handler, resolver or `authorize`
+  threw. `AuthorizeRequest` and `AuthorizeAnswer` are exported.
+- **`fetchHandler({ requestMeta, observe })`.** `requestMeta(request)` returns `x-` members added to the `meta` of every
+  envelope and problem of the request (a key outside `^x-[a-z][a-z0-9-]*$` answers `500` `INTERNAL`); `observe(event)` is
+  called once per response with the operation, status, `error.code` and, for a defect, the value thrown, and cannot change the
+  response (its own throw goes to `console.error`). A throw of `authenticate` is now answered `500` `INTERNAL` instead of
+  rejecting the handler (ATIP-0038 1.2). `Observation` is exported.
+- **The body bound is documented:** an operation that declares no `maxBytes` has `65536`, applied to every HTTP body, MCP
+  call and CLI `--input` (ATIP-0019 6.1, ATIP-0022 5.1); no operation is unbounded. A test holds a chunked body without
+  `maxBytes` to it.
 
 ## TypeScript 0.4.1 (2026-12-05)
 
