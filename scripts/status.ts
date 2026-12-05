@@ -31,7 +31,7 @@ const minorsFile = "spec/MINORS.md"
 const cargoFile = "Cargo.toml"
 const npmFile = "packages/atip/package.json"
 const fixtureFile = "crates/atip-check/tests/self/atip.fixture.json"
-const generatedBy = { name: "atip-status", version: "1.1.0" }
+const generatedBy = { name: "atip-status", version: "2.0.0" }
 // The canon this repository is on, and the `statusVersion` of its `canon status --json` that this collector reads.
 const canonVersion = "0.49.0"
 const canonStatusVersion = 4

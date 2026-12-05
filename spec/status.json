@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "generatedBy": {
     "name": "atip-status",
-    "version": "1.1.0"
+    "version": "2.0.0"
   },
   "readingGuide": [
     "- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked. `안 쓰임` (no app reaches it) does not apply to a specification.",

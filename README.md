@@ -267,8 +267,10 @@ goes to the dist-tag `next`. The workflows are in `.github/workflows/`.
 
 A release PR also refreshes the verification numbers of the status: `bun scripts/status.ts --run` builds the checker, runs
 it against `atip` as the CI job does, refuses a run that did not pass and stores the result in `spec/status.json` (then
-it does what `--write` does). A PR that changes specifications runs `bun scripts/status.ts --write`, which builds nothing
-and asks canon only when a canon file changed. `scripts/validate.sh` asks for neither the run nor a build.
+it does what `--write` does). A PR that changes what the status shows (a header, `spec/MINORS.md` or a manifest) runs
+`bun scripts/status.ts --write`, which builds nothing and asks canon only when a canon file changed; an edit of a
+specification's body changes nothing the status shows and needs no run. `scripts/validate.sh` asks for neither the run nor
+a build.
 
 ## The checker's own claim
 
