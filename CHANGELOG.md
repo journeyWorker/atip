@@ -3,7 +3,7 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## Crate atip (unreleased)
+## Crate atip 0.6.0 (2026-12-05)
 
 - **The `id` of an operation on an item is required, and a table row cannot say otherwise.** The projection took an item
   operation whose `id` operand clap does not require (as `approaches/rust.md` 4 recommends) and whose row does not say
@@ -18,16 +18,19 @@ versions are at the top.
 - **The derived OpenAPI document is self-contained and typed.** `Catalog::openapi` no longer leaves a `$ref` to a published
   `$id` (the answers of `schema` and `skills.get` were `https://atip.chorok.dev/2/catalog.schema.json#/$defs/data` and
   `…/guide.schema.json`, which a generic OpenAPI tool cannot resolve): it holds the contract's schemas it names, and those
-  they refer to, as the components `atip.<file>.<def>` (`atip.catalog.data`, `atip.guide`), with `additionalProperties:
-  false` and `patternProperties` turned into `additionalProperties: true` (a client ignores a member it does not know), `not` and `propertyNames` dropped, a `type` array of several types turned into
-  a `oneOf` and the constraint-only branches of an `allOf` dropped. A client generated from the document (swagger_parser
-  2.4.0 for Dart) comes out with `SchemaSchemaAnswer`, the catalog data and `Guide` as typed classes. The schemas of
+  they refer to, as the components `atip.<file>.<def>` (`atip.catalog.data`, `atip.guide`), with
+  `additionalProperties: false` and `patternProperties` turned into `additionalProperties: true` (a client ignores a
+  member it does not know), `not` and `propertyNames` dropped, a `type` array of several types turned into a `oneOf`
+  and the constraint-only branches of an `allOf` dropped. A client generated from the document (swagger_parser 2.4.0
+  for Dart) comes out with `SchemaSchemaAnswer`, the catalog data and `Guide` as typed classes. The schemas of
   `schema/` and the `schemas` answer are unchanged, and an operation's own schemas are copied as before (ATIP-0052 1.1
   and ATIP-0004 2.5.1, at revisions 2.0 and 3.1; issue #83). The document of acme grows from 67 to 130 components.
-  A root operation or collection named `atip` is refused by the projection (`Problem::Unsupported`) and by the catalog
-  rule `cat.atip-prefix-reserved`, since the components of its operations would begin with the contract's `atip.`.
+  The check `oas.components` compares a served document with this derivation, so a tool that still serves the
+  published `$id` references fails it. A root operation or collection named `atip` is refused by the projection
+  (`Problem::Unsupported`) and by the catalog rule `cat.atip-prefix-reserved`, since the components of its operations
+  would begin with the contract's `atip.`.
 
-## Checker atip-check (unreleased)
+## Checker atip-check 0.7.0 (2026-12-05)
 
 - **`L0.http-order` cites the steps it judges.** `ATIP-0038` 1 steps 1, 3, 4, 6, 7, 9 and 10 (its L0 steps), not
   the whole table, which also holds the L1 route and reassembly steps and the L2 `Idempotency-Key` step. The judgement is
@@ -42,7 +45,7 @@ versions are at the top.
   `atip.*` of the derived OpenAPI document are the contract's, and an operation's components begin with its id
   (ATIP-0052 1.1 item 5; issue #83).
 
-## TypeScript (unreleased)
+## TypeScript 0.4.0 (2026-12-05)
 
 - **`defineTool` refuses an operation on an item whose `id` is optional.** A `sharedArgument("id", …)` that is not
   required, on `get`, `update`, `delete` or an action `on: "item"`, built and declared an optional `id`; it now throws,
@@ -53,9 +56,10 @@ versions are at the top.
   An NDJSON stream with a value that is no object answered `NOT_JSON` at `""`.
 - **`openApi()` derives a self-contained, typed document.** The same derivation as the Rust crate: the contract's schemas
   that `schema` and `skills.get` refer to are components `atip.<file>.<def>` in the typed profile, and no `$ref` names a
-  published `$id` (ATIP-0052 1.1 and ATIP-0004 2.5.1, at revisions 2.0 and 3.1; issue #83). `defineOperation` and `defineCollection` refuse the name `atip`, whose components would be the contract's. The package carries the contract's schemas as the generated
-  module `src/contract-schemas.ts` (`bun run scripts/contract-schemas.ts` rewrites it from `schema/`; a test fails when
-  they differ).
+  published `$id` (ATIP-0052 1.1 and ATIP-0004 2.5.1, at revisions 2.0 and 3.1; issue #83). `defineOperation` and
+  `defineCollection` refuse the name `atip`, whose components would be the contract's. The package carries the
+  contract's schemas as the generated module `src/contract-schemas.ts` (`bun run scripts/contract-schemas.ts` rewrites
+  it from `schema/`; a test fails when they differ).
 
 ## Crate atip 0.5.0 (2026-12-05)
 
