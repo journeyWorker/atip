@@ -15,6 +15,15 @@ versions are at the top.
   batch with an element that is not an object, a `NOT_OBJECT` refusal must name the first such element (`"/1"` for
   `[{…}, 3]`), and `""` fails it; a framing failure of a document that is neither an object nor an array stays at `""`
   (ATIP-0002 4.3, ATIP-0047 1.2; issue #91). The reader of `--input` already answered `"/<index>"`.
+- **The derived OpenAPI document is self-contained and typed.** `Catalog::openapi` no longer leaves a `$ref` to a published
+  `$id` (the answers of `schema` and `skills.get` were `https://atip.chorok.dev/2/catalog.schema.json#/$defs/data` and
+  `…/guide.schema.json`, which a generic OpenAPI tool cannot resolve): it holds the contract's schemas it names, and those
+  they refer to, as the components `atip.<file>.<def>` (`atip.catalog.data`, `atip.guide`), with `patternProperties`
+  turned into `additionalProperties: true`, `not` and `propertyNames` dropped, a `type` array of several types turned into
+  a `oneOf` and the constraint-only branches of an `allOf` dropped. A client generated from the document (swagger_parser
+  2.4.0 for Dart) comes out with `SchemaSchemaAnswer`, the catalog data and `Guide` as typed classes. The schemas of
+  `schema/` and the `schemas` answer are unchanged, and an operation's own schemas are copied as before (ATIP-0052 1.1
+  and ATIP-0004 2.5.1, at revisions 2.0 and 4.0; issue #83). The document of acme grows from 67 to 130 components.
 
 ## Checker atip-check (unreleased)
 
@@ -24,6 +33,9 @@ versions are at the top.
 - **`L2.batch` sends a batch with an element that is not an object.** The answer must be `INPUT_INVALID`, reason
   `NOT_OBJECT`, at `/<index>` of that element (ATIP-0047 1.2). `L0.error-field` follows: it refuses `""` for that case,
   and it no longer refuses `/<index>`; a seed `batchElementWhole` of the fake tool fails both (issue #91).
+- **`oas.components` judges the bundled document.** A served `openapi.json` is compared with the one the crate derives, so
+  a tool that still serves the document with the published `$id` references fails `oas.components` until it serves the
+  derivation above (ATIP-0052 1.1 item 5; issue #83).
 
 ## TypeScript (unreleased)
 
@@ -34,6 +46,11 @@ versions are at the top.
   element that is not an object is refused with `NOT_OBJECT` at the first such element, as `BATCH_INCOMPLETE` names
   `"/<index>"`; a document that is neither an object nor an array stays at `""` (ATIP-0002 4.3, ATIP-0047 1.2; issue #91).
   An NDJSON stream with a value that is no object answered `NOT_JSON` at `""`.
+- **`openApi()` derives a self-contained, typed document.** The same derivation as the Rust crate: the contract's schemas
+  that `schema` and `skills.get` refer to are components `atip.<file>.<def>` in the typed profile, and no `$ref` names a
+  published `$id` (ATIP-0052 1.1 and ATIP-0004 2.5.1, at revisions 2.0 and 4.0; issue #83). The package carries the contract's schemas as the generated
+  module `src/contract-schemas.ts` (`bun run scripts/contract-schemas.ts` rewrites it from `schema/`; a test fails when
+  they differ).
 
 ## Crate atip 0.5.0 (2026-12-05)
 

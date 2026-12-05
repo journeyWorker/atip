@@ -12,6 +12,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: versions, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D60-minor-is-a-list-of-revisions.md, summary: "a minor of atip/2 is a fixed list of specification revisions; a closed list is written in the specification, an open one is generated into spec/MINORS.md"}
   - {rev: "3.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D62-no-patch-number.md, summary: "a contract version is MAJOR.MINOR: the patch number and its bullet are removed; an editorial change changes no minor"}
+  - {rev: "4.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "2.5.1: the derived OpenAPI document carries the contract's schemas it names as components and no reference to a published $id, in a typed client-generation view; the hosted schemas stay the contract a validator uses (issue #83)"}
 ---
 
 # ATIP-0004: Versions
@@ -65,6 +66,10 @@ listed strings handled as ATIP-0005 1.1 says).
 dereference one. A `$ref` to a published `$id` (`https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`) names that
 schema; a client resolves it from the copy of `schema/` that ships with its implementation of this contract version. A
 schema a tool references by any other `$id` is embedded in the `schemas` answer that references it (ATIP-0022 6.1).
+The one document a client that is no implementation of this contract reads, the derived OpenAPI document, is the
+exception: it names no published `$id`, and carries a copy of each schema of the contract it names as a component, in a
+typed profile (ATIP-0052 1.1 item 5). That copy is a view for generating clients; it does not replace the published
+schemas, which are what a validator reads.
 
 ## 3. Extension members
 

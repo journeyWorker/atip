@@ -10,8 +10,9 @@ use jsonschema::{error::ValidationErrorKind, Validator};
 use serde_json::{Map, Value};
 
 use super::json::escape_pointer;
+use crate::bundle::ContractRef;
 use crate::catalog::walk_schemas_mut;
-use crate::schema::{compile, problems_of, Shape, ID_BASE};
+use crate::schema::{compile, problems_of};
 
 type Cache = Mutex<HashMap<String, Result<Arc<Validator>, String>>>;
 
@@ -136,22 +137,7 @@ pub(crate) fn input_issue(schema: &Value, value: &Value) -> Option<(Class, Strin
 /// Whether `reference` is a reference into the contract's schemas, `https://atip.chorok.dev/2/<stem>.schema.json` with
 /// an optional `#/$defs/<Name>`.
 fn is_contract_ref(reference: &str) -> bool {
-    let Some(rest) = reference.strip_prefix(ID_BASE) else {
-        return false;
-    };
-    let (file, fragment) = match rest.split_once('#') {
-        Some((file, fragment)) => (file, Some(fragment)),
-        None => (rest, None),
-    };
-    let known = file
-        .strip_suffix(".schema.json")
-        .is_some_and(|stem| Shape::ALL.iter().any(|shape| shape.stem() == stem));
-    let fragment_ok = fragment.is_none_or(|fragment| {
-        fragment
-            .strip_prefix("/$defs/")
-            .is_some_and(|name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric()))
-    });
-    known && fragment_ok
+    ContractRef::published(reference).is_some()
 }
 
 /// `schema` with every `#/schemas/X` reference pointing at `#/$defs/S__X`; a reference that names no schema of `schemas`

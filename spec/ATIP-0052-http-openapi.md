@@ -5,10 +5,11 @@ status: draft
 requirement: mandatory
 binds: [tool]
 wire: atip/2
-depends: [ATIP-0025@1.0, ATIP-0038@1.0]
+depends: [ATIP-0004@4.0, ATIP-0025@1.0, ATIP-0038@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are components atip.<file>.<def> in a typed profile, and no $ref names a published $id; a client generated from it is fully typed (issue #83)"}
 ---
 
 # ATIP-0052: Derived OpenAPI document
@@ -21,8 +22,8 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 
 1.1. At L1, the server MUST serve `GET {base}/{surface}/openapi.json` returning an OpenAPI 3.2.1
 (`"openapi": "3.2.1"`) JSON document with `Content-Type: application/json` and the caching headers of ATIP-0016 1. The OpenAPI
-document is a pure deterministic function of the HTTP `schema` catalog and error registry, in catalog order, and is
-never hand-written:
+document is a pure deterministic function of the HTTP `schema` catalog and error registry, in catalog order, and (for the
+contract's schemas it carries, item 5) of the schemas of the contract version the tool declares; it is never hand-written:
 
 1. **Top-level metadata (`info` and `x-atip`)**:
    - `openapi`: `"3.2.1"`.
@@ -60,7 +61,7 @@ never hand-written:
      operation's derived `Input` schema with the path (`id` on item operations, `parent`), query (the six control
      arguments) and header (`idempotencyKey`) properties removed from `properties` and `required`, and with any
      `#/schemas/<X>` references (such as `Where` and `Include`) rewritten to
-     `"#/components/schemas/<operation>.<X>"`.
+     `"#/components/schemas/<operation>.<X>"`, and any reference to a published `$id` rewritten as item 5 says.
 3. **Responses (`responses`)**:
    - **Success response**: status `"202"` when the operation declares `async` (ATIP-0051 1.1), `"201"` when the operation is
      `c.create` without `async` (ATIP-0014 2), and `"200"` otherwise. An operation whose success status is `"202"` or `"201"`
@@ -118,7 +119,35 @@ never hand-written:
    operation's schemas from `schemas` (excluding `Input`, and including the schemas `Input` reaches such as `Where*` and
    `Include`) under the key `"<operation>.<Name>"`, with internal `#/schemas/<X>` references rewritten to
    `"#/components/schemas/<operation>.<X>"` and `required` removed from object cut nodes at and below the records (and
-   included relation cut nodes) of any output declaring `fields` (ATIP-0030 5, ATIP-0032 2).
+   included relation cut nodes) of any output declaring `fields` (ATIP-0030 5, ATIP-0032 2), followed by the contract's
+   schemas the document names, in name order:
+   - **Self-contained.** No `$ref` of the document names a schema by a published `$id` (`https://atip.chorok.dev/2/…`,
+     ATIP-0004 2.5), and every `$ref` of it is `"#/components/schemas/<name>"` of a component it holds. A `$ref` to a
+     published `$id` in an operation's schemas or request body (`schema` answers with
+     `https://atip.chorok.dev/2/catalog.schema.json#/$defs/data`, `skills.get` with
+     `https://atip.chorok.dev/2/guide.schema.json`) is rewritten to `"#/components/schemas/atip.<file>.<def>"`, where
+     `<file>` is the schema file's name without `.schema.json` and `<def>` the name of the entry of its `$defs`
+     (`atip.catalog.data`, `atip.registry-entry.reason`); a reference to a whole file is `"atip.<file>"`
+     (`atip.guide`). The document holds that component and, in turn, the component of every schema of the contract that
+     one refers to, and no other: the closure of the references, not the whole contract. A component of the contract
+     is the schema of the published file of the declared minor as the typed profile below leaves it, without its `$id`,
+     `$schema` and `$defs`, and each `$ref` inside it (`#/$defs/<name>` or a published `$id`) names a component by the
+     same rule. Every name that begins `atip.` is the contract's.
+   - **Typed profile.** A generator types what a schema says in a fixed set of keywords; the contract's schemas are
+     written in more. In a component of the contract (and in no other schema of the document): `patternProperties`, in
+     the contract always the `x-` members of ATIP-0004 3.1 on a closed object, is replaced by `additionalProperties:
+     true`; `not` and `propertyNames` are dropped; a `type` array that lists more than one type besides `null` is
+     replaced by a `oneOf` with one `{"type": "<type>"}` per listed type, in the listed order; a branch of an `allOf`
+     that has none of `properties`, `$ref`, `type`, `items`, `enum`, `const` and `additionalProperties` is dropped, and an
+     `allOf` left with no branch is removed. Each of these only loosens: it admits every document the published schema
+     admits, in the open reading ATIP-0004 2.5 gives a caller. The profile does not apply to an operation's own
+     schemas, which the document copies as the catalog holds them; a generator may refuse a keyword of one that it
+     cannot type (`not`, `patternProperties`, `if`/`then`/`else`, `propertyNames`, a `type` array of several types, an
+     `enum` of objects), and a tool whose client is generated keeps its schemas to the keywords it types.
+   - **A view for generating clients.** The document is the view of the contract for a tool that generates a client from
+     it, and for nothing else. The schemas of `schema/` stay the contract: a caller that validates an answer validates it
+     against them (ATIP-0004 1.1, 2.5), never against these components, which are looser and omit the rules that need
+     `not` or a conditional branch (ATIP-0022 7 holds the rules a schema cannot state, and the checker applies them).
 
 1.2. **Discovery routes.** `GET {base}/{surface}/openapi.json`, `GET {base}/{surface}/schema/errors/{CODE}` and
 `GET /.well-known/api-catalog` answer `GET`, `HEAD` and `OPTIONS`; every other method answers `405` with

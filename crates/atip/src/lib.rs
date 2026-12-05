@@ -53,6 +53,7 @@
 //!   catalogs, envelopes, streams, input documents and recorded exchanges: what `scripts/check.ts` checks.
 
 pub mod argv;
+mod bundle;
 pub mod catalog;
 #[cfg(feature = "validate")]
 pub mod check;

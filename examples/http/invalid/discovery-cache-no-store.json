@@ -6797,10 +6797,10 @@
                 "additionalProperties": false
               },
               "schema.SchemaAnswer": {
-                "$ref": "https://atip.chorok.dev/2/catalog.schema.json#/$defs/data"
+                "$ref": "#/components/schemas/atip.catalog.data"
               },
               "skills.get.Guide": {
-                "$ref": "https://atip.chorok.dev/2/guide.schema.json"
+                "$ref": "#/components/schemas/atip.guide"
               },
               "skills.list.GuideList": {
                 "type": "object",
@@ -6967,6 +6967,1408 @@
               },
               "users.list.Where": {
                 "$ref": "#/components/schemas/users.list.Where1"
+              },
+              "atip.catalog.argument": {
+                "additionalProperties": true,
+                "description": "One argument. `name` is the camelCase key of the input document. The value types are closed branches: `enum` has `possibleValues` and no other type has them; `boolean` is never required or repeatable and its default is false (absent).",
+                "properties": {
+                  "cli": {
+                    "$ref": "#/components/schemas/atip.catalog.cli"
+                  },
+                  "default": {
+                    "default": null,
+                    "description": "The typed value used when the argument is absent; absent when there is none, or when it is computed (see defaultNote)."
+                  },
+                  "defaultNote": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "domain": {
+                    "$ref": "#/components/schemas/atip.catalog.domain"
+                  },
+                  "help": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "name": {
+                    "$ref": "#/components/schemas/atip.catalog.argumentName"
+                  },
+                  "possibleValues": {
+                    "$ref": "#/components/schemas/atip.catalog.possibleValues"
+                  },
+                  "repeatable": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "required": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "valueType": {
+                    "default": "string",
+                    "enum": [
+                      "boolean",
+                      "integer",
+                      "number",
+                      "string",
+                      "path",
+                      "enum",
+                      "json"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "help"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.argumentName": {
+                "$ref": "#/components/schemas/atip.step.argumentName"
+              },
+              "atip.catalog.binding": {
+                "enum": [
+                  "cli",
+                  "http",
+                  "mcp"
+                ]
+              },
+              "atip.catalog.cli": {
+                "additionalProperties": true,
+                "description": "An argument's command-line facts, which the other bindings ignore and the catalogs they serve leave out.",
+                "minProperties": 1,
+                "properties": {
+                  "commaList": {
+                    "default": false,
+                    "description": "One argv value of this repeatable argument is a comma-separated list.",
+                    "type": "boolean"
+                  },
+                  "count": {
+                    "default": false,
+                    "description": "An integer argument given by repeating its flag (`-vv`).",
+                    "type": "boolean"
+                  },
+                  "env": {
+                    "pattern": "^[A-Z][A-Z0-9_]*$",
+                    "type": "string"
+                  },
+                  "position": {
+                    "description": "The place among the operands, from 0; makes the argument an operand.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "short": {
+                    "pattern": "^[a-zA-Z]$",
+                    "type": "string"
+                  },
+                  "valueName": {
+                    "description": "The placeholder shown in help: upper case, with the separators of composite placeholders. Default: the argument name in upper snake case.",
+                    "pattern": "^[A-Z0-9_|:=@.-]*[A-Z][A-Z0-9_|:=@.-]*$",
+                    "type": "string"
+                  },
+                  "variadic": {
+                    "default": false,
+                    "description": "The operand takes the rest of the words (an array).",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "atip.catalog.collection": {
+                "additionalProperties": true,
+                "description": "One stored collection: its members, its `query` registry and its operations.",
+                "properties": {
+                  "collection": {
+                    "$ref": "#/components/schemas/atip.catalog.word"
+                  },
+                  "item": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaRef"
+                  },
+                  "kind": {
+                    "const": "collection"
+                  },
+                  "operations": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.treeEntry"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "parent": {
+                    "$ref": "#/components/schemas/atip.catalog.word"
+                  },
+                  "query": {
+                    "$ref": "#/components/schemas/atip.catalog.query"
+                  },
+                  "singleton": {
+                    "type": "boolean"
+                  },
+                  "summary": {
+                    "$ref": "#/components/schemas/atip.catalog.summary"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "collection",
+                  "summary",
+                  "operations"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.collectionSummary": {
+                "additionalProperties": true,
+                "description": "One collection of the tree: the members the collection document repeats.",
+                "properties": {
+                  "collection": {
+                    "$ref": "#/components/schemas/atip.catalog.word"
+                  },
+                  "item": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaRef",
+                    "description": "The item's JSON Schema in the `schemas` answers of the collection's operations."
+                  },
+                  "parent": {
+                    "$ref": "#/components/schemas/atip.catalog.word",
+                    "description": "The parent collection; one level of nesting."
+                  },
+                  "query": {
+                    "$ref": "#/components/schemas/atip.catalog.query"
+                  },
+                  "singleton": {
+                    "description": "The one instance of its kind in the tool, or in each item of its parent. Default false, omitted.",
+                    "type": "boolean"
+                  },
+                  "summary": {
+                    "$ref": "#/components/schemas/atip.catalog.summary"
+                  }
+                },
+                "required": [
+                  "collection",
+                  "summary"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.constraint": {
+                "description": "A stateless relation between arguments. `atLeastOne`, `exactlyOne` and `atMostOne` take `names`; `requires` takes `if` and `require`; `forbids` takes `if` and `forbid`.",
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.constraintNames"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.constraintRequires"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.constraintForbids"
+                  }
+                ]
+              },
+              "atip.catalog.constraintCondition": {
+                "additionalProperties": false,
+                "description": "When the argument `name` is given (with a value in `in`, when present).",
+                "properties": {
+                  "in": {
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "name": {
+                    "$ref": "#/components/schemas/atip.catalog.argumentName"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.constraintForbids": {
+                "additionalProperties": true,
+                "properties": {
+                  "code": {
+                    "$ref": "#/components/schemas/atip.error.code"
+                  },
+                  "forbid": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.argumentName"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "help": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "if": {
+                    "$ref": "#/components/schemas/atip.catalog.constraintCondition"
+                  },
+                  "rule": {
+                    "const": "forbids"
+                  }
+                },
+                "required": [
+                  "rule",
+                  "if",
+                  "forbid"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.constraintNames": {
+                "additionalProperties": true,
+                "properties": {
+                  "code": {
+                    "$ref": "#/components/schemas/atip.error.code"
+                  },
+                  "help": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "names": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.argumentName"
+                    },
+                    "minItems": 2,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "rule": {
+                    "enum": [
+                      "atLeastOne",
+                      "exactlyOne",
+                      "atMostOne"
+                    ]
+                  }
+                },
+                "required": [
+                  "rule",
+                  "names"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.constraintRequires": {
+                "additionalProperties": true,
+                "properties": {
+                  "code": {
+                    "$ref": "#/components/schemas/atip.error.code"
+                  },
+                  "help": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "if": {
+                    "$ref": "#/components/schemas/atip.catalog.constraintCondition"
+                  },
+                  "require": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.argumentName"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "rule": {
+                    "const": "requires"
+                  }
+                },
+                "required": [
+                  "rule",
+                  "if",
+                  "require"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.data": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.tree"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.collection"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.operation"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.schemas"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.errors"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.error"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.warnings"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.warning"
+                  }
+                ]
+              },
+              "atip.catalog.domain": {
+                "$ref": "#/components/schemas/atip.catalog.domainNode",
+                "description": "The interoperable domain profile (ATIP-0020 2 and 3, ATIP-0019 2): which keywords fit which valueType, safe-integer bounds and the I-Regexp form of `pattern` are checked by scripts/check.ts.",
+                "minProperties": 1
+              },
+              "atip.catalog.domainNode": {
+                "additionalProperties": false,
+                "properties": {
+                  "$comment": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "$ref": "#/components/schemas/atip.catalog.domainNode"
+                      }
+                    ]
+                  },
+                  "const": {
+                    "$ref": "#/components/schemas/atip.catalog.scalar"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "enum": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.scalar"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "exclusiveMaximum": {
+                    "type": "number"
+                  },
+                  "exclusiveMinimum": {
+                    "type": "number"
+                  },
+                  "format": {
+                    "description": "An annotation only: it asserts nothing (ATIP-0020 2).",
+                    "type": "string"
+                  },
+                  "items": {
+                    "$ref": "#/components/schemas/atip.catalog.domainNode"
+                  },
+                  "maxLength": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maximum": {
+                    "type": "number"
+                  },
+                  "minLength": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "minimum": {
+                    "type": "number"
+                  },
+                  "multipleOf": {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  "pattern": {
+                    "description": "`^`, an I-Regexp (RFC 9485) body with the restrictions of ATIP-0020 3, and `$`.",
+                    "pattern": "^\\^.*\\$$",
+                    "type": "string"
+                  },
+                  "properties": {
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/atip.catalog.domainNode"
+                    },
+                    "type": "object"
+                  },
+                  "required": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/atip.catalog.jsonType"
+                      },
+                      {
+                        "items": {
+                          "$ref": "#/components/schemas/atip.catalog.jsonType"
+                        },
+                        "minItems": 1,
+                        "type": "array",
+                        "uniqueItems": true
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "atip.catalog.effect": {
+                "enum": [
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "atip.catalog.error": {
+                "additionalProperties": false,
+                "properties": {
+                  "error": {
+                    "$ref": "#/components/schemas/atip.registry-entry"
+                  },
+                  "kind": {
+                    "const": "error"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "error"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.errors": {
+                "additionalProperties": false,
+                "properties": {
+                  "errors": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.registry-entry"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "kind": {
+                    "const": "errors"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "errors"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.fields": {
+                "additionalProperties": false,
+                "description": "Field selection (ATIP-0029, ATIP-0030).",
+                "properties": {
+                  "default": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.envelope.fieldPath"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "keep": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.envelope.fieldPath"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "paths": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.envelope.fieldPath"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "records": {
+                    "description": "RFC 6901 JSON pointer of the record array in data, or \"\" when data is the record.",
+                    "pattern": "^(/([^~]|~[01])*)*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "records",
+                  "paths"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.idempotency": {
+                "enum": [
+                  "replay-safe",
+                  "content-keyed",
+                  "appends",
+                  "once"
+                ]
+              },
+              "atip.catalog.input": {
+                "additionalProperties": false,
+                "description": "`maxBytes` bounds every request body and every `--input`. A batch (CLI only) declares `batch: true` and `maxItems`.",
+                "properties": {
+                  "batch": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "maxBytes": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "maxBytes"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.inputDocument": {
+                "$ref": "#/components/schemas/atip.step.arguments"
+              },
+              "atip.catalog.jsonType": {
+                "enum": [
+                  "null",
+                  "boolean",
+                  "object",
+                  "array",
+                  "number",
+                  "string",
+                  "integer"
+                ]
+              },
+              "atip.catalog.level": {
+                "enum": [
+                  "L1",
+                  "L2"
+                ]
+              },
+              "atip.catalog.on": {
+                "description": "Where a custom action acts: on the collection, or on one item of it (`id`). The five standard verbs and root operations have no `on`.",
+                "enum": [
+                  "collection",
+                  "item"
+                ]
+              },
+              "atip.catalog.operation": {
+                "additionalProperties": true,
+                "properties": {
+                  "arguments": {
+                    "description": "The operation's own arguments in full, and the names of the shared (tree) and reserved arguments it takes. The reserved arguments its document implies are not listed.",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/atip.catalog.argument"
+                        },
+                        {
+                          "$ref": "#/components/schemas/atip.catalog.argumentName"
+                        }
+                      ]
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "async": {
+                    "additionalProperties": true,
+                    "description": "The operation starts work it does not finish; its answer is accepted, not done. `monitor` is the tool's own `read` operation that reports or waits for that work.",
+                    "properties": {
+                      "monitor": {
+                        "$ref": "#/components/schemas/atip.catalog.operationId"
+                      }
+                    },
+                    "required": [
+                      "monitor"
+                    ],
+                    "type": "object"
+                  },
+                  "constraints": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.constraint"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "effect": {
+                    "$ref": "#/components/schemas/atip.catalog.effect"
+                  },
+                  "effectNote": {
+                    "description": "Effects of a successful run the effect class does not say. Never permits a refusal or preview to write.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "errors": {
+                    "description": "Every error code the operation can emit, except the implied ones.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.error.code"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "examples": {
+                    "description": "Complete input documents that satisfy the operation's requirements, without placeholders.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.inputDocument"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "idempotency": {
+                    "$ref": "#/components/schemas/atip.catalog.idempotency"
+                  },
+                  "input": {
+                    "$ref": "#/components/schemas/atip.catalog.input"
+                  },
+                  "kind": {
+                    "const": "operation"
+                  },
+                  "on": {
+                    "$ref": "#/components/schemas/atip.catalog.on"
+                  },
+                  "operation": {
+                    "$ref": "#/components/schemas/atip.catalog.operationId"
+                  },
+                  "outputs": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.output"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "summary": {
+                    "$ref": "#/components/schemas/atip.catalog.summary"
+                  },
+                  "validators": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.validator"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "operation",
+                  "summary",
+                  "effect",
+                  "outputs",
+                  "input",
+                  "examples"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.operationId": {
+                "$ref": "#/components/schemas/atip.step.operationId"
+              },
+              "atip.catalog.operator": {
+                "enum": [
+                  "$eq",
+                  "$ne",
+                  "$lt",
+                  "$lte",
+                  "$gt",
+                  "$gte",
+                  "$in",
+                  "$nin",
+                  "$exists",
+                  "$contains",
+                  "$startsWith"
+                ]
+              },
+              "atip.catalog.output": {
+                "description": "One form an operation answers. A `report` (the default) has no `mediaType` and no `eventRef`; a `stream` has `eventRef`; an `artifact` (CLI text mode only) has `mediaType`.",
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.outputReport"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.outputStream"
+                  },
+                  {
+                    "$ref": "#/components/schemas/atip.catalog.outputArtifact"
+                  }
+                ]
+              },
+              "atip.catalog.outputArtifact": {
+                "additionalProperties": true,
+                "properties": {
+                  "kind": {
+                    "const": "artifact"
+                  },
+                  "mediaType": {
+                    "description": "The bytes the CLI prints in text mode; an envelope with `--json`.",
+                    "pattern": "^[a-z]+/[a-zA-Z0-9.+-]+$",
+                    "type": "string"
+                  },
+                  "schemaRef": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaRef"
+                  },
+                  "schemaVersion": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaVersion",
+                    "default": "1.0"
+                  },
+                  "when": {
+                    "$ref": "#/components/schemas/atip.catalog.when"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "schemaRef",
+                  "mediaType"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.outputReport": {
+                "additionalProperties": true,
+                "properties": {
+                  "batch": {
+                    "description": "A batch's output (CLI binding only).",
+                    "type": "boolean"
+                  },
+                  "fields": {
+                    "$ref": "#/components/schemas/atip.catalog.fields"
+                  },
+                  "kind": {
+                    "const": "report"
+                  },
+                  "schemaRef": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaRef",
+                    "description": "The JSON Schema of `data`; `#/schemas/X` resolves in the schemas answer."
+                  },
+                  "schemaVersion": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaVersion",
+                    "default": "1.0"
+                  },
+                  "when": {
+                    "$ref": "#/components/schemas/atip.catalog.when"
+                  }
+                },
+                "required": [
+                  "schemaRef"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.outputStream": {
+                "additionalProperties": true,
+                "properties": {
+                  "eventRef": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaRef",
+                    "description": "The JSON Schema of an event line's `data`."
+                  },
+                  "kind": {
+                    "const": "stream"
+                  },
+                  "schemaRef": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaRef",
+                    "description": "The JSON Schema of the end line's result `data`."
+                  },
+                  "schemaVersion": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaVersion",
+                    "default": "1.0"
+                  },
+                  "when": {
+                    "$ref": "#/components/schemas/atip.catalog.when"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "schemaRef",
+                  "eventRef"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.possibleValues": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "atip.catalog.query": {
+                "additionalProperties": true,
+                "description": "The query profile of a collection (ATIP-0031, ATIP-0032): its queryable fields, includable relations and the limits of a query.",
+                "properties": {
+                  "defaultSort": {
+                    "description": "The sort used when the request gives none: field paths with an optional leading `-`, each sortable or `id`.",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "fields": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.queryField"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "limits": {
+                    "$ref": "#/components/schemas/atip.catalog.queryLimits"
+                  },
+                  "relations": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.queryRelation"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "fields",
+                  "limits"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.queryField": {
+                "additionalProperties": true,
+                "description": "One queryable field. `path` and `json` values are never queryable; `enum` has `possibleValues` and no other type has them.",
+                "properties": {
+                  "domain": {
+                    "$ref": "#/components/schemas/atip.catalog.domain"
+                  },
+                  "help": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "name": {
+                    "$ref": "#/components/schemas/atip.envelope.fieldPath",
+                    "description": "A field path (ATIP-0029 1) into the collection's item."
+                  },
+                  "operators": {
+                    "description": "The comparison operators the field takes: a non-empty subset of the row of ATIP-0031 2 for its type.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.operator"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "possibleValues": {
+                    "$ref": "#/components/schemas/atip.catalog.possibleValues"
+                  },
+                  "repeatable": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "sortable": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "valueType": {
+                    "default": "string",
+                    "enum": [
+                      "boolean",
+                      "integer",
+                      "number",
+                      "string",
+                      "enum"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "operators",
+                  "help"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.queryLimits": {
+                "additionalProperties": true,
+                "description": "The bounds of a query, all positive: the logical depth and the comparison conditions of `where`, the length of each list in it, and the page size.",
+                "properties": {
+                  "conditions": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "depth": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "listItems": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxLimit": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "depth",
+                  "conditions",
+                  "listItems",
+                  "maxLimit"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.queryRelation": {
+                "additionalProperties": true,
+                "description": "A relation `include` embeds: `name` is the member of the item that holds the related item (or, with `many`, items) of `collection`.",
+                "properties": {
+                  "collection": {
+                    "$ref": "#/components/schemas/atip.catalog.word"
+                  },
+                  "fields": {
+                    "description": "Paths into the target item that narrow the selectable paths and are the default selection.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.envelope.fieldPath"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "many": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "maxLimit": {
+                    "description": "Bounds `include.<relation>.limit`; required with `many: true` and absent otherwise (a pairing scripts/check.ts judges).",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "name": {
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "collection"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.scalar": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "atip.catalog.schemaMap": {
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                },
+                "description": "JSON Schemas keyed by name; `#/schemas/X` resolves against this object. `Input` is the derived input schema.",
+                "minProperties": 1,
+                "type": "object"
+              },
+              "atip.catalog.schemaRef": {
+                "pattern": "^#/schemas/[A-Za-z][A-Za-z0-9]*$",
+                "type": "string"
+              },
+              "atip.catalog.schemaVersion": {
+                "$ref": "#/components/schemas/atip.envelope.schemaVersion"
+              },
+              "atip.catalog.schemas": {
+                "additionalProperties": false,
+                "description": "The JSON Schemas an operation document's refs reach, the derived `Input` schema, and the `rejects` of its validators.",
+                "properties": {
+                  "kind": {
+                    "const": "schemas"
+                  },
+                  "operation": {
+                    "$ref": "#/components/schemas/atip.catalog.operationId"
+                  },
+                  "rejects": {
+                    "description": "One list per validator of the operation document, in its order: complete input documents that satisfy every declared requirement, constraint and domain and that the validator refuses.",
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/atip.catalog.inputDocument"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "schemas": {
+                    "$ref": "#/components/schemas/atip.catalog.schemaMap"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "operation",
+                  "schemas"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.summary": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "atip.catalog.surface": {
+                "description": "The tool's surface version segment, the first path segment on HTTP.",
+                "pattern": "^v[1-9][0-9]*$",
+                "type": "string"
+              },
+              "atip.catalog.tree": {
+                "additionalProperties": true,
+                "properties": {
+                  "arguments": {
+                    "description": "The arguments operations share, defined once; an operation names them by string. Absent when none.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.argument"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "binding": {
+                    "$ref": "#/components/schemas/atip.catalog.binding"
+                  },
+                  "collections": {
+                    "description": "Every collection once, a parent before its children, in a stable order. Required when an operation belongs to a collection.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.collectionSummary"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "kind": {
+                    "const": "tree"
+                  },
+                  "level": {
+                    "$ref": "#/components/schemas/atip.catalog.level"
+                  },
+                  "operations": {
+                    "description": "Every operation once, in a stable order, `schema` included (and `skills.list` and `skills.get` at L2). Without `query` at least one.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.treeEntry"
+                    },
+                    "type": "array"
+                  },
+                  "query": {
+                    "description": "Present only on a `schema` answer to `search`; `operations` is then ranked best first and may be empty.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "surface": {
+                    "$ref": "#/components/schemas/atip.catalog.surface"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "binding",
+                  "level",
+                  "surface",
+                  "operations"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.treeEntry": {
+                "additionalProperties": true,
+                "description": "One operation of the tree or of a collection document: its id, summary and effect, and `on` for a custom action of a collection.",
+                "properties": {
+                  "effect": {
+                    "$ref": "#/components/schemas/atip.catalog.effect"
+                  },
+                  "on": {
+                    "$ref": "#/components/schemas/atip.catalog.on"
+                  },
+                  "operation": {
+                    "$ref": "#/components/schemas/atip.catalog.operationId"
+                  },
+                  "summary": {
+                    "$ref": "#/components/schemas/atip.catalog.summary"
+                  }
+                },
+                "required": [
+                  "operation",
+                  "summary",
+                  "effect"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.validator": {
+                "additionalProperties": true,
+                "description": "A stateless check outside the domain profile and the constraint vocabulary.",
+                "properties": {
+                  "arguments": {
+                    "items": {
+                      "$ref": "#/components/schemas/atip.catalog.argumentName"
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "code": {
+                    "$ref": "#/components/schemas/atip.error.code"
+                  },
+                  "description": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "arguments",
+                  "code",
+                  "description"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.warning": {
+                "additionalProperties": false,
+                "description": "One warning registry entry.",
+                "properties": {
+                  "kind": {
+                    "const": "warning"
+                  },
+                  "warning": {
+                    "$ref": "#/components/schemas/atip.warning-entry"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "warning"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.warnings": {
+                "additionalProperties": false,
+                "description": "The warning registry.",
+                "properties": {
+                  "kind": {
+                    "const": "warnings"
+                  },
+                  "warnings": {
+                    "description": "The warning registry; empty when the tool registers no warning code.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.warning-entry"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "warnings"
+                ],
+                "type": "object"
+              },
+              "atip.catalog.when": {
+                "description": "Which request selects this output, in words, over the arguments (`quiet is true`).",
+                "minLength": 1,
+                "type": "string"
+              },
+              "atip.catalog.word": {
+                "$ref": "#/components/schemas/atip.step.word"
+              },
+              "atip.envelope.fieldPath": {
+                "description": "A path into a record (ATIP-0029 1): `name`, `.name` and `[]` after a name; a member whose name is not an identifier is a bracketed key `[\"…\"]`, the empty name included and U+0000 excluded; inside the quotes only `\\\"` and `\\\\` are escapes. Brackets are valid only for such names, which a script checks.",
+                "pattern": "^([A-Za-z_][A-Za-z0-9_]*|\\[\"(?:[^\"\\\\\\u0000]|\\\\[\"\\\\])*\"\\])(\\[\\])?((\\.[A-Za-z_][A-Za-z0-9_]*|\\[\"(?:[^\"\\\\\\u0000]|\\\\[\"\\\\])*\"\\])(\\[\\])?)*$",
+                "type": "string"
+              },
+              "atip.envelope.schemaVersion": {
+                "description": "<major>.<minor>. Minor: additive. Major: breaking. On a `schema` answer, the contract minor.",
+                "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+                "type": "string"
+              },
+              "atip.error.code": {
+                "description": "UPPER_SNAKE_CASE, registered in the tool's error registry.",
+                "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+                "type": "string"
+              },
+              "atip.error.reason": {
+                "description": "Which of the situations registered under the error's code this is; registered in that code's registry entry.",
+                "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+                "type": "string"
+              },
+              "atip.guide": {
+                "additionalProperties": true,
+                "description": "The `data` of the guide operation `skills.get` (core: the guide), on every binding. `skills.list` answers `{items: [{id, description}]}` with `meta.page`.",
+                "properties": {
+                  "description": {
+                    "description": "What the guide covers and when to read it.",
+                    "maxLength": 1024,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "full": {
+                    "description": "Whether the `full` material is included.",
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "description": "The guide's name.",
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  "text": {
+                    "description": "The guide as Markdown.",
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "description",
+                  "text"
+                ],
+                "title": "atip/2 `skills.get` data",
+                "type": "object"
+              },
+              "atip.registry-entry": {
+                "additionalProperties": true,
+                "description": "One row of a tool's error registry (core: errors). `refused` is fixed here, never at the call site: true means the operation did not start and nothing changed, false means it ran and the answer is negative or incomplete. It follows from the code's condition, which scripts/check.ts checks. Closed for tools of the current minor; callers read it open.",
+                "properties": {
+                  "code": {
+                    "$ref": "#/components/schemas/atip.error.code"
+                  },
+                  "fix": {
+                    "description": "What the caller does next, in one or two sentences.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "meaning": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reasons": {
+                    "description": "The situations under this code that need different next actions. Each reason is unique within the code and shares the code's `refused` and `retryable`.",
+                    "items": {
+                      "$ref": "#/components/schemas/atip.registry-entry.reason"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "refused": {
+                    "description": "true: refused before doing anything. false: the operation ran and the answer is negative or incomplete.",
+                    "type": "boolean"
+                  },
+                  "retryable": {
+                    "description": "true only when repeating the same request unchanged can succeed.",
+                    "type": "boolean"
+                  },
+                  "verdict": {
+                    "description": "Only on a `FAILED` code: true when the operation ran to completion and the code reports a negative domain verdict (a check that found problems, a monitor wait whose work ended failed), not an execution failure. Default false, omitted. `UNVERIFIABLE` is a verdict by definition.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code",
+                  "refused",
+                  "retryable",
+                  "meaning",
+                  "fix"
+                ],
+                "title": "atip/2 error registry entry",
+                "type": "object"
+              },
+              "atip.registry-entry.reason": {
+                "additionalProperties": true,
+                "properties": {
+                  "fix": {
+                    "description": "What the caller does next in this situation, in one or two sentences.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "meaning": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "$ref": "#/components/schemas/atip.error.reason"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "meaning",
+                  "fix"
+                ],
+                "type": "object"
+              },
+              "atip.step.argumentName": {
+                "description": "An argument's name, the key of the input document: camelCase. No name ends in `Id`, which a script checks.",
+                "pattern": "^[a-z][a-z0-9]*([A-Z][a-z0-9]*)*$",
+                "type": "string"
+              },
+              "atip.step.argumentValue": {
+                "description": "One argument value: a string, a number, a boolean, an object or an array. Never null at this level; nulls nested inside a `json` value belong to that value.",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "array"
+                  }
+                ]
+              },
+              "atip.step.arguments": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/atip.step.argumentValue"
+                },
+                "description": "An input document: one object holding arguments by name. No positional part, and no null except inside a `json` value.",
+                "type": "object"
+              },
+              "atip.step.operationId": {
+                "description": "`[collection \".\"] verb`: a word, or two words joined by `.`, at most 64 characters. `.` and `_` never occur in a word, so the id splits into its collection and verb, and converts both ways.",
+                "maxLength": 64,
+                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
+                "type": "string"
+              },
+              "atip.step.word": {
+                "description": "One word of an operation id: lower-case letters and digits, joined by single hyphens.",
+                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              "atip.warning-entry": {
+                "additionalProperties": true,
+                "description": "One row of a tool's warning registry (core: warnings), answered by the `schema` operation with `warnings` or `warning`. A warning has no `refused` and no retryability. Closed for tools of the current minor; callers read it open.",
+                "properties": {
+                  "code": {
+                    "$ref": "#/components/schemas/atip.error.code"
+                  },
+                  "fix": {
+                    "description": "What the caller does about the warning, in one or two sentences.",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "meaning": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "meaning",
+                  "fix"
+                ],
+                "title": "atip/2 warning registry entry",
+                "type": "object"
               }
             }
           }
