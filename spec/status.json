@@ -4,7 +4,7 @@
     "name": "atip-status",
     "version": "1.1.0"
   },
-  "inputsDigest": "b8d1e3ccd7cb72c526bd54425206592a0201740358b8c1f3e7d76590e7fb22a4",
+  "inputsDigest": "3116ecef5a2c1c52a49061dbce8b63d9f768fc2d98f256c0abab6c97992615ec",
   "readingGuide": [
     "- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked. `안 쓰임` (no app reaches it) does not apply to a specification.",
     "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",
@@ -1271,7 +1271,7 @@
             "status": "확인 안 됨",
             "level": "L2",
             "requirement": "mandatory",
-            "revision": "2.0",
+            "revision": "3.0",
             "part": "Core",
             "file": "ATIP-0041-preview-commit.md",
             "binds": [
@@ -1628,7 +1628,7 @@
             "status": "돈다",
             "level": "L2",
             "requirement": "optional",
-            "revision": "3.0",
+            "revision": "3.1",
             "part": "CLI binding",
             "file": "ATIP-0047-cli-batches.md",
             "binds": [

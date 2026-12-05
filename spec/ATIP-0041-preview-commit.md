@@ -11,6 +11,7 @@ x-level: L2
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a destructive operation previews its plan and commits only that plan: `commit`, `planDigest`, `PLAN_STALE`, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "paging a plan: `limit`, `cursor`, `all` and `fields` on a preview or a commit shape only what the answer lists; a commit carries out the whole plan its `planDigest` covers, and accepts the cursor its commit step repeats (issue #90)"}
+  - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the fresh preview step that PLAN_STALE leads meta.next with is the first page of the new plan: it drops the cursor of the commit request as it drops commit and planDigest, and keeps limit, all and fields"}
 ---
 
 # ATIP-0041: Preview and commit
@@ -44,8 +45,8 @@ document; supplying one without the other is refused with `INPUT_INVALID` or the
 `commit: true` and `planDigest` are given, the operation recomputes the plan:
 
 - If the recomputed digest differs from `planDigest`, the operation refuses with `PLAN_STALE`, `field` `"/planDigest"`,
-  changes nothing, and leads `meta.next` with a fresh preview step (the same arguments without `commit` and
-  `planDigest`).
+  changes nothing, and leads `meta.next` with a fresh preview step (the same arguments without `commit`, `planDigest` and `cursor`: the
+  first page of the new plan, since a cursor of the plan that is gone resumes nothing, ATIP-0028 1.2).
 - If the digest matches, the operation carries out that exact plan and succeeds with `data.committed: true`.
 
 A tool whose plan can change between the digest check and the effects MUST detect the change per effect or hold a lock;

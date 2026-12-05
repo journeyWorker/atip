@@ -169,7 +169,10 @@ const main = () => {
       // citation does not say which the rule judges (ATIP-0008 3 holds 3.1, L1, and 3.2, L0): it must name the paragraph.
       const above = [...levels].filter((level) => level > rule.level)
       if (levels.has(rule.level) && above.length > 0 && wholeSection) {
-        failed.push(`${rule.id} (${rule.level}) cites ${cite}, a section that also holds ${above.sort().join(" and ")}: cite the paragraph or the steps it judges`)
+        // a section that has a lead and gained a table or list is read whole: say so, since the rule's text did not change
+        const gained = own.some((unit) => unit.table) && own.some((unit) => !unit.table)
+        const why = gained ? `${parsed.doc} ${parsed.sections.join(", ")} has a lead and a table or list, so a bare number reads as the whole section (a lead alone is read as the lead): ` : ""
+        failed.push(`${rule.id} (${rule.level}) cites ${cite}, a section that also holds ${above.sort().join(" and ")}: ${why}cite the paragraph or the steps it judges`)
         continue
       }
       // A steps list is read step by step: a step that holds only levels above the rule's is a sentence the rule does not judge.
