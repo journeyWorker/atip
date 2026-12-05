@@ -94,7 +94,7 @@ const frontMatter = (text: string): { header?: JO; body: string; offset: number;
 }
 
 // ---- JSON Schema 2020-12: the keywords the schemas of spec/ use; any other keyword stops the run ----
-const KEYWORDS = new Set(["$schema", "$id", "title", "description", "type", "required", "additionalProperties", "patternProperties", "properties", "enum", "const", "pattern", "minLength", "minimum", "minItems", "uniqueItems", "items", "oneOf", "allOf", "if", "then", "$ref", "$defs"])
+const KEYWORDS = new Set(["$schema", "$id", "title", "description", "type", "required", "additionalProperties", "patternProperties", "properties", "enum", "const", "pattern", "minLength", "minimum", "minItems", "uniqueItems", "items", "oneOf", "anyOf", "allOf", "if", "then", "$ref", "$defs"])
 const typeOf = (v: Json): string => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v)
 const validate = (schema: Json, value: Json, root: JO, path: string, out: string[]): void => {
   if (schema === true) return
@@ -143,6 +143,11 @@ const validate = (schema: Json, value: Json, root: JO, path: string, out: string
     }).length
     if (hits !== 1) out.push(`${at}: matches ${hits} of the alternatives, not one`)
   }
+  if (Array.isArray(schema["anyOf"]) && !schema["anyOf"].some((sub) => {
+    const probe: string[] = []
+    validate(sub, value, root, path, probe)
+    return probe.length === 0
+  })) out.push(`${at}: matches none of the alternatives`)
   if (schema["if"] !== undefined) {
     const probe: string[] = []
     validate(schema["if"] as Json, value, root, path, probe)
@@ -962,6 +967,17 @@ const selfTest = (repo: string): number => {
     else {
       failed++
       console.log(`FAIL  validator minimum: ${value} gave ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`)
+    }
+  }
+  // `anyOf`, which the shared status schema uses for the method of a row's use (an enum, an `x-` string or null).
+  const oneWay: JO = { anyOf: [{ enum: ["a"] }, { type: "string", pattern: "^x-" }, { type: "null" }] }
+  for (const [value, expected] of [["a", []], ["x-own", []], [null, []], ["b", ["/: matches none of the alternatives"]], [3, ["/: matches none of the alternatives"]]] as [Json, string[]][]) {
+    const got: string[] = []
+    validate(oneWay, value, oneWay, "", got)
+    if (same(got, expected)) console.log(`ok    validator anyOf: ${JSON.stringify(value)} ${expected[0] ?? "is valid"}`)
+    else {
+      failed++
+      console.log(`FAIL  validator anyOf: ${JSON.stringify(value)} gave ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`)
     }
   }
   for (const rule of ["R1", "R2", "R3", "R4", "R5", "R6", "R7"]) {

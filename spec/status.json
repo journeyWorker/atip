@@ -1,10 +1,9 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedBy": {
     "name": "atip-status",
-    "version": "1.1.0"
+    "version": "2.0.0"
   },
-  "inputsDigest": "4ca8f89575ca2823dfec96213b24d341c0e16600044697425031b6115d2041cc",
   "readingGuide": [
     "- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked. `안 쓰임` (no app reaches it) does not apply to a specification.",
     "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",
@@ -21,7 +20,7 @@
     "subjects": [],
     "scenarios": {},
     "reviewedScenarios": [],
-    "x-inputsDigest": "26862aa07c01c1d8266d847ff748df3588bce5f19809bf4e9a22b89fbefabad5"
+    "inputsDigest": "26862aa07c01c1d8266d847ff748df3588bce5f19809bf4e9a22b89fbefabad5"
   },
   "x-checkRun": {
     "command": "atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep",

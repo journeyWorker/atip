@@ -1,11 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "The status of a repository: spec/status.json, the input of the page spec/STATUS.md",
-  "description": "Owned by effectrum; atip and pelago pin a copy by commit. A collector writes the document, a renderer turns it into a page and a checker recomputes it. `canon` holds what only the canon command knows. `repository` holds what every machine recomputes from the files of the repository and the `canon` section. A member whose name starts with `x-` is the extension of one repository: the schema and the renderers of the others ignore it. The schema asks only for what every repository shares; a collector keeps its own rows richer and its own tests check them.",
+  "description": "Owned by effectrum; atip and pelago pin a copy by commit. A collector writes the document, a renderer turns it into a page and a checker recomputes it. `canon` holds what only the canon command knows, with the digest of the inputs that section was made from. `repository` holds what every machine recomputes from the files of the repository and the `canon` section. A member whose name starts with `x-` is the extension of one repository: the schema and the renderers of the others ignore it. The schema asks only for what every repository shares; a collector keeps its own rows richer and its own tests check them. The `schemaVersion` goes up only when a document that was valid under the old schema stops being valid or a member changes its meaning; an optional member or a description does not raise it, so a copy pinned by commit stays true.",
   "type": "object",
   "required": [
     "schemaVersion",
-    "inputsDigest",
     "canon",
     "repository"
   ],
@@ -18,8 +17,8 @@
   "properties": {
     "schemaVersion": {
       "type": "integer",
-      "const": 1,
-      "description": "The version of this schema. A reader refuses a document with another version."
+      "const": 2,
+      "description": "The version of this schema. A reader refuses a document with another version. It goes up only when a document valid under the old schema becomes invalid or a member changes its meaning; adding an optional member or changing a description leaves it."
     },
     "generatedBy": {
       "type": "object",
@@ -55,10 +54,6 @@
         "description": "The id of a row."
       },
       "description": "The ids of the rows that changed since a revision the collector names. A collector that leaves the change to `git diff` omits it."
-    },
-    "inputsDigest": {
-      "$ref": "#/$defs/digest",
-      "description": "The sha256 of the sorted lines `<sha256 of the file>  <path>` over the input files of the collector, so that a checker without canon sees an input that changed after the last collect."
     },
     "readingGuide": {
       "type": "array",
@@ -113,6 +108,7 @@
       "required": [
         "version",
         "statusVersion",
+        "inputsDigest",
         "subjects",
         "scenarios",
         "reviewedScenarios"
@@ -134,6 +130,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "The `statusVersion` of `canon status --json` that was read."
+        },
+        "inputsDigest": {
+          "$ref": "#/$defs/digest",
+          "description": "The sha256 of the sorted lines `<sha256 of the file>  <path>` over the inputs of this section that a checker cannot recompute: the files the canon command reads. A checker without canon recomputes the digest and compares, so a stale section is seen."
         },
         "subjects": {
           "type": "array",
@@ -464,11 +464,24 @@
           "description": "The decisions that rule the row."
         },
         "usedEvidence": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "enum": [
+                "workspace-dependency",
+                "call-log",
+                "row-count",
+                "deploy"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^x-"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "description": "Why the row counts as used, null when nothing says so."
+          "description": "How the row was seen to be used: `workspace-dependency` an app reaches it through workspace dependencies, `call-log` a record of calls, `row-count` the rows of a table, `deploy` a record of deployment; a value starting with `x-` is a method of one repository; null when nothing shows its use or the row is a root."
         },
         "file": {
           "type": "string",
@@ -485,7 +498,7 @@
         },
         "specStatus": {
           "type": "string",
-          "description": "A spec row's own status."
+          "description": "The status of the spec header of a spec row, as the header writes it. The vocabulary is the header's, so the schema does not close it."
         },
         "stability": {
           "type": "object",
