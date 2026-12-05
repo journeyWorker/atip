@@ -4,13 +4,42 @@
  */
 import { buildCatalog, type Binding, type Catalog, projectCatalog, type ToolSpec, toolsList } from "./catalog.ts";
 import { ToolFailure } from "./codes.ts";
-import { type Answer_, type Core, handle, handleBatch, type IdempotencyStore, type Request, type RequestContext, validate } from "./core.ts";
+import {
+  type Answer_,
+  type AuthorizeAnswer,
+  type AuthorizeRequest,
+  type Core,
+  handle,
+  handleBatch,
+  type IdempotencyStore,
+  type Request,
+  type RequestContext,
+  validate,
+} from "./core.ts";
 import type { JsonObject } from "./json.ts";
 import { openApi } from "./openapi.ts";
 
 export interface ToolOptions extends ToolSpec {
   /** Where idempotency keys are kept (ATIP-0043 1); required when an operation takes `idempotencyKey`. */
   readonly idempotency?: IdempotencyStore;
+  /**
+   * The one place a request is authorized, on every binding and for every operation the tool defines: the core asks it
+   * after the input document passed validation (ATIP-0038 Table T10 step 11, ATIP-0024 1.1 steps 2-3) and before any code of the
+   * operation runs (the `context` resolver, an idempotency key, the handler, a stream, accepted work), once per
+   * request and, on a CLI batch, once per item before any item runs. It answers `undefined` to proceed or a
+   * `ToolFailure` of a code in the tool's registry (`DENIED.make({ message })` of a defined error) to refuse: the
+   * answer is the envelope, HTTP status (ATIP-0014 Table T3), MCP result and CLI exit of a handler that failed the same way before
+   * any effect. Only `undefined` proceeds: a throw, a rejection, no answer within `authorizeTimeout`, a failure of a code
+   * in no registry and any other value answer `INTERNAL` and the operation does not run.
+   */
+  readonly authorize?: (request: AuthorizeRequest) => AuthorizeAnswer | Promise<AuthorizeAnswer>;
+  /**
+   * Milliseconds `authorize` has to answer; a slower answer is a failure (`INTERNAL`), and its late answer is dropped.
+   * Without it the core waits as long as `authorize` takes. Only with `authorize`.
+   */
+  readonly authorizeTimeout?: number;
+  /** Whether `authorize` is asked about the discovery builtins `schema`, `skills.list` and `skills.get` too; default `false`. Only with `authorize`. */
+  readonly authorizeDiscovery?: boolean;
 }
 
 /** A defined tool. */
@@ -18,6 +47,8 @@ export interface Tool {
   readonly name: string;
   readonly version: string;
   readonly core: Core;
+  /** Whether the tool has an `authorize` hook, so that a host can refuse to serve one without it. */
+  readonly authorizes: boolean;
   /** The catalog a binding serves (ATIP-0025 2.1); an MCP server over stdio shares the caller's files. */
   catalog(binding: Binding, stdio?: boolean): Catalog;
   /** One request on a binding (ATIP-0024 1.1): one envelope, or a stream of lines. */
@@ -38,7 +69,24 @@ export interface Tool {
 export const defineTool = (options: ToolOptions): Tool => {
   const catalog = buildCatalog(options);
   const registry = new Map(catalog.errors.map((entry) => [entry.code, entry]));
-  const core: Core = { catalog, registry, ...(options.idempotency === undefined ? {} : { idempotency: options.idempotency }) };
+  if (options.authorize === undefined && (options.authorizeTimeout !== undefined || options.authorizeDiscovery !== undefined))
+    throw new Error("authorizeTimeout and authorizeDiscovery belong to authorize: give defineTool an authorize hook");
+  if (options.authorizeTimeout !== undefined && !(Number.isFinite(options.authorizeTimeout) && options.authorizeTimeout > 0))
+    throw new Error(`authorizeTimeout is a positive number of milliseconds, not ${String(options.authorizeTimeout)}`);
+  const core: Core = {
+    catalog,
+    registry,
+    ...(options.idempotency === undefined ? {} : { idempotency: options.idempotency }),
+    ...(options.authorize === undefined
+      ? {}
+      : {
+          authorization: {
+            check: options.authorize,
+            discovery: options.authorizeDiscovery ?? false,
+            ...(options.authorizeTimeout === undefined ? {} : { timeout: options.authorizeTimeout }),
+          },
+        }),
+  };
   for (const [id, operation] of catalog.operations) {
     const definition = operation.definition;
     if (definition === undefined) continue;
@@ -87,6 +135,7 @@ export const defineTool = (options: ToolOptions): Tool => {
     name: options.name,
     version: options.version,
     core,
+    authorizes: options.authorize !== undefined,
     catalog: catalogOf,
     handle: (binding, request, context = {}) => handle(core, catalogOf(binding, context.stdio ?? false), request, context),
     handleBatch: (operation, items, context = {}) => handleBatch(core, catalog, operation, items, context),

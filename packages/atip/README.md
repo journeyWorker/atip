@@ -568,6 +568,48 @@ answer? }` (`IdempotencyRow`), reserves a key and claims an unknown one atomical
 A key is 1 to 255 printable ASCII characters (no space, no control character; `^[!-~]{1,255}$`); any other is refused with
 `INPUT_INVALID`, reason `INVALID_VALUE`, at `/idempotencyKey`.
 
+## Authorization
+
+`defineTool({ authorize })` is the one place a request is authorized, on every binding and for every operation of the
+tool. The core asks it after the input document passed validation and before any code of the operation: before the
+`context` resolver, before an idempotency key is reserved, before a handler, a stream or accepted work starts. On a CLI
+batch it asks for every item, in order, before any item runs.
+
+```ts
+const Denied = defineError({ code: "ACCESS_DENIED", meaning: "The caller may not do this", fix: "Ask for access" });
+
+export const acme = defineTool({
+  // ...
+  authorize: async ({ operation, arguments: args, caller, binding }) =>
+    (await allowed(caller, operation, args["id"])) ? undefined : Denied.make({ message: "not yours" }),
+  authorizeTimeout: 2000,
+});
+```
+
+| Option | |
+|---|---|
+| `authorize(request)` | `request` is `{ operation, binding, caller?, request, arguments }`: the `ContextRequest` a `context` resolver gets, plus `arguments`, the validated document with its defaults filled (what the handler receives; `request` is the document as given). The answer, or its promise, is `undefined` to proceed or a `ToolFailure` of a code in the tool's registry (`Denied.make(...)` of an error the operations list in `errors`). |
+| `authorizeTimeout` | Milliseconds `authorize` has to answer. Without it the core waits as long as `authorize` takes. Only with `authorize`. |
+| `authorizeDiscovery` | `true` asks `authorize` about `schema`, `skills.list` and `skills.get` too; default `false`. Only with `authorize`. |
+| `tool.authorizes` | `true` when the tool has an `authorize`; a host that must not serve without one checks it before it starts. |
+
+A refusal answers as a handler that refused before any effect: the envelope of the code, its HTTP status (a `DENIED` code is
+`403`, ATIP-0014 Table T3), an MCP error result, CLI exit `2`. The check fails closed: only `undefined` proceeds. A throw or
+a rejection of `authorize` answers `INTERNAL` (as a handler that throws does; `500`, saying only `an unexpected defect`: what
+was thrown reaches the host through `observe`'s `error`, never the caller), and so do no answer within
+`authorizeTimeout` (the late answer is dropped and runs nothing), an answer that is no `ToolFailure`, and a failure of a code
+in no registry. The core has no `UNAVAILABLE` code (ATIP-0002 4.1 names only the condition, which a tool defines for
+itself): a tool that wants `503` when its authorization service is down returns its own `*_UNAVAILABLE` failure from
+`authorize`.
+
+## The bound of a request body
+
+Every operation document carries `input.maxBytes` (ATIP-0022 5.1); an operation that declares none has `65536`, and the
+discovery builtins `4096`. That one bound applies to a JSON body on HTTP (a declared `Content-Length` over it is refused before
+a byte is read; a body without one is cut at the chunk that passes it: `413`, `INPUT_TOO_LARGE`, reason `TOO_MANY_BYTES`), to
+the arguments of an MCP call and to every CLI `--input` source, so no body is unbounded and the package has no other,
+tool-wide bound.
+
 ## Adapters and derived surfaces
 
 `defineTool` builds the full CLI catalog first and projects it per binding (`tool.catalog(binding, stdio?)`,
@@ -577,7 +619,7 @@ and `skills.get` from `defineTool({ guides })` (`ATIP-0046 1`), each guide `{ id
 | Binding | Adapter & options | What the binding projects and derives |
 |---|---|---|
 | **CLI** | `runCli(tool, argv, io = processIo()): Promise<number>` | Keeps `cli` argument metadata, `artifact` outputs, `batch` outputs, and `path` arguments. Parses `<tool> <words...>`, flags, operands, `cli.env`, and `--input <JSON\|FILE\|->`. Prints one compact JSON envelope line (or NDJSON stream) with `--json`, or human text mode without `--json`. Returns exit status `0` (`ok: true`), `1` (`refused: false`), or `2` (`refused: true`). |
-| **HTTP** | `fetchHandler(tool, { base?, authenticate?, open?, challenge?, cache? }): (Request) => Promise<Response>` | Drops `cli` metadata, `batch` outputs, `artifact` outputs, and any operation taking a `path` argument. Serves every operation at its route under `{base}/{surface}` (`GET /v1/members`, `GET /v1/members/{id}`, `POST /v1/members`, `PATCH`, `DELETE`, `QUERY` for a read with a body, `POST` for a custom action), the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, and the rest as a JSON body; answers failures as `application/problem+json` (RFC 9457) with the status of Table T3 (`201` with `Location` for a create, `202` with `Location` for accepted work, `Retry-After` on a code with `retryAfter`), `Allow` on `OPTIONS` and `405`, `Link: rel="next"` on a paged `GET`, streams via `text/event-stream`, and serves `GET {base}/{surface}/schema`, `GET {base}/{surface}/openapi.json` (`tool.openApi()`) and `GET /.well-known/api-catalog` (RFC 9727), with `Cache-Control` and an `ETag` from `cache: { maxAge = 60, private?, etag? }`. A request is answered for the first step of Table T10 it fails: the credential, the route, the caller, the method, the media type, the query string, the `Idempotency-Key`, the size, the body. `authenticate` returns `{ caller }`, `{ refused: FailureDetails }` for a credential that is not valid (reason `INVALID` or `EXPIRED`), or `{ missing: FailureDetails }` for a request without one (reason `MISSING`); `open` lists the operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), every other one answers it, and an unknown route, `401` with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: <challenge>`. |
+| **HTTP** | `fetchHandler(tool, { base?, authenticate?, open?, challenge?, cache?, requestMeta?, observe? }): (Request) => Promise<Response>` | Drops `cli` metadata, `batch` outputs, `artifact` outputs, and any operation taking a `path` argument. Serves every operation at its route under `{base}/{surface}` (`GET /v1/members`, `GET /v1/members/{id}`, `POST /v1/members`, `PATCH`, `DELETE`, `QUERY` for a read with a body, `POST` for a custom action), the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, and the rest as a JSON body; answers failures as `application/problem+json` (RFC 9457) with the status of Table T3 (`201` with `Location` for a create, `202` with `Location` for accepted work, `Retry-After` on a code with `retryAfter`), `Allow` on `OPTIONS` and `405`, `Link: rel="next"` on a paged `GET`, streams via `text/event-stream`, and serves `GET {base}/{surface}/schema`, `GET {base}/{surface}/openapi.json` (`tool.openApi()`) and `GET /.well-known/api-catalog` (RFC 9727), with `Cache-Control` and an `ETag` from `cache: { maxAge = 60, private?, etag? }`. A request is answered for the first step of Table T10 it fails: the credential, the route, the caller, the method, the media type, the query string, the `Idempotency-Key`, the size, the body. `authenticate` returns `{ caller }`, `{ refused: FailureDetails }` for a credential that is not valid (reason `INVALID` or `EXPIRED`), or `{ missing: FailureDetails }` for a request without one (reason `MISSING`); `open` lists the operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), every other one answers it, and an unknown route, `401` with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: <challenge>`. |
 | **MCP** | `mcpHandler(tool, { stdio?, caller?, tasks? }): McpHandler` | Drops `cli` metadata, `batch` outputs, and `artifact` outputs; keeps `path` operations only when `stdio: true`. Speaks MCP `2026-07-28` alone: no handshake, every request carries the protocol version and the client's capabilities in `_meta` (without them, an `initialize` among them, `-32602`; another version `-32022`), and it answers `server/discover` (with the server's info in `_meta`), `tools/list` and `tools/call`, each result with `resultType: "complete"`. `tools/list` (`tool.toolsList()`) is the tools `read`, `write` and `destructive` that have an operation, each taking `{operation, arguments}` with `operation` an `enum` of the operations of its effect; discovery is `read` with `{"operation": "schema"}`. An operation called through another effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. Returns the envelope in both `structuredContent` and `content[0].text`. At L2 it serves the guides through the Skills extension (`skills/list`, `skills/get`) and as resources (`resources/list`, `resources/templates/list`, `resources/read`): each guide is `skill://<id>`, its `SKILL.md` the guide's text under a `name`/`description` frontmatter, its full material `references/full.md` (`ATIP-0053 1`). With an `async` operation it offers the Tasks extension (`ATIP-0055 2`): a client that declares it gets a `CreateTaskResult` for accepted work, and `tasks/get`, `tasks/update` and `tasks/cancel` answer from the monitor, the first one, in declared order, whose answer carries `meta.work` with the `taskId` (so work ids are unique across monitors); `tasks: { ttlMs?, pollIntervalMs? }` are the deployment's task settings. `mcp.handle(message, notify?)` answers one JSON-RPC message; `mcp.serveStdio(input, write)` serves newline-delimited stdio. |
 
 With `authenticate`, a 401 carries `WWW-Authenticate`: `challenge` (a string, default `Bearer realm="<tool name>"`) for a
@@ -585,6 +627,16 @@ request that presents no credential, and for an invalid or expired one (RFC 6750
 `, error="invalid_token"` when the scheme is Bearer; give a Bearer `challenge` at least a `realm`. Another scheme is sent
 as it stands. A request without a caller gets the same 401 for an unknown route and for a closed operation, naming no
 operation.
+
+`requestMeta(request)` returns `x-` members (`x-request-id`, say) that the handler adds to the `meta` of every envelope and
+problem it answers, the `end` result of a stream included. A key outside `^x-[a-z][a-z0-9-]*$` cannot be seen when the
+handler is defined (the function runs per request), so that request is answered `500` `INTERNAL` without the members and
+`observe` is told. `observe(event)` is called once per request when its response is built (once the stream has ended, for a
+stream), with `{ request, operation?, status, code?, error? }`: `operation` once the route and method select one, `code` the
+`error.code` of a failure envelope, and `error` the first value a handler, a `context` resolver, `authorize`, `authenticate`
+or `requestMeta` threw (the answer says `INTERNAL` and nothing more). It cannot change the response; a throw of `observe` is
+written to `console.error` and the response goes out, not lost to a rejection and not dropped silently. A throw of
+`authenticate` is answered `500` `INTERNAL` and observed.
 
 You can also call the transport-free core directly with `tool.handle(binding, { operation, arguments }, context?)` and
 `tool.handleBatch(operation, items, context?)`, and render a step of `meta.next` into a request of a binding with

@@ -22,7 +22,7 @@
             "ok": false,
             "error": {
               "code": "INTERNAL",
-              "message": "an unexpected defect: Error: the deploy queue closed the connection",
+              "message": "an unexpected defect",
               "refused": false,
               "retryable": false
             },

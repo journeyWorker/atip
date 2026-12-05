@@ -22,6 +22,7 @@ import {
   type AnswerExtras,
   type AnyOperation,
   type DestructiveHandler,
+  type ContextRequest,
   type Handler,
   ID_PATTERN,
   type OperationContext,
@@ -54,6 +55,12 @@ export interface RequestContext {
   readonly filled?: ReadonlyArray<string>;
   /** Receives what a handler reports while it waits on accepted work (`OperationContext.progress`). */
   readonly progress?: (message: string) => void;
+  /**
+   * Receives the value a handler, a `context` resolver or `authorize` threw, or the timeout of `authorize`: the answer
+   * says `INTERNAL` and nothing more, so a binding that logs defects takes the value from here. A throw of this
+   * function is dropped.
+   */
+  readonly defect?: (error: unknown) => void;
 }
 
 /** The envelope (ATIP-0001 1). */
@@ -162,11 +169,31 @@ export const memoryIdempotencyStore = (): IdempotencyStore => {
   };
 };
 
+/**
+ * What `authorize` is asked, once the input document passed validation and before any code of the operation runs: the
+ * request of the operation's `context` resolver plus the validated arguments.
+ */
+export interface AuthorizeRequest extends ContextRequest {
+  /** The handler's arguments: the input schema's decoded document with its defaults filled, not the document as given (`request`). */
+  readonly arguments: Readonly<Record<string, unknown>>;
+}
+
+/** What `authorize` answers: `undefined` to proceed, or the failure that refuses the request (a defined error's `make(...)`). */
+export type AuthorizeAnswer = ToolFailure | undefined;
+
+/** A tool's `authorize` hook with its timeout (ms; none when omitted) and whether the discovery builtins are passed to it. */
+export interface Authorization {
+  readonly check: (request: AuthorizeRequest) => AuthorizeAnswer | Promise<AuthorizeAnswer>;
+  readonly timeout?: number;
+  readonly discovery: boolean;
+}
+
 /** The core of one tool: its CLI catalog, the registries and the stores it needs. */
 export interface Core {
   readonly catalog: Catalog;
   readonly registry: ReadonlyMap<string, RegistryEntry>;
   readonly idempotency?: IdempotencyStore;
+  readonly authorization?: Authorization;
 }
 
 // ---------------------------------------------------------------------------------------------------- envelopes
@@ -585,15 +612,70 @@ type Outcome<D> =
   | { readonly kind: "data"; readonly value: D }
   | { readonly kind: "failure"; readonly failure: ToolFailure; readonly defect: boolean };
 
-/** Runs a piece of the operation's code; a throw while it builds its effect is a defect like one while the effect runs. */
-const run = async <D>(code: () => Effect.Effect<D, unknown>): Promise<Outcome<D>> => {
+/**
+ * What an `INTERNAL` answer says of a defect: no thrown text and no stack, which may hold a host name, a credential or a
+ * query. The thrown value goes to `RequestContext.defect` only.
+ */
+const DEFECT_MESSAGE = "an unexpected defect";
+
+/** Where a request's `RequestContext.defect` is looked up from the objects its code is called with. */
+const defects = new WeakMap<object, (error: unknown) => void>();
+
+/** Reports a defect to the binding that asked for them; what the binding does with it never reaches the request. */
+const reportDefect = (hook: ((error: unknown) => void) | undefined, error: unknown): void => {
+  try {
+    hook?.(error);
+  } catch {
+    // a report the binding could not take is dropped
+  }
+};
+
+/** Runs a piece of the operation's code; a throw while it builds its effect is a defect like one while the effect runs. `key` finds where defects are reported. */
+const run = async <D>(code: () => Effect.Effect<D, unknown>, key?: object): Promise<Outcome<D>> => {
   const exit = await Effect.runPromiseExit(Effect.suspend(code));
   if (Exit.isSuccess(exit)) return { kind: "data", value: exit.value };
   const error = Cause.findErrorOption(exit.cause);
   if (Option.isSome(error) && error.value instanceof ToolFailure) return { kind: "failure", failure: error.value, defect: false };
-  const defect = Cause.pretty(exit.cause).split("\n")[0] ?? "a defect";
-  return { kind: "failure", failure: failureOf("INTERNAL", { message: `an unexpected defect: ${defect}` }), defect: true };
+  if (key !== undefined) reportDefect(defects.get(key), Cause.squash(exit.cause));
+  return { kind: "failure", failure: failureOf("INTERNAL", { message: DEFECT_MESSAGE }), defect: true };
 };
+
+/** The timeout of `authorize`. */
+class AuthorizeTimeout extends Error {}
+
+/** `authorize`'s answer, or its throw, or the timeout, whichever comes first; a later answer or throw is dropped. */
+const answerWithin = (authorization: Authorization, request: AuthorizeRequest): Promise<unknown> => {
+  const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+  const { timeout } = authorization;
+  const timer =
+    timeout === undefined ? undefined : setTimeout(() => reject(new AuthorizeTimeout(`authorize gave no answer within ${timeout} ms`)), timeout);
+  // a throw before the first await is a rejection like any other; a settled promise ignores what comes after the timeout
+  new Promise<unknown>((done) => done(authorization.check(request))).then(resolve, reject).finally(() => clearTimeout(timer));
+  return promise;
+};
+
+/**
+ * The failure that stops a request before any code of its operation runs, or `undefined` when `authorize` let it proceed. Only
+ * an answer of `undefined` proceeds: a failure of a code in the registry refuses with that code; a throw, a timeout, a
+ * failure of a code in no registry and any other answer refuse with `INTERNAL`.
+ */
+const authorizeFailure = async (core: Core, request: AuthorizeRequest, hook: RequestContext["defect"]): Promise<ToolFailure | undefined> => {
+  let answer: unknown;
+  try {
+    answer = await answerWithin(core.authorization as Authorization, request);
+  } catch (error) {
+    reportDefect(hook, error);
+    return failureOf("INTERNAL", { message: error instanceof AuthorizeTimeout ? error.message : DEFECT_MESSAGE });
+  }
+  if (answer === undefined) return undefined;
+  if (!(answer instanceof ToolFailure)) return failureOf("INTERNAL", { message: "authorize answered neither undefined nor a failure" });
+  if (!core.registry.has(answer.code)) return failureOf("INTERNAL", { message: `authorize answered ${answer.code}, which is in no registry` });
+  return answer;
+};
+
+/** Whether `authorize` is asked about this operation: every operation of the tool, the discovery builtins only when the tool asks for them. */
+const authorizes = (core: Core, id: string): boolean =>
+  core.authorization !== undefined && (core.authorization.discovery || (id !== "schema" && id !== "skills.list" && id !== "skills.get"));
 
 /**
  * The request's context from the operation's resolver (ATIP-0001 1.6, ATIP-0024 1.1 step 4): `undefined` without one, the failure it
@@ -606,7 +688,7 @@ const resolveContext = async (
 ): Promise<JsonObject | ToolFailure | undefined> => {
   const resolver = definition.spec.context;
   if (resolver === undefined) return undefined;
-  const outcome = await run(() => resolver(validated.values, request));
+  const outcome = await run(() => resolver(validated.values, request), request);
   if (outcome.kind === "failure") return outcome.failure;
   if (!isJsonObject(outcome.value)) return failureOf("INTERNAL", { message: `${definition.spec.operation}: its context resolver answered no object` });
   return outcome.value;
@@ -718,10 +800,10 @@ const execute = async (
     return { envelope, finish: refusal(envelope) ? "release" : "settle" };
   };
   if (definition.spec.effect !== "destructive")
-    return ran(await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context)), "unknown");
+    return ran(await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context), context), "unknown");
   const halves = definition.handler as DestructiveHandler<unknown, unknown, unknown>;
   // the plan makes no effect (ATIP-0008 2): a defect in it changed nothing
-  const planned = await run(() => halves.plan(values, context));
+  const planned = await run(() => halves.plan(values, context), context);
   if (planned.kind === "failure") return ran(planned, "release");
   const plan = planned.value as Plan<Record<string, Json>>;
   const preview = withoutCommit(validated.echo);
@@ -749,7 +831,7 @@ const execute = async (
     });
     return { envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, { next: [{ operation: id, arguments: first, reason: text }] }), finish: "release" };
   }
-  const committed = await run(() => halves.commit(values, plan, context));
+  const committed = await run(() => halves.commit(values, plan, context), context);
   if (committed.kind === "failure") return ran(committed, "unknown");
   return ran({ kind: "data", value: committedReport(plan.data, committed.value) }, "unknown");
 };
@@ -779,9 +861,9 @@ const executeHeld = async (
   try {
     ran = await execute(core, catalog, operation, validated, context);
   } catch (defect) {
-    const message = `an unexpected defect: ${defect instanceof Error ? defect.message : String(defect)}`;
+    reportDefect(defects.get(context), defect);
     const id = operation.document["operation"] as string;
-    ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message })), finish: "unknown" };
+    ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message: DEFECT_MESSAGE })), finish: "unknown" };
   }
   if (ran.finish === "settle") await store.settle(scope, ran.envelope);
   else if (ran.finish === "unknown") await store.markUnknown(scope);
@@ -851,7 +933,7 @@ const reconcile = async (
   const reconciliation = definition.spec.reconciliation as Reconciliation<unknown, unknown, unknown>;
   const values = validated.values as Record<string, unknown>;
   const reconciler = reconciliation.reconcile;
-  const found = reconciler === undefined ? undefined : await run(() => reconciler(values, context));
+  const found = reconciler === undefined ? undefined : await run(() => reconciler(values, context), context);
   if (found?.kind === "data" && found.value.outcome === "done") {
     const data = definition.spec.effect === "destructive" ? committedReport({}, found.value.data) : found.value.data;
     const envelope = answerOf(core, catalog, operation, validated, { kind: "data", value: data });
@@ -1056,6 +1138,14 @@ export const handle = async (
   const validated = validate(catalog, operation, document, context.filled);
   if (validated instanceof ToolFailure)
     return single(failureEnvelope(core, id, schemaVersionOf(operation), validated));
+  const request_ = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: validated.echo };
+  if (context.defect !== undefined) defects.set(request_, context.defect);
+  // after the input passed validation and before any code of the operation runs: the context resolver, the handler, and
+  // the answers of the discovery builtins when the tool asks for them
+  if (authorizes(core, id)) {
+    const refused = await authorizeFailure(core, { ...request_, arguments: validated.values as Readonly<Record<string, unknown>> }, context.defect);
+    if (refused !== undefined) return single(operationFailure(core, operation, validated, refused));
+  }
   if (id === "schema") return schemaAnswer(core, catalog, validated.echo);
   if (id === "skills.list") return single(skillsListAnswer(core, catalog, operation, validated));
   if (id === "skills.get") return single(skillsGetAnswer(core, catalog, operation, validated));
@@ -1088,7 +1178,6 @@ export const handle = async (
     schemaVersion: schemaVersionOf(operation),
   };
   const definition = operation.definition as AnyOperation;
-  const request_ = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: validated.echo };
   // the context, before a key is reserved (ATIP-0024 1.1 step 4); every answer from here on carries it (5.7)
   const resolved = await resolveContext(definition, validated, request_);
   if (resolved instanceof ToolFailure) return single(operationFailure(core, operation, validated, resolved));
@@ -1115,6 +1204,7 @@ export const handle = async (
       lines.push({ type: "event", data: event as Json });
     },
   };
+  if (context.defect !== undefined) defects.set(handlerContext, context.defect);
   const running = executeOnce(core, catalog, operation, validated, handlerContext).then((envelope) => withContext(envelope, resolved));
   if (streamOutput === undefined) return single(await running);
   // a stream starts at its first event, or at the end of a run that did not refuse (ATIP-0045 1.3)
@@ -1186,25 +1276,42 @@ export const handleBatch = async (
     validated.push(checked);
   }
   const definition = operation.definition as AnyOperation;
+  const requests = validated.map((item) => ({
+    operation: id,
+    binding: catalog.binding,
+    ...(context.caller === undefined ? {} : { caller: context.caller }),
+    request: item.echo,
+  }));
+  // every item is authorized before any item runs, as every item is validated: a refused item leaves nothing written
+  if (authorizes(core, id))
+    for (const [index, item] of validated.entries()) {
+      const refused = await authorizeFailure(
+        core,
+        { ...(requests[index] as ContextRequest), arguments: item.values as Readonly<Record<string, unknown>> },
+        context.defect,
+      );
+      if (refused !== undefined) return failureEnvelope(core, id, version, underItem(refused, index));
+    }
   const name = refName(batchOutput["schemaRef"] as string);
   const report: Array<JsonObject> = [];
   const contexts: Array<JsonObject | undefined> = [];
   for (const [index, item] of validated.entries()) {
-    const request = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: item.echo };
+    const request = requests[index] as ContextRequest;
+    if (context.defect !== undefined) defects.set(request, context.defect);
     const resolved = await resolveContext(definition, item, request);
+    const handlerContext: OperationContext<unknown> = {
+      ...request,
+      ...(resolved instanceof ToolFailure || resolved === undefined ? {} : { context: resolved }),
+      progress: () => {},
+      emit: async () => {
+        throw new Error(`${id} has no stream output to emit an event on`);
+      },
+    };
+    if (context.defect !== undefined) defects.set(handlerContext, context.defect);
     const outcome: Outcome<unknown> =
       resolved instanceof ToolFailure
         ? { kind: "failure", failure: resolved, defect: false }
-        : await run(() =>
-            (definition.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, {
-              ...request,
-              ...(resolved === undefined ? {} : { context: resolved }),
-              progress: () => {},
-              emit: async () => {
-                throw new Error(`${id} has no stream output to emit an event on`);
-              },
-            }),
-          );
+        : await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, handlerContext), handlerContext);
     if (!(resolved instanceof ToolFailure)) contexts.push(resolved);
     if (outcome.kind === "data") {
       const result = outcome.value instanceof Answer ? outcome.value : new Answer(outcome.value, {});

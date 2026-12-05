@@ -37,6 +37,32 @@ export interface DiscoveryCache {
   readonly etag?: (data: Json) => string;
 }
 
+/** How a request ended, as `observe` is told (an access log, a defect log). */
+export interface Observation {
+  readonly request: Request;
+  /** The operation the request resolved to; absent for a request that matched no operation (a 401 before the route, a 404, a 405 and the discovery files). */
+  readonly operation?: string;
+  /** The status of the response; of a stream, the `200` it started with. */
+  readonly status: number;
+  /** The `error.code` of a failure envelope; absent on a success and on a response without an envelope. */
+  readonly code?: string;
+  /** The first value a handler, a `context` resolver, `authorize`, `authenticate` or `requestMeta` threw while this request ran; the answer to the caller says `INTERNAL` and nothing more. */
+  readonly error?: unknown;
+}
+
+/** What one request leaves for `requestMeta` and `observe` while it is answered. */
+interface Scope {
+  readonly request: Request;
+  extra: JsonObject;
+  operation?: string;
+  code?: string;
+  streaming: boolean;
+  readonly defects: Array<unknown>;
+}
+
+/** A tool's extension member of `meta` (ATIP-0001 1.5): `x-` and a lowercase name. */
+const EXTENSION_MEMBER = /^x-[a-z][a-z0-9-]*$/u;
+
 export interface FetchHandlerOptions {
   /** The URL path prefix the tool is served under (`/api`; `""` at the root). */
   readonly base?: string;
@@ -55,6 +81,18 @@ export interface FetchHandlerOptions {
    */
   readonly challenge?: string;
   readonly cache?: DiscoveryCache;
+  /**
+   * Members added to the `meta` of every envelope and problem the request is answered with (the `end` result of a
+   * stream included), such as `x-request-id`. A key outside `^x-[a-z][a-z0-9-]*$` is a defect of the host: it cannot be
+   * seen when the handler is defined, so the request is answered `500` `INTERNAL`, without the members, and `observe` is told.
+   */
+  readonly requestMeta?: (request: Request) => Record<`x-${string}`, Json>;
+  /**
+   * Called once per request when its response has been built (once the stream has ended, for a stream), with the
+   * operation it resolved to, the status, the `error.code` of a failure and, when a defect occurred, the first value thrown.
+   * It cannot change the response: what it returns is dropped, and a throw is reported on `console.error` and goes no further.
+   */
+  readonly observe?: (event: Observation) => void;
 }
 
 const DISCOVERY_OPERATIONS: ReadonlyArray<string> = ["schema", "skills.list", "skills.get"];
@@ -125,36 +163,6 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
   let document: JsonObject | undefined;
   const openApiDocument = (): JsonObject => (document ??= openApi(catalog));
 
-  /** The response of an envelope: JSON on success, an RFC 9457 problem around it on failure (3.1). */
-  const respond = (status: number, envelope: Envelope, headers: Record<string, string> = {}): Response => {
-    if (envelope["ok"] === true)
-      return new Response(compact(envelope), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
-    const error = envelope["error"] as JsonObject;
-    const code = error["code"] as string;
-    const problem = {
-      type: `${surfacePath}/schema/errors/${code}`,
-      title: core.registry.get(code)?.meaning ?? code,
-      status,
-      detail: error["message"] as string,
-      ...envelope,
-    };
-    return new Response(compact(problem), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...headers } });
-  };
-  /** A failure the binding raises: its status from ATIP-0014 Table T3, or the framing status given. */
-  const fail = (failure: ReturnType<typeof failureOf>, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status?: number) => {
-    const envelope = failureEnvelope(
-      core,
-      operation?.document["operation"] as string | undefined,
-      operation === undefined ? "1.0" : schemaVersionOf(operation),
-      failure,
-    );
-    return respond(status ?? failureStatus(catalog, envelope["error"] as JsonObject), envelope, headers);
-  };
-  const syntax = (message: string, field: string, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status = 400) =>
-    fail(failureOf("INPUT_INVALID", { message, reason: "SYNTAX", field }), operation, headers, status);
-
-  /** The one `401` of a request without a credential (ATIP-0017 2.1): the same wherever it is given. */
-  const missingCaller = (details: FailureDetails) => fail(failureOf("AUTHENTICATION_REQUIRED", details), undefined, { "www-authenticate": challenge });
   const isOpen = (missing: FailureDetails | undefined, operation: string) => missing === undefined || openList.includes(operation);
 
   /** A cacheable discovery answer (ATIP-0016 1): `Cache-Control`, `ETag`, and `304` on a matching `If-None-Match`. */
@@ -168,88 +176,166 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { "content-type": contentType, ...headers, ...caching } });
   };
 
-  /** The answer of an operation's envelope: its status, `Location`, `Link`, `Retry-After` and caching. */
-  const answerEnvelope = (
-    request: Request,
-    route: Route,
-    operation: CatalogOperation,
-    args: JsonObject,
-    envelope: Envelope,
-    url: URL,
-  ): Response => {
-    const id = operation.document["operation"] as string;
-    const headers: Record<string, string> = route.methods.includes("QUERY") ? { "accept-query": "application/json" } : {};
-    if (envelope["ok"] !== true) {
-      const error = envelope["error"] as JsonObject;
-      const status = failureStatus(catalog, error);
-      if ((status === 429 || status === 503 || status === 504) && typeof error["retryAfter"] === "number") headers["retry-after"] = String(error["retryAfter"]);
-      const response = respond(status, envelope, headers);
-      return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
+  /** The `requestMeta` members of a request; a key outside the extension-member grammar of `meta` (ATIP-0001 1.5) is a defect of the host. */
+  const metaOf = (request: Request): JsonObject => {
+    const members: JsonObject = options.requestMeta?.(request) ?? {};
+    for (const key of Object.keys(members))
+      if (!EXTENSION_MEMBER.test(key)) throw new Error(`requestMeta: ${key} is no extension member of meta (${EXTENSION_MEMBER.source})`);
+    return members;
+  };
+
+  /**
+   * Tells `observe` how a request ended. A throw of `observe` is reported on `console.error` and goes no further: it
+   * neither changes the response nor, by turning into a rejection, loses it.
+   */
+  const notify = (scope: Scope, status: number): void => {
+    if (options.observe === undefined) return;
+    try {
+      options.observe({
+        request: scope.request,
+        ...(scope.operation === undefined ? {} : { operation: scope.operation }),
+        status,
+        ...(scope.code === undefined ? {} : { code: scope.code }),
+        ...(scope.defects.length === 0 ? {} : { error: scope.defects[0] }),
+      });
+    } catch (thrown) {
+      console.error("@journeykit/atip: observe threw; the response is unchanged", thrown);
     }
-    const meta = envelope["meta"] as JsonObject;
-    const verb = splitId(id).verb;
-    const page = isJsonObject(meta["page"]) ? meta["page"] : undefined;
-    if ((request.method === "GET" || request.method === "HEAD") && verb === "list" && typeof page?.["nextCursor"] === "string") {
-      const pairs = url.search === "" ? [] : url.search.slice(1).split("&").filter((pair) => !pair.startsWith("cursor=") && pair !== "cursor");
-      pairs.push(`cursor=${encodeURIComponent(page["nextCursor"])}`);
-      headers["link"] = `<${url.pathname}?${pairs.join("&")}>; rel="next"`;
-    }
-    if (DISCOVERY_OPERATIONS.includes(id)) return cached(request, compact(envelope), envelope["data"] as Json, "application/json", headers);
-    let status = 200;
-    if (operation.document["async"] !== undefined && isJsonObject(meta["work"])) {
-      status = 202;
-      const next = (meta["next"] as ReadonlyArray<JsonObject> | undefined)?.[0];
-      if (next !== undefined) {
-        const { wait: _wait, timeout: _timeout, ...rest } = (next["arguments"] as JsonObject | undefined) ?? {};
-        const monitor = renderHttpStep(catalog, { operation: next["operation"] as string, arguments: rest }, base);
-        if (monitor.method === "GET") headers["location"] = monitor.path;
+  };
+
+  /** What one request needs of the helpers that answer it: its `requestMeta` members and what `observe` is told. */
+  const serving = (scope: Scope) => {
+    /** `envelope` with the request's `requestMeta` members in its `meta`. */
+    const stamped = (envelope: Envelope): Envelope =>
+      Object.keys(scope.extra).length === 0 ? envelope : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), ...scope.extra } };
+    /** The response of an envelope: JSON on success, an RFC 9457 problem around it on failure (3.1). */
+    const respond = (status: number, envelope: Envelope, headers: Record<string, string> = {}): Response => {
+      const body = stamped(envelope);
+      if (body["ok"] === true)
+        return new Response(compact(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+      const error = body["error"] as JsonObject;
+      const code = error["code"] as string;
+      scope.code = code;
+      const problem = {
+        type: `${surfacePath}/schema/errors/${code}`,
+        title: core.registry.get(code)?.meaning ?? code,
+        status,
+        detail: error["message"] as string,
+        ...body,
+      };
+      return new Response(compact(problem), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...headers } });
+    };
+    /** A failure the binding raises: its status from ATIP-0014 Table T3, or the framing status given. */
+    const fail = (failure: ReturnType<typeof failureOf>, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status?: number) => {
+      const envelope = failureEnvelope(
+        core,
+        operation?.document["operation"] as string | undefined,
+        operation === undefined ? "1.0" : schemaVersionOf(operation),
+        failure,
+      );
+      return respond(status ?? failureStatus(catalog, envelope["error"] as JsonObject), envelope, headers);
+    };
+    const syntax = (message: string, field: string, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status = 400) =>
+      fail(failureOf("INPUT_INVALID", { message, reason: "SYNTAX", field }), operation, headers, status);
+
+    /** The one `401` of a request without a credential (ATIP-0017 2.1): the same wherever it is given. */
+    const missingCaller = (details: FailureDetails) => fail(failureOf("AUTHENTICATION_REQUIRED", details), undefined, { "www-authenticate": challenge });
+
+    /** The answer of an operation's envelope: its status, `Location`, `Link`, `Retry-After` and caching. */
+    const answerEnvelope = (
+      request: Request,
+      route: Route,
+      operation: CatalogOperation,
+      args: JsonObject,
+      envelope: Envelope,
+      url: URL,
+    ): Response => {
+      const id = operation.document["operation"] as string;
+      const headers: Record<string, string> = route.methods.includes("QUERY") ? { "accept-query": "application/json" } : {};
+      if (envelope["ok"] !== true) {
+        const error = envelope["error"] as JsonObject;
+        const status = failureStatus(catalog, error);
+        if ((status === 429 || status === 503 || status === 504) && typeof error["retryAfter"] === "number") headers["retry-after"] = String(error["retryAfter"]);
+        const response = respond(status, envelope, headers);
+        return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
       }
-    } else if (verb === "create" && args["dryRun"] !== true) {
-      status = 201;
-      const data = envelope["data"];
-      if (isJsonObject(data) && typeof data["id"] === "string")
-        headers["location"] = `${base}${renderPath(catalog, operation, args)}/${encodeSegment(data["id"])}`;
-    }
-    const response = respond(status, envelope, headers);
-    return request.method === "HEAD" ? new Response(null, { status, headers: response.headers }) : response;
+      const meta = envelope["meta"] as JsonObject;
+      const verb = splitId(id).verb;
+      const page = isJsonObject(meta["page"]) ? meta["page"] : undefined;
+      if ((request.method === "GET" || request.method === "HEAD") && verb === "list" && typeof page?.["nextCursor"] === "string") {
+        const pairs = url.search === "" ? [] : url.search.slice(1).split("&").filter((pair) => !pair.startsWith("cursor=") && pair !== "cursor");
+        pairs.push(`cursor=${encodeURIComponent(page["nextCursor"])}`);
+        headers["link"] = `<${url.pathname}?${pairs.join("&")}>; rel="next"`;
+      }
+      if (DISCOVERY_OPERATIONS.includes(id)) return cached(request, compact(stamped(envelope)), envelope["data"] as Json, "application/json", headers);
+      let status = 200;
+      if (operation.document["async"] !== undefined && isJsonObject(meta["work"])) {
+        status = 202;
+        const next = (meta["next"] as ReadonlyArray<JsonObject> | undefined)?.[0];
+        if (next !== undefined) {
+          const { wait: _wait, timeout: _timeout, ...rest } = (next["arguments"] as JsonObject | undefined) ?? {};
+          const monitor = renderHttpStep(catalog, { operation: next["operation"] as string, arguments: rest }, base);
+          if (monitor.method === "GET") headers["location"] = monitor.path;
+        }
+      } else if (verb === "create" && args["dryRun"] !== true) {
+        status = 201;
+        const data = envelope["data"];
+        if (isJsonObject(data) && typeof data["id"] === "string")
+          headers["location"] = `${base}${renderPath(catalog, operation, args)}/${encodeSegment(data["id"])}`;
+      }
+      const response = respond(status, envelope, headers);
+      return request.method === "HEAD" ? new Response(null, { status, headers: response.headers }) : response;
+    };
+
+    /** A started stream as Server-Sent Events (ATIP-0050 1.1). */
+    const sse = (lines: AsyncIterable<JsonObject>): Response => {
+      const encoder = new TextEncoder();
+      // the response is built before its last line: the stream is observed when it ends
+      scope.streaming = true;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            for await (const line of lines) {
+              const sent = line["type"] === "end" && isJsonObject(line["result"]) ? { ...line, result: stamped(line["result"]) } : line;
+              const failure = isJsonObject(sent["result"]) ? sent["result"]["error"] : undefined;
+              if (isJsonObject(failure) && typeof failure["code"] === "string") scope.code = failure["code"];
+              controller.enqueue(encoder.encode(`event: ${String(sent["type"])}\ndata: ${compact(sent)}\n\n`));
+            }
+            controller.close();
+            notify(scope, 200);
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
+      );
+    };
+
+    /** The 404 of a path that matches no route (ATIP-0037 1.3), with the deepest collection it resolved. */
+    const notFound = (path: string): Response => {
+      const { collection, clean } = unresolvedPrefix(catalog, base, path);
+      if (collection === undefined) {
+        const rest = path.startsWith(`${surfacePath}/`) ? path.slice(surfacePath.length + 1).split("/") : [];
+        const only = clean && rest.length === 1 ? decodeSegmentOrUndefined(rest[0]) : undefined;
+        const envelope = unresolved(core, catalog, only ?? "~");
+        const error = envelope["error"] as JsonObject;
+        return respond(404, only === undefined ? { ...envelope, error: { ...error, message: "no operation or collection matches this path" } } : envelope);
+      }
+      const document = catalog.collections.get(collection) as JsonObject;
+      return fail(
+        failureOf("OPERATION_NOT_FOUND", {
+          message: clean ? `${collection} has no route at this path` : `no route in ${collection} matches this path`,
+          expected: (document["operations"] as ReadonlyArray<JsonObject>).map((entry) => entry["operation"] as string),
+          hint: { text: "the schema operation describes the collection", operation: "schema", arguments: { collection } },
+        }),
+        undefined,
+      );
+    };
+
+    return { respond, fail, syntax, missingCaller, answerEnvelope, sse, notFound };
   };
 
-  /** A started stream as Server-Sent Events (ATIP-0050 1.1). */
-  const sse = (lines: AsyncIterable<JsonObject>): Response => {
-    const encoder = new TextEncoder();
-    return new Response(
-      new ReadableStream<Uint8Array>({
-        async start(controller) {
-          for await (const line of lines) controller.enqueue(encoder.encode(`event: ${String(line["type"])}\ndata: ${compact(line)}\n\n`));
-          controller.close();
-        },
-      }),
-      { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
-    );
-  };
-
-  /** The 404 of a path that matches no route (ATIP-0037 1.3), with the deepest collection it resolved. */
-  const notFound = (path: string): Response => {
-    const { collection, clean } = unresolvedPrefix(catalog, base, path);
-    if (collection === undefined) {
-      const rest = path.startsWith(`${surfacePath}/`) ? path.slice(surfacePath.length + 1).split("/") : [];
-      const only = clean && rest.length === 1 ? decodeSegmentOrUndefined(rest[0]) : undefined;
-      const envelope = unresolved(core, catalog, only ?? "~");
-      const error = envelope["error"] as JsonObject;
-      return respond(404, only === undefined ? { ...envelope, error: { ...error, message: "no operation or collection matches this path" } } : envelope);
-    }
-    const document = catalog.collections.get(collection) as JsonObject;
-    return fail(
-      failureOf("OPERATION_NOT_FOUND", {
-        message: clean ? `${collection} has no route at this path` : `no route in ${collection} matches this path`,
-        expected: (document["operations"] as ReadonlyArray<JsonObject>).map((entry) => entry["operation"] as string),
-        hint: { text: "the schema operation describes the collection", operation: "schema", arguments: { collection } },
-      }),
-      undefined,
-    );
-  };
-
-  return async (request) => {
+  /** One request through the steps of ATIP-0038 Table T10, answered with the helpers of its scope. */
+  const serve = async (request: Request, scope: Scope): Promise<Response> => {
+    const { respond, fail, syntax, missingCaller, answerEnvelope, sse, notFound } = serving(scope);
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method.toUpperCase();
@@ -289,7 +375,8 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       const schema = catalog.operations.get("schema") as CatalogOperation;
       const route = { operations: [schema], segments: [], methods: ["GET", "HEAD", "QUERY", "OPTIONS"] };
       const args = { error: resolved.code };
-      const answer = await tool.handle("http", { operation: "schema", arguments: args }, caller === undefined ? {} : { caller });
+      scope.operation = "schema";
+      const answer = await tool.handle("http", { operation: "schema", arguments: args }, { ...(caller === undefined ? {} : { caller }), defect: (error) => void scope.defects.push(error) });
       return answerEnvelope(request, route, schema, args, (answer as { readonly envelope: Envelope }).envelope, url);
     }
     const route = resolved.route;
@@ -305,6 +392,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     if (operation === undefined)
       return syntax(`this route takes ${listed(route.methods.filter((name) => name !== "OPTIONS"))}`, "", undefined, { allow: route.methods.join(", "), ...queryable }, 405);
     const id = operation.document["operation"] as string;
+    scope.operation = id;
     // 5. the caller of the operation
     if (missing !== undefined && !isOpen(missing, id)) return missingCaller(missing);
     // 6. body presence and media type: a body its framing announces (a Content-Length over 0, a transfer coding), or
@@ -386,9 +474,28 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       return fail(failureOf("INPUT_INVALID", { message: `${name} travels in ${carrier}`, reason: "UNKNOWN_ARGUMENT", field: `/${name}` }), operation, queryable);
     }
     const args: JsonObject = { ...resolved.params, ...document, ...(body as JsonObject) };
-    const answer = await tool.handle("http", { operation: id, arguments: args }, { bytes, ...(caller === undefined ? {} : { caller }) });
+    const answer = await tool.handle(
+      "http",
+      { operation: id, arguments: args },
+      { bytes, ...(caller === undefined ? {} : { caller }), defect: (error) => void scope.defects.push(error) },
+    );
     if (answer.kind === "stream") return sse(answer.lines);
     return answerEnvelope(request, route, operation, args, answer.envelope, url);
+  };
+
+  return async (request) => {
+    const scope: Scope = { request, extra: {}, streaming: false, defects: [] };
+    let response: Response;
+    try {
+      scope.extra = metaOf(request);
+      response = await serve(request, scope);
+    } catch (thrown) {
+      // a throw of `authenticate` or `requestMeta`: the request is answered, never left to the host (ATIP-0038 1.2)
+      scope.defects.push(thrown);
+      response = serving(scope).fail(failureOf("INTERNAL", { message: "an unexpected defect" }), undefined);
+    }
+    if (!scope.streaming) notify(scope, response.status);
+    return response;
   };
 };
 
