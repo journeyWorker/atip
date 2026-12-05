@@ -58,6 +58,10 @@ interface Scope {
   code?: string;
   streaming: boolean;
   readonly defects: Array<unknown>;
+  /** `performance.now()` when `fetchHandler` received the request: where `bodyTimeout` is counted from. */
+  readonly started: number;
+  /** The timer of the body deadline, started when the first byte of the body is waited for. */
+  expiry?: Expiry;
 }
 
 /** A tool's extension member of `meta` (ATIP-0001 1.5): `x-` and a lowercase name. */
@@ -93,7 +97,21 @@ export interface FetchHandlerOptions {
    * It cannot change the response: what it returns is dropped, and a throw is reported on `console.error` and goes no further.
    */
   readonly observe?: (event: Observation) => void;
+  /**
+   * The time in milliseconds a request body has, counted from when `fetchHandler` receives the request until its last
+   * byte (ATIP-0038 2.1); default `30000`, so a body is never left unbounded in time. A body not complete by then is
+   * refused `408` with `Connection: close`, `INPUT_INVALID`, reason `BODY_TIMEOUT`, and its reader is cancelled; nothing
+   * of it is echoed, and `observe` is told. The deadline is the handler's, the same for every operation: no operation
+   * lowers it. The time includes `authenticate`: an `authenticate` slower than this makes every request with a body `408`, so
+   * size it for the slowest `authenticate` plus the slowest body accepted. The checks that need no body (the method, the
+   * media type, the query string, a declared `Content-Length` over `maxBytes`) come first and keep their status. A positive
+   * finite number.
+   */
+  readonly bodyTimeout?: number;
 }
+
+/** The default of `bodyTimeout`, in milliseconds. */
+const DEFAULT_BODY_TIMEOUT = 30_000;
 
 const DISCOVERY_OPERATIONS: ReadonlyArray<string> = ["schema", "skills.list", "skills.get"];
 const DISCOVERY_METHODS = "GET, HEAD, OPTIONS";
@@ -112,17 +130,43 @@ const sfString = (value: string): string | undefined => {
 const readerOf = (body: NonNullable<Request["body"]>) => body.getReader();
 type BodyReader = ReturnType<typeof readerOf>;
 
+/** What a read of the body answers when the deadline came first. */
+const EXPIRED = Symbol("the body deadline");
+
+/** The deadline of one request's body: a promise that resolves to `EXPIRED` when its time is over, and the call that stops its timer. */
+interface Expiry {
+  readonly promise: Promise<typeof EXPIRED>;
+  clear(): void;
+}
+
+/** A deadline `ms` from now; one already over when `ms` is not positive. */
+const startExpiry = (ms: number): Expiry => {
+  if (ms <= 0) return { promise: Promise.resolve(EXPIRED), clear: () => {} };
+  const { promise, resolve } = Promise.withResolvers<typeof EXPIRED>();
+  const timer = setTimeout(() => resolve(EXPIRED), ms);
+  return { promise, clear: () => clearTimeout(timer) };
+};
+
+/** One read of a request body, or `EXPIRED` when its deadline passed first. */
+type Read = () => Promise<Awaited<ReturnType<BodyReader["read"]>> | typeof EXPIRED>;
+
 /** Reads a stream until its first byte or its end: the first chunk that holds a byte, `undefined` for an empty stream. */
-const firstChunk = async (reader: BodyReader): Promise<Uint8Array | undefined> => {
+const firstChunk = async (read: Read): Promise<Uint8Array | undefined | typeof EXPIRED> => {
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return undefined;
-    if (value.length > 0) return value;
+    const result = await read();
+    if (result === EXPIRED) return EXPIRED;
+    if (result.done) return undefined;
+    if (result.value.length > 0) return result.value;
   }
 };
 
 /** A request body read up to `max` bytes (4.4), from `first` on; `undefined` as soon as it holds more, without reading the rest. */
-const readBody = async (reader: BodyReader, first: Uint8Array | undefined, max: number): Promise<Uint8Array | undefined> => {
+const readBody = async (
+  reader: BodyReader,
+  read: Read,
+  first: Uint8Array | undefined,
+  max: number,
+): Promise<Uint8Array | undefined | typeof EXPIRED> => {
   const chunks: Array<Uint8Array> = [];
   let length = 0;
   for (let chunk = first; ; ) {
@@ -134,9 +178,10 @@ const readBody = async (reader: BodyReader, first: Uint8Array | undefined, max: 
       }
       chunks.push(chunk);
     }
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunk = value;
+    const result = await read();
+    if (result === EXPIRED) return EXPIRED;
+    if (result.done) break;
+    chunk = result.value;
   }
   const body = new Uint8Array(length);
   let offset = 0;
@@ -150,6 +195,8 @@ const readBody = async (reader: BodyReader, first: Uint8Array | undefined, max: 
 /** The fetch handler of a tool's HTTP binding. */
 export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((request: Request) => Promise<Response>) => {
   const base = options.base ?? "";
+  const bodyTimeout = options.bodyTimeout ?? DEFAULT_BODY_TIMEOUT;
+  if (!(Number.isFinite(bodyTimeout) && bodyTimeout > 0)) throw new Error(`bodyTimeout is a positive number of milliseconds, not ${String(bodyTimeout)}`);
   const catalog = tool.catalog("http");
   const core = tool.core;
   const surfacePath = `${base}/${catalog.surface}`;
@@ -401,8 +448,23 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     const declared = length !== undefined && /^[0-9]+$/u.test(length) ? Number(length) : 0;
     const framed = declared > 0 || request.headers.has("transfer-encoding");
     const reader = request.body === null ? undefined : readerOf(request.body);
-    const first = reader === undefined || framed ? undefined : await firstChunk(reader);
-    const hasBody = framed || first !== undefined;
+    // a read of the body races its deadline (ATIP-0038 2.1); the one timer starts when a byte is first waited for
+    const read: Read = async () => {
+      scope.expiry ??= startExpiry(bodyTimeout - (performance.now() - scope.started));
+      const result = await Promise.race([scope.expiry.promise, (reader as BodyReader).read()]);
+      if (result === EXPIRED) void (reader as BodyReader).cancel().catch(() => {});
+      return result;
+    };
+    const timedOut = () =>
+      fail(failureOf("INPUT_INVALID", { message: "the body was not complete in time", reason: "BODY_TIMEOUT", field: "" }), operation, {
+        connection: "close",
+        ...queryable,
+      }, 408);
+    const probed = reader === undefined || framed ? undefined : await firstChunk(read);
+    // a body whose first byte is not there in time is a body not complete in time, answered at step 9: the checks of steps 6 to 8
+    // need no body and come first (ATIP-0038 Table T10)
+    const first = probed === EXPIRED ? undefined : probed;
+    const hasBody = framed || probed !== undefined;
     const contentType = request.headers.get("content-type");
     const media = contentType?.split(";")[0]?.trim().toLowerCase();
     if (selected === "GET" || method === "DELETE") {
@@ -453,7 +515,9 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     let body: unknown = {};
     if (method === "QUERY" || method === "POST" || method === "PATCH") {
       if (declared > max) return tooLarge();
-      const raw = hasBody && reader !== undefined ? await readBody(reader, first, max) : new Uint8Array();
+      const raw = hasBody && reader !== undefined ? await readBody(reader, read, first, max) : new Uint8Array();
+      scope.expiry?.clear();
+      if (raw === EXPIRED) return timedOut();
       if (raw === undefined) return tooLarge();
       bytes = raw.length;
       // 10. the body is a JSON object
@@ -484,7 +548,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
   };
 
   return async (request) => {
-    const scope: Scope = { request, extra: {}, streaming: false, defects: [] };
+    const scope: Scope = { request, extra: {}, streaming: false, defects: [], started: performance.now() };
     let response: Response;
     try {
       scope.extra = metaOf(request);
@@ -494,6 +558,7 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       scope.defects.push(thrown);
       response = serving(scope).fail(failureOf("INTERNAL", { message: "an unexpected defect" }), undefined);
     }
+    scope.expiry?.clear();
     if (!scope.streaming) notify(scope, response.status);
     return response;
   };

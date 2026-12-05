@@ -74,7 +74,10 @@ export const codeStatuses = (catalog: Catalog, code: string, itemId: boolean): R
 export const failureStatus = (catalog: Catalog, error: JsonObject): number => {
   const code = String(error["code"]);
   if (code === "AUTHENTICATION_REQUIRED") return 401;
-  if (code === "INPUT_INVALID") return ["SYNTAX", "NOT_JSON", "NOT_OBJECT"].includes(String(error["reason"])) ? 400 : 422;
+  if (code === "INPUT_INVALID") {
+    const reason = String(error["reason"]);
+    return ["SYNTAX", "NOT_JSON", "NOT_OBJECT"].includes(reason) ? 400 : reason === "BODY_TIMEOUT" ? 408 : 422;
+  }
   if (conditionOf(code) === "EXPIRED") return error["field"] === "/id" ? 410 : 409;
   return codeStatuses(catalog, code, false)[0] ?? 500;
 };

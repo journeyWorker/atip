@@ -62,6 +62,24 @@
       }
     },
     {
+      "key": "INPUT_INVALID/BODY_TIMEOUT",
+      "spec": "ATIP-0038",
+      "anchor": "ATIP-0002 4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {
+        "alpha": {
+          "date": "2026-12-05",
+          "rev": "3.1"
+        }
+      },
+      "data": {
+        "code": "INPUT_INVALID",
+        "qualifier": "HTTP",
+        "text": "the request body was not complete within the time the server bounds it (ATIP-0038 2.1); `field` is `\"\"` and nothing of the body is reflected."
+      }
+    },
+    {
       "key": "INPUT_INVALID/EMPTY",
       "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",

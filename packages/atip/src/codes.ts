@@ -273,6 +273,7 @@ export const coreErrors = (tool: string) => ({
       },
       NOT_JSON: { meaning: "The body or --input value is not JSON", fix: "Send one JSON object" },
       NOT_OBJECT: { meaning: "The body or --input value is JSON but not an object", fix: "Send one JSON object" },
+      BODY_TIMEOUT: { meaning: "The request body was not complete within the time the server bounds", fix: "Send the whole body sooner" },
       UNKNOWN_ARGUMENT: {
         meaning: "The document has a member that is no argument of the operation",
         fix: "Use the arguments the schema operation lists",

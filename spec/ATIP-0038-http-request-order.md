@@ -6,11 +6,13 @@ requirement: mandatory
 binds: [tool]
 wire: atip/2
 depends: [ATIP-0037@1.0]
+registers: [reasons]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the order in which a server judges an HTTP request and the answer of each framing failure, moved from the HTTP binding without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the body of the table is of level L0, the level of the framing failures of a binding; the route step, the Link of an OPTIONS answer and the reassembly and input validation step say \"At L1\", since the routes, openapi.json and the input document are L1; the 401 that a closed deployment gives an unknown route is stated apart from the route step, at L0"}
   - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "a step that names an operation, a route or a member of the catalog is judged for a tool that has it; the route step points at the 401 of a closed deployment; the Idempotency-Key step says \"At L2\""}
+  - {rev: "3.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "2.1: a server MAY bound the total time from the start of a request to the end of its body; a body not complete in time is refused with 408 Request Timeout, INPUT_INVALID with the reserved reason BODY_TIMEOUT, and the connection is closed (a slow-body defence)"}
 ---
 
 # ATIP-0038: HTTP request order
@@ -56,3 +58,9 @@ route is answered at the place of step 2 with `401 Unauthorized`, `AUTHENTICATIO
 A body that declares no `Content-Length` (a chunked body) is read until it ends or until one byte more than the bound has
 arrived. In the second case the server stops reading, refuses with step 9 (`413`) and SHOULD close the connection
 (`Connection: close`), as it should after a `413` given on a declared `Content-Length` without reading the body.
+
+2.1. **A bound on the time of a body.** A server MAY bound the total time from the start of a request to the end of its body.
+A body not complete in time is refused at the place of step 9 with `408 Request Timeout` (RFC 9110 §15.5.9),
+`INPUT_INVALID`, reason `BODY_TIMEOUT`, `field` `""`, `Content-Type: application/problem+json` and `Connection: close`, and the connection is closed:
+the server stops reading and reflects nothing of the bytes it did read. The checks of steps 6 to 8 need no body and come first: a request
+they refuse is refused with their status, however slow its body.

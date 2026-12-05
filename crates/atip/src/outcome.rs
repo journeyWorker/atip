@@ -54,8 +54,11 @@ impl Outcome {
 }
 
 /// The reasons of `INPUT_INVALID` that say the HTTP request frame itself is malformed: `400`, every other is `422`
-/// (ATIP-0014 4 note 1).
+/// except `BODY_TIMEOUT`, which is `408` (ATIP-0014 4 note 1).
 pub const FRAMING_REASONS: [&str; 3] = ["SYNTAX", "NOT_JSON", "NOT_OBJECT"];
+
+/// The reason of `INPUT_INVALID` for a request body not complete in the time a server bounds: `408` (ATIP-0038 2.1).
+pub const BODY_TIMEOUT: &str = "BODY_TIMEOUT";
 
 /// The HTTP status of a condition with no other fact to read (ATIP-0014 3, Table T3); `FAILED` is `500` here, `422`
 /// for a verdict.
@@ -76,7 +79,7 @@ pub const fn condition_status(condition: Condition) -> u16 {
 }
 
 /// The HTTP status of a failure (ATIP-0014 3, Table T3, and ATIP-0014 4 note 1): `401` for `AUTHENTICATION_REQUIRED`;
-/// `400` for `INPUT_INVALID` with a framing reason (`SYNTAX`, `NOT_JSON`, `NOT_OBJECT`) and `422` for any other;
+/// `400` for `INPUT_INVALID` with a framing reason (`SYNTAX`, `NOT_JSON`, `NOT_OBJECT`), `408` with `BODY_TIMEOUT` and `422` for any other;
 /// `410` for an `EXPIRED` code on `/id` and `409` on anything else; `422` for a `FAILED` verdict and `UNVERIFIABLE`;
 /// else the status of the code's condition; `500` for `INTERNAL` and a code no condition reads. A `405` or `415` of the
 /// request frame is the binding's, not a code's.
@@ -86,13 +89,10 @@ pub fn failure_status(error: &Error) -> u16 {
         return 401;
     }
     if code == "INPUT_INVALID" {
-        return if error
-            .reason_name()
-            .is_some_and(|reason| FRAMING_REASONS.contains(&reason))
-        {
-            400
-        } else {
-            422
+        return match error.reason_name() {
+            Some(reason) if FRAMING_REASONS.contains(&reason) => 400,
+            Some(BODY_TIMEOUT) => 408,
+            _ => 422,
         };
     }
     if error.verdict() {
@@ -227,6 +227,11 @@ mod tests {
             assert_eq!(failure_status(&error), status, "{error}");
             assert!(status_description(status).is_some());
         }
+        // the `408` of a body not complete in time is a server's option (ATIP-0038 2.1): no operation declares it, so a
+        // derived OpenAPI document has no description of it
+        let late = Error::core("INPUT_INVALID", "m").reason("BODY_TIMEOUT");
+        assert_eq!(failure_status(&late), 408);
+        assert!(status_description(408).is_none());
         assert_eq!(code_statuses("INPUT_INVALID", false, false), [400, 422]);
         assert_eq!(code_statuses("DEPLOYMENT_EXPIRED", false, true), [409, 410]);
         assert_eq!(code_statuses("DEPLOYMENT_EXPIRED", false, false), [409]);

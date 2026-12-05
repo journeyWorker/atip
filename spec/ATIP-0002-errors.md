@@ -11,6 +11,7 @@ x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: errors, moved from the core without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, decision: decisions/D66-batch-element-field.md, summary: "a CLI batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; a document that is neither an object nor an array keeps `\"\"`"}
+  - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "4.3: the reserved reason BODY_TIMEOUT of INPUT_INVALID, for a request body not complete within the time a server bounds it (ATIP-0038 2.1)"}
 ---
 
 # ATIP-0002: Errors
@@ -181,6 +182,8 @@ situations:
     with `field` `"/<index>"` of the first such element (`"/1"` for `[{…}, 3]`), and a document that is neither an object
     nor an array has `field` `""`. On MCP the `arguments` member of a tool call is not an object and `field` is `"/arguments"`
     (ATIP-0039 2.1); a framing failure elsewhere has `field` `""`.
+  - `BODY_TIMEOUT` (HTTP): the request body was not complete within the time the server bounds it (ATIP-0038 2.1); `field` is
+    `""` and nothing of the body is reflected.
   - `EMPTY`: the input source is empty.
   - `UNKNOWN_ARGUMENT`: an argument key in the input document (or CLI option, or an argument placed in the wrong HTTP
     carrier) is not declared by the operation; `expected` lists every declared argument name of the operation.
