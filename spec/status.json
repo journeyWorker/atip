@@ -24,7 +24,7 @@
   },
   "x-checkRun": {
     "command": "atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep",
-    "checkerVersion": "0.7.0",
+    "checkerVersion": "0.8.0",
     "binding": "cli",
     "level": "L2",
     "contractVersion": "2.0",
@@ -103,6 +103,14 @@
         "result": "pass",
         "rules": [
           "ATIP-0002 3.1"
+        ]
+      },
+      {
+        "id": "L0.no-echo",
+        "strength": "MUST",
+        "result": "pass",
+        "rules": [
+          "ATIP-0006 1.1"
         ]
       },
       {
@@ -622,7 +630,7 @@
         "denominators": [
           {
             "label": "돈다",
-            "num": 18,
+            "num": 19,
             "den": 30
           },
           {
@@ -632,7 +640,7 @@
           },
           {
             "label": "확인 안 됨",
-            "num": 12,
+            "num": 11,
             "den": 30
           },
           {
@@ -805,7 +813,7 @@
             "kind": "spec",
             "id": "ATIP-0006",
             "title": "Redaction",
-            "status": "확인 안 됨",
+            "status": "돈다",
             "level": "L0",
             "requirement": "mandatory",
             "revision": "2.0",
@@ -817,8 +825,8 @@
             "specStatus": "draft",
             "x-wire": "atip/2",
             "x-verification": {
-              "checks": 0,
-              "passed": 0,
+              "checks": 1,
+              "passed": 1,
               "failed": 0,
               "unprovided": 0,
               "unsupported": 0,
@@ -2253,7 +2261,7 @@
             "id": "crates/atip",
             "title": "atip",
             "status": null,
-            "x-version": "0.6.0",
+            "x-version": "0.7.0",
             "x-manifest": "crates/atip/Cargo.toml"
           },
           {
@@ -2261,11 +2269,11 @@
             "id": "crates/atip-check",
             "title": "atip-check",
             "status": "돈다",
-            "x-version": "0.7.0",
+            "x-version": "0.8.0",
             "x-manifest": "crates/atip-check/Cargo.toml",
             "x-verification": {
-              "checks": 67,
-              "passed": 55,
+              "checks": 68,
+              "passed": 56,
               "failed": 0,
               "unprovided": 0,
               "unsupported": 12,
@@ -2277,7 +2285,7 @@
             "id": "packages/atip",
             "title": "@journeykit/atip",
             "status": null,
-            "x-version": "0.4.3",
+            "x-version": "0.4.4",
             "x-manifest": "packages/atip/package.json"
           }
         ]

@@ -18,10 +18,10 @@ The same operation is then served on the CLI, over HTTP and over MCP from one ca
 
 ```toml
 [dependencies]
-atip = "0.6"
+atip = "0.7"
 
 [dev-dependencies]
-atip = { version = "0.6", features = ["validate"] }
+atip = { version = "0.7", features = ["validate"] }
 ```
 
 The feature `validate` links `jsonschema`; a tool that only builds documents and refuses arguments leaves it off, and its

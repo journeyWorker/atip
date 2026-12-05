@@ -2,7 +2,7 @@
 
 **0 of 55** specifications in minor `2.0` are `candidate`; the minor closes when all are ([D61](../decisions/D61-release-as-draft.md)).
 
-Last verification, the checker's own run against atip (`atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep` by atip-check 0.7.0, cli binding, contract 2.0): **55 of 67** checks passed, **0** failed, **0** unprovided, **12** do not apply or are entailed. It may be older than the head; see Reading.
+Last verification, the checker's own run against atip (`atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep` by atip-check 0.8.0, cli binding, contract 2.0): **56 of 68** checks passed, **0** failed, **0** unprovided, **12** do not apply or are entailed. It may be older than the head; see Reading.
 
 Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edit by hand. How to read the tables is at the end.
 
@@ -12,11 +12,11 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 
 | Layer | 돈다 | 멈춤 | 확인 안 됨 | draft | candidate | stable | deprecated | withdrawn | L0 | L1 | L2 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Core | 18/30 | 0/30 | 12/30 | 30/30 | 0/30 | 0/30 | 0/30 | 0/30 | 9/30 | 15/30 | 6/30 |
+| Core | 19/30 | 0/30 | 11/30 | 30/30 | 0/30 | 0/30 | 0/30 | 0/30 | 9/30 | 15/30 | 6/30 |
 | CLI binding | 7/8 | 0/8 | 1/8 | 8/8 | 0/8 | 0/8 | 0/8 | 0/8 | 2/8 | 4/8 | 2/8 |
 | HTTP binding | 1/10 | 0/10 | 9/10 | 10/10 | 0/10 | 0/10 | 0/10 | 0/10 | 5/10 | 2/10 | 3/10 |
 | MCP binding | 1/7 | 0/7 | 6/7 | 7/7 | 0/7 | 0/7 | 0/7 | 0/7 | 2/7 | 2/7 | 3/7 |
-| **Total** | 27/55 | 0/55 | 28/55 | 55/55 | 0/55 | 0/55 | 0/55 | 0/55 | 18/55 | 23/55 | 14/55 |
+| **Total** | 28/55 | 0/55 | 27/55 | 55/55 | 0/55 | 0/55 | 0/55 | 0/55 | 18/55 | 23/55 | 14/55 |
 
 ## Core
 
@@ -27,7 +27,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0003](ATIP-0003-warnings.md) | Warnings | 돈다 | 1/1 | L0 | draft | optional | 1.0 |
 | [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 3.1 |
 | [ATIP-0005](ATIP-0005-caller-tolerance.md) | Caller tolerance | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
-| [ATIP-0006](ATIP-0006-redaction.md) | Redaction | 확인 안 됨 | not cited | L0 | draft | mandatory | 2.0 |
+| [ATIP-0006](ATIP-0006-redaction.md) | Redaction | 돈다 | 1/1 | L0 | draft | mandatory | 2.0 |
 | [ATIP-0007](ATIP-0007-caller-identity.md) | Caller identity | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0008](ATIP-0008-effects.md) | Effects | 돈다 | 1/2, 1 not run | L0 | draft | mandatory | 2.0 |
 | [ATIP-0009](ATIP-0009-conformance.md) | Conformance | 돈다 | 1/2, 1 not run | L0 | draft | mandatory | 2.0 |
@@ -103,9 +103,9 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 
 | Package | Version | State | Checks | Manifest |
 | --- | --- | --- | --- | --- |
-| `atip` | 0.6.0 | — | — | [`crates/atip/Cargo.toml`](../crates/atip/Cargo.toml) |
-| `atip-check` | 0.7.0 | 돈다 | 55/67, 12 not run | [`crates/atip-check/Cargo.toml`](../crates/atip-check/Cargo.toml) |
-| `@journeykit/atip` | 0.4.3 | — | — | [`packages/atip/package.json`](../packages/atip/package.json) |
+| `atip` | 0.7.0 | — | — | [`crates/atip/Cargo.toml`](../crates/atip/Cargo.toml) |
+| `atip-check` | 0.8.0 | 돈다 | 56/68, 12 not run | [`crates/atip-check/Cargo.toml`](../crates/atip-check/Cargo.toml) |
+| `@journeykit/atip` | 0.4.4 | — | — | [`packages/atip/package.json`](../packages/atip/package.json) |
 
 ## Open minors
 
