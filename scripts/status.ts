@@ -108,11 +108,10 @@ type Row = {
 type Denominator = { label: string; num: number; den: number; group?: string }
 type Layer = { id: string; title: string; denominators: Denominator[]; rows: Row[] }
 type OpenRow = { id: string; question: string; answer: string; waitsOn: string; touches: string[] }
-type Canon = { version: string; statusVersion: number; subjects: unknown[]; scenarios: Record<string, string>; reviewedScenarios: string[]; "x-inputsDigest"?: string }
+type Canon = { version: string; statusVersion: number; subjects: unknown[]; scenarios: Record<string, string>; reviewedScenarios: string[]; inputsDigest: string }
 type Status = {
-  schemaVersion: 1
+  schemaVersion: 2
   generatedBy: { name: string; version: string }
-  inputsDigest: string
   readingGuide: string[]
   canon: Canon
   "x-checkRun": CheckRun
@@ -159,17 +158,15 @@ function readMinors(text: string): OpenMinor[] {
 type Publish = boolean | string[] | { workspace: true }
 type CargoManifest = { workspace?: { members?: string[]; package?: { publish?: Publish } }; package?: { name: string; version?: string | { workspace: true }; publish?: Publish } }
 
-/** The members of the Cargo workspace that are published, and the manifests that were read (the root's and every member's). */
-function readCrates(): { packages: Package[]; manifests: string[] } {
+/** The members of the Cargo workspace that are published. */
+function readCrates(): { packages: Package[] } {
   const root = Bun.TOML.parse(read(cargoFile)) as CargoManifest
   const members = root.workspace?.members ?? fail(`${cargoFile}: no [workspace] members`)
   const inherited = root.workspace?.package?.publish
   const packages: Package[] = []
-  const manifests = [cargoFile]
   for (const dir of members) {
     if (dir.includes("*")) fail(`${cargoFile}: the member ${dir} is a glob; scripts/status.ts reads the members one by one`)
     const manifest = `${dir}/Cargo.toml`
-    manifests.push(manifest)
     const { package: pkg } = Bun.TOML.parse(read(manifest)) as CargoManifest
     if (pkg === undefined) return fail(`${manifest}: no [package]`)
     // `publish` is a bool, a list of registries (empty: not published) or `{ workspace = true }`, which is the workspace's value;
@@ -181,7 +178,7 @@ function readCrates(): { packages: Package[]; manifests: string[] } {
     if (typeof pkg.version !== "string") return fail(`${manifest}: the version of a published crate must be a string`)
     packages.push({ name: pkg.name, version: pkg.version, dir, manifest })
   }
-  return { packages, manifests }
+  return { packages }
 }
 
 const glob = (pattern: string) => [...new Bun.Glob(pattern).scanSync({ cwd: repo, dot: true })]
@@ -199,16 +196,11 @@ function canonFiles(): string[] {
 }
 
 /**
- * The files `collect` reads and the files the canon section depends on: the inputs of `inputsDigest`, in path order. The sources of
- * the checker are not among them: the run that states the rows is data kept in spec/status.json, not recomputed from them.
+ * The sha256 of the lines `<sha256 of the file's bytes>  <path>` in path order over the files canon reads: the `sha256sum` of them,
+ * hashed once more. A checker without canon recomputes it, so a canon section made from other files is seen.
  */
-function inputFiles(manifests: string[]): string[] {
-  return present([...new Set([...glob("spec/ATIP-*.md"), minorsFile, ...manifests, npmFile, ...canonFiles()])])
-}
-
-/** The sha256 of the lines `<sha256 of the file's bytes>  <path>` in path order: the `sha256sum` of the input files, hashed once more. */
-function inputsDigest(files: string[]): string {
-  return sha256(files.map((file) => `${sha256(readFileSync(join(repo, file)))}  ${file}\n`).join(""))
+function canonDigest(): string {
+  return sha256(canonFiles().map((file) => `${sha256(readFileSync(join(repo, file)))}  ${file}\n`).join(""))
 }
 
 /** The canon section, from the pinned canon. Only a repository without subjects and scenarios is read: atip has none. */
@@ -222,14 +214,14 @@ function askCanon(digest: string): Canon {
   if (data.subjects.length > 0 || scenarios !== 0) {
     fail(`canon status lists ${data.subjects.length} subjects and ${String(scenarios)} scenarios: scripts/status.ts fills the canon section only while the repository has none; teaching it to read subjects, scenarios and reviews is the change that adds the first`)
   }
-  return { version: data.canonVersion, statusVersion: data.statusVersion, subjects: [], scenarios: {}, reviewedScenarios: [], "x-inputsDigest": digest }
+  return { version: data.canonVersion, statusVersion: data.statusVersion, subjects: [], scenarios: {}, reviewedScenarios: [], inputsDigest: digest }
 }
 
 /** The canon section: the stored one while no canon input changed since it was made, else canon's answer. */
 function canonFor(prior: Status | undefined): Canon {
-  const digest = inputsDigest(canonFiles())
+  const digest = canonDigest()
   const stored = prior?.canon
-  return stored?.version === canonVersion && stored["x-inputsDigest"] === digest ? stored : askCanon(digest)
+  return stored?.version === canonVersion && stored.inputsDigest === digest ? stored : askCanon(digest)
 }
 
 /** A MUST check that failed or is unprovided: it blocks the level. */
@@ -346,7 +338,7 @@ function denominators(rows: Row[]): Denominator[] {
 /** The document, from the files, the canon section and the run of the checker. `check` passes what the committed file holds. */
 function collect(canon: Canon, run: CheckRun): Status {
   const specs = [...new Bun.Glob("spec/ATIP-*.md").scanSync({ cwd: repo })].sort().map((file) => readSpec(file, read(file)))
-  const { packages: crates, manifests } = readCrates()
+  const { packages: crates } = readCrates()
   const { name, version } = JSON.parse(read(npmFile)) as { name: string; version: string }
   // The crates by name, then the npm package.
   const packages: Package[] = [...crates.sort((a, b) => a.name.localeCompare(b.name, "en")), { name, version, dir: "packages/atip", manifest: npmFile }]
@@ -374,9 +366,8 @@ function collect(canon: Canon, run: CheckRun): Status {
     })),
   }
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedBy,
-    inputsDigest: inputsDigest(inputFiles(manifests)),
     readingGuide,
     canon,
     "x-checkRun": run,
@@ -513,14 +504,11 @@ function check(): string[] {
   if (errors.length > 0) return errors.slice(0, shown).map((error) => `${statusFile}: does not validate against ${schemaFile}: ${error}`)
   const runProblems = checkRunProblems(stored["x-checkRun"])
   if (runProblems.length > 0) return runProblems.slice(0, shown)
-  if (stored.canon["x-inputsDigest"] !== inputsDigest(canonFiles())) return [`${statusFile}: a canon input (canon.yaml, .canon/) changed since canon was last asked; ${regenerate}`]
+  if (stored.canon.inputsDigest !== canonDigest()) return [`${statusFile}: a canon input (canon.yaml, .canon/) changed since canon was last asked; ${regenerate}`]
   const found: string[] = []
   differences("", stored, collect(stored.canon, stored["x-checkRun"]), found)
-  const problems = found.slice(0, shown).map((line) =>
-    line.startsWith(".inputsDigest:")
-      ? `${statusFile}: an input changed since the last collect (a specification, MINORS.md, a manifest or a canon file): ${line.slice(1)}; ${regenerate}`
-      : `${statusFile}: ${line.replace(/^\./, "")}; ${regenerate}`,
-  )
+  // A specification, MINORS.md or a manifest that changed since the last collect shows as the member it moves.
+  const problems = found.slice(0, shown).map((line) => `${statusFile}: ${line.replace(/^\./, "")}; ${regenerate}`)
   if (found.length > shown) problems.push(`${statusFile}: ${found.length - shown} more members differ; ${regenerate}`)
   const page = existsSync(join(repo, pageFile)) ? read(pageFile) : ""
   const fresh = render(stored)
