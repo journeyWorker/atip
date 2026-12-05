@@ -27,7 +27,7 @@ versions are at the top.
   advisory of this check, with the operation and the pointer; the check never fails the level. The checker has 96
   rules, one more than 0.7.0 (ATIP-0052 1.1 item 5; issue #83).
 
-## TypeScript (unreleased)
+## TypeScript 0.4.2 (2026-12-05)
 
 - **The preview step and hint of `PLAN_STALE` drop the `cursor`** of the commit request, as the crate does (ATIP-0041 1.3).
 - **`defineTool({ authorize })`: one authorization check, before every operation, on every binding.** The core asks

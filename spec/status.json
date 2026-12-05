@@ -2277,7 +2277,7 @@
             "id": "packages/atip",
             "title": "@journeykit/atip",
             "status": null,
-            "x-version": "0.4.1",
+            "x-version": "0.4.2",
             "x-manifest": "packages/atip/package.json"
           }
         ]
