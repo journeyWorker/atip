@@ -9,7 +9,17 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { contractComponents, publishedRef } from "../src/bundle.ts";
 import { CONTRACT_SCHEMAS } from "../src/contract-schemas.ts";
-import { defineCollection, defineOperation, defineTool, type JsonObject, report } from "../src/index.ts";
+import {
+  componentName,
+  contractComponents as exportedComponents,
+  defineCollection,
+  defineOperation,
+  defineTool,
+  type JsonObject,
+  report,
+  rewriteContractRefs,
+  type Wanted,
+} from "../src/index.ts";
 import { isJsonObject, type Json } from "../src/json.ts";
 
 const tool = defineTool({
@@ -101,4 +111,19 @@ test("no operation is named atip and no collection, since the components of its 
   expect(() => defineOperation({ operation: "atip", ...ping }, () => Effect.succeed({}))).toThrow("ATIP-0052 1.1 item 5");
   expect(() => defineOperation({ operation: "atip.list", ...ping }, () => Effect.succeed({}))).toThrow("ATIP-0052 1.1 item 5");
   expect(() => defineCollection({ collection: "atip", summary: "Atip" })).toThrow("ATIP-0052 1.1 item 5");
+});
+
+test("a document written elsewhere is bundled by the exported helpers as the derivation bundles it", () => {
+  const derived = tool.openApi();
+  // the document a tool writes by hand: the derivation's, with the two discovery answers back on the published $id
+  const written = structuredClone(derived) as JsonObject;
+  const schemas = schemasOf(written) as Record<string, Json>;
+  for (const name of Object.keys(schemas)) if (name.startsWith("atip.")) delete schemas[name];
+  schemas["schema.SchemaAnswer"] = { $ref: "https://atip.chorok.dev/2/catalog.schema.json#/$defs/data" };
+  schemas["skills.get.Guide"] = { $ref: "https://atip.chorok.dev/2/guide.schema.json" };
+  const wanted: Wanted = new Map();
+  for (const schema of Object.values(schemas)) rewriteContractRefs(schema, wanted);
+  Object.assign(schemas, exportedComponents(wanted));
+  expect(written).toEqual(derived);
+  expect(componentName({ stem: "catalog", def: "data" })).toBe("atip.catalog.data");
 });

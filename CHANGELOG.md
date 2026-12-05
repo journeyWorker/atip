@@ -3,6 +3,15 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## TypeScript (unreleased)
+
+- **The contract's schemas for an OpenAPI document written elsewhere.** `rewriteContractRefs(schema, wanted)`,
+  `contractComponents(wanted)`, `componentName` and `publishedRef` are exported. A tool that writes its OpenAPI document
+  itself calls `rewriteContractRefs` on each schema it holds and adds `contractComponents(wanted)` to
+  `components.schemas`; the document then carries the contract's schemas as `openApi()` derives them, the components
+  `atip.<file>.<def>` in the typed profile (ATIP-0052 1.1 item 5), with no `$ref` to a published `$id` and no copy of
+  the conversion in the tool.
+
 ## Crate atip 0.6.0 (2026-12-05)
 
 - **The `id` of an operation on an item is required, and a table row cannot say otherwise.** The projection took an item
