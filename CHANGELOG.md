@@ -11,18 +11,29 @@ versions are at the top.
   shape fixes `id` as required on `get`, `update`, `delete` and the actions `on: "item"` (ATIP-0018 1.5 and 2, ATIP-0019 4.1), so the projection now
   makes it required, and a row that says `ArgRow::required(false)` for it is refused with a `Problem::Table` naming the
   operation (issue #81).
+- **`error.field-frame` accepts `"/<index>"` for a batch element that is not an object.** When the request holds a CLI
+  batch with an element that is not an object, a `NOT_OBJECT` refusal must name the first such element (`"/1"` for
+  `[{…}, 3]`), and `""` fails it; a framing failure of a document that is neither an object nor an array stays at `""`
+  (ATIP-0002 4.3, ATIP-0047 1.2; issue #91). The reader of `--input` already answered `"/<index>"`.
 
 ## Checker atip-check (unreleased)
 
 - **`L0.http-order` cites the steps it judges.** `ATIP-0038` 1 steps 1, 3, 4, 6, 7, 9 and 10 (its L0 steps), not
   the whole table, which also holds the L1 route and reassembly steps and the L2 `Idempotency-Key` step. The judgement is
   the same; the `rules` member of its result changes.
+- **`L2.batch` sends a batch with an element that is not an object.** The answer must be `INPUT_INVALID`, reason
+  `NOT_OBJECT`, at `/<index>` of that element (ATIP-0047 1.2). `L0.error-field` follows: it refuses `""` for that case,
+  and it no longer refuses `/<index>`; a seed `batchElementWhole` of the fake tool fails both (issue #91).
 
 ## TypeScript (unreleased)
 
 - **`defineTool` refuses an operation on an item whose `id` is optional.** A `sharedArgument("id", …)` that is not
   required, on `get`, `update`, `delete` or an action `on: "item"`, built and declared an optional `id`; it now throws,
   naming the operation (ATIP-0018 1.5 and 2, ATIP-0019 4.1; issue #81). The reserved `id` was already required.
+- **A CLI batch with an element that is not an object is refused at `"/<index>"`.** An array or NDJSON stream with an
+  element that is not an object is refused with `NOT_OBJECT` at the first such element, as `BATCH_INCOMPLETE` names
+  `"/<index>"`; a document that is neither an object nor an array stays at `""` (ATIP-0002 4.3, ATIP-0047 1.2; issue #91).
+  An NDJSON stream with a value that is no object answered `NOT_JSON` at `""`.
 
 ## Crate atip 0.5.0 (2026-12-05)
 

@@ -10,6 +10,7 @@ registers: [catalog-rules, conditions, core-codes, meta-members]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: errors, moved from the core without a change of rule"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D66-batch-element-field.md, summary: "a CLI batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; a document that is neither an object nor an array keeps `\"\"`"}
 ---
 
 # ATIP-0002: Errors
@@ -35,8 +36,8 @@ Shapes: `schema/error.schema.json`, `schema/registry-entry.schema.json`.
 - `message` (REQUIRED): a non-empty human-readable description. Callers MUST NOT parse `message`.
 - `reason` (OPTIONAL): an `UPPER_SNAKE_CASE` refinement registered under `code` (section 6). Callers MAY ignore `reason`.
 - `field` (OPTIONAL): an RFC 6901 JSON Pointer into the input document naming the argument or element at fault
-  (`"/id"`, `"/round"`, `"/where/$or/1/tags"`, `""` for the input document as a whole, or `"/<index>/…"` in a CLI
-  batch). An error about an operation id that did not resolve omits `field`. An `INPUT_INVALID` error about an argument
+  (`"/id"`, `"/round"`, `"/where/$or/1/tags"`, `""` for the input document as a whole, `"/<index>"` for an element of a CLI
+  batch, or `"/<index>/…"` for a member of one). An error about an operation id that did not resolve omits `field`. An `INPUT_INVALID` error about an argument
   SHOULD carry `field`.
 - `hint` (OPTIONAL): an object `{text?, operation?, arguments?, missing?}` telling the caller or user how to recover
   (ATIP-0021 2.1). When `INPUT_INVALID` has no `field`, `hint` SHOULD point to `schema` for the resolved operation (or root
@@ -176,7 +177,9 @@ situations:
     parameter, malformed URL control argument or `Idempotency-Key` header).
   - `NOT_JSON`: the payload or `--input` source is not valid JSON.
   - `NOT_OBJECT`: the input document is JSON but not an object (or, on the CLI, not an array/NDJSON where a batch is
-    allowed). On MCP the `arguments` member of a tool call is not an object and `field` is `"/arguments"`
+    allowed); on the CLI a batch (an array or NDJSON, ATIP-0047 1.2) one of whose elements is not an object is refused
+    with `field` `"/<index>"` of the first such element (`"/1"` for `[{…}, 3]`), and a document that is neither an object
+    nor an array has `field` `""`. On MCP the `arguments` member of a tool call is not an object and `field` is `"/arguments"`
     (ATIP-0039 2.1); a framing failure elsewhere has `field` `""`.
   - `EMPTY`: the input source is empty.
   - `UNKNOWN_ARGUMENT`: an argument key in the input document (or CLI option, or an argument placed in the wrong HTTP

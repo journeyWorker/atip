@@ -58,7 +58,7 @@
       "data": {
         "code": "INPUT_INVALID",
         "qualifier": "",
-        "text": "the input document is JSON but not an object (or, on the CLI, not an array/NDJSON where a batch is allowed). On MCP the `arguments` member of a tool call is not an object and `field` is `\"/arguments\"` (ATIP-0039 2.1); a framing failure elsewhere has `field` `\"\"`."
+        "text": "the input document is JSON but not an object (or, on the CLI, not an array/NDJSON where a batch is allowed); on the CLI a batch (an array or NDJSON, ATIP-0047 1.2) one of whose elements is not an object is refused with `field` `\"/<index>\"` of the first such element (`\"/1\"` for `[{…}, 3]`), and a document that is neither an object nor an array has `field` `\"\"`. On MCP the `arguments` member of a tool call is not an object and `field` is `\"/arguments\"` (ATIP-0039 2.1); a framing failure elsewhere has `field` `\"\"`."
       }
     },
     {

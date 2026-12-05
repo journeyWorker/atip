@@ -191,8 +191,8 @@ const parseInput = (text: string): { readonly document: JsonObject } | { readonl
         throw new Refusal("INPUT_INVALID", { message: "the --input value is not JSON", reason: "NOT_JSON", field: "" });
       }
     }
-    if (values.length > 1 && values.every(isJsonObject)) return { batch: values };
-    throw new Refusal("INPUT_INVALID", { message: "the --input value is not JSON", reason: "NOT_JSON", field: "" });
+    // the whole is not one JSON value and every line is: an NDJSON batch; an element that is no object is refused by the caller (ATIP-0047 1.2)
+    return { batch: values };
   }
   if (Array.isArray(whole)) return { batch: whole as ReadonlyArray<Json> };
   if (!isJsonObject(whole)) throw new Refusal("INPUT_INVALID", { message: "the --input value is not an object", reason: "NOT_OBJECT", field: "" });

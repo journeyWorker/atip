@@ -253,7 +253,7 @@ pub const CHECKS: [Def; 95] = [
         false,
         &["ATIP-0001 1.5", "ATIP-0021 1.1, 2.1"],
     ),
-    def("L0.error-field", 0, M, false, &["ATIP-0002 1.1"]),
+    def("L0.error-field", 0, M, false, &["ATIP-0002 1.1, 4.3"]),
     def(
         "L1.error-field",
         1,
@@ -348,7 +348,7 @@ pub const CHECKS: [Def; 95] = [
             "ATIP-0054 1.1",
         ],
     ),
-    def("L2.batch", 2, M, false, &["ATIP-0047 2"]).on(CLI),
+    def("L2.batch", 2, M, false, &["ATIP-0047 1.2, 2"]).on(CLI),
     def("L2.skills", 2, M, false, &["ATIP-0046 1", "ATIP-0035 3"]),
     def(
         "L2.guide-commands",

@@ -11,6 +11,7 @@ x-level: L2
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how one command line runs an operation over several input documents and reports each, moved from the CLI binding without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D63-level-is-per-sentence.md, summary: "the refusal of a batch passed to an operation that declares no batch input, and the rule that an operation has a batch output and `input.maxItems` exactly when it declares `input.batch`, say \"At L1\": they bind the operation and its catalog entry, not only a tool that offers batches"}
+  - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D66-batch-element-field.md, summary: "a batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; an element of an NDJSON batch is any JSON value"}
 ---
 
 # ATIP-0047: CLI batches
@@ -23,9 +24,13 @@ Shape: `schema/batch-report.schema.json`.
 
 ## 1. Batch input
 
-1.1. The document of one invocation is in `ATIP-0034` 2.1. A JSON array of objects, or a file or stdin containing more than one whitespace-separated JSON object (NDJSON),
-is a **batch** (section 2). At L1, passing an array or NDJSON to an operation that does not declare `input.batch: true` is refused
+1.1. The document of one invocation is in `ATIP-0034` 2.1. A JSON array, or a file or stdin containing more than one whitespace-separated JSON value (NDJSON),
+is a **batch** (section 2), and each element of it is one input document. At L1, passing an array or NDJSON to an operation that does not declare `input.batch: true` is refused
 with `INPUT_INVALID`, reason `BATCH_UNSUPPORTED`, `field` `""`.
+
+1.2. A batch one of whose elements is not a JSON object is refused in the framing of the document (`ATIP-0034` 3.2 step 1), before any
+element is preflighted, with `INPUT_INVALID`, reason `NOT_OBJECT`, `field` `"/<index>"` naming the first such element, as
+`BATCH_INCOMPLETE` names `"/<index>"` (2.2). A document that is neither an object nor an array is refused with `NOT_OBJECT`, `field` `""`.
 
 ## 2. Batches
 
@@ -39,7 +44,7 @@ Execution then runs items sequentially in index order (`0`, `1`, …) and stops 
 
 | Outcome | Exit | `ok` | `error.code` | `data` |
 |---|---|---|---|---|
-| Any item fails preflight (steps 1–5) | `2` | `false` | The first failing item's code, `refused: true`, `field` `"/<index>/…"` | Omitted |
+| Any item fails preflight (steps 1–5) | `2` | `false` | The first failing item's code, `refused: true`, `field` `"/<index>/…"` (`"/<index>"` for an element that is not an object, 1.2) | Omitted |
 | Every item succeeds | `0` | `true` | — | Batch report (`schema/batch-report.schema.json`), every item `status: "written"` or `"unchanged"` with `data` |
 | Item `<index>` fails during step 6 | `1` | `false` | `BATCH_INCOMPLETE`, `refused: false`, `field` `"/<index>"` | Partial batch report: items `< <index>` `"written"` or `"unchanged"` with `data`; item `<index>` `"failed"` with `error`; items `> <index>` `"skipped"` |
 

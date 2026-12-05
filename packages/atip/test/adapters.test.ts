@@ -64,6 +64,19 @@ describe("CLI", () => {
     expect(JSON.parse(run.stdout).data.items.map((item: { status: string }) => item.status)).toEqual(["written", "unchanged"]);
   });
 
+  test("a batch element that is not an object is refused at its index, a document that is neither at the whole", async () => {
+    const array = await cli(["members", "tag", '--input=[{"id":"7","tag":"core"},3]', "--json"]);
+    expect(array.exit).toBe(2);
+    expect(array.error()).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/1" });
+    const first = await cli(["members", "tag", '--input=[3,{"id":"7","tag":"core"},4]', "--json"]);
+    expect(first.error()).toMatchObject({ reason: "NOT_OBJECT", field: "/0" });
+    const lines = await cli(["members", "tag", "--input", "-", "--json"], { stdin: '{"id":"7","tag":"core"}\n"x"\n' });
+    expect(lines.exit).toBe(2);
+    expect(lines.error()).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/1" });
+    const scalar = await cli(["members", "tag", "--input", "-", "--json"], { stdin: "7" });
+    expect(scalar.error()).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", field: "" });
+  });
+
   test("--input - on a terminal is refused", async () => {
     const run = await cli(["members", "get", "--input", "-", "--json"], { tty: true });
     expect(run.error()).toMatchObject({ code: "INPUT_INVALID", field: "" });

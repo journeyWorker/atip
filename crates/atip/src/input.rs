@@ -1907,6 +1907,17 @@ mod tests {
             shape(&error),
             ("INPUT_INVALID", Some("NOT_OBJECT"), Some("/1"))
         );
+        let first = refusal(batch(&["--input", r#"[3,{"team":"a"}]"#]));
+        assert_eq!(first.field_pointer(), Some("/0"), "the first such element");
+        let stream = Fake {
+            files: vec![("b.ndjson", "{\"team\":\"a\"}\n3\n")],
+            ..Fake::default()
+        };
+        let error = refusal(run(&spec, &["--input", "b.ndjson"], &stream));
+        assert_eq!(
+            shape(&error),
+            ("INPUT_INVALID", Some("NOT_OBJECT"), Some("/1"))
+        );
         let error = refusal(batch(&[
             "--input",
             r#"[{"team":"a"},{"team":"a"},{"team":"a"}]"#,

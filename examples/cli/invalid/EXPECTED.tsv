@@ -1,3 +1,4 @@
+batch-element-not-object-field-empty.json	error.field-frame
 batch-failed-before-written.json	batch.order
 batch-failed-item-without-error.json	shape.batch-report
 batch-incomplete-as-success.json	batch.incomplete-code

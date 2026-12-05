@@ -23,7 +23,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | Id | Title | State | Checks | Level | Status | Requirement | Revision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ATIP-0001](ATIP-0001-envelope.md) | Response envelope | 돈다 | 9/9 | L0 | draft | mandatory | 2.0 |
-| [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 1.0 |
+| [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 2.0 |
 | [ATIP-0003](ATIP-0003-warnings.md) | Warnings | 돈다 | 1/1 | L0 | draft | optional | 1.0 |
 | [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 3.0 |
 | [ATIP-0005](ATIP-0005-caller-tolerance.md) | Caller tolerance | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
@@ -63,7 +63,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0034](ATIP-0034-cli-input.md) | CLI input document | 돈다 | 4/4 | L1 | draft | mandatory | 1.0 |
 | [ATIP-0035](ATIP-0035-cli-help.md) | CLI help and discovery | 돈다 | 7/7 | L1 | draft | mandatory | 2.0 |
 | [ATIP-0036](ATIP-0036-cli-artifacts.md) | CLI artifacts | 돈다 | 1/1 | L1 | draft | optional | 1.0 |
-| [ATIP-0047](ATIP-0047-cli-batches.md) | CLI batches | 돈다 | 2/3, 1 not run | L2 | draft | optional | 2.0 |
+| [ATIP-0047](ATIP-0047-cli-batches.md) | CLI batches | 돈다 | 2/3, 1 not run | L2 | draft | optional | 3.0 |
 | [ATIP-0048](ATIP-0048-cli-streams.md) | CLI streams | 확인 안 됨 | 0/1, 1 not run | L2 | draft | optional | 1.0 |
 
 ## HTTP binding
