@@ -16,6 +16,10 @@ versions are at the top.
   answer>: <what>` each, sorted; advice, never a failure (ATIP-0052 1.1 item 5, revision 2.1; issue #83). On acme it names
   `Member.badge`, `Member.note` and `Member.attributes` of the four operations that answer a `Member`, and the `filter` and
   `scope` arguments of `filters.test`.
+- **`408` for `BODY_TIMEOUT`.** `outcome::failure_status` answers `408` for `INPUT_INVALID` with the new reserved reason
+  `BODY_TIMEOUT`, as ATIP-0014 Table T3 now says (a request body not complete in the time a server bounds, ATIP-0038 2.1);
+  the exchange checker reads the same status, and the reason is a framing reason (`field` `""`). A derived OpenAPI document
+  does not declare it: bounding the time is a server's option, not an operation's.
 
 ## Checker atip-check (unreleased)
 
@@ -45,6 +49,12 @@ versions are at the top.
   called once per response with the operation, status, `error.code` and, for a defect, the value thrown, and cannot change the
   response (its own throw goes to `console.error`). A throw of `authenticate` is now answered `500` `INTERNAL` instead of
   rejecting the handler (ATIP-0038 1.2). `Observation` is exported.
+- **`fetchHandler({ bodyTimeout })`: a deadline for the whole body.** A request body not complete within `bodyTimeout` ms
+  (default `30000`, a positive finite number, counted from when `fetchHandler` receives the request until the last byte) is
+  refused `408` with `Connection: close`, `INPUT_INVALID`, reason `BODY_TIMEOUT`, `field` `""`, nothing of the body
+  echoed; its reader is cancelled, the handler does not run and `observe` is told. A slow body no longer holds a request open
+  without end. The deadline is the handler's: no operation lowers it. `BODY_TIMEOUT` is in the registry of `INPUT_INVALID`,
+  so the `schema` answers list it (ATIP-0038 2.1, ATIP-0014 Table T3, ATIP-0002 4.3).
 - **The body bound is documented:** an operation that declares no `maxBytes` has `65536`, applied to every HTTP body, MCP
   call and CLI `--input` (ATIP-0019 6.1, ATIP-0022 5.1); no operation is unbounded. A test holds a chunked body without
   `maxBytes` to it.

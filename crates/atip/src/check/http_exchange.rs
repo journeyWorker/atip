@@ -147,10 +147,10 @@ fn failure_status(catalog: &Catalog, envelope: &Value) -> u16 {
         return 401;
     }
     if code == "INPUT_INVALID" {
-        return if ["SYNTAX", "NOT_JSON", "NOT_OBJECT"].contains(&text(&error["reason"]).as_ref()) {
-            400
-        } else {
-            422
+        return match text(&error["reason"]).as_ref() {
+            "SYNTAX" | "NOT_JSON" | "NOT_OBJECT" => 400,
+            "BODY_TIMEOUT" => 408,
+            _ => 422,
         };
     }
     if condition_of(&code) == Some(Condition::Expired) {

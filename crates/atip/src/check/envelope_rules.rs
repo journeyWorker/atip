@@ -136,10 +136,11 @@ const RETIRED_CODES: [&str; 4] = [
     "OPERATION_REUSED",
 ];
 /// The framing reasons: the document as a whole failed.
-pub(crate) const FRAMING_REASONS: [&str; 7] = [
+pub(crate) const FRAMING_REASONS: [&str; 8] = [
     "SYNTAX",
     "NOT_JSON",
     "NOT_OBJECT",
+    "BODY_TIMEOUT",
     "EMPTY",
     "UNREADABLE",
     "STDIN_TTY",

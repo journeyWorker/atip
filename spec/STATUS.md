@@ -23,7 +23,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | Id | Title | State | Checks | Level | Status | Requirement | Revision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ATIP-0001](ATIP-0001-envelope.md) | Response envelope | 돈다 | 9/9 | L0 | draft | mandatory | 2.0 |
-| [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 2.0 |
+| [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 2.1 |
 | [ATIP-0003](ATIP-0003-warnings.md) | Warnings | 돈다 | 1/1 | L0 | draft | optional | 1.0 |
 | [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 3.1 |
 | [ATIP-0005](ATIP-0005-caller-tolerance.md) | Caller tolerance | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
@@ -70,12 +70,12 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 
 | Id | Title | State | Checks | Level | Status | Requirement | Revision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [ATIP-0014](ATIP-0014-http-status.md) | HTTP status | 돈다 | 1/1 | L0 | draft | mandatory | 1.0 |
+| [ATIP-0014](ATIP-0014-http-status.md) | HTTP status | 돈다 | 1/1 | L0 | draft | mandatory | 1.1 |
 | [ATIP-0015](ATIP-0015-http-problem-details.md) | HTTP problem details | 확인 안 됨 | not cited | L0 | draft | mandatory | 2.0 |
 | [ATIP-0016](ATIP-0016-http-caching.md) | HTTP caching | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0017](ATIP-0017-http-authentication.md) | HTTP authentication | 확인 안 됨 | not cited | L0 | draft | optional | 1.0 |
 | [ATIP-0037](ATIP-0037-http-request.md) | HTTP request | 확인 안 됨 | not cited | L1 | draft | mandatory | 3.0 |
-| [ATIP-0038](ATIP-0038-http-request-order.md) | HTTP request order | 확인 안 됨 | not cited | L0 | draft | mandatory | 3.0 |
+| [ATIP-0038](ATIP-0038-http-request-order.md) | HTTP request order | 확인 안 됨 | not cited | L0 | draft | mandatory | 3.1 |
 | [ATIP-0049](ATIP-0049-http-idempotency-key.md) | HTTP Idempotency-Key header | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
 | [ATIP-0050](ATIP-0050-http-streams.md) | HTTP streams | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
 | [ATIP-0051](ATIP-0051-http-accepted-work.md) | HTTP accepted work | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |

@@ -10,6 +10,7 @@ registers: [http-status]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: which status code and headers an HTTP answer has, by outcome and condition, moved from the HTTP binding without a change of rule"}
+  - {rev: "1.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "a framing failure row for a request body not complete in time, 408 Request Timeout with Connection: close (ATIP-0038 2.1); note 1 names the reason BODY_TIMEOUT as the 408 of INPUT_INVALID"}
 ---
 
 # ATIP-0014: HTTP status
@@ -63,6 +64,7 @@ its registered `verdict` (ATIP-0002 2, 4, 5), and is never chosen ad hoc at a ca
 | `DENIED` | `true` | `403 Forbidden` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `NOT_FOUND` (`OPERATION_NOT_FOUND`, `<SUBJECT>_NOT_FOUND`, etc.) | `true` | `404 Not Found` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | Framing failure: method not allowed on route (ATIP-0038 1) | `true` | `405 Method Not Allowed` | `Content-Type: application/problem+json`, `Allow`, `Cache-Control: no-store` |
+| Framing failure: request body not complete in time (ATIP-0038 2.1) | `true` | `408 Request Timeout` | `Content-Type: application/problem+json`, `Connection: close`, `Cache-Control: no-store` |
 | `EXISTS`, `CONFLICT`, `STALE` (`INPUT_CONFLICT`, `PLAN_STALE`, `IDEMPOTENCY_KEY_CONFLICT`, etc.) | `true` | `409 Conflict` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `EXPIRED` when `error.field` is `"/id"` (the target item itself has expired) | `true` | `410 Gone` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
 | `EXPIRED` when `error.field` is not `"/id"` (an expired lease, token or argument in the request) | `true` | `409 Conflict` | `Content-Type: application/problem+json`, `Cache-Control: no-store` |
@@ -82,8 +84,9 @@ also includes `Accept-Query: application/json` (ATIP-0037 2.2).
 
 ## 4. Status and header semantics notes
 
-1. **`400` vs. `422` on `INPUT_INVALID`.** `400 Bad Request` is returned only when the HTTP request frame itself is
-   malformed (`reason: "SYNTAX"`, `"NOT_JSON"`, or `"NOT_OBJECT"`). Once the request frame is decoded into an input
+1. **`400` vs. `408` vs. `422` on `INPUT_INVALID`.** `400 Bad Request` is returned only when the HTTP request frame itself is
+   malformed (`reason: "SYNTAX"`, `"NOT_JSON"`, or `"NOT_OBJECT"`); `408 Request Timeout` when the body was not complete in
+   time (`reason: "BODY_TIMEOUT"`, ATIP-0038 2.1). Once the request frame is decoded into an input
    document, any validation, domain, query, constraint or validator refusal (`INVALID`, including `CURSOR_INVALID`)
    returns `422 Unprocessable Content` (RFC 9110 §15.5.21, RFC 10008 §2.1).
 2. **`error.refused` is authoritative over 4xx vs. 5xx.** Because `FAILED` with `verdict: true` and `UNVERIFIABLE` map

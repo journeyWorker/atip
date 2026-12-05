@@ -230,6 +230,26 @@
       }
     },
     {
+      "key": "framing-timeout",
+      "spec": "ATIP-0014",
+      "anchor": "ATIP-0014 3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {
+        "alpha": {
+          "date": "2026-12-05",
+          "rev": "1.1"
+        }
+      },
+      "data": {
+        "outcome": "Framing failure: request body not complete in time (ATIP-0038 2.1)",
+        "refused": true,
+        "status": 408,
+        "phrase": "Request Timeout",
+        "headers": "`Content-Type: application/problem+json`, `Connection: close`, `Cache-Control: no-store`"
+      }
+    },
+    {
       "key": "conflict",
       "spec": "ATIP-0014",
       "anchor": "ATIP-0014 3",

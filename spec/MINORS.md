@@ -9,7 +9,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | Specification | Revision | Status | Title |
 | --- | --- | --- | --- |
 | `ATIP-0001` | 2.0 | draft | Response envelope |
-| `ATIP-0002` | 2.0 | draft | Errors |
+| `ATIP-0002` | 2.1 | draft | Errors |
 | `ATIP-0003` | 1.0 | draft | Warnings |
 | `ATIP-0004` | 3.1 | draft | Versions |
 | `ATIP-0005` | 1.0 | draft | Caller tolerance |
@@ -21,7 +21,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0011` | 1.0 | draft | CLI exit status |
 | `ATIP-0012` | 2.0 | draft | MCP revision |
 | `ATIP-0013` | 2.0 | draft | MCP result |
-| `ATIP-0014` | 1.0 | draft | HTTP status |
+| `ATIP-0014` | 1.1 | draft | HTTP status |
 | `ATIP-0015` | 2.0 | draft | HTTP problem details |
 | `ATIP-0016` | 1.0 | draft | HTTP caching |
 | `ATIP-0017` | 1.0 | draft | HTTP authentication |
@@ -45,7 +45,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0035` | 2.0 | draft | CLI help and discovery |
 | `ATIP-0036` | 1.0 | draft | CLI artifacts |
 | `ATIP-0037` | 3.0 | draft | HTTP request |
-| `ATIP-0038` | 3.0 | draft | HTTP request order |
+| `ATIP-0038` | 3.1 | draft | HTTP request order |
 | `ATIP-0039` | 1.0 | draft | MCP call |
 | `ATIP-0040` | 1.0 | draft | MCP tools |
 | `ATIP-0041` | 3.0 | draft | Preview and commit |
