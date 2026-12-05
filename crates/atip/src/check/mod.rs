@@ -8,6 +8,8 @@
 //!
 //! - [`catalog_problems`]: ATIP-0022 7 and the rules of each binding's catalog (ATIP-0025 2.1), the domains (ATIP-0020), the
 //!   `fields` of an output (ATIP-0029 and ATIP-0030), the `schemas` answers and the registries (ATIP-0002, ATIP-0003).
+//! - [`generator_advisories`]: what a generator cannot type in a tool's own operation schemas (ATIP-0052 1.1 item 5), advice and
+//!   never a failure.
 //! - [`input_problems`], [`cli_input_problems`]: an input document against the `Input` its arguments derive, the
 //!   relations of the operation, the identifiers and the query profile (ATIP-0018 1.4, ATIP-0019 4, ATIP-0031 and ATIP-0032); a value of the CLI's `--input`
 //!   (ATIP-0034, ATIP-0047 1.1 and 2).
@@ -27,6 +29,7 @@ mod catalog_rules;
 mod envelope_rules;
 mod examples;
 mod exchange;
+mod generator_rules;
 mod http_exchange;
 mod input;
 mod json;
@@ -47,6 +50,7 @@ pub use examples::{
     cli_input_problems, core_file_problems, exchange_file_problems, is_foreign, REFERENCE_TOOL,
 };
 pub use exchange::{exchange_problems, schema_answer_problems, substitute, Reference};
+pub use generator_rules::generator_advisories;
 pub use input::input_problems;
 
 /// A problem line: the rule id, `: `, and what is wrong.

@@ -3,6 +3,22 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## Crate atip (unreleased)
+
+- **`atip::check::generator_advisories`.** It names what a generator cannot type in the schemas of a catalog's operations
+  (outputs, events and the derived `Input`), which the derived OpenAPI document copies as they are: `not`,
+  `patternProperties`, `propertyNames` inside an `anyOf` or a `oneOf`, a `type` array of several types and an `enum` with
+  an object or an array among its values. One line `oas.generator-keyword: <operation> <JSON Pointer in its schemas
+  answer>: <what>` each, sorted; advice, never a failure (ATIP-0052 1.1 item 5, revision 2.1; issue #83). On acme it names
+  `Member.badge`, `Member.note` and `Member.attributes` of the four operations that answer a `Member`, and the `filter` and
+  `scope` arguments of `filters.test`.
+
+## Checker atip-check (unreleased)
+
+- **`L1.generator-schemas`, a SHOULD on HTTP.** Each keyword `atip::check::generator_advisories` names in the catalog is an
+  advisory of this check, with the operation and the pointer; the check never fails the level. The checker has 96
+  rules, one more than 0.7.0 (ATIP-0052 1.1 item 5; issue #83).
+
 ## Crate atip 0.6.0 (2026-12-05)
 
 - **The `id` of an operation on an item is required, and a table row cannot say otherwise.** The projection took an item

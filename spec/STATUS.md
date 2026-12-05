@@ -79,7 +79,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0049](ATIP-0049-http-idempotency-key.md) | HTTP Idempotency-Key header | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
 | [ATIP-0050](ATIP-0050-http-streams.md) | HTTP streams | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
 | [ATIP-0051](ATIP-0051-http-accepted-work.md) | HTTP accepted work | 확인 안 됨 | not cited | L2 | draft | optional | 1.0 |
-| [ATIP-0052](ATIP-0052-http-openapi.md) | Derived OpenAPI document | 확인 안 됨 | not cited | L1 | draft | mandatory | 2.0 |
+| [ATIP-0052](ATIP-0052-http-openapi.md) | Derived OpenAPI document | 확인 안 됨 | not cited | L1 | draft | mandatory | 2.1 |
 
 ## MCP binding
 

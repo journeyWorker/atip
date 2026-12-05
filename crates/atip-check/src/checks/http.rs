@@ -326,6 +326,9 @@ pub fn run_after(ctx: &mut Ctx<'_>) -> Res<()> {
     if ctx.runs("L1.http-openapi") {
         openapi(ctx)?;
     }
+    if ctx.runs("L1.generator-schemas") {
+        generator_schemas(ctx);
+    }
     if ctx.runs("L2.http-accepted")
         && !ctx
             .operation_ids()
@@ -977,6 +980,20 @@ fn request(ctx: &mut Ctx<'_>) -> Res<()> {
         expect(ctx, ID, &answer, problems);
     }
     Ok(())
+}
+
+/// `L1.generator-schemas` (a SHOULD): the schemas of the operations the catalog holds keep to the keywords a generator can
+/// type, so that a client generated from the derived OpenAPI document is typed; each occurrence of one it cannot is an
+/// advisory with the operation and the pointer of the keyword (ATIP-0052 1.1 item 5, `atip::check::generator_advisories`).
+fn generator_schemas(ctx: &mut Ctx<'_>) {
+    const ID: &str = "L1.generator-schemas";
+    let Some(catalog) = ctx.catalog.clone() else {
+        return;
+    };
+    for advisory in atip::check::generator_advisories(&catalog) {
+        ctx.fail(ID, Detail::new("catalog", advisory));
+    }
+    ctx.judged(ID);
 }
 
 /// `L1.http-openapi`: `GET {base}/{surface}/openapi.json` answers `200`, `application/json`, the document derived from

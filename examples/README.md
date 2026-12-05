@@ -13,6 +13,7 @@ examples/
   cli/           recorded exchanges of the CLI binding, and `--input` framing documents
   http/          recorded exchanges of the HTTP binding
   mcp/           recorded exchanges of the MCP binding
+  advisories/    what a SHOULD check names in the reference tool, one record per advisory
   <each>/invalid/  one broken rule per file
 ```
 
@@ -115,6 +116,15 @@ document, the api-catalog and the discovery methods; `routes.json` the methods o
 | `Input` and its layers | an object, `additionalProperties: false`, one property per argument (shared, reserved and full forms), `limit.maximum` from `query.limits.maxLimit`, `where` and `include` as the layered `Where*` and `Include` schemas of the query registry |
 | OpenAPI 3.2.1 | per route one path item; `GET`, `QUERY`, `POST`, `PATCH`, `DELETE`; `operationId` `<operation>` (`<operation>.get` for the bodiless `GET` of a read with a `QUERY`), parameters (path, controls, `Idempotency-Key`), `requestBody`, one response per status, `itemSchema` for a stream; `components.schemas` as `<operation>.<Name>` |
 | MCP `tools/list` | the tools of the effects the MCP catalog has, each with an `enum` of its operation ids (ATIP-0040 4.1) |
+
+## `advisories/`
+
+`generator-acme.tsv` lists what the advisory of ATIP-0052 1.1 item 5 names in the schemas of acme's operations (the HTTP
+catalog): one line per keyword a generator cannot type, `operation<TAB>JSON Pointer in its schemas answer<TAB>what it is`,
+in the order `scripts/check.ts` and `atip::check::generator_advisories` both produce. They are acme's deliberate edge cases:
+`Member.badge` (an `enum` of objects), `Member.note` (`not`) and `Member.attributes` (a `type` array of several types) in
+each of the four operations that answer a `Member`, and the `filter` and `scope` arguments of `filters.test`. The checker and
+the crate's test `generator_advisories` fail when their derivation differs from the file.
 
 ## The manifest
 

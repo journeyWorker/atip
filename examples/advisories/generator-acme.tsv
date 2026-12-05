@@ -1,0 +1,14 @@
+filters.test	/Input/properties/filter/type	a type of several types
+filters.test	/Input/properties/scope/type	a type of several types
+members.create	/Member/properties/attributes/additionalProperties/type	a type of several types
+members.create	/Member/properties/badge/enum	an enum of objects or arrays
+members.create	/Member/properties/note/not	not
+members.get	/Member/properties/attributes/additionalProperties/type	a type of several types
+members.get	/Member/properties/badge/enum	an enum of objects or arrays
+members.get	/Member/properties/note/not	not
+members.list	/Member/properties/attributes/additionalProperties/type	a type of several types
+members.list	/Member/properties/badge/enum	an enum of objects or arrays
+members.list	/Member/properties/note/not	not
+members.update	/Member/properties/attributes/additionalProperties/type	a type of several types
+members.update	/Member/properties/badge/enum	an enum of objects or arrays
+members.update	/Member/properties/note/not	not

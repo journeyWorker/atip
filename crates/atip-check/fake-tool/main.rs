@@ -495,10 +495,14 @@ fn item_fields() -> Fields {
 }
 
 fn table() -> Table {
-    let item = object(
+    let mut item = object(
         &["id", "name", "size", "tags"],
         json!({"id": {"type": "string"}, "name": {"type": "string"}, "size": {"type": "integer"}, "tags": {"type": "array", "items": {"type": "string"}}}),
     );
+    // `generatorNot`: an optional member whose schema uses `not`, which no generator types (ATIP-0052 1.1 item 5).
+    if seeded("generatorNot") {
+        item["properties"]["note"] = json!({"type": "string", "not": {"const": ""}});
+    }
     let create = object(
         &["id", "item", "status"],
         json!({"id": {"type": "string"}, "item": {"$ref": "#/schemas/Item"}, "status": {"enum": ["written", "unchanged"]}, "dryRun": {"type": "boolean"}}),
