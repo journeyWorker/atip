@@ -1903,7 +1903,7 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, JsonObject>> = {
         "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
       },
       "field": {
-        "description": "An RFC 6901 JSON Pointer into the input document: `/round`, `/tags/0`, `\"\"` for the document as a whole; in a CLI batch `/<index>/…`. It names the member at fault, or the argument that is missing.",
+        "description": "An RFC 6901 JSON Pointer into the input document: `/round`, `/tags/0`, `\"\"` for the document as a whole; in a CLI batch `/<index>` for an element and `/<index>/…` for a member of one. It names the member at fault, or the argument that is missing.",
         "type": "string",
         "pattern": "^(/([^~]|~[01])*)*$"
       },
