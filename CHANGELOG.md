@@ -53,7 +53,9 @@ versions are at the top.
   (default `30000`, a positive finite number, counted from when `fetchHandler` receives the request until the last byte) is
   refused `408` with `Connection: close`, `INPUT_INVALID`, reason `BODY_TIMEOUT`, `field` `""`, nothing of the body
   echoed; its reader is cancelled, the handler does not run and `observe` is told. A slow body no longer holds a request open
-  without end. The deadline is the handler's: no operation lowers it. `BODY_TIMEOUT` is in the registry of `INPUT_INVALID`,
+  without end. The deadline is the handler's: no operation lowers it. The time counts from the receipt of the request, so a slow
+  `authenticate` spends it: size `bodyTimeout` for the slowest `authenticate` plus the slowest body accepted. The checks that need
+  no body (method, media type, query string, a declared length over `maxBytes`) come first and keep their status. `BODY_TIMEOUT` is in the registry of `INPUT_INVALID`,
   so the `schema` answers list it (ATIP-0038 2.1, ATIP-0014 Table T3, ATIP-0002 4.3).
 - **The body bound is documented:** an operation that declares no `maxBytes` has `65536`, applied to every HTTP body, MCP
   call and CLI `--input` (ATIP-0019 6.1, ATIP-0022 5.1); no operation is unbounded. A test holds a chunked body without

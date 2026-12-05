@@ -614,7 +614,11 @@ A body also has a time. `fetchHandler({ bodyTimeout })` gives the whole body tha
 positive finite number, else `fetchHandler` throws), counted from when the handler receives the request until the last byte.
 A body not complete by then is refused `408` with `Connection: close`, `INPUT_INVALID`, reason `BODY_TIMEOUT` and `field`
 `""`, its reader is cancelled, nothing of it is echoed and the handler does not run (ATIP-0038 2.1); `observe` is told. The
-deadline is the same for every operation: no operation lowers it, and no `maxBytes` lengthens it.
+deadline is the same for every operation: no operation lowers it, and no `maxBytes` lengthens it. The checks that need no body (the
+method, a missing or wrong `Content-Type`, the query string, a declared `Content-Length` over `maxBytes`) come first and keep their
+status. The time counts from the receipt of the request, so a slow `authenticate` spends it: size `bodyTimeout` for the slowest
+`authenticate` plus the slowest body you accept, and know that an `authenticate` slower than `bodyTimeout` makes every request with
+a body `408`.
 
 ## Adapters and derived surfaces
 

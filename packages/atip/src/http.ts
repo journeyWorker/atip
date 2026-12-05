@@ -102,7 +102,10 @@ export interface FetchHandlerOptions {
    * byte (ATIP-0038 2.1); default `30000`, so a body is never left unbounded in time. A body not complete by then is
    * refused `408` with `Connection: close`, `INPUT_INVALID`, reason `BODY_TIMEOUT`, and its reader is cancelled; nothing
    * of it is echoed, and `observe` is told. The deadline is the handler's, the same for every operation: no operation
-   * lowers it. A positive finite number.
+   * lowers it. The time includes `authenticate`: an `authenticate` slower than this makes every request with a body `408`, so
+   * size it for the slowest `authenticate` plus the slowest body accepted. The checks that need no body (the method, the
+   * media type, the query string, a declared `Content-Length` over `maxBytes`) come first and keep their status. A positive
+   * finite number.
    */
   readonly bodyTimeout?: number;
 }
@@ -457,9 +460,11 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         connection: "close",
         ...queryable,
       }, 408);
-    const first = reader === undefined || framed ? undefined : await firstChunk(read);
-    if (first === EXPIRED) return timedOut();
-    const hasBody = framed || first !== undefined;
+    const probed = reader === undefined || framed ? undefined : await firstChunk(read);
+    // a body whose first byte is not there in time is a body not complete in time, answered at step 9: the checks of steps 6 to 8
+    // need no body and come first (ATIP-0038 Table T10)
+    const first = probed === EXPIRED ? undefined : probed;
+    const hasBody = framed || probed !== undefined;
     const contentType = request.headers.get("content-type");
     const media = contentType?.split(";")[0]?.trim().toLowerCase();
     if (selected === "GET" || method === "DELETE") {

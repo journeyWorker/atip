@@ -277,11 +277,13 @@ checks the `--input` source and `handle` the document's own size against the sam
 **The time of a body.** A body that never ends holds a request, a reader and a slot open as surely as one that is too large,
 and a bound on bytes does not stop it. ATIP-0038 2.1 lets a server bound the time from the start of a request to the end of
 its body, and `fetchHandler` does: `bodyTimeout` (ms, default `30000`, a positive finite number, refused at creation
-otherwise) is counted from when the handler receives the request, so time spent in `authenticate` is spent, and ends at
-the last byte. The timer starts when the first byte of the body is waited for, as one timer for the request, so a request
+otherwise) is counted from when the handler receives the request, so time spent in `authenticate` is spent (size it for the
+slowest `authenticate` plus the slowest body accepted; an `authenticate` slower than `bodyTimeout` makes every request with a
+body `408`), and ends at the last byte. The timer starts when the first byte of the body is waited for, as one timer for the request, so a request
 without a body starts none, and every read of the body races it. When it wins, the reader is cancelled and the request is
-answered `408` `INPUT_INVALID`, reason `BODY_TIMEOUT`, `field` `""`, `Connection: close`, before step 10 and any code of the
-operation; `observe` sees status `408` and the code. The deadline is the handler's and the same for every operation:
+answered `408` `INPUT_INVALID`, reason `BODY_TIMEOUT`, `field` `""`, `Connection: close`, at step 9, before step 10 and any code of
+the operation; the checks of steps 6 to 8 that need no body (method, media type, query string) come first and keep their status, so a
+stalled body behind a wrong `Content-Type` is `415`; `observe` sees status `408` and the code. The deadline is the handler's and the same for every operation:
 lowering it for one operation is not part of this option. A body already read in full when the deadline passes is not refused
 afterwards.
 

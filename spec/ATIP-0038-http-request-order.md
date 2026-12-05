@@ -62,4 +62,5 @@ arrived. In the second case the server stops reading, refuses with step 9 (`413`
 2.1. **A bound on the time of a body.** A server MAY bound the total time from the start of a request to the end of its body.
 A body not complete in time is refused at the place of step 9 with `408 Request Timeout` (RFC 9110 §15.5.9),
 `INPUT_INVALID`, reason `BODY_TIMEOUT`, `field` `""`, `Content-Type: application/problem+json` and `Connection: close`, and the connection is closed:
-the server stops reading and reflects nothing of the bytes it did read.
+the server stops reading and reflects nothing of the bytes it did read. The checks of steps 6 to 8 need no body and come first: a request
+they refuse is refused with their status, however slow its body.

@@ -128,6 +128,24 @@ describe("a body that is not complete in time", () => {
     expect(calls).toEqual([]);
   }, 2000);
 
+  test("the framing checks that need no body come first: a stalled body is 415 with the wrong media type and 400 without one", async () => {
+    const { tool, calls } = build();
+    const handler = fetchHandler(tool, { base: "/api", bodyTimeout: 50 });
+    const wrongType = stalled([]);
+    const unsupported = await post(handler, wrongType.body, { "content-type": "text/plain" });
+    expect(unsupported.status).toBe(415);
+    expect(await unsupported.json()).toMatchObject({ error: { code: "INPUT_INVALID", reason: "SYNTAX" } });
+
+    const noType = stalled([]);
+    const untyped = await handler(
+      new Request("https://slow.example/api/v1/record", { method: "POST", body: noType.body, duplex: "half" } as RequestInit),
+    );
+    expect(untyped.status).toBe(400);
+    expect(await untyped.json()).toMatchObject({ error: { code: "INPUT_INVALID", reason: "SYNTAX" } });
+
+    expect(calls).toEqual([]);
+  }, 2000);
+
   test("a body that is complete in time passes and the handler runs", async () => {
     const { tool, calls } = build();
     const answer = await post(fetchHandler(tool, { base: "/api", bodyTimeout: 1000 }), late('{"text":"fine"}', 20));
@@ -150,6 +168,31 @@ describe("bodyTimeout", () => {
       expect(delays[0]).toBeLessThanOrEqual(30_000);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  test("the timer is cleared when the body is done, and when the request is refused before its body is read", async () => {
+    const started = spyOn(globalThis, "setTimeout");
+    const cleared = spyOn(globalThis, "clearTimeout");
+    try {
+      const { tool } = build();
+      const handler = fetchHandler(tool, { base: "/api" });
+      const deadlines = () => started.mock.results.filter((_, at) => (started.mock.calls[at]?.[1] as number) > 20_000).map((result) => result.value);
+      const passed = await post(handler, late('{"text":"fine"}', 0));
+      expect(passed.status).toBe(200);
+      const [done] = deadlines();
+      expect(done).toBeDefined();
+      expect(cleared.mock.calls.some(([timer]) => timer === done)).toBe(true);
+
+      // refused at step 6 after a byte was waited for: the response ends the request, and with it the timer
+      const refused = await post(handler, stalled(['{"text":"x"}']).body, { "content-type": "text/plain" });
+      expect(refused.status).toBe(415);
+      const second = deadlines()[1];
+      expect(second).toBeDefined();
+      expect(cleared.mock.calls.some(([timer]) => timer === second)).toBe(true);
+    } finally {
+      started.mockRestore();
+      cleared.mockRestore();
     }
   });
 
