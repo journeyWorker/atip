@@ -36,6 +36,10 @@ versions are at the top.
   run. `schema`, `skills.list` and `skills.get` are not passed to it unless `authorizeDiscovery: true`; `tool.authorizes`
   says whether a tool has the hook. `RequestContext.defect` receives the value a handler, resolver or `authorize`
   threw. `AuthorizeRequest` and `AuthorizeAnswer` are exported.
+- **An `INTERNAL` answer for a throw no longer carries the thrown text.** A throw of a handler, a `context` resolver,
+  `authorize` or `authenticate` answered `an unexpected defect: <message>` (and the problem's `detail`), which could hold a host
+  name or a credential; it now says `an unexpected defect`, and the thrown value goes to `RequestContext.defect` and
+  `observe`'s `error` only.
 - **`fetchHandler({ requestMeta, observe })`.** `requestMeta(request)` returns `x-` members added to the `meta` of every
   envelope and problem of the request (a key outside `^x-[a-z][a-z0-9-]*$` answers `500` `INTERNAL`); `observe(event)` is
   called once per response with the operation, status, `error.code` and, for a defect, the value thrown, and cannot change the

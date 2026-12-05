@@ -8,6 +8,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
+  answer,
   type AuthorizeAnswer,
   type AuthorizeRequest,
   defineError,
@@ -15,23 +16,33 @@ import {
   builtin,
   defineTool,
   fetchHandler,
+  type IdempotencyStore,
   type JsonObject,
   mcpHandler,
+  memoryIdempotencyStore,
   type Observation,
   report,
   runCli,
   stream,
   ToolFailure,
 } from "../src/index.ts";
+import { reserved as reservedArguments } from "../src/zod.ts";
 
 const Denied = defineError({ code: "ACCESS_DENIED", meaning: "The caller may not do this", fix: "Ask for access" });
 const Elsewhere = defineError({ code: "ELSEWHERE_DENIED", meaning: "Declared by no operation", fix: "None" });
+/** What a thrown error says when it carries what must not leave the host. */
+const SECRET = "connect ECONNREFUSED policy-db.internal:5432 password=hunter2";
 const deny = (message = "not yours") => Denied.make({ message });
 
 /** A tool of four operations; `calls` lists the handlers that ran, `seen` the requests `authorize` was asked. */
 const build = (authorize?: (request: AuthorizeRequest) => AuthorizeAnswer | Promise<AuthorizeAnswer>, extra: { timeout?: number; discovery?: boolean } = {}) => {
   const calls: Array<string> = [];
   const seen: Array<AuthorizeRequest> = [];
+  /** The idempotency keys reserved, and the requests the `context` resolver of `lookup` was given. */
+  const reserved: Array<string> = [];
+  const resolved: Array<string> = [];
+  const memory = memoryIdempotencyStore();
+  const idempotency: IdempotencyStore = { ...memory, reserve: (scope, fingerprint) => (reserved.push(scope), memory.reserve(scope, fingerprint)) };
   const asked = authorize === undefined ? undefined : (request: AuthorizeRequest) => (seen.push(request), authorize(request));
   const tool = defineTool({
     name: "gate",
@@ -39,7 +50,64 @@ const build = (authorize?: (request: AuthorizeRequest) => AuthorizeAnswer | Prom
     level: "L2",
     surface: "v1",
     guides: [{ id: "gate", description: "How to read gate", text: "gate answers notes." }],
+    idempotency,
     operations: [
+      defineOperation(
+        {
+          operation: "charge",
+          summary: "Charge once",
+          effect: "write",
+          idempotency: "replay-safe",
+          input: z.object({ idempotencyKey: reservedArguments.idempotencyKey }),
+          outputs: [report("Charged", z.object({ done: z.boolean() }))],
+          errors: [Denied],
+          examples: [{}],
+        },
+        () => Effect.sync(() => (calls.push("charge"), { done: true })),
+      ),
+      defineOperation(
+        {
+          operation: "lookup",
+          summary: "Look a thing up",
+          effect: "read",
+          input: z.object({}),
+          context: () => Effect.sync(() => (resolved.push("lookup"), { "x-looked": "up" })),
+          outputs: [report("Found", z.object({}))],
+          errors: [Denied],
+          examples: [{}],
+        },
+        () => Effect.sync(() => (calls.push("lookup"), {})),
+      ),
+      defineOperation(
+        {
+          operation: "start",
+          summary: "Start accepted work",
+          effect: "write",
+          idempotency: "once",
+          async: { monitor: "poll" },
+          input: z.object({}),
+          outputs: [report("Accepted", z.object({ id: z.string() }))],
+          errors: [Denied],
+          examples: [{}],
+        },
+        () =>
+          Effect.sync(() => {
+            calls.push("start");
+            return answer({ id: "w1" }, { work: { id: "w1", createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" } });
+          }),
+      ),
+      defineOperation(
+        {
+          operation: "poll",
+          summary: "Follow accepted work",
+          effect: "read",
+          input: z.object({ id: reservedArguments.id, wait: reservedArguments.wait, timeout: reservedArguments.timeout }),
+          outputs: [report("Polled", z.object({ id: z.string() }))],
+          errors: [Denied],
+          examples: [{ id: "w1" }],
+        },
+        (args) => Effect.succeed({ id: args.id }),
+      ),
       defineOperation(
         {
           operation: "ping",
@@ -112,7 +180,7 @@ const build = (authorize?: (request: AuthorizeRequest) => AuthorizeAnswer | Prom
         () =>
           Effect.sync(() => {
             calls.push("crash");
-            throw new Error("the handler broke");
+            throw new Error(SECRET);
           }),
       ),
     ],
@@ -124,7 +192,7 @@ const build = (authorize?: (request: AuthorizeRequest) => AuthorizeAnswer | Prom
           ...(extra.discovery === undefined ? {} : { authorizeDiscovery: extra.discovery }),
         }),
   });
-  return { tool, calls, seen };
+  return { tool, calls, seen, reserved, resolved };
 };
 
 const get = (handler: (request: Request) => Promise<Response>, path: string, headers: Record<string, string> = {}) =>
@@ -245,6 +313,28 @@ describe("authorize on every binding", () => {
   });
 });
 
+describe("a refusal happens before anything of the operation starts", () => {
+  test("no idempotency key is reserved, no context resolver runs, no work is accepted; the same key is still free afterwards", async () => {
+    let allowed = false;
+    const { tool, calls, reserved, resolved } = build(() => (allowed ? undefined : deny()));
+    const request = (operation: string, args: JsonObject = {}) => tool.handle("http", { operation, arguments: args });
+    for (const [operation, args] of [["charge", { idempotencyKey: "k1" }], ["lookup", {}], ["start", {}]] as const) {
+      expect(await request(operation, args)).toMatchObject({ envelope: { ok: false, error: { code: "ACCESS_DENIED" } } });
+    }
+    expect(reserved).toEqual([]);
+    expect(resolved).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(JSON.stringify(await request("start"))).not.toContain("w1"); // no work was accepted
+
+    allowed = true;
+    expect(await request("charge", { idempotencyKey: "k1" })).toMatchObject({ envelope: { ok: true, data: { done: true } } });
+    expect(reserved).toHaveLength(1);
+    expect(await request("lookup")).toMatchObject({ envelope: { ok: true, meta: { context: { "x-looked": "up" } } } });
+    expect(await request("start")).toMatchObject({ envelope: { ok: true, meta: { work: { id: "w1" } } } });
+    expect(calls).toEqual(["charge", "lookup", "start"]);
+  });
+});
+
 describe("discovery", () => {
   const discovery = [
     { operation: "schema", arguments: {} },
@@ -271,12 +361,44 @@ describe("only undefined proceeds", () => {
     });
     const answer = await get(fetchHandler(tool, { base: "/api" }), "/api/v1/ping");
     expect(answer.status).toBe(500);
-    expect(await errorOf(answer)).toMatchObject({ code: "INTERNAL", message: "an unexpected defect: the service is down" });
+    expect(await errorOf(answer)).toMatchObject({ code: "INTERNAL", message: "an unexpected defect" });
     const crash = build(() => undefined);
     const handler = await get(fetchHandler(crash.tool, { base: "/api" }), "/api/v1/crash");
     expect(handler.status).toBe(500);
     expect(await errorOf(handler)).toMatchObject({ code: "INTERNAL" });
     expect(calls).toEqual([]);
+  });
+
+  test("what a throw says never reaches the caller: an INTERNAL answer has a fixed message, on HTTP, CLI and for authenticate", async () => {
+    const seenBy: Array<unknown> = [];
+    const throwing = build(() => {
+      throw new Error(SECRET);
+    });
+    const authorized = await get(fetchHandler(throwing.tool, { base: "/api", observe: (event) => seenBy.push(event.error) }), "/api/v1/ping");
+    const authorizedBody = await authorized.text();
+    expect(authorized.status).toBe(500);
+    expect(authorizedBody).not.toMatch(/hunter2|ECONNREFUSED|policy-db/u);
+    expect(JSON.parse(authorizedBody)).toMatchObject({ error: { message: "an unexpected defect" }, detail: "an unexpected defect" });
+    expect(seenBy).toMatchObject([{ message: SECRET }]);
+
+    const crashing = build(() => undefined);
+    const handled = await get(fetchHandler(crashing.tool, { base: "/api" }), "/api/v1/crash");
+    expect(await handled.text()).not.toMatch(/hunter2|ECONNREFUSED|policy-db/u);
+
+    const authenticating = await get(
+      fetchHandler(build(() => undefined).tool, {
+        base: "/api",
+        authenticate: () => {
+          throw new Error(SECRET);
+        },
+      }),
+      "/api/v1/ping",
+    );
+    expect(authenticating.status).toBe(500);
+    expect(await authenticating.text()).not.toMatch(/hunter2|ECONNREFUSED|policy-db/u);
+
+    const run = await cli(throwing.tool, ["ping", "--json"]);
+    expect(JSON.stringify(run.envelope)).not.toMatch(/hunter2|ECONNREFUSED|policy-db/u);
   });
 
   test("a rejection is INTERNAL and the handler does not run", async () => {
@@ -448,7 +570,7 @@ describe("observe", () => {
     const crash = observed(() => undefined);
     const crashed = await get(crash.handler, "/api/v1/crash");
     expect(crashed.status).toBe(500);
-    expect(crash.events).toMatchObject([{ operation: "crash", status: 500, code: "INTERNAL", error: { message: "the handler broke" } }]);
+    expect(crash.events).toMatchObject([{ operation: "crash", status: 500, code: "INTERNAL", error: { message: SECRET } }]);
   });
 
   test("a throw of authenticate is answered 500, not left to the host, and observed", async () => {

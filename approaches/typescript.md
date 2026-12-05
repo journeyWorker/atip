@@ -239,8 +239,8 @@ its envelope, HTTP status (ATIP-0014 Table T3: a `DENIED` code is `403`), MCP re
 those of a handler that refused before any effect. The spec needs no change: the order of ATIP-0038 and the failure model
 of ATIP-0002 already hold it.
 
-Nothing but `undefined` proceeds. A throw or a rejection of `authorize` is `INTERNAL` (message `an unexpected defect: ...`, as
-for a handler that throws; `500`, exit `1`); so is no answer within `authorizeTimeout` ms (optional; when set, a slower
+Nothing but `undefined` proceeds. A throw or a rejection of `authorize` is `INTERNAL` (as for a handler that throws; `500`, exit
+`1`); so is no answer within `authorizeTimeout` ms (optional; when set, a slower
 answer is a failure, and the late answer is dropped and runs nothing), an answer that is no `ToolFailure`, and a failure
 of a code in no registry. `INTERNAL` is the one core code for this: ATIP-0002 4.1 has no core
 `UNAVAILABLE`, only the condition, which a tool names itself (`AUTHZ_UNAVAILABLE`). A tool that wants a `503` when its
@@ -249,6 +249,11 @@ core's `INTERNAL` is the net under it, never a way through. The discovery builti
 `skills.get` are not passed to `authorize` unless `authorizeDiscovery: true`. `tool.authorizes` says whether the tool has
 an `authorize`, so a host can refuse to start without one. `authorizeTimeout` and `authorizeDiscovery` without `authorize`
 are refused by `defineTool`.
+
+**No thrown text reaches the caller.** Every `INTERNAL` answer for a throw of a handler, a `context` resolver, `authorize` or
+`authenticate` says only `an unexpected defect`, in `error.message` and in the problem's `detail`: what was thrown may hold a
+host name, a credential or a query (`connect ECONNREFUSED policy-db.internal:5432 password=...`). The thrown value goes to
+`RequestContext.defect` and so to `observe`'s `error`, where the host logs it.
 
 **`fetchHandler({ requestMeta, observe })`.** `requestMeta(request)` returns `x-` members that the handler adds to the
 `meta` of every envelope and problem of that request, a stream's `end` result included (`meta` allows the extension

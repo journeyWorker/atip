@@ -595,7 +595,8 @@ export const acme = defineTool({
 
 A refusal answers as a handler that refused before any effect: the envelope of the code, its HTTP status (a `DENIED` code is
 `403`, ATIP-0014 Table T3), an MCP error result, CLI exit `2`. The check fails closed: only `undefined` proceeds. A throw or
-a rejection of `authorize` answers `INTERNAL` (as a handler that throws does; `500`), and so do no answer within
+a rejection of `authorize` answers `INTERNAL` (as a handler that throws does; `500`, saying only `an unexpected defect`: what
+was thrown reaches the host through `observe`'s `error`, never the caller), and so do no answer within
 `authorizeTimeout` (the late answer is dropped and runs nothing), an answer that is no `ToolFailure`, and a failure of a code
 in no registry. The core has no `UNAVAILABLE` code (ATIP-0002 4.1 names only the condition, which a tool defines for
 itself): a tool that wants `503` when its authorization service is down returns its own `*_UNAVAILABLE` failure from

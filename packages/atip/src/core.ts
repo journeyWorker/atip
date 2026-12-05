@@ -612,6 +612,12 @@ type Outcome<D> =
   | { readonly kind: "data"; readonly value: D }
   | { readonly kind: "failure"; readonly failure: ToolFailure; readonly defect: boolean };
 
+/**
+ * What an `INTERNAL` answer says of a defect: no thrown text and no stack, which may hold a host name, a credential or a
+ * query. The thrown value goes to `RequestContext.defect` only.
+ */
+const DEFECT_MESSAGE = "an unexpected defect";
+
 /** Where a request's `RequestContext.defect` is looked up from the objects its code is called with. */
 const defects = new WeakMap<object, (error: unknown) => void>();
 
@@ -631,8 +637,7 @@ const run = async <D>(code: () => Effect.Effect<D, unknown>, key?: object): Prom
   const error = Cause.findErrorOption(exit.cause);
   if (Option.isSome(error) && error.value instanceof ToolFailure) return { kind: "failure", failure: error.value, defect: false };
   if (key !== undefined) reportDefect(defects.get(key), Cause.squash(exit.cause));
-  const defect = Cause.pretty(exit.cause).split("\n")[0] ?? "a defect";
-  return { kind: "failure", failure: failureOf("INTERNAL", { message: `an unexpected defect: ${defect}` }), defect: true };
+  return { kind: "failure", failure: failureOf("INTERNAL", { message: DEFECT_MESSAGE }), defect: true };
 };
 
 /** The timeout of `authorize`. */
@@ -660,9 +665,7 @@ const authorizeFailure = async (core: Core, request: AuthorizeRequest, hook: Req
     answer = await answerWithin(core.authorization as Authorization, request);
   } catch (error) {
     reportDefect(hook, error);
-    return failureOf("INTERNAL", {
-      message: error instanceof AuthorizeTimeout ? error.message : `an unexpected defect: ${error instanceof Error ? error.message : String(error)}`,
-    });
+    return failureOf("INTERNAL", { message: error instanceof AuthorizeTimeout ? error.message : DEFECT_MESSAGE });
   }
   if (answer === undefined) return undefined;
   if (!(answer instanceof ToolFailure)) return failureOf("INTERNAL", { message: "authorize answered neither undefined nor a failure" });
@@ -859,9 +862,8 @@ const executeHeld = async (
     ran = await execute(core, catalog, operation, validated, context);
   } catch (defect) {
     reportDefect(defects.get(context), defect);
-    const message = `an unexpected defect: ${defect instanceof Error ? defect.message : String(defect)}`;
     const id = operation.document["operation"] as string;
-    ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message })), finish: "unknown" };
+    ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message: DEFECT_MESSAGE })), finish: "unknown" };
   }
   if (ran.finish === "settle") await store.settle(scope, ran.envelope);
   else if (ran.finish === "unknown") await store.markUnknown(scope);
