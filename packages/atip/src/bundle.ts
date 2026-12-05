@@ -167,3 +167,42 @@ export const contractComponents = (wanted: Wanted): Record<string, Json> => {
   }
   return Object.fromEntries(Object.entries(out).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 };
+
+/** Every `$ref` anywhere in `value` that names a published `$id`, rewritten in place, its schema added to `wanted`. */
+const rewriteEverywhere = (value: Json, wanted: Wanted): void => {
+  if (Array.isArray(value)) {
+    for (const member of value) rewriteEverywhere(member, wanted);
+    return;
+  }
+  if (!isJsonObject(value)) return;
+  const node = value as Record<string, Json>;
+  const reference = node["$ref"];
+  const found = typeof reference === "string" ? publishedRef(reference) : undefined;
+  if (found !== undefined) {
+    node["$ref"] = `${COMPONENTS}${componentName(found)}`;
+    wanted.set(componentName(found), found);
+  }
+  for (const member of Object.values(node)) rewriteEverywhere(member, wanted);
+};
+
+/**
+ * An OpenAPI document a tool writes itself, with the contract's schemas carried as the derivation carries them: a copy of
+ * `document` in which every `$ref` to a published `$id` (in `components.schemas`, in an inline schema under `paths`,
+ * anywhere) names the component `atip.<file>.<def>`, and those components, in the typed profile, added to
+ * `components.schemas` (ATIP-0052 1.1 item 5). `document` itself is not changed. A document that already has a component
+ * whose name begins `atip.` is refused, since those names are the contract's.
+ */
+export const bundleContract = <D extends Record<string, unknown>>(document: D): D => {
+  const copy = structuredClone(document) as Record<string, Json>;
+  const components = isJsonObject(copy["components"]) ? (copy["components"] as Record<string, Json>) : {};
+  const schemas = isJsonObject(components["schemas"]) ? (components["schemas"] as Record<string, Json>) : {};
+  const taken = Object.keys(schemas).find((name) => name.startsWith("atip."));
+  if (taken !== undefined) throw new Error(`components.schemas.${taken}: a component name beginning "atip." is the contract's (ATIP-0052 1.1 item 5)`);
+  const wanted: Wanted = new Map();
+  rewriteEverywhere(copy as Json, wanted);
+  if (wanted.size === 0) return copy as D;
+  Object.assign(schemas, contractComponents(wanted));
+  components["schemas"] = schemas;
+  copy["components"] = components;
+  return copy as D;
+};

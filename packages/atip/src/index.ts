@@ -95,4 +95,4 @@ export { type JsonRpcMessage, type McpHandler, type McpHandlerOptions, mcpHandle
 export { type FieldsDeclaration, formatFieldPath, parseFieldPath, splitFieldList } from "./fields.ts";
 export { canonicalJson, PLAN_DIGEST_PATTERN, planDigest } from "./plan.ts";
 export type { JsonObject, JsonSchema } from "./json.ts";
-export { componentName, type ContractRef, contractComponents, publishedRef, rewriteContractRefs, type Wanted } from "./bundle.ts";
+export { bundleContract } from "./bundle.ts";

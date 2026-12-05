@@ -5,12 +5,12 @@ versions are at the top.
 
 ## TypeScript (unreleased)
 
-- **The contract's schemas for an OpenAPI document written elsewhere.** `rewriteContractRefs(schema, wanted)`,
-  `contractComponents(wanted)`, `componentName` and `publishedRef` are exported. A tool that writes its OpenAPI document
-  itself calls `rewriteContractRefs` on each schema it holds and adds `contractComponents(wanted)` to
-  `components.schemas`; the document then carries the contract's schemas as `openApi()` derives them, the components
-  `atip.<file>.<def>` in the typed profile (ATIP-0052 1.1 item 5), with no `$ref` to a published `$id` and no copy of
-  the conversion in the tool.
+- **`bundleContract(document)` for an OpenAPI document written elsewhere.** It returns a copy of the document in which
+  every `$ref` to a published `$id` (in `components.schemas`, in an inline schema under `paths`, anywhere) names the
+  component `atip.<file>.<def>`, with those components added in the typed profile, as `openApi()` derives them
+  (ATIP-0052 1.1 item 5). The input is not changed, and a document that already has a component named `atip.*` is
+  refused. A tool that writes its own document (one not derived by `openApi()`) carries the contract's schemas with no
+  `$ref` to a published `$id` and no copy of the conversion.
 
 ## Crate atip 0.6.0 (2026-12-05)
 
