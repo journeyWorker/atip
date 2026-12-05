@@ -7162,7 +7162,7 @@
                 ]
               },
               "atip.catalog.constraintCondition": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "description": "When the argument `name` is given (with a value in `in`, when present).",
                 "properties": {
                   "in": {
@@ -7319,7 +7319,7 @@
                 "minProperties": 1
               },
               "atip.catalog.domainNode": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "properties": {
                   "$comment": {
                     "type": "string"
@@ -7426,7 +7426,7 @@
                 ]
               },
               "atip.catalog.error": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "properties": {
                   "error": {
                     "$ref": "#/components/schemas/atip.registry-entry"
@@ -7442,7 +7442,7 @@
                 "type": "object"
               },
               "atip.catalog.errors": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "properties": {
                   "errors": {
                     "items": {
@@ -7462,7 +7462,7 @@
                 "type": "object"
               },
               "atip.catalog.fields": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "description": "Field selection (ATIP-0029, ATIP-0030).",
                 "properties": {
                   "default": {
@@ -7509,7 +7509,7 @@
                 ]
               },
               "atip.catalog.input": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "description": "`maxBytes` bounds every request body and every `--input`. A batch (CLI only) declares `batch: true` and `maxItems`.",
                 "properties": {
                   "batch": {
@@ -7987,7 +7987,7 @@
                 "$ref": "#/components/schemas/atip.envelope.schemaVersion"
               },
               "atip.catalog.schemas": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "description": "The JSON Schemas an operation document's refs reach, the derived `Input` schema, and the `rejects` of its validators.",
                 "properties": {
                   "kind": {
@@ -8133,7 +8133,7 @@
                 "type": "object"
               },
               "atip.catalog.warning": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "description": "One warning registry entry.",
                 "properties": {
                   "kind": {
@@ -8150,7 +8150,7 @@
                 "type": "object"
               },
               "atip.catalog.warnings": {
-                "additionalProperties": false,
+                "additionalProperties": true,
                 "description": "The warning registry.",
                 "properties": {
                   "kind": {

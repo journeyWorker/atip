@@ -9,7 +9,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { contractComponents, publishedRef } from "../src/bundle.ts";
 import { CONTRACT_SCHEMAS } from "../src/contract-schemas.ts";
-import { defineOperation, defineTool, type JsonObject, report } from "../src/index.ts";
+import { defineCollection, defineOperation, defineTool, type JsonObject, report } from "../src/index.ts";
 import { isJsonObject, type Json } from "../src/json.ts";
 
 const tool = defineTool({
@@ -74,6 +74,7 @@ test("every schema of the contract comes out in the typed profile", () => {
   const check = (name: string, node: Json): void => {
     if (!isJsonObject(node)) return;
     for (const key of ["$id", "$schema", "$defs", "not", "propertyNames", "patternProperties"]) expect(Object.hasOwn(node, key), `${name} keeps ${key}`).toBe(false);
+    expect(node["additionalProperties"], `${name} stays closed`).not.toBe(false);
     const kinds = node["type"];
     if (Array.isArray(kinds)) expect(kinds.filter((kind) => kind !== "null").length, `${name} keeps a type of several types`).toBeLessThanOrEqual(1);
     for (const branch of (node["allOf"] ?? []) as ReadonlyArray<Json>)
@@ -93,4 +94,11 @@ test("a published reference is named by file and def", () => {
   expect(publishedRef("https://atip.chorok.dev/2/guide.schema.json")).toEqual({ stem: "guide", def: undefined });
   expect(publishedRef("https://atip.chorok.dev/2/guide.schema.json#/properties/id")).toBeUndefined();
   expect(publishedRef("https://example.com/2/guide.schema.json")).toBeUndefined();
+});
+
+test("no operation is named atip and no collection, since the components of its operations would be the contract's", () => {
+  const ping = { summary: "Answer pong", effect: "read", input: z.object({}), outputs: [report("Pong", z.object({}))], examples: [{}] } as const;
+  expect(() => defineOperation({ operation: "atip", ...ping }, () => Effect.succeed({}))).toThrow("ATIP-0052 1.1 item 5");
+  expect(() => defineOperation({ operation: "atip.list", ...ping }, () => Effect.succeed({}))).toThrow("ATIP-0052 1.1 item 5");
+  expect(() => defineCollection({ collection: "atip", summary: "Atip" })).toThrow("ATIP-0052 1.1 item 5");
 });

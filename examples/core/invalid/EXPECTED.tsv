@@ -331,6 +331,7 @@ schema-schemas-acme.schema.contract-ref-unknown.json	cat.schema-does-not-compile
 schema-schemas-acme.users.list.operation-differs.json	cat.input-differs	cat.schema-unreached,cat.schema-does-not-compile	the foreign Input leaves the schemas of this operation unreached; the foreign Input names layers this answer does not hold
 schema-tree-acme.binding-unknown.json	shape.catalog
 schema-tree-acme.collection-name-grammar.json	name.grammar
+schema-tree-acme.collection-named-atip.json	cat.atip-prefix-reserved	cat.collection-without-document	a collection named atip would have its operations' components begin with atip., the contract's prefix in the derived OpenAPI document (ATIP-0052 1.1 item 5); the collection has no document
 schema-tree-acme.collection-named-schema.json	cat.r1-root-is-collection	cat.r5-reserved-name,cat.collection-without-document	a collection named schema is also a collection named like the reserved root operation; the collection has no document
 schema-tree-acme.collection-parent-unknown.json	cat.collection-document-differs	cat.parent-missing	the tree and the collection document name another parent
 schema-tree-acme.collection-summary-differs.json	cat.collection-document-differs
@@ -356,6 +357,7 @@ schema-tree-acme.operation-twice.json	cat.operation-twice
 schema-tree-acme.collection-operation-not-in-document.json	cat.collection-operations	cat.operation-without-document	the tree alone cannot give the collection document the added operation, and the added operation has no operation document of its own
 schema-tree-acme.options-member.json	shape.catalog
 schema-tree-acme.root-operation-named-as-collection.json	cat.r1-root-is-collection	cat.operation-without-document	the added root operation has no operation document
+schema-tree-acme.root-operation-named-atip.json	cat.atip-prefix-reserved	cat.operation-without-document	a root operation named atip would have its components begin with atip.; the added root operation has no operation document
 schema-tree-acme.root-operation-named-skills.json	cat.r1-root-is-collection	cat.r5-reserved-name,cat.operation-without-document	the root operation named skills is also an operation of the reserved collection skills (R5); the added root operation has no operation document
 schema-tree-acme.schema-missing.json	cat.schema-missing	cat.document-without-entry	the schema operation keeps its document and has no tree entry
 schema-tree-acme.schema-version-1-0.json	schema.answer-schema-version

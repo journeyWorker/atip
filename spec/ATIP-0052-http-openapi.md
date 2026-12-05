@@ -5,11 +5,11 @@ status: draft
 requirement: mandatory
 binds: [tool]
 wire: atip/2
-depends: [ATIP-0004@4.0, ATIP-0025@1.0, ATIP-0038@1.0]
+depends: [ATIP-0004@3.1, ATIP-0025@1.0, ATIP-0038@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule"}
-  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are components atip.<file>.<def> in a typed profile, and no $ref names a published $id; a client generated from it is fully typed (issue #83)"}
+  - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are open components atip.<file>.<def> in a typed profile, no $ref names a published $id, and no collection or root operation is named atip; a client generated from it is fully typed (issue #83)"}
 ---
 
 # ATIP-0052: Derived OpenAPI document
@@ -132,18 +132,22 @@ contract's schemas it carries, item 5) of the schemas of the contract version th
      one refers to, and no other: the closure of the references, not the whole contract. A component of the contract
      is the schema of the published file of the declared minor as the typed profile below leaves it, without its `$id`,
      `$schema` and `$defs`, and each `$ref` inside it (`#/$defs/<name>` or a published `$id`) names a component by the
-     same rule. Every name that begins `atip.` is the contract's.
+     same rule. The names that begin `atip.` are the contract's: a tool has no root operation named `atip` and no
+     collection named `atip`, since the components of its operations (`<operation>.<Name>`) would begin so, and its
+     catalog is refused otherwise.
    - **Typed profile.** A generator types what a schema says in a fixed set of keywords; the contract's schemas are
-     written in more. In a component of the contract (and in no other schema of the document): `patternProperties`, in
-     the contract always the `x-` members of ATIP-0004 3.1 on a closed object, is replaced by `additionalProperties:
-     true`; `not` and `propertyNames` are dropped; a `type` array that lists more than one type besides `null` is
-     replaced by a `oneOf` with one `{"type": "<type>"}` per listed type, in the listed order; a branch of an `allOf`
-     that has none of `properties`, `$ref`, `type`, `items`, `enum`, `const` and `additionalProperties` is dropped, and an
-     `allOf` left with no branch is removed. Each of these only loosens: it admits every document the published schema
-     admits, in the open reading ATIP-0004 2.5 gives a caller. The profile does not apply to an operation's own
-     schemas, which the document copies as the catalog holds them; a generator may refuse a keyword of one that it
-     cannot type (`not`, `patternProperties`, `if`/`then`/`else`, `propertyNames`, a `type` array of several types, an
-     `enum` of objects), and a tool whose client is generated keeps its schemas to the keywords it types.
+     written in more. In a component of the contract (and in no other schema of the document): `additionalProperties:
+     false` and `patternProperties` (in the contract always the `x-` members of ATIP-0004 3.1 on a closed object) are
+     replaced by `additionalProperties: true`, so that a client built from a component ignores a member it does not
+     know, as a caller does (ATIP-0005 1.1, ATIP-0004 2.5); `not` and `propertyNames` are dropped; a `type` array that
+     lists more than one type besides `null` is replaced by a `oneOf` with one `{"type": "<type>"}` per listed type, in
+     the listed order; a branch of an `allOf` that has none of `properties`, `$ref`, `type`, `items`, `enum`, `const` and
+     `additionalProperties` is dropped, and an `allOf` left with no branch is removed. Each of these only loosens: it
+     admits every document the published schema admits, in the open reading ATIP-0004 2.5 gives a caller. The profile
+     does not apply to an operation's own schemas, which the document copies as the catalog holds them; a generator may
+     refuse a keyword of one that it cannot type (`not`, `patternProperties`, `if`/`then`/`else`, `propertyNames`, a
+     `type` array of several types, an `enum` of objects), and a tool whose client is generated keeps its schemas to the
+     keywords it types.
    - **A view for generating clients.** The document is the view of the contract for a tool that generates a client from
      it, and for nothing else. The schemas of `schema/` stay the contract: a caller that validates an answer validates it
      against them (ATIP-0004 1.1, 2.5), never against these components, which are looser and omit the rules that need

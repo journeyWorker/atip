@@ -157,8 +157,8 @@ pub(crate) fn components(wanted: BTreeSet<ContractRef>) -> Map<String, Value> {
 /// references name are added to `found`:
 ///
 /// - a `$ref` names the component of what it refers to;
-/// - `not` and `propertyNames` are dropped, and `patternProperties` (the `x-` members of a closed object) becomes
-///   `additionalProperties: true`;
+/// - `not` and `propertyNames` are dropped, and `additionalProperties: false` and `patternProperties` (the `x-` members
+///   of a closed object) become `additionalProperties: true`: the component is open, as a caller reads the schema;
 /// - a `type` array of several types becomes a `oneOf` of one schema per type;
 /// - a branch of an `allOf` that only constrains (it has none of `properties`, `$ref`, `type`, `items`, `enum`,
 ///   `const`, `additionalProperties`) is dropped.
@@ -168,7 +168,8 @@ fn typed(node: &mut Value, home: Shape, found: &mut BTreeSet<ContractRef>) {
     };
     object.remove("not");
     object.remove("propertyNames");
-    if object.remove("patternProperties").is_some() {
+    let closed = object.get("additionalProperties") == Some(&Value::Bool(false));
+    if object.remove("patternProperties").is_some() || closed {
         object.insert("additionalProperties".into(), Value::Bool(true));
     }
     if let Some(Value::String(reference)) = object.get_mut("$ref") {
@@ -300,6 +301,11 @@ mod tests {
                 ] {
                     assert!(!node.contains_key(key), "{name} keeps {key}");
                 }
+                assert_ne!(
+                    node.get("additionalProperties"),
+                    Some(&json!(false)),
+                    "{name} stays closed"
+                );
                 let kinds = node.get("type").and_then(Value::as_array);
                 assert!(
                     kinds.is_none_or(|kinds| kinds
@@ -324,6 +330,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_closed_object_is_open_in_a_component_at_every_depth() {
+        let mut schema = json!({"type": "object", "additionalProperties": false,
+            "properties": {"inner": {"type": "object", "additionalProperties": false, "properties": {}}}});
+        typed(&mut schema, Shape::Catalog, &mut BTreeSet::new());
+        assert_eq!(schema["additionalProperties"], json!(true));
+        assert_eq!(
+            schema["properties"]["inner"]["additionalProperties"],
+            json!(true)
+        );
+    }
     #[test]
     fn the_x_members_a_closed_object_allowed_are_additional_properties_true() {
         let made = components(BTreeSet::from([ContractRef::published(

@@ -89,8 +89,8 @@ const SHAPE_KEYWORDS = ["properties", "$ref", "type", "items", "enum", "const", 
  * references name are added to `found`:
  *
  * - a `$ref` names the component of what it refers to;
- * - `not` and `propertyNames` are dropped, and `patternProperties` (the `x-` members of a closed object) becomes
- *   `additionalProperties: true`;
+ * - `not` and `propertyNames` are dropped, and `additionalProperties: false` and `patternProperties` (the `x-` members
+ *   of a closed object) become `additionalProperties: true`: the component is open, as a caller reads the schema;
  * - a `type` array of several types becomes a `oneOf` of one schema per type;
  * - a branch of an `allOf` that only constrains (it has none of `properties`, `$ref`, `type`, `items`, `enum`, `const`,
  *   `additionalProperties`) is dropped.
@@ -100,7 +100,8 @@ const typed = (node: unknown, home: string, found: Wanted): void => {
   const object = node as Record<string, Json>;
   delete object["not"];
   delete object["propertyNames"];
-  if (Object.hasOwn(object, "patternProperties")) {
+  const closed = object["additionalProperties"] === false;
+  if (Object.hasOwn(object, "patternProperties") || closed) {
     delete object["patternProperties"];
     object["additionalProperties"] = true;
   }

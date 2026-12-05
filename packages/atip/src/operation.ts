@@ -454,6 +454,8 @@ export function defineOperation<
   const { collection, verb } = splitId(id);
   if (id === "schema" || id === "skills" || collection === "schema" || collection === "skills")
     throw new Error(`${id}: schema and skills are the package's own operation and collection (ATIP-0018 1.3 R5)`);
+  if (id === "atip" || collection === "atip")
+    throw new Error(`${id}: no operation is named atip and none is in a collection named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`);
   const standard = collection !== undefined && STANDARD_VERBS.includes(verb);
   if (collection === undefined || standard) {
     if (spec.on !== undefined) throw new Error(`${id}: on is declared only by an action of a collection (ATIP-0018 1.5)`);

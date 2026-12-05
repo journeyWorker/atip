@@ -1057,12 +1057,12 @@ function rewriteContractRefs(schema: J, wanted: Map<string, ContractRef>): void 
   })
 }
 const SHAPE_KEYWORDS = ["properties", "$ref", "type", "items", "enum", "const", "additionalProperties"]
-/** `node` in the typed profile of ATIP-0052 1.1 item 5, in place: references name components, `not` and `propertyNames` are dropped, `patternProperties` becomes `additionalProperties: true`, a `type` array of several types a `oneOf`, a constraint-only `allOf` branch is dropped. */
+/** `node` in the typed profile of ATIP-0052 1.1 item 5, in place: references name components, `not` and `propertyNames` are dropped, `additionalProperties: false` and `patternProperties` become `additionalProperties: true`, a `type` array of several types a `oneOf`, a constraint-only `allOf` branch is dropped. */
 function typedSchema(node: J | undefined, home: string, found: Map<string, ContractRef>): void {
   if (!isObject(node)) return
   delete node.not
   delete node.propertyNames
-  if ("patternProperties" in node) {
+  if ("patternProperties" in node || node.additionalProperties === false) {
     delete node.patternProperties
     node.additionalProperties = true
   }
@@ -1944,6 +1944,7 @@ const CAT = {
   r3: rule("cat.r3-action-is-child"),
   r4: rule("cat.r4-collection-twice"),
   r5: rule("cat.r5-reserved-name"),
+  atipPrefix: rule("cat.atip-prefix-reserved"),
   r5Child: rule("cat.r5-skills-child-collection"),
   parentMissing: rule("cat.parent-missing"),
   parentNested: rule("cat.parent-has-parent"),
@@ -2280,10 +2281,14 @@ function collectionProblems(cat: Catalog, out: string[]): void {
     if (collection === undefined) {
       if (names.includes(verb)) out.push(bad(CAT.r1, `the root operation ${id} has the name of a collection (R1)`))
       if ((verb === "skills" || verb === "schema") && id !== "schema") out.push(bad(CAT.r5, `${id}: the root operation names schema and skills are reserved (R5)`))
+      if (verb === "atip") out.push(bad(CAT.atipPrefix, `${id}: a root operation is named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`))
     } else if (!names.includes(collection)) out.push(bad(CAT.collectionUndeclared, `${id}: its collection ${collection} is not in tree.collections (ATIP-0018 2)`))
     if (collection === "schema") out.push(bad(CAT.r5, `${id}: no collection is named schema (R5)`))
   }
-  for (const n of names) if (n === "schema") out.push(bad(CAT.r5, "a collection is named schema (R5)"))
+  for (const n of names) {
+    if (n === "schema") out.push(bad(CAT.r5, "a collection is named schema (R5)"))
+    if (n === "atip") out.push(bad(CAT.atipPrefix, "a collection is named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)"))
+  }
   for (const [i, c] of summaries.entries()) {
     const name = String(c.collection)
     const own = entries.filter((e) => splitId(String(e.operation)).collection === name)

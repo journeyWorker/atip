@@ -25,7 +25,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | [ATIP-0001](ATIP-0001-envelope.md) | Response envelope | 돈다 | 9/9 | L0 | draft | mandatory | 2.0 |
 | [ATIP-0002](ATIP-0002-errors.md) | Errors | 돈다 | 8/8 | L0 | draft | mandatory | 2.0 |
 | [ATIP-0003](ATIP-0003-warnings.md) | Warnings | 돈다 | 1/1 | L0 | draft | optional | 1.0 |
-| [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 4.0 |
+| [ATIP-0004](ATIP-0004-versions.md) | Versions | 돈다 | 1/1 | L0 | draft | mandatory | 3.1 |
 | [ATIP-0005](ATIP-0005-caller-tolerance.md) | Caller tolerance | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0006](ATIP-0006-redaction.md) | Redaction | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0007](ATIP-0007-caller-identity.md) | Caller identity | 확인 안 됨 | not cited | L0 | draft | mandatory | 1.0 |

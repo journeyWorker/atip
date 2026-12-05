@@ -36,6 +36,7 @@ const R2: &str = "cat.r2-id-verb";
 const R3: &str = "cat.r3-action-is-child";
 const R4: &str = "cat.r4-collection-twice";
 const R5: &str = "cat.r5-reserved-name";
+const ATIP_PREFIX: &str = "cat.atip-prefix-reserved";
 const R5_CHILD: &str = "cat.r5-skills-child-collection";
 const PARENT_MISSING: &str = "cat.parent-missing";
 const PARENT_NESTED: &str = "cat.parent-has-parent";
@@ -1038,6 +1039,12 @@ fn collection_problems(catalog: &Catalog, out: &mut Vec<String>) {
                         ),
                     ));
                 }
+                if verb == "atip" {
+                    out.push(bad(
+                        ATIP_PREFIX,
+                        format!("{id}: a root operation is named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)"),
+                    ));
+                }
             }
             Some(collection) if !names.iter().any(|name| name == collection) => {
                 out.push(bad(COLLECTION_UNDECLARED, format!("{id}: its collection {collection} is not in tree.collections (ATIP-0018 2)")));
@@ -1051,6 +1058,12 @@ fn collection_problems(catalog: &Catalog, out: &mut Vec<String>) {
     for name in &names {
         if name == "schema" {
             out.push(bad(R5, "a collection is named schema (R5)"));
+        }
+        if name == "atip" {
+            out.push(bad(
+                ATIP_PREFIX,
+                "a collection is named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)",
+            ));
         }
     }
     for (index, summary) in summaries.iter().enumerate() {

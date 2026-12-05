@@ -100,6 +100,7 @@ export const defineCollection = (spec: CollectionSpec): Collection => {
   const name = spec.collection;
   if (!WORD.test(name) || name.length > 64) throw new Error(`${name}: a collection name is a kebab-case noun (ATIP-0018 1.1)`);
   if (name === "schema" || name === "skills") throw new Error(`${name}: the name is reserved (ATIP-0018 1.3 R5)`);
+  if (name === "atip") throw new Error(`${name}: the name is reserved: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`);
   if (spec.summary === "") throw new Error(`${name}: a collection has a summary (ATIP-0022 4.1)`);
   if (spec.item !== undefined && !/^[A-Za-z][A-Za-z0-9]*$/.test(spec.item)) throw new Error(`${name}: item names a schema (ATIP-0022 4.1)`);
   const query = spec.query;
