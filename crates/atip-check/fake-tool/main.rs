@@ -980,6 +980,11 @@ fn answer(mut args: Vec<String>) -> Reply {
                     .reason("UNREADABLE")
                     .field("");
             }
+            if seeded("batchElementWhole") && error.reason_name() == Some("NOT_OBJECT") {
+                error = Error::core("INPUT_INVALID", error.message().to_string())
+                    .reason("NOT_OBJECT")
+                    .field("");
+            }
             return failure(Some(&operation), error);
         }
     };

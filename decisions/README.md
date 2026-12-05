@@ -74,3 +74,4 @@ that mapped the 1.2 sections to the 1.3 ones went with it. Non-normative documen
 | D63 | 2026-12-03 | 2.0 (draft) | [A conformance level is stated per sentence: the header names the level of the body, a sentence of another level says "At Lx"](D63-level-is-per-sentence.md) |
 | D64 | 2026-12-03 | 2.0 (draft) | [`id` and `parent` admit `:` and `@`: the pattern is `^[A-Za-z0-9._~:@-]+$`](D64-id-admits-colon-and-at.md) |
 | D65 | 2026-12-03 | 2.0 (draft) | [Four levels the design table did not settle: effects at L0, MCP discovery from L1, the registry URL a MUST from L1, paging mandatory](D65-four-level-rows.md) |
+| D66 | 2026-12-05 | 2.0 (draft) | [A CLI batch element that is not an object is named: `field` is `"/<index>"`](D66-batch-element-field.md) |

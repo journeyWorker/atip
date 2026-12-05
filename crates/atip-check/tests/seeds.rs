@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use support::{check_deep_on, scratch, seeded_fake};
 
 /// Each seed of the fake tool and the one check it fails.
-const SEEDS: [(&str, &str); 67] = [
+const SEEDS: [(&str, &str); 68] = [
     ("extraMember", "L0.envelope"),
     ("nullHint", "L0.no-null"),
     ("indented", "L0.compact"),
@@ -63,6 +63,7 @@ const SEEDS: [(&str, &str); 67] = [
     ("conflictAsInvalid", "L1.input-conflict"),
     ("controlAccepted", "L1.control-in-document"),
     ("notJsonUnreadable", "L1.input-framing"),
+    ("batchElementWhole", "L2.batch"),
     ("separateValueMisread", "L1.argv-grammar"),
     ("helpNoGuide", "L2.help-guide"),
     ("previewWrites", "L2.destructive-preview"),
@@ -155,8 +156,12 @@ const CORE_ON_HTTP: [(&str, &str); 8] = [
 
 /// A check a seed fails besides its owner, because both judge the same line: a wrong pointer on `MISSING_ARGUMENT` is the
 /// subject of `L1.input-missing` (the refusal is at the argument) and of `L1.error-field` (the pointer names a declared
-/// argument the document lacks).
-const ALSO: [(&str, &str); 1] = [("missingFieldWrong", "L1.input-missing")];
+/// argument the document lacks); a batch element that is not an object answered at `""` is the subject of `L2.batch` (the
+/// refusal is at the element) and of `L0.error-field` (the pointer names the document, not the element).
+const ALSO: [(&str, &str); 2] = [
+    ("missingFieldWrong", "L1.input-missing"),
+    ("batchElementWhole", "L0.error-field"),
+];
 
 /// The conforming fake on `binding`: every check of L2 passes, every check has its seed among `seeds`, and every check
 /// `owned` names is in the report.

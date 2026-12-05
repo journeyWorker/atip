@@ -57,7 +57,7 @@ item. If any control argument key appears in `--input`, the tool refuses with `I
 3.2. **Processing and merge with argv.** Steps 1–6 read no workspace state; the first failure answers with exit 2 and
 nothing changed:
 
-1. **Read and frame** `--input` (sections 1 and 2, and ATIP-0047 1.1): enforce `input.maxBytes` (`INPUT_TOO_LARGE`) and parse JSON (`INPUT_INVALID`
+1. **Read and frame** `--input` (sections 1 and 2, and ATIP-0047 1.1 and 1.2): enforce `input.maxBytes` (`INPUT_TOO_LARGE`) and parse JSON (`INPUT_INVALID`
    with `EMPTY`, `UNREADABLE`, `STDIN_TTY`, `NOT_JSON`, `NOT_OBJECT`, `BATCH_UNSUPPORTED`, or `CONTROL_IN_DOCUMENT`).
 2. **Parse argv** options and positional operands according to ATIP-0033 2 (without checking `required` or `constraints` yet, so
    that `--input` may supply required arguments such as `id`). Malformed argv refuses here with `INPUT_INVALID`.

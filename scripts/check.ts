@@ -2661,6 +2661,11 @@ function fieldProblems(cat: Catalog, error: JO, opId: string | undefined, reques
   const tokens = pointerTokens(field)
   const frame = ["SYNTAX", "NOT_JSON", "NOT_OBJECT", "EMPTY", "UNREADABLE", "STDIN_TTY", "BATCH_UNSUPPORTED"].includes(String(error.reason))
   if (error.reason === "NOT_OBJECT" && cat.binding === "mcp" && opId !== undefined) return field === "/arguments" ? [] : [bad(FLD.notObject, `${where}: NOT_OBJECT on an MCP tool call names the arguments member: field "/arguments"`)]
+  if (error.reason === "NOT_OBJECT" && request?.batch !== undefined) {
+    // a batch element that is not an object is named by its index: the first such element of the request's batch
+    const first = request.batch.findIndex((item) => !isObject(item))
+    if (first >= 0) return field === `/${first}` ? [] : [bad(FLD.frame, `${where}: a batch element that is not an object is named by its index ("/${first}"), not by field ${JSON.stringify(field)}`)]
+  }
   if (field === "") return []
   if (frame && !(error.reason === "SYNTAX" && tokens.length === 1 && (CONTROL_ORDER.includes(tokens[0]) || tokens[0] === "idempotencyKey")))
     return [bad(FLD.frame, `${where}: a framing failure names the document as a whole ("")`)]

@@ -6,7 +6,7 @@
 //! 1. **Read and frame** `--input <JSON|FILE|->` ([`frame`], ATIP-0034 1 and 2, ATIP-0047 1.1): `input.maxBytes` before parsing
 //!    (`INPUT_TOO_LARGE`, `TOO_MANY_BYTES`), then `EMPTY`, `UNREADABLE`, `STDIN_TTY`, `NOT_JSON`, `NOT_OBJECT`,
 //!    `BATCH_UNSUPPORTED` or `CONTROL_IN_DOCUMENT` (`INPUT_INVALID`), a batch over `input.maxItems` `TOO_MANY_ITEMS`,
-//!    all with `field` `""` except where a member or item is at fault (`/<key>`, `/<index>/…`). `--input` given twice is
+//!    all with `field` `""` except where a member or item is at fault (`/<key>`, `/<index>`, `/<index>/…`). `--input` given twice is
 //!    `SYNTAX`.
 //! 2. **Parse argv** ([`argv_document`]): only the values the command line gave, each argument named with
 //!    [`id::clap_argument_name`] and typed by its `valueType` (ATIP-0033 2.3): an integer word is
@@ -1903,6 +1903,17 @@ mod tests {
             )
         );
         let error = refusal(batch(&["--input", r#"[{"team":"a"},3]"#]));
+        assert_eq!(
+            shape(&error),
+            ("INPUT_INVALID", Some("NOT_OBJECT"), Some("/1"))
+        );
+        let first = refusal(batch(&["--input", r#"[3,{"team":"a"}]"#]));
+        assert_eq!(first.field_pointer(), Some("/0"), "the first such element");
+        let stream = Fake {
+            files: vec![("b.ndjson", "{\"team\":\"a\"}\n3\n")],
+            ..Fake::default()
+        };
+        let error = refusal(run(&spec, &["--input", "b.ndjson"], &stream));
         assert_eq!(
             shape(&error),
             ("INPUT_INVALID", Some("NOT_OBJECT"), Some("/1"))

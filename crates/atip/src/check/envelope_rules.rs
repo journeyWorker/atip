@@ -356,6 +356,23 @@ fn field_problems(
     let tokens = pointer_tokens(field);
     let reason = text(&error["reason"]);
     let frame = FRAMING_REASONS.contains(&reason.as_ref());
+    // A batch element that is not an object is named by its index, the first such element of the request's batch.
+    if reason == "NOT_OBJECT" {
+        if let Some(first) = request
+            .and_then(|request| request.batch.as_deref())
+            .and_then(|items| items.iter().position(|item| !item.is_object()))
+        {
+            let named = format!("/{first}");
+            return if field == named {
+                Vec::new()
+            } else {
+                vec![bad(
+                    FIELD_FRAME,
+                    format!("{at}: a batch element that is not an object is named by its index (\"{named}\"), not by field {field:?}"),
+                )]
+            };
+        }
+    }
     if field.is_empty() {
         return Vec::new();
     }
@@ -870,8 +887,8 @@ pub fn envelope_problems(
 
 /// The rules of [`envelope_problems`] that need no catalog, by their ids: what `atip-check` judges of a tool that serves no tree
 /// (`L0.answers`: no `meta.operation` where an operation resolved, none on `AUTHENTICATION_REQUIRED` or `OPERATION_NOT_FOUND`,
-/// `retryAfter` only on a retryable error; `L0.error-field`: `field` resolves in the request and a framing failure names the
-/// document as a whole).
+/// `retryAfter` only on a retryable error; `L0.error-field`: `field` resolves in the request, and a framing failure names the
+/// document as a whole, a batch element that is not an object by its index).
 const WITHOUT_CATALOG: [&str; 7] = [
     OPERATION_ABSENT,
     NOT_FOUND_OPERATION,
@@ -2086,6 +2103,52 @@ mod tests {
             json!({"reason": "NOT_JSON", "field": "/name"}),
         );
         assert_eq!(without_catalog(&framing, None), ["error.field-frame"]);
+    }
+
+    #[test]
+    fn a_batch_element_that_is_not_an_object_is_named_by_its_index() {
+        let request = |batch: Option<Vec<serde_json::Value>>| Request {
+            operation: Some("items.create".to_string()),
+            attempted: Some("items.create".to_string()),
+            arguments: serde_json::Map::new(),
+            batch,
+        };
+        let not_object = |field: &str| {
+            let mut answer = failure(
+                "INPUT_INVALID",
+                json!({"reason": "NOT_OBJECT", "field": field}),
+            );
+            answer["meta"]["operation"] = json!("items.create");
+            answer
+        };
+        // on MCP a NOT_OBJECT names `/arguments` instead: the CLI is the binding with batches
+        let on_cli = |envelope: &serde_json::Value, request: Option<&Request>| -> Vec<String> {
+            envelope_problems_without_catalog("cli", envelope, request)
+                .iter()
+                .map(|line| rule_of(line).to_string())
+                .collect()
+        };
+        let batch = request(Some(vec![json!({"name": "a"}), json!(3), json!(4)]));
+        assert!(on_cli(&not_object("/1"), Some(&batch)).is_empty());
+        // the whole document, or an element after the first, is not the element the batch is refused for
+        assert_eq!(on_cli(&not_object(""), Some(&batch)), ["error.field-frame"]);
+        assert_eq!(
+            on_cli(&not_object("/2"), Some(&batch)),
+            ["error.field-frame"]
+        );
+        // a document that is neither an object nor an array is the whole document
+        let scalar = request(None);
+        assert!(on_cli(&not_object(""), Some(&scalar)).is_empty());
+        assert_eq!(
+            on_cli(&not_object("/1"), Some(&scalar)),
+            ["error.field-frame"]
+        );
+        // a batch of objects has no element to name
+        let objects = request(Some(vec![json!({}), json!({})]));
+        assert_eq!(
+            on_cli(&not_object("/1"), Some(&objects)),
+            ["error.field-frame"]
+        );
     }
 
     #[test]

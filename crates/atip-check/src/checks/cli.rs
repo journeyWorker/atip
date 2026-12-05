@@ -1047,8 +1047,9 @@ fn item(arguments: &Map<String, Value>) -> Value {
 
 /// `L2.batch`: a batch of one `ok` request succeeds with its item written or unchanged (the same request twice would
 /// ask a create to succeed twice); a batch whose last item breaks a
-/// stateless check is refused at `/<index>/…` with no `data`; a batch the fixture expects to stop at an item fails with
-/// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (ATIP-0047 2).
+/// stateless check is refused at `/<index>/…` with no `data`; a batch whose last element is not an object is refused
+/// with `NOT_OBJECT` at `/<index>` of that element; a batch the fixture expects to stop at an item fails with
+/// `BATCH_INCOMPLETE` at `/<index>` and the items' statuses (ATIP-0047 1.2, 2).
 fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
     const ID: &str = "L2.batch";
     let ops: Vec<String> = ctx
@@ -1081,7 +1082,11 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
             words.push("--json".to_string());
             Call::new(words)
         };
-        let mut calls = vec![call(&json!([one.clone()])), call(&json!([one, bad]))];
+        let mut calls = vec![
+            call(&json!([one.clone()])),
+            call(&json!([one.clone(), bad])),
+            call(&json!([one, 3])),
+        ];
         calls.extend(
             entries
                 .batch_fails_at
@@ -1122,6 +1127,16 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
         {
             ctx.fail_at(ID, &answers[1], format!("a batch whose last item breaks a stateless check answered {}, not a refusal at /1/…", answers[1].outcome_words()));
         }
+        if answers[2].code() != Some("INPUT_INVALID")
+            || answers[2]
+                .reason()
+                .is_some_and(|reason| reason != "NOT_OBJECT")
+            || !answers[2].refused()
+            || answers[2].field() != Some("/1")
+            || answers[2].data().is_some()
+        {
+            ctx.fail_at(ID, &answers[2], format!("a batch whose last element is not an object answered {}, not a refusal NOT_OBJECT at /1", answers[2].outcome_words()));
+        }
         if entries.batch_fails_at.is_empty() {
             ctx.unprovided(
                 ID,
@@ -1131,7 +1146,7 @@ fn batch(ctx: &mut Ctx<'_>) -> Res<()> {
                 ),
             );
         }
-        for (case, answer) in entries.batch_fails_at.iter().zip(&answers[2..]) {
+        for (case, answer) in entries.batch_fails_at.iter().zip(&answers[3..]) {
             let expected: Vec<&str> = (0..case.input.len())
                 .map(|at| match at.cmp(&case.index) {
                     std::cmp::Ordering::Less => "done",

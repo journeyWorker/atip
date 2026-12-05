@@ -493,7 +493,7 @@ impl Error {
     }
 
     /// Names the argument or element at fault by its JSON Pointer into the input document (`/round`, `/tags/0`, `""` for
-    /// the document as a whole, `/<index>/…` in a CLI batch).
+    /// the document as a whole, `/<index>` for an element of a CLI batch, `/<index>/…` for a member of one).
     pub fn field(mut self, pointer: impl Into<String>) -> Error {
         self.detail_mut().field = Some(pointer.into());
         self
