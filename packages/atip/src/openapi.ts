@@ -2,7 +2,7 @@
  * HTTP statuses (ATIP-0014 Table T3) and the derived OpenAPI 3.2.1 document (ATIP-0052 1): a pure function of
  * the HTTP catalog, its paths and component schemas in catalog order.
  */
-import { contractComponents, rewriteContractRefs, type Wanted } from "./bundle.ts";
+import { contractComponents, markUnions, rewriteContractRefs, type Wanted } from "./bundle.ts";
 import { type Catalog, type CatalogOperation, impliedCodes } from "./catalog.ts";
 import { conditionOf } from "./codes.ts";
 import { type FieldsDeclaration, refName, relaxSchemas, walkRefs } from "./fields.ts";
@@ -99,6 +99,7 @@ const META_FRAGMENT: JsonObject = {
   },
 };
 const STREAM_START: JsonObject = {
+  title: "Start",
   type: "object",
   required: ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],
   properties: {
@@ -113,12 +114,13 @@ const STREAM_START: JsonObject = {
   },
 };
 
-/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1). */
+/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1); the arms are titled, so a generator names them. */
 const streamItem = (eventRef: string, resultRef: string): JsonObject => ({
   oneOf: [
     STREAM_START,
-    { type: "object", required: ["type", "data"], properties: { type: { const: "event" }, data: { $ref: eventRef } } },
+    { title: "Event", type: "object", required: ["type", "data"], properties: { type: { const: "event" }, data: { $ref: eventRef } } },
     {
+      title: "End",
       type: "object",
       required: ["type", "result"],
       properties: {
@@ -278,7 +280,7 @@ export const openApi = (catalog: Catalog): JsonObject => {
   }
   Object.assign(schemas, contractComponents(contract));
   const guides = catalog.level === "L2" ? "; the guides are the operations skills.list and skills.get" : "";
-  return {
+  const document: JsonObject = {
     openapi: "3.2.1",
     info: {
       title: catalog.tool,
@@ -289,4 +291,6 @@ export const openApi = (catalog: Catalog): JsonObject => {
     paths,
     components: { schemas },
   };
+  markUnions(document);
+  return document;
 };

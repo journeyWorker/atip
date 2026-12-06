@@ -1565,7 +1565,7 @@ impl Catalog {
         } else {
             ""
         };
-        json!({
+        let mut document = json!({
             "openapi": "3.2.1",
             "info": {
                 "title": self.tool,
@@ -1575,7 +1575,9 @@ impl Catalog {
             },
             "paths": paths,
             "components": {"schemas": components},
-        })
+        });
+        bundle::mark_unions(&mut document);
+        document
     }
 }
 
@@ -1628,15 +1630,16 @@ pub fn meta_fragment() -> Value {
             "schemaVersion": {"type": "string"}, "tool": {"type": "string"}, "toolVersion": {"type": "string"}}})
 }
 
-/// `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1).
+/// `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1); the arms are titled, so a
+/// generator names them.
 fn stream_item(event_ref: &str, result_ref: &str) -> Value {
     json!({"oneOf": [
-        {"type": "object", "required": ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],
+        {"title": "Start", "type": "object", "required": ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],
             "properties": {"type": {"const": "start"}, "contract": {"const": CONTRACT}, "contractVersion": {"type": "string"},
                 "tool": {"type": "string"}, "toolVersion": {"type": "string"}, "operation": {"type": "string"},
                 "schemaVersion": {"type": "string"}, "output": {"type": "string"}}},
-        {"type": "object", "required": ["type", "data"], "properties": {"type": {"const": "event"}, "data": {"$ref": event_ref}}},
-        {"type": "object", "required": ["type", "result"], "properties": {"type": {"const": "end"},
+        {"title": "Event", "type": "object", "required": ["type", "data"], "properties": {"type": {"const": "event"}, "data": {"$ref": event_ref}}},
+        {"title": "End", "type": "object", "required": ["type", "result"], "properties": {"type": {"const": "end"},
             "result": {"type": "object", "required": ["ok", "meta"], "properties": {"ok": {"type": "boolean"},
                 "data": {"$ref": result_ref}, "error": error_fragment(), "meta": meta_fragment()}}}},
     ]})
