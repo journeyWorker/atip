@@ -3,7 +3,7 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## TypeScript (unreleased)
+## TypeScript 0.5.0 (2026-12-06)
 
 - **A stream is observed exactly once, however it ends.** `observe` was told only when the loop that sends a stream's events
   finished, so a throw inside it (an event that cannot be written as JSON, a `requestMeta` that throws on the end line) skipped
@@ -29,7 +29,7 @@ versions are at the top.
   the served document with the derivation (L1.http-openapi). The recorded OpenAPI documents of `examples/http` changed, and
   the hosted schemas did not.
 
-## Crate atip (unreleased)
+## Crate atip 0.8.0 (2026-12-06)
 
 - **The derived OpenAPI document marks its selector unions, so a generated client reads a selector value a later minor adds
   (ATIP-0052@3.0, a major revision).** `Catalog::openapi` now marks its unions as `openApi` does in the TypeScript package: a
@@ -41,6 +41,13 @@ versions are at the top.
   titled `Start`, `Event` and `End`. A tool that serves a recorded `openapi.json` must record it again: the checker compares
   the served document with the derivation (L1.http-openapi). The recorded `examples/http` documents changed; the embedded
   schemas did not.
+
+## Checker atip-check 0.9.0 (2026-12-06)
+
+- **`L1.http-openapi` compares the served document with the derivation of ATIP-0052@3.0.** The derived OpenAPI document of
+  `atip` 0.8.0 marks its selector unions (a `discriminator`, and a last arm `Unknown` where every arm requires the selector;
+  ATIP-0052 1.1 item 5, unions; a major revision), so a tool that serves a recorded `openapi.json` of an earlier derivation
+  fails the check until it records the document again.
 
 ## TypeScript 0.4.4 (2026-12-05)
 
