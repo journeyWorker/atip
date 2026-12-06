@@ -3,6 +3,16 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## TypeScript (unreleased)
+
+- **A stream is observed exactly once, however it ends.** `observe` was told only when the loop that sends a stream's events
+  finished, so a throw inside it (an event that cannot be written as JSON, a `requestMeta` that throws on the end line) skipped
+  it. The stream's client now sees the stream fail, and `observe` gets the status `200` it started with and the thrown value as
+  `error`; a client that cancels the response is observed at that moment, and the loop stops at its next event.
+- **`authorize` is given a frozen copy.** The `request` it receives (`arguments` and the echoed document included) is a deep copy
+  of arrays and plain objects, frozen: a hook that writes to it throws in strict code and changes nothing the handler, a later
+  item of a batch or an idempotency fingerprint sees.
+
 ## TypeScript 0.4.4 (2026-12-05)
 
 - **A refusal of the package repeats nothing the caller sent (ATIP-0006 1.1, decision atip-COL).** No refusal that input

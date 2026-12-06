@@ -665,6 +665,14 @@ const answerWithin = (authorization: Authorization, request: AuthorizeRequest): 
   return promise;
 };
 
+/** A deep copy of the arrays and plain objects of `value`, frozen: what `authorize` is given, so that writing to it changes nothing the handler sees. */
+const frozenCopy = <T>(value: T): T => {
+  if (Array.isArray(value)) return Object.freeze(value.map(frozenCopy)) as T;
+  if (value !== null && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null))
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, member]) => [key, frozenCopy(member)]))) as T;
+  return value;
+};
+
 /**
  * The failure that stops a request before any code of its operation runs, or `undefined` when `authorize` let it proceed. Only
  * an answer of `undefined` proceeds: a failure of a code in the registry refuses with that code; a throw, a timeout, a
@@ -673,7 +681,7 @@ const answerWithin = (authorization: Authorization, request: AuthorizeRequest): 
 const authorizeFailure = async (core: Core, request: AuthorizeRequest, hook: RequestContext["defect"]): Promise<ToolFailure | undefined> => {
   let answer: unknown;
   try {
-    answer = await answerWithin(core.authorization as Authorization, request);
+    answer = await answerWithin(core.authorization as Authorization, frozenCopy(request));
   } catch (error) {
     reportDefect(hook, error);
     return failureOf("INTERNAL", { message: error instanceof AuthorizeTimeout ? error.message : DEFECT_MESSAGE });
