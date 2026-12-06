@@ -240,6 +240,49 @@ describe("authorize on every binding", () => {
     expect(seen[0]).toEqual({ operation: "ping", binding: "http", caller: "alice", request: {}, arguments: { note: "hello" } });
   });
 
+  test("authorize is given a frozen copy: writing to it cannot change what the handler sees", async () => {
+    const handled: Array<unknown> = [];
+    const writes: Array<unknown> = [];
+    const tool = defineTool({
+      name: "frozen",
+      version: "1.0.0",
+      level: "L1",
+      surface: "v1",
+      authorize: (request) => {
+        for (const write of [
+          () => ((request.arguments as Record<string, unknown>)["text"] = "changed"),
+          () => ((request.arguments as Record<string, unknown>)["added"] = true),
+          () => ((request.request as Record<string, unknown>)["text"] = "changed"),
+          () => ((request as { operation: string }).operation = "elsewhere"),
+        ])
+          try {
+            write();
+            writes.push("written");
+          } catch (error) {
+            writes.push(error instanceof TypeError ? "refused" : "other");
+          }
+        return undefined;
+      },
+      operations: [
+        defineOperation(
+          {
+            operation: "say",
+            summary: "Say a text",
+            effect: "read",
+            input: z.object({ text: z.string().describe("The text") }),
+            outputs: [report("Said", z.object({ text: z.string() }))],
+            examples: [{ text: "a" }],
+          },
+          (args) => Effect.sync(() => (handled.push({ ...args }), { text: args.text })),
+        ),
+      ],
+    });
+    const answer = await tool.handle("http", { operation: "say", arguments: { text: "original" } });
+    expect(answer.kind === "envelope" && answer.envelope["ok"]).toBe(true);
+    expect(writes).toEqual(["refused", "refused", "refused", "refused"]);
+    expect(handled).toEqual([{ text: "original" }]);
+  });
+
   test("HTTP: authorize is asked after the body is validated, not for a request that fails validation", async () => {
     const { tool, seen } = build(() => deny());
     const answer = await post(fetchHandler(tool, { base: "/api" }), "/api/v1/record", { text: 7 });
@@ -596,6 +639,84 @@ describe("observe", () => {
     expect(events).toEqual([]);
     await answer.text();
     expect(events).toMatchObject([{ operation: "watch", status: 200 }]);
+  });
+
+  /** A tool whose stream `feed` emits `events` one after another, then answers `done`. */
+  const feeding = (events: ReadonlyArray<unknown>) =>
+    defineTool({
+      name: "feeder",
+      version: "1.0.0",
+      level: "L1",
+      surface: "v1",
+      operations: [
+        defineOperation(
+          {
+            operation: "feed",
+            summary: "Feed ticks",
+            effect: "read",
+            input: z.object({}),
+            outputs: [stream("Fed", z.object({ done: z.boolean() }), "Tick", z.object({ n: z.number() }))],
+            examples: [{}],
+          },
+          (_args, context) =>
+            Effect.promise(async () => {
+              for (const event of events) await context.emit(event as { n: number });
+              return { done: true };
+            }),
+        ),
+      ],
+    });
+
+  test("a stream that throws after its first event is observed once, with its defect, and its client sees the stream fail", async () => {
+    // a bigint cannot be written as JSON: the loop that sends the events throws on the second one
+    const seen: Array<Observation> = [];
+    const handler = fetchHandler(feeding([{ n: 1 }, { n: 2n }]), { base: "/api", observe: (event) => seen.push(event) });
+    const answer = await get(handler, "/api/v1/feed");
+    expect(answer.status).toBe(200);
+    await expect(answer.text()).rejects.toBeInstanceOf(TypeError);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ operation: "feed", status: 200 });
+    expect(seen[0]?.error).toBeInstanceOf(TypeError);
+  });
+
+  test("a stream whose client goes away is observed once, when it does", async () => {
+    const gate = Promise.withResolvers<void>();
+    const seen: Array<Observation> = [];
+    const slow = defineTool({
+      name: "slow",
+      version: "1.0.0",
+      level: "L1",
+      surface: "v1",
+      operations: [
+        defineOperation(
+          {
+            operation: "feed",
+            summary: "Feed ticks",
+            effect: "read",
+            input: z.object({}),
+            outputs: [stream("Fed", z.object({ done: z.boolean() }), "Tick", z.object({ n: z.number() }))],
+            examples: [{}],
+          },
+          (_args, context) =>
+            Effect.promise(async () => {
+              await context.emit({ n: 1 });
+              await gate.promise;
+              await context.emit({ n: 2 });
+              return { done: true };
+            }),
+        ),
+      ],
+    });
+    const handler = fetchHandler(slow, { base: "/api", observe: (event) => seen.push(event) });
+    const answer = await get(handler, "/api/v1/feed");
+    const reader = (answer.body as ReadableStream<Uint8Array>).getReader();
+    await reader.read();
+    expect(seen).toEqual([]);
+    await reader.cancel();
+    expect(seen).toMatchObject([{ operation: "feed", status: 200 }]);
+    gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen).toHaveLength(1);
   });
 
   test("a throw of observe changes nothing about the response and is reported, not swallowed silently", async () => {

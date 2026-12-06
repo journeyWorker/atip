@@ -105,7 +105,7 @@ export interface FetchHandlerOptions {
    */
   readonly requestMeta?: (request: Request) => Record<`x-${string}`, Json>;
   /**
-   * Called once per request when its response has been built (once the stream has ended, for a stream), with the
+   * Called once per request when its response has been built (once the stream has ended, failed or been cancelled by its client, for a stream: exactly once), with the
    * operation it resolved to, the status, the `error.code` of a failure and, when a defect occurred, the first value thrown.
    * It cannot change the response: what it returns is dropped, and a throw is reported on `console.error` and goes no further.
    */
@@ -353,19 +353,39 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     /** A started stream as Server-Sent Events (ATIP-0050 1.1). */
     const sse = (lines: AsyncIterable<JsonObject>): Response => {
       const encoder = new TextEncoder();
-      // the response is built before its last line: the stream is observed when it ends
+      // the response is built before its last line: the stream is observed once, when it ends, throws or is cancelled
       scope.streaming = true;
+      let ended = false;
+      const end = () => {
+        if (ended) return;
+        ended = true;
+        notify(scope, 200);
+      };
       return new Response(
         new ReadableStream<Uint8Array>({
           async start(controller) {
-            for await (const line of lines) {
-              const sent = line["type"] === "end" && isJsonObject(line["result"]) ? { ...line, result: stamped(line["result"]) } : line;
-              const failure = isJsonObject(sent["result"]) ? sent["result"]["error"] : undefined;
-              if (isJsonObject(failure) && typeof failure["code"] === "string") scope.code = failure["code"];
-              controller.enqueue(encoder.encode(`event: ${String(sent["type"])}\ndata: ${compact(sent)}\n\n`));
+            try {
+              for await (const line of lines) {
+                if (ended) break;
+                const sent = line["type"] === "end" && isJsonObject(line["result"]) ? { ...line, result: stamped(line["result"]) } : line;
+                const failure = isJsonObject(sent["result"]) ? sent["result"]["error"] : undefined;
+                if (isJsonObject(failure) && typeof failure["code"] === "string") scope.code = failure["code"];
+                controller.enqueue(encoder.encode(`event: ${String(sent["type"])}\ndata: ${compact(sent)}\n\n`));
+              }
+              if (!ended) controller.close();
+            } catch (thrown) {
+              // a throw of the stream or of `requestMeta`: the client's stream errors, and `observe` is told the defect
+              if (!ended) {
+                scope.defects.push(thrown);
+                controller.error(thrown);
+              }
+            } finally {
+              end();
             }
-            controller.close();
-            notify(scope, 200);
+          },
+          // the client went away: the loop stops at its next line, and the request is observed now
+          cancel() {
+            end();
           },
         }),
         { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
