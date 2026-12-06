@@ -24,7 +24,7 @@
   },
   "x-checkRun": {
     "command": "atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep",
-    "checkerVersion": "0.8.0",
+    "checkerVersion": "0.9.0",
     "binding": "cli",
     "level": "L2",
     "contractVersion": "2.0",
@@ -2261,7 +2261,7 @@
             "id": "crates/atip",
             "title": "atip",
             "status": null,
-            "x-version": "0.7.0",
+            "x-version": "0.8.0",
             "x-manifest": "crates/atip/Cargo.toml"
           },
           {
@@ -2269,7 +2269,7 @@
             "id": "crates/atip-check",
             "title": "atip-check",
             "status": "돈다",
-            "x-version": "0.8.0",
+            "x-version": "0.9.0",
             "x-manifest": "crates/atip-check/Cargo.toml",
             "x-verification": {
               "checks": 68,
@@ -2285,7 +2285,7 @@
             "id": "packages/atip",
             "title": "@journeykit/atip",
             "status": null,
-            "x-version": "0.4.4",
+            "x-version": "0.5.0",
             "x-manifest": "packages/atip/package.json"
           }
         ]
