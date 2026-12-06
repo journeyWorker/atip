@@ -282,7 +282,9 @@ fn selector(node: &Value, components: &Map<String, Value>) -> Option<Selector> {
     let mut schemas = Vec::with_capacity(arms.len());
     for arm in arms {
         let schema = match arm.get("$ref") {
-            Some(Value::String(reference)) => components.get(reference.strip_prefix(COMPONENTS)?)?,
+            Some(Value::String(reference)) => {
+                components.get(reference.strip_prefix(COMPONENTS)?)?
+            }
             Some(_) => return None,
             None => arm,
         };
@@ -378,12 +380,7 @@ fn open_member(arm: &mut Value, member: &str, components: &mut Map<String, Value
 }
 
 /// The `oneOf` `node`, at `pointer`, marked with its discriminator.
-fn mark(
-    node: &mut Value,
-    selector: &Selector,
-    pointer: &str,
-    components: &mut Map<String, Value>,
-) {
+fn mark(node: &mut Value, selector: &Selector, pointer: &str, components: &mut Map<String, Value>) {
     let Some(arms) = node.get_mut("oneOf").and_then(Value::as_array_mut) else {
         return;
     };
@@ -405,8 +402,10 @@ fn mark(
         None => {
             let mut properties = Map::new();
             properties.insert(selector.member.clone(), json!({"type": "string"}));
-            arms.push(json!({"title": UNKNOWN, "type": "object", "properties": properties,
-                "additionalProperties": true}));
+            arms.push(
+                json!({"title": UNKNOWN, "type": "object", "properties": properties,
+                "additionalProperties": true}),
+            );
             format!("{pointer}/oneOf/{}", arms.len() - 1)
         }
     };
@@ -748,7 +747,8 @@ mod tests {
     fn every_selector_union_of_the_contract_names_its_arms_by_the_member_and_ends_in_unknown() {
         let document = opened_contract();
         let schemas = &document["components"]["schemas"];
-        let marked: [(&str, &str, &[(&str, &str)]); 4] = [
+        type Marked<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
+        let marked: [Marked; 4] = [
             (
                 "atip.catalog.data",
                 "kind",
@@ -802,7 +802,11 @@ mod tests {
                 .collect();
             let distinct: BTreeSet<&str> = arms.iter().map(|(_, arm)| *arm).collect();
             let listed = union["oneOf"].as_array().expect("a oneOf");
-            assert_eq!(listed.len(), distinct.len() + 1, "{name}: its arms and Unknown");
+            assert_eq!(
+                listed.len(),
+                distinct.len() + 1,
+                "{name}: its arms and Unknown"
+            );
             assert_eq!(
                 union["discriminator"],
                 json!({"propertyName": member, "mapping": mapping,
@@ -847,12 +851,19 @@ mod tests {
         let document = opened_contract();
         let schemas = &document["components"]["schemas"];
         assert!(schemas["atip.envelope"].get("discriminator").is_none());
-        assert_eq!(schemas["atip.envelope"]["oneOf"].as_array().map(Vec::len), Some(2));
-        assert_eq!(schemas["atip.envelope.success"]["properties"]["ok"], json!({"const": true}));
+        assert_eq!(
+            schemas["atip.envelope"]["oneOf"].as_array().map(Vec::len),
+            Some(2)
+        );
+        assert_eq!(
+            schemas["atip.envelope.success"]["properties"]["ok"],
+            json!({"const": true})
+        );
     }
 
     #[test]
-    fn no_union_of_the_contract_is_left_selectable_and_no_arm_a_generator_matches_holds_a_string_enum() {
+    fn no_union_of_the_contract_is_left_selectable_and_no_arm_a_generator_matches_holds_a_string_enum(
+    ) {
         let mut document = opened_contract();
         let components = document["components"]["schemas"]
             .as_object()
@@ -891,8 +902,14 @@ mod tests {
             json!({"type": "string", "x-atip-enum": ["null", "boolean", "object", "array", "number", "string", "integer"]})
         );
         assert!(schemas["atip.envelope.work"]["properties"]["state"]["x-atip-enum"].is_array());
-        assert!(schemas["atip.catalog.argument"]["properties"]["valueType"]["x-atip-enum"].is_array());
-        for typed in ["atip.catalog.binding", "atip.catalog.effect", "atip.catalog.level"] {
+        assert!(
+            schemas["atip.catalog.argument"]["properties"]["valueType"]["x-atip-enum"].is_array()
+        );
+        for typed in [
+            "atip.catalog.binding",
+            "atip.catalog.effect",
+            "atip.catalog.level",
+        ] {
             assert!(schemas[typed]["enum"].is_array(), "{typed} stays an enum");
         }
     }
@@ -927,14 +944,21 @@ mod tests {
         let opened = json!({"type": "string", "x-atip-enum": ["user", "expiry"]});
         let schemas = &document["components"]["schemas"];
         assert_eq!(schemas["start.Session"]["properties"]["endedBy"], opened);
-        assert_eq!(schemas["start.Tokens"]["properties"]["session"]["properties"]["endedBy"], opened);
+        assert_eq!(
+            schemas["start.Tokens"]["properties"]["session"]["properties"]["endedBy"],
+            opened
+        );
         assert_eq!(
             schemas["get.Session"]["properties"]["endedBy"],
             json!({"type": "string", "enum": ["user", "expiry"]}),
             "what no union reaches, and a nullable schema, keep their enum"
         );
-        let data = &document["paths"]["/v1/start"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["data"];
-        assert!(data.get("discriminator").is_none(), "no member selects these arms");
+        let data = &document["paths"]["/v1/start"]["post"]["responses"]["200"]["content"]
+            ["application/json"]["schema"]["properties"]["data"];
+        assert!(
+            data.get("discriminator").is_none(),
+            "no member selects these arms"
+        );
     }
 
     #[test]
@@ -954,19 +978,45 @@ mod tests {
 
     #[test]
     fn arms_that_no_string_member_selects_get_no_discriminator() {
-        let arm = |extra: Value, required: &[&str]| {
-            json!({"type": "object", "required": required, "properties": {"t": extra}})
-        };
-        let judged = |arms: Vec<Value>| {
-            selector(&json!({"oneOf": arms}), &Map::new())
-        };
+        let arm = |extra: Value, required: &[&str]| json!({"type": "object", "required": required, "properties": {"t": extra}});
+        let judged = |arms: Vec<Value>| selector(&json!({"oneOf": arms}), &Map::new());
         let tag = |value: &str| json!({"const": value});
         assert!(judged(vec![arm(tag("a"), &["t"]), arm(tag("b"), &["t"])]).is_some());
-        assert_eq!(judged(vec![arm(tag("a"), &["t"]), arm(tag("a"), &["t"])]), None, "one string, two arms");
-        assert_eq!(judged(vec![arm(json!({"const": true}), &["t"]), arm(json!({"const": false}), &["t"])]), None, "a boolean is not a tag");
-        assert_eq!(judged(vec![arm(json!({"enum": [1, 2]}), &["t"]), arm(tag("b"), &["t"])]), None, "not strings");
-        assert_eq!(judged(vec![arm(tag("a"), &[]), arm(tag("b"), &[])]), None, "two arms may lack it: which is the default?");
-        assert_eq!(judged(vec![arm(tag("a"), &["t"])]), None, "one arm is not a union");
-        assert_eq!(judged(vec![arm(tag("a"), &["t"]), json!({"type": "string"})]), None, "an arm that is not an object");
+        assert_eq!(
+            judged(vec![arm(tag("a"), &["t"]), arm(tag("a"), &["t"])]),
+            None,
+            "one string, two arms"
+        );
+        assert_eq!(
+            judged(vec![
+                arm(json!({"const": true}), &["t"]),
+                arm(json!({"const": false}), &["t"])
+            ]),
+            None,
+            "a boolean is not a tag"
+        );
+        assert_eq!(
+            judged(vec![
+                arm(json!({"enum": [1, 2]}), &["t"]),
+                arm(tag("b"), &["t"])
+            ]),
+            None,
+            "not strings"
+        );
+        assert_eq!(
+            judged(vec![arm(tag("a"), &[]), arm(tag("b"), &[])]),
+            None,
+            "two arms may lack it: which is the default?"
+        );
+        assert_eq!(
+            judged(vec![arm(tag("a"), &["t"])]),
+            None,
+            "one arm is not a union"
+        );
+        assert_eq!(
+            judged(vec![arm(tag("a"), &["t"]), json!({"type": "string"})]),
+            None,
+            "an arm that is not an object"
+        );
     }
 }
