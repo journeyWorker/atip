@@ -4997,6 +4997,7 @@
               "build.StreamItem": {
                 "oneOf": [
                   {
+                    "title": "Start",
                     "type": "object",
                     "required": [
                       "type",
@@ -5035,6 +5036,7 @@
                     }
                   },
                   {
+                    "title": "Event",
                     "type": "object",
                     "required": [
                       "type",
@@ -5050,6 +5052,7 @@
                     }
                   },
                   {
+                    "title": "End",
                     "type": "object",
                     "required": [
                       "type",
@@ -5125,8 +5128,27 @@
                         }
                       }
                     }
+                  },
+                  {
+                    "title": "Unknown",
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": true
                   }
-                ]
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "start": "#/components/schemas/build.StreamItem/oneOf/0",
+                    "event": "#/components/schemas/build.StreamItem/oneOf/1",
+                    "end": "#/components/schemas/build.StreamItem/oneOf/2"
+                  },
+                  "defaultMapping": "#/components/schemas/build.StreamItem/oneOf/3"
+                }
               },
               "comments.create.Comment": {
                 "type": "object",
@@ -6037,7 +6059,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": [
+                    "x-atip-enum": [
                       "UTC",
                       "Asia/Seoul",
                       "Europe/Berlin"
@@ -6050,7 +6072,7 @@
                     "properties": {
                       "$eq": {
                         "type": "string",
-                        "enum": [
+                        "x-atip-enum": [
                           "UTC",
                           "Asia/Seoul",
                           "Europe/Berlin"
@@ -6058,7 +6080,7 @@
                       },
                       "$ne": {
                         "type": "string",
-                        "enum": [
+                        "x-atip-enum": [
                           "UTC",
                           "Asia/Seoul",
                           "Europe/Berlin"
@@ -6068,7 +6090,7 @@
                         "type": "array",
                         "items": {
                           "type": "string",
-                          "enum": [
+                          "x-atip-enum": [
                             "UTC",
                             "Asia/Seoul",
                             "Europe/Berlin"
@@ -6924,7 +6946,7 @@
                   },
                   "valueType": {
                     "default": "string",
-                    "enum": [
+                    "x-atip-enum": [
                       "boolean",
                       "integer",
                       "number",
@@ -6932,7 +6954,8 @@
                       "path",
                       "enum",
                       "json"
-                    ]
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -7076,8 +7099,29 @@
                   },
                   {
                     "$ref": "#/components/schemas/atip.catalog.constraintForbids"
+                  },
+                  {
+                    "title": "Unknown",
+                    "type": "object",
+                    "properties": {
+                      "rule": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": true
                   }
-                ]
+                ],
+                "discriminator": {
+                  "propertyName": "rule",
+                  "mapping": {
+                    "atLeastOne": "#/components/schemas/atip.catalog.constraintNames",
+                    "exactlyOne": "#/components/schemas/atip.catalog.constraintNames",
+                    "atMostOne": "#/components/schemas/atip.catalog.constraintNames",
+                    "requires": "#/components/schemas/atip.catalog.constraintRequires",
+                    "forbids": "#/components/schemas/atip.catalog.constraintForbids"
+                  },
+                  "defaultMapping": "#/components/schemas/atip.catalog.constraint/oneOf/3"
+                }
               },
               "atip.catalog.constraintCondition": {
                 "additionalProperties": true,
@@ -7228,8 +7272,32 @@
                   },
                   {
                     "$ref": "#/components/schemas/atip.catalog.warning"
+                  },
+                  {
+                    "title": "Unknown",
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": true
                   }
-                ]
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "tree": "#/components/schemas/atip.catalog.tree",
+                    "collection": "#/components/schemas/atip.catalog.collection",
+                    "operation": "#/components/schemas/atip.catalog.operation",
+                    "schemas": "#/components/schemas/atip.catalog.schemas",
+                    "errors": "#/components/schemas/atip.catalog.errors",
+                    "error": "#/components/schemas/atip.catalog.error",
+                    "warnings": "#/components/schemas/atip.catalog.warnings",
+                    "warning": "#/components/schemas/atip.catalog.warning"
+                  },
+                  "defaultMapping": "#/components/schemas/atip.catalog.data/oneOf/8"
+                }
               },
               "atip.catalog.domain": {
                 "$ref": "#/components/schemas/atip.catalog.domainNode",
@@ -7452,7 +7520,7 @@
                 "$ref": "#/components/schemas/atip.step.arguments"
               },
               "atip.catalog.jsonType": {
-                "enum": [
+                "x-atip-enum": [
                   "null",
                   "boolean",
                   "object",
@@ -7460,7 +7528,8 @@
                   "number",
                   "string",
                   "integer"
-                ]
+                ],
+                "type": "string"
               },
               "atip.catalog.level": {
                 "enum": [
@@ -7612,7 +7681,16 @@
                   {
                     "$ref": "#/components/schemas/atip.catalog.outputArtifact"
                   }
-                ]
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "report": "#/components/schemas/atip.catalog.outputReport",
+                    "stream": "#/components/schemas/atip.catalog.outputStream",
+                    "artifact": "#/components/schemas/atip.catalog.outputArtifact"
+                  },
+                  "defaultMapping": "#/components/schemas/atip.catalog.outputReport"
+                }
               },
               "atip.catalog.outputArtifact": {
                 "additionalProperties": true,
@@ -7654,7 +7732,7 @@
                     "$ref": "#/components/schemas/atip.catalog.fields"
                   },
                   "kind": {
-                    "const": "report"
+                    "type": "string"
                   },
                   "schemaRef": {
                     "$ref": "#/components/schemas/atip.catalog.schemaRef",

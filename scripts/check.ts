@@ -1102,6 +1102,121 @@ function contractComponents(wanted: Map<string, ContractRef>): JO {
   }
   return Object.fromEntries(Object.entries(out).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 }
+// ---- the unions of the derived document, as a generator reads them (ATIP-0052 1.1 item 5, unions) ----
+/** A JSON pointer token written in a URI fragment: `~` and `/` escaped (RFC 6901 3), the bytes a fragment does not hold percent-encoded (RFC 6901 6). */
+function pointerToken(name: string): string {
+  return [...new TextEncoder().encode(name)]
+    .map((byte) => {
+      const char = String.fromCharCode(byte)
+      if (char === "~") return "~0"
+      if (char === "/") return "~1"
+      return /^[A-Za-z0-9\-._$&'()*+,;=:@]$/.test(char) ? char : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`
+    })
+    .join("")
+}
+/** The strings a property schema allows by a string `const` or a non-empty `enum` of strings. */
+function stringsOf(schema: J | undefined): string[] | undefined {
+  if (!isObject(schema)) return undefined
+  if ("const" in schema) return typeof schema.const === "string" ? [schema.const] : undefined
+  const list = schema.enum
+  return Array.isArray(list) && list.length > 0 && list.every((v) => typeof v === "string") ? (list as string[]) : undefined
+}
+/** The member a `oneOf` of object arms (`$ref` to another component, or inline) is selected by: declared by every arm as strings, no string twice, at most one arm not requiring it; the member that sorts first. */
+function unionSelector(union: JO, components: JO, home: string): { member: string; values: string[][]; optional: number | undefined } | undefined {
+  if ("discriminator" in union || !Array.isArray(union.oneOf) || union.oneOf.length < 2) return undefined
+  const arms: JO[] = []
+  for (const arm of union.oneOf) {
+    if (!isObject(arm)) return undefined
+    let schema: J | undefined = arm
+    if (arm.$ref !== undefined) {
+      const name = typeof arm.$ref === "string" && arm.$ref.startsWith("#/components/schemas/") ? arm.$ref.slice("#/components/schemas/".length) : undefined
+      schema = name !== undefined && name !== home ? components[name] : undefined
+    }
+    if (!isObject(schema) || schema.type !== "object") return undefined
+    arms.push(schema)
+  }
+  const first = arms[0].properties
+  if (!isObject(first)) return undefined
+  for (const member of Object.keys(first).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const values = arms.map((arm) => stringsOf(isObject(arm.properties) ? (arm.properties as JO)[member] : undefined))
+    if (values.some((v) => v === undefined)) continue
+    const flat = values.flat() as string[]
+    if (new Set(flat).size !== flat.length) continue
+    const without = arms.flatMap((arm, i) => (asList(arm.required).includes(member) ? [] : [i]))
+    if (without.length > 1) continue
+    return { member, values: values as string[][], optional: without[0] }
+  }
+  return undefined
+}
+/** Every selector `oneOf` in the schema `node` (of the component `home`, at `pointer`) given its `discriminator`. */
+function discriminateUnions(node: J | undefined, pointer: string, components: JO, home: string): void {
+  if (!isObject(node)) return
+  const found = unionSelector(node, components, home)
+  if (found !== undefined) {
+    const arms = node.oneOf as JO[]
+    const to = (i: number): string => (typeof arms[i].$ref === "string" ? (arms[i].$ref as string) : `${pointer}/oneOf/${i}`)
+    const mapping: JO = {}
+    found.values.forEach((values, i) => values.forEach((v) => (mapping[v] = to(i))))
+    let defaultMapping: string
+    if (found.optional !== undefined) {
+      const arm = arms[found.optional]
+      const own = typeof arm.$ref === "string" ? (components[(arm.$ref as string).slice("#/components/schemas/".length)] as JO) : arm
+      ;(own.properties as JO)[found.member] = { type: "string" }
+      defaultMapping = to(found.optional)
+    } else {
+      arms.push({ title: "Unknown", type: "object", properties: { [found.member]: { type: "string" } }, additionalProperties: true })
+      defaultMapping = `${pointer}/oneOf/${arms.length - 1}`
+    }
+    node.discriminator = { propertyName: found.member, mapping, defaultMapping }
+  }
+  for (const key of ["items", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else", "unevaluatedProperties", "unevaluatedItems", "contentSchema"]) discriminateUnions(node[key] as J, `${pointer}/${key}`, components, home)
+  for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"]) asList(node[key]).forEach((child, i) => discriminateUnions(child, `${pointer}/${key}/${i}`, components, home))
+  for (const key of ["properties", "patternProperties", "$defs", "dependentSchemas"]) if (isObject(node[key])) for (const [name, child] of Object.entries(node[key] as JO)) discriminateUnions(child, `${pointer}/${key}/${pointerToken(name)}`, components, home)
+}
+/** Every object with a `oneOf` or an `anyOf` list in `value`, outside the data members (`example`, `default`, `enum`, `const`) of a schema; a member of a map of names to schemas is a name. */
+function eachUnion(value: J, visit: (union: JO) => void, named = false): void {
+  if (Array.isArray(value)) return value.forEach((item) => eachUnion(item, visit))
+  if (!isObject(value)) return
+  if (!named && (Array.isArray(value.oneOf) || Array.isArray(value.anyOf))) visit(value)
+  for (const [key, member] of Object.entries(value)) {
+    if (named || !["example", "examples", "default", "enum", "const"].includes(key)) eachUnion(member, visit, !named && ["properties", "patternProperties", "$defs", "schemas", "dependentSchemas"].includes(key))
+  }
+}
+/** The arms of a union that a generator matches by what they hold: not those of a marked union, nor a schema beside `null`. */
+function matchedArms(union: JO): J[] {
+  if ("discriminator" in union) return []
+  return ["oneOf", "anyOf"].flatMap((key) => {
+    const arms = asList(union[key])
+    return arms.filter((arm) => !(isObject(arm) && arm.type === "null" && Object.keys(arm).length === 1)).length >= 2 ? arms : []
+  })
+}
+/** Every string `enum` in the schema `node` an open string, its values kept as `x-atip-enum`. */
+function openEnums(node: J): void {
+  walkSchemas(node as JO, (schema) => {
+    const list = schema.enum
+    if (!Array.isArray(list) || list.length === 0 || !list.every((v) => typeof v === "string")) return
+    delete schema.enum
+    schema["x-atip-enum"] = list
+    schema.type ??= "string"
+  })
+}
+/** The unions of a derived document: a `oneOf` of a component selected by a string member has a `discriminator` (a default arm, `Unknown` when no arm lacks the member); in every other union the string enums its arms reach are open strings. */
+function openUnions(doc: JO): void {
+  const components = (doc.components as JO | undefined)?.schemas as JO | undefined
+  const root = "#/components/schemas/"
+  if (components !== undefined) for (const name of Object.keys(components).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))) discriminateUnions(components[name], root + pointerToken(name), components, name)
+  const reached = new Set<string>()
+  const reachFrom = (node: J): void =>
+    walkSchemas(node as JO, (schema) => {
+      if (typeof schema.$ref === "string" && schema.$ref.startsWith(root)) reached.add(schema.$ref.slice(root.length))
+    })
+  eachUnion(doc, (union) => matchedArms(union).forEach(reachFrom))
+  if (components !== undefined) {
+    for (const name of reached) if (components[name] !== undefined) reachFrom(components[name]) // the set grows while it is walked
+    for (const name of reached) if (components[name] !== undefined) openEnums(components[name])
+  }
+  eachUnion(doc, (union) => matchedArms(union).forEach(openEnums))
+}
 // ---- the derived OpenAPI 3.2.1 document (ATIP-0052 1) ----
 const ERROR_FRAGMENT: JO = {
   type: "object",
@@ -1139,6 +1254,7 @@ function dataSchema(op: JO, target: (name: string) => string): JO {
   return refs.length === 1 ? refs[0] : { oneOf: refs }
 }
 const STREAM_START: JO = {
+  title: "Start",
   type: "object",
   required: ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],
   properties: {
@@ -1152,13 +1268,14 @@ const STREAM_START: JO = {
     output: { type: "string" },
   },
 }
-/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1). */
+/** `<operation>.StreamItem`: `oneOf` the start line, an event and the end line (ATIP-0052 1.1); the arms are titled, so a generator names them. */
 function streamItem(eventRef: string, resultRef: string): JO {
   return {
     oneOf: [
       STREAM_START,
-      { type: "object", required: ["type", "data"], properties: { type: { const: "event" }, data: { $ref: eventRef } } },
+      { title: "Event", type: "object", required: ["type", "data"], properties: { type: { const: "event" }, data: { $ref: eventRef } } },
       {
+        title: "End",
         type: "object",
         required: ["type", "result"],
         properties: {
@@ -1264,7 +1381,7 @@ function deriveOpenApi(cat: Catalog): JO {
   }
   Object.assign(schemas, contractComponents(contract))
   const named = cat.level === "L2" ? "; the guides are the operations skills.list and skills.get" : ""
-  return {
+  const document: JO = {
     openapi: "3.2.1",
     info: {
       title: cat.tool,
@@ -1275,6 +1392,8 @@ function deriveOpenApi(cat: Catalog): JO {
     paths,
     components: { schemas },
   }
+  openUnions(document)
+  return document
 }
 /** The first section in which an OpenAPI document differs from the derivation, as a problem of its own rule. */
 function openApiDifference(actual: J, derived: JO): string | undefined {
