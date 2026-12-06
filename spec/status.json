@@ -1967,7 +1967,7 @@
             "status": "확인 안 됨",
             "level": "L1",
             "requirement": "mandatory",
-            "revision": "2.1",
+            "revision": "2.2",
             "part": "HTTP binding",
             "file": "ATIP-0052-http-openapi.md",
             "binds": [

@@ -96,6 +96,7 @@
 
 ## Minor changes
 
+- 2026-12-06 · ATIP-0052@2.2 · 1.1 item 5: the derived document marks its unions so that a client generated from it accepts a value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown), and the string enums a generator would match inside the arms of every other union are open strings; the StreamItem arms are titled (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0002@2.1 · 4.3: the reserved reason BODY_TIMEOUT of INPUT_INVALID, for a request body not complete within the time a server bounds it (ATIP-0038 2.1) (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0004@3.1 · 2.5.1: the site serves a copy of each published schema at its $id, and no client depends on it; the derived OpenAPI document (ATIP-0052) carries the contract's schemas it names as components, a client-generation view beside the published schemas (issue #83) (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0009@1.1 · the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say "At Lx"; the prose columns of the core's former table (what each level adds on each binding) are dropped, since the generated table lists the specifications and sentences of each level; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table (author atip-COL; reviewer Pr86Review; decision decisions/D63-level-is-per-sentence.md)
