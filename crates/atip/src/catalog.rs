@@ -1576,7 +1576,7 @@ impl Catalog {
             "paths": paths,
             "components": {"schemas": components},
         });
-        bundle::open_unions(&mut document);
+        bundle::mark_unions(&mut document);
         document
     }
 }

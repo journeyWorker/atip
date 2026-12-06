@@ -192,8 +192,6 @@ const rewriteEverywhere = (value: Json, wanted: Wanted, named = false): void => 
     if (named || !Object.hasOwn(DATA_MEMBERS, key)) rewriteEverywhere(member, wanted, !named && Object.hasOwn(NAMED_SCHEMAS, key));
 };
 
-const UNION_KEYWORDS = ["oneOf", "anyOf"];
-
 /** The title, so the name a generator gives, of the arm that stands for a selector value no arm names. */
 const UNKNOWN = "Unknown";
 
@@ -320,119 +318,27 @@ const markIn = (node: Json, pointer: string, components: Record<string, Json>, h
   }
 };
 
-/** Calls `visit` on every object of `root` that has a `oneOf` or an `anyOf` list, outside the data members of a schema. */
-const forEachUnion = (root: Json, visit: (union: Record<string, Json>) => void): void => {
-  const todo: Array<[Json, boolean]> = [[root, false]];
-  for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
-    const [value, named] = next;
-    if (Array.isArray(value)) {
-      for (const item of value) todo.push([item, false]);
-    } else if (isJsonObject(value)) {
-      const object = value as Record<string, Json>;
-      if (!named && UNION_KEYWORDS.some((key) => Array.isArray(object[key]))) visit(object);
-      for (const [key, member] of Object.entries(object))
-        if (named || !Object.hasOwn(DATA_MEMBERS, key)) todo.push([member, !named && Object.hasOwn(NAMED_SCHEMAS, key)]);
-    }
-  }
-};
-
-const NULL_ARM = JSON.stringify({ type: "null" });
-
-/** The arms of `union` that a generator matches by what they hold: those of a `oneOf` or `anyOf` with a discriminator are not, and a union of one schema and `null` is a nullable schema, not a union. */
-const openArms = (union: Record<string, Json>): Json[] => {
-  if (Object.hasOwn(union, "discriminator")) return [];
-  const open: Json[] = [];
-  for (const key of UNION_KEYWORDS) {
-    const arms = union[key];
-    if (Array.isArray(arms) && arms.filter((arm) => JSON.stringify(arm) !== NULL_ARM).length >= 2) open.push(...arms);
-  }
-  return open;
-};
-
-/** Calls `visit` on every schema of `node` in a schema position. */
-const walkSchemas = (node: Json, visit: (schema: Record<string, Json>) => void): void => {
-  if (!isJsonObject(node)) return;
-  const object = node as Record<string, Json>;
-  visit(object);
-  for (const key of SCHEMA_KEYWORDS) walkSchemas(object[key] as Json, visit);
-  for (const key of LIST_KEYWORDS) {
-    const children = object[key];
-    if (Array.isArray(children)) for (const child of children) walkSchemas(child, visit);
-  }
-  for (const key of MAP_KEYWORDS) {
-    const children = object[key];
-    if (isJsonObject(children)) for (const child of Object.values(children)) walkSchemas(child, visit);
-  }
-};
-
-/** Every string `enum` of the schema `node` (and of the schemas inside it) an open string: the list stays as `x-atip-enum`. */
-const openEnums = (node: Json): void =>
-  walkSchemas(node, (schema) => {
-    const list = schema["enum"];
-    if (!Array.isArray(list) || list.length === 0 || !list.every((item) => typeof item === "string")) return;
-    delete schema["enum"];
-    schema["x-atip-enum"] = list;
-    schema["type"] ??= "string";
-  });
-
-/** The component a schema's `$ref` names, when it is one of the document's. */
-const componentOf = (node: Record<string, Json>): string | undefined => {
-  const reference = node["$ref"];
-  return typeof reference === "string" && reference.startsWith(COMPONENTS) ? reference.slice(COMPONENTS.length) : undefined;
-};
-
 /**
- * The derived document's unions as a generator reads them (ATIP-0052 1.1 item 5, unions), in components and under paths,
- * the contract's and a tool's own, in place:
- *
- * - a `oneOf` in a component whose arms all declare one member as a string `const` or `enum` (its selector) gets a
- *   `discriminator`: each string maps to the arm that names it; an arm without the selector (a report has no `kind`) is the
- *   `defaultMapping`, and its selector a plain string; with none, a last arm `Unknown` (the selector as a string, every
- *   other member open) is the default, so a value no arm names is read, not refused. A selector that is not a string (`ok`)
- *   gives no discriminator: a tag is a string;
- * - in every other union (a `oneOf` or `anyOf` of two or more schemas that is not marked, nullable ones excepted), every
- *   string `enum` its arms hold, inline or in a component they reach through `$ref`, is an open string: a generator matches
- *   an arm by the values of every member, so an unknown value would match no arm.
- *
- * Each only loosens: it admits every document the schema admits. Applying it again changes nothing.
+ * The derived document's selector unions marked for a generator (ATIP-0052 1.1 item 5, unions), in place: a `oneOf` in a
+ * component whose arms all declare one member as a string `const` or `enum` (its selector) gets a `discriminator`. Each
+ * string maps to the arm that names it; an arm without the selector (a report has no `kind`) is the `defaultMapping`, and
+ * its selector a plain string; with none, a last arm `Unknown` (the selector as a string, every other member open) is the
+ * default, so a value no arm names is read, not refused. A selector that is not a string (`ok`) gives no discriminator: a
+ * tag is a string. It only loosens: every document the schema admits stays admitted. Applying it again changes nothing.
+ * Enums stay closed and typed: reading an unknown enum value is the generated client's option.
  */
-export const openUnions = (document: Record<string, Json>): void => {
+export const markUnions = (document: Record<string, Json>): void => {
   const components = isJsonObject(document["components"]) ? (document["components"] as Record<string, Json>)["schemas"] : undefined;
-  const schemas = isJsonObject(components) ? (components as Record<string, Json>) : undefined;
-  if (schemas !== undefined)
-    for (const name of Object.keys(schemas).toSorted(byCodeUnit)) markIn(schemas[name] as Json, `${COMPONENTS}${token(name)}`, schemas, name);
-  const reached = new Set<string>();
-  forEachUnion(document, (union) => {
-    for (const arm of openArms(union))
-      walkSchemas(arm, (node) => {
-        const name = componentOf(node);
-        if (name !== undefined) reached.add(name);
-      });
-  });
-  if (schemas !== undefined) {
-    const todo = [...reached];
-    for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
-      if (!Object.hasOwn(schemas, name)) continue;
-      walkSchemas(schemas[name] as Json, (node) => {
-        const next = componentOf(node);
-        if (next !== undefined && !reached.has(next)) {
-          reached.add(next);
-          todo.push(next);
-        }
-      });
-    }
-    for (const name of reached) if (Object.hasOwn(schemas, name)) openEnums(schemas[name] as Json);
-  }
-  forEachUnion(document, (union) => {
-    for (const arm of openArms(union)) openEnums(arm);
-  });
+  if (!isJsonObject(components)) return;
+  const schemas = components as Record<string, Json>;
+  for (const name of Object.keys(schemas).toSorted(byCodeUnit)) markIn(schemas[name] as Json, `${COMPONENTS}${token(name)}`, schemas, name);
 };
 
 /**
  * An OpenAPI document a tool writes itself, with the contract's schemas carried as the derivation carries them: a copy of
  * `document` in which every `$ref` to a published `$id` (in `components.schemas`, in an inline schema under `paths`,
  * anywhere) names the component `atip.<file>.<def>`, and those components, in the typed profile, added to
- * `components.schemas` (ATIP-0052 1.1 item 5), and its unions open as the derivation has them (`openUnions`).
+ * `components.schemas` (ATIP-0052 1.1 item 5), and its selector unions marked as the derivation has them (`markUnions`).
  * `document` itself is not changed. A document that already has a component whose name begins `atip.` is refused, since
  * those names are the contract's.
  */
@@ -449,6 +355,6 @@ export const bundleContract = <D extends Record<string, unknown>>(document: D): 
     components["schemas"] = schemas;
     copy["components"] = components;
   }
-  openUnions(copy);
+  markUnions(copy);
   return copy as D;
 };

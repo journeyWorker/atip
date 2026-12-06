@@ -13,9 +13,7 @@ use std::sync::LazyLock;
 
 use serde_json::{json, Map, Value};
 
-use crate::catalog::{
-    walk_schemas, walk_schemas_mut, LIST_KEYWORDS, MAP_KEYWORDS, SCHEMA_KEYWORDS,
-};
+use crate::catalog::{walk_schemas_mut, LIST_KEYWORDS, MAP_KEYWORDS, SCHEMA_KEYWORDS};
 use crate::schema::{Shape, ID_BASE};
 
 /// Where the components of a derived document are referred to from.
@@ -227,21 +225,6 @@ fn typed(node: &mut Value, home: Shape, found: &mut BTreeSet<ContractRef>) {
     }
 }
 
-/// The members of a schema that hold data, not schemas: a union in them is a value.
-const DATA_MEMBERS: [&str; 5] = ["example", "examples", "default", "enum", "const"];
-
-/// The members whose values map names to schemas: a name there is a name, whatever it is.
-const NAMED_SCHEMAS: [&str; 5] = [
-    "properties",
-    "patternProperties",
-    "$defs",
-    "schemas",
-    "dependentSchemas",
-];
-
-/// The keywords whose arms a union has.
-const UNION_KEYWORDS: [&str; 2] = ["oneOf", "anyOf"];
-
 /// The title, so the name a generator gives, of the arm that stands for a selector value no arm names.
 const UNKNOWN: &str = "Unknown";
 
@@ -451,138 +434,32 @@ fn mark_in(node: &mut Value, pointer: &mut String, components: &mut Map<String, 
     }
 }
 
-/// Calls `visit` on every object of `root` that has a `oneOf` or an `anyOf` list, outside the data members of a schema.
-fn for_each_union(root: &mut Value, visit: &mut impl FnMut(&mut Map<String, Value>)) {
-    let mut todo = vec![(root, false)];
-    while let Some((value, named)) = todo.pop() {
-        match value {
-            Value::Array(items) => todo.extend(items.iter_mut().map(|item| (item, false))),
-            Value::Object(object) => {
-                if !named
-                    && UNION_KEYWORDS
-                        .iter()
-                        .any(|key| object.get(*key).is_some_and(Value::is_array))
-                {
-                    visit(object);
-                }
-                for (key, member) in object.iter_mut() {
-                    if named || !DATA_MEMBERS.contains(&key.as_str()) {
-                        todo.push((member, !named && NAMED_SCHEMAS.contains(&key.as_str())));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-/// The arms of `union` that a generator matches by what they hold: those of a `oneOf` or `anyOf` with a discriminator
-/// are not, and a union of one schema and `null` is a nullable schema, not a union.
-fn open_arms(union: &mut Map<String, Value>) -> Vec<&mut Value> {
-    if union.contains_key("discriminator") {
-        return Vec::new();
-    }
-    let null = json!({"type": "null"});
-    let mut open = Vec::new();
-    for (key, list) in union.iter_mut() {
-        if !UNION_KEYWORDS.contains(&key.as_str()) {
-            continue;
-        }
-        let Some(arms) = list.as_array_mut() else {
+/// The derived document's selector unions marked for a generator (ATIP-0052 1.1 item 5, unions): a `oneOf` in a component
+/// whose arms all declare one member as a string `const` or `enum` (its selector) gets a `discriminator`. Each string maps to
+/// the arm that names it; an arm without the selector (a report has no `kind`) is the `defaultMapping`, and its selector a
+/// plain string; with none, a last arm `Unknown` (the selector as a string, every other member open) is the default, so a
+/// value no arm names is read, not refused. A selector that is not a string (`ok`) gives no discriminator: a tag is a
+/// string. It only loosens: every document the schema admits stays admitted. Applying it again changes nothing. Enums stay
+/// closed and typed: reading an unknown enum value is the generated client's option.
+pub(crate) fn mark_unions(document: &mut Value) {
+    let Some(Value::Object(components)) = document.pointer_mut("/components/schemas") else {
+        return;
+    };
+    let names: Vec<String> = components.keys().cloned().collect();
+    for name in names {
+        let Some(mut root) = components.remove(&name) else {
             continue;
         };
-        if arms.iter().filter(|arm| **arm != null).count() >= 2 {
-            open.extend(arms.iter_mut());
-        }
+        let mut pointer = format!("{COMPONENTS}{}", token(&name));
+        mark_in(&mut root, &mut pointer, components);
+        components.insert(name, root);
     }
-    open
-}
-
-/// Every string `enum` of the schema `node` (and of the schemas inside it) an open string: the list stays as `x-atip-enum`.
-fn open_enums(node: &mut Value) {
-    walk_schemas_mut(node, &mut |schema| {
-        let strings = schema
-            .get("enum")
-            .and_then(Value::as_array)
-            .is_some_and(|list| !list.is_empty() && list.iter().all(Value::is_string));
-        if strings {
-            if let Some(list) = schema.remove("enum") {
-                schema.insert("x-atip-enum".into(), list);
-            }
-            schema.entry("type").or_insert_with(|| json!("string"));
-        }
-    });
-}
-
-/// The component a `$ref` names, when it is one of the document's.
-fn component_of(node: &Map<String, Value>) -> Option<&str> {
-    node.get("$ref")?.as_str()?.strip_prefix(COMPONENTS)
-}
-
-/// The derived document's unions as a generator reads them (ATIP-0052 1.1 item 5, unions), in components and under
-/// paths, the contract's and a tool's own:
-///
-/// - a `oneOf` in a component whose arms all declare one member as a string `const` or `enum` (its selector) gets a
-///   `discriminator`: each string maps to the arm that names it; an arm without the selector (a report has no `kind`) is
-///   the `defaultMapping`, and its selector a plain string; with none, a last arm `Unknown` (the selector as a string,
-///   every other member open) is the default, so a value no arm names is read, not refused. A selector that is not a
-///   string (`ok`) gives no discriminator: a tag is a string;
-/// - in every other union (a `oneOf` or `anyOf` of two or more schemas that is not marked, nullable ones excepted), every
-///   string `enum` its arms hold, inline or in a component they reach through `$ref`, is an open string: a generator
-///   matches an arm by the values of every member, so an unknown value would match no arm.
-///
-/// Each only loosens: it admits every document the schema admits. Applying it again changes nothing.
-pub(crate) fn open_unions(document: &mut Value) {
-    if let Some(Value::Object(components)) = document.pointer_mut("/components/schemas") {
-        let names: Vec<String> = components.keys().cloned().collect();
-        for name in names {
-            let Some(mut root) = components.remove(&name) else {
-                continue;
-            };
-            let mut pointer = format!("{COMPONENTS}{}", token(&name));
-            mark_in(&mut root, &mut pointer, components);
-            components.insert(name, root);
-        }
-    }
-    let mut reached = BTreeSet::new();
-    for_each_union(document, &mut |union| {
-        for arm in open_arms(union) {
-            walk_schemas(arm, &mut |node| {
-                if let Some(name) = component_of(node) {
-                    reached.insert(name.to_string());
-                }
-            });
-        }
-    });
-    if let Some(Value::Object(components)) = document.pointer_mut("/components/schemas") {
-        let mut todo: Vec<String> = reached.iter().cloned().collect();
-        while let Some(name) = todo.pop() {
-            if let Some(schema) = components.get(&name) {
-                walk_schemas(schema, &mut |node| {
-                    if let Some(next) = component_of(node) {
-                        if reached.insert(next.to_string()) {
-                            todo.push(next.to_string());
-                        }
-                    }
-                });
-            }
-        }
-        for name in &reached {
-            if let Some(schema) = components.get_mut(name) {
-                open_enums(schema);
-            }
-        }
-    }
-    for_each_union(document, &mut |union| {
-        for arm in open_arms(union) {
-            open_enums(arm);
-        }
-    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::walk_schemas;
 
     /// Every schema of the contract, whole files and entries of `$defs`.
     fn everything() -> BTreeSet<ContractRef> {
@@ -732,10 +609,10 @@ mod tests {
         assert!(!names.contains(&"atip.step.argumentName"), "{names:?}");
     }
 
-    /// A document of every component of the contract, its unions opened.
+    /// A document of every component of the contract, its selector unions marked.
     fn opened_contract() -> Value {
         let mut document = json!({"components": {"schemas": components(everything())}});
-        open_unions(&mut document);
+        mark_unions(&mut document);
         document
     }
 
@@ -862,103 +739,28 @@ mod tests {
     }
 
     #[test]
-    fn no_union_of_the_contract_is_left_selectable_and_no_arm_a_generator_matches_holds_a_string_enum(
-    ) {
-        let mut document = opened_contract();
-        let components = document["components"]["schemas"]
-            .as_object()
-            .expect("components")
-            .clone();
-        let mut unions = 0;
-        for_each_union(&mut document, &mut |union| {
-            unions += 1;
-            let node = Value::Object(union.clone());
-            assert_eq!(selector(&node, &components), None, "{node}");
-            for arm in open_arms(union) {
-                let mut reached = BTreeSet::new();
-                let mut todo = vec![arm.clone()];
-                while let Some(schema) = todo.pop() {
-                    walk_schemas(&schema, &mut |node| {
-                        assert!(
-                            !node.get("enum").is_some_and(|list| list
-                                .as_array()
-                                .is_some_and(|list| list.iter().all(Value::is_string))),
-                            "an open arm holds {node:?}"
-                        );
-                        if let Some(name) = component_of(node) {
-                            if reached.insert(name.to_string()) {
-                                todo.push(components[name].clone());
-                            }
-                        }
-                    });
-                }
-            }
-        });
-        assert!(unions > 10, "{unions} unions");
+    fn the_enums_of_the_contract_stay_closed_and_typed() {
+        let document = opened_contract();
         let schemas = &document["components"]["schemas"];
-        // opened because an open union reaches them; the enums a discriminator spares stay typed
-        assert_eq!(
-            schemas["atip.catalog.jsonType"],
-            json!({"type": "string", "x-atip-enum": ["null", "boolean", "object", "array", "number", "string", "integer"]})
-        );
-        assert!(schemas["atip.envelope.work"]["properties"]["state"]["x-atip-enum"].is_array());
-        assert!(
-            schemas["atip.catalog.argument"]["properties"]["valueType"]["x-atip-enum"].is_array()
-        );
+        assert!(!document.to_string().contains("x-atip-enum"));
         for typed in [
             "atip.catalog.binding",
             "atip.catalog.effect",
             "atip.catalog.level",
+            "atip.catalog.jsonType",
         ] {
             assert!(schemas[typed]["enum"].is_array(), "{typed} stays an enum");
         }
+        assert!(schemas["atip.envelope.work"]["properties"]["state"]["enum"].is_array());
+        assert!(schemas["atip.catalog.argument"]["properties"]["valueType"]["enum"].is_array());
     }
 
     #[test]
     fn the_pass_changes_nothing_when_it_runs_again() {
         let once = opened_contract();
         let mut twice = once.clone();
-        open_unions(&mut twice);
+        mark_unions(&mut twice);
         assert_eq!(once, twice);
-    }
-
-    #[test]
-    fn a_tools_own_union_holds_an_unknown_enum_value_where_the_enum_is_not_shared() {
-        let session = json!({"type": "object", "required": ["id"],
-            "properties": {"id": {"type": "string"}, "endedBy": {"type": "string", "enum": ["user", "expiry"]}}});
-        let mut document = json!({
-            "paths": {"/v1/start": {"post": {"responses": {"200": {"content": {"application/json": {"schema": {
-                "type": "object", "properties": {"data": {"oneOf": [
-                    {"$ref": "#/components/schemas/start.Only"}, {"$ref": "#/components/schemas/start.Tokens"}]}}}}}}}}}},
-            "components": {"schemas": {
-                "start.Only": {"type": "object", "required": ["session"], "additionalProperties": false,
-                    "properties": {"session": {"$ref": "#/components/schemas/start.Session"}}},
-                "start.Tokens": {"type": "object", "required": ["session", "tokens"], "additionalProperties": false,
-                    "properties": {"session": session, "tokens": {"type": "object"}}},
-                "start.Session": session,
-                "get.Session": session,
-                "get.Maybe": {"anyOf": [{"$ref": "#/components/schemas/get.Session"}, {"type": "null"}]},
-            }}
-        });
-        open_unions(&mut document);
-        let opened = json!({"type": "string", "x-atip-enum": ["user", "expiry"]});
-        let schemas = &document["components"]["schemas"];
-        assert_eq!(schemas["start.Session"]["properties"]["endedBy"], opened);
-        assert_eq!(
-            schemas["start.Tokens"]["properties"]["session"]["properties"]["endedBy"],
-            opened
-        );
-        assert_eq!(
-            schemas["get.Session"]["properties"]["endedBy"],
-            json!({"type": "string", "enum": ["user", "expiry"]}),
-            "what no union reaches, and a nullable schema, keep their enum"
-        );
-        let data = &document["paths"]["/v1/start"]["post"]["responses"]["200"]["content"]
-            ["application/json"]["schema"]["properties"]["data"];
-        assert!(
-            data.get("discriminator").is_none(),
-            "no member selects these arms"
-        );
     }
 
     #[test]
@@ -966,7 +768,7 @@ mod tests {
         let arm = |tag: &str| json!({"type": "object", "required": ["t"], "properties": {"t": {"const": tag}}});
         let mut document = json!({"components": {"schemas": {"x.Event": {"type": "object",
             "properties": {"a/b c": {"oneOf": [arm("a"), arm("b")]}}}}}});
-        open_unions(&mut document);
+        mark_unions(&mut document);
         let at = "#/components/schemas/x.Event/properties/a~1b%20c/oneOf";
         let union = &document["components"]["schemas"]["x.Event"]["properties"]["a/b c"];
         assert_eq!(

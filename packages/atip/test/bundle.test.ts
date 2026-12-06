@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { z } from "zod";
-import { contractComponents, openUnions, publishedRef } from "../src/bundle.ts";
+import { contractComponents, markUnions, publishedRef } from "../src/bundle.ts";
 import { CONTRACT_SCHEMAS } from "../src/contract-schemas.ts";
 import { bundleContract, defineCollection, defineOperation, defineTool, type JsonObject, report } from "../src/index.ts";
 import { isJsonObject, type Json } from "../src/json.ts";
@@ -173,7 +173,7 @@ const at = (root: Json, ...path: ReadonlyArray<string | number>): Json => {
   return node;
 };
 
-/** A document of every component of the contract, its unions opened. */
+/** A document of every component of the contract, its selector unions marked. */
 const openedContract = (): Doc => {
   const wanted = new Map();
   for (const [stem, file] of Object.entries(CONTRACT_SCHEMAS)) {
@@ -181,7 +181,7 @@ const openedContract = (): Doc => {
     for (const def of Object.keys((file["$defs"] ?? {}) as object)) wanted.set(`atip.${stem}.${def}`, { stem, def });
   }
   const document: Doc = { components: { schemas: contractComponents(wanted) } };
-  openUnions(document);
+  markUnions(document);
   return document;
 };
 
@@ -269,11 +269,10 @@ test("the envelope is selected by a boolean and gets no discriminator", () => {
   expect(at(document, "components", "schemas", "atip.envelope.success", "properties", "ok")).toEqual({ const: true });
 });
 
-test("exactly the selector unions of the contract are marked, and no arm a generator matches holds a string enum", () => {
+test("exactly the selector unions of the contract are marked, and its enums stay closed and typed", () => {
   const document = openedContract();
   const schemas = at(document, "components", "schemas");
   const marked: string[] = [];
-  const open: Json[] = [];
   const visit = (name: string, value: Json, named = false): void => {
     if (Array.isArray(value)) {
       for (const item of value) visit(name, item);
@@ -281,93 +280,29 @@ test("exactly the selector unions of the contract are marked, and no arm a gener
     }
     if (!isJsonObject(value)) return;
     if (!named && Object.hasOwn(value, "discriminator")) marked.push(name);
-    else if (!named)
-      for (const key of ["oneOf", "anyOf"]) {
-        const arms = value[key];
-        if (Array.isArray(arms) && arms.length >= 2) open.push(...arms);
-      }
     for (const [key, member] of Object.entries(value))
       if (named || !["example", "examples", "default", "enum", "const"].includes(key)) visit(name, member, !named && ["properties", "patternProperties", "dependentSchemas"].includes(key));
   };
   if (!isJsonObject(schemas)) throw new Error("no components.schemas");
   for (const [name, schema] of Object.entries(schemas)) visit(name, schema);
   expect(marked.toSorted()).toEqual(["atip.batch-report.item", "atip.catalog.constraint", "atip.catalog.data", "atip.catalog.output", "atip.stream-line"]);
-  // what the open arms reach holds no string enum
-  const seen = new Set<string>();
-  const todo: Json[] = [...open];
-  for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
-    if (Array.isArray(next)) todo.push(...next);
-    else if (isJsonObject(next)) {
-      for (const [key, member] of Object.entries(next)) {
-        if (key === "$ref" && typeof member === "string") {
-          const name = member.slice("#/components/schemas/".length);
-          if (!seen.has(name)) {
-            seen.add(name);
-            todo.push(at(schemas, name));
-          }
-        } else if (key === "enum" && Array.isArray(member)) expect(member.every((item) => typeof item === "string"), `an open arm holds enum ${JSON.stringify(member)}`).toBe(false);
-        else todo.push(member);
-      }
-    }
-  }
-  // opened because an open union reaches them; the enums a discriminator spares stay typed
-  expect(at(schemas, "atip.catalog.jsonType")).toEqual({ type: "string", "x-atip-enum": ["null", "boolean", "object", "array", "number", "string", "integer"] });
-  expect(Array.isArray(at(schemas, "atip.envelope.work", "properties", "state", "x-atip-enum"))).toBe(true);
-  expect(Array.isArray(at(schemas, "atip.catalog.argument", "properties", "valueType", "x-atip-enum"))).toBe(true);
-  for (const typed of ["atip.catalog.binding", "atip.catalog.effect", "atip.catalog.level"]) expect(Array.isArray(at(schemas, typed, "enum")), `${typed} stays an enum`).toBe(true);
+  expect(JSON.stringify(document)).not.toContain("x-atip-enum");
+  for (const typed of ["atip.catalog.binding", "atip.catalog.effect", "atip.catalog.level", "atip.catalog.jsonType"]) expect(Array.isArray(at(schemas, typed, "enum")), `${typed} stays an enum`).toBe(true);
+  expect(Array.isArray(at(schemas, "atip.envelope.work", "properties", "state", "enum"))).toBe(true);
+  expect(Array.isArray(at(schemas, "atip.catalog.argument", "properties", "valueType", "enum"))).toBe(true);
 });
 
 test("the pass changes nothing when it runs again", () => {
   const once = openedContract();
   const twice = structuredClone(once);
-  openUnions(twice);
+  markUnions(twice);
   expect(twice).toEqual(once);
-});
-
-test("a tool's own union holds an unknown enum value where the enum is not shared", () => {
-  const session = () => ({ type: "object", required: ["id"], properties: { id: { type: "string" }, endedBy: { type: "string", enum: ["user", "expiry"] } } });
-  const document: Doc = {
-    paths: {
-      "/v1/start": {
-        post: {
-          responses: {
-            "200": {
-              content: {
-                "application/json": {
-                  schema: { type: "object", properties: { data: { oneOf: [{ $ref: component("start.Only") }, { $ref: component("start.Tokens") }] } } },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-    components: {
-      schemas: {
-        "start.Only": { type: "object", required: ["session"], additionalProperties: false, properties: { session: { $ref: component("start.Session") } } },
-        "start.Tokens": { type: "object", required: ["session", "tokens"], additionalProperties: false, properties: { session: session(), tokens: { type: "object" } } },
-        "start.Session": session(),
-        "get.Session": session(),
-        "get.Maybe": { anyOf: [{ $ref: component("get.Session") }, { type: "null" }] },
-      },
-    },
-  };
-  openUnions(document);
-  const open = { type: "string", "x-atip-enum": ["user", "expiry"] };
-  expect(at(document, "components", "schemas", "start.Session", "properties", "endedBy")).toEqual(open);
-  expect(at(document, "components", "schemas", "start.Tokens", "properties", "session", "properties", "endedBy")).toEqual(open);
-  expect(at(document, "components", "schemas", "get.Session", "properties", "endedBy"), "what no union reaches, and a nullable schema, keep their enum").toEqual({
-    type: "string",
-    enum: ["user", "expiry"],
-  });
-  const data = at(document, "paths", "/v1/start", "post", "responses", "200", "content", "application/json", "schema", "properties", "data");
-  expect(isJsonObject(data) && Object.hasOwn(data, "discriminator"), "no member selects these arms").toBe(false);
 });
 
 test("an inline arm is named by a pointer whose tokens are escaped", () => {
   const arm = (tag: string) => ({ type: "object", required: ["t"], properties: { t: { const: tag } } });
   const document: Doc = { components: { schemas: { "x.Event": { type: "object", properties: { "a/b c": { oneOf: [arm("a"), arm("b")] } } } } } };
-  openUnions(document);
+  markUnions(document);
   const base = "#/components/schemas/x.Event/properties/a~1b%20c/oneOf";
   expect(at(document, "components", "schemas", "x.Event", "properties", "a/b c", "discriminator")).toEqual({
     propertyName: "t",
@@ -380,7 +315,7 @@ test("arms that no string member selects get no discriminator", () => {
   const arm = (member: Json, required: string[] = ["t"]) => ({ type: "object", required, properties: { t: member } });
   const judged = (arms: Json[]): boolean => {
     const document: Doc = { components: { schemas: { u: { oneOf: arms } } } };
-    openUnions(document);
+    markUnions(document);
     const union = at(document, "components", "schemas", "u");
     return isJsonObject(union) && Object.hasOwn(union, "discriminator");
   };

@@ -2,7 +2,7 @@
  * HTTP statuses (ATIP-0014 Table T3) and the derived OpenAPI 3.2.1 document (ATIP-0052 1): a pure function of
  * the HTTP catalog, its paths and component schemas in catalog order.
  */
-import { contractComponents, openUnions, rewriteContractRefs, type Wanted } from "./bundle.ts";
+import { contractComponents, markUnions, rewriteContractRefs, type Wanted } from "./bundle.ts";
 import { type Catalog, type CatalogOperation, impliedCodes } from "./catalog.ts";
 import { conditionOf } from "./codes.ts";
 import { type FieldsDeclaration, refName, relaxSchemas, walkRefs } from "./fields.ts";
@@ -291,6 +291,6 @@ export const openApi = (catalog: Catalog): JsonObject => {
     paths,
     components: { schemas },
   };
-  openUnions(document);
+  markUnions(document);
   return document;
 };

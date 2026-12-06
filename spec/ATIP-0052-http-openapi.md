@@ -11,7 +11,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are open components atip.<file>.<def> in a typed profile, no $ref names a published $id, and no collection or root operation is named atip; a client generated from it is fully typed (issue #83)"}
   - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: a tool whose client is generated from the derived document SHOULD keep its own operation schemas free of the keywords a generator cannot type (not, patternProperties, propertyNames in a union, multi-type type arrays, enum of objects or arrays); a checker names each one (issue #83 follow-up)"}
-  - {rev: "2.2", date: "2026-12-06", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: the derived document marks its unions so that a client generated from it accepts a value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown), and the string enums a generator would match inside the arms of every other union are open strings; the StreamItem arms are titled"}
+  - {rev: "2.2", date: "2026-12-06", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: the derived document marks its selector unions so that a generated client reads a selector value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown); enums stay closed and typed and a note names the generator options that keep unknown enum values open; the StreamItem arms are titled"}
 ---
 
 # ATIP-0052: Derived OpenAPI document
@@ -158,10 +158,10 @@ contract's schemas it carries, item 5) of the schemas of the contract version th
      never a failure.
    - **Unions.** A generator matches the arm of a union by what the arm holds, the value of every member included, so a
      document that holds a value a later minor adds (a `binding`, an `effect` or a `kind` this version does not list)
-     matches no arm and is refused, where a caller does not fail it (ATIP-0005 1.1). The document marks its unions so
-     that a client generated from it reads such a value. This applies to every `oneOf` and `anyOf` of `components.schemas`
-     and of an inline schema under `paths`, the contract's and a tool's own alike, after the typed profile:
-     1. **A selector union.** A `oneOf` in a component (at any depth) of two or more arms, each an object (`type:
+     matches no arm and is refused, where a caller does not fail it (ATIP-0005 1.1). The document marks its selector
+     unions so that a generator can read such a selector value as an arm `Unknown`. This applies to every `oneOf` of
+     `components.schemas`, the contract's and a tool's own alike, after the typed profile:
+     **A selector union.** A `oneOf` in a component (at any depth) of two or more arms, each an object (`type:
         "object"`; a `$ref` to another component, or inline), that all declare one member as a string `const` or an `enum`
         of strings, with no string for two arms and with at most one arm that does not require the member, is selected by
         that member, its selector (the member that sorts first when several qualify). It carries a `discriminator`:
@@ -174,14 +174,15 @@ contract's schemas it carries, item 5) of the schemas of the contract version th
         {"type": "string"}}, "additionalProperties": true}`. The selector unions of the contract are `atip.catalog.data`
         (`kind`), `atip.catalog.output` (`kind`), `atip.catalog.constraint` (`rule`), `atip.batch-report.item` (`status`)
         and `atip.stream-line` (`type`); the `<operation>.StreamItem` of a stream is one (`type`). `atip.envelope` is
-        selected by `ok`, a boolean, and a tag is a string: it has no discriminator, and its arms are read by item 2.
-     2. **Every other union.** In a `oneOf` or `anyOf` of two or more schemas besides `null` that item 1 does not mark, every
-        `enum` of strings in its arms, inline or in a component the arms reach through `$ref` (that component is changed
-        wherever it is used), is `{"type": "string"}` with its list kept in `x-atip-enum`.
-     Each only loosens: the document admits every document the published schema admits, and applying them again changes
-     nothing. The arms of a marked union keep their enums: a generator types them and keeps a value it does not know, and
-     reads an object it has no arm for as `Unknown` (or as the default arm), which a client treats as ATIP-0005 1.1 says
-     of that member. A generator that cannot read `discriminator` reads the `oneOf` as it did before.
+        selected by `ok`, a boolean, and a tag is a string: it has no discriminator.
+     Marking only loosens: the document admits every document the published schema admits, and marking again changes
+     nothing. Enums stay closed and typed: the document lists the values this version knows, and a generated client types
+     them. Reading a value a later minor adds to an enum, or a value in an arm of a union that no member selects (the
+     `ok` union, a tool's own), is the generated client's task, which it does with its generator's options; a client
+     treats an `Unknown` arm, or the default arm, as ATIP-0005 1.1 says of that member. A generator that cannot read
+     `discriminator` reads the `oneOf` as it did before.
+     *Note, not a requirement on a product:* swagger_parser 2.4.0 keeps such values open with `unknown_enum_values:
+     preserve`, `unmatched_union_values: preserve` and `unknown_discriminator_values: preserve`.
    - **A view for generating clients.** The document is the view of the contract for a tool that generates a client from
      it, and for nothing else. The schemas of `schema/` stay the contract: a caller that validates an answer validates it
      against them (ATIP-0004 1.1, 2.5), never against these components, which are looser and omit the rules that need

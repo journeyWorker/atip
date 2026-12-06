@@ -5913,7 +5913,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "x-atip-enum": [
+                    "enum": [
                       "UTC",
                       "Asia/Seoul",
                       "Europe/Berlin"
@@ -5926,7 +5926,7 @@
                     "properties": {
                       "$eq": {
                         "type": "string",
-                        "x-atip-enum": [
+                        "enum": [
                           "UTC",
                           "Asia/Seoul",
                           "Europe/Berlin"
@@ -5934,7 +5934,7 @@
                       },
                       "$ne": {
                         "type": "string",
-                        "x-atip-enum": [
+                        "enum": [
                           "UTC",
                           "Asia/Seoul",
                           "Europe/Berlin"
@@ -5944,7 +5944,7 @@
                         "type": "array",
                         "items": {
                           "type": "string",
-                          "x-atip-enum": [
+                          "enum": [
                             "UTC",
                             "Asia/Seoul",
                             "Europe/Berlin"
@@ -6800,7 +6800,7 @@
                   },
                   "valueType": {
                     "default": "string",
-                    "x-atip-enum": [
+                    "enum": [
                       "boolean",
                       "integer",
                       "number",
@@ -6808,8 +6808,7 @@
                       "path",
                       "enum",
                       "json"
-                    ],
-                    "type": "string"
+                    ]
                   }
                 },
                 "required": [
@@ -7374,7 +7373,7 @@
                 "$ref": "#/components/schemas/atip.step.arguments"
               },
               "atip.catalog.jsonType": {
-                "x-atip-enum": [
+                "enum": [
                   "null",
                   "boolean",
                   "object",
@@ -7382,8 +7381,7 @@
                   "number",
                   "string",
                   "integer"
-                ],
-                "type": "string"
+                ]
               },
               "atip.catalog.level": {
                 "enum": [

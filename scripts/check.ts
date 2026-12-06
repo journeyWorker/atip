@@ -1173,49 +1173,10 @@ function discriminateUnions(node: J | undefined, pointer: string, components: JO
   for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"]) asList(node[key]).forEach((child, i) => discriminateUnions(child, `${pointer}/${key}/${i}`, components, home))
   for (const key of ["properties", "patternProperties", "$defs", "dependentSchemas"]) if (isObject(node[key])) for (const [name, child] of Object.entries(node[key] as JO)) discriminateUnions(child, `${pointer}/${key}/${pointerToken(name)}`, components, home)
 }
-/** Every object with a `oneOf` or an `anyOf` list in `value`, outside the data members (`example`, `default`, `enum`, `const`) of a schema; a member of a map of names to schemas is a name. */
-function eachUnion(value: J, visit: (union: JO) => void, named = false): void {
-  if (Array.isArray(value)) return value.forEach((item) => eachUnion(item, visit))
-  if (!isObject(value)) return
-  if (!named && (Array.isArray(value.oneOf) || Array.isArray(value.anyOf))) visit(value)
-  for (const [key, member] of Object.entries(value)) {
-    if (named || !["example", "examples", "default", "enum", "const"].includes(key)) eachUnion(member, visit, !named && ["properties", "patternProperties", "$defs", "schemas", "dependentSchemas"].includes(key))
-  }
-}
-/** The arms of a union that a generator matches by what they hold: not those of a marked union, nor a schema beside `null`. */
-function matchedArms(union: JO): J[] {
-  if ("discriminator" in union) return []
-  return ["oneOf", "anyOf"].flatMap((key) => {
-    const arms = asList(union[key])
-    return arms.filter((arm) => !(isObject(arm) && arm.type === "null" && Object.keys(arm).length === 1)).length >= 2 ? arms : []
-  })
-}
-/** Every string `enum` in the schema `node` an open string, its values kept as `x-atip-enum`. */
-function openEnums(node: J): void {
-  walkSchemas(node as JO, (schema) => {
-    const list = schema.enum
-    if (!Array.isArray(list) || list.length === 0 || !list.every((v) => typeof v === "string")) return
-    delete schema.enum
-    schema["x-atip-enum"] = list
-    schema.type ??= "string"
-  })
-}
-/** The unions of a derived document: a `oneOf` of a component selected by a string member has a `discriminator` (a default arm, `Unknown` when no arm lacks the member); in every other union the string enums its arms reach are open strings. */
-function openUnions(doc: JO): void {
+/** The selector unions of a derived document: a `oneOf` of a component selected by a string member has a `discriminator` (a default arm, `Unknown` when no arm lacks the member). Enums stay closed. */
+function markUnions(doc: JO): void {
   const components = (doc.components as JO | undefined)?.schemas as JO | undefined
-  const root = "#/components/schemas/"
-  if (components !== undefined) for (const name of Object.keys(components).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))) discriminateUnions(components[name], root + pointerToken(name), components, name)
-  const reached = new Set<string>()
-  const reachFrom = (node: J): void =>
-    walkSchemas(node as JO, (schema) => {
-      if (typeof schema.$ref === "string" && schema.$ref.startsWith(root)) reached.add(schema.$ref.slice(root.length))
-    })
-  eachUnion(doc, (union) => matchedArms(union).forEach(reachFrom))
-  if (components !== undefined) {
-    for (const name of reached) if (components[name] !== undefined) reachFrom(components[name]) // the set grows while it is walked
-    for (const name of reached) if (components[name] !== undefined) openEnums(components[name])
-  }
-  eachUnion(doc, (union) => matchedArms(union).forEach(openEnums))
+  if (components !== undefined) for (const name of Object.keys(components).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))) discriminateUnions(components[name], "#/components/schemas/" + pointerToken(name), components, name)
 }
 // ---- the derived OpenAPI 3.2.1 document (ATIP-0052 1) ----
 const ERROR_FRAGMENT: JO = {
@@ -1392,7 +1353,7 @@ function deriveOpenApi(cat: Catalog): JO {
     paths,
     components: { schemas },
   }
-  openUnions(document)
+  markUnions(document)
   return document
 }
 /** The first section in which an OpenAPI document differs from the derivation, as a problem of its own rule. */
