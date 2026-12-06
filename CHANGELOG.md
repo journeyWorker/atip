@@ -12,8 +12,8 @@ versions are at the top.
 - **`authorize` is given a frozen copy.** The `request` it receives (`arguments` and the echoed document included) is a deep copy
   of arrays and plain objects, frozen: a hook that writes to it throws in strict code and changes nothing the handler, a later
   item of a batch or an idempotency fingerprint sees.
-- **The derived OpenAPI document marks its unions, so a generated client accepts a value a later minor adds (ATIP-0052
-  2.2).** A generator (swagger_parser) matches the arm of a `oneOf` or `anyOf` by the values of every member of the arm, so
+- **The derived OpenAPI document marks its unions, so a generated client accepts a value a later minor adds
+  (ATIP-0052@2.2).** A generator (swagger_parser) matches the arm of a `oneOf` or `anyOf` by the values of every member of the arm, so
   `binding: "websocket"` in a `schema` tree answer matched no arm of `atip.catalog.data` and the decode threw (`Expected
   exactly one AtipCatalogData variant. Matches: []`), as did an unknown `effect`, an unknown `valueType` of an argument or
   an unknown enum value in a tool's own union (`sessions.start`). `bundleContract` and `openApi` now apply `openUnions`
@@ -29,8 +29,8 @@ versions are at the top.
 
 ## Crate atip (unreleased)
 
-- **The derived OpenAPI document marks its unions, so a generated client accepts a value a later minor adds (ATIP-0052
-  2.2).** `Catalog::openapi` now opens its unions as `openApi` does in the TypeScript package: a `oneOf` of object arms
+- **The derived OpenAPI document marks its unions, so a generated client accepts a value a later minor adds
+  (ATIP-0052@2.2).** `Catalog::openapi` now opens its unions as `openApi` does in the TypeScript package: a `oneOf` of object arms
   selected by a string `const` or `enum` member (`atip.catalog.data`, `atip.catalog.output`, `atip.catalog.constraint`,
   `atip.batch-report.item`, `atip.stream-line`, a stream's `<operation>.StreamItem`, a tool's own) carries a
   `discriminator` with a default arm (`Unknown`, or the report of an output), and every string `enum` the arms of any other
