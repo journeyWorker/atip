@@ -1158,13 +1158,10 @@ function discriminateUnions(node: J | undefined, pointer: string, components: JO
     const mapping: JO = {}
     found.values.forEach((values, i) => values.forEach((v) => (mapping[v] = to(i))))
     let defaultMapping: string
-    if (found.optional !== undefined) {
-      const arm = arms[found.optional]
-      const own = typeof arm.$ref === "string" ? (components[(arm.$ref as string).slice("#/components/schemas/".length)] as JO) : arm
-      ;(own.properties as JO)[found.member] = { type: "string" }
-      defaultMapping = to(found.optional)
-    } else {
-      arms.push({ title: "Unknown", type: "object", properties: { [found.member]: { type: "string" } }, additionalProperties: true })
+    if (found.optional !== undefined) defaultMapping = to(found.optional)
+    else {
+      const named = found.values.flat().map((v) => v.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|")
+      arms.push({ title: "Unknown", type: "object", required: [found.member], properties: { [found.member]: { type: "string", pattern: `^(?!(?:${named})$)` } }, additionalProperties: true })
       defaultMapping = `${pointer}/oneOf/${arms.length - 1}`
     }
     node.discriminator = { propertyName: found.member, mapping, defaultMapping }
@@ -1173,7 +1170,7 @@ function discriminateUnions(node: J | undefined, pointer: string, components: JO
   for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"]) asList(node[key]).forEach((child, i) => discriminateUnions(child, `${pointer}/${key}/${i}`, components, home))
   for (const key of ["properties", "patternProperties", "$defs", "dependentSchemas"]) if (isObject(node[key])) for (const [name, child] of Object.entries(node[key] as JO)) discriminateUnions(child, `${pointer}/${key}/${pointerToken(name)}`, components, home)
 }
-/** The selector unions of a derived document: a `oneOf` of a component selected by a string member has a `discriminator` (a default arm, `Unknown` when no arm lacks the member). Enums stay closed. */
+/** The selector unions of a derived document: a `oneOf` of a component selected by a string member has a `discriminator`; its default is the arm that lacks the member, else a last arm `Unknown` that requires the member and allows only a string no arm names. No arm is changed; enums stay closed. */
 function markUnions(doc: JO): void {
   const components = (doc.components as JO | undefined)?.schemas as JO | undefined
   if (components !== undefined) for (const name of Object.keys(components).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))) discriminateUnions(components[name], "#/components/schemas/" + pointerToken(name), components, name)

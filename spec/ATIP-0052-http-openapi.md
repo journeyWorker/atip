@@ -11,7 +11,7 @@ revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the OpenAPI 3.2.1 document derived from the HTTP catalog, and how a client finds it, moved from the HTTP binding without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are open components atip.<file>.<def> in a typed profile, no $ref names a published $id, and no collection or root operation is named atip; a client generated from it is fully typed (issue #83)"}
   - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: a tool whose client is generated from the derived document SHOULD keep its own operation schemas free of the keywords a generator cannot type (not, patternProperties, propertyNames in a union, multi-type type arrays, enum of objects or arrays); a checker names each one (issue #83 follow-up)"}
-  - {rev: "2.2", date: "2026-12-06", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: the derived document marks its selector unions so that a generated client reads a selector value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown); enums stay closed and typed and a note names the generator options that keep unknown enum values open; the StreamItem arms are titled"}
+  - {rev: "3.0", date: "2026-12-06", class: major, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: the derived document marks its selector unions so that a generated client reads a selector value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown, which allows only a selector no arm names, so the arms stay exclusive); enums stay closed and typed and a note names the generator options that keep unknown enum values open; the StreamItem arms are titled; the served document of an existing tool no longer equals the derivation (L1.http-openapi), so a major"}
 ---
 
 # ATIP-0052: Derived OpenAPI document
@@ -169,18 +169,24 @@ contract's schemas it carries, item 5) of the schemas of the contract version th
         a component, the JSON pointer `#/components/schemas/<name>/…/oneOf/<index>` of an inline arm, its reference tokens
         escaped as RFC 6901 3 says and percent-encoded as RFC 6901 6 says); `defaultMapping` names the arm that reads a
         document without the selector or with a string no arm names: the arm that does not require the selector, when
-        there is one (an output that is a report has no `kind`), whose selector then is `{"type": "string"}`, and
-        otherwise a last arm added to the `oneOf`, `{"title": "Unknown", "type": "object", "properties": {"<selector>":
-        {"type": "string"}}, "additionalProperties": true}`. The selector unions of the contract are `atip.catalog.data`
+        there is one (an output that is a report has no `kind`; the arm is not changed and no arm is added, since a report
+        without `kind` would match both), and otherwise a last arm added to the `oneOf`, `{"title": "Unknown", "type":
+        "object", "required": ["<selector>"], "properties": {"<selector>": {"type": "string", "pattern": "^(?!(?:<v1>|<v2>|…)$)"}},
+        "additionalProperties": true}`, where `<v1>`, `<v2>`, … are the strings the arms name, in the order of the arms, each
+        with the characters `\ ^ $ . * + ? ( ) [ ] { } |` escaped by a backslash. The members sort by UTF-16 code units, and an arm
+        that is a `$ref` to the component that holds the union is not a selector arm. The selector unions of the contract are `atip.catalog.data`
         (`kind`), `atip.catalog.output` (`kind`), `atip.catalog.constraint` (`rule`), `atip.batch-report.item` (`status`)
         and `atip.stream-line` (`type`); the `<operation>.StreamItem` of a stream is one (`type`). `atip.envelope` is
         selected by `ok`, a boolean, and a tag is a string: it has no discriminator.
-     Marking only loosens: the document admits every document the published schema admits, and marking again changes
-     nothing. Enums stay closed and typed: the document lists the values this version knows, and a generated client types
-     them. Reading a value a later minor adds to an enum, or a value in an arm of a union that no member selects (the
-     `ok` union, a tool's own), is the generated client's task, which it does with its generator's options; a client
-     treats an `Unknown` arm, or the default arm, as ATIP-0005 1.1 says of that member. A generator that cannot read
-     `discriminator` reads the `oneOf` as it did before.
+     Marking changes no arm and no component, and adds one arm only where it is stated above. The document admits every
+     document the published schema admits, each by the one arm that admitted it (the arms of a union stay mutually
+     exclusive for a validator that ignores `discriminator`), and now also an object whose selector no arm names, which
+     the published schema refuses; the document is a view for generating clients and does not validate an answer (the next
+     item). Marking again changes nothing. Enums stay closed and typed: the document lists the values this version knows,
+     and a generated client types them. Reading a value a later minor adds to an enum, or a value in an arm of a union that
+     no member selects (the `ok` union, a tool's own), is the generated client's task, which it does with its generator's
+     options; a client treats an `Unknown` arm, or the default arm, as ATIP-0005 1.1 says of that member. A generator that
+     cannot read `discriminator` reads the `oneOf` as it did before.
      *Note, not a requirement on a product:* swagger_parser 2.4.0 keeps such values open with `unknown_enum_values:
      preserve`, `unmatched_union_values: preserve` and `unknown_discriminator_values: preserve`.
    - **A view for generating clients.** The document is the view of the contract for a tool that generates a client from

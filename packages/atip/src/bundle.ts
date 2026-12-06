@@ -192,7 +192,7 @@ const rewriteEverywhere = (value: Json, wanted: Wanted, named = false): void => 
     if (named || !Object.hasOwn(DATA_MEMBERS, key)) rewriteEverywhere(member, wanted, !named && Object.hasOwn(NAMED_SCHEMAS, key));
 };
 
-/** The title, so the name a generator gives, of the arm that stands for a selector value no arm names. */
+/** The title, so the name a generator gives, of the arm that reads a selector value no arm names. */
 const UNKNOWN = "Unknown";
 
 /** The member of a `oneOf` that selects its arm (ATIP-0052 1.1 item 5, unions). */
@@ -205,6 +205,7 @@ type Selector = {
   readonly optional: number | undefined;
 };
 
+/** Compares strings by UTF-16 code units, the order of `<`; the Rust crate compares `encode_utf16` the same way. */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The strings a property schema allows by a string `const` or a non-empty `enum` of strings; `undefined` for any other schema. */
@@ -273,16 +274,11 @@ const token = (name: string): string => {
   return out;
 };
 
-/** `member` of the arm `arm` (a `$ref` to a component, or inline) as a plain string: the arm that has no selector is the default of the union, and it also reads a selector no arm names. */
-const openMember = (arm: Record<string, Json>, member: string, components: Record<string, Json>): void => {
-  const reference = arm["$ref"];
-  const schema = typeof reference === "string" ? (reference.startsWith(COMPONENTS) ? components[reference.slice(COMPONENTS.length)] : undefined) : arm;
-  const properties = isJsonObject(schema) ? schema["properties"] : undefined;
-  if (isJsonObject(properties)) (properties as Record<string, Json>)[member] = { type: "string" };
-};
+/** `value` as a regular expression (ECMA-262) that matches that string and no other. */
+const exactly = (value: string): string => value.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
 /** The `oneOf` `node`, at `pointer`, marked with its discriminator. */
-const mark = (node: Record<string, Json>, selector: Selector, pointer: string, components: Record<string, Json>): void => {
+const mark = (node: Record<string, Json>, selector: Selector, pointer: string): void => {
   const arms = node["oneOf"] as Array<Record<string, Json>>;
   const target = (index: number, arm: Record<string, Json>): string => (typeof arm["$ref"] === "string" ? arm["$ref"] : `${pointer}/oneOf/${index}`);
   const mapping: Record<string, Json> = {};
@@ -290,12 +286,16 @@ const mark = (node: Record<string, Json>, selector: Selector, pointer: string, c
     for (const value of selector.values[index] as ReadonlyArray<string>) mapping[value] = target(index, arm);
   });
   let defaultMapping: string;
-  if (selector.optional !== undefined) {
-    const arm = arms[selector.optional] as Record<string, Json>;
-    openMember(arm, selector.member, components);
-    defaultMapping = target(selector.optional, arm);
-  } else {
-    arms.push({ title: UNKNOWN, type: "object", properties: { [selector.member]: { type: "string" } }, additionalProperties: true });
+  if (selector.optional !== undefined) defaultMapping = target(selector.optional, arms[selector.optional] as Record<string, Json>);
+  else {
+    const named = selector.values.flat().map(exactly).join("|");
+    arms.push({
+      title: UNKNOWN,
+      type: "object",
+      required: [selector.member],
+      properties: { [selector.member]: { type: "string", pattern: `^(?!(?:${named})$)` } },
+      additionalProperties: true,
+    });
     defaultMapping = `${pointer}/oneOf/${arms.length - 1}`;
   }
   node["discriminator"] = { propertyName: selector.member, mapping, defaultMapping };
@@ -306,7 +306,7 @@ const markIn = (node: Json, pointer: string, components: Record<string, Json>, h
   if (!isJsonObject(node)) return;
   const object = node as Record<string, Json>;
   const found = selectorOf(object, components, home);
-  if (found !== undefined) mark(object, found, pointer, components);
+  if (found !== undefined) mark(object, found, pointer);
   for (const key of SCHEMA_KEYWORDS) if (Object.hasOwn(object, key)) markIn(object[key] as Json, `${pointer}/${token(key)}`, components, home);
   for (const key of LIST_KEYWORDS) {
     const children = object[key];
@@ -321,11 +321,12 @@ const markIn = (node: Json, pointer: string, components: Record<string, Json>, h
 /**
  * The derived document's selector unions marked for a generator (ATIP-0052 1.1 item 5, unions), in place: a `oneOf` in a
  * component whose arms all declare one member as a string `const` or `enum` (its selector) gets a `discriminator`. Each
- * string maps to the arm that names it; an arm without the selector (a report has no `kind`) is the `defaultMapping`, and
- * its selector a plain string; with none, a last arm `Unknown` (the selector as a string, every other member open) is the
- * default, so a value no arm names is read, not refused. A selector that is not a string (`ok`) gives no discriminator: a
- * tag is a string. It only loosens: every document the schema admits stays admitted. Applying it again changes nothing.
- * Enums stay closed and typed: reading an unknown enum value is the generated client's option.
+ * string maps to the arm that names it. The arm that does not require the selector (a report has no `kind`) is the
+ * `defaultMapping`; with none, a last arm `Unknown` is, which requires the selector and allows only a string no arm names,
+ * so that the arms stay mutually exclusive for a validator that ignores `discriminator`. No arm and no component is
+ * changed. It only loosens: every document the schema admits is still admitted, by the one arm that admitted it. Applying
+ * it again changes nothing. A selector that is not a string (`ok`) gives no discriminator: a tag is a string. Enums stay
+ * closed and typed: reading an unknown enum value is the generated client's option.
  */
 export const markUnions = (document: Record<string, Json>): void => {
   const components = isJsonObject(document["components"]) ? (document["components"] as Record<string, Json>)["schemas"] : undefined;

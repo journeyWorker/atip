@@ -4986,9 +4986,13 @@
                   {
                     "title": "Unknown",
                     "type": "object",
+                    "required": [
+                      "type"
+                    ],
                     "properties": {
                       "type": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?!(?:start|event|end)$)"
                       }
                     },
                     "additionalProperties": true
@@ -6956,9 +6960,13 @@
                   {
                     "title": "Unknown",
                     "type": "object",
+                    "required": [
+                      "rule"
+                    ],
                     "properties": {
                       "rule": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?!(?:atLeastOne|exactlyOne|atMostOne|requires|forbids)$)"
                       }
                     },
                     "additionalProperties": true
@@ -7129,9 +7137,13 @@
                   {
                     "title": "Unknown",
                     "type": "object",
+                    "required": [
+                      "kind"
+                    ],
                     "properties": {
                       "kind": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?!(?:tree|collection|operation|schemas|errors|error|warnings|warning)$)"
                       }
                     },
                     "additionalProperties": true
@@ -7584,7 +7596,7 @@
                     "$ref": "#/components/schemas/atip.catalog.fields"
                   },
                   "kind": {
-                    "type": "string"
+                    "const": "report"
                   },
                   "schemaRef": {
                     "$ref": "#/components/schemas/atip.catalog.schemaRef",

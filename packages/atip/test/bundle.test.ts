@@ -244,11 +244,16 @@ test("every selector union of the contract names its arms by the member and ends
       mapping: Object.fromEntries(arms.map(([value, arm]) => [value, component(arm)])),
       defaultMapping: `${component(name)}/oneOf/${distinct.size}`,
     });
-    expect(at(listed, distinct.size), name).toEqual({ title: "Unknown", type: "object", properties: { [member]: { type: "string" } }, additionalProperties: true });
+    const pattern = `^(?!(?:${arms.map(([value]) => value).join("|")})$)`;
+    expect(at(listed, distinct.size), name).toEqual({ title: "Unknown", type: "object", required: [member], properties: { [member]: { type: "string", pattern } }, additionalProperties: true });
+    // a value no arm names is the Unknown arm's alone: its pattern excludes every named one and reads any other
+    const unknown = new RegExp(pattern);
+    expect(arms.map(([value]) => unknown.test(value)).includes(true), name).toBe(false);
+    expect(unknown.test("websocket"), name).toBe(true);
   }
 });
 
-test("an output without kind is the default arm and reads its kind as a string", () => {
+test("an output without kind is the default arm, and no arm of it is changed", () => {
   const document = openedContract();
   const schema = (...path: ReadonlyArray<string>) => at(document, "components", "schemas", ...path);
   expect(schema("atip.catalog.output", "discriminator")).toEqual({
@@ -256,10 +261,10 @@ test("an output without kind is the default arm and reads its kind as a string",
     mapping: { report: component("atip.catalog.outputReport"), stream: component("atip.catalog.outputStream"), artifact: component("atip.catalog.outputArtifact") },
     defaultMapping: component("atip.catalog.outputReport"),
   });
+  // no Unknown arm: a report without kind would match it as well as the report
   expect(at(schema("atip.catalog.output", "oneOf"), 2)).toEqual({ $ref: component("atip.catalog.outputArtifact") });
   expect(() => at(schema("atip.catalog.output", "oneOf"), 3)).toThrow();
-  expect(schema("atip.catalog.outputReport", "properties", "kind")).toEqual({ type: "string" });
-  expect(schema("atip.catalog.outputStream", "properties", "kind")).toEqual({ const: "stream" });
+  for (const [arm, kind] of [["outputReport", "report"], ["outputStream", "stream"], ["outputArtifact", "artifact"]] as const) expect(schema(`atip.catalog.${arm}`, "properties", "kind"), arm).toEqual({ const: kind });
 });
 
 test("the envelope is selected by a boolean and gets no discriminator", () => {
@@ -326,6 +331,34 @@ test("arms that no string member selects get no discriminator", () => {
   expect(judged([arm({ const: "a" }, []), arm({ const: "b" }, [])]), "two arms may lack it: which is the default?").toBe(false);
   expect(judged([arm({ const: "a" })]), "one arm is not a union").toBe(false);
   expect(judged([arm({ const: "a" }), { type: "string" }]), "an arm that is not an object").toBe(false);
+});
+test("the selector is the member that sorts first by UTF-16 code units", () => {
+  // U+10000 is the surrogates D800 DC00 in UTF-16, which sort before U+FF5E; in UTF-8 it sorts after (the Rust crate agrees)
+  const arm = (tag: string) => ({ type: "object", required: ["\uFF5E", "\u{10000}"], properties: { "\uFF5E": { const: tag }, "\u{10000}": { const: tag } } });
+  const document: Doc = { components: { schemas: { u: { oneOf: [arm("a"), arm("b")] } } } };
+  markUnions(document);
+  expect(at(document, "components", "schemas", "u", "discriminator", "propertyName")).toBe("\u{10000}");
+});
+
+test("an arm that refers to its own component is no selector arm", () => {
+  const arm = (tag: string) => ({ type: "object", required: ["t"], properties: { t: { const: tag } } });
+  const own: Doc = { components: { schemas: { x: { oneOf: [{ $ref: component("x") }, arm("b")] } } } };
+  markUnions(own);
+  expect(() => at(own, "components", "schemas", "x", "discriminator")).toThrow();
+  const other: Doc = { components: { schemas: { x: { oneOf: [{ $ref: component("y") }, arm("b")] }, y: arm("a") } } };
+  markUnions(other);
+  expect(at(other, "components", "schemas", "x", "discriminator", "propertyName")).toBe("t");
+});
+
+test("the names an Unknown arm excludes are escaped in its pattern", () => {
+  const arm = (tag: string) => ({ type: "object", required: ["t"], properties: { t: { const: tag } } });
+  const document: Doc = { components: { schemas: { x: { oneOf: [arm("a.b"), arm("c|d")] } } } };
+  markUnions(document);
+  const pattern = at(document, "components", "schemas", "x", "oneOf", 2, "properties", "t", "pattern");
+  expect(pattern).toBe(String.raw`^(?!(?:a\.b|c\|d)$)`);
+  const unknown = new RegExp(String(pattern));
+  expect(["a.b", "c|d"].map((value) => unknown.test(value))).toEqual([false, false]);
+  expect(["aXb", "c", "d", "websocket"].map((value) => unknown.test(value))).toEqual([true, true, true, true]);
 });
 
 test("the derived stream item of a tool is marked by its inline arms", () => {

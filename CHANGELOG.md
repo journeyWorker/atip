@@ -13,28 +13,34 @@ versions are at the top.
   of arrays and plain objects, frozen: a hook that writes to it throws in strict code and changes nothing the handler, a later
   item of a batch or an idempotency fingerprint sees.
 - **The derived OpenAPI document marks its selector unions, so a generated client reads a selector value a later minor adds
-  (ATIP-0052@2.2).** A generator (swagger_parser) matches the arm of a `oneOf` by the values of every member of the arm, so
-  `binding: "websocket"` in a `schema` tree answer matched no arm of `atip.catalog.data` and the decode threw (`Expected
-  exactly one AtipCatalogData variant. Matches: []`). `bundleContract` and `openApi` now apply `markUnions` (exported from
-  `bundle.ts`): a `oneOf` in a component whose arms are objects that all declare one member as a string `const` or `enum`
-  gets a `discriminator` (`atip.catalog.data` by `kind`, `atip.catalog.output` by `kind`, `atip.catalog.constraint` by
-  `rule`, `atip.batch-report.item` by `status`, `atip.stream-line` by `type`, a stream's `<operation>.StreamItem` by `type`,
-  and a tool's own such unions); a value no arm names reads as a last arm `Unknown` (the selector as a string, the rest
-  open), and the arm of an output that has no `kind` (a report) is the default of its union, its `kind` a plain string.
-  Enums stay closed and typed; a value a later minor adds to one is for the generated client to keep open with its
-  generator's options (swagger_parser: `unknown_enum_values`, `unmatched_union_values`, `unknown_discriminator_values`
-  set to `preserve`). The arms of a `<operation>.StreamItem` are titled `Start`, `Event` and `End`. The recorded OpenAPI
-  documents of `examples/http` changed, and the hosted schemas did not.
+  (ATIP-0052@3.0, a major revision).** A generator (swagger_parser) matches the arm of a `oneOf` by the values of every
+  member of the arm, so `binding: "websocket"` in a `schema` tree answer matched no arm of `atip.catalog.data` and the decode
+  threw (`Expected exactly one AtipCatalogData variant. Matches: []`). `bundleContract` and `openApi` now apply
+  `markUnions` (exported from `bundle.ts`): a `oneOf` in a component whose arms are objects that all declare one member as a
+  string `const` or `enum` gets a `discriminator` (`atip.catalog.data` by `kind`, `atip.catalog.output` by `kind`,
+  `atip.catalog.constraint` by `rule`, `atip.batch-report.item` by `status`, `atip.stream-line` by `type`, a stream's
+  `<operation>.StreamItem` by `type`, and a tool's own such unions). Its default is the arm that lacks the selector (an
+  output that is a report has no `kind`), else a last arm `Unknown` that requires the selector and allows only a string no
+  arm names (a `pattern` that excludes the names), so the arms stay mutually exclusive for a validator that ignores
+  `discriminator`. No arm and no component is changed. Enums stay closed and typed; a value a later minor adds to one is for
+  the generated client to keep open with its generator's options (swagger_parser: `unknown_enum_values`,
+  `unmatched_union_values`, `unknown_discriminator_values` set to `preserve`). The arms of a `<operation>.StreamItem` are
+  titled `Start`, `Event` and `End`. A tool that serves a recorded `openapi.json` must record it again: the checker compares
+  the served document with the derivation (L1.http-openapi). The recorded OpenAPI documents of `examples/http` changed, and
+  the hosted schemas did not.
 
 ## Crate atip (unreleased)
 
 - **The derived OpenAPI document marks its selector unions, so a generated client reads a selector value a later minor adds
-  (ATIP-0052@2.2).** `Catalog::openapi` now marks its unions as `openApi` does in the TypeScript package: a `oneOf` of
-  object arms selected by a string `const` or `enum` member (`atip.catalog.data`, `atip.catalog.output`,
+  (ATIP-0052@3.0, a major revision).** `Catalog::openapi` now marks its unions as `openApi` does in the TypeScript package: a
+  `oneOf` of object arms selected by a string `const` or `enum` member (`atip.catalog.data`, `atip.catalog.output`,
   `atip.catalog.constraint`, `atip.batch-report.item`, `atip.stream-line`, a stream's `<operation>.StreamItem`, a tool's
-  own) carries a `discriminator` with a default arm (`Unknown`, or the report of an output). Enums stay closed and typed.
-  The arms of a `StreamItem` are titled `Start`, `Event` and `End`. The recorded `examples/http` documents changed; the
-  embedded schemas did not.
+  own) carries a `discriminator`; its default is the arm that lacks the selector (a report), else a last arm `Unknown` that
+  requires the selector and allows only a string no arm names, so the arms stay mutually exclusive for a validator that
+  ignores `discriminator`. No arm and no component is changed. Enums stay closed and typed. The arms of a `StreamItem` are
+  titled `Start`, `Event` and `End`. A tool that serves a recorded `openapi.json` must record it again: the checker compares
+  the served document with the derivation (L1.http-openapi). The recorded `examples/http` documents changed; the embedded
+  schemas did not.
 
 ## TypeScript 0.4.4 (2026-12-05)
 

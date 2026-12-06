@@ -4,6 +4,7 @@
 
 ## Major changes
 
+- 2026-12-06 · ATIP-0052@3.0 · 1.1 item 5: the derived document marks its selector unions so that a generated client reads a selector value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown, which allows only a selector no arm names, so the arms stay exclusive); enums stay closed and typed and a note names the generator options that keep unknown enum values open; the StreamItem arms are titled; the served document of an existing tool no longer equals the derivation (L1.http-openapi), so a major (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0001@2.0 · the rule that `meta.operation` on `OPERATION_REQUIRED` is the collection name the request named says "At L1": a collection is part of the operation ids (author atip-COL; reviewer Spec2Review; decision decisions/D63-level-is-per-sentence.md)
 - 2026-12-05 · ATIP-0002@3.0 · `received` is only for a tool's own refusal of a value it knows holds no secret; the refusals of input validation, framing and the binding carry none (ATIP-0006 1.1) (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0002@2.0 · a CLI batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `"/<index>"` of the first such element, no longer `""`; a document that is neither an object nor an array keeps `""` (author atip-COL; reviewer Pr86Review; decision decisions/D66-batch-element-field.md)
@@ -96,7 +97,6 @@
 
 ## Minor changes
 
-- 2026-12-06 · ATIP-0052@2.2 · 1.1 item 5: the derived document marks its selector unions so that a generated client reads a selector value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown); enums stay closed and typed and a note names the generator options that keep unknown enum values open; the StreamItem arms are titled (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0002@2.1 · 4.3: the reserved reason BODY_TIMEOUT of INPUT_INVALID, for a request body not complete within the time a server bounds it (ATIP-0038 2.1) (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0004@3.1 · 2.5.1: the site serves a copy of each published schema at its $id, and no client depends on it; the derived OpenAPI document (ATIP-0052) carries the contract's schemas it names as components, a client-generation view beside the published schemas (issue #83) (author atip-COL; reviewer Pr86Review)
 - 2026-12-05 · ATIP-0009@1.1 · the table of levels is spec/LEVELS.md, generated from the x-level headers and the sentences that say "At Lx"; the prose columns of the core's former table (what each level adds on each binding) are dropped, since the generated table lists the specifications and sentences of each level; the sentence that levels are cumulative moved here from the core, and 1.2 and 2.1 to 2.3 name the generated table (author atip-COL; reviewer Pr86Review; decision decisions/D63-level-is-per-sentence.md)
