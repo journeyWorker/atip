@@ -20,7 +20,7 @@
     "subjects": [],
     "scenarios": {},
     "reviewedScenarios": [],
-    "inputsDigest": "26862aa07c01c1d8266d847ff748df3588bce5f19809bf4e9a22b89fbefabad5"
+    "inputsDigest": "43c63d0b68f10059be6b4ac820a2b11391fe77f872b034ea042c67bdde1bf1c1"
   },
   "x-checkRun": {
     "command": "atip check --bin atip --fixture crates/atip-check/tests/self/atip.fixture.json --level L2 --deep",
