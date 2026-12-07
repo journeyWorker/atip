@@ -1,5 +1,8 @@
 {
   "hand-tables": {
+    "decisions/D11-revision-1-questions.md": 1,
+    "decisions/D12-revision-2-questions.md": 1,
+    "decisions/D16-revision-3-questions.md": 1,
     "docs/MAP.md": 1,
     "docs/rust-coding-rules.md": 1
   },
