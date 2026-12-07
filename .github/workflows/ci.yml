@@ -208,7 +208,9 @@ jobs:
         with:
           node-version: "24"
 
+      # The root workspace lockfile: scripts/validate.sh, run by the tests, uses the root node_modules/.bin.
       - name: bun install --frozen-lockfile
+        working-directory: .
         run: bun install --frozen-lockfile
 
       - name: typecheck (tsc --noEmit, the type tests included)

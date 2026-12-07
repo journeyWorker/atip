@@ -1,8 +1,10 @@
 {
   "name": "atip-workspace",
   "private": true,
-  "workspaces": {
-    "packages": ["packages/*", "site"],
-    "catalog": {}
+  "workspaces": ["packages/*", "site"],
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
   }
 }
