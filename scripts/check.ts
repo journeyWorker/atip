@@ -18,7 +18,7 @@
 // Every document is read through zod, as `z.fromJSONSchema` reads the schemas of schema/ with their cross-file `$ref`s
 // bundled (`rewrite` first puts each schema into a form zod reads as the draft does), then through the semantic
 // rules. The schemas stay in the zod-readable subset (no if/then/else, unevaluated*, dependent*).
-import { z } from "../packages/atip/node_modules/zod/index.js"
+import { z } from "zod"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join, relative } from "node:path"

@@ -1,5 +1,5 @@
 # The atip/2 contract's Rust pieces: `atip` (the shared crate a tool links), `atip-check` (the checker, `atip check`) and `atip-probe` (unpublished: proves the default features link no JSON Schema validator),
-# next to the spec and its schemas. `scripts/regex-parity` is the cross-engine pattern check of the spec.
+# next to the spec and its schemas. `crates/regex-parity` is the cross-engine pattern check of the spec.
 #
 # Releases are tagged per crate and independently of the spec: `atip-crate-v0.x.y` publishes `atip` to crates.io
 # (.github/workflows/publish-crate.yml), `atip-check-v0.x.y` publishes `atip-check` to crates.io and the `atip` binary to
@@ -11,7 +11,7 @@ members = [
     "crates/atip",
     "crates/atip-check",
     "crates/atip-probe",
-    "scripts/regex-parity",
+    "crates/regex-parity",
 ]
 
 [workspace.package]

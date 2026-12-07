@@ -1,0 +1,8 @@
+{
+  "name": "atip-workspace",
+  "private": true,
+  "workspaces": {
+    "packages": ["packages/*", "site"],
+    "catalog": {}
+  }
+}
