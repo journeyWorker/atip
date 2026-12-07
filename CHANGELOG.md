@@ -3,6 +3,14 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
+## Crate atip (unreleased)
+
+- **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The crate no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
+
+## Checker atip-check (unreleased)
+
+- **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The checker no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
+
 ## TypeScript 0.5.0 (2026-12-06)
 
 - **A stream is observed exactly once, however it ends.** `observe` was told only when the loop that sends a stream's events
