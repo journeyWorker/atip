@@ -1,4 +1,4 @@
-// The status of this repository, on the shared status schema (scripts/schemas/status.schema.json, owned by effectrum).
+// The status of this repository, on the shared status schema (docs/schemas/status.schema.json, owned by effectrum and pinned via pack-docs pin).
 //
 //   bun scripts/status.ts --write     collect, then render: writes spec/status.json and spec/STATUS.md from the specifications,
 //                                     MINORS.md, the manifests, the canon section and the run of the checker that the file holds.
@@ -25,8 +25,7 @@ import { type JO, type Json, validate } from "./specs.ts"
 const repo = join(import.meta.dir, "..")
 const statusFile = "spec/status.json"
 const pageFile = "spec/STATUS.md"
-const schemaFile = "scripts/schemas/status.schema.json"
-const schemaSourceFile = "scripts/schemas/status.schema.source"
+const schemaFile = "docs/schemas/status.schema.json"
 const minorsFile = "spec/MINORS.md"
 const cargoFile = "Cargo.toml"
 const npmFile = "packages/atip/package.json"
@@ -492,10 +491,7 @@ function differences(path: string, stored: unknown, fresh: unknown, out: string[
 /** The problems of the committed files, each a line; empty when they are what a fresh run would write. Needs no canon and no build. */
 function check(): string[] {
   const shown = 10
-  const source = read(schemaSourceFile)
-  const wanted = /^sha256: ([0-9a-f]{64})$/m.exec(source)?.[1]
   const schemaText = read(schemaFile)
-  if (wanted !== sha256(schemaText)) return [`${schemaFile}: is not the copy ${schemaSourceFile} names (sha256 ${wanted}); copy it again from the pinned commit`]
   if (!existsSync(join(repo, statusFile))) return [`${statusFile}: is missing; ${regenerate}`]
   const stored = JSON.parse(read(statusFile)) as Status
   const errors: string[] = []

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://github.com/KantoRegion/skills/skills/document-standard/schemas/pins.schema.json",
+  "schemaVersion": 1,
+  "pins": [
+    {
+      "id": "status",
+      "file": "status.schema.json",
+      "repo": "KantoRegion/effectrum",
+      "path": "spec/status.schema.json",
+      "commit": "1fd3e73682fdb4fd3cfbb703e6d3b45694fb76c1",
+      "sha256": "8e0d11706d9546d1da74f3ae8676457b3e4bb7aeff8d121aacc53d0ff6b7fa00"
+    }
+  ]
+}
