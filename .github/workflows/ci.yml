@@ -41,8 +41,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
@@ -63,19 +63,19 @@ jobs:
         uses: ./.github/actions/setup-rust
 
       - name: Install Bun
+        id: setup-bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: packages/atip/package.json
 
-      - name: Cache cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: atip-ci-${{ matrix.os }}-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Cache Rust
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Report cache hit
+        run: |
+          echo "rust-cache-hit=${{ steps.rust-cache.outputs.cache-hit }}"
+          echo "bun-cache-hit=${{ steps.setup-bun.outputs.cache-hit }}"
 
       - name: cargo fetch --locked
         run: cargo fetch --locked
@@ -121,14 +121,15 @@ jobs:
       - name: Install Rust
         uses: ./.github/actions/setup-rust
 
-      - name: Cache cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Cache Rust
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-          key: atip-deny-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          cache-targets: false
+          cache-bin: false
+
+      - name: Report cache hit
+        run: echo "rust-cache-hit=${{ steps.rust-cache.outputs.cache-hit }}"
 
       - name: Install cargo-deny
         run: |
@@ -164,15 +165,14 @@ jobs:
           rustup toolchain install "$msrv" --profile minimal
           echo "MSRV=$msrv" >> "$GITHUB_ENV"
 
-      - name: Cache cargo (msrv)
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Cache Rust (msrv)
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: atip-msrv-cargo-${{ env.MSRV }}-${{ hashFiles('Cargo.lock', 'crates/atip/Cargo.toml') }}
+          key: msrv-${{ env.MSRV }}
+
+      - name: Report cache hit
+        run: echo "rust-cache-hit=${{ steps.rust-cache.outputs.cache-hit }}"
 
       # The library with its default features (no `validate`: what a tool that only describes itself links), then with
       # `validate`, then its tests, which turn `validate` on through the crate's own dev-dependency.
@@ -196,15 +196,12 @@ jobs:
       - name: Install Rust
         uses: ./.github/actions/setup-rust
 
-      - name: Cache cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: atip-self-check-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Cache Rust
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Report cache hit
+        run: echo "rust-cache-hit=${{ steps.rust-cache.outputs.cache-hit }}"
 
       - name: cargo build --release
         run: cargo build --release --locked -p atip-check --bin atip
@@ -225,15 +222,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Bun
+        id: setup-bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: packages/atip/package.json
 
-      - name: Cache Bun
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: atip-ts-bun-${{ hashFiles('packages/atip/bun.lock') }}
+      - name: Report cache hit
+        run: echo "bun-cache-hit=${{ steps.setup-bun.outputs.cache-hit }}"
 
       # A Node for the smoke step (the package's `engines` floor is 22; this is the current LTS): Node and Bun load the
       # same dist/.
