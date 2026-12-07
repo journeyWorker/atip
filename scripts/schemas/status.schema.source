@@ -1,9 +1,0 @@
-# The copy of the shared status schema next to this note (status.schema.json), byte for byte.
-# Owned by effectrum; take a new one by changing the commit, copying the file from it and its sha256 here.
-# scripts/status.ts --check refuses a copy whose sha256 is not the one below.
-repository: KantoRegion/effectrum
-commit: 1fd3e73682fdb4fd3cfbb703e6d3b45694fb76c1
-path: spec/status.schema.json
-url: https://github.com/KantoRegion/effectrum/blob/1fd3e73682fdb4fd3cfbb703e6d3b45694fb76c1/spec/status.schema.json
-schemaVersion: 2
-sha256: 8e0d11706d9546d1da74f3ae8676457b3e4bb7aeff8d121aacc53d0ff6b7fa00
