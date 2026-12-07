@@ -58,17 +58,18 @@
   },
   "devDependencies": {
     "@effect/tsgo": "^0.74.2",
-    "@types/bun": "1.4.4",
-    "@types/node": "24.19.2",
-    "effect": "4.1.1",
+    "@types/bun": "^1.4.4",
+    "@types/node": "^24.19.2",
+    "effect": "^4.1.1",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
-    "typescript": "7.0.2"
+    "typescript": "^7.0.2"
   },
   "peerDependencies": {
     "effect": "^4.1.1"
   },
   "engines": {
     "node": ">=22.2.0"
-  }
+  },
+  "packageManager": "bun@1.4.4"
 }
