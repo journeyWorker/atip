@@ -1,0 +1,6 @@
+schema: agent-packs/1
+packs:
+  docs:
+    version: 2.0.0
+    config:
+      baseline: .docs-baseline.json

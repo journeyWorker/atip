@@ -1,0 +1,9 @@
+{
+  "hand-tables": {
+    "docs/MAP.md": 1,
+    "docs/rust-coding-rules.md": 1
+  },
+  "schema": {
+    "docs/atip.cli.json": 3
+  }
+}
