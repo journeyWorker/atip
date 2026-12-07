@@ -1,4 +1,6 @@
 {
+  "$schema": "../registries.schema.json",
+  "schemaVersion": 1,
   "registry": "meta-members",
   "title": "Members of `meta`",
   "source": {
