@@ -1,0 +1,17 @@
+schema: agent-packs/1
+packs:
+  docs:
+    version: 2.0.0
+    config:
+      include:
+        - docs/**/*.json
+        - docs/**/*.jsonl
+        - decisions/decisions.json
+        - spec/registries/*.json
+      exclude:
+        - "**/*.schema.json"
+      baseline: .docs-baseline.json
+  writing:
+    version: 1.1.1
+    config:
+      baseline: .writing-baseline.json
