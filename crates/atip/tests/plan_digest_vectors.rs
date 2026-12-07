@@ -97,8 +97,7 @@ fn a_plan_of_the_crates_own_type_has_the_same_digest_for_every_vector() {
 }
 
 #[test]
-fn an_integer_beyond_the_safe_range_is_refused_and_its_string_is_the_vectors_form(
-) {
+fn an_integer_beyond_the_safe_range_is_refused_and_its_string_is_the_vectors_form() {
     let document = vector("large-integers-as-strings.json");
     assert_eq!(
         document["plan"]["inputs"]["since"], "12345678901234567890",
