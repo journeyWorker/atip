@@ -8,7 +8,15 @@ import { SAFE_INTEGER, type ValueType } from "./operation.ts";
 
 const NUMERIC = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"];
 const STRING = ["minLength", "maxLength", "pattern"];
-const STRUCTURAL = ["type", "enum", "const", "properties", "required", "additionalProperties", "items"];
+const STRUCTURAL = [
+  "type",
+  "enum",
+  "const",
+  "properties",
+  "required",
+  "additionalProperties",
+  "items",
+];
 const ANNOTATIONS = ["title", "description", "$comment", "format"];
 
 const PROFILE: Readonly<Record<ValueType, ReadonlyArray<string>>> = {
@@ -27,9 +35,29 @@ const rank = (key: string): number => (ORDER.includes(key) ? ORDER.indexOf(key) 
 
 /** A domain of a scalar value type with its keywords in the one order; a `json` domain stands as written. */
 export const orderedDomain = (valueType: ValueType, domain: JsonObject): JsonObject =>
-  valueType === "json" ? domain : Object.fromEntries(Object.entries(domain).toSorted(([a], [b]) => rank(a) - rank(b)));
+  valueType === "json"
+    ? domain
+    : Object.fromEntries(Object.entries(domain).toSorted(([a], [b]) => rank(a) - rank(b)));
 
-const SINGLE_ESCAPES = new Set(["(", ")", "*", "+", "-", ".", "?", "[", "\\", "]", "^", "n", "r", "t", "{", "|", "}"]);
+const SINGLE_ESCAPES = new Set([
+  "(",
+  ")",
+  "*",
+  "+",
+  "-",
+  ".",
+  "?",
+  "[",
+  "\\",
+  "]",
+  "^",
+  "n",
+  "r",
+  "t",
+  "{",
+  "|",
+  "}",
+]);
 const CATEGORY = /^(L[lmotu]?|M[cen]?|N[dlo]?|P[cdefios]?|Z[lps]?|S[ckmo]?|C[cfno]?)$/;
 
 class PatternProblem extends Error {}
@@ -68,7 +96,8 @@ const patternBodyProblem = (body: string): string | undefined => {
       return true;
     }
     if (c === undefined || c === "-" || c === "[" || c === "]") return false;
-    if ((c === "&" || c === "~") && cps[i + 1] === c) fail(`${c}${c} in a character class (a set operation in Rust)`);
+    if ((c === "&" || c === "~") && cps[i + 1] === c)
+      fail(`${c}${c} in a character class (a set operation in Rust)`);
     i++;
     return true;
   };
@@ -150,28 +179,50 @@ const patternBodyProblem = (body: string): string | undefined => {
 };
 
 /** Why a domain leaves the profile of its value type (ATIP-0020 2 and 3, ATIP-0019 2), or `undefined`. */
-export const domainProblem = (valueType: ValueType, domain: JsonObject, nested = false): string | undefined => {
+export const domainProblem = (
+  valueType: ValueType,
+  domain: JsonObject,
+  nested = false,
+): string | undefined => {
   for (const [key, value] of Object.entries(domain)) {
     if (ANNOTATIONS.includes(key)) continue;
-    if (!PROFILE[valueType].includes(key)) return `the domain keyword ${key} is outside the profile of a ${valueType} argument (ATIP-0020 2)`;
+    if (!PROFILE[valueType].includes(key))
+      return `the domain keyword ${key} is outside the profile of a ${valueType} argument (ATIP-0020 2)`;
     if (key === "pattern") {
       const pattern = String(value);
-      const body = pattern.length >= 2 && pattern.startsWith("^") && pattern.endsWith("$") ? pattern.slice(1, -1) : undefined;
+      const body =
+        pattern.length >= 2 && pattern.startsWith("^") && pattern.endsWith("$")
+          ? pattern.slice(1, -1)
+          : undefined;
       const problem = body === undefined ? "is not ^…$" : patternBodyProblem(body);
       if (problem !== undefined) return `the pattern ${pattern} ${problem} (ATIP-0020 3)`;
     }
-    if (NUMERIC.includes(key) && (typeof value !== "number" || !Number.isFinite(value))) return `${key} is no finite number (ATIP-0019 2)`;
-    if (key === "multipleOf" && !((value as number) > 0)) return "multipleOf is positive (ATIP-0020 2)";
-    if (valueType === "integer" && NUMERIC.includes(key) && key !== "multipleOf" && Math.abs(value as number) > SAFE_INTEGER)
+    if (NUMERIC.includes(key) && (typeof value !== "number" || !Number.isFinite(value)))
+      return `${key} is no finite number (ATIP-0019 2)`;
+    if (key === "multipleOf" && !((value as number) > 0))
+      return "multipleOf is positive (ATIP-0020 2)";
+    if (
+      valueType === "integer" &&
+      NUMERIC.includes(key) &&
+      key !== "multipleOf" &&
+      Math.abs(value as number) > SAFE_INTEGER
+    )
       return `the integer bound ${key} ${String(value)} is outside ±(2^53-1) (ATIP-0019 2)`;
-    if ((key === "enum" || key === "const") && [value].flat().some((item) => typeof item === "object" && item !== null))
+    if (
+      (key === "enum" || key === "const") &&
+      [value].flat().some((item) => typeof item === "object" && item !== null)
+    )
       return `${key} takes scalar values only (ATIP-0020 2)`;
     if (valueType === "json" && !nested && key === "properties" && isJsonObject(value))
       for (const child of Object.values(value)) {
         const problem = isJsonObject(child) ? domainProblem("json", child, true) : undefined;
         if (problem !== undefined) return problem;
       }
-    if (valueType === "json" && (key === "items" || key === "additionalProperties") && isJsonObject(value)) {
+    if (
+      valueType === "json" &&
+      (key === "items" || key === "additionalProperties") &&
+      isJsonObject(value)
+    ) {
       const problem = domainProblem("json", value, true);
       if (problem !== undefined) return problem;
     }

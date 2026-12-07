@@ -37,7 +37,8 @@ export const suggest = (
   const close: Array<{ readonly candidate: string; readonly d: number }> = [];
   for (const candidate of candidates) {
     const bound = destructive.has(candidate) ? 1 : 2;
-    if (received.length >= 3 && candidate.startsWith(received)) close.push({ candidate, d: candidate.length - received.length });
+    if (received.length >= 3 && candidate.startsWith(received))
+      close.push({ candidate, d: candidate.length - received.length });
     else if (Math.abs(candidate.length - received.length) <= bound) {
       const d = distance(received, candidate);
       if (d <= bound) close.push({ candidate, d });

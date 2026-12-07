@@ -4,7 +4,16 @@
 import { strict as assert } from "node:assert";
 import { Effect, Schema } from "effect";
 import { z } from "zod";
-import { defineCollection, defineError, defineOperation, defineTool, fetchHandler, mcpHandler, report, runCli } from "@journeykit/atip";
+import {
+  defineCollection,
+  defineError,
+  defineOperation,
+  defineTool,
+  fetchHandler,
+  mcpHandler,
+  report,
+  runCli,
+} from "@journeykit/atip";
 import { reserved as effectReserved } from "@journeykit/atip/effect";
 import { envelopeProblems, schemaAnswerProblems } from "@journeykit/atip/validate";
 import { reserved as zodReserved } from "@journeykit/atip/zod";
@@ -28,10 +37,19 @@ const membersGet = defineOperation(
     examples: [{ id: "7" }],
   },
   (args) =>
-    args.id === "7" ? Effect.succeed({ id: "7", name: "Ada" }) : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
+    args.id === "7"
+      ? Effect.succeed({ id: "7", name: "Ada" })
+      : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
 );
 
-const acme = defineTool({ name: "acme", version: "1.0.0", level: "L1", surface: "v1", collections: [members], operations: [membersGet] });
+const acme = defineTool({
+  name: "acme",
+  version: "1.0.0",
+  level: "L1",
+  surface: "v1",
+  collections: [members],
+  operations: [membersGet],
+});
 
 let stdout = "";
 const io = {
@@ -77,8 +95,13 @@ assert.deepEqual(
   listed.result.tools.map((tool) => tool.name),
   ["read"],
 );
-assert.deepEqual(listed.result.tools[0].inputSchema.properties.operation.enum, ["members.get", "schema"]);
-console.log(`smoke: ${typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`} ok`);
+assert.deepEqual(listed.result.tools[0].inputSchema.properties.operation.enum, [
+  "members.get",
+  "schema",
+]);
+console.log(
+  `smoke: ${typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`} ok`,
+);
 
 // The same tool in Effect Schema, with reserved arguments from @journeykit/atip/effect: the same answers.
 const effectAcme = defineTool({
@@ -99,7 +122,9 @@ const effectAcme = defineTool({
         examples: [{ id: "7" }],
       },
       (args) =>
-        args.id === "7" ? Effect.succeed({ id: "7", name: "Ada" }) : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
+        args.id === "7"
+          ? Effect.succeed({ id: "7", name: "Ada" })
+          : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
     ),
   ],
 });
@@ -109,4 +134,6 @@ assert.deepEqual(JSON.parse(stdout).data, { id: "7", name: "Ada" });
 stdout = "";
 assert.equal(await runCli(effectAcme, ["members", "get", "8", "--json"], io), 2);
 assert.equal(JSON.parse(stdout).error.code, "MEMBER_NOT_FOUND");
-console.log(`smoke (Effect Schema): ${typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`} ok`);
+console.log(
+  `smoke (Effect Schema): ${typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`} ok`,
+);

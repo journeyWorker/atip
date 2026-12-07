@@ -5,19 +5,43 @@
  * statuses) comes from the package.
  */
 import { z } from "zod";
-import { defineOperation, type IdempotencyStore, type JsonSchema, report, stream, type Tool } from "../src/index.ts";
+import {
+  defineOperation,
+  type IdempotencyStore,
+  type JsonSchema,
+  report,
+  stream,
+  type Tool,
+} from "../src/index.ts";
 import { jsonArgument, pathArgument, reserved, sharedArgument } from "../src/zod.ts";
-import { type AcmeWorld, acmeOperations, acmeTool, DAY, FIELDS, KEBAB_NAME, newWorld, ONE_LINE, reservedTags, SORT_HELP } from "./acme-common.ts";
+import {
+  type AcmeWorld,
+  acmeOperations,
+  acmeTool,
+  DAY,
+  FIELDS,
+  KEBAB_NAME,
+  newWorld,
+  ONE_LINE,
+  reservedTags,
+  SORT_HELP,
+} from "./acme-common.ts";
 import { acmeSchemas } from "./acme-schemas.ts";
 
 export { type AcmeWorld, newWorld } from "./acme-common.ts";
 
-const team = sharedArgument("team", z.string().meta({ description: "The team", cli: { short: "t" } }));
+const team = sharedArgument(
+  "team",
+  z.string().meta({ description: "The team", cli: { short: "t" } }),
+);
 const limit = (maximum?: number) =>
   (maximum === undefined ? z.int().min(1) : z.int().min(1).max(maximum))
     .default(50)
     .meta({ description: "Return at most this many items", cli: { valueName: "N" } });
-const sort = z.array(z.string()).optional().meta({ description: SORT_HELP, cli: { commaList: true } });
+const sort = z
+  .array(z.string())
+  .optional()
+  .meta({ description: SORT_HELP, cli: { commaList: true } });
 
 /** The output schemas of an operation, and one of them by name. */
 const S = (id: string): Record<string, JsonSchema> => acmeSchemas[id] ?? {};
@@ -37,9 +61,20 @@ export const operations = (world: AcmeWorld) => {
             .min(0)
             .max(2)
             .default(0)
-            .meta({ description: "Print more detail per step: 1 adds timings, 2 adds commands (at most 2)", cli: { short: "v", count: true } }),
+            .meta({
+              description:
+                "Print more detail per step: 1 adds timings, 2 adds commands (at most 2)",
+              cli: { short: "v", count: true },
+            }),
         }),
-        outputs: [stream("BuildResult", out("build", "BuildResult"), "BuildEvent", out("build", "BuildEvent"))],
+        outputs: [
+          stream(
+            "BuildResult",
+            out("build", "BuildResult"),
+            "BuildEvent",
+            out("build", "BuildEvent"),
+          ),
+        ],
       },
       O.build.handler,
     ),
@@ -58,7 +93,12 @@ export const operations = (world: AcmeWorld) => {
     defineOperation(
       {
         ...O["comments.list"].spec,
-        input: z.object({ parent: reserved.parent, limit: limit(), cursor: reserved.cursor, all: reserved.all }),
+        input: z.object({
+          parent: reserved.parent,
+          limit: limit(),
+          cursor: reserved.cursor,
+          all: reserved.all,
+        }),
         outputs: [report("CommentList", out("comments.list", "CommentList"))],
         schemas: S("comments.list"),
       },
@@ -71,7 +111,10 @@ export const operations = (world: AcmeWorld) => {
           environment: z
             .string()
             .regex(KEBAB_NAME)
-            .meta({ description: "The environment to deploy to (staging, production)", cli: { position: 0 } }),
+            .meta({
+              description: "The environment to deploy to (staging, production)",
+              cli: { position: 0 },
+            }),
           idempotencyKey: reserved.idempotencyKey,
         }),
         outputs: [report("DeployAccepted", out("deploys.create", "DeployAccepted"))],
@@ -84,7 +127,13 @@ export const operations = (world: AcmeWorld) => {
         input: z.object({
           id: reserved.id,
           wait: reserved.wait,
-          timeout: z.string().default("10m").meta({ description: "How long wait holds the request (90s, 10m, 1h30m)", cli: { valueName: "DURATION" } }),
+          timeout: z
+            .string()
+            .default("10m")
+            .meta({
+              description: "How long wait holds the request (90s, 10m, 1h30m)",
+              cli: { valueName: "DURATION" },
+            }),
         }),
         outputs: [report("DeployStatus", out("deploys.get", "DeployStatus"))],
       },
@@ -95,7 +144,8 @@ export const operations = (world: AcmeWorld) => {
         ...O["deploys.history"].spec,
         input: z.object({
           group: z.string().meta({
-            description: "The deployment group: a named set of environments, unrelated to member groups",
+            description:
+              "The deployment group: a named set of environments, unrelated to member groups",
             cli: { valueName: "DEPLOY_GROUP" },
           }),
         }),
@@ -111,13 +161,22 @@ export const operations = (world: AcmeWorld) => {
             description: "The filter: an object of field conditions, or true/false",
             cli: { position: 0, valueName: "FILTER_JSON" },
           }),
-          scope: jsonArgument({ properties: { $ref: { type: "string" } }, description: 'A member reference may be given as {"$ref": "<member>"}.' })
+          scope: jsonArgument({
+            properties: { $ref: { type: "string" } },
+            description: 'A member reference may be given as {"$ref": "<member>"}.',
+          })
             .optional()
             .meta({
-              description: 'Restrict the count to members matching this JSON value; {"$ref": "<member>"} names one member',
+              description:
+                'Restrict the count to members matching this JSON value; {"$ref": "<member>"} names one member',
               cli: { valueName: "JSON" },
             }),
-          weight: z.number().min(-1e20).max(1e20).optional().describe("Weigh each match by this factor; any number up to 1e20 in magnitude"),
+          weight: z
+            .number()
+            .min(-1e20)
+            .max(1e20)
+            .optional()
+            .describe("Weigh each match by this factor; any number up to 1e20 in magnitude"),
         }),
         outputs: [report("FilterTestReport", out("filters.test", "FilterTestReport"))],
       },
@@ -130,7 +189,10 @@ export const operations = (world: AcmeWorld) => {
           file: z
             .array(pathArgument())
             .default(["acme.yaml"])
-            .meta({ description: "The files to check (default: acme.yaml)", cli: { position: 0, variadic: true } }),
+            .meta({
+              description: "The files to check (default: acme.yaml)",
+              cli: { position: 0, variadic: true },
+            }),
         }),
         outputs: [report("LintReport", out("lint", "LintReport"))],
       },
@@ -153,7 +215,12 @@ export const operations = (world: AcmeWorld) => {
     defineOperation(
       {
         ...O["members.delete"].spec,
-        input: z.object({ id: reserved.id, commit: reserved.commit, planDigest: reserved.planDigest, idempotencyKey: reserved.idempotencyKey }),
+        input: z.object({
+          id: reserved.id,
+          commit: reserved.commit,
+          planDigest: reserved.planDigest,
+          idempotencyKey: reserved.idempotencyKey,
+        }),
         outputs: [report("DeleteReport", out("members.delete", "DeleteReport"))],
       },
       O["members.delete"].handler,
@@ -162,7 +229,11 @@ export const operations = (world: AcmeWorld) => {
       {
         ...O["members.export"].spec,
         input: z.object({ team }),
-        outputs: [report("ExportResult", out("members.export", "ExportResult"), { fields: FIELDS["members.export"] })],
+        outputs: [
+          report("ExportResult", out("members.export", "ExportResult"), {
+            fields: FIELDS["members.export"],
+          }),
+        ],
         schemas: S("members.export"),
       },
       O["members.export"].handler,
@@ -172,7 +243,11 @@ export const operations = (world: AcmeWorld) => {
         ...O["members.find"].spec,
         input: z.object({
           team,
-          name: z.string().max(100).regex(ONE_LINE).describe("The display name: one line, without leading or trailing white space"),
+          name: z
+            .string()
+            .max(100)
+            .regex(ONE_LINE)
+            .describe("The display name: one line, without leading or trailing white space"),
         }),
         outputs: [report("MemberFindReport", out("members.find", "MemberFindReport"))],
       },
@@ -182,7 +257,9 @@ export const operations = (world: AcmeWorld) => {
       {
         ...O["members.get"].spec,
         input: z.object({ id: reserved.id, include: reserved.include }),
-        outputs: [report("Member", out("members.get", "Member"), { fields: FIELDS["members.get"] })],
+        outputs: [
+          report("Member", out("members.get", "Member"), { fields: FIELDS["members.get"] }),
+        ],
         schemas: S("members.get"),
       },
       O["members.get"].handler,
@@ -199,7 +276,11 @@ export const operations = (world: AcmeWorld) => {
           sort,
           include: reserved.include,
         }),
-        outputs: [report("MemberList", out("members.list", "MemberList"), { fields: FIELDS["members.list"] })],
+        outputs: [
+          report("MemberList", out("members.list", "MemberList"), {
+            fields: FIELDS["members.list"],
+          }),
+        ],
         schemas: S("members.list"),
       },
       O["members.list"].handler,
@@ -209,7 +290,13 @@ export const operations = (world: AcmeWorld) => {
         ...O["members.purge"].spec,
         input: z.object({
           team,
-          before: z.string().regex(DAY).meta({ description: "Delete records dated before this day (YYYY-MM-DD)", cli: { valueName: "DATE" } }),
+          before: z
+            .string()
+            .regex(DAY)
+            .meta({
+              description: "Delete records dated before this day (YYYY-MM-DD)",
+              cli: { valueName: "DATE" },
+            }),
           commit: reserved.commit,
           planDigest: reserved.planDigest,
         }),
@@ -221,7 +308,11 @@ export const operations = (world: AcmeWorld) => {
       {
         ...O["members.roster"].spec,
         input: z.object({ team }),
-        outputs: [report("RosterReport", out("members.roster", "RosterReport"), { fields: FIELDS["members.roster"] })],
+        outputs: [
+          report("RosterReport", out("members.roster", "RosterReport"), {
+            fields: FIELDS["members.roster"],
+          }),
+        ],
         schemas: S("members.roster"),
       },
       O["members.roster"].handler,
@@ -231,17 +322,26 @@ export const operations = (world: AcmeWorld) => {
         ...O["members.select"].spec,
         input: z.object({
           team,
-          tag: z
-            .array(z.string().regex(KEBAB_NAME))
-            .meta({ description: "A tag the member carries; repeat it or give a comma-separated list", cli: { commaList: true } }),
+          tag: z.array(z.string().regex(KEBAB_NAME)).meta({
+            description: "A tag the member carries; repeat it or give a comma-separated list",
+            cli: { commaList: true },
+          }),
           role: z
             .array(z.enum(["owner", "maintainer", "member"]))
             .optional()
-            .meta({ description: "A role the member holds, any of them; repeat it or give a comma-separated list", cli: { commaList: true } }),
+            .meta({
+              description:
+                "A role the member holds, any of them; repeat it or give a comma-separated list",
+              cli: { commaList: true },
+            }),
           group: z
             .string()
             .optional()
-            .meta({ description: "Only the members of this member group (a set of members within the team)", cli: { valueName: "MEMBER_GROUP" } }),
+            .meta({
+              description:
+                "Only the members of this member group (a set of members within the team)",
+              cli: { valueName: "MEMBER_GROUP" },
+            }),
         }),
         outputs: [report("MemberSelectReport", out("members.select", "MemberSelectReport"))],
       },
@@ -256,19 +356,32 @@ export const operations = (world: AcmeWorld) => {
           by: z
             .string()
             .max(254)
-            .meta({ format: "email", description: "Who adds the tag, an email address (recorded, not checked)", cli: { valueName: "EMAIL" } })
+            .meta({
+              format: "email",
+              description: "Who adds the tag, an email address (recorded, not checked)",
+              cli: { valueName: "EMAIL" },
+            })
             .optional(),
         }),
         validators: [reservedTags],
         outputs: [report("MemberTagReport", out("members.tag", "MemberTagReport"))],
-        batch: { name: "BatchMemberTagReport", schema: out("members.tag", "BatchMemberTagReport"), when: "the CLI input is an array", maxItems: 100 },
+        batch: {
+          name: "BatchMemberTagReport",
+          schema: out("members.tag", "BatchMemberTagReport"),
+          when: "the CLI input is an array",
+          maxItems: 100,
+        },
       },
       O["members.tag"].handler,
     ),
     defineOperation(
       {
         ...O["members.update"].spec,
-        input: z.object({ id: reserved.id, name: z.string().max(100).describe("The member's new display name"), idempotencyKey: reserved.idempotencyKey }),
+        input: z.object({
+          id: reserved.id,
+          name: z.string().max(100).describe("The member's new display name"),
+          idempotencyKey: reserved.idempotencyKey,
+        }),
         outputs: [report("Member", out("members.update", "Member"))],
         schemas: S("members.update"),
       },
@@ -279,8 +392,18 @@ export const operations = (world: AcmeWorld) => {
         ...O["pages.label"].spec,
         input: z.object({
           id: reserved.id,
-          label: z.array(z.string()).describe("A label, lowercase group:value (topic:setup, status:draft); repeat it for several labels"),
-          reason: z.string().optional().meta({ description: "Why, one sentence (kept in the history)", cli: { valueName: "TEXT" } }),
+          label: z
+            .array(z.string())
+            .describe(
+              "A label, lowercase group:value (topic:setup, status:draft); repeat it for several labels",
+            ),
+          reason: z
+            .string()
+            .optional()
+            .meta({
+              description: "Why, one sentence (kept in the history)",
+              cli: { valueName: "TEXT" },
+            }),
           dryRun: reserved.dryRun,
         }),
         outputs: [report("PageLabels", out("pages.label", "PageLabels"))],
@@ -288,15 +411,34 @@ export const operations = (world: AcmeWorld) => {
       O["pages.label"].handler,
     ),
     defineOperation(
-      { ...O["pages.recent"].spec, input: z.object({}), outputs: [report("RecentPages", out("pages.recent", "RecentPages"))] },
+      {
+        ...O["pages.recent"].spec,
+        input: z.object({}),
+        outputs: [report("RecentPages", out("pages.recent", "RecentPages"))],
+      },
       O["pages.recent"].handler,
     ),
-    defineOperation({ ...O["quota.get"].spec, input: z.object({}), outputs: [report("Quota", out("quota.get", "Quota"))] }, O["quota.get"].handler),
+    defineOperation(
+      {
+        ...O["quota.get"].spec,
+        input: z.object({}),
+        outputs: [report("Quota", out("quota.get", "Quota"))],
+      },
+      O["quota.get"].handler,
+    ),
     defineOperation(
       {
         ...O["users.list"].spec,
-        input: z.object({ limit: limit(50), cursor: reserved.cursor, all: reserved.all, where: reserved.where, sort: reserved.sort }),
-        outputs: [report("UserList", out("users.list", "UserList"), { fields: FIELDS["users.list"] })],
+        input: z.object({
+          limit: limit(50),
+          cursor: reserved.cursor,
+          all: reserved.all,
+          where: reserved.where,
+          sort: reserved.sort,
+        }),
+        outputs: [
+          report("UserList", out("users.list", "UserList"), { fields: FIELDS["users.list"] }),
+        ],
         schemas: S("users.list"),
       },
       O["users.list"].handler,
@@ -305,4 +447,5 @@ export const operations = (world: AcmeWorld) => {
 };
 
 /** `acme` with zod inputs, a fresh world and idempotency store, as each recorded session of examples starts. */
-export const acme = (world: AcmeWorld = newWorld(), idempotency?: IdempotencyStore): Tool => acmeTool(operations(world), idempotency);
+export const acme = (world: AcmeWorld = newWorld(), idempotency?: IdempotencyStore): Tool =>
+  acmeTool(operations(world), idempotency);

@@ -211,6 +211,12 @@ jobs:
       - name: bun install --frozen-lockfile
         run: bun install --frozen-lockfile
 
+      - name: format (oxfmt --check)
+        run: bun run fmt
+
+      - name: lint (oxlint)
+        run: bun run lint
+
       - name: typecheck (tsc --noEmit, the type tests included)
         run: bun run typecheck
 

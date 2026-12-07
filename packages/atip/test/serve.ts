@@ -18,7 +18,11 @@ import { fetchHandler, mcpHandler } from "../src/index.ts";
 import { acme } from "./acme.ts";
 import { newWorld, type WorkerOutcome } from "./acme-common.ts";
 
-const OUTCOMES: ReadonlyArray<string> = ["done", "failed", "timeout"] satisfies ReadonlyArray<WorkerOutcome>;
+const OUTCOMES: ReadonlyArray<string> = [
+  "done",
+  "failed",
+  "timeout",
+] satisfies ReadonlyArray<WorkerOutcome>;
 const worker = process.env["ACME_WORKER"];
 if (worker !== undefined && !OUTCOMES.includes(worker)) {
   process.stderr.write(`ACME_WORKER is one of ${OUTCOMES.join(", ")}\n`);
@@ -36,7 +40,8 @@ if (binding === "http") {
     challenge: 'Bearer realm="acme"',
     authenticate: (request) => {
       const presented = request.headers.get("authorization");
-      if (presented === null) return { missing: { message: "the request has no credential", reason: "MISSING" } };
+      if (presented === null)
+        return { missing: { message: "the request has no credential", reason: "MISSING" } };
       return presented === credential
         ? { caller: "example" }
         : { refused: { message: "the credential is not one acme issued", reason: "INVALID" } };

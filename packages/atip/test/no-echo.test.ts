@@ -7,7 +7,17 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import { defineOperation, defineTool, fetchHandler, type JsonObject, mcpHandler, memoryIdempotencyStore, type Observation, report, runCli } from "../src/index.ts";
+import {
+  defineOperation,
+  defineTool,
+  fetchHandler,
+  type JsonObject,
+  mcpHandler,
+  memoryIdempotencyStore,
+  type Observation,
+  report,
+  runCli,
+} from "../src/index.ts";
 import { jsonArgument, reserved } from "../src/zod.ts";
 import { acme } from "./acme.ts";
 
@@ -16,7 +26,8 @@ const SENTINEL = "s3cr3t-Zq9!Xk";
 const DIGEST = `sha256:${"c0ffee".repeat(10)}c0ff`;
 
 /** The text with every `field` member left out: where a caller's own key says where the fault is. */
-const withoutFields = (text: string): string => JSON.stringify(JSON.parse(text), (key, value: unknown) => (key === "field" ? undefined : value));
+const withoutFields = (text: string): string =>
+  JSON.stringify(JSON.parse(text), (key, value: unknown) => (key === "field" ? undefined : value));
 
 const expectNoEcho = (text: string, keyed = false) => {
   const seen = keyed ? withoutFields(text) : text;
@@ -49,20 +60,46 @@ describe("CLI", () => {
     ["a positional id", ["members", "get", SENTINEL]],
     ["an integer word", ["members", "list", "-t", "core", `--limit=${SENTINEL}`]],
     ["a JSON word", ["members", "list", "-t", "core", `--where=${SENTINEL}`]],
-    ["an option the operation does not have", ["members", "list", "-t", "core", `--bogus=${SENTINEL}`]],
+    [
+      "an option the operation does not have",
+      ["members", "list", "-t", "core", `--bogus=${SENTINEL}`],
+    ],
     ["a field path", ["members", "list", "-t", "core", `--fields=${SENTINEL}`]],
-    ["an operator of a condition", ["members", "list", "-t", "core", `--where={"name":{"$lt":"${SENTINEL}"}}`]],
-    ["a field of a condition", ["members", "list", "-t", "core", `--where={"${SENTINEL}":"Ada"}`], true],
-    ["a bare value of a typed field", ["members", "list", "-t", "core", `--where={"active":"${SENTINEL}"}`]],
-    ["a list of an enum field", ["members", "list", "-t", "core", `--where={"profile.timezone":{"$in":["${SENTINEL}"]}}`]],
+    [
+      "an operator of a condition",
+      ["members", "list", "-t", "core", `--where={"name":{"$lt":"${SENTINEL}"}}`],
+    ],
+    [
+      "a field of a condition",
+      ["members", "list", "-t", "core", `--where={"${SENTINEL}":"Ada"}`],
+      true,
+    ],
+    [
+      "a bare value of a typed field",
+      ["members", "list", "-t", "core", `--where={"active":"${SENTINEL}"}`],
+    ],
+    [
+      "a list of an enum field",
+      ["members", "list", "-t", "core", `--where={"profile.timezone":{"$in":["${SENTINEL}"]}}`],
+    ],
     ["a sort path", ["members", "list", "-t", "core", `--sort=${SENTINEL}`]],
     ["a relation", ["members", "list", "-t", "core", `--include={"${SENTINEL}":{}}`], true],
     ["a word that names no operation", [SENTINEL]],
     ["a verb that names no operation", ["members", SENTINEL]],
     ["an operand", ["members", "list", "-t", "core", "--", SENTINEL]],
-    ["a value in --input that differs from a flag", ["members", "list", "-t", "core", `--input={"team":"${SENTINEL}"}`]],
-    ["a control argument in --input", ["members", "list", `--input={"team":"core","limit":"${SENTINEL}"}`]],
-    ["an unknown key in --input", ["members", "list", `--input={"team":"core","${SENTINEL}":1}`], true],
+    [
+      "a value in --input that differs from a flag",
+      ["members", "list", "-t", "core", `--input={"team":"${SENTINEL}"}`],
+    ],
+    [
+      "a control argument in --input",
+      ["members", "list", `--input={"team":"core","limit":"${SENTINEL}"}`],
+    ],
+    [
+      "an unknown key in --input",
+      ["members", "list", `--input={"team":"core","${SENTINEL}":1}`],
+      true,
+    ],
     ["an element of a batch", ["members", "tag", `--input=[{"id":"7","tag":"${SENTINEL}"}]`]],
   ];
   for (const [name, argv, keyed] of words)
@@ -71,7 +108,8 @@ describe("CLI", () => {
         const run = await cli(json ? [...argv, "--json"] : argv);
         expect(run.exit).not.toBe(0);
         if (json) expectNoEcho(run.out, keyed);
-        else expect(keyed ? run.out.replaceAll(`/${SENTINEL}`, "") : run.out).not.toContain(SENTINEL);
+        else
+          expect(keyed ? run.out.replaceAll(`/${SENTINEL}`, "") : run.out).not.toContain(SENTINEL);
       });
 });
 
@@ -83,28 +121,111 @@ describe("HTTP", () => {
       events.push(event);
     },
   });
-  const cases: ReadonlyArray<readonly [string, string, string, string?, Record<string, string>?, boolean?]> = [
+  const cases: ReadonlyArray<
+    readonly [string, string, string, string?, Record<string, string>?, boolean?]
+  > = [
     ["a path segment", "GET", `/api/v1/members/${SENTINEL}`],
     ["a path that names nothing", "GET", `/api/v1/${SENTINEL}`],
-    ["a member of the body", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", limit: SENTINEL })],
-    ["an undeclared member of the body", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", bogus: SENTINEL })],
-    ["a key of the body", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", [SENTINEL]: true }), {}, true],
-    ["an operator of a condition", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { name: { $lt: SENTINEL } } })],
-    ["a field of a condition", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { [SENTINEL]: "Ada" } }), {}, true],
-    ["a bare value of a typed field", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { active: SENTINEL } })],
-    ["a list of an enum field", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", where: { "profile.timezone": { $in: [SENTINEL] } } })],
+    [
+      "a member of the body",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", limit: SENTINEL }),
+    ],
+    [
+      "an undeclared member of the body",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", bogus: SENTINEL }),
+    ],
+    [
+      "a key of the body",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", [SENTINEL]: true }),
+      {},
+      true,
+    ],
+    [
+      "an operator of a condition",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", where: { name: { $lt: SENTINEL } } }),
+    ],
+    [
+      "a field of a condition",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", where: { [SENTINEL]: "Ada" } }),
+      {},
+      true,
+    ],
+    [
+      "a bare value of a typed field",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", where: { active: SENTINEL } }),
+    ],
+    [
+      "a list of an enum field",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", where: { "profile.timezone": { $in: [SENTINEL] } } }),
+    ],
     ["a sort path", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", sort: [SENTINEL] })],
-    ["a field path", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", fields: [SENTINEL] })],
-    ["a field path of a relation", "QUERY", "/api/v1/members", JSON.stringify({ team: "core", include: { owners: { fields: [SENTINEL] } } })],
-    ["a value of the query string", "QUERY", `/api/v1/members?limit=${SENTINEL}`, JSON.stringify({ team: "core" })],
-    ["a name of the query string", "QUERY", `/api/v1/members?${SENTINEL}=1`, JSON.stringify({ team: "core" })],
+    [
+      "a field path",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", fields: [SENTINEL] }),
+    ],
+    [
+      "a field path of a relation",
+      "QUERY",
+      "/api/v1/members",
+      JSON.stringify({ team: "core", include: { owners: { fields: [SENTINEL] } } }),
+    ],
+    [
+      "a value of the query string",
+      "QUERY",
+      `/api/v1/members?limit=${SENTINEL}`,
+      JSON.stringify({ team: "core" }),
+    ],
+    [
+      "a name of the query string",
+      "QUERY",
+      `/api/v1/members?${SENTINEL}=1`,
+      JSON.stringify({ team: "core" }),
+    ],
     ["a cursor", "QUERY", `/api/v1/members?cursor=${SENTINEL}`, JSON.stringify({ team: "core" })],
     ["a body that is not JSON", "POST", "/api/v1/deploys", `{"environment":"${SENTINEL}`],
     ["a body that is not an object", "POST", "/api/v1/deploys", JSON.stringify([SENTINEL])],
-    ["a body that carries an argument of the path", "POST", "/api/v1/members/7/tag", JSON.stringify({ id: SENTINEL, tag: "admin" })],
-    ["an Idempotency-Key that is no quoted string", "POST", "/api/v1/deploys", JSON.stringify({ environment: "production" }), { "idempotency-key": SENTINEL }],
-    ["an Idempotency-Key that breaks the pattern", "POST", "/api/v1/deploys", JSON.stringify({ environment: "production" }), { "idempotency-key": `"${SENTINEL} "` }],
-    ["a stale plan digest", "POST", "/api/v1/members/purge", JSON.stringify({ team: "core", before: "2020-01-01", commit: true, planDigest: DIGEST })],
+    [
+      "a body that carries an argument of the path",
+      "POST",
+      "/api/v1/members/7/tag",
+      JSON.stringify({ id: SENTINEL, tag: "admin" }),
+    ],
+    [
+      "an Idempotency-Key that is no quoted string",
+      "POST",
+      "/api/v1/deploys",
+      JSON.stringify({ environment: "production" }),
+      { "idempotency-key": SENTINEL },
+    ],
+    [
+      "an Idempotency-Key that breaks the pattern",
+      "POST",
+      "/api/v1/deploys",
+      JSON.stringify({ environment: "production" }),
+      { "idempotency-key": `"${SENTINEL} "` },
+    ],
+    [
+      "a stale plan digest",
+      "POST",
+      "/api/v1/members/purge",
+      JSON.stringify({ team: "core", before: "2020-01-01", commit: true, planDigest: DIGEST }),
+    ],
   ];
   for (const [name, method, path, body, headers, keyed] of cases)
     test(`${name} is not echoed`, async () => {
@@ -133,24 +254,78 @@ describe("MCP", () => {
     "io.modelcontextprotocol/clientInfo": { name: "test", version: "1.0.0" },
   };
   const call = async (name: string, toolArguments: unknown) =>
-    JSON.stringify(await mcp.handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: toolArguments, _meta: META } }));
+    JSON.stringify(
+      await mcp.handle({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: toolArguments, _meta: META },
+      }),
+    );
   const cases: ReadonlyArray<readonly [string, string, unknown, boolean?]> = [
     ["a tool that is none of the three", SENTINEL, { operation: "members.list" }],
     ["an operation that is no string", "read", { operation: { name: SENTINEL } }],
     ["an operation that names nothing", "read", { operation: SENTINEL }],
-    ["an operation of another effect's tool", "write", { operation: "members.get", arguments: { id: SENTINEL } }],
+    [
+      "an operation of another effect's tool",
+      "write",
+      { operation: "members.get", arguments: { id: SENTINEL } },
+    ],
     ["arguments that are a string", "read", { operation: "members.get", arguments: SENTINEL }],
     ["arguments that are a list", "read", { operation: "members.get", arguments: [SENTINEL] }],
-    ["arguments over input.maxBytes", "read", { operation: "members.get", arguments: { id: "7", x: SENTINEL.repeat(5000) } }],
+    [
+      "arguments over input.maxBytes",
+      "read",
+      { operation: "members.get", arguments: { id: "7", x: SENTINEL.repeat(5000) } },
+    ],
     ["a value of the arguments", "read", { operation: "members.get", arguments: { id: SENTINEL } }],
-    ["an undeclared argument", "read", { operation: "members.list", arguments: { team: "core", bogus: SENTINEL } }],
-    ["a key of the arguments", "read", { operation: "members.list", arguments: { team: "core", [SENTINEL]: true } }, true],
-    ["an integer", "read", { operation: "members.list", arguments: { team: "core", limit: SENTINEL } }],
-    ["an operator of a condition", "read", { operation: "members.list", arguments: { team: "core", where: { name: { $lt: SENTINEL } } } }],
-    ["a bare value of a typed field", "read", { operation: "members.list", arguments: { team: "core", where: { active: SENTINEL } } }],
-    ["a field path", "read", { operation: "members.list", arguments: { team: "core", fields: [SENTINEL] } }],
-    ["a value of a tagged member", "write", { operation: "members.tag", arguments: { id: "7", tag: SENTINEL } }],
-    ["a stale plan digest", "destructive", { operation: "members.purge", arguments: { team: "core", before: "2020-01-01", commit: true, planDigest: DIGEST } }],
+    [
+      "an undeclared argument",
+      "read",
+      { operation: "members.list", arguments: { team: "core", bogus: SENTINEL } },
+    ],
+    [
+      "a key of the arguments",
+      "read",
+      { operation: "members.list", arguments: { team: "core", [SENTINEL]: true } },
+      true,
+    ],
+    [
+      "an integer",
+      "read",
+      { operation: "members.list", arguments: { team: "core", limit: SENTINEL } },
+    ],
+    [
+      "an operator of a condition",
+      "read",
+      {
+        operation: "members.list",
+        arguments: { team: "core", where: { name: { $lt: SENTINEL } } },
+      },
+    ],
+    [
+      "a bare value of a typed field",
+      "read",
+      { operation: "members.list", arguments: { team: "core", where: { active: SENTINEL } } },
+    ],
+    [
+      "a field path",
+      "read",
+      { operation: "members.list", arguments: { team: "core", fields: [SENTINEL] } },
+    ],
+    [
+      "a value of a tagged member",
+      "write",
+      { operation: "members.tag", arguments: { id: "7", tag: SENTINEL } },
+    ],
+    [
+      "a stale plan digest",
+      "destructive",
+      {
+        operation: "members.purge",
+        arguments: { team: "core", before: "2020-01-01", commit: true, planDigest: DIGEST },
+      },
+    ],
   ];
   for (const [name, tool, toolArguments, keyed] of cases)
     test(`${name} is not echoed`, async () => {
@@ -170,7 +345,13 @@ describe("the core", () => {
   const context = { defect: (error: unknown) => defects.push(error) };
 
   test("a batch element is refused by its index and says nothing of its value", async () => {
-    const answer = JSON.stringify(await tool.handleBatch("members.tag", [{ id: "7", tag: "ok" }, { id: "8", tag: SENTINEL }, { id: SENTINEL, tag: "ok" }]));
+    const answer = JSON.stringify(
+      await tool.handleBatch("members.tag", [
+        { id: "7", tag: "ok" },
+        { id: "8", tag: SENTINEL },
+        { id: SENTINEL, tag: "ok" },
+      ]),
+    );
     expectNoEcho(answer);
   });
 
@@ -183,7 +364,11 @@ describe("the core", () => {
       { id: SENTINEL, wait: SENTINEL },
     ])
       for (const operation of ["members.list", "deploys.get"])
-        expectNoEcho(JSON.stringify(await tool.handle("http", { operation, arguments: toolArguments }, context)));
+        expectNoEcho(
+          JSON.stringify(
+            await tool.handle("http", { operation, arguments: toolArguments }, context),
+          ),
+        );
     expect(defects).toEqual([]);
   });
 });
@@ -207,7 +392,10 @@ describe("a nested argument", () => {
             idempotencyKey: reserved.idempotencyKey,
             host: jsonArgument({
               type: "object",
-              properties: { name: { type: "string", maxLength: 8 }, harness: { enum: ["alpha", "beta"] } },
+              properties: {
+                name: { type: "string", maxLength: 8 },
+                harness: { enum: ["alpha", "beta"] },
+              },
               required: ["name", "harness"],
               additionalProperties: false,
             }).meta({ description: "Where the note is kept" }),
@@ -228,24 +416,51 @@ describe("a nested argument", () => {
 
   test("a member of a nested object is the field, with the reason of that member", async () => {
     const wrong = await refused({ host: { name: "h", harness: SENTINEL } });
-    expect(wrong.error).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/host/harness" });
+    expect(wrong.error).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "INVALID_VALUE",
+      field: "/host/harness",
+    });
     const missing = await refused({ host: { name: "h" } });
-    expect(missing.error).toMatchObject({ code: "INPUT_INVALID", reason: "MISSING_ARGUMENT", field: "/host/harness" });
+    expect(missing.error).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "MISSING_ARGUMENT",
+      field: "/host/harness",
+    });
     const long = await refused({ host: { name: SENTINEL, harness: "alpha" } });
-    expect(long.error).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/host/name" });
+    expect(long.error).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "INVALID_VALUE",
+      field: "/host/name",
+    });
     const notObject = await refused({ host: SENTINEL });
     // the message names the member as the schema spells it: no space between the argument and `.harness`
-    expect((wrong.error as { message: string }).message).toBe("host.harness must be one of alpha, beta");
-    expect(notObject.error).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/host" });
+    expect((wrong.error as { message: string }).message).toBe(
+      "host.harness must be one of alpha, beta",
+    );
+    expect(notObject.error).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "INVALID_VALUE",
+      field: "/host",
+    });
     for (const answer of [wrong, missing, long, notObject]) expectNoEcho(JSON.stringify(answer));
     expect(log).toEqual([]);
   });
 
   test("a key that was used with other arguments is refused without naming the key", async () => {
-    const first = await vault.handle("http", { operation: "store", arguments: { idempotencyKey: SENTINEL, host: { name: "h", harness: "alpha" } } });
+    const first = await vault.handle("http", {
+      operation: "store",
+      arguments: { idempotencyKey: SENTINEL, host: { name: "h", harness: "alpha" } },
+    });
     expect(first.kind === "envelope" && first.envelope["ok"]).toBe(true);
-    const conflict = await refused({ idempotencyKey: SENTINEL, host: { name: "h", harness: "beta" } });
-    expect(conflict.error).toMatchObject({ code: "IDEMPOTENCY_KEY_CONFLICT", field: "/idempotencyKey" });
+    const conflict = await refused({
+      idempotencyKey: SENTINEL,
+      host: { name: "h", harness: "beta" },
+    });
+    expect(conflict.error).toMatchObject({
+      code: "IDEMPOTENCY_KEY_CONFLICT",
+      field: "/idempotencyKey",
+    });
     expectNoEcho(JSON.stringify(conflict));
   });
 });

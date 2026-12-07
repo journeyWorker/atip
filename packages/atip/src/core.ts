@@ -14,7 +14,15 @@ import {
   type Step,
   ToolFailure,
 } from "./codes.ts";
-import { type FieldsDeclaration, type IncludedRelation, project, refName, type Selection, selectable, selectionPlan } from "./fields.ts";
+import {
+  type FieldsDeclaration,
+  type IncludedRelation,
+  project,
+  refName,
+  type Selection,
+  selectable,
+  selectionPlan,
+} from "./fields.ts";
 import { propertySchema, valueSchema } from "./input.ts";
 import { isJsonObject, type Json, type JsonObject, pointer, sortedJson } from "./json.ts";
 import {
@@ -112,7 +120,14 @@ export interface IdempotencyStore {
   reserve(
     scope: string,
     fingerprint: string,
-  ): Promise<{ readonly kind: "reserved" } | { readonly kind: "held"; readonly fingerprint: string; readonly outcome: Promise<HeldOutcome> }>;
+  ): Promise<
+    | { readonly kind: "reserved" }
+    | {
+        readonly kind: "held";
+        readonly fingerprint: string;
+        readonly outcome: Promise<HeldOutcome>;
+      }
+  >;
   /**
    * Turns the `unknown` row of `scope` back to `in-flight` for the caller, atomically: `true` for exactly one caller,
    * which then reconciles or runs the work again and finishes the row; `false` when the row is not `unknown` (another
@@ -146,14 +161,19 @@ export const memoryIdempotencyStore = (): IdempotencyStore => {
     found.resolve(outcome);
     if (outcome.state === "released") kept.delete(scope);
     else {
-      const row: IdempotencyRow = { ...found.row, state: outcome.state, ...(outcome.state === "settled" ? { answer: outcome.answer } : {}) };
+      const row: IdempotencyRow = {
+        ...found.row,
+        state: outcome.state,
+        ...(outcome.state === "settled" ? { answer: outcome.answer } : {}),
+      };
       kept.set(scope, { row, outcome: Promise.resolve(outcome), resolve: found.resolve });
     }
   };
   return {
     reserve: async (scope, fingerprint) => {
       const found = kept.get(scope);
-      if (found !== undefined) return { kind: "held", fingerprint: found.row.fingerprint, outcome: found.outcome };
+      if (found !== undefined)
+        return { kind: "held", fingerprint: found.row.fingerprint, outcome: found.outcome };
       kept.set(scope, inFlight({ scope, fingerprint, state: "in-flight" }));
       return { kind: "reserved" };
     },
@@ -198,7 +218,11 @@ export interface Core {
 
 // ---------------------------------------------------------------------------------------------------- envelopes
 
-const baseMeta = (catalog: Catalog, operation: string | undefined, schemaVersion: string): JsonObject => ({
+const baseMeta = (
+  catalog: Catalog,
+  operation: string | undefined,
+  schemaVersion: string,
+): JsonObject => ({
   ...(operation === undefined ? {} : { operation }),
   contract: CONTRACT,
   contractVersion: CONTRACT_VERSION,
@@ -208,8 +232,10 @@ const baseMeta = (catalog: Catalog, operation: string | undefined, schemaVersion
 });
 
 /** A failure the core or a binding raises: a registered code and its details, outside any handler. */
-export const failureOf = <Code extends string>(code: Code, details: FailureDetails): ToolFailure<Code> =>
-  new ToolFailure({ code, details });
+export const failureOf = <Code extends string>(
+  code: Code,
+  details: FailureDetails,
+): ToolFailure<Code> => new ToolFailure({ code, details });
 
 /**
  * The `error` object of a failure (ATIP-0002 1): `refused` and `retryable` from the registry, `reason` only when
@@ -219,19 +245,27 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
   const entry = core.registry.get(failure.code) ?? (core.registry.get("INTERNAL") as RegistryEntry);
   const details = failure.details;
   const registered = (reason: string | undefined) =>
-    reason !== undefined && (entry.reasons ?? []).some((row) => row.reason === reason) ? reason : undefined;
+    reason !== undefined && (entry.reasons ?? []).some((row) => row.reason === reason)
+      ? reason
+      : undefined;
   const reason = registered(details.reason);
   return {
     code: entry.code,
     ...(reason === undefined ? {} : { reason }),
     message: details.message,
     retryable: entry.retryable,
-    ...(entry.retryable && details.retryAfter !== undefined ? { retryAfter: details.retryAfter } : {}),
+    ...(entry.retryable && details.retryAfter !== undefined
+      ? { retryAfter: details.retryAfter }
+      : {}),
     refused: entry.refused,
     ...(details.field === undefined ? {} : { field: details.field }),
     ...(details.expected === undefined ? {} : { expected: [...details.expected] }),
-    ...(details.received === undefined || details.received === null ? {} : { received: details.received }),
-    ...(details.suggestions === undefined || details.suggestions.length === 0 ? {} : { suggestions: [...details.suggestions] }),
+    ...(details.received === undefined || details.received === null
+      ? {}
+      : { received: details.received }),
+    ...(details.suggestions === undefined || details.suggestions.length === 0
+      ? {}
+      : { suggestions: [...details.suggestions] }),
     ...(details.hint === undefined ? {} : { hint: details.hint as unknown as Json }),
     ...(details.details === undefined
       ? {}
@@ -271,9 +305,13 @@ export const failureEnvelope = (
     ...(refused || details.data === undefined ? {} : { data: details.data as Json }),
     meta: {
       ...baseMeta(core.catalog, operation, schemaVersion),
-      ...(refused || details.data === undefined || extra.output === undefined ? {} : { output: extra.output }),
+      ...(refused || details.data === undefined || extra.output === undefined
+        ? {}
+        : { output: extra.output }),
       ...(refused || details.work === undefined ? {} : { work: details.work as unknown as Json }),
-      ...(details.warnings === undefined || details.warnings.length === 0 ? {} : { warnings: details.warnings as unknown as Json }),
+      ...(details.warnings === undefined || details.warnings.length === 0
+        ? {}
+        : { warnings: details.warnings as unknown as Json }),
       ...(next.length === 0 ? {} : { next: next as unknown as Json }),
     },
   };
@@ -287,7 +325,9 @@ const single = (envelope: Envelope): Answer_ => ({ kind: "envelope", envelope })
 
 /** `envelope` with `meta.context` (ATIP-0001 1.6) when the operation's resolver gave one. */
 const withContext = (envelope: Envelope, context: JsonObject | undefined): Envelope =>
-  context === undefined ? envelope : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), context } };
+  context === undefined
+    ? envelope
+    : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), context } };
 
 /**
  * The failure of a request that names no operation of the catalog (ATIP-0018 1.2): nothing or a collection is
@@ -324,11 +364,17 @@ export const unresolved = (core: Core, catalog: Catalog, id: string): Envelope =
     undefined,
     "1.0",
     failureOf("OPERATION_NOT_FOUND", {
-      message: known ? "no operation of the collection has this id" : "no operation or collection has this id",
+      message: known
+        ? "no operation of the collection has this id"
+        : "no operation or collection has this id",
       expected,
       suggestions: suggest(id, expected),
       hint: known
-        ? { text: "the schema operation lists the operations of the collection", operation: "schema", arguments: { collection: collection as string } }
+        ? {
+            text: "the schema operation lists the operations of the collection",
+            operation: "schema",
+            arguments: { collection: collection as string },
+          }
         : { text: "the schema operation lists the operations", operation: "schema", arguments: {} },
     }),
   );
@@ -358,15 +404,27 @@ export const schemaVersionOf = (operation: CatalogOperation, batch = false): str
 
 /** An argument is given when the document holds it with a value other than its default: `false` for a boolean (ATIP-0019 1.1). */
 const given = (document: JsonObject, name: string, defaults: ReadonlyMap<string, Json>): boolean =>
-  Object.hasOwn(document, name) && !(defaults.has(name) && sortedJson(document[name] as Json) === sortedJson(defaults.get(name) as Json));
+  Object.hasOwn(document, name) &&
+  !(
+    defaults.has(name) &&
+    sortedJson(document[name] as Json) === sortedJson(defaults.get(name) as Json)
+  );
 
 /** The first constraint of an operation the explicit arguments break (ATIP-0023 1.1), with the pointer to fix it. */
-const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): ToolFailure | undefined => {
-  const constraints = (operation.document["constraints"] as ReadonlyArray<JsonObject> | undefined) ?? [];
+const constraintFailure = (
+  operation: CatalogOperation,
+  explicit: JsonObject,
+): ToolFailure | undefined => {
+  const constraints =
+    (operation.document["constraints"] as ReadonlyArray<JsonObject> | undefined) ?? [];
   const names = new Set(operation.arguments.map((argument) => argument.name));
   const defaults = new Map<string, Json>(
     operation.arguments.flatMap((argument): Array<[string, Json]> =>
-      argument.valueType === "boolean" ? [[argument.name, false]] : argument.default === undefined ? [] : [[argument.name, argument.default]],
+      argument.valueType === "boolean"
+        ? [[argument.name, false]]
+        : argument.default === undefined
+          ? []
+          : [[argument.name, argument.default]],
     ),
   );
   const implied: Array<JsonObject> =
@@ -380,7 +438,8 @@ const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): T
     const code = typeof constraint["code"] === "string" ? constraint["code"] : "INPUT_INVALID";
     const refuse = (message: string, field: string) =>
       failureOf(code, {
-        message: typeof constraint["help"] === "string" ? `${message}: ${constraint["help"]}` : message,
+        message:
+          typeof constraint["help"] === "string" ? `${message}: ${constraint["help"]}` : message,
         reason: "CONSTRAINT",
         field: `/${field}`,
       });
@@ -388,20 +447,35 @@ const constraintFailure = (operation: CatalogOperation, explicit: JsonObject): T
     const present = list.filter((name) => given(explicit, name, defaults));
     const rule = constraint["rule"];
     if ((rule === "atLeastOne" || rule === "exactlyOne") && present.length === 0)
-      return refuse(`give ${rule === "atLeastOne" ? "at least" : "exactly"} one of ${list.join(", ")}`, list[0] as string);
+      return refuse(
+        `give ${rule === "atLeastOne" ? "at least" : "exactly"} one of ${list.join(", ")}`,
+        list[0] as string,
+      );
     if ((rule === "atMostOne" || rule === "exactlyOne") && present.length > 1)
-      return refuse(`give ${rule === "atMostOne" ? "at most" : "exactly"} one of ${list.join(", ")}`, present[1] as string);
+      return refuse(
+        `give ${rule === "atMostOne" ? "at most" : "exactly"} one of ${list.join(", ")}`,
+        present[1] as string,
+      );
     if (rule === "requires" || rule === "forbids") {
       const condition = constraint["if"] as JsonObject;
       const name = condition["name"] as string;
       const values = condition["in"];
       const holds =
         given(explicit, name, defaults) &&
-        (!Array.isArray(values) || [explicit[name]].flat().some((value) => values.some((candidate) => sortedJson(candidate) === sortedJson(value))));
+        (!Array.isArray(values) ||
+          [explicit[name]]
+            .flat()
+            .some((value) =>
+              values.some((candidate) => sortedJson(candidate) === sortedJson(value)),
+            ));
       if (!holds) continue;
-      for (const other of constraint[rule === "requires" ? "require" : "forbid"] as ReadonlyArray<string>) {
-        if (rule === "requires" && !given(explicit, other, defaults)) return refuse(`${name} requires ${other}`, other);
-        if (rule === "forbids" && given(explicit, other, defaults)) return refuse(`${name} forbids ${other}`, other);
+      for (const other of constraint[
+        rule === "requires" ? "require" : "forbid"
+      ] as ReadonlyArray<string>) {
+        if (rule === "requires" && !given(explicit, other, defaults))
+          return refuse(`${name} requires ${other}`, other);
+        if (rule === "forbids" && given(explicit, other, defaults))
+          return refuse(`${name} forbids ${other}`, other);
       }
     }
   }
@@ -419,32 +493,48 @@ const actionVerbs = (catalog: Catalog, collection: string | undefined): Readonly
 const ID = new RegExp(ID_PATTERN, "u");
 
 /** The pattern, dot-segment and R2 rules on `id` and `parent` (ATIP-0018 1.4, 1.3), on every binding. */
-const identifierFailure = (catalog: Catalog, operation: CatalogOperation, document: JsonObject): ToolFailure | undefined => {
+const identifierFailure = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+  document: JsonObject,
+): ToolFailure | undefined => {
   const own = splitId(operation.document["operation"] as string).collection;
-  const parent = own === undefined ? undefined : (catalog.collections.get(own)?.["parent"] as string | undefined);
+  const parent =
+    own === undefined
+      ? undefined
+      : (catalog.collections.get(own)?.["parent"] as string | undefined);
   for (const [name, scope] of [
     ["id", own],
     ["parent", parent],
   ] as const) {
     const value = document[name];
     if (typeof value !== "string") continue;
-    const refuse = (message: string) => failureOf("INPUT_INVALID", { reason: "INVALID_VALUE", message, field: `/${name}` });
+    const refuse = (message: string) =>
+      failureOf("INPUT_INVALID", { reason: "INVALID_VALUE", message, field: `/${name}` });
     if (!ID.test(value)) return refuse(`${name} must match ${ID_PATTERN}`);
-    if (value === "." || value === "..") return refuse(`${name} is a dot-segment and names no item`);
-    if (actionVerbs(catalog, scope).includes(value)) return refuse(`${name} is the verb of an action on ${String(scope)} and names no item`);
+    if (value === "." || value === "..")
+      return refuse(`${name} is a dot-segment and names no item`);
+    if (actionVerbs(catalog, scope).includes(value))
+      return refuse(`${name} is the verb of an action on ${String(scope)} and names no item`);
   }
   return undefined;
 };
 
 /** The declared relations of an operation's collection as a selection plan reads them (ATIP-0032 2). */
-const relationsOf = (operation: CatalogOperation, include: Json | undefined): ReadonlyArray<IncludedRelation> => {
+const relationsOf = (
+  operation: CatalogOperation,
+  include: Json | undefined,
+): ReadonlyArray<IncludedRelation> => {
   const scope = operation.scope;
   if (scope === undefined) return [];
   const options = isJsonObject(include) ? include : {};
   return (scope.query.relations ?? []).map((relation) => {
     const target = scope.target(relation).fields;
     const given = options[relation.name];
-    const requested = isJsonObject(given) && Array.isArray(given["fields"]) ? (given["fields"] as ReadonlyArray<string>) : undefined;
+    const requested =
+      isJsonObject(given) && Array.isArray(given["fields"])
+        ? (given["fields"] as ReadonlyArray<string>)
+        : undefined;
     const selection = requested ?? relation.fields;
     return {
       name: relation.name,
@@ -471,12 +561,19 @@ export const validate = (
   filled: ReadonlyArray<string> = [],
 ): Validated | ToolFailure => {
   const id = operation.document["operation"] as string;
-  if (!isJsonObject(document)) return failureOf("INPUT_INVALID", { message: "the input document is not an object", reason: "NOT_OBJECT", field: "" });
+  if (!isJsonObject(document))
+    return failureOf("INPUT_INVALID", {
+      message: "the input document is not an object",
+      reason: "NOT_OBJECT",
+      field: "",
+    });
   const scope = operation.scope;
   const early =
     (scope === undefined ? undefined : limitFailure(scope, document)) ??
     identifierFailure(catalog, operation, document) ??
-    (scope === undefined ? undefined : (queryFailure(scope, document) ?? maxLimitFailure(scope, document)));
+    (scope === undefined
+      ? undefined
+      : (queryFailure(scope, document) ?? maxLimitFailure(scope, document)));
   if (early !== undefined) return early;
   const args = operation.arguments;
   const names = args.map((argument) => argument.name);
@@ -498,24 +595,41 @@ export const validate = (
         message: "an argument the operation does not declare",
         field: pointer(key),
         expected: names,
-        hint: { text: "the schema operation lists the arguments", operation: "schema", arguments: { operation: id } },
+        hint: {
+          text: "the schema operation lists the arguments",
+          operation: "schema",
+          arguments: { operation: id },
+        },
       });
   for (const argument of args) {
     if (!Object.hasOwn(document, argument.name)) continue;
     const value = document[argument.name] as Json;
     // what is wrong is said by the schema's own words and the pointer to the deepest member at fault, never by a piece of the value (ATIP-0006 1.1)
-    const invalid = (why: string, field: string) => problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message: `${argument.name} ${why}`, field });
+    const invalid = (why: string, field: string) =>
+      problems.push({
+        code: "INPUT_INVALID",
+        reason: "INVALID_VALUE",
+        message: `${argument.name} ${why}`,
+        field,
+      });
     const broken = (found: Violation, ...base: ReadonlyArray<string>) => {
       const field = pointer(argument.name, ...base, ...found.path);
       // `shown` starts with the member's own punctuation (`.harness`, `[1]`), so it follows the argument's name without a space
       const message = `${argument.name}${found.shown} ${found.why}`;
       if (found.missing)
-        problems.push({ code: "INPUT_INVALID", reason: "MISSING_ARGUMENT", message, field, hint: { text: `give ${found.path.at(-1) as string}` } });
+        problems.push({
+          code: "INPUT_INVALID",
+          reason: "MISSING_ARGUMENT",
+          message,
+          field,
+          hint: { text: `give ${found.path.at(-1) as string}` },
+        });
       else problems.push({ code: "INPUT_INVALID", reason: "INVALID_VALUE", message, field });
     };
     if (argument.repeatable) {
       if (!Array.isArray(value)) invalid("must be a list", `/${argument.name}`);
-      else if (value.length === 0 && argument.required) invalid("must be a non-empty list", `/${argument.name}`);
+      else if (value.length === 0 && argument.required)
+        invalid("must be a non-empty list", `/${argument.name}`);
       else
         for (const [index, element] of value.entries()) {
           const found = violation(element, valueSchema(argument));
@@ -545,7 +659,9 @@ export const validate = (
       details: problems.map(({ hint: _hint, ...detail }) => detail),
     });
   }
-  const explicit = Object.fromEntries(Object.entries(document).filter(([name]) => !filled.includes(name)));
+  const explicit = Object.fromEntries(
+    Object.entries(document).filter(([name]) => !filled.includes(name)),
+  );
   const broken = constraintFailure(operation, explicit);
   if (broken !== undefined) return broken;
   const definition = operation.definition;
@@ -575,7 +691,9 @@ export const validate = (
   }
   // field selection (ATIP-0030 1.1) in two scopes: the paths the request names (or the output's default) and the
   // effective selection of each included relation (ATIP-0032 2)
-  const output = outputsOf(operation).find((candidate) => isJsonObject(candidate["fields"]) && candidate["batch"] !== true);
+  const output = outputsOf(operation).find(
+    (candidate) => isJsonObject(candidate["fields"]) && candidate["batch"] !== true,
+  );
   if (output === undefined) return { values, echo: document };
   const fields = output["fields"] as unknown as FieldsDeclaration;
   const requested = document["fields"] as ReadonlyArray<string> | undefined;
@@ -586,9 +704,13 @@ export const validate = (
     const underRelations = (scope?.query.relations ?? []).flatMap((relation) => {
       const member = relation.many === true ? `${relation.name}[]` : relation.name;
       const { fields: _declared, ...open } = relation;
-      return relationSelectable(open, scope?.target(relation) ?? {}).map((path) => `${member}.${path}`);
+      return relationSelectable(open, scope?.target(relation) ?? {}).map(
+        (path) => `${member}.${path}`,
+      );
     });
-    const unknown = requested.findIndex((path) => !selectable(schemas, root, fields, path) && !underRelations.includes(path));
+    const unknown = requested.findIndex(
+      (path) => !selectable(schemas, root, fields, path) && !underRelations.includes(path),
+    );
     if (unknown >= 0)
       return failureOf("INPUT_INVALID", {
         message: "a requested path is no field path of this answer",
@@ -607,7 +729,9 @@ export const validate = (
 
 /** The operations of a catalog that are a monitor, with the start operation's async declaration. */
 const startOf = (catalog: Catalog, monitor: string): AnyOperation | undefined =>
-  [...catalog.operations.values()].find((operation) => operation.definition?.spec.async?.monitor === monitor)?.definition;
+  [...catalog.operations.values()].find(
+    (operation) => operation.definition?.spec.async?.monitor === monitor,
+  )?.definition;
 
 /** The step that waits on accepted work (ATIP-0044 1.1): the monitor with the work's `id` and `wait`. */
 const waitStep = (catalog: Catalog, monitor: string, id: string): Step => {
@@ -646,30 +770,51 @@ const run = async <D>(code: () => Effect.Effect<D, unknown>, key?: object): Prom
   const exit = await Effect.runPromiseExit(Effect.suspend(code));
   if (Exit.isSuccess(exit)) return { kind: "data", value: exit.value };
   const error = Cause.findErrorOption(exit.cause);
-  if (Option.isSome(error) && error.value instanceof ToolFailure) return { kind: "failure", failure: error.value, defect: false };
+  if (Option.isSome(error) && error.value instanceof ToolFailure)
+    return { kind: "failure", failure: error.value, defect: false };
   if (key !== undefined) reportDefect(defects.get(key), Cause.squash(exit.cause));
-  return { kind: "failure", failure: failureOf("INTERNAL", { message: DEFECT_MESSAGE }), defect: true };
+  return {
+    kind: "failure",
+    failure: failureOf("INTERNAL", { message: DEFECT_MESSAGE }),
+    defect: true,
+  };
 };
 
 /** The timeout of `authorize`. */
 class AuthorizeTimeout extends Error {}
 
 /** `authorize`'s answer, or its throw, or the timeout, whichever comes first; a later answer or throw is dropped. */
-const answerWithin = (authorization: Authorization, request: AuthorizeRequest): Promise<unknown> => {
+const answerWithin = (
+  authorization: Authorization,
+  request: AuthorizeRequest,
+): Promise<unknown> => {
   const { promise, resolve, reject } = Promise.withResolvers<unknown>();
   const { timeout } = authorization;
   const timer =
-    timeout === undefined ? undefined : setTimeout(() => reject(new AuthorizeTimeout(`authorize gave no answer within ${timeout} ms`)), timeout);
+    timeout === undefined
+      ? undefined
+      : setTimeout(
+          () => reject(new AuthorizeTimeout(`authorize gave no answer within ${timeout} ms`)),
+          timeout,
+        );
   // a throw before the first await is a rejection like any other; a settled promise ignores what comes after the timeout
-  new Promise<unknown>((done) => done(authorization.check(request))).then(resolve, reject).finally(() => clearTimeout(timer));
+  new Promise<unknown>((done) => done(authorization.check(request)))
+    .then(resolve, reject)
+    .finally(() => clearTimeout(timer));
   return promise;
 };
 
 /** A deep copy of the arrays and plain objects of `value`, frozen: what `authorize` is given, so that writing to it changes nothing the handler sees. */
 const frozenCopy = <T>(value: T): T => {
   if (Array.isArray(value)) return Object.freeze(value.map(frozenCopy)) as T;
-  if (value !== null && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null))
-    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, member]) => [key, frozenCopy(member)]))) as T;
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+  )
+    return Object.freeze(
+      Object.fromEntries(Object.entries(value).map(([key, member]) => [key, frozenCopy(member)])),
+    ) as T;
   return value;
 };
 
@@ -678,23 +823,35 @@ const frozenCopy = <T>(value: T): T => {
  * an answer of `undefined` proceeds: a failure of a code in the registry refuses with that code; a throw, a timeout, a
  * failure of a code in no registry and any other answer refuse with `INTERNAL`.
  */
-const authorizeFailure = async (core: Core, request: AuthorizeRequest, hook: RequestContext["defect"]): Promise<ToolFailure | undefined> => {
+const authorizeFailure = async (
+  core: Core,
+  request: AuthorizeRequest,
+  hook: RequestContext["defect"],
+): Promise<ToolFailure | undefined> => {
   let answer: unknown;
   try {
     answer = await answerWithin(core.authorization as Authorization, frozenCopy(request));
   } catch (error) {
     reportDefect(hook, error);
-    return failureOf("INTERNAL", { message: error instanceof AuthorizeTimeout ? error.message : DEFECT_MESSAGE });
+    return failureOf("INTERNAL", {
+      message: error instanceof AuthorizeTimeout ? error.message : DEFECT_MESSAGE,
+    });
   }
   if (answer === undefined) return undefined;
-  if (!(answer instanceof ToolFailure)) return failureOf("INTERNAL", { message: "authorize answered neither undefined nor a failure" });
-  if (!core.registry.has(answer.code)) return failureOf("INTERNAL", { message: `authorize answered ${answer.code}, which is in no registry` });
+  if (!(answer instanceof ToolFailure))
+    return failureOf("INTERNAL", { message: "authorize answered neither undefined nor a failure" });
+  if (!core.registry.has(answer.code))
+    return failureOf("INTERNAL", {
+      message: `authorize answered ${answer.code}, which is in no registry`,
+    });
   return answer;
 };
 
 /** Whether `authorize` is asked about this operation: every operation of the tool, the discovery builtins only when the tool asks for them. */
 const authorizes = (core: Core, id: string): boolean =>
-  core.authorization !== undefined && (core.authorization.discovery || (id !== "schema" && id !== "skills.list" && id !== "skills.get"));
+  core.authorization !== undefined &&
+  (core.authorization.discovery ||
+    (id !== "schema" && id !== "skills.list" && id !== "skills.get"));
 
 /**
  * The request's context from the operation's resolver (ATIP-0001 1.6, ATIP-0024 1.1 step 4): `undefined` without one, the failure it
@@ -709,7 +866,10 @@ const resolveContext = async (
   if (resolver === undefined) return undefined;
   const outcome = await run(() => resolver(validated.values, request), request);
   if (outcome.kind === "failure") return outcome.failure;
-  if (!isJsonObject(outcome.value)) return failureOf("INTERNAL", { message: `${definition.spec.operation}: its context resolver answered no object` });
+  if (!isJsonObject(outcome.value))
+    return failureOf("INTERNAL", {
+      message: `${definition.spec.operation}: its context resolver answered no object`,
+    });
   return outcome.value;
 };
 
@@ -729,33 +889,57 @@ const successEnvelope = (
   let work: Required<NonNullable<AnswerExtras["work"]>> | undefined;
   const values = validated.values as Record<string, unknown>;
   // a dry run or a preview makes no effect (ATIP-0041 1, ATIP-0042 1), so it accepts no work, even of an operation that does
-  const previewing = values["dryRun"] === true || (definition?.spec.effect === "destructive" && values["commit"] !== true);
+  const previewing =
+    values["dryRun"] === true ||
+    (definition?.spec.effect === "destructive" && values["commit"] !== true);
   if (definition?.spec.async !== undefined && !previewing) {
-    if (extras.work === undefined) return failureOf("INTERNAL", { message: `${id} accepted work without answering its id` });
+    if (extras.work === undefined)
+      return failureOf("INTERNAL", { message: `${id} accepted work without answering its id` });
     work = { ...extras.work, state: "working" };
     next.unshift(waitStep(catalog, definition.spec.async.monitor, extras.work.id));
   } else if (extras.work !== undefined) {
     work = { ...extras.work, state: extras.work.state ?? "working" };
-    if (work.state === "working" && validated.echo["wait"] !== true) next.unshift(waitStep(catalog, id, work.id));
+    if (work.state === "working" && validated.echo["wait"] !== true)
+      next.unshift(waitStep(catalog, id, work.id));
   }
-  if (validated.selection !== undefined) data = project(data, validated.selection.records, validated.selection.plan);
+  if (validated.selection !== undefined)
+    data = project(data, validated.selection.records, validated.selection.plan);
   if (extras.page?.nextCursor !== undefined)
-    next.push({ operation: id, arguments: { ...validated.echo, cursor: extras.page.nextCursor }, reason: "the next page" });
+    next.push({
+      operation: id,
+      arguments: { ...validated.echo, cursor: extras.page.nextCursor },
+      reason: "the next page",
+    });
   const reports = outputsOf(operation).filter((output) => output["batch"] !== true);
   const outputName = extras.output;
   if (reports.length > 1 && outputName === undefined)
-    return failureOf("INTERNAL", { message: `${id} declares several outputs and its answer names none` });
-  const output = outputName === undefined ? reports[0] : reports.find((candidate) => refName(candidate["schemaRef"] as string) === outputName);
+    return failureOf("INTERNAL", {
+      message: `${id} declares several outputs and its answer names none`,
+    });
+  const output =
+    outputName === undefined
+      ? reports[0]
+      : reports.find((candidate) => refName(candidate["schemaRef"] as string) === outputName);
   return {
     ok: true,
     data,
     meta: {
-      ...baseMeta(catalog, id, typeof output?.["schemaVersion"] === "string" ? output["schemaVersion"] : schemaVersionOf(operation)),
+      ...baseMeta(
+        catalog,
+        id,
+        typeof output?.["schemaVersion"] === "string"
+          ? output["schemaVersion"]
+          : schemaVersionOf(operation),
+      ),
       ...(reports.length > 1 && outputName !== undefined ? { output: outputName } : {}),
       ...(work === undefined ? {} : { work: work as unknown as Json }),
-      ...(extras.warnings === undefined || extras.warnings.length === 0 ? {} : { warnings: extras.warnings as unknown as Json }),
+      ...(extras.warnings === undefined || extras.warnings.length === 0
+        ? {}
+        : { warnings: extras.warnings as unknown as Json }),
       ...(extras.coverage === undefined ? {} : { coverage: extras.coverage }),
-      ...(validated.selection?.plan.meta === undefined ? {} : { fields: [...validated.selection.plan.meta] }),
+      ...(validated.selection?.plan.meta === undefined
+        ? {}
+        : { fields: [...validated.selection.plan.meta] }),
       ...(extras.page === undefined ? {} : { page: extras.page as unknown as Json }),
       ...(extras.truncated === undefined ? {} : { truncated: extras.truncated as unknown as Json }),
       ...(next.length === 0 ? {} : { next: next as unknown as Json }),
@@ -764,22 +948,42 @@ const successEnvelope = (
 };
 
 const withoutCommit = (echo: JsonObject): JsonObject =>
-  Object.fromEntries(Object.entries(echo).filter(([name]) => name !== "commit" && name !== "planDigest"));
+  Object.fromEntries(
+    Object.entries(echo).filter(([name]) => name !== "commit" && name !== "planDigest"),
+  );
 
 /** A failure envelope of an operation that resolved, with the steps the core adds (a monitor's wait again). */
-const operationFailure = (core: Core, operation: CatalogOperation, validated: Validated | undefined, failure: ToolFailure): Envelope => {
+const operationFailure = (
+  core: Core,
+  operation: CatalogOperation,
+  validated: Validated | undefined,
+  failure: ToolFailure,
+): Envelope => {
   const id = operation.document["operation"] as string;
   const next: Array<Step> = [];
-  if (validated !== undefined && conditionOf(failure.code) === "TIMEOUT" && failure.details.work !== undefined)
+  if (
+    validated !== undefined &&
+    conditionOf(failure.code) === "TIMEOUT" &&
+    failure.details.work !== undefined
+  )
     next.push({ operation: id, arguments: validated.echo, reason: "wait again" });
   return failureEnvelope(core, id, schemaVersionOf(operation), failure, { next });
 };
 
 /** The envelope of what the operation's code answered. */
-const answerOf = (core: Core, catalog: Catalog, operation: CatalogOperation, validated: Validated, outcome: Outcome<unknown>): Envelope => {
-  if (outcome.kind === "failure") return operationFailure(core, operation, validated, outcome.failure);
+const answerOf = (
+  core: Core,
+  catalog: Catalog,
+  operation: CatalogOperation,
+  validated: Validated,
+  outcome: Outcome<unknown>,
+): Envelope => {
+  if (outcome.kind === "failure")
+    return operationFailure(core, operation, validated, outcome.failure);
   const envelope = successEnvelope(catalog, operation, validated, outcome.value);
-  return envelope instanceof ToolFailure ? operationFailure(core, operation, validated, envelope) : envelope;
+  return envelope instanceof ToolFailure
+    ? operationFailure(core, operation, validated, envelope)
+    : envelope;
 };
 
 /**
@@ -819,21 +1023,37 @@ const execute = async (
     return { envelope, finish: refusal(envelope) ? "release" : "settle" };
   };
   if (definition.spec.effect !== "destructive")
-    return ran(await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context), context), "unknown");
+    return ran(
+      await run(
+        () => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(values, context),
+        context,
+      ),
+      "unknown",
+    );
   const halves = definition.handler as DestructiveHandler<unknown, unknown, unknown>;
   // the plan makes no effect (ATIP-0008 2): a defect in it changed nothing
   const planned = await run(() => halves.plan(values, context), context);
   if (planned.kind === "failure") return ran(planned, "release");
   const plan = planned.value as Plan<Record<string, Json>>;
   const preview = withoutCommit(validated.echo);
-  const digest = plan.digest ?? planDigest({ operation: id, arguments: preview, effects: plan.effects, data: plan.data });
+  const digest =
+    plan.digest ??
+    planDigest({ operation: id, arguments: preview, effects: plan.effects, data: plan.data });
   if (values["commit"] !== true)
     return ran(
       {
         kind: "data",
         value: new Answer(
           { ...plan.data, committed: false, planDigest: digest, effects: plan.effects },
-          { next: [{ operation: id, arguments: { ...preview, commit: true, planDigest: digest }, reason: "carry out exactly this plan" }] },
+          {
+            next: [
+              {
+                operation: id,
+                arguments: { ...preview, commit: true, planDigest: digest },
+                reason: "carry out exactly this plan",
+              },
+            ],
+          },
         ),
       },
       "release",
@@ -847,7 +1067,12 @@ const execute = async (
       field: "/planDigest",
       hint: { text, operation: id, arguments: first },
     });
-    return { envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, { next: [{ operation: id, arguments: first, reason: text }] }), finish: "release" };
+    return {
+      envelope: failureEnvelope(core, id, schemaVersionOf(operation), stale, {
+        next: [{ operation: id, arguments: first, reason: text }],
+      }),
+      finish: "release",
+    };
   }
   const committed = await run(() => halves.commit(values, plan, context), context);
   if (committed.kind === "failure") return ran(committed, "unknown");
@@ -857,7 +1082,10 @@ const execute = async (
 /** A destructive operation's report after its commit: the plan's data, `committed: true`, and what the commit answered. */
 const committedReport = (planned: unknown, value: unknown): Answer<unknown> => {
   const result = value instanceof Answer ? value : new Answer(value, {});
-  return new Answer({ ...(planned as JsonObject), committed: true, ...(result.data as JsonObject) }, result.extras);
+  return new Answer(
+    { ...(planned as JsonObject), committed: true, ...(result.data as JsonObject) },
+    result.extras,
+  );
 };
 
 /**
@@ -881,7 +1109,15 @@ const executeHeld = async (
   } catch (defect) {
     reportDefect(defects.get(context), defect);
     const id = operation.document["operation"] as string;
-    ran = { envelope: failureEnvelope(core, id, schemaVersionOf(operation), failureOf("INTERNAL", { message: DEFECT_MESSAGE })), finish: "unknown" };
+    ran = {
+      envelope: failureEnvelope(
+        core,
+        id,
+        schemaVersionOf(operation),
+        failureOf("INTERNAL", { message: DEFECT_MESSAGE }),
+      ),
+      finish: "unknown",
+    };
   }
   if (ran.finish === "settle") await store.settle(scope, ran.envelope);
   else if (ran.finish === "unknown") await store.markUnknown(scope);
@@ -902,14 +1138,26 @@ const executeOnce = async (
 ): Promise<Envelope> => {
   const key = validated.echo["idempotencyKey"];
   const store = core.idempotency;
-  if (typeof key !== "string" || store === undefined) return (await execute(core, catalog, operation, validated, context)).envelope;
+  if (typeof key !== "string" || store === undefined)
+    return (await execute(core, catalog, operation, validated, context)).envelope;
   const id = operation.document["operation"] as string;
   // the context joins the scope in its canonical form: one key in two contexts is two keys (ATIP-0043 1 step 1)
-  const scope = JSON.stringify([catalog.tool, id, context.caller ?? null, context.context === undefined ? null : sortedJson(context.context), key]);
-  const payload = Object.fromEntries(Object.entries(validated.values as Record<string, unknown>).filter(([name]) => name !== "idempotencyKey"));
+  const scope = JSON.stringify([
+    catalog.tool,
+    id,
+    context.caller ?? null,
+    context.context === undefined ? null : sortedJson(context.context),
+    key,
+  ]);
+  const payload = Object.fromEntries(
+    Object.entries(validated.values as Record<string, unknown>).filter(
+      ([name]) => name !== "idempotencyKey",
+    ),
+  );
   const fingerprint = sortedJson(payload);
   const hold = await store.reserve(scope, fingerprint);
-  if (hold.kind === "reserved") return executeHeld(core, catalog, operation, validated, context, scope);
+  if (hold.kind === "reserved")
+    return executeHeld(core, catalog, operation, validated, context, scope);
   if (hold.fingerprint !== fingerprint)
     return failureEnvelope(
       core,
@@ -927,8 +1175,10 @@ const executeOnce = async (
   // taken by the one repeat that claims it, and the others wait on that one as on any key in flight: it reconciles, or,
   // for a `replay-safe` operation without a reconciliation (`defineOperation` allows no other keyed operation without
   // one), runs the work again (ATIP-0043 1 step 5)
-  if (held.state === "released" || !(await store.claim(scope))) return executeOnce(core, catalog, operation, validated, context);
-  if (operation.definition?.spec.reconciliation === undefined) return executeHeld(core, catalog, operation, validated, context, scope);
+  if (held.state === "released" || !(await store.claim(scope)))
+    return executeOnce(core, catalog, operation, validated, context);
+  if (operation.definition?.spec.reconciliation === undefined)
+    return executeHeld(core, catalog, operation, validated, context, scope);
   return reconcile(core, catalog, operation, validated, context, scope);
 };
 
@@ -948,12 +1198,20 @@ const reconcile = async (
 ): Promise<Envelope> => {
   const store = core.idempotency as IdempotencyStore;
   const definition = operation.definition as AnyOperation;
-  const reconciliation = definition.spec.reconciliation as Reconciliation<unknown, unknown, unknown>;
+  const reconciliation = definition.spec.reconciliation as Reconciliation<
+    unknown,
+    unknown,
+    unknown
+  >;
   const values = validated.values as Record<string, unknown>;
   const reconciler = reconciliation.reconcile;
-  const found = reconciler === undefined ? undefined : await run(() => reconciler(values, context), context);
+  const found =
+    reconciler === undefined ? undefined : await run(() => reconciler(values, context), context);
   if (found?.kind === "data" && found.value.outcome === "done") {
-    const data = definition.spec.effect === "destructive" ? committedReport({}, found.value.data) : found.value.data;
+    const data =
+      definition.spec.effect === "destructive"
+        ? committedReport({}, found.value.data)
+        : found.value.data;
     const envelope = answerOf(core, catalog, operation, validated, { kind: "data", value: data });
     await store.settle(scope, envelope);
     return envelope;
@@ -973,11 +1231,14 @@ const reconcile = async (
   const step = reconciliation.inspect(values);
   const text = step.reason ?? "see whether the work of the first request with this key happened";
   const required = failureOf(reconciliation.error.code, {
-    message: "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
+    message:
+      "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
     field: "/idempotencyKey",
     hint: { text, operation: step.operation, arguments: step.arguments },
   });
-  return failureEnvelope(core, id, schemaVersionOf(operation), required, { next: [{ ...step, reason: text }] });
+  return failureEnvelope(core, id, schemaVersionOf(operation), required, {
+    next: [{ ...step, reason: text }],
+  });
 };
 
 // ---------------------------------------------------------------------------------------------------- builtins
@@ -986,22 +1247,40 @@ const schemaFailure = (core: Core, failure: ToolFailure): Answer_ =>
   single(failureEnvelope(core, "schema", CONTRACT_VERSION, failure));
 
 const refusedSelector = (field: string): ToolFailure =>
-  failureOf("INPUT_INVALID", { message: "the schema operation refuses this selector", reason: "INVALID_VALUE", field });
+  failureOf("INPUT_INVALID", {
+    message: "the schema operation refuses this selector",
+    reason: "INVALID_VALUE",
+    field,
+  });
 
 /** The `schema` operation (ATIP-0022 1) over a binding's catalog. */
 const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ => {
-  const answer = (data: JsonObject): Answer_ => ({ kind: "envelope", envelope: { ok: true, data, meta: baseMeta(catalog, "schema", CONTRACT_VERSION) } });
-  if (args["errors"] === true) return answer({ kind: "errors", errors: catalog.errors as unknown as Json });
-  if (args["warnings"] === true) return answer({ kind: "warnings", warnings: catalog.warnings as unknown as Json });
+  const answer = (data: JsonObject): Answer_ => ({
+    kind: "envelope",
+    envelope: { ok: true, data, meta: baseMeta(catalog, "schema", CONTRACT_VERSION) },
+  });
+  if (args["errors"] === true)
+    return answer({ kind: "errors", errors: catalog.errors as unknown as Json });
+  if (args["warnings"] === true)
+    return answer({ kind: "warnings", warnings: catalog.warnings as unknown as Json });
   if (typeof args["error"] === "string") {
     const entry = catalog.errors.find((row) => row.code === args["error"]);
-    return entry === undefined ? schemaFailure(core, refusedSelector("/error")) : answer({ kind: "error", error: entry as unknown as Json });
+    return entry === undefined
+      ? schemaFailure(core, refusedSelector("/error"))
+      : answer({ kind: "error", error: entry as unknown as Json });
   }
   if (typeof args["warning"] === "string") {
     const entry = catalog.warnings.find((row) => row.code === args["warning"]);
-    return entry === undefined ? schemaFailure(core, refusedSelector("/warning")) : answer({ kind: "warning", warning: entry as unknown as Json });
+    return entry === undefined
+      ? schemaFailure(core, refusedSelector("/warning"))
+      : answer({ kind: "warning", warning: entry as unknown as Json });
   }
-  const selector = typeof args["collection"] === "string" ? "collection" : typeof args["operation"] === "string" ? "operation" : undefined;
+  const selector =
+    typeof args["collection"] === "string"
+      ? "collection"
+      : typeof args["operation"] === "string"
+        ? "operation"
+        : undefined;
   if (selector !== undefined) {
     const id = args[selector] as string;
     const operation = selector === "operation" ? catalog.operations.get(id) : undefined;
@@ -1012,12 +1291,21 @@ const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ =
     } else if (operation !== undefined) return answer(operation.document);
     else if (collection !== undefined) return answer(collection);
     const prefix = splitId(id).collection;
-    const known = selector === "operation" && prefix !== undefined && catalog.collections.has(prefix);
-    const expected = selector === "collection" ? [...catalog.collections.keys()] : expectedAt(catalog, known ? id : undefined);
+    const known =
+      selector === "operation" && prefix !== undefined && catalog.collections.has(prefix);
+    const expected =
+      selector === "collection"
+        ? [...catalog.collections.keys()]
+        : expectedAt(catalog, known ? id : undefined);
     return schemaFailure(
       core,
       failureOf("OPERATION_NOT_FOUND", {
-        message: selector === "collection" ? "no collection has this id" : known ? "no operation of the collection has this id" : "no operation or collection has this id",
+        message:
+          selector === "collection"
+            ? "no collection has this id"
+            : known
+              ? "no operation of the collection has this id"
+              : "no operation or collection has this id",
         field: `/${selector}`,
         expected,
         suggestions: suggest(id, expected),
@@ -1025,20 +1313,32 @@ const schemaAnswer = (core: Core, catalog: Catalog, args: JsonObject): Answer_ =
     );
   }
   if (typeof args["search"] === "string")
-    return answer({ ...catalog.tree, query: args["search"], operations: search(catalog, args["search"]) as unknown as Json });
+    return answer({
+      ...catalog.tree,
+      query: args["search"],
+      operations: search(catalog, args["search"]) as unknown as Json,
+    });
   return answer(catalog.tree);
 };
 
 /** The cursor of `skills.list` at `offset`: base64url of `skill:<offset>`, without padding. */
-const skillCursor = (offset: number): string => Buffer.from(`skill:${offset}`).toString("base64url");
+const skillCursor = (offset: number): string =>
+  Buffer.from(`skill:${offset}`).toString("base64url");
 
 /** The guide list `skills.list` (ATIP-0046 1.1), a page at a time. */
-const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperation, validated: Validated): Envelope => {
+const skillsListAnswer = (
+  core: Core,
+  catalog: Catalog,
+  operation: CatalogOperation,
+  validated: Validated,
+): Envelope => {
   const args = validated.echo;
   const guides = catalog.guides;
   let offset = 0;
   if (typeof args["cursor"] === "string") {
-    const decoded = /^skill:(0|[1-9][0-9]*)$/.exec(Buffer.from(args["cursor"], "base64url").toString());
+    const decoded = /^skill:(0|[1-9][0-9]*)$/.exec(
+      Buffer.from(args["cursor"], "base64url").toString(),
+    );
     offset = decoded === null ? -1 : Number(decoded[1]);
     if (offset < 0 || offset > guides.length) {
       return operationFailure(
@@ -1054,7 +1354,10 @@ const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperat
       );
     }
   }
-  const limit = args["all"] === true ? guides.length : ((validated.values as JsonObject)["limit"] as number | undefined) ?? guides.length;
+  const limit =
+    args["all"] === true
+      ? guides.length
+      : (((validated.values as JsonObject)["limit"] as number | undefined) ?? guides.length);
   const page = guides.slice(offset, offset + limit);
   const end = offset + page.length;
   const paged = args["limit"] !== undefined || args["cursor"] !== undefined;
@@ -1072,7 +1375,12 @@ const skillsListAnswer = (core: Core, catalog: Catalog, operation: CatalogOperat
 };
 
 /** The guide `skills.get` (ATIP-0046 1.1): the guide's text, or its full material with `full`. */
-const skillsGetAnswer = (core: Core, catalog: Catalog, operation: CatalogOperation, validated: Validated): Envelope => {
+const skillsGetAnswer = (
+  core: Core,
+  catalog: Catalog,
+  operation: CatalogOperation,
+  validated: Validated,
+): Envelope => {
   const args = validated.echo;
   const ids = catalog.guides.map((guide) => guide.id);
   const guide = catalog.guides.find((candidate) => candidate.id === args["id"]);
@@ -1128,14 +1436,22 @@ const channel = () => {
 };
 
 /** The failure of an input of `bytes` bytes over the operation's `input.maxBytes` (ATIP-0019 6.1); `undefined` within it. */
-export const tooLarge = (core: Core, operation: CatalogOperation, bytes: number): Envelope | undefined => {
+export const tooLarge = (
+  core: Core,
+  operation: CatalogOperation,
+  bytes: number,
+): Envelope | undefined => {
   const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
   if (bytes <= max) return undefined;
   return failureEnvelope(
     core,
     operation.document["operation"] as string,
     schemaVersionOf(operation),
-    failureOf("INPUT_TOO_LARGE", { message: `the input is ${bytes} bytes, over input.maxBytes ${max}`, reason: "TOO_MANY_BYTES", field: "" }),
+    failureOf("INPUT_TOO_LARGE", {
+      message: `the input is ${bytes} bytes, over input.maxBytes ${max}`,
+      reason: "TOO_MANY_BYTES",
+      field: "",
+    }),
   );
 };
 
@@ -1150,17 +1466,30 @@ export const handle = async (
   if (operation === undefined) return single(unresolved(core, catalog, request.operation));
   const id = request.operation;
   const document = request.arguments ?? {};
-  const large = tooLarge(core, operation, context.bytes ?? new TextEncoder().encode(JSON.stringify(document)).length);
+  const large = tooLarge(
+    core,
+    operation,
+    context.bytes ?? new TextEncoder().encode(JSON.stringify(document)).length,
+  );
   if (large !== undefined) return single(large);
   const validated = validate(catalog, operation, document, context.filled);
   if (validated instanceof ToolFailure)
     return single(failureEnvelope(core, id, schemaVersionOf(operation), validated));
-  const request_ = { operation: id, binding: catalog.binding, ...(context.caller === undefined ? {} : { caller: context.caller }), request: validated.echo };
+  const request_ = {
+    operation: id,
+    binding: catalog.binding,
+    ...(context.caller === undefined ? {} : { caller: context.caller }),
+    request: validated.echo,
+  };
   if (context.defect !== undefined) defects.set(request_, context.defect);
   // after the input passed validation and before any code of the operation runs: the context resolver, the handler, and
   // the answers of the discovery builtins when the tool asks for them
   if (authorizes(core, id)) {
-    const refused = await authorizeFailure(core, { ...request_, arguments: validated.values as Readonly<Record<string, unknown>> }, context.defect);
+    const refused = await authorizeFailure(
+      core,
+      { ...request_, arguments: validated.values as Readonly<Record<string, unknown>> },
+      context.defect,
+    );
     if (refused !== undefined) return single(operationFailure(core, operation, validated, refused));
   }
   if (id === "schema") return schemaAnswer(core, catalog, validated.echo);
@@ -1196,7 +1525,8 @@ export const handle = async (
   const definition = operation.definition as AnyOperation;
   // the context, before a key is reserved (ATIP-0024 1.1 step 4); every answer from here on carries it (5.7)
   const resolved = await resolveContext(definition, validated, request_);
-  if (resolved instanceof ToolFailure) return single(operationFailure(core, operation, validated, resolved));
+  if (resolved instanceof ToolFailure)
+    return single(operationFailure(core, operation, validated, resolved));
   let started = false;
   const firstEvent = Promise.withResolvers<"event">();
   const handlerContext: OperationContext<unknown> = {
@@ -1211,7 +1541,8 @@ export const handle = async (
       }
     },
     emit: async (event) => {
-      if (streamOutput === undefined) throw new Error(`${id} has no stream output to emit an event on`);
+      if (streamOutput === undefined)
+        throw new Error(`${id} has no stream output to emit an event on`);
       if (!started) {
         started = true;
         lines.push(startLine);
@@ -1221,7 +1552,9 @@ export const handle = async (
     },
   };
   if (context.defect !== undefined) defects.set(handlerContext, context.defect);
-  const running = executeOnce(core, catalog, operation, validated, handlerContext).then((envelope) => withContext(envelope, resolved));
+  const running = executeOnce(core, catalog, operation, validated, handlerContext).then(
+    (envelope) => withContext(envelope, resolved),
+  );
   if (streamOutput === undefined) return single(await running);
   // a stream starts at its first event, or at the end of a run that did not refuse (ATIP-0045 1.3)
   const first = await Promise.race([running.then(() => "done" as const), firstEvent.promise]);
@@ -1249,7 +1582,9 @@ const underItem = (failure: ToolFailure, index: number): ToolFailure => {
     field: prefixed(details.field),
     ...(details.details === undefined
       ? {}
-      : { details: details.details.map((detail) => ({ ...detail, field: prefixed(detail.field) })) }),
+      : {
+          details: details.details.map((detail) => ({ ...detail, field: prefixed(detail.field) })),
+        }),
   });
 };
 
@@ -1272,7 +1607,11 @@ export const handleBatch = async (
       core,
       id,
       schemaVersionOf(operation),
-      failureOf("INPUT_INVALID", { message: `${id} takes one input document, not a batch`, reason: "BATCH_UNSUPPORTED", field: "" }),
+      failureOf("INPUT_INVALID", {
+        message: `${id} takes one input document, not a batch`,
+        reason: "BATCH_UNSUPPORTED",
+        field: "",
+      }),
     );
   const version = schemaVersionOf(operation, true);
   const maxItems = input["maxItems"] as number;
@@ -1282,13 +1621,22 @@ export const handleBatch = async (
       id,
       version,
       items.length === 0
-        ? failureOf("INPUT_INVALID", { message: "a batch holds at least one item", reason: "EMPTY", field: "" })
-        : failureOf("INPUT_TOO_LARGE", { message: `the batch has ${items.length} items, over input.maxItems ${maxItems}`, reason: "TOO_MANY_ITEMS", field: "" }),
+        ? failureOf("INPUT_INVALID", {
+            message: "a batch holds at least one item",
+            reason: "EMPTY",
+            field: "",
+          })
+        : failureOf("INPUT_TOO_LARGE", {
+            message: `the batch has ${items.length} items, over input.maxItems ${maxItems}`,
+            reason: "TOO_MANY_ITEMS",
+            field: "",
+          }),
     );
   const validated: Array<Validated> = [];
   for (const [index, item] of items.entries()) {
     const checked = validate(catalog, operation, item, context.filled);
-    if (checked instanceof ToolFailure) return failureEnvelope(core, id, version, underItem(checked, index));
+    if (checked instanceof ToolFailure)
+      return failureEnvelope(core, id, version, underItem(checked, index));
     validated.push(checked);
   }
   const definition = operation.definition as AnyOperation;
@@ -1303,10 +1651,14 @@ export const handleBatch = async (
     for (const [index, item] of validated.entries()) {
       const refused = await authorizeFailure(
         core,
-        { ...(requests[index] as ContextRequest), arguments: item.values as Readonly<Record<string, unknown>> },
+        {
+          ...(requests[index] as ContextRequest),
+          arguments: item.values as Readonly<Record<string, unknown>>,
+        },
         context.defect,
       );
-      if (refused !== undefined) return failureEnvelope(core, id, version, underItem(refused, index));
+      if (refused !== undefined)
+        return failureEnvelope(core, id, version, underItem(refused, index));
     }
   const name = refName(batchOutput["schemaRef"] as string);
   const report: Array<JsonObject> = [];
@@ -1327,25 +1679,48 @@ export const handleBatch = async (
     const outcome: Outcome<unknown> =
       resolved instanceof ToolFailure
         ? { kind: "failure", failure: resolved, defect: false }
-        : await run(() => (definition.handler as Handler<unknown, unknown, unknown, unknown>)(item.values, handlerContext), handlerContext);
+        : await run(
+            () =>
+              (definition.handler as Handler<unknown, unknown, unknown, unknown>)(
+                item.values,
+                handlerContext,
+              ),
+            handlerContext,
+          );
     if (!(resolved instanceof ToolFailure)) contexts.push(resolved);
     if (outcome.kind === "data") {
-      const result = outcome.value instanceof Answer ? outcome.value : new Answer(outcome.value, {});
-      report.push({ index, status: result.extras.unchanged === true ? "unchanged" : "written", data: result.data as Json });
+      const result =
+        outcome.value instanceof Answer ? outcome.value : new Answer(outcome.value, {});
+      report.push({
+        index,
+        status: result.extras.unchanged === true ? "unchanged" : "written",
+        data: result.data as Json,
+      });
       continue;
     }
     const done = report.length;
     report.push({ index, status: "failed", error: errorObject(core, outcome.failure) });
-    for (let rest = index + 1; rest < items.length; rest++) report.push({ index: rest, status: "skipped" });
+    for (let rest = index + 1; rest < items.length; rest++)
+      report.push({ index: rest, status: "skipped" });
     const skipped = items.length - index - 1;
     const incomplete = failureOf("BATCH_INCOMPLETE", {
       message: `item ${index} of ${items.length} failed (${outcome.failure.code}): ${done} written, ${skipped} skipped`,
       field: `/${index}`,
       data: { items: report },
     });
-    return withContext(failureEnvelope(core, id, version, incomplete, { output: name }), shared(contexts));
+    return withContext(
+      failureEnvelope(core, id, version, incomplete, { output: name }),
+      shared(contexts),
+    );
   }
-  return withContext({ ok: true, data: { items: report }, meta: { ...baseMeta(catalog, id, version), output: name } }, shared(contexts));
+  return withContext(
+    {
+      ok: true,
+      data: { items: report },
+      meta: { ...baseMeta(catalog, id, version), output: name },
+    },
+    shared(contexts),
+  );
 };
 
 /**
@@ -1353,5 +1728,8 @@ export const handleBatch = async (
  */
 const shared = (contexts: ReadonlyArray<JsonObject | undefined>): JsonObject | undefined => {
   const [first] = contexts;
-  return first !== undefined && contexts.every((each) => each !== undefined && sortedJson(each) === sortedJson(first)) ? first : undefined;
+  return first !== undefined &&
+    contexts.every((each) => each !== undefined && sortedJson(each) === sortedJson(first))
+    ? first
+    : undefined;
 };

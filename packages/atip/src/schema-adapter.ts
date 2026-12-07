@@ -80,13 +80,19 @@ interface StandardResult {
 }
 
 /** A Standard Schema `validate` result as the package reads it; an asynchronous one is refused. */
-export const fromStandard = (library: string, result: StandardResult | Promise<unknown>): Decoded => {
-  if (result instanceof Promise) throw new Error(`a ${library} schema of an operation decodes synchronously`);
+export const fromStandard = (
+  library: string,
+  result: StandardResult | Promise<unknown>,
+): Decoded => {
+  if (result instanceof Promise)
+    throw new Error(`a ${library} schema of an operation decodes synchronously`);
   if (result.issues === undefined) return { value: result.value };
   return {
     issues: result.issues.map((issue) => ({
       message: issue.message,
-      path: (issue.path ?? []).map((segment) => String(typeof segment === "object" ? segment.key : segment)),
+      path: (issue.path ?? []).map((segment) =>
+        String(typeof segment === "object" ? segment.key : segment),
+      ),
     })),
   };
 };
@@ -101,10 +107,18 @@ export type InputSchema = z.ZodObject | Schema.Struct<any>;
 export type OutputSchema = z.ZodType | Schema.Top | JsonObject;
 
 /** The arguments a handler gets: the decoded input. */
-export type ArgumentsOf<I> = I extends z.ZodType ? z.output<I> : I extends Schema.Top ? I["Type"] : never;
+export type ArgumentsOf<I> = I extends z.ZodType
+  ? z.output<I>
+  : I extends Schema.Top
+    ? I["Type"]
+    : never;
 
 /**
  * The `data` of an output, as the package sends it and its published JSON Schema says: zod's output type, Effect's
  * encoded form, any JSON for a JSON Schema.
  */
-export type DataOf<S> = S extends z.ZodType ? z.output<S> : S extends Schema.Top ? S["Encoded"] : Json;
+export type DataOf<S> = S extends z.ZodType
+  ? z.output<S>
+  : S extends Schema.Top
+    ? S["Encoded"]
+    : Json;

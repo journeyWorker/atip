@@ -14,9 +14,24 @@ const ID = new RegExp(ID_PATTERN, "u");
 export type RouteSegment = { readonly literal: string } | { readonly param: "id" | "parent" };
 
 /** The control arguments that travel in the query string, in their order (ATIP-0037 Table T2). */
-export const CONTROL_ORDER: ReadonlyArray<string> = ["commit", "planDigest", "limit", "cursor", "all", "fields"];
+export const CONTROL_ORDER: ReadonlyArray<string> = [
+  "commit",
+  "planDigest",
+  "limit",
+  "cursor",
+  "all",
+  "fields",
+];
 /** The order of `Allow` (ATIP-0037 2.2). */
-export const METHOD_ORDER: ReadonlyArray<string> = ["GET", "HEAD", "QUERY", "POST", "PATCH", "DELETE", "OPTIONS"];
+export const METHOD_ORDER: ReadonlyArray<string> = [
+  "GET",
+  "HEAD",
+  "QUERY",
+  "POST",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+];
 
 const collectionOf = (catalog: Catalog, name: string | undefined): CollectionSpec | undefined => {
   const document = name === undefined ? undefined : catalog.collections.get(name);
@@ -26,11 +41,18 @@ const collectionOf = (catalog: Catalog, name: string | undefined): CollectionSpe
 /** Whether an operation of the catalog acts on one item. */
 export const onItem = (catalog: Catalog, operation: CatalogOperation): boolean => {
   const id = operation.document["operation"] as string;
-  return isItemOperation(id, operation.document["on"] as string | undefined, collectionOf(catalog, splitId(id).collection));
+  return isItemOperation(
+    id,
+    operation.document["on"] as string | undefined,
+    collectionOf(catalog, splitId(id).collection),
+  );
 };
 
 /** The segments after the base of an operation's path (ATIP-0037 1.2): surface, parent, collection, id, verb. */
-export const routeSegments = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<RouteSegment> => {
+export const routeSegments = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+): ReadonlyArray<RouteSegment> => {
   const { collection, verb } = splitId(operation.document["operation"] as string);
   const segments: Array<RouteSegment> = [{ literal: catalog.surface }];
   if (collection === undefined) return [...segments, { literal: verb }];
@@ -54,21 +76,32 @@ export const routeTemplate = (segments: ReadonlyArray<RouteSegment>): string =>
 export const bodyless = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<string> => [
   ...CONTROL_ORDER,
   "idempotencyKey",
-  ...routeSegments(catalog, operation).flatMap((segment) => ("param" in segment ? [segment.param] : [])),
+  ...routeSegments(catalog, operation).flatMap((segment) =>
+    "param" in segment ? [segment.param] : [],
+  ),
 ];
 
 /** The arguments of an operation that travel in the JSON body (ATIP-0037 Table T2). */
-const bodyArguments = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<CatalogOperation["arguments"][number]> => {
+const bodyArguments = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+): ReadonlyArray<CatalogOperation["arguments"][number]> => {
   const outside = bodyless(catalog, operation);
   return operation.arguments.filter((argument) => !outside.includes(argument.name));
 };
 
 /** The methods of an operation, in the order of `Allow` (ATIP-0037 2.1). */
-export const operationMethods = (catalog: Catalog, operation: CatalogOperation): ReadonlyArray<string> => {
+export const operationMethods = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+): ReadonlyArray<string> => {
   const verb = splitId(operation.document["operation"] as string).verb;
   if (operation.document["effect"] === "read") {
     const body = bodyArguments(catalog, operation);
-    return [...(body.some((argument) => argument.required === true) ? [] : ["GET", "HEAD"]), ...(body.length > 0 ? ["QUERY"] : [])];
+    return [
+      ...(body.some((argument) => argument.required === true) ? [] : ["GET", "HEAD"]),
+      ...(body.length > 0 ? ["QUERY"] : []),
+    ];
   }
   return [verb === "update" ? "PATCH" : verb === "delete" ? "DELETE" : "POST"];
 };
@@ -83,7 +116,10 @@ export interface Route {
 
 /** The routes of a catalog, in tree order of their first operation. */
 export const routes = (catalog: Catalog): ReadonlyArray<Route> => {
-  const byTemplate = new Map<string, { operations: Array<CatalogOperation>; segments: ReadonlyArray<RouteSegment> }>();
+  const byTemplate = new Map<
+    string,
+    { operations: Array<CatalogOperation>; segments: ReadonlyArray<RouteSegment> }
+  >();
   for (const operation of catalog.operations.values()) {
     const segments = routeSegments(catalog, operation);
     const template = routeTemplate(segments);
@@ -92,8 +128,14 @@ export const routes = (catalog: Catalog): ReadonlyArray<Route> => {
     else found.operations.push(operation);
   }
   return [...byTemplate.values()].map(({ operations, segments }) => {
-    const methods = new Set(operations.flatMap((operation) => operationMethods(catalog, operation)));
-    return { operations, segments, methods: METHOD_ORDER.filter((method) => method === "OPTIONS" || methods.has(method)) };
+    const methods = new Set(
+      operations.flatMap((operation) => operationMethods(catalog, operation)),
+    );
+    return {
+      operations,
+      segments,
+      methods: METHOD_ORDER.filter((method) => method === "OPTIONS" || methods.has(method)),
+    };
   });
 };
 
@@ -121,7 +163,8 @@ export const resolveRoute = (catalog: Catalog, base: string, path: string): Reso
   if (!(path === base || path.startsWith(`${base}/`))) return { kind: "not-found" };
   const rest = path.slice(base.length);
   const surface = catalog.surface;
-  if (rest === "" || rest === "/" || rest === `/${surface}` || rest === `/${surface}/`) return { kind: "required" };
+  if (rest === "" || rest === "/" || rest === `/${surface}` || rest === `/${surface}/`)
+    return { kind: "required" };
   const parts = rest.split("/").slice(1);
   if (parts[0] !== surface) return { kind: "not-found" };
   const segments: Array<string> = [];
@@ -131,7 +174,8 @@ export const resolveRoute = (catalog: Catalog, base: string, path: string): Reso
     segments.push(segment);
   }
   if (segments.length === 1 && segments[0] === "openapi.json") return { kind: "openapi" };
-  if (segments.length === 3 && segments[0] === "schema" && segments[1] === "errors") return { kind: "error-entry", code: segments[2] as string };
+  if (segments.length === 3 && segments[0] === "schema" && segments[1] === "errors")
+    return { kind: "error-entry", code: segments[2] as string };
   let best: { route: Route; params: Record<string, string>; literals: number } | undefined;
   for (const route of routes(catalog)) {
     const pattern = route.segments.slice(1);
@@ -147,9 +191,12 @@ export const resolveRoute = (catalog: Catalog, base: string, path: string): Reso
       params[segment.param] = given;
       return true;
     });
-    if (matches && (best === undefined || literals > best.literals)) best = { route, params, literals };
+    if (matches && (best === undefined || literals > best.literals))
+      best = { route, params, literals };
   }
-  return best === undefined ? { kind: "not-found" } : { kind: "route", route: best.route, params: best.params };
+  return best === undefined
+    ? { kind: "not-found" }
+    : { kind: "route", route: best.route, params: best.params };
 };
 
 /** Where a path that matches no route stopped resolving (ATIP-0037 1.3). */
@@ -177,19 +224,30 @@ export const unresolvedPrefix = (catalog: Catalog, base: string, path: string): 
     deepest = name;
     if (index + 1 >= segments.length) break;
     const id = decodeSegment(segments[index + 1]);
-    if (id === undefined || catalog.operations.get(`${name}.${id}`)?.document["on"] === "collection")
+    if (
+      id === undefined ||
+      catalog.operations.get(`${name}.${id}`)?.document["on"] === "collection"
+    )
       return { collection: name, clean: false };
   }
   return { ...(deepest === undefined ? {} : { collection: deepest }), clean: decodable };
 };
 
 /** A path segment: `encodeURIComponent` but for `:` and `@`, which RFC 3986 3.3 allows in a segment (`pchar`) and ATIP-0018 1.4 admits in an `id`. */
-export const encodeSegment = (value: string): string => encodeURIComponent(value).replace(/%3A/g, ":").replace(/%40/g, "@");
+export const encodeSegment = (value: string): string =>
+  encodeURIComponent(value).replace(/%3A/g, ":").replace(/%40/g, "@");
 
 /** The path of a step's request (ATIP-0037 4 step 2), after the base. */
-export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: JsonObject): string =>
+export const renderPath = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+  args: JsonObject,
+): string =>
   routeSegments(catalog, operation)
-    .map((segment) => `/${encodeSegment("literal" in segment ? segment.literal : String(args[segment.param]))}`)
+    .map(
+      (segment) =>
+        `/${encodeSegment("literal" in segment ? segment.literal : String(args[segment.param]))}`,
+    )
     .join("");
 
 /**
@@ -198,7 +256,11 @@ export const renderPath = (catalog: Catalog, operation: CatalogOperation, args: 
  * `on: "collection"` action on the collection the segment follows, which the server would resolve to that action
  * (ATIP-0018 1.3 R2).
  */
-export const pathParamFailure = (catalog: Catalog, operation: CatalogOperation, args: JsonObject): string | undefined => {
+export const pathParamFailure = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+  args: JsonObject,
+): string | undefined => {
   const segments = routeSegments(catalog, operation);
   for (const [index, segment] of segments.entries()) {
     if (!("param" in segment)) continue;
@@ -208,7 +270,11 @@ export const pathParamFailure = (catalog: Catalog, operation: CatalogOperation, 
       return `${segment.param} ${JSON.stringify(value)} cannot travel in a URL path`;
     // the segment before a parameter is the literal of the collection it belongs to
     const owner = segments[index - 1];
-    if (owner !== undefined && "literal" in owner && catalog.operations.get(`${owner.literal}.${value}`)?.document["on"] === "collection")
+    if (
+      owner !== undefined &&
+      "literal" in owner &&
+      catalog.operations.get(`${owner.literal}.${value}`)?.document["on"] === "collection"
+    )
       return `${segment.param} ${JSON.stringify(value)} is the verb of an action on ${owner.literal}, which its path would name instead`;
   }
   return undefined;

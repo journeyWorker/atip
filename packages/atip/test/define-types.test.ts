@@ -9,8 +9,16 @@ import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { CoreErrors, defineError, defineOperation, report } from "../src/index.ts";
 
-const Declared = defineError({ code: "MEMBER_NOT_FOUND", meaning: "No member", fix: "List the members" });
-const Undeclared = defineError({ code: "TEAM_NOT_FOUND", meaning: "No team", fix: "Check the team" });
+const Declared = defineError({
+  code: "MEMBER_NOT_FOUND",
+  meaning: "No member",
+  fix: "List the members",
+});
+const Undeclared = defineError({
+  code: "TEAM_NOT_FOUND",
+  meaning: "No team",
+  fix: "Check the team",
+});
 
 const spec = {
   operation: "members.get",
@@ -23,7 +31,9 @@ const spec = {
 } as const;
 
 test("handlers are typed by the declaration", () => {
-  defineOperation(spec, (args) => (args.number === 1 ? Effect.succeed({ name: "Ada" }) : Declared.fail({ message: "no member" })));
+  defineOperation(spec, (args) =>
+    args.number === 1 ? Effect.succeed({ name: "Ada" }) : Declared.fail({ message: "no member" }),
+  );
   defineOperation(spec, () => CoreErrors.UNVERIFIABLE.fail({ message: "nothing to examine" }));
   // @ts-expect-error an undeclared error is not in the handler's error channel
   defineOperation(spec, () => Undeclared.fail({ message: "no team" }));
@@ -40,16 +50,22 @@ const effectSpec = {
   effect: "read",
   input: Schema.Struct({
     number: Schema.Int.annotate({ description: "The number" }),
-    limit: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(50))).annotate({ description: "At most" }),
+    limit: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(50))).annotate({
+      description: "At most",
+    }),
   }),
-  outputs: [report("Member", Schema.Struct({ name: Schema.String, joined: Schema.NumberFromString }))],
+  outputs: [
+    report("Member", Schema.Struct({ name: Schema.String, joined: Schema.NumberFromString })),
+  ],
   errors: [Declared],
   examples: [{ number: 1 }],
 } as const;
 
 test("handlers of Effect Schema operations are typed by the declaration", () => {
   defineOperation(effectSpec, (args) =>
-    args.number + args.limit === 1 ? Effect.succeed({ name: "Ada", joined: "2024" }) : Declared.fail({ message: "no member" }),
+    args.number + args.limit === 1
+      ? Effect.succeed({ name: "Ada", joined: "2024" })
+      : Declared.fail({ message: "no member" }),
   );
   // @ts-expect-error the data is the output's encoded form: joined is the string on the wire
   defineOperation(effectSpec, () => Effect.succeed({ name: "Ada", joined: 2024 }));

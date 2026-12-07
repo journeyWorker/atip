@@ -123,7 +123,12 @@ export interface FailureDetails<Reason extends string = string> {
   readonly next?: ReadonlyArray<Step>;
   readonly warnings?: ReadonlyArray<Warning>;
   /** On a monitor's failure: the work, the state it reached and its times (ATIP-0044 1.2). */
-  readonly work?: { readonly id: string; readonly state: WorkState; readonly createdAt: string; readonly updatedAt: string };
+  readonly work?: {
+    readonly id: string;
+    readonly state: WorkState;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+  };
   /**
    * Seconds after which the caller may repeat (ATIP-0002 1.1 `error.retryAfter`): only on a code whose registered
    * `retryable` is `true` (a `LIMITED` or `UNAVAILABLE` refusal, a `TIMEOUT`); mirrored in HTTP `Retry-After`.
@@ -135,9 +140,13 @@ export interface FailureDetails<Reason extends string = string> {
  * A failure of a registered code: what a handler fails with. `refused` and `retryable` come from the code's registry
  * row, never from the call site (ATIP-0002 5.2).
  */
-export class ToolFailure<Code extends string = string, Reason extends string = string> extends Data.TaggedError(
-  "ToolFailure",
-)<{ readonly code: Code; readonly details: FailureDetails<Reason> }> {}
+export class ToolFailure<
+  Code extends string = string,
+  Reason extends string = string,
+> extends Data.TaggedError("ToolFailure")<{
+  readonly code: Code;
+  readonly details: FailureDetails<Reason>;
+}> {}
 
 // ---------------------------------------------------------------------------------------------------- registries
 
@@ -185,7 +194,8 @@ export interface DefinedError<Code extends string = string, Reason extends strin
 export type AnyDefinedError = DefinedError<string, string>;
 
 /** What a handler may fail with for a list of defined errors. */
-export type FailureOf<E> = E extends DefinedError<infer Code, infer Reason> ? ToolFailure<Code, Reason> : never;
+export type FailureOf<E> =
+  E extends DefinedError<infer Code, infer Reason> ? ToolFailure<Code, Reason> : never;
 
 export interface ErrorDefinition<Code extends string, Reason extends string> {
   readonly code: Code;
@@ -212,14 +222,17 @@ export const defineError = <const Code extends string, const Reason extends stri
     throw new Error(`${code} is neither a core code nor <SUBJECT>_<CONDITION> (ATIP-0002 2.1)`);
   const flexible = condition === "FAILED" || condition === "INCOMPLETE" || condition === "TIMEOUT";
   if (definition.retryable !== undefined && (!flexible || isCoreCode(code)))
-    throw new Error(`${code}: its condition fixes retryable; only a FAILED, INCOMPLETE or TIMEOUT code sets it (ATIP-0002 2.3)`);
+    throw new Error(
+      `${code}: its condition fixes retryable; only a FAILED, INCOMPLETE or TIMEOUT code sets it (ATIP-0002 2.3)`,
+    );
   if (definition.verdict === true && (condition !== "FAILED" || isCoreCode(code)))
     throw new Error(`${code}: verdict is declared only by a FAILED code (ATIP-0002 5.1)`);
   const refused = refusesOf(code);
-  const retryable = definition.retryable ?? (condition === undefined ? false : CONDITIONS[condition].retryable);
-  const reasons = Object.entries<ReasonText>(definition.reasons ?? ({} as Record<string, ReasonText>)).map(
-    ([reason, text]) => ({ reason, meaning: text.meaning, fix: text.fix }),
-  );
+  const retryable =
+    definition.retryable ?? (condition === undefined ? false : CONDITIONS[condition].retryable);
+  const reasons = Object.entries<ReasonText>(
+    definition.reasons ?? ({} as Record<string, ReasonText>),
+  ).map(([reason, text]) => ({ reason, meaning: text.meaning, fix: text.fix }));
   const entry: RegistryEntry = {
     code,
     refused,
@@ -229,7 +242,8 @@ export const defineError = <const Code extends string, const Reason extends stri
     fix: definition.fix,
     ...(reasons.length > 0 ? { reasons } : {}),
   };
-  const make = (details: FailureDetails<Reason>) => new ToolFailure<Code, Reason>({ code, details });
+  const make = (details: FailureDetails<Reason>) =>
+    new ToolFailure<Code, Reason>({ code, details });
   return { code, entry, make, fail: (details) => Effect.fail(make(details)) };
 };
 
@@ -247,7 +261,11 @@ export const defineWarning = <const Code extends string>(entry: {
 }): DefinedWarning<Code> => ({
   code: entry.code,
   entry: { code: entry.code, meaning: entry.meaning, fix: entry.fix },
-  warn: (message, field) => ({ code: entry.code, message, ...(field === undefined ? {} : { field }) }),
+  warn: (message, field) => ({
+    code: entry.code,
+    message,
+    ...(field === undefined ? {} : { field }),
+  }),
 });
 
 /** `UNVERIFIABLE` (ATIP-0002 3.3): a check that ran and could examine nothing. An operation that can answer it lists it. */
@@ -264,7 +282,8 @@ export const Unverifiable = defineError({
 export const coreErrors = (tool: string) => ({
   INPUT_INVALID: defineError({
     code: "INPUT_INVALID",
-    meaning: "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
+    meaning:
+      "The request cannot be decoded, or the input document breaks a type, requirement, constraint, domain or query rule",
     fix: "Fix the member `field` points at",
     reasons: {
       SYNTAX: {
@@ -272,15 +291,30 @@ export const coreErrors = (tool: string) => ({
         fix: "Send the request in the form the binding defines",
       },
       NOT_JSON: { meaning: "The body or --input value is not JSON", fix: "Send one JSON object" },
-      NOT_OBJECT: { meaning: "The body or --input value is JSON but not an object", fix: "Send one JSON object" },
-      BODY_TIMEOUT: { meaning: "The request body was not complete within the time the server bounds", fix: "Send the whole body sooner" },
+      NOT_OBJECT: {
+        meaning: "The body or --input value is JSON but not an object",
+        fix: "Send one JSON object",
+      },
+      BODY_TIMEOUT: {
+        meaning: "The request body was not complete within the time the server bounds",
+        fix: "Send the whole body sooner",
+      },
       UNKNOWN_ARGUMENT: {
         meaning: "The document has a member that is no argument of the operation",
         fix: "Use the arguments the schema operation lists",
       },
-      MISSING_ARGUMENT: { meaning: "A required argument is missing", fix: "Give the argument `field` names" },
-      INVALID_VALUE: { meaning: "A value has the wrong type or is outside its set", fix: "Fix the value `field` points at" },
-      UNKNOWN_FIELD: { meaning: "A key of where is no queryable field of the collection", fix: "Use one of the fields in `expected`" },
+      MISSING_ARGUMENT: {
+        meaning: "A required argument is missing",
+        fix: "Give the argument `field` names",
+      },
+      INVALID_VALUE: {
+        meaning: "A value has the wrong type or is outside its set",
+        fix: "Fix the value `field` points at",
+      },
+      UNKNOWN_FIELD: {
+        meaning: "A key of where is no queryable field of the collection",
+        fix: "Use one of the fields in `expected`",
+      },
       OPERATOR_NOT_ALLOWED: {
         meaning: "An operator of where is not allowed on that field",
         fix: "Use one of the operators in `expected`",
@@ -293,8 +327,14 @@ export const coreErrors = (tool: string) => ({
         meaning: "A key of include is no relation of the collection",
         fix: "Include one of the relations in `expected`",
       },
-      CONSTRAINT: { meaning: "The arguments break a constraint between them", fix: "Change the arguments the message names" },
-      CONTROL_IN_DOCUMENT: { meaning: "A control argument is a key of a CLI --input document", fix: "Give it as a flag" },
+      CONSTRAINT: {
+        meaning: "The arguments break a constraint between them",
+        fix: "Change the arguments the message names",
+      },
+      CONTROL_IN_DOCUMENT: {
+        meaning: "A control argument is a key of a CLI --input document",
+        fix: "Give it as a flag",
+      },
       UNREADABLE: { meaning: "The file --input names cannot be read", fix: "Check the path" },
       WRONG_TOOL: {
         meaning: "The operation was called through the MCP tool of another effect",
@@ -309,12 +349,19 @@ export const coreErrors = (tool: string) => ({
   }),
   INPUT_TOO_LARGE: defineError({
     code: "INPUT_TOO_LARGE",
-    meaning: "The request is over input.maxBytes or input.maxItems, or the query is over query.limits",
+    meaning:
+      "The request is over input.maxBytes or input.maxItems, or the query is over query.limits",
     fix: "Send a smaller document or a simpler query",
     reasons: {
-      TOO_MANY_BYTES: { meaning: "The body or --input value is over input.maxBytes", fix: "Send a smaller document" },
+      TOO_MANY_BYTES: {
+        meaning: "The body or --input value is over input.maxBytes",
+        fix: "Send a smaller document",
+      },
       TOO_MANY_ITEMS: { meaning: "The batch is over input.maxItems", fix: "Send fewer items" },
-      TOO_COMPLEX: { meaning: "The where is over the conditions, depth or listItems of query.limits", fix: "Narrow the filter" },
+      TOO_COMPLEX: {
+        meaning: "The where is over the conditions, depth or listItems of query.limits",
+        fix: "Narrow the filter",
+      },
     },
   }),
   OPERATION_NOT_FOUND: defineError({
@@ -332,8 +379,14 @@ export const coreErrors = (tool: string) => ({
     meaning: "The request has no valid credential",
     fix: "Obtain a credential and repeat the request",
     reasons: {
-      MISSING: { meaning: "The request carries no credential", fix: "Send the credential the deployment issued" },
-      INVALID: { meaning: "The credential is not one this tool issued", fix: "Obtain a new credential" },
+      MISSING: {
+        meaning: "The request carries no credential",
+        fix: "Send the credential the deployment issued",
+      },
+      INVALID: {
+        meaning: "The credential is not one this tool issued",
+        fix: "Obtain a new credential",
+      },
       EXPIRED: { meaning: "The credential lapsed", fix: "Obtain a new credential" },
     },
   }),
@@ -347,7 +400,10 @@ export const coreErrors = (tool: string) => ({
     meaning: "The cursor was not printed by this operation with these arguments",
     fix: "Start again without cursor",
     reasons: {
-      FOREIGN: { meaning: "The cursor was not printed by this operation", fix: "Start again without cursor" },
+      FOREIGN: {
+        meaning: "The cursor was not printed by this operation",
+        fix: "Start again without cursor",
+      },
       ARGUMENTS_CHANGED: {
         meaning: "The cursor was printed for other filter arguments",
         fix: "Repeat the first page's arguments with the cursor, or start again without it",

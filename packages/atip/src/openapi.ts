@@ -9,7 +9,14 @@ import { type FieldsDeclaration, refName, relaxSchemas, walkRefs } from "./field
 import { isJsonObject, type Json, type JsonObject } from "./json.ts";
 import { splitId } from "./operation.ts";
 import { relationSelectable } from "./query.ts";
-import { bodyless, CONTROL_ORDER, onItem, operationMethods, routeSegments, routeTemplate } from "./routes.ts";
+import {
+  bodyless,
+  CONTROL_ORDER,
+  onItem,
+  operationMethods,
+  routeSegments,
+  routeTemplate,
+} from "./routes.ts";
 
 /** The response description of each status (ATIP-0052 1.1). */
 export const STATUS_TEXT: Readonly<Record<number, string>> = {
@@ -33,7 +40,11 @@ export const STATUS_TEXT: Readonly<Record<number, string>> = {
 };
 
 /** The statuses a code maps to (ATIP-0014 Table T3), over the instances that can differ (`EXPIRED` on `/id` is 410). */
-export const codeStatuses = (catalog: Catalog, code: string, itemId: boolean): ReadonlyArray<number> => {
+export const codeStatuses = (
+  catalog: Catalog,
+  code: string,
+  itemId: boolean,
+): ReadonlyArray<number> => {
   if (code === "AUTHENTICATION_REQUIRED") return [401];
   if (code === "INPUT_INVALID") return [400, 422];
   if (code === "OPERATION_REQUIRED") return [400];
@@ -76,7 +87,11 @@ export const failureStatus = (catalog: Catalog, error: JsonObject): number => {
   if (code === "AUTHENTICATION_REQUIRED") return 401;
   if (code === "INPUT_INVALID") {
     const reason = String(error["reason"]);
-    return ["SYNTAX", "NOT_JSON", "NOT_OBJECT"].includes(reason) ? 400 : reason === "BODY_TIMEOUT" ? 408 : 422;
+    return ["SYNTAX", "NOT_JSON", "NOT_OBJECT"].includes(reason)
+      ? 400
+      : reason === "BODY_TIMEOUT"
+        ? 408
+        : 422;
   }
   if (conditionOf(code) === "EXPIRED") return error["field"] === "/id" ? 410 : 409;
   return codeStatuses(catalog, code, false)[0] ?? 500;
@@ -85,7 +100,12 @@ export const failureStatus = (catalog: Catalog, error: JsonObject): number => {
 const ERROR_FRAGMENT: JsonObject = {
   type: "object",
   required: ["code", "message", "retryable", "refused"],
-  properties: { code: { type: "string" }, message: { type: "string" }, retryable: { type: "boolean" }, refused: { type: "boolean" } },
+  properties: {
+    code: { type: "string" },
+    message: { type: "string" },
+    retryable: { type: "boolean" },
+    refused: { type: "boolean" },
+  },
 };
 const META_FRAGMENT: JsonObject = {
   type: "object",
@@ -101,7 +121,15 @@ const META_FRAGMENT: JsonObject = {
 const STREAM_START: JsonObject = {
   title: "Start",
   type: "object",
-  required: ["type", "contract", "contractVersion", "tool", "toolVersion", "operation", "schemaVersion"],
+  required: [
+    "type",
+    "contract",
+    "contractVersion",
+    "tool",
+    "toolVersion",
+    "operation",
+    "schemaVersion",
+  ],
   properties: {
     type: { const: "start" },
     contract: { const: "atip/2" },
@@ -118,7 +146,12 @@ const STREAM_START: JsonObject = {
 const streamItem = (eventRef: string, resultRef: string): JsonObject => ({
   oneOf: [
     STREAM_START,
-    { title: "Event", type: "object", required: ["type", "data"], properties: { type: { const: "event" }, data: { $ref: eventRef } } },
+    {
+      title: "Event",
+      type: "object",
+      required: ["type", "data"],
+      properties: { type: { const: "event" }, data: { $ref: eventRef } },
+    },
     {
       title: "End",
       type: "object",
@@ -128,7 +161,12 @@ const streamItem = (eventRef: string, resultRef: string): JsonObject => ({
         result: {
           type: "object",
           required: ["ok", "meta"],
-          properties: { ok: { type: "boolean" }, data: { $ref: resultRef }, error: ERROR_FRAGMENT, meta: META_FRAGMENT },
+          properties: {
+            ok: { type: "boolean" },
+            data: { $ref: resultRef },
+            error: ERROR_FRAGMENT,
+            meta: META_FRAGMENT,
+          },
         },
       },
     },
@@ -140,16 +178,22 @@ const rewriteRefs = (schema: Json, target: (name: string) => string): Json => {
   const copy = structuredClone(schema);
   walkRefs(copy, (node) => {
     const ref = node["$ref"];
-    if (typeof ref === "string" && ref.startsWith("#/schemas/")) (node as Record<string, Json>)["$ref"] = target(refName(ref));
+    if (typeof ref === "string" && ref.startsWith("#/schemas/"))
+      (node as Record<string, Json>)["$ref"] = target(refName(ref));
   });
   return copy;
 };
 
 /** The schemas of an operation as a derived surface carries them: cut nodes relaxed, `Input` left out (ATIP-0052 1.1). */
-const surfaceSchemas = (operation: CatalogOperation, target: (name: string) => string): JsonObject => {
+const surfaceSchemas = (
+  operation: CatalogOperation,
+  target: (name: string) => string,
+): JsonObject => {
   const outputs = (operation.document["outputs"] as ReadonlyArray<JsonObject>).map((output) => ({
     schemaRef: output["schemaRef"] as string,
-    ...(isJsonObject(output["fields"]) ? { fields: output["fields"] as unknown as FieldsDeclaration } : {}),
+    ...(isJsonObject(output["fields"])
+      ? { fields: output["fields"] as unknown as FieldsDeclaration }
+      : {}),
   }));
   const scope = operation.scope;
   const relations = (scope?.query.relations ?? []).map((relation) => {
@@ -157,14 +201,24 @@ const surfaceSchemas = (operation: CatalogOperation, target: (name: string) => s
     return { name: relation.name, paths: relationSelectable(open, scope?.target(relation) ?? {}) };
   });
   const relaxed = relaxSchemas(operation.schemas["schemas"] as JsonObject, outputs, relations);
-  return Object.fromEntries(Object.entries(relaxed).filter(([name]) => name !== "Input").map(([name, schema]) => [name, rewriteRefs(schema, target)]));
+  return Object.fromEntries(
+    Object.entries(relaxed)
+      .filter(([name]) => name !== "Input")
+      .map(([name, schema]) => [name, rewriteRefs(schema, target)]),
+  );
 };
 
 /** The failure statuses of an operation's route: its declared and implied codes (CLI-only ones excepted), 415 with a body. */
-const failureStatuses = (catalog: Catalog, operation: CatalogOperation, hasBody: boolean): ReadonlyArray<number> => {
+const failureStatuses = (
+  catalog: Catalog,
+  operation: CatalogOperation,
+  hasBody: boolean,
+): ReadonlyArray<number> => {
   const codes = [
     ...((operation.document["errors"] as ReadonlyArray<string> | undefined) ?? []),
-    ...impliedCodes(operation.document, operation.arguments).filter((code) => code !== "INPUT_CONFLICT" && code !== "BATCH_INCOMPLETE"),
+    ...impliedCodes(operation.document, operation.arguments).filter(
+      (code) => code !== "INPUT_CONFLICT" && code !== "BATCH_INCOMPLETE",
+    ),
   ];
   const item = onItem(catalog, operation);
   const statuses = new Set(codes.flatMap((code) => codeStatuses(catalog, code, item)));
@@ -202,32 +256,52 @@ export const openApi = (catalog: Catalog): JsonObject => {
     const outputs = document["outputs"] as ReadonlyArray<JsonObject>;
     const stream = outputs.find((output) => output["kind"] === "stream");
     if (stream !== undefined)
-      schemas[`${id}.StreamItem`] = streamItem(target(refName(stream["eventRef"] as string)), target(refName(stream["schemaRef"] as string)));
+      schemas[`${id}.StreamItem`] = streamItem(
+        target(refName(stream["eventRef"] as string)),
+        target(refName(stream["schemaRef"] as string)),
+      );
     const input = (operation.schemas["schemas"] as JsonObject)["Input"] as JsonObject;
     const properties = input["properties"] as JsonObject;
     const names = operation.arguments.map((argument) => argument.name);
-    const required = (name: string) => operation.arguments.find((argument) => argument.name === name)?.required === true;
+    const required = (name: string) =>
+      operation.arguments.find((argument) => argument.name === name)?.required === true;
     const segments = routeSegments(catalog, operation);
     const methods = operationMethods(catalog, operation).map((method) => method.toLowerCase());
     const item = (paths[routeTemplate(segments)] ??= {});
     const parameters: Array<Json> = [];
     for (const segment of segments)
-      if ("param" in segment) parameters.push({ name: segment.param, in: "path", required: true, schema: properties[segment.param] as Json });
+      if ("param" in segment)
+        parameters.push({
+          name: segment.param,
+          in: "path",
+          required: true,
+          schema: properties[segment.param] as Json,
+        });
     for (const control of CONTROL_ORDER)
-      if (names.includes(control)) parameters.push({ name: control, in: "query", required: required(control), schema: properties[control] as Json });
+      if (names.includes(control))
+        parameters.push({
+          name: control,
+          in: "query",
+          required: required(control),
+          schema: properties[control] as Json,
+        });
     const bodyInput = (): Json => {
       const copy = structuredClone(input) as Record<string, Json>;
       const props = copy["properties"] as Record<string, Json>;
       const outside = bodyless(catalog, operation);
       for (const name of outside) delete props[name];
-      const left = ((copy["required"] as ReadonlyArray<string> | undefined) ?? []).filter((name) => !outside.includes(name));
+      const left = ((copy["required"] as ReadonlyArray<string> | undefined) ?? []).filter(
+        (name) => !outside.includes(name),
+      );
       if (left.length === 0) delete copy["required"];
       else copy["required"] = left;
       const body = rewriteRefs(copy, target);
       rewriteContractRefs(body, contract);
       return body;
     };
-    const data = outputs.map((output) => ({ $ref: target(refName(output["schemaRef"] as string)) }));
+    const data = outputs.map((output) => ({
+      $ref: target(refName(output["schemaRef"] as string)),
+    }));
     const dataSchema: Json = data.length === 1 ? (data[0] as Json) : { oneOf: data };
     // accepted work is 202; a preview or a dry run of the same operation accepts none and is 200 (ATIP-0014 Table T3)
     const previews = names.includes("dryRun") || document["effect"] === "destructive";
@@ -243,12 +317,23 @@ export const openApi = (catalog: Catalog): JsonObject => {
           : ["200"];
     const success = (status: string): Json =>
       stream !== undefined
-        ? { description: STATUS_TEXT[Number(status)] as string, content: { "text/event-stream": { itemSchema: { $ref: `#/components/schemas/${id}.StreamItem` } } } }
+        ? {
+            description: STATUS_TEXT[Number(status)] as string,
+            content: {
+              "text/event-stream": {
+                itemSchema: { $ref: `#/components/schemas/${id}.StreamItem` },
+              },
+            },
+          }
         : {
             description: STATUS_TEXT[Number(status)] as string,
             content: {
               "application/json": {
-                schema: { type: "object", required: ["ok", "data", "meta"], properties: { ok: { const: true }, data: dataSchema, meta: META_FRAGMENT } },
+                schema: {
+                  type: "object",
+                  required: ["ok", "data", "meta"],
+                  properties: { ok: { const: true }, data: dataSchema, meta: META_FRAGMENT },
+                },
               },
             },
           };
@@ -257,36 +342,63 @@ export const openApi = (catalog: Catalog): JsonObject => {
       const hasBody = method === "query" || method === "post" || method === "patch";
       const params = [...parameters];
       if (names.includes("idempotencyKey") && ["post", "patch", "delete"].includes(method))
-        params.push({ name: "Idempotency-Key", in: "header", required: required("idempotencyKey"), schema: properties["idempotencyKey"] as Json });
+        params.push({
+          name: "Idempotency-Key",
+          in: "header",
+          required: required("idempotencyKey"),
+          schema: properties["idempotencyKey"] as Json,
+        });
       const responses: Record<string, Json> = {};
-      for (const status of [...ok, ...failureStatuses(catalog, operation, hasBody).map(String)].toSorted((a, b) => Number(a) - Number(b)))
+      for (const status of [
+        ...ok,
+        ...failureStatuses(catalog, operation, hasBody).map(String),
+      ].toSorted((a, b) => Number(a) - Number(b)))
         responses[status] = ok.includes(status)
           ? success(status)
           : {
               description: STATUS_TEXT[Number(status)] as string,
-              content: { "application/problem+json": { schema: { $ref: "#/components/schemas/FailureProblem" } } },
+              content: {
+                "application/problem+json": {
+                  schema: { $ref: "#/components/schemas/FailureProblem" },
+                },
+              },
             };
       item[method] = {
         operationId: method === "get" && methods.includes("query") ? `${id}.get` : id,
         summary: document["summary"] as string,
         ...(document["effectNote"] === undefined ? {} : { description: document["effectNote"] }),
         "x-atip-effect": document["effect"] as string,
-        ...(document["idempotency"] === undefined ? {} : { "x-atip-idempotency": document["idempotency"] }),
+        ...(document["idempotency"] === undefined
+          ? {}
+          : { "x-atip-idempotency": document["idempotency"] }),
         parameters: params,
-        ...(hasBody ? { requestBody: { required: true, content: { "application/json": { schema: bodyInput() } } } } : {}),
+        ...(hasBody
+          ? {
+              requestBody: {
+                required: true,
+                content: { "application/json": { schema: bodyInput() } },
+              },
+            }
+          : {}),
         responses,
       };
     }
   }
   Object.assign(schemas, contractComponents(contract));
-  const guides = catalog.level === "L2" ? "; the guides are the operations skills.list and skills.get" : "";
+  const guides =
+    catalog.level === "L2" ? "; the guides are the operations skills.list and skills.get" : "";
   const document: JsonObject = {
     openapi: "3.2.1",
     info: {
       title: catalog.tool,
       version: catalog.toolVersion,
       description: `${catalog.tool} over HTTP: operations under /${catalog.surface}. The operation schema describes every collection, operation, argument and error${guides}.`,
-      "x-atip": { contract: "atip/2", contractVersion: "2.0", surface: catalog.surface, level: catalog.level },
+      "x-atip": {
+        contract: "atip/2",
+        contractVersion: "2.0",
+        surface: catalog.surface,
+        level: catalog.level,
+      },
     },
     paths,
     components: { schemas },
