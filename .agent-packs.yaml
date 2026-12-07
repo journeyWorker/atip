@@ -7,4 +7,7 @@ packs:
         - docs/**/*.json
         - docs/**/*.jsonl
         - decisions/decisions.json
+        - spec/registries/*.json
+      exclude:
+        - "**/*.schema.json"
       baseline: .docs-baseline.json

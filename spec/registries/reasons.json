@@ -1,4 +1,6 @@
 {
+  "$schema": "../registries.schema.json",
+  "schemaVersion": 1,
   "registry": "reasons",
   "title": "Reserved reasons of the core codes",
   "source": {
