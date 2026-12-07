@@ -33,7 +33,7 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 jsonschema = { version = "0.47.0", default-features = false, optional = true }
 # The Rust reading of a domain `pattern` (ATIP-0020 3): a pattern must compile with the crate's default limits, and
 # `domain::admits` judges a `pattern` with it.
-regex = "1"
+regex = { workspace = true }
 # The syntax tree of a domain `pattern`, to tell whether it can match a `,` (a comma list's domain cannot, ATIP-0033 5.2 rule 6).
 regex-syntax = "0.8"
 # The SHA-256 of a cursor's binding and of a plan digest (`cursor`, `plan`).
