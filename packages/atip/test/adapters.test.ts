@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
+  CoreErrors,
   defineOperation,
   defineTool,
   fetchHandler,
@@ -198,6 +199,47 @@ describe("HTTP", () => {
       expect(answer.status).toBe(401);
       expect(answer.headers.get("accept-query")).toBeNull();
     }
+  });
+
+  test("a handler's 401 carries no Accept-Query on a route that takes QUERY (ATIP-0037 2.2)", async () => {
+    const vault = defineTool({
+      name: "vault",
+      version: "0.1.0",
+      level: "L1",
+      surface: "v1",
+      operations: [
+        defineOperation(
+          {
+            operation: "search",
+            summary: "Search the vault",
+            effect: "read",
+            input: z.object({ q: z.string().describe("The text to find") }),
+            outputs: [report("Hits", z.object({ hits: z.number() }))],
+            examples: [{ q: "a" }],
+          },
+          (args) =>
+            args.q === "expired"
+              ? CoreErrors.AUTHENTICATION_REQUIRED.fail({
+                  message: "the session expired",
+                  reason: "EXPIRED",
+                })
+              : Effect.succeed({ hits: 0 }),
+        ),
+      ],
+    });
+    const http = fetchHandler(vault, { base: "/api" });
+    const search = (q: string) =>
+      http(
+        new Request("https://vault.example/api/v1/search", {
+          method: "QUERY",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ q }),
+        }),
+      );
+    const found = await search("a");
+    expect([found.status, found.headers.get("accept-query")]).toEqual([200, "application/json"]);
+    const expired = await search("expired");
+    expect([expired.status, expired.headers.get("accept-query")]).toEqual([401, null]);
   });
 
   test("an empty body is the empty input document", async () => {

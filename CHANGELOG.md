@@ -8,10 +8,15 @@ versions are at the top.
 ### Crate atip
 
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The crate no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
+- **Every `401` drops `Accept-Query` (ATIP-0037 2.2, revision 4.0).** A `401 INVALID` or `401 EXPIRED` on a route that takes `QUERY` carried `Accept-Query: application/json`; only `401 MISSING` was exempt. Now no `401` carries it, whatever its reason.
 
 ### Checker atip-check
 
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The checker no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
+
+### TypeScript
+
+- **A handler's `401` drops `Accept-Query` (ATIP-0037 2.2, revision 4.0).** A handler that failed with `AUTHENTICATION_REQUIRED` on a route that takes `QUERY` answered `401` with `Accept-Query: application/json`; the `401`s of `authenticate` already had none. Now no `401` carries it.
 
 ## TypeScript 0.5.0 (2026-12-06)
 
