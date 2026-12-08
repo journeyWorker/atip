@@ -54,7 +54,7 @@ else
   bun run "$repo/scripts/specs.ts" "$repo"
 fi
 
-# The status: spec/status.json validates against the vendored copy of the shared schema (scripts/schemas/), equals a fresh
+# The status: spec/status.json validates against the pinned copy of the shared schema (docs/schemas/), equals a fresh
 # collect of the spec headers, MINORS.md and the manifests (with the canon section the file holds; canon itself is not run),
 # and spec/STATUS.md equals the page rendered from it. Each problem prints its place and the command that fixes it.
 bun run "$repo/scripts/status.ts" --check

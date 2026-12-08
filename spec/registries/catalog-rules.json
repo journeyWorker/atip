@@ -1,4 +1,6 @@
 {
+  "$schema": "../registries.schema.json",
+  "schemaVersion": 1,
   "registry": "catalog-rules",
   "title": "Self-description rules (Annex S2)",
   "note": "A row holds the number and the title of a self-description rule, labelled S2 after the annex that held them. The text of a rule is in the specification its row names, and in the specifications listed in `source`.",

@@ -3,11 +3,13 @@
 What each version of the contract, the Rust crates and the TypeScript package changed, newest first. Unreleased
 versions are at the top.
 
-## Crate atip (unreleased)
+## Unreleased
+
+### Crate atip
 
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The crate no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
 
-## Checker atip-check (unreleased)
+### Checker atip-check
 
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The checker no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
 

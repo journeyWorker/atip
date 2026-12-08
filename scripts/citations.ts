@@ -105,13 +105,13 @@ const SCANNED: string[] = [
 /** The generated files that list revisions: a cell `1.1` is a revision, and the summaries they copy from headers say `1.2` of the specification the line names, not of the list. (A pin `ATIP-0009@1.1` is a revision anywhere: the bare rule leaves a number after `@` alone.) */
 const REVISION_LISTS = ["spec/CHANGES.md", "spec/MINORS.md", "spec/STATUS.md"]
 
-/** The lines of a file that carry citations: all of them, but of CHANGELOG.md only the entries whose `## ` heading says `(unreleased)` (the rest is history). */
+/** The lines of a file that carry citations: all of them, but of CHANGELOG.md only the `## Unreleased` section (the rest is history). */
 const sourceOf = (path: string): Source => {
   let lines = readFileSync(join(repo, path), "utf8").split("\n")
   if (path === "CHANGELOG.md") {
     let unreleased = false
     lines = lines.map((line) => {
-      if (line.startsWith("## ")) unreleased = line.includes("(unreleased)")
+      if (line.startsWith("## ")) unreleased = line.trim() === "## Unreleased"
       return unreleased ? line : ""
     })
   }

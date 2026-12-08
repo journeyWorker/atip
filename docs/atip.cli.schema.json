@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/atip/docs/atip.cli.schema.json",
+  "title": "ATIP CLI self-description snapshot",
+  "description": "Every `atip schema` answer emitted by `atip-check`, checked in for review and verified by `crates/atip-check/tests/cli_spec.rs`.",
+  "type": "object",
+  "required": ["$schema", "schemaVersion", "_generated", "answers"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "_generated": {
+      "title": "Generator note",
+      "type": "string",
+      "minLength": 1
+    },
+    "answers": {
+      "title": "Schema answers",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["arguments", "data"],
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "type": "object"
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}
