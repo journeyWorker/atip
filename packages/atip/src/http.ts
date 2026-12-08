@@ -395,6 +395,8 @@ export const fetchHandler = (
       if (envelope["ok"] !== true) {
         const error = envelope["error"] as JsonObject;
         const status = failureStatus(catalog, error);
+        // no 401 carries Accept-Query, whatever its reason (ATIP-0037 2.2)
+        if (status === 401) delete headers["accept-query"];
         if (
           (status === 429 || status === 503 || status === 504) &&
           typeof error["retryAfter"] === "number"
