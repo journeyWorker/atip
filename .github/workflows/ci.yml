@@ -243,6 +243,12 @@ jobs:
         working-directory: .
         run: bun install --frozen-lockfile
 
+      # known advisories in the root lockfile's JavaScript dependencies (the package, the scripts and the site);
+      # cargo deny covers the Rust side
+      - name: bun audit
+        working-directory: .
+        run: bun audit
+
       - name: format (oxfmt --check)
         run: bun run fmt
 
