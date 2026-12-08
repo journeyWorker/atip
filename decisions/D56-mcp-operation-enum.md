@@ -12,13 +12,13 @@ an `enum` is never empty. This refines [D50](D50-mcp-umbrella-tools.md): the too
 call outside the `enum` is still refused by the call as before. What an operation takes is still found through `schema`.
 
 The ground is the owner's criterion for the MCP grouping, round trips and wrong calls and not tokens
-(`proposals/standards-alignment.md` 6.7). The team's CLI tool's measured tools (8 days, 37 sessions, 775 round trips) carry the
+(`proposals/standards-alignment.md` 6.7). The measured tools of the team's CLI tool (8 days, 37 sessions, 775 round trips) carry the
 operation names in an `enum`, and a wrong operation name was 5 of 725 calls, against 18 for argument names, which no
 list carries. A schema says its valid values, so a host that checks arguments against `inputSchema` catches a wrong
 operation id before the call.
 
 The cost, measured, is that `tools/list` grows by the operation ids, once each: 382 bytes for acme's 26 operations and
-4,671 bytes for the team's CLI tool's 255.
+4,671 bytes for the 255 of the team's CLI tool.
 
 Two rules follow from the list being a function of the catalog, and they are the atip owner agent's choice, which the
 owner may change. The `enum` follows the tree `schema` answers to that caller, so a deployment that omits operations for

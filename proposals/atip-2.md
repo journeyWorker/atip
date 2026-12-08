@@ -204,8 +204,7 @@ executor, so a document and the equivalent flags get the same answer. The core m
 
 ### 4.3. The team's HTTP product
 
-The team's HTTP product holds three products on one back end: shelf (records, access, retrieval, delivery), nesola and
-kipel; its apps are `api`, `cli` and `web`, and its rules ask for external standards over formats of its own. It has no
+The team's HTTP product holds three products on one back end: one for records, access, retrieval and delivery, and two more; its apps are `api`, `cli` and `web`, and its rules ask for external standards over formats of its own. It has no
 operations yet. It needs one definition of each operation that yields an HTTP API, MCP tools and a CLI, and one checker
 that shows the three agree. It is the first user of the HTTP binding and the reason retrieval queries never travel in
 a URL (5.3).
@@ -783,12 +782,12 @@ checker 0.4 for tools that have not cut over.
 | 8 | The MCP driver and a fake MCP server; the MCP adapters; the parity check | 7 | The MCP binding can be checked |
 | 9 | lute to 2.0 CLI. It does not speak `atip/1` today (`lute` 0.53.1 answers `lute schema --json` with a flat envelope and `E-CLI-USAGE`), so it adopts `atip/2` directly | 4 | No tool cuts over twice |
 
-The team's CLI tool and oqa speak `atip/1` and are outside the set decisions/D46 names; each stays on the `atip/1` crate and checker
+The team's CLI tool and another tool of the team speak `atip/1` and are outside the set decisions/D46 names; each stays on the `atip/1` crate and checker
 until its own cutover (8.2).
 
 ### 7.3. What the team's HTTP product can build on first
 
-1. After step 1: write shelf's operations as catalog documents (ids, arguments, effects, codes, outputs) and review
+1. After step 1: write the records product's operations as catalog documents (ids, arguments, effects, codes, outputs) and review
    them with the Annex S rules. Nothing else is needed for this, and it is the part that is expensive to change later.
 2. After step 2: handlers of the form `arguments -> envelope`, built with the zod shapes and free of any transport.
 3. After step 7: `apps/api` serves them through the HTTP adapter, with `atip check --binding http` in CI.

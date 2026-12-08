@@ -87,9 +87,9 @@ four: the two-letter member `ok` in a problem object (4.6), a relative `type` (4
 | Source | Found | What it says |
 |---|---|---|
 | **The house URL rules** (L): an internal design folder of the team, pages 01 to 08; the rules are page 05; the team's memory carries them | Yes. The whole folder was read | Approved by the operator on 2026-11-19 in two answers; `07-revision.md` is what he answered. `/v1/{collection}`, plural kebab-case. Five standard operations: `GET` list, `GET` get, `POST` create, `PATCH` update, `DELETE` delete. A list with conditions is `QUERY /v1/{collection}?limit=&cursor=` with a JSON body `{where, sort, include}`. `limit` and `cursor` are URL parameters, never members of a body. An action is a kebab-case verb as the last segment (`POST /v1/works/{id}/contest`), decided against the colon. A read action is `QUERY` when it takes a body and `GET` when it takes none. The name is `{collection}.{verb}`; the effect is atip's three; method and path follow from the name and the effect. The id travels in the path and is the CLI operand. Section 5 lists the stacks on which `QUERY` was run. **Section 7 leaves open the envelope, error bodies, status codes and pagination limits.** Section 8.1, not in force, proposes one MCP tool per area whose `op` is the operation name |
-| nabom-log (L): `docs/architecture/architecture.md` §3.3, §4.2, §5.1; `docs/architecture/adr/0003-one-declaration-three-surfaces.md`; `tools/arch-check/rules-routes.ts`; `docs/api/operations.json` | Yes | The first service built on the rules, and the record of the owner's words of 2026-11-25: "아니 :query 는 안쓰고. QUERY http method 로 하는게 맞지?", "쿼리 body 는 mongodb 규격인거 알지?", "내가 저거 콜론 쓰지말라고 했던거 같은데. kino 는 이전에 만든거라 그렇지만". One declaration per port is folded into HTTP, the CLI (`nabom plan-item move <id>`, a singular noun declared per collection) and MCP (`{op: "plan-items.move", args}`). Its generated list has 84 routes: 19 `GET`, 16 `QUERY`, 38 `POST`, 5 `PATCH`, 6 `DELETE`. The rule `routes-follow-url-rules` checks that list: a read is `GET` or `QUERY`, a write `POST`, `PATCH` or `DELETE`; `/v1/`; no colon; plural kebab-case collections. Writes carry `Idempotency-Key`. A list's `data` is `{items, nextCursor?}`. Its status comes from a table per code, because atip/1 gave none |
-| kino `analysis/TECH-STACK.md` §4.1 to 4.1.3 and `analysis/DECISIONS.md` (L) | Yes; the decisions file is under `analysis/`, not at the root | `POST /v1/{collection}:query`, `:summarize`, `POST /v1/operations/<name>`. **Superseded**: by the owner's words above it is the earlier form. Its query object and its per-collection registry are what the house rules kept |
-| oqa `packages/contract/src/query.ts`, `query-collections.ts`, `apps/oqa/src/cli/commands/fields.ts` (L) | Yes | The same operators; a bare value is `$eq`; `--filter`, `--sort` (`-startedAt,runId`), `--limit`, `--cursor`, and also `--offset` and `--fields`; on the wire `GET /v1/runs?filter=…`, which the house rules record as differing from rule 1.6. The registry is published under `data["x-oqa"].query` of `oqa schema` |
+| nabom-log (L): `docs/architecture/architecture.md` §3.3, §4.2, §5.1; `docs/architecture/adr/0003-one-declaration-three-surfaces.md`; `tools/arch-check/rules-routes.ts`; `docs/api/operations.json` | Yes | The first service built on the rules, and the record of the owner's words of 2026-11-25: "아니 :query 는 안쓰고. QUERY http method 로 하는게 맞지?", "쿼리 body 는 mongodb 규격인거 알지?", "내가 저거 콜론 쓰지말라고 했던거 같은데. [다른 도구] 는 이전에 만든거라 그렇지만". One declaration per port is folded into HTTP, the CLI (`nabom plan-item move <id>`, a singular noun declared per collection) and MCP (`{op: "plan-items.move", args}`). Its generated list has 84 routes: 19 `GET`, 16 `QUERY`, 38 `POST`, 5 `PATCH`, 6 `DELETE`. The rule `routes-follow-url-rules` checks that list: a read is `GET` or `QUERY`, a write `POST`, `PATCH` or `DELETE`; `/v1/`; no colon; plural kebab-case collections. Writes carry `Idempotency-Key`. A list's `data` is `{items, nextCursor?}`. Its status comes from a table per code, because atip/1 gave none |
+| The third tool's tech-stack and decisions analysis, §4.1 to 4.1.3 (L) | Yes | `POST /v1/{collection}:query`, `:summarize`, `POST /v1/operations/<name>`. **Superseded**: by the owner's words above it is the earlier form. Its query object and its per-collection registry are what the house rules kept |
+| The second tool's query code and its `fields` command (L) | Yes | The same operators; a bare value is `$eq`; `--filter`, `--sort` (`-startedAt,runId`), `--limit`, `--cursor`, and also `--offset` and `--fields`; on the wire `GET /v1/runs?filter=…`, which the house rules record as differing from rule 1.6. The registry is published under `data["x-<tool>"].query` of its `schema` answer |
 | A team memory work on the query form (L) | Yes, status `decided` | "Reads take a Mongo-style JSON query; conditions are CEL expressions": eleven comparison and three logical operators, a sort, a keyset page; conditions and policies as CEL |
 | The HTTP product's pilot findings document (L) | Yes | 26 findings from the second implementation of today's HTTP binding, all answered in the spec. None is about the method, the status table or the body format |
 | The HTTP product's design notes (L) | In history and in team storage only | The retired plan (at `ba88f5c`, removed by `34511be`) and its design page on surfaces and standing alone: `/v1`, the house URL rules by name, RFC 9457, an `Idempotency-Key` header, OpenAPI 3.2.1 |
@@ -97,12 +97,12 @@ four: the two-letter member `ok` in a problem object (4.6), a relative `type` (4
 
 Three things follow.
 
-1. **The house URL rules are the house's source for a URL, and kino is not.** They are one input here, with the
+1. **The house URL rules are the house's source for a URL, and the third tool is not.** They are one input here, with the
    uniformity of the three surfaces and the standards (section 4, opening); the owner asked for an improved version,
    not for the rules as written.
 2. **Their section 7 is the gap.** No house document maps atip's envelope, conditions and errors to HTTP. nabom-log
    had to write its own status table per code. Sections 4.5 and 4.6 are that mapping, once, for every tool.
-3. **Tools already carry in `x-` members what the core lacks**: oqa's query registry and the team's CLI tool's retry delay.
+3. **Tools already carry in `x-` members what the core lacks**: the second tool's query registry and the team's CLI tool's retry delay.
    Sections 5 and 4.5 give both a core member.
 
 ### 3.2. oRPC: what it does, and what atip takes
@@ -335,7 +335,7 @@ A path that names no operation is `404`, `OPERATION_NOT_FOUND`; so is a path wit
 | Rejected | Why |
 |---|---|
 | `POST {base}/<words>` for everything (D49), or `QUERY` and `POST` on those routes: design (b) | Weighed in the opening of this section. It keeps a step renderable from the name alone and no id in a URL; it gives up the house's URL form and what HTTP gives a resource |
-| kino's colon and `/v1/operations/<name>` | Superseded by the owner's words (3.1) |
+| The third tool's colon and `/v1/operations/<name>` | Superseded by the owner's words (3.1) |
 | A `GET` form beside `QUERY` for a list with conditions | The house rules allow it only if a stack in use does not carry `QUERY`, and every one checked does (L, 05 §5, §1.6) |
 | The contract version in the URL (`/atip2/…`) | It is in `meta` on every answer; a second carrier could disagree |
 
@@ -498,7 +498,7 @@ that sentence stays.
 
 ### 4.6. The failure body: a problem details object that carries the envelope
 
-The house rules leave error bodies open (L, 05 §7). the HTTP product's design chose RFC 9457 for them (L, design page B4).
+The house rules leave error bodies open (L, 05 §7). The HTTP product's design chose RFC 9457 for them (L, design page B4).
 
 **Rule.** A failure (`ok: false`, a 4xx or 5xx status) is answered with `Content-Type: application/problem+json`.
 The body is the failure envelope with four members of RFC 9457 added at the top. A success is `application/json` and
@@ -747,7 +747,7 @@ Their rules go into a new normative annex, `spec/annex-query.md` (Annex Q), as f
 
 | Rejected | Why |
 |---|---|
-| Leave it to each tool | It is what exists: oqa and nabom-log call it `--filter`, kino `where`; oqa publishes its fields under `x-oqa`; the team's CLI tool has neither (L). An agent learns each |
+| Leave it to each tool | It is what exists: the second tool and nabom-log call it `--filter`, the third `where`; the second publishes its fields under `x-<tool>`; the team's CLI tool has neither (L). An agent learns each |
 | An HTTP-only rule | MCP and the CLI would each need their own. The house rule is one object on every surface (L, 05 §3.7) |
 | One reserved argument `query: {where, sort, include}` | The house rules put the three at the top of the body, beside the operation's other arguments |
 
@@ -765,11 +765,11 @@ How the house shapes map (L):
 
 | House | atip |
 |---|---|
-| kino `page: {size, cursor}` | `limit`, `cursor`: the house URL rules' own names |
-| kino and nabom-log `sort: [{field, dir}]`; oqa `-startedAt,runId` | `sort: ["-startedAt","id"]`. It is oqa's form and the form `fields` has: a list of field paths. On the CLI it is `--sort=-startedAt,id` (a value that starts with `-` is written joined, `spec/binding-cli.md` 2.1). The house rules do not fix the shape; this is a choice (11, decision 8) |
-| kino `include: {rel: {select, where, limit}}` | The same, with `select` named `fields` |
-| oqa and nabom-log `--filter` | `--where`. House rule 3.7: an argument has one name on every surface |
-| oqa `--offset` | Not in the profile. The house amendment that would allow it is not in force (L, 05 §8.3) |
+| The third tool's `page: {size, cursor}` | `limit`, `cursor`: the house URL rules' own names |
+| The third tool and nabom-log `sort: [{field, dir}]`; the second tool `-startedAt,runId` | `sort: ["-startedAt","id"]`. It is the second tool's form and the form `fields` has: a list of field paths. On the CLI it is `--sort=-startedAt,id` (a value that starts with `-` is written joined, `spec/binding-cli.md` 2.1). The house rules do not fix the shape; this is a choice (11, decision 8) |
+| The third tool's `include: {rel: {select, where, limit}}` | The same, with `select` named `fields` |
+| The second tool and nabom-log `--filter` | `--where`. House rule 3.7: an argument has one name on every surface |
+| The second tool's `--offset` | Not in the profile. The house amendment that would allow it is not in force (L, 05 §8.3) |
 | `summarize` (`groupBy`, `metrics`, `having`) | Not reserved arguments. It is a read action of a collection (`QUERY /v1/c/summarize`), as the house rule 1.9 makes it, with its own arguments and the collection's `where` |
 
 The same request on the three bindings:
@@ -794,10 +794,10 @@ The same request on the three bindings:
 - The comparison operators are the fixed set `$eq $ne $lt $lte $gt $gte $in $nin $exists $contains $startsWith`. The
   logical operators are `$and`, `$or` (arrays of `where` objects) and `$not` (one).
 - There is no `$regex`, no `$where`, no function, and no text a database would run. A field or an operator the
-  collection does not declare is refused, never ignored: a dropped condition widens the result (L, kino §4.1;
+  collection does not declare is refused, never ignored: a dropped condition widens the result (L, the third tool's analysis §4.1;
   `spec/annex-design.md` S1 item 4).
 - A condition the tool adds for the caller's rights is always joined with `and`. `where` narrows and never widens,
-  and a cursor does not carry rights (L, kino §4.1; `spec/core.md` 14.4).
+  and a cursor does not carry rights (L, the third tool's analysis §4.1; `spec/core.md` 14.4).
 - Which operator a field's type admits, how `null` and an empty value are read, and how a query is counted against
   its limits are fixed in 5.6.
 
@@ -807,8 +807,8 @@ here). This is why the profile is an atip extension and not a standard's (8).
 
 ### 5.4. What the catalog declares
 
-A collection that is queried declares `query` in its collection document. It is what oqa publishes under `x-oqa`,
-what kino and the house rules call the registry, and what nabom-log's port spec holds per collection (L).
+A collection that is queried declares `query` in its collection document. It is what the second tool publishes under `x-<tool>`,
+what the third tool and the house rules call the registry, and what nabom-log's port spec holds per collection (L).
 
 ```json
 {
@@ -838,8 +838,8 @@ what kino and the house rules call the registry, and what nabom-log's port spec 
 |---|---|
 | `limit`, `cursor`, `all` | Unchanged. A cursor is bound to `where`, `sort` and `include`, as to every argument that is not a control argument (`spec/core.md` 8.1.2) |
 | `fields` and Annex F | A queryable field's `name` is an Annex F path into the item. Queryable and selectable are two declarations: a field may be one and not the other. A map's keys (F3) are queryable when the map is declared so. A relation that `include` names is present whatever `fields` selects, and its items are projected by the relation's own selection, in the data and in the projected schema alike (5.6, Q5) |
-| Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so the shape of `where` is not a domain: `Input` carries `where` as a reference to the schema `Where` of the `schemas` answer, which is generated from `query` in layers, one per level of `limits.depth`. Q6 (5.6) states the reference and the layers; this row adds nothing to it. Layers are used because clients read a recursive `$ref` unevenly (L, kino §4.1) |
-| The error registry | One vocabulary: `INPUT_INVALID` with a pointer into the input document (`"/where/$or/1/tags"`) and the reserved reasons `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` and the existing `INVALID_VALUE`, each with `expected`. A query over its `limits` is `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`. A bad cursor is `CURSOR_INVALID`. kino's nine query codes and nabom-log's `QUERY_INVALID` map to these |
+| Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so the shape of `where` is not a domain: `Input` carries `where` as a reference to the schema `Where` of the `schemas` answer, which is generated from `query` in layers, one per level of `limits.depth`. Q6 (5.6) states the reference and the layers; this row adds nothing to it. Layers are used because clients read a recursive `$ref` unevenly (L, the third tool's analysis §4.1) |
+| The error registry | One vocabulary: `INPUT_INVALID` with a pointer into the input document (`"/where/$or/1/tags"`) and the reserved reasons `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` and the existing `INVALID_VALUE`, each with `expected`. A query over its `limits` is `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`. A bad cursor is `CURSOR_INVALID`. the third tool's nine query codes and nabom-log's `QUERY_INVALID` map to these |
 
 ### 5.5. Conditions as CEL
 
@@ -879,7 +879,7 @@ refused when it is defined. A request that uses an operator outside the field's 
 | `$contains` | On a `string` field a non-empty string; on a repeatable field one value of the element's type |
 | `$startsWith` | A non-empty string |
 
-Strings compare by code point and case-sensitively. kino's note leaves the case rule to be fixed per operator (L,
+Strings compare by code point and case-sensitively. the third tool's note leaves the case rule to be fixed per operator (L,
 §4.1); this fixes it. An operand of the wrong shape is refused with reason `INVALID_VALUE` and a pointer to it
 (`"/where/joinedAt/$gte"`).
 
@@ -1361,7 +1361,7 @@ make this larger than a binding change: every operation id in the repository cha
 | Rust adapter `crates/atip` (`http.rs`, `mcp.rs`, `outcome.rs`, `catalog.rs`) | The same. The crate frames HTTP itself, so `QUERY` and `PATCH` need no library change | The same |
 | The HTTP product's pilot (`packages/surface`, `packages/contract`) | Its declarations already carry the `group.verb` name of its design (L); the wire id becomes that name. Routes by 4.2; input errors 422; problem bodies; `Idempotency-Key`; OpenAPI 3.2.1. Its scenarios that record routes, statuses and bodies are recorded again. Its 26 findings stay answered, but the ones about Table T10 are answered for routes that change | The surface package and its scenarios |
 | nabom-log, when it moves from `atip/1` | Its routes already conform. What changes: `data.nextCursor` moves to `meta.page`; `meta.next {method, path, body}` becomes a step; its status table per code is replaced by 4.5; `OPERATION_REUSED` becomes `IDEMPOTENCY_KEY_CONFLICT`; `--filter` becomes `--where`; MCP `{op, args}` per plugin becomes the three tools; `confirm: true` becomes preview and commit | Its edge and its generated lists |
-| The CLI tool, oqa, canon, when they move | D54: existing tools follow, and atip does not bend to their spelling. The CLI tool: 308 commands of three words become a collection and a verb, in the plural; its tool-specific rate-limit code becomes a `LIMITED` code and `x-<tool>.retryAfter` becomes `error.retryAfter`; its HTTP client needs one setting to send `QUERY` (L, 05 §5). oqa: `GET` with `filter` as text becomes `QUERY`; `--filter` becomes `--where`; `x-oqa.query` becomes `query` | Per tool |
+| The CLI tool, the second tool, canon, when they move | D54: existing tools follow, and atip does not bend to their spelling. The CLI tool: 308 commands of three words become a collection and a verb, in the plural; its tool-specific rate-limit code becomes a `LIMITED` code and `x-<tool>.retryAfter` becomes `error.retryAfter`; its HTTP client needs one setting to send `QUERY` (L, 05 §5). The second tool: `GET` with `filter` as text becomes `QUERY`; `--filter` becomes `--where`; `x-<tool>.query` becomes `query` | Per tool |
 | lute (0.53.1; Rust and clap, a command line only) | It never spoke `atip/1` and adopts `atip/2` directly (L, `approaches/rust.md` 8). It serves neither HTTP nor MCP, so what reaches it is the name's grammar (its flat commands become a collection and a verb), `id` as the operand with the pattern of 4.1, and `data.items` for a list. How its commands fold into collections is its owner's and was not worked out | Its command table and its `schema` |
 | `approaches/` (`checker.md` 533 lines, `rust.md` 231, `typescript.md` 399) | `checker.md`: 3.4, the HTTP driver renders a request by 4.13 in place of Table T9's `POST {base}/<words>`, and its ready probe moves under the surface (`/v1/openapi.json`); 3.5, the MCP driver runs once declaring the Tasks extension and once without; 3.6, parity stays an equality of envelopes; 5, a fixture names operations by their new ids; 6, the checks gain the catalog rules of 4.1 and 4.2, the framing cases of 4.3, the status table and Annex Q. `rust.md` and `typescript.md`: the declaration of a collection, the router, and section 8 of `rust.md` on canon and lute | `checker.md` 3.4, 3.5, 5 and 6; the adapter guides where they show a declaration or a route |
 
@@ -1385,7 +1385,7 @@ D54 does not state them one by one.
 | # | Decision | Settled as | In D54 |
 |---|---|---|---|
 | 1 | The design | (c): an operation is declared once as `{collection}.{verb}` with one input document, and each surface is a fold of it (4, opening; 4.1) | Named |
-| 2 | The CLI's words | The collection and the verb as they are (`acme members list`). the CLI tool, oqa and the others move to the plural | Named |
+| 2 | The CLI's words | The collection and the verb as they are (`acme members list`). The CLI tool, the second tool and the others move to the plural | Named |
 | 3 | A list's answer | `data.items`, with the cursor in `meta.page.nextCursor`, on every binding (4.4) | With the design |
 | 4 | The house URL document | Amended by the eight lines of 4.14; the memory owner writes the amendment | With the design |
 | 5 | Preview and commit | A commit travels as `?commit=true&planDigest=…` on a `DELETE`, a `PATCH` or a `POST` (4.9). The status of a preview was not answered: A1 below | With the design, but for the status |

@@ -7,14 +7,14 @@
 ## 1. 한 줄 요약
 
 atip은 에이전트가 부르는 도구의 규약이다. 도구가 기능 하나를 한 번 선언하면 명령줄, HTTP, MCP 세 통로에서 같은 입력과 같은 답이 나간다.
-쓰는 쪽은 도구를 만드는 사내 제품(canon, oshiz-qa 등)과 그 도구를 부르는 에이전트다.
+쓰는 쪽은 도구를 만드는 사내 제품(canon 등)과 그 도구를 부르는 에이전트다.
 지금은 규약 2판 초안(명세 55편)과 Rust·TypeScript 구현, 검사기가 출시되어 쓰이고 있다.
 
 ## 2. 전체 아키텍처
 
 ```mermaid
 flowchart LR
-  OWNER["도구를 만드는 제품<br/>canon, oshiz-qa 등"]
+  OWNER["도구를 만드는 제품<br/>canon 등"]
   DECL["기능 선언<br/>이름, 입력, 답, 실패"]
   LIB["구현 라이브러리<br/>Rust crate, TypeScript 패키지"]
   CLI["명령줄"]
@@ -101,7 +101,7 @@ flowchart LR
 
 - 명세와 구현 현황(생성 파일): [`spec/STATUS.md`](../spec/STATUS.md), 사이트에서는 https://atip.chorok.dev/spec/STATUS.md
 
-## 6. 승상 결정 대기
+## 6. 결정 대기
 
 - 승상의 결정을 기다리는 항목은 사내 결정 목록에서 관리한다.
 
