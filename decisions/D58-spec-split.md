@@ -2,7 +2,7 @@
 
 Date: 2026-12-02 · Version: 2.0 (draft) · Where: `proposals/spec-split.md`, `spec/PARAMETERS.md`, `spec/registries/`, `scripts/specs.ts`
 
-The owner was asked (decision queue ticket 63, 2026-12-02):
+The owner was asked (decision queue, 2026-12-02):
 
 > spec 여덟 파일을 단일 책임 기준으로 나눈 목록(55개)을 이대로 확정하고 번호 부여를 시작해도 되겠소?
 

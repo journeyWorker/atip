@@ -2,7 +2,7 @@
 
 Date: 2026-12-03 · Version: 2.0 (draft) · Where: `spec/ATIP-0004-versions.md` 2.1, `README.md`, `CHANGELOG.md`, the status lines of the files the numbered specifications replaced
 
-The owner was asked (decision queue ticket 93, 2026-12-03):
+The owner was asked (decision queue, 2026-12-03):
 
 > 문서마다 revision이 생긴 지금, atip/2의 'MAJOR.MINOR.PATCH'에서 PATCH와 '2.0.0-draft'라는 표기를 어떻게 하겠소?
 

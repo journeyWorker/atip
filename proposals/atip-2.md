@@ -48,8 +48,9 @@ elicitation. The MCP binding below therefore uses only what both revisions defin
 ## 2. Problem and requirements
 
 **Problem.** A caller that knows `atip/1` can use any conforming command-line tool without reading its source. The same
-tool exposed over MCP or HTTP gives that caller nothing to rely on: forca's MCP server returns failures as text and
-puts a shell command line in `next` (4.2), and pelago must offer one contract as an HTTP API, MCP tools and a CLI (4.3).
+tool exposed over MCP or HTTP gives that caller nothing to rely on: the team's CLI tool's MCP server returns failures as
+text and puts a shell command line in `next` (4.2), and the team's HTTP product must offer one contract as an HTTP API,
+MCP tools and a CLI (4.3).
 `atip/1` cannot be extended to cover them, because its core members are command-line facts: `next[].argv`,
 `error.field` `--option`, `exit` in the registry, operands by position.
 
@@ -68,7 +69,7 @@ several wire protocols derived from it by fixed rules. Smithy, CloudEvents and g
 | Non-goal | A resource-oriented REST style, a general API description language, authentication, transport security. |
 | Non-goal | A fourth binding now (gRPC, A2A). The core must only leave room for one. |
 
-**Scale and lifetime (assumption).** Tens of tools, up to about 300 operations each (forca lists 288 tree entries
+**Scale and lifetime (assumption).** Tens of tools, up to about 300 operations each (the team's CLI tool lists 288 tree entries
 today), callers that are agents and generated clients, and a lifetime of years in which `2.x` minors only add.
 
 ## 3. Precedents: the method we borrow, the content we leave
@@ -180,31 +181,30 @@ the core today; the last column names its transport-free replacement.
 | `approaches/`, `examples/` | Rewritten | Per binding; envelope examples are shared |
 | `decisions/` | Unchanged | The spec still cites none |
 
-### 4.2. forca: one executor, two surfaces
+### 4.2. The team's CLI tool: one executor, two surfaces
 
-Observed on the installed `forca` 0.107.0 through its command line and its MCP tools; the module text was read at
-0.86.1 (`crates/forca-cli/src/mcp.rs`, `docargs.rs`).
+Observed on the installed tool at 0.107.0 through its command line and its MCP tools; the module text was read at
+0.86.1 (its MCP module and its argument-parsing module).
 
 | Aspect | Command line | MCP server | What `atip/2` fixes |
 |---|---|---|---|
-| Identity | `forca memory note create` | Tool `memory`, `op: "note.create"`; five tools for the domains it serves | One id, one MCP tool per operation |
+| Identity | `tool memory note create` | Tool `memory`, `op: "note.create"`; five tools for the domains it serves | One id, one MCP tool per operation |
 | Arguments | Flags; the operand by position | `args`: options in camelCase, the operand by name | That document is the core input document |
 | Controls | `--limit`, `--cursor`, `--commit --plan-digest` | `args.limit`, `args.cursor`, `args.planDigest` | Reserved arguments |
-| Input schema | `forca schema memory list --json` | `args` is an untyped object; the description says to run `forca schema` | `inputSchema` derived per operation |
+| Input schema | `tool schema memory list --json` | `args` is an untyped object; the description says to run `tool schema` | `inputSchema` derived per operation |
 | Success | Envelope on stdout | The same envelope as one text block | `structuredContent` and the text |
 | Failure | Envelope, exit 2 | `isError`, text lines `CODE: message`, `field:`, `expected:`, `hint:`, `next:` | The envelope |
 | `error.field` | `ID` (a value name) | `ID` for the operand, `/bogus` for an unknown key | Always a pointer |
-| Next step | `{command, argv}` | `next: forca memory list --since 30d --json`, a shell line inside an MCP result | A step the MCP caller can call |
+| Next step | `{command, argv}` | `next: tool memory list --since 30d --json`, a shell line inside an MCP result | A step the MCP caller can call |
 | Effects | `effect` in `schema` | No annotations | Derived annotations |
 | State | The harness session | A session kept per connection; `args.session` names another | An explicit handle argument, as MCP `2026-07-28` requires |
 
 What to keep is its construction: the MCP arguments are parsed by the command line's own tree and run by the same
 executor, so a document and the equivalent flags get the same answer. The core makes that the rule.
 
-### 4.3. pelago
+### 4.3. The team's HTTP product
 
-`vivident-b2b/pelago` holds three products on one back end: shelf (records, access, retrieval, delivery), nesola and
-kipel; its apps are `api`, `cli` and `web`, and its rules ask for external standards over formats of its own. It has no
+The team's HTTP product holds three products on one back end: one for records, access, retrieval and delivery, and two more; its apps are `api`, `cli` and `web`, and its rules ask for external standards over formats of its own. It has no
 operations yet. It needs one definition of each operation that yields an HTTP API, MCP tools and a CLI, and one checker
 that shows the three agree. It is the first user of the HTTP binding and the reason retrieval queries never travel in
 a URL (5.3).
@@ -773,7 +773,7 @@ checker 0.4 for tools that have not cut over.
 | # | Work | Depends on | Result |
 |---|---|---|---|
 | 1 | `spec/atip-2.md` (core), `spec/binding-cli.md`, `binding-http.md`, `binding-mcp.md`; Annexes F and V carried over; Annex S split into core rules and CLI design rules; `schema/` rewritten; `examples/` per binding | This proposal | The contract can be read and its examples validated |
-| 2 | `packages/atip`: the wire shapes in zod (decisions/D47), the parity test against `schema/*.json` | 1, and the zod migration of the `atip/1` shapes | TypeScript tools and pelago can type and validate documents |
+| 2 | `packages/atip`: the wire shapes in zod (decisions/D47), the parity test against `schema/*.json` | 1, and the zod migration of the `atip/1` shapes | TypeScript tools and the team's HTTP product can type and validate documents |
 | 3 | `crates/atip`: ids, steps, the error with `refused`, `Input` derivation, catalog projection from clap, the three renderers of T9, the T3 table, the OpenAPI and `tools/list` derivations | 1 | Rust tools can build envelopes and catalogs |
 | 4 | `crates/atip-check`: the driver interface, the CLI driver with the checks ported, the fake tool on `atip/2`, and `atip` itself as an ATIP 2.0 CLI L2 tool | 3 | CLI tools can be checked |
 | 5 | `packages/atip`: `defineOperation` with a zod input (decisions/D47), the runner, and the CLI adapter | 2 | TypeScript CLI tools can cut over |
@@ -782,12 +782,12 @@ checker 0.4 for tools that have not cut over.
 | 8 | The MCP driver and a fake MCP server; the MCP adapters; the parity check | 7 | The MCP binding can be checked |
 | 9 | lute to 2.0 CLI. It does not speak `atip/1` today (`lute` 0.53.1 answers `lute schema --json` with a flat envelope and `E-CLI-USAGE`), so it adopts `atip/2` directly | 4 | No tool cuts over twice |
 
-forca and oqa speak `atip/1` and are outside the set decisions/D46 names; each stays on the `atip/1` crate and checker
+The team's CLI tool and another tool of the team speak `atip/1` and are outside the set decisions/D46 names; each stays on the `atip/1` crate and checker
 until its own cutover (8.2).
 
-### 7.3. What pelago can build on first
+### 7.3. What the team's HTTP product can build on first
 
-1. After step 1: write shelf's operations as catalog documents (ids, arguments, effects, codes, outputs) and review
+1. After step 1: write the records product's operations as catalog documents (ids, arguments, effects, codes, outputs) and review
    them with the Annex S rules. Nothing else is needed for this, and it is the part that is expensive to change later.
 2. After step 2: handlers of the form `arguments -> envelope`, built with the zod shapes and free of any transport.
 3. After step 7: `apps/api` serves them through the HTTP adapter, with `atip check --binding http` in CI.
@@ -815,12 +815,12 @@ be a major change.
 
 ### 8.2. Open: which tool proves the MCP binding
 
-decisions/D46 names canon, lute and `atip-check` for the cutover; none of them serves MCP, and pelago has no
+decisions/D46 names canon, lute and `atip-check` for the cutover; none of them serves MCP, and the team's HTTP product has no
 operations yet. Until a real tool does, the MCP binding is tested only against the checker's fake server.
 
-**Recommendation:** forca, after step 8. It is the one tool that already serves the same operations over CLI and MCP,
+**Recommendation:** the team's CLI tool, after step 8. It is the one tool that already serves the same operations over CLI and MCP,
 and its MCP server shows every gap section 4.2 lists. Its 288 tree entries also test how a large catalog is listed.
-This stays open until forca's owner agrees to the cutover.
+This stays open until that tool's owner agrees to the cutover.
 
 ### 8.3. Risks
 
@@ -828,7 +828,7 @@ This stays open until forca's owner agrees to the cutover.
 |---|---|---|
 | MCP changes again | The MCP binding document is revised | It uses only the tool-call members both revisions share; the core and the other bindings do not move |
 | A host prefix pushes an id past 64 characters | The tool cannot be called from that host | The 48-character SHOULD, and a checker advisory |
-| `--input` on every operation is new work for an L1 tool | A slower CLI cutover | The crates convert a document to argv for the tool's own parser, as forca does for its MCP arguments today |
+| `--input` on every operation is new work for an L1 tool | A slower CLI cutover | The crates convert a document to argv for the tool's own parser, as the team's CLI tool does for its MCP arguments today |
 | A `…_FAILED` answer is a 500 | Dashboards count domain outcomes as server errors | Report an ordinary negative verdict in `data` (T3) |
 | Installed hooks and scripts read `next[].command` | They break silently at the cutover | Each tool lists its shipped readers and changes them in the same release |
 | The checker grows from one driver to three | Later checker releases | Core checks are written once against the driver; the binding rows are short |
@@ -856,7 +856,7 @@ of their repositories, which the published pages are built from.
 | Tool-name rules of tool-calling APIs | https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools , https://github.com/openai/openai-openapi |
 | JSON-RPC 2.0 | https://www.jsonrpc.org/specification |
 | Server-sent events; NDJSON; RFC 7464 | https://html.spec.whatwg.org/multipage/server-sent-events.html , https://github.com/ndjson/ndjson-spec , https://www.rfc-editor.org/rfc/rfc7464 |
-| Internal | `spec/`, `schema/`, `approaches/`, `decisions/` of this repository at 1.6.2; forca 0.107.0 (command line and MCP tools) and its source at 0.86.1; canon 0.45.0; lute 0.53.1; `vivident-b2b/pelago` at `fbb2f2b` |
+| Internal | `spec/`, `schema/`, `approaches/`, `decisions/` of this repository at 1.6.2; the team's CLI tool at 0.107.0 (command line and MCP tools) and its source at 0.86.1; canon 0.45.0; lute 0.53.1; the team's HTTP product at `fbb2f2b` |
 
 Examined and set aside: the MCP Events extension (subscriptions to upstream events are not an operation's stream); the
 MCP Skills extension (it serves `SKILL.md` through resources, and host support is still arriving, so the guide stays

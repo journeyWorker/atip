@@ -8,14 +8,14 @@ status: proposal
 This is the analysis and plan by which the eight files of `spec/` (3,492 lines at `origin/main` `8efa7e8`, 2026-12-02) are
 divided into 55 numbered specifications by the replacement test of `spec/ATIP-0000.md` 1.1: each specification's working
 slug, the sections it takes, its level, `requirement` and `binds`, the dependency graph, the judgement calls, the order
-in which they merge and the contradictions met. The owner approved the list of 55 (decision queue ticket 63, 2026-12-02,
+in which they merge and the contradictions met. The owner approved the list of 55 (decision queue, 2026-12-02,
 option "55개로 확정"; [decisions/D58](../decisions/D58-spec-split.md)). The list is therefore settled; the rest is the plan
 the pull requests follow, and is not normative. Nothing in `spec/` moves with this file.
 
 Sections 3, 4, 5, 6, 8 and 9 of the plan follow, with their own numbers and nothing trimmed. The plan's sections 1, 2, 7
 and 10 and its appendix (a summary, the method, what stays unnumbered, what could not be determined, the citations per
 file) are not carried; a reference to them below is to the plan, not to this file. The owner's questions of section 9 are
-answered by ticket 63: question 3 (a feature of six lines is a number of its own) by the list of 55, and questions 1, 2,
+answered by that queue item: question 3 (a feature of six lines is a number of its own) by the list of 55, and questions 1, 2,
 4 and 5 by the four choices of D58, which follow the recommendations given there.
 
 ## 3. The list

@@ -2,7 +2,7 @@
 
 Date: 2026-12-03 · Version: 2.0 (draft) · Where: `spec/ATIP-0004-versions.md`, `scripts/specs.ts`
 
-The owner was asked (decision queue ticket 86, 2026-12-03):
+The owner was asked (decision queue, 2026-12-03):
 
 > 문서마다 revision이 생긴 뒤에, 도구가 선언하는 meta.contractVersion("2.0")은 무엇을 가리키게 하겠소?
 

@@ -22,5 +22,5 @@ This amends D49, which the atip owner agent took under delegation:
 - **The rest of the HTTP and MCP bindings** are reviewed against the standards: status codes, the failure body, and
   the MCP features the binding left out. The review also covers the house rules for URL design and for reads (a
   Mongo-style JSON query, conditions as CEL expressions), and how oRPC maps one contract to HTTP.
-- **gRPC.** Whether effectrum or pelago intends to use gRPC is asked of their owners, so the core leaves room for it
+- **gRPC.** Whether the team's other products intend to use gRPC is asked of their owners, so the core leaves room for it
   if they do.

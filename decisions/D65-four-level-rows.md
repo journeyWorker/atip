@@ -5,7 +5,7 @@ binding's discovery specifications, the HTTP problem `type` specifications, `spe
 `crates/atip-check/src/checks/`; applies [D63](D63-level-is-per-sentence.md) and adds four rows to the levels table of
 [D49](D49-atip-2-design.md)
 
-The owner was asked (decision queue ticket 138, 2026-12-03):
+The owner was asked (decision queue, 2026-12-03):
 
 > #99(level은 문장 단위, 본문이 기준)를 적용하는데 D49의 설계 표가 답하지 않는 곳이 넷 있소. 편집자의 제안 넷을 그대로 적용하겠소, 아니면 일부를 달리 정하겠소?
 

@@ -2,7 +2,7 @@
 
 Date: 2026-12-03 · Version: 2.0 (draft) · Where: `spec/PARAMETERS.md`, `scripts/specs.ts`
 
-The owner was asked (decision queue ticket 85, 2026-12-03):
+The owner was asked (decision queue, 2026-12-03):
 
 > atip의 editor(번호 문서를 draft로 merge하면서 번호를 부여하는 역할)를 atip owner agent로 지정해도 되겠소?
 
