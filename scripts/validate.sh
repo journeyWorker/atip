@@ -5,7 +5,8 @@
 # scripts/regex-cases.json (ATIP-0020 3), and the rules of ATIP-0000 11 over spec/ with scripts/specs.ts: its own fixtures
 # (scripts/fixtures/specs/), then the headers, INDEX.md, CHANGES.md, MINORS.md, LEVELS.md, the registries and the parameters of spec/, compared
 # with SPECS_BASE (default origin/main) for the rules that need a base; where CI is set a base that cannot be resolved fails.
-# It also verifies the status of the repository: spec/status.json and the page spec/STATUS.md (scripts/status.ts --check).
+# It also verifies the status of the repository: spec/status.json and the page spec/STATUS.md (scripts/status.ts --check),
+# and that crates/atip/schema/, the copy of schema/ the published crate embeds, is identical to schema/ (diff -r).
 #
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
@@ -29,6 +30,14 @@ fi
 # bun runs the scripts without checking their types; scripts/tsconfig.json does, with the tsc packages/atip installs
 "$repo/packages/atip/node_modules/.bin/tsc" -p "$repo/scripts/tsconfig.json"
 bun run "$repo/scripts/check.ts" "$repo"
+
+echo
+# the crate's embedded copy of the schemas is identical to the published ones: any differing byte, missing or extra file fails
+if ! (cd "$repo" && diff -r schema crates/atip/schema); then
+  echo "scripts/validate.sh: crates/atip/schema/ differs from schema/; schema/ is the source, copy it with: cp schema/*.json crates/atip/schema/ (and remove files there that schema/ does not have)" >&2
+  exit 1
+fi
+echo "ok  crates/atip/schema/ is identical to schema/"
 
 echo
 # every citation of a spec section resolves (scripts/citations.ts)
