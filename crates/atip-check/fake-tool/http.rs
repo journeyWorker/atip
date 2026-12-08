@@ -354,14 +354,10 @@ fn respond(
             if credential != format!("Bearer {token}")
                 && !(discovering && seeded("httpDiscoveryOpen"))
             {
-                let mut refusal = Refusal::unauthenticated(
+                return server.refused(&Refusal::unauthenticated(
                     "INVALID",
                     "the bearer token is not the one fake issued",
-                );
-                // every answer of a route that takes QUERY carries Accept-Query, but a 401 MISSING (ATIP-0037 2.2)
-                refusal.accept_query =
-                    matches!(&target, Target::Route(route) if route.accepts_query(catalog));
-                return server.refused(&refusal);
+                ));
             }
             true
         }

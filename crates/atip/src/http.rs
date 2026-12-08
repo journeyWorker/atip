@@ -1548,7 +1548,7 @@ mod tests {
         );
         assert_eq!(missing.get("Accept-Query"), None);
         // every 401 on a route that takes QUERY, whatever its reason, carries no Accept-Query (ATIP-0037 2.2)
-        for reason in ["INVALID", "EXPIRED"] {
+        for reason in ["MISSING", "INVALID", "EXPIRED"] {
             let refused = Refusal::unauthenticated(reason, "the credential is refused")
                 .on("members.list", true)
                 .respond(&catalog, &deployment);
