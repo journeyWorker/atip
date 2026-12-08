@@ -6,16 +6,35 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import { answer, defineCollection, defineError, defineOperation, defineTool, type JsonObject, mcpHandler, report } from "../src/index.ts";
+import {
+  answer,
+  defineCollection,
+  defineError,
+  defineOperation,
+  defineTool,
+  type JsonObject,
+  mcpHandler,
+  report,
+} from "../src/index.ts";
 import { reserved } from "../src/zod.ts";
 
 const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-  "io.modelcontextprotocol/clientCapabilities": { extensions: { "io.modelcontextprotocol/tasks": {} } },
+  "io.modelcontextprotocol/clientCapabilities": {
+    extensions: { "io.modelcontextprotocol/tasks": {} },
+  },
 };
 const WORK = { createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" };
-const QueueUnavailable = defineError({ code: "QUEUE_UNAVAILABLE", meaning: "The queue does not answer", fix: "Repeat later" });
-const WorkNotFound = defineError({ code: "WORK_NOT_FOUND", meaning: "No work of the caller has this id", fix: "Use an id the caller was given" });
+const QueueUnavailable = defineError({
+  code: "QUEUE_UNAVAILABLE",
+  meaning: "The queue does not answer",
+  fix: "Repeat later",
+});
+const WorkNotFound = defineError({
+  code: "WORK_NOT_FOUND",
+  meaning: "No work of the caller has this id",
+  fix: "Use an id the caller was given",
+});
 
 /** A collection whose `create` accepts work that `get` monitors (given the work id and the caller), with `extra` operations besides. */
 const workCollection = (
@@ -62,34 +81,57 @@ const tool = (...parts: ReadonlyArray<ReturnType<typeof workCollection>>) =>
     surface: "v1",
     collections: parts.map((part) => part.collection),
     operations: parts.flatMap((part) => part.operations),
-    guides: [{ id: "works", description: "How to follow the work", text: "Start work, then follow its task." }],
+    guides: [
+      {
+        id: "works",
+        description: "How to follow the work",
+        text: "Start work, then follow its task.",
+      },
+    ],
   });
 
 const taskGet = async (handler: ReturnType<typeof mcpHandler>, taskId: string) =>
-  (await handler.handle({ jsonrpc: "2.0", id: 1, method: "tasks/get", params: { taskId, _meta: META } })) as JsonObject;
+  (await handler.handle({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tasks/get",
+    params: { taskId, _meta: META },
+  })) as JsonObject;
 
 test("a work id that is a verb of the first monitor's collection is the task of the monitor that issued it", async () => {
-  const jobs = workCollection("jobs", (id) => Effect.succeed(answer({ id }, { work: { id, state: "working", ...WORK } })), [
-    defineOperation(
-      {
-        operation: "jobs.recent",
-        summary: "List the recent jobs",
-        effect: "read",
-        on: "collection",
-        input: z.object({}),
-        outputs: [report("Recent", z.object({ ids: z.array(z.string()) }))],
-        examples: [{}],
-      },
-      () => Effect.succeed({ ids: [] }),
-    ),
-  ]);
-  const builds = workCollection("builds", (id) => Effect.succeed(answer({ id }, { work: { id, state: "working", ...WORK } })));
+  const jobs = workCollection(
+    "jobs",
+    (id) => Effect.succeed(answer({ id }, { work: { id, state: "working", ...WORK } })),
+    [
+      defineOperation(
+        {
+          operation: "jobs.recent",
+          summary: "List the recent jobs",
+          effect: "read",
+          on: "collection",
+          input: z.object({}),
+          outputs: [report("Recent", z.object({ ids: z.array(z.string()) }))],
+          examples: [{}],
+        },
+        () => Effect.succeed({ ids: [] }),
+      ),
+    ],
+  );
+  const builds = workCollection("builds", (id) =>
+    Effect.succeed(answer({ id }, { work: { id, state: "working", ...WORK } })),
+  );
   const answered = await taskGet(mcpHandler(tool(jobs, builds)), "recent");
-  expect(answered["result"]).toMatchObject({ resultType: "complete", taskId: "recent", status: "working" });
+  expect(answered["result"]).toMatchObject({
+    resultType: "complete",
+    taskId: "recent",
+    status: "working",
+  });
 });
 
 test("a monitor that could not look makes the task unreachable (-32603), not unknown", async () => {
-  const jobs = workCollection("jobs", () => QueueUnavailable.fail({ message: "the queue does not answer" }));
+  const jobs = workCollection("jobs", () =>
+    QueueUnavailable.fail({ message: "the queue does not answer" }),
+  );
   const answered = await taskGet(mcpHandler(tool(jobs)), "w1");
   expect(answered["error"]).toMatchObject({ code: -32603 });
 });
@@ -102,6 +144,11 @@ test("a task is its caller's: another caller's tasks/get of its id is -32602, as
       : WorkNotFound.fail({ message: `no work ${id} of this caller`, field: "/id" }),
   );
   const works = tool(jobs);
-  expect((await taskGet(mcpHandler(works, { caller: "a" }), "w1"))["result"]).toMatchObject({ taskId: "w1", status: "working" });
-  expect((await taskGet(mcpHandler(works, { caller: "b" }), "w1"))["error"]).toMatchObject({ code: -32602 });
+  expect((await taskGet(mcpHandler(works, { caller: "a" }), "w1"))["result"]).toMatchObject({
+    taskId: "w1",
+    status: "working",
+  });
+  expect((await taskGet(mcpHandler(works, { caller: "b" }), "w1"))["error"]).toMatchObject({
+    code: -32602,
+  });
 });

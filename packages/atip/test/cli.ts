@@ -10,12 +10,30 @@
  *   atip check --bin packages/atip/test/cli.ts --fixture packages/atip/test/acme.fixture.json --deep
  */
 import { createHash } from "node:crypto";
-import { existsSync, linkSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { type HeldOutcome, type IdempotencyRow, type IdempotencyStore, runCli } from "../src/index.ts";
+import {
+  existsSync,
+  linkSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import {
+  type HeldOutcome,
+  type IdempotencyRow,
+  type IdempotencyStore,
+  runCli,
+} from "../src/index.ts";
 import { acme } from "./acme.ts";
 import { type AcmeWorld, newWorld, type WorkerOutcome } from "./acme-common.ts";
 
-const OUTCOMES: ReadonlyArray<string> = ["done", "failed", "timeout"] satisfies ReadonlyArray<WorkerOutcome>;
+const OUTCOMES: ReadonlyArray<string> = [
+  "done",
+  "failed",
+  "timeout",
+] satisfies ReadonlyArray<WorkerOutcome>;
 const worker = process.env["ACME_WORKER"];
 if (worker !== undefined && !OUTCOMES.includes(worker)) {
   process.stderr.write(`ACME_WORKER is one of ${OUTCOMES.join(", ")}\n`);
@@ -31,12 +49,21 @@ interface Saved {
   readonly canaryRecorded: number;
 }
 const saved = (world: AcmeWorld): string =>
-  JSON.stringify({ tagged: [...world.tagged], purges: world.purges, canaryRecorded: world.canaryRecorded } satisfies Saved);
+  JSON.stringify({
+    tagged: [...world.tagged],
+    purges: world.purges,
+    canaryRecorded: world.canaryRecorded,
+  } satisfies Saved);
 const load = (): AcmeWorld => {
   const world = newWorld(worker as WorkerOutcome | undefined);
   if (!existsSync(WORLD)) return world;
   const kept = JSON.parse(readFileSync(WORLD, "utf8")) as Saved;
-  return { ...world, tagged: new Map(kept.tagged), purges: kept.purges, canaryRecorded: kept.canaryRecorded };
+  return {
+    ...world,
+    tagged: new Map(kept.tagged),
+    purges: kept.purges,
+    canaryRecorded: kept.canaryRecorded,
+  };
 };
 
 /** Writes `text` to `path` whole: a reader sees the old file or the new one. */
@@ -54,7 +81,8 @@ const IN_FLIGHT_MS = 30_000;
 const CLAIM_MS = 5_000;
 
 const fileStore = (): IdempotencyStore => {
-  const pathOf = (scope: string) => `acme-key-${createHash("sha256").update(scope).digest("hex").slice(0, 32)}.json`;
+  const pathOf = (scope: string) =>
+    `acme-key-${createHash("sha256").update(scope).digest("hex").slice(0, 32)}.json`;
   const read = (scope: string): IdempotencyRow | undefined => {
     try {
       return JSON.parse(readFileSync(pathOf(scope), "utf8")) as IdempotencyRow;
@@ -78,7 +106,8 @@ const fileStore = (): IdempotencyStore => {
     for (;;) {
       const row = read(scope);
       if (row === undefined) return { state: "released" };
-      if (row.state === "settled" && row.answer !== undefined) return { state: "settled", answer: row.answer };
+      if (row.state === "settled" && row.answer !== undefined)
+        return { state: "settled", answer: row.answer };
       if (stateOf(scope, row) === "unknown") return { state: "unknown" };
       await Bun.sleep(20);
     }
@@ -98,9 +127,16 @@ const fileStore = (): IdempotencyStore => {
   };
   return {
     reserve: async (scope, fingerprint) => {
-      if (create(pathOf(scope), JSON.stringify({ scope, fingerprint, state: "in-flight" } satisfies IdempotencyRow))) return { kind: "reserved" };
+      if (
+        create(
+          pathOf(scope),
+          JSON.stringify({ scope, fingerprint, state: "in-flight" } satisfies IdempotencyRow),
+        )
+      )
+        return { kind: "reserved" };
       const row = read(scope);
-      if (row === undefined) return { kind: "held", fingerprint, outcome: Promise.resolve({ state: "released" }) };
+      if (row === undefined)
+        return { kind: "held", fingerprint, outcome: Promise.resolve({ state: "released" }) };
       return { kind: "held", fingerprint: row.fingerprint, outcome: watch(scope) };
     },
     claim: async (scope) => {

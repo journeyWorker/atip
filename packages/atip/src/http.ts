@@ -13,7 +13,16 @@ import { compact, isJsonObject, type Json, type JsonObject } from "./json.ts";
 import { splitId } from "./operation.ts";
 import { failureStatus, openApi } from "./openapi.ts";
 import { canonicalJson, sha256Hex } from "./plan.ts";
-import { bodyless, CONTROL_ORDER, encodeSegment, operationMethods, renderPath, resolveRoute, type Route, unresolvedPrefix } from "./routes.ts";
+import {
+  bodyless,
+  CONTROL_ORDER,
+  encodeSegment,
+  operationMethods,
+  renderPath,
+  resolveRoute,
+  type Route,
+  unresolvedPrefix,
+} from "./routes.ts";
 import { renderHttpStep } from "./steps.ts";
 import type { Tool } from "./tool.ts";
 
@@ -131,7 +140,9 @@ const DISCOVERY_METHODS = "GET, HEAD, OPTIONS";
 
 /** "A, B and C". */
 const listed = (words: ReadonlyArray<string>): string =>
-  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1) as string}`;
+  words.length <= 1
+    ? (words[0] ?? "")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) as string}`;
 
 /** An RFC 9651 Structured Field String, unquoted; `undefined` when the value is not one. */
 const sfString = (value: string): string | undefined => {
@@ -182,7 +193,7 @@ const readBody = async (
 ): Promise<Uint8Array | undefined | typeof EXPIRED> => {
   const chunks: Array<Uint8Array> = [];
   let length = 0;
-  for (let chunk = first; ; ) {
+  for (let chunk = first; ;) {
     if (chunk !== undefined) {
       length += chunk.length;
       if (length > max) {
@@ -206,41 +217,66 @@ const readBody = async (
 };
 
 /** The fetch handler of a tool's HTTP binding. */
-export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((request: Request) => Promise<Response>) => {
+export const fetchHandler = (
+  tool: Tool,
+  options: FetchHandlerOptions = {},
+): ((request: Request) => Promise<Response>) => {
   const base = options.base ?? "";
   const bodyTimeout = options.bodyTimeout ?? DEFAULT_BODY_TIMEOUT;
-  if (!(Number.isFinite(bodyTimeout) && bodyTimeout > 0)) throw new Error(`bodyTimeout is a positive number of milliseconds, not ${String(bodyTimeout)}`);
+  if (!(Number.isFinite(bodyTimeout) && bodyTimeout > 0))
+    throw new Error(`bodyTimeout is a positive number of milliseconds, not ${String(bodyTimeout)}`);
   const catalog = tool.catalog("http");
   const core = tool.core;
   const surfacePath = `${base}/${catalog.surface}`;
   const serviceDesc = `<${surfacePath}/openapi.json>; rel="service-desc"`;
   const maxAge = options.cache?.maxAge ?? 60;
   const cacheControl = `${options.cache?.private === true ? "private" : "public"}, max-age=${maxAge}`;
-  const etagOf = options.cache?.etag ?? ((data: Json) => `W/"${sha256Hex(new TextEncoder().encode(canonicalJson(data))).slice(0, 32)}"`);
-  const challenge = options.challenge ?? `Bearer realm="${catalog.tool.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  const etagOf =
+    options.cache?.etag ??
+    ((data: Json) =>
+      `W/"${sha256Hex(new TextEncoder().encode(canonicalJson(data))).slice(0, 32)}"`);
+  const challenge =
+    options.challenge ??
+    `Bearer realm="${catalog.tool.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
   const bearer = /^Bearer\s/iu.test(challenge);
   const openList = options.open ?? [];
   let document: JsonObject | undefined;
   const openApiDocument = (): JsonObject => (document ??= openApi(catalog));
 
-  const isOpen = (missing: FailureDetails | undefined, operation: string) => missing === undefined || openList.includes(operation);
+  const isOpen = (missing: FailureDetails | undefined, operation: string) =>
+    missing === undefined || openList.includes(operation);
 
   /** A cacheable discovery answer (ATIP-0016 1): `Cache-Control`, `ETag`, and `304` on a matching `If-None-Match`. */
-  const cached = (request: Request, body: string, data: Json, contentType: string, headers: Record<string, string>): Response => {
+  const cached = (
+    request: Request,
+    body: string,
+    data: Json,
+    contentType: string,
+    headers: Record<string, string>,
+  ): Response => {
     const etag = etagOf(data);
     const caching = { "cache-control": cacheControl, etag };
     const weak = (tag: string) => tag.trim().replace(/^W\//u, "");
     const match = request.headers.get("if-none-match");
-    if (match !== null && (match.trim() === "*" || match.split(",").some((tag) => weak(tag) === weak(etag))))
+    if (
+      match !== null &&
+      (match.trim() === "*" || match.split(",").some((tag) => weak(tag) === weak(etag)))
+    )
       return new Response(null, { status: 304, headers: { ...headers, ...caching } });
-    return new Response(request.method === "HEAD" ? null : body, { status: 200, headers: { "content-type": contentType, ...headers, ...caching } });
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 200,
+      headers: { "content-type": contentType, ...headers, ...caching },
+    });
   };
 
   /** The `requestMeta` members of a request; a key outside the extension-member grammar of `meta` (ATIP-0001 1.5) is a defect of the host. */
   const metaOf = (request: Request): JsonObject => {
     const members: JsonObject = options.requestMeta?.(request) ?? {};
     for (const key of Object.keys(members))
-      if (!EXTENSION_MEMBER.test(key)) throw new Error(`requestMeta: ${key} is no extension member of meta (${EXTENSION_MEMBER.source})`);
+      if (!EXTENSION_MEMBER.test(key))
+        throw new Error(
+          `requestMeta: ${key} is no extension member of meta (${EXTENSION_MEMBER.source})`,
+        );
     return members;
   };
 
@@ -267,12 +303,21 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
   const serving = (scope: Scope) => {
     /** `envelope` with the request's `requestMeta` members in its `meta`. */
     const stamped = (envelope: Envelope): Envelope =>
-      Object.keys(scope.extra).length === 0 ? envelope : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), ...scope.extra } };
+      Object.keys(scope.extra).length === 0
+        ? envelope
+        : { ...envelope, meta: { ...(envelope["meta"] as JsonObject), ...scope.extra } };
     /** The response of an envelope: JSON on success, an RFC 9457 problem around it on failure (3.1). */
-    const respond = (status: number, envelope: Envelope, headers: Record<string, string> = {}): Response => {
+    const respond = (
+      status: number,
+      envelope: Envelope,
+      headers: Record<string, string> = {},
+    ): Response => {
       const body = stamped(envelope);
       if (body["ok"] === true)
-        return new Response(compact(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+        return new Response(compact(body), {
+          status,
+          headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
+        });
       const error = body["error"] as JsonObject;
       const code = error["code"] as string;
       scope.code = code;
@@ -283,10 +328,22 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         detail: error["message"] as string,
         ...body,
       };
-      return new Response(compact(problem), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...headers } });
+      return new Response(compact(problem), {
+        status,
+        headers: {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          ...headers,
+        },
+      });
     };
     /** A failure the binding raises: its status from ATIP-0014 Table T3, or the framing status given. */
-    const fail = (failure: ReturnType<typeof failureOf>, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status?: number) => {
+    const fail = (
+      failure: ReturnType<typeof failureOf>,
+      operation: CatalogOperation | undefined,
+      headers: Record<string, string> = {},
+      status?: number,
+    ) => {
       const envelope = failureEnvelope(
         core,
         operation?.document["operation"] as string | undefined,
@@ -295,14 +352,32 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       );
       const error = envelope["error"] as JsonObject;
       const answered = status ?? failureStatus(catalog, error);
-      const retry = (answered === 429 || answered === 503 || answered === 504) && typeof error["retryAfter"] === "number" ? { "retry-after": String(error["retryAfter"]) } : {};
+      const retry =
+        (answered === 429 || answered === 503 || answered === 504) &&
+        typeof error["retryAfter"] === "number"
+          ? { "retry-after": String(error["retryAfter"]) }
+          : {};
       return respond(answered, envelope, { ...retry, ...headers });
     };
-    const syntax = (message: string, field: string, operation: CatalogOperation | undefined, headers: Record<string, string> = {}, status = 400) =>
-      fail(failureOf("INPUT_INVALID", { message, reason: "SYNTAX", field }), operation, headers, status);
+    const syntax = (
+      message: string,
+      field: string,
+      operation: CatalogOperation | undefined,
+      headers: Record<string, string> = {},
+      status = 400,
+    ) =>
+      fail(
+        failureOf("INPUT_INVALID", { message, reason: "SYNTAX", field }),
+        operation,
+        headers,
+        status,
+      );
 
     /** The one `401` of a request without a credential (ATIP-0017 2.1): the same wherever it is given. */
-    const missingCaller = (details: FailureDetails) => fail(failureOf("AUTHENTICATION_REQUIRED", details), undefined, { "www-authenticate": challenge });
+    const missingCaller = (details: FailureDetails) =>
+      fail(failureOf("AUTHENTICATION_REQUIRED", details), undefined, {
+        "www-authenticate": challenge,
+      });
 
     /** The answer of an operation's envelope: its status, `Location`, `Link`, `Retry-After` and caching. */
     const answerEnvelope = (
@@ -314,40 +389,76 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       url: URL,
     ): Response => {
       const id = operation.document["operation"] as string;
-      const headers: Record<string, string> = route.methods.includes("QUERY") ? { "accept-query": "application/json" } : {};
+      const headers: Record<string, string> = route.methods.includes("QUERY")
+        ? { "accept-query": "application/json" }
+        : {};
       if (envelope["ok"] !== true) {
         const error = envelope["error"] as JsonObject;
         const status = failureStatus(catalog, error);
-        if ((status === 429 || status === 503 || status === 504) && typeof error["retryAfter"] === "number") headers["retry-after"] = String(error["retryAfter"]);
+        if (
+          (status === 429 || status === 503 || status === 504) &&
+          typeof error["retryAfter"] === "number"
+        )
+          headers["retry-after"] = String(error["retryAfter"]);
         const response = respond(status, envelope, headers);
-        return request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response;
+        return request.method === "HEAD"
+          ? new Response(null, { status: response.status, headers: response.headers })
+          : response;
       }
       const meta = envelope["meta"] as JsonObject;
       const verb = splitId(id).verb;
       const page = isJsonObject(meta["page"]) ? meta["page"] : undefined;
-      if ((request.method === "GET" || request.method === "HEAD") && verb === "list" && typeof page?.["nextCursor"] === "string") {
-        const pairs = url.search === "" ? [] : url.search.slice(1).split("&").filter((pair) => !pair.startsWith("cursor=") && pair !== "cursor");
+      if (
+        (request.method === "GET" || request.method === "HEAD") &&
+        verb === "list" &&
+        typeof page?.["nextCursor"] === "string"
+      ) {
+        const pairs =
+          url.search === ""
+            ? []
+            : url.search
+                .slice(1)
+                .split("&")
+                .filter((pair) => !pair.startsWith("cursor=") && pair !== "cursor");
         pairs.push(`cursor=${encodeURIComponent(page["nextCursor"])}`);
         headers["link"] = `<${url.pathname}?${pairs.join("&")}>; rel="next"`;
       }
-      if (DISCOVERY_OPERATIONS.includes(id)) return cached(request, compact(stamped(envelope)), envelope["data"] as Json, "application/json", headers);
+      if (DISCOVERY_OPERATIONS.includes(id))
+        return cached(
+          request,
+          compact(stamped(envelope)),
+          envelope["data"] as Json,
+          "application/json",
+          headers,
+        );
       let status = 200;
       if (operation.document["async"] !== undefined && isJsonObject(meta["work"])) {
         status = 202;
         const next = (meta["next"] as ReadonlyArray<JsonObject> | undefined)?.[0];
         if (next !== undefined) {
-          const { wait: _wait, timeout: _timeout, ...rest } = (next["arguments"] as JsonObject | undefined) ?? {};
-          const monitor = renderHttpStep(catalog, { operation: next["operation"] as string, arguments: rest }, base);
+          const {
+            wait: _wait,
+            timeout: _timeout,
+            ...rest
+          } = (next["arguments"] as JsonObject | undefined) ?? {};
+          const monitor = renderHttpStep(
+            catalog,
+            { operation: next["operation"] as string, arguments: rest },
+            base,
+          );
           if (monitor.method === "GET") headers["location"] = monitor.path;
         }
       } else if (verb === "create" && args["dryRun"] !== true) {
         status = 201;
         const data = envelope["data"];
         if (isJsonObject(data) && typeof data["id"] === "string")
-          headers["location"] = `${base}${renderPath(catalog, operation, args)}/${encodeSegment(data["id"])}`;
+          headers["location"] =
+            `${base}${renderPath(catalog, operation, args)}/${encodeSegment(data["id"])}`;
       }
       const response = respond(status, envelope, headers);
-      return request.method === "HEAD" ? new Response(null, { status, headers: response.headers }) : response;
+      return request.method === "HEAD"
+        ? new Response(null, { status, headers: response.headers })
+        : response;
     };
 
     /** A started stream as Server-Sent Events (ATIP-0050 1.1). */
@@ -367,10 +478,16 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
             try {
               for await (const line of lines) {
                 if (ended) break;
-                const sent = line["type"] === "end" && isJsonObject(line["result"]) ? { ...line, result: stamped(line["result"]) } : line;
+                const sent =
+                  line["type"] === "end" && isJsonObject(line["result"])
+                    ? { ...line, result: stamped(line["result"]) }
+                    : line;
                 const failure = isJsonObject(sent["result"]) ? sent["result"]["error"] : undefined;
-                if (isJsonObject(failure) && typeof failure["code"] === "string") scope.code = failure["code"];
-                controller.enqueue(encoder.encode(`event: ${String(sent["type"])}\ndata: ${compact(sent)}\n\n`));
+                if (isJsonObject(failure) && typeof failure["code"] === "string")
+                  scope.code = failure["code"];
+                controller.enqueue(
+                  encoder.encode(`event: ${String(sent["type"])}\ndata: ${compact(sent)}\n\n`),
+                );
               }
               if (!ended) controller.close();
             } catch (thrown) {
@@ -388,7 +505,10 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
             end();
           },
         }),
-        { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-store" } },
+        {
+          status: 200,
+          headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
+        },
       );
     };
 
@@ -396,18 +516,36 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     const notFound = (path: string): Response => {
       const { collection, clean } = unresolvedPrefix(catalog, base, path);
       if (collection === undefined) {
-        const rest = path.startsWith(`${surfacePath}/`) ? path.slice(surfacePath.length + 1).split("/") : [];
+        const rest = path.startsWith(`${surfacePath}/`)
+          ? path.slice(surfacePath.length + 1).split("/")
+          : [];
         const only = clean && rest.length === 1 ? decodeSegmentOrUndefined(rest[0]) : undefined;
         const envelope = unresolved(core, catalog, only ?? "~");
         const error = envelope["error"] as JsonObject;
-        return respond(404, only === undefined ? { ...envelope, error: { ...error, message: "no operation or collection matches this path" } } : envelope);
+        return respond(
+          404,
+          only === undefined
+            ? {
+                ...envelope,
+                error: { ...error, message: "no operation or collection matches this path" },
+              }
+            : envelope,
+        );
       }
       const document = catalog.collections.get(collection) as JsonObject;
       return fail(
         failureOf("OPERATION_NOT_FOUND", {
-          message: clean ? `${collection} has no route at this path` : `no route in ${collection} matches this path`,
-          expected: (document["operations"] as ReadonlyArray<JsonObject>).map((entry) => entry["operation"] as string),
-          hint: { text: "the schema operation describes the collection", operation: "schema", arguments: { collection } },
+          message: clean
+            ? `${collection} has no route at this path`
+            : `no route in ${collection} matches this path`,
+          expected: (document["operations"] as ReadonlyArray<JsonObject>).map(
+            (entry) => entry["operation"] as string,
+          ),
+          hint: {
+            text: "the schema operation describes the collection",
+            operation: "schema",
+            arguments: { collection },
+          },
         }),
         undefined,
       );
@@ -423,7 +561,8 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     const path = url.pathname;
     const method = request.method.toUpperCase();
     // 1. the credential: one presented and not valid is refused on every route
-    const authentication = options.authenticate === undefined ? undefined : await options.authenticate(request);
+    const authentication =
+      options.authenticate === undefined ? undefined : await options.authenticate(request);
     if (authentication !== undefined && "refused" in authentication)
       return fail(failureOf("AUTHENTICATION_REQUIRED", authentication.refused), undefined, {
         "www-authenticate": bearer ? `${challenge}, error="invalid_token"` : challenge,
@@ -431,56 +570,141 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     if (authentication !== undefined && "failure" in authentication) {
       // the credential could not be checked: the failure of a retryable code the tool registered, at step 1, with no caller and no operation
       const { failure } = authentication;
-      if (!(failure instanceof ToolFailure) || !core.registry.has(failure.code) || conditionOf(failure.code) !== "UNAVAILABLE")
-        throw new Error("authenticate answered a failure that is no ToolFailure of a registered UNAVAILABLE code");
+      if (
+        !(failure instanceof ToolFailure) ||
+        !core.registry.has(failure.code) ||
+        conditionOf(failure.code) !== "UNAVAILABLE"
+      )
+        throw new Error(
+          "authenticate answered a failure that is no ToolFailure of a registered UNAVAILABLE code",
+        );
       return fail(failure, undefined);
     }
-    const missing = authentication !== undefined && "missing" in authentication ? authentication.missing : undefined;
-    const caller = authentication !== undefined && "caller" in authentication ? authentication.caller : undefined;
-    const closed = missing !== undefined && [...catalog.operations.keys()].some((id) => !isOpen(missing, id));
+    const missing =
+      authentication !== undefined && "missing" in authentication
+        ? authentication.missing
+        : undefined;
+    const caller =
+      authentication !== undefined && "caller" in authentication
+        ? authentication.caller
+        : undefined;
+    const closed =
+      missing !== undefined && [...catalog.operations.keys()].some((id) => !isOpen(missing, id));
     // 2. the route
     const resolved = resolveRoute(catalog, base, path);
     if (resolved.kind === "not-found" || resolved.kind === "required") {
       if (closed) return missingCaller(missing as FailureDetails);
-      return resolved.kind === "required" ? respond(400, unresolved(core, catalog, "")) : notFound(path);
+      return resolved.kind === "required"
+        ? respond(400, unresolved(core, catalog, ""))
+        : notFound(path);
     }
     if (resolved.kind !== "route") {
       // a discovery route (ATIP-0052 1.2): the caller where `schema` takes one, then GET, HEAD and OPTIONS
       if (missing !== undefined && !isOpen(missing, "schema")) return missingCaller(missing);
-      const queryable = resolved.kind === "error-entry" ? { "accept-query": "application/json" } : {};
+      const queryable =
+        resolved.kind === "error-entry" ? { "accept-query": "application/json" } : {};
       if (method === "OPTIONS")
-        return new Response(null, { status: 204, headers: { allow: DISCOVERY_METHODS, link: serviceDesc, "cache-control": "no-store", ...queryable } });
+        return new Response(null, {
+          status: 204,
+          headers: {
+            allow: DISCOVERY_METHODS,
+            link: serviceDesc,
+            "cache-control": "no-store",
+            ...queryable,
+          },
+        });
       if (method !== "GET" && method !== "HEAD") {
-        const label = resolved.kind === "openapi" ? "openapi.json" : resolved.kind === "api-catalog" ? "api-catalog" : "this route";
-        return syntax(`${label} takes GET, HEAD and OPTIONS`, "", undefined, { allow: DISCOVERY_METHODS, ...queryable }, 405);
+        const label =
+          resolved.kind === "openapi"
+            ? "openapi.json"
+            : resolved.kind === "api-catalog"
+              ? "api-catalog"
+              : "this route";
+        return syntax(
+          `${label} takes GET, HEAD and OPTIONS`,
+          "",
+          undefined,
+          { allow: DISCOVERY_METHODS, ...queryable },
+          405,
+        );
       }
       if (resolved.kind === "openapi") {
         const openapi = openApiDocument();
         return cached(request, compact(openapi), openapi, "application/json", {});
       }
       if (resolved.kind === "api-catalog") {
-        const linkset = { linkset: [{ anchor: surfacePath, "service-desc": [{ href: `${surfacePath}/openapi.json`, type: "application/vnd.oai.openapi+json" }] }] };
+        const linkset = {
+          linkset: [
+            {
+              anchor: surfacePath,
+              "service-desc": [
+                { href: `${surfacePath}/openapi.json`, type: "application/vnd.oai.openapi+json" },
+              ],
+            },
+          ],
+        };
         return cached(request, compact(linkset), linkset, "application/linkset+json", {});
       }
       const schema = catalog.operations.get("schema") as CatalogOperation;
-      const route = { operations: [schema], segments: [], methods: ["GET", "HEAD", "QUERY", "OPTIONS"] };
+      const route = {
+        operations: [schema],
+        segments: [],
+        methods: ["GET", "HEAD", "QUERY", "OPTIONS"],
+      };
       const args = { error: resolved.code };
       scope.operation = "schema";
-      const answer = await tool.handle("http", { operation: "schema", arguments: args }, { ...(caller === undefined ? {} : { caller }), defect: (error) => void scope.defects.push(error) });
-      return answerEnvelope(request, route, schema, args, (answer as { readonly envelope: Envelope }).envelope, url);
+      const answer = await tool.handle(
+        "http",
+        { operation: "schema", arguments: args },
+        {
+          ...(caller === undefined ? {} : { caller }),
+          defect: (error) => void scope.defects.push(error),
+        },
+      );
+      return answerEnvelope(
+        request,
+        route,
+        schema,
+        args,
+        (answer as { readonly envelope: Envelope }).envelope,
+        url,
+      );
     }
     const route = resolved.route;
     // 3. the caller of the route
-    if (missing !== undefined && route.operations.every((operation) => !isOpen(missing, operation.document["operation"] as string)))
+    if (
+      missing !== undefined &&
+      route.operations.every(
+        (operation) => !isOpen(missing, operation.document["operation"] as string),
+      )
+    )
       return missingCaller(missing);
     // 4. the method
-    const queryable: Record<string, string> = route.methods.includes("QUERY") ? { "accept-query": "application/json" } : {};
+    const queryable: Record<string, string> = route.methods.includes("QUERY")
+      ? { "accept-query": "application/json" }
+      : {};
     if (method === "OPTIONS")
-      return new Response(null, { status: 204, headers: { allow: route.methods.join(", "), link: serviceDesc, "cache-control": "no-store", ...queryable } });
+      return new Response(null, {
+        status: 204,
+        headers: {
+          allow: route.methods.join(", "),
+          link: serviceDesc,
+          "cache-control": "no-store",
+          ...queryable,
+        },
+      });
     const selected = method === "HEAD" ? "GET" : method;
-    const operation = route.operations.find((candidate) => operationMethods(catalog, candidate).includes(selected));
+    const operation = route.operations.find((candidate) =>
+      operationMethods(catalog, candidate).includes(selected),
+    );
     if (operation === undefined)
-      return syntax(`this route takes ${listed(route.methods.filter((name) => name !== "OPTIONS"))}`, "", undefined, { allow: route.methods.join(", "), ...queryable }, 405);
+      return syntax(
+        `this route takes ${listed(route.methods.filter((name) => name !== "OPTIONS"))}`,
+        "",
+        undefined,
+        { allow: route.methods.join(", "), ...queryable },
+        405,
+      );
     const id = operation.document["operation"] as string;
     scope.operation = id;
     // 5. the caller of the operation
@@ -499,10 +723,19 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
       return result;
     };
     const timedOut = () =>
-      fail(failureOf("INPUT_INVALID", { message: "the body was not complete in time", reason: "BODY_TIMEOUT", field: "" }), operation, {
-        connection: "close",
-        ...queryable,
-      }, 408);
+      fail(
+        failureOf("INPUT_INVALID", {
+          message: "the body was not complete in time",
+          reason: "BODY_TIMEOUT",
+          field: "",
+        }),
+        operation,
+        {
+          connection: "close",
+          ...queryable,
+        },
+        408,
+      );
     const probed = reader === undefined || framed ? undefined : await firstChunk(read);
     // a body whose first byte is not there in time is a body not complete in time, answered at step 9: the checks of steps 6 to 8
     // need no body and come first (ATIP-0038 Table T10)
@@ -513,9 +746,18 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     if (selected === "GET" || method === "DELETE") {
       if (hasBody) return syntax(`a ${method} carries no body`, "", operation, queryable);
     } else if (method === "QUERY" || hasBody) {
-      if (contentType === null) return syntax("the body is application/json", "", operation, queryable);
+      if (contentType === null)
+        return syntax("the body is application/json", "", operation, queryable);
       if (media !== "application/json")
-        return syntax("the body is application/json", "", operation, method === "QUERY" || queryable["accept-query"] !== undefined ? queryable : { accept: "application/json" }, 415);
+        return syntax(
+          "the body is application/json",
+          "",
+          operation,
+          method === "QUERY" || queryable["accept-query"] !== undefined
+            ? queryable
+            : { accept: "application/json" },
+          415,
+        );
     }
     // 7. the query string: only the operation's control arguments, once each, in their text form
     const names = operation.arguments.map((argument) => argument.name);
@@ -526,14 +768,25 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         const rawName = at < 0 ? pair : pair.slice(0, at);
         const name = decodeSegmentOrUndefined(rawName) ?? rawName;
         const control = CONTROL_ORDER.includes(name);
-        if (!control || !names.includes(name)) return syntax("this argument does not travel in a URL", control ? `/${name}` : "", operation, queryable);
-        if (Object.hasOwn(document, name)) return syntax(`${name} is given more than once`, `/${name}`, operation, queryable);
+        if (!control || !names.includes(name))
+          return syntax(
+            "this argument does not travel in a URL",
+            control ? `/${name}` : "",
+            operation,
+            queryable,
+          );
+        if (Object.hasOwn(document, name))
+          return syntax(`${name} is given more than once`, `/${name}`, operation, queryable);
         const text = at < 0 ? undefined : pair.slice(at + 1);
         const value = text === undefined ? undefined : decodeQueryValue(text);
         const parsed = value === undefined ? undefined : controlValue(name, value);
         if (parsed === undefined)
           return syntax(
-            name === "limit" ? "limit is not a non-negative integer" : name === "all" || name === "commit" ? `${name} is true or false` : `${name} is not percent-encoded`,
+            name === "limit"
+              ? "limit is not a non-negative integer"
+              : name === "all" || name === "commit"
+                ? `${name} is true or false`
+                : `${name} is not percent-encoded`,
             `/${name}`,
             operation,
             queryable,
@@ -544,21 +797,33 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     const key = request.headers.get("idempotency-key");
     if (key !== null) {
       const value = sfString(key);
-      if (value === undefined) return syntax("the key is a quoted string", "/idempotencyKey", operation, queryable);
+      if (value === undefined)
+        return syntax("the key is a quoted string", "/idempotencyKey", operation, queryable);
       document["idempotencyKey"] = value;
     }
     // 9. the body size, before a byte past input.maxBytes is read
     const max = (operation.document["input"] as JsonObject)["maxBytes"] as number;
     const tooLarge = () =>
-      fail(failureOf("INPUT_TOO_LARGE", { message: "the body is over input.maxBytes", reason: "TOO_MANY_BYTES", field: "" }), operation, {
-        connection: "close",
-        ...queryable,
-      });
+      fail(
+        failureOf("INPUT_TOO_LARGE", {
+          message: "the body is over input.maxBytes",
+          reason: "TOO_MANY_BYTES",
+          field: "",
+        }),
+        operation,
+        {
+          connection: "close",
+          ...queryable,
+        },
+      );
     let bytes = 0;
     let body: unknown = {};
     if (method === "QUERY" || method === "POST" || method === "PATCH") {
       if (declared > max) return tooLarge();
-      const raw = hasBody && reader !== undefined ? await readBody(reader, read, first, max) : new Uint8Array();
+      const raw =
+        hasBody && reader !== undefined
+          ? await readBody(reader, read, first, max)
+          : new Uint8Array();
       scope.expiry?.clear();
       if (raw === EXPIRED) return timedOut();
       if (raw === undefined) return tooLarge();
@@ -568,30 +833,70 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
         try {
           body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
         } catch {
-          return fail(failureOf("INPUT_INVALID", { message: "the body is not JSON", reason: "NOT_JSON", field: "" }), operation, queryable);
+          return fail(
+            failureOf("INPUT_INVALID", {
+              message: "the body is not JSON",
+              reason: "NOT_JSON",
+              field: "",
+            }),
+            operation,
+            queryable,
+          );
         }
-        if (!isJsonObject(body)) return fail(failureOf("INPUT_INVALID", { message: "the body is not an object", reason: "NOT_OBJECT", field: "" }), operation, queryable);
+        if (!isJsonObject(body))
+          return fail(
+            failureOf("INPUT_INVALID", {
+              message: "the body is not an object",
+              reason: "NOT_OBJECT",
+              field: "",
+            }),
+            operation,
+            queryable,
+          );
       }
     }
     // 11. reassembly: an argument of another carrier is refused in the body (ATIP-0037 3.2)
     const outside = bodyless(catalog, operation);
     for (const name of Object.keys(body as JsonObject)) {
       if (!outside.includes(name)) continue;
-      const carrier = name === "idempotencyKey" ? "the Idempotency-Key header" : CONTROL_ORDER.includes(name) ? "the URL query string" : "the URL path";
-      return fail(failureOf("INPUT_INVALID", { message: `${name} travels in ${carrier}`, reason: "UNKNOWN_ARGUMENT", field: `/${name}` }), operation, queryable);
+      const carrier =
+        name === "idempotencyKey"
+          ? "the Idempotency-Key header"
+          : CONTROL_ORDER.includes(name)
+            ? "the URL query string"
+            : "the URL path";
+      return fail(
+        failureOf("INPUT_INVALID", {
+          message: `${name} travels in ${carrier}`,
+          reason: "UNKNOWN_ARGUMENT",
+          field: `/${name}`,
+        }),
+        operation,
+        queryable,
+      );
     }
     const args: JsonObject = { ...resolved.params, ...document, ...(body as JsonObject) };
     const answer = await tool.handle(
       "http",
       { operation: id, arguments: args },
-      { bytes, ...(caller === undefined ? {} : { caller }), defect: (error) => void scope.defects.push(error) },
+      {
+        bytes,
+        ...(caller === undefined ? {} : { caller }),
+        defect: (error) => void scope.defects.push(error),
+      },
     );
     if (answer.kind === "stream") return sse(answer.lines);
     return answerEnvelope(request, route, operation, args, answer.envelope, url);
   };
 
   return async (request) => {
-    const scope: Scope = { request, extra: {}, streaming: false, defects: [], started: performance.now() };
+    const scope: Scope = {
+      request,
+      extra: {},
+      streaming: false,
+      defects: [],
+      started: performance.now(),
+    };
     let response: Response;
     try {
       scope.extra = metaOf(request);
@@ -599,7 +904,10 @@ export const fetchHandler = (tool: Tool, options: FetchHandlerOptions = {}): ((r
     } catch (thrown) {
       // a throw of `authenticate` or `requestMeta`: the request is answered, never left to the host (ATIP-0038 1.2)
       scope.defects.push(thrown);
-      response = serving(scope).fail(failureOf("INTERNAL", { message: "an unexpected defect" }), undefined);
+      response = serving(scope).fail(
+        failureOf("INTERNAL", { message: "an unexpected defect" }),
+        undefined,
+      );
     }
     scope.expiry?.clear();
     if (!scope.streaming) notify(scope, response.status);
@@ -627,8 +935,9 @@ const controlValue = (name: string, text: string): Json | undefined => {
     const value = Number(text);
     return Number.isSafeInteger(value) ? value : undefined;
   }
-  if (name === "all" || name === "commit") return text === "true" ? true : text === "false" ? false : undefined;
-  if (name === "fields") return text === "" ? [""] : ([...(splitFieldList(text) ?? [text])] as Array<Json>);
+  if (name === "all" || name === "commit")
+    return text === "true" ? true : text === "false" ? false : undefined;
+  if (name === "fields")
+    return text === "" ? [""] : ([...(splitFieldList(text) ?? [text])] as Array<Json>);
   return text;
 };
-

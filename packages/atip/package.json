@@ -2,14 +2,27 @@
   "name": "@journeykit/atip",
   "version": "0.5.0",
   "description": "The atip/2 contract for TypeScript tools on Effect 4, with operations in zod 4 or Effect Schema: defineOperation, defineTool, one transport-free core, and the CLI, HTTP and MCP adapters",
+  "keywords": [
+    "agents",
+    "atip",
+    "cli",
+    "effect",
+    "http",
+    "json-schema",
+    "mcp",
+    "zod"
+  ],
+  "homepage": "https://github.com/journeyWorker/atip/tree/main/packages/atip#readme",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/journeyWorker/atip.git",
     "directory": "packages/atip"
   },
-  "homepage": "https://github.com/journeyWorker/atip/tree/main/packages/atip#readme",
-  "keywords": ["atip", "cli", "http", "mcp", "agents", "effect", "zod", "json-schema"],
+  "files": [
+    "dist",
+    "src"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -31,14 +44,11 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "src"],
-  "packageManager": "bun@1.4.4",
-  "engines": {
-    "node": ">=22.2.0"
-  },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
+    "fmt": "oxfmt --check .",
+    "lint": "oxlint .",
     "test": "bun test",
     "smoke": "node smoke.mjs && bun smoke.mjs",
     "prepack": "bun run build"
@@ -46,13 +56,20 @@
   "dependencies": {
     "zod": "^4.6.7"
   },
-  "peerDependencies": {
-    "effect": "^4.1.1"
-  },
   "devDependencies": {
+    "@effect/tsgo": "^0.74.2",
     "@types/bun": "^1.4.4",
     "@types/node": "^24.19.2",
     "effect": "^4.1.1",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "typescript": "^7.0.2"
-  }
+  },
+  "peerDependencies": {
+    "effect": "^4.1.1"
+  },
+  "engines": {
+    "node": ">=22.2.0"
+  },
+  "packageManager": "bun@1.4.4"
 }

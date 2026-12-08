@@ -28,13 +28,18 @@ const OPTIONS = {
   includeAnnotationKey: (key: string) => META_KEYS.includes(key) || key.startsWith("x-"),
 } as const;
 
-const standards = new WeakMap<Schema.Top, { readonly "~standard": { validate(value: unknown): unknown } }>();
+const standards = new WeakMap<
+  Schema.Top,
+  { readonly "~standard": { validate(value: unknown): unknown } }
+>();
 
 const astOf = (field: unknown): SchemaAST.AST => (field as Schema.Top).ast;
 
 /** The filters of a check, a group's members included. */
 const filtersOf = (check: SchemaAST.Check<unknown>): ReadonlyArray<SchemaAST.Filter<unknown>> =>
-  check._tag === "FilterGroup" ? check.checks.flatMap((member) => filtersOf(member as SchemaAST.Check<unknown>)) : [check];
+  check._tag === "FilterGroup"
+    ? check.checks.flatMap((member) => filtersOf(member as SchemaAST.Check<unknown>))
+    : [check];
 
 const filtersOn = (node: SchemaAST.AST): ReadonlyArray<SchemaAST.Filter<unknown>> =>
   ((node.checks ?? []) as ReadonlyArray<SchemaAST.Check<unknown>>).flatMap(filtersOf);
@@ -58,7 +63,9 @@ const dropped = (filter: SchemaAST.Filter<unknown>): boolean => {
   const callback: unknown = filter.annotations?.["toJsonSchema"];
   if (typeof callback !== "function") return true;
   const fragment: unknown = callback({ type: undefined, schemas: [] });
-  return Array.isArray(fragment) && isJsonObject(fragment[0]) && Object.keys(fragment[0]).length === 0;
+  return (
+    Array.isArray(fragment) && isJsonObject(fragment[0]) && Object.keys(fragment[0]).length === 0
+  );
 };
 
 /**
@@ -69,14 +76,21 @@ const dropped = (filter: SchemaAST.Filter<unknown>): boolean => {
 const unpublishedCheck = (node: SchemaAST.AST): string | undefined => {
   const filters = filtersOn(node);
   if (node.encoding !== undefined) {
-    const wire = new Set(encodedNodes(node).flatMap(filtersOn).map((filter) => filter.run));
+    const wire = new Set(
+      encodedNodes(node)
+        .flatMap(filtersOn)
+        .map((filter) => filter.run),
+    );
     const decoded = filters.find((filter) => !wire.has(filter.run));
     if (decoded !== undefined) return `${nameOf(decoded)} on the decoded side of a transformation`;
   } else {
     const left = filters.find(dropped);
     if (left !== undefined) return nameOf(left);
   }
-  const children = [...(node.encoding ?? []).map((link) => link.to), ...(SchemaAST.isArrays(node) ? [...node.elements, ...node.rest] : [])];
+  const children = [
+    ...(node.encoding ?? []).map((link) => link.to),
+    ...(SchemaAST.isArrays(node) ? [...node.elements, ...node.rest] : []),
+  ];
   for (const child of children) {
     const found = unpublishedCheck(child);
     if (found !== undefined) return found;
@@ -89,13 +103,18 @@ const LOWER = ["minimum", "exclusiveMinimum", "minLength", "minItems", "minPrope
 const UPPER = ["maximum", "exclusiveMaximum", "maxLength", "maxItems", "maxProperties"];
 
 /** `node` with the members of `member` merged in, or `undefined` when a keyword of both differs in a way a merge cannot say. */
-const merge = (node: Readonly<Record<string, Json>>, member: JsonObject): Record<string, Json> | undefined => {
+const merge = (
+  node: Readonly<Record<string, Json>>,
+  member: JsonObject,
+): Record<string, Json> | undefined => {
   const out: Record<string, Json> = { ...node };
   for (const [key, value] of Object.entries(member)) {
     const held = out[key];
     if (held === undefined || JSON.stringify(held) === JSON.stringify(value)) out[key] = value;
-    else if (typeof held === "number" && typeof value === "number" && LOWER.includes(key)) out[key] = Math.max(held, value);
-    else if (typeof held === "number" && typeof value === "number" && UPPER.includes(key)) out[key] = Math.min(held, value);
+    else if (typeof held === "number" && typeof value === "number" && LOWER.includes(key))
+      out[key] = Math.max(held, value);
+    else if (typeof held === "number" && typeof value === "number" && UPPER.includes(key))
+      out[key] = Math.min(held, value);
     else return undefined;
   }
   return out;
@@ -109,10 +128,14 @@ const merge = (node: Readonly<Record<string, Json>>, member: JsonObject): Record
 const flattened = (node: Json): Json => {
   if (Array.isArray(node)) return node.map(flattened);
   if (!isJsonObject(node)) return node;
-  const out: Record<string, Json> = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, flattened(value)]));
+  const out: Record<string, Json> = Object.fromEntries(
+    Object.entries(node).map(([key, value]) => [key, flattened(value)]),
+  );
   const all = out["allOf"];
   if (!Array.isArray(all) || !all.every(isJsonObject)) return out;
-  let merged: Record<string, Json> | undefined = Object.fromEntries(Object.entries(out).filter(([key]) => key !== "allOf"));
+  let merged: Record<string, Json> | undefined = Object.fromEntries(
+    Object.entries(out).filter(([key]) => key !== "allOf"),
+  );
   for (const member of all) merged = merged === undefined ? undefined : merge(merged, member);
   return merged ?? out;
 };
@@ -124,16 +147,26 @@ export const effectAdapter: SchemaAdapter = {
     const top = schema as Schema.Top;
     let standard = standards.get(top);
     if (standard === undefined) {
-      standard = Schema.toStandardSchemaV1(top as Schema.Codec<unknown, unknown>) as unknown as typeof standard & object;
+      standard = Schema.toStandardSchemaV1(
+        top as Schema.Codec<unknown, unknown>,
+      ) as unknown as typeof standard & object;
       standards.set(top, standard);
     }
-    return fromStandard("Effect Schema", standard["~standard"].validate(value) as Parameters<typeof fromStandard>[1]);
+    return fromStandard(
+      "Effect Schema",
+      standard["~standard"].validate(value) as Parameters<typeof fromStandard>[1],
+    );
   },
   jsonSchema: (schema): JsonSchemaForm => {
     const document = Schema.toJsonSchemaDocument(schema as Schema.Top, OPTIONS);
     return {
       root: flattened(document.schema as JsonObject) as JsonObject,
-      defs: Object.fromEntries(Object.entries(document.definitions).map(([name, def]) => [name, flattened(def as JsonObject) as JsonObject])),
+      defs: Object.fromEntries(
+        Object.entries(document.definitions).map(([name, def]) => [
+          name,
+          flattened(def as JsonObject) as JsonObject,
+        ]),
+      ),
     };
   },
   fields: (schema) => {
@@ -143,7 +176,12 @@ export const effectAdapter: SchemaAdapter = {
   objectOf: (name, field) => Schema.Struct({ [name]: field as Schema.Top }),
   metadata: (field) => {
     const annotations = (SchemaAST.resolve(astOf(field)) ?? {}) as Record<string, unknown>;
-    return Object.fromEntries(META_KEYS.filter((key) => annotations[key] !== undefined).map((key) => [key, annotations[key]]));
+    return Object.fromEntries(
+      META_KEYS.filter((key) => annotations[key] !== undefined).map((key) => [
+        key,
+        annotations[key],
+      ]),
+    );
   },
   unpublished: (field) => unpublishedCheck(astOf(field)),
 };
@@ -166,7 +204,8 @@ const tagged = <S extends Schema.Top>(schema: S, tag: Tag): S =>
  * An argument shared by several operations (ATIP-0022 3.1 `tree.arguments`): every operation that uses it refers to it by
  * name. An operation that changes it declares a schema of its own instead.
  */
-export const sharedArgument = <S extends Schema.Top>(name: string, schema: S): S => tagged(schema, { kind: "shared", name });
+export const sharedArgument = <S extends Schema.Top>(name: string, schema: S): S =>
+  tagged(schema, { kind: "shared", name });
 
 /** A `path` argument (ATIP-0019 1.1): a string naming a file-system path, only in catalogs whose caller shares the files. */
 export const pathArgument = (): Schema.String => tagged(Schema.String, { kind: "path" });
@@ -176,14 +215,16 @@ export const jsonArgument = (domain: JsonObject = {}) =>
   tagged(
     Schema.Json.check(
       Schema.makeFilter(
-        (value: unknown) => value !== null && checkValue(value as Json, { ...domain }) === undefined,
+        (value: unknown) =>
+          value !== null && checkValue(value as Json, { ...domain }) === undefined,
         { toJsonSchema: () => ({}) },
       ),
     ),
     { kind: "json", domain },
   );
 
-const reservedArgument = <S extends Schema.Top>(name: string, schema: S): S => tagged(schema, { kind: "reserved", name });
+const reservedArgument = <S extends Schema.Top>(name: string, schema: S): S =>
+  tagged(schema, { kind: "reserved", name });
 
 /** A `where` or `include` value: a JSON object, checked in full against the collection's query registry (ATIP-0031 and ATIP-0032). */
 const queryObject = Schema.Record(Schema.String, Schema.Json);
@@ -203,13 +244,18 @@ export const reserved = {
   commit: reservedArgument("commit", Schema.optionalKey(Schema.Boolean)),
   // an empty planDigest or cursor is refused by its own code, PLAN_STALE or CURSOR_INVALID (ATIP-0019 4.1)
   planDigest: reservedArgument("planDigest", Schema.optionalKey(Schema.String)),
-  limit: reservedArgument("limit", Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)))),
+  limit: reservedArgument(
+    "limit",
+    Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  ),
   cursor: reservedArgument("cursor", Schema.optionalKey(Schema.String)),
   all: reservedArgument("all", Schema.optionalKey(Schema.Boolean)),
   dryRun: reservedArgument("dryRun", Schema.optionalKey(Schema.Boolean)),
   idempotencyKey: reservedArgument(
     "idempotencyKey",
-    Schema.optionalKey(Schema.String.check(Schema.isPattern(new RegExp(IDEMPOTENCY_KEY_PATTERN, "u")))),
+    Schema.optionalKey(
+      Schema.String.check(Schema.isPattern(new RegExp(IDEMPOTENCY_KEY_PATTERN, "u"))),
+    ),
   ),
   wait: reservedArgument("wait", Schema.optionalKey(Schema.Boolean)),
   timeout: reservedArgument("timeout", Schema.optionalKey(Schema.String)),

@@ -34,7 +34,16 @@ Define the collections with `defineCollection` and the operations with `defineOp
 ```ts
 import { Effect } from "effect";
 import { z } from "zod";
-import { defineCollection, defineError, defineOperation, defineTool, fetchHandler, mcpHandler, report, runCli } from "@journeykit/atip";
+import {
+  defineCollection,
+  defineError,
+  defineOperation,
+  defineTool,
+  fetchHandler,
+  mcpHandler,
+  report,
+  runCli,
+} from "@journeykit/atip";
 import { reserved } from "@journeykit/atip/zod";
 
 // <SUBJECT>_<CONDITION>: NOT_FOUND fixes refused: true, retryable: false (ATIP-0002 2)
@@ -57,7 +66,9 @@ const membersGet = defineOperation(
     examples: [{ id: "7" }],
   },
   (args) =>
-    args.id === "7" ? Effect.succeed({ id: "7", name: "Ada" }) : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
+    args.id === "7"
+      ? Effect.succeed({ id: "7", name: "Ada" })
+      : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
 );
 
 export const acme = defineTool({
@@ -78,7 +89,9 @@ process.exitCode = await runCli(acme, process.argv.slice(2));
 export const fetch = fetchHandler(acme);
 
 // mcp.ts, over stdio: newline-delimited JSON-RPC on stdin and stdout
-await mcpHandler(acme, { stdio: true }).serveStdio(process.stdin, (line) => process.stdout.write(line));
+await mcpHandler(acme, { stdio: true }).serveStdio(process.stdin, (line) =>
+  process.stdout.write(line),
+);
 ```
 
 The same operation in Effect Schema: the input is a `Schema.Struct`, metadata goes in `.annotate`, and the output's data
@@ -100,7 +113,9 @@ const membersGet = defineOperation(
     examples: [{ id: "7" }],
   },
   (args) =>
-    args.id === "7" ? Effect.succeed({ id: "7", name: "Ada" }) : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
+    args.id === "7"
+      ? Effect.succeed({ id: "7", name: "Ada" })
+      : MemberNotFound.fail({ message: `no member has id ${args.id}`, field: "/id" }),
 );
 ```
 
@@ -145,11 +160,17 @@ In zod:
 import { z } from "zod";
 import { jsonArgument, pathArgument, reserved, sharedArgument } from "@journeykit/atip/zod";
 
-const team = sharedArgument("team", z.string().meta({ description: "The team", cli: { short: "t" } }));
+const team = sharedArgument(
+  "team",
+  z.string().meta({ description: "The team", cli: { short: "t" } }),
+);
 
 const input = z.object({
   team,
-  number: z.int().min(1).meta({ description: "The member's number", cli: { position: 0 } }),
+  number: z
+    .int()
+    .min(1)
+    .meta({ description: "The member's number", cli: { position: 0 } }),
   tag: z
     .array(z.string().regex(/^[a-z][a-z0-9-]*$/u))
     .meta({ description: "A tag the member carries", cli: { commaList: true } }),
@@ -180,7 +201,10 @@ The same arguments in Effect Schema:
 import { Effect, Schema } from "effect";
 import { jsonArgument, pathArgument, reserved, sharedArgument } from "@journeykit/atip/effect";
 
-const team = sharedArgument("team", Schema.String.annotate({ description: "The team", cli: { short: "t" } }));
+const team = sharedArgument(
+  "team",
+  Schema.String.annotate({ description: "The team", cli: { short: "t" } }),
+);
 
 const input = Schema.Struct({
   team,
@@ -192,7 +216,9 @@ const input = Schema.Struct({
     description: "A tag the member carries",
     cli: { commaList: true },
   }),
-  role: Schema.optionalKey(Schema.Array(Schema.Literals(["owner", "maintainer", "member"]))).annotate({
+  role: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["owner", "maintainer", "member"])),
+  ).annotate({
     description: "A role the member holds",
     cli: { commaList: true },
   }),
@@ -290,7 +316,11 @@ const buildOutput = stream(
 );
 
 // A CLI-only artifact output: raw bytes in text mode, structured JSON in --json mode (ATIP-0022 5.3)
-const bundleOutput = artifact("Bundle", "application/gzip", z.object({ sha256: z.string(), bytes: z.int() }));
+const bundleOutput = artifact(
+  "Bundle",
+  "application/gzip",
+  z.object({ sha256: z.string(), bytes: z.int() }),
+);
 ```
 
 - **Field selection (`fields`).** Declaring `fields: { records, keep?, paths, default? }` on a `report` output adds the
@@ -364,7 +394,9 @@ return Effect.succeed(
     {
       page: { returned: 2, nextCursor: "bWVtYmVyOjI", total: 3 },
       warnings: [MemberArchived.warn("member 3 was archived", "/items/2")],
-      next: [{ operation: "members.get", arguments: { id: "1" }, reason: "the first member in full" }],
+      next: [
+        { operation: "members.get", arguments: { id: "1" }, reason: "the first member in full" },
+      ],
     },
   ),
 );
@@ -387,7 +419,8 @@ defineOperation(
   {
     operation: "deploys.create",
     // ...
-    context: (args, request) => Effect.succeed({ account: args.account ?? accountOf(request.caller) }),
+    context: (args, request) =>
+      Effect.succeed({ account: args.account ?? accountOf(request.caller) }),
   },
   (args, context) => deploy(context.context?.["account"], args),
 );
@@ -407,7 +440,10 @@ const memberPurge = defineOperation(
     idempotency: "replay-safe",
     input: z.object({
       team,
-      before: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u).describe("Delete records dated before YYYY-MM-DD"),
+      before: z
+        .string()
+        .regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u)
+        .describe("Delete records dated before YYYY-MM-DD"),
       commit: reserved.commit,
       planDigest: reserved.planDigest,
     }),
@@ -419,7 +455,9 @@ const memberPurge = defineOperation(
           before: z.string(),
           committed: z.boolean(),
           planDigest: z.string().optional(),
-          effects: z.array(z.object({ action: z.string(), target: z.string(), detail: z.string() })),
+          effects: z.array(
+            z.object({ action: z.string(), target: z.string(), detail: z.string() }),
+          ),
           deleted: z.int().optional(),
         }),
       ),
@@ -462,7 +500,9 @@ argument named `timeout`):
 return Effect.succeed(
   answer(
     { id: "d-7f3a", environment: args.environment, state: "accepted" },
-    { work: { id: "d-7f3a", createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" } },
+    {
+      work: { id: "d-7f3a", createdAt: "2026-12-01T09:00:00Z", updatedAt: "2026-12-01T09:00:00Z" },
+    },
   ),
 );
 ```
@@ -490,7 +530,7 @@ second parameter of its handler (`OperationContext`, `ATIP-0045 1`):
     yield* Effect.promise(() => context.emit({ step: "compile", status: "started" }));
     yield* Effect.promise(() => context.emit({ step: "compile", status: "done" }));
     return { artifacts: 2 };
-  })
+  });
 ```
 
 If the request is refused before the first event, the core returns a normal failure envelope (HTTP 4xx/5xx, CLI exit 2).
@@ -581,22 +621,28 @@ tool. The core asks it after the input document passed validation and before any
 batch it asks for every item, in order, before any item runs.
 
 ```ts
-const Denied = defineError({ code: "ACCESS_DENIED", meaning: "The caller may not do this", fix: "Ask for access" });
+const Denied = defineError({
+  code: "ACCESS_DENIED",
+  meaning: "The caller may not do this",
+  fix: "Ask for access",
+});
 
 export const acme = defineTool({
   // ...
   authorize: async ({ operation, arguments: args, caller, binding }) =>
-    (await allowed(caller, operation, args["id"])) ? undefined : Denied.make({ message: "not yours" }),
+    (await allowed(caller, operation, args["id"]))
+      ? undefined
+      : Denied.make({ message: "not yours" }),
   authorizeTimeout: 2000,
 });
 ```
 
-| Option | |
-|---|---|
+| Option               |                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `authorize(request)` | `request` is `{ operation, binding, caller?, request, arguments }`: the `ContextRequest` a `context` resolver gets, plus `arguments`, the validated document with its defaults filled (what the handler receives; `request` is the document as given). The answer, or its promise, is `undefined` to proceed or a `ToolFailure` of a code in the tool's registry (`Denied.make(...)` of an error the operations list in `errors`). |
-| `authorizeTimeout` | Milliseconds `authorize` has to answer. Without it the core waits as long as `authorize` takes. Only with `authorize`. |
-| `authorizeDiscovery` | `true` asks `authorize` about `schema`, `skills.list` and `skills.get` too; default `false`. Only with `authorize`. |
-| `tool.authorizes` | `true` when the tool has an `authorize`; a host that must not serve without one checks it before it starts. |
+| `authorizeTimeout`   | Milliseconds `authorize` has to answer. Without it the core waits as long as `authorize` takes. Only with `authorize`.                                                                                                                                                                                                                                                                                                             |
+| `authorizeDiscovery` | `true` asks `authorize` about `schema`, `skills.list` and `skills.get` too; default `false`. Only with `authorize`.                                                                                                                                                                                                                                                                                                                |
+| `tool.authorizes`    | `true` when the tool has an `authorize`; a host that must not serve without one checks it before it starts.                                                                                                                                                                                                                                                                                                                        |
 
 A refusal answers as a handler that refused before any effect: the envelope of the code, its HTTP status (a `DENIED` code is
 `403`, ATIP-0014 Table T3), an MCP error result, CLI exit `2`. The check fails closed: only `undefined` proceeds. A throw or
@@ -631,11 +677,11 @@ a body `408`.
 `ATIP-0025 2.1`). Every binding serves the built-in `schema` operation (`ATIP-0022 1`) and, at `level: "L2"`, `skills.list`
 and `skills.get` from `defineTool({ guides })` (`ATIP-0046 1`), each guide `{ id, description, text, full? }`.
 
-| Binding | Adapter & options | What the binding projects and derives |
-|---|---|---|
-| **CLI** | `runCli(tool, argv, io = processIo()): Promise<number>` | Keeps `cli` argument metadata, `artifact` outputs, `batch` outputs, and `path` arguments. Parses `<tool> <words...>`, flags, operands, `cli.env`, and `--input <JSON\|FILE\|->`. Prints one compact JSON envelope line (or NDJSON stream) with `--json`, or human text mode without `--json`. Returns exit status `0` (`ok: true`), `1` (`refused: false`), or `2` (`refused: true`). |
-| **HTTP** | `fetchHandler(tool, { base?, authenticate?, open?, challenge?, cache?, requestMeta?, observe?, bodyTimeout? }): (Request) => Promise<Response>` | Drops `cli` metadata, `batch` outputs, `artifact` outputs, and any operation taking a `path` argument. Serves every operation at its route under `{base}/{surface}` (`GET /v1/members`, `GET /v1/members/{id}`, `POST /v1/members`, `PATCH`, `DELETE`, `QUERY` for a read with a body, `POST` for a custom action), the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, and the rest as a JSON body; answers failures as `application/problem+json` (RFC 9457) with the status of Table T3 (`201` with `Location` for a create, `202` with `Location` for accepted work, `Retry-After` on a code with `retryAfter`), `Allow` on `OPTIONS` and `405`, `Link: rel="next"` on a paged `GET`, streams via `text/event-stream`, and serves `GET {base}/{surface}/schema`, `GET {base}/{surface}/openapi.json` (`tool.openApi()`) and `GET /.well-known/api-catalog` (RFC 9727), with `Cache-Control` and an `ETag` from `cache: { maxAge = 60, private?, etag? }`. A request is answered for the first step of Table T10 it fails: the credential, the route, the caller, the method, the media type, the query string, the `Idempotency-Key`, the size, the body. `authenticate` returns `{ caller }`, `{ refused: FailureDetails }` for a credential that is not valid (reason `INVALID` or `EXPIRED`), or `{ missing: FailureDetails }` for a request without one (reason `MISSING`); `open` lists the operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), every other one answers it, and an unknown route, `401` with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: <challenge>`. |
-| **MCP** | `mcpHandler(tool, { stdio?, caller?, tasks? }): McpHandler` | Drops `cli` metadata, `batch` outputs, and `artifact` outputs; keeps `path` operations only when `stdio: true`. Speaks MCP `2026-07-28` alone: no handshake, every request carries the protocol version and the client's capabilities in `_meta` (without them, an `initialize` among them, `-32602`; another version `-32022`), and it answers `server/discover` (with the server's info in `_meta`), `tools/list` and `tools/call`, each result with `resultType: "complete"`. `tools/list` (`tool.toolsList()`) is the tools `read`, `write` and `destructive` that have an operation, each taking `{operation, arguments}` with `operation` an `enum` of the operations of its effect; discovery is `read` with `{"operation": "schema"}`. An operation called through another effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. Returns the envelope in both `structuredContent` and `content[0].text`. At L2 it serves the guides through the Skills extension (`skills/list`, `skills/get`) and as resources (`resources/list`, `resources/templates/list`, `resources/read`): each guide is `skill://<id>`, its `SKILL.md` the guide's text under a `name`/`description` frontmatter, its full material `references/full.md` (`ATIP-0053 1`). With an `async` operation it offers the Tasks extension (`ATIP-0055 2`): a client that declares it gets a `CreateTaskResult` for accepted work, and `tasks/get`, `tasks/update` and `tasks/cancel` answer from the monitor, the first one, in declared order, whose answer carries `meta.work` with the `taskId` (so work ids are unique across monitors); `tasks: { ttlMs?, pollIntervalMs? }` are the deployment's task settings. `mcp.handle(message, notify?)` answers one JSON-RPC message; `mcp.serveStdio(input, write)` serves newline-delimited stdio. |
+| Binding  | Adapter & options                                                                                                                               | What the binding projects and derives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CLI**  | `runCli(tool, argv, io = processIo()): Promise<number>`                                                                                         | Keeps `cli` argument metadata, `artifact` outputs, `batch` outputs, and `path` arguments. Parses `<tool> <words...>`, flags, operands, `cli.env`, and `--input <JSON\|FILE\|->`. Prints one compact JSON envelope line (or NDJSON stream) with `--json`, or human text mode without `--json`. Returns exit status `0` (`ok: true`), `1` (`refused: false`), or `2` (`refused: true`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **HTTP** | `fetchHandler(tool, { base?, authenticate?, open?, challenge?, cache?, requestMeta?, observe?, bodyTimeout? }): (Request) => Promise<Response>` | Drops `cli` metadata, `batch` outputs, `artifact` outputs, and any operation taking a `path` argument. Serves every operation at its route under `{base}/{surface}` (`GET /v1/members`, `GET /v1/members/{id}`, `POST /v1/members`, `PATCH`, `DELETE`, `QUERY` for a read with a body, `POST` for a custom action), the control arguments in the query string, `idempotencyKey` as the `Idempotency-Key` header, and the rest as a JSON body; answers failures as `application/problem+json` (RFC 9457) with the status of Table T3 (`201` with `Location` for a create, `202` with `Location` for accepted work, `Retry-After` on a code with `retryAfter`), `Allow` on `OPTIONS` and `405`, `Link: rel="next"` on a paged `GET`, streams via `text/event-stream`, and serves `GET {base}/{surface}/schema`, `GET {base}/{surface}/openapi.json` (`tool.openApi()`) and `GET /.well-known/api-catalog` (RFC 9727), with `Cache-Control` and an `ETag` from `cache: { maxAge = 60, private?, etag? }`. A request is answered for the first step of Table T10 it fails: the credential, the route, the caller, the method, the media type, the query string, the `Idempotency-Key`, the size, the body. `authenticate` returns `{ caller }`, `{ refused: FailureDetails }` for a credential that is not valid (reason `INVALID` or `EXPIRED`), or `{ missing: FailureDetails }` for a request without one (reason `MISSING`); `open` lists the operations that answer a request without a caller (typically `schema`, `skills.list` and `skills.get`), every other one answers it, and an unknown route, `401` with `AUTHENTICATION_REQUIRED` and `WWW-Authenticate: <challenge>`.                                                                                                                                                       |
+| **MCP**  | `mcpHandler(tool, { stdio?, caller?, tasks? }): McpHandler`                                                                                     | Drops `cli` metadata, `batch` outputs, and `artifact` outputs; keeps `path` operations only when `stdio: true`. Speaks MCP `2026-07-28` alone: no handshake, every request carries the protocol version and the client's capabilities in `_meta` (without them, an `initialize` among them, `-32602`; another version `-32022`), and it answers `server/discover` (with the server's info in `_meta`), `tools/list` and `tools/call`, each result with `resultType: "complete"`. `tools/list` (`tool.toolsList()`) is the tools `read`, `write` and `destructive` that have an operation, each taking `{operation, arguments}` with `operation` an `enum` of the operations of its effect; discovery is `read` with `{"operation": "schema"}`. An operation called through another effect's tool is refused with `INPUT_INVALID`, reason `WRONG_TOOL`. Returns the envelope in both `structuredContent` and `content[0].text`. At L2 it serves the guides through the Skills extension (`skills/list`, `skills/get`) and as resources (`resources/list`, `resources/templates/list`, `resources/read`): each guide is `skill://<id>`, its `SKILL.md` the guide's text under a `name`/`description` frontmatter, its full material `references/full.md` (`ATIP-0053 1`). With an `async` operation it offers the Tasks extension (`ATIP-0055 2`): a client that declares it gets a `CreateTaskResult` for accepted work, and `tasks/get`, `tasks/update` and `tasks/cancel` answer from the monitor, the first one, in declared order, whose answer carries `meta.work` with the `taskId` (so work ids are unique across monitors); `tasks: { ttlMs?, pollIntervalMs? }` are the deployment's task settings. `mcp.handle(message, notify?)` answers one JSON-RPC message; `mcp.serveStdio(input, write)` serves newline-delimited stdio. |
 
 With `authenticate`, a 401 carries `WWW-Authenticate`: `challenge` (a string, default `Bearer realm="<tool name>"`) for a
 request that presents no credential, and for an invalid or expired one (RFC 6750 section 3) the same plus

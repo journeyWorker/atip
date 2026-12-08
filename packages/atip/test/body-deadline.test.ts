@@ -6,7 +6,13 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import { defineOperation, defineTool, fetchHandler, type Observation, report } from "../src/index.ts";
+import {
+  defineOperation,
+  defineTool,
+  fetchHandler,
+  type Observation,
+  report,
+} from "../src/index.ts";
 
 const build = () => {
   const calls: Array<string> = [];
@@ -58,7 +64,11 @@ const late = (text: string, ms: number) =>
     },
   });
 
-const post = (handler: (request: Request) => Promise<Response>, body: ReadableStream<Uint8Array>, headers: Record<string, string> = {}) =>
+const post = (
+  handler: (request: Request) => Promise<Response>,
+  body: ReadableStream<Uint8Array>,
+  headers: Record<string, string> = {},
+) =>
   handler(
     new Request("https://slow.example/api/v1/record", {
       method: "POST",
@@ -105,7 +115,9 @@ describe("a body that is not complete in time", () => {
     const answer = await post(fetchHandler(tool, { base: "/api", bodyTimeout: 50 }), source.body);
     expect(answer.status).toBe(408);
     expect(answer.headers.get("connection")).toBe("close");
-    expect(await answer.json()).toMatchObject({ error: { code: "INPUT_INVALID", reason: "BODY_TIMEOUT" } });
+    expect(await answer.json()).toMatchObject({
+      error: { code: "INPUT_INVALID", reason: "BODY_TIMEOUT" },
+    });
     await settled();
     expect(source.cancelled()).toBe(true);
     expect(calls).toEqual([]);
@@ -123,7 +135,9 @@ describe("a body that is not complete in time", () => {
         clearInterval(timer);
       },
     });
-    const answer = await post(fetchHandler(tool, { base: "/api", bodyTimeout: 80 }), body, { "content-length": "1000" });
+    const answer = await post(fetchHandler(tool, { base: "/api", bodyTimeout: 80 }), body, {
+      "content-length": "1000",
+    });
     expect(answer.status).toBe(408);
     expect(calls).toEqual([]);
   }, 2000);
@@ -134,21 +148,32 @@ describe("a body that is not complete in time", () => {
     const wrongType = stalled([]);
     const unsupported = await post(handler, wrongType.body, { "content-type": "text/plain" });
     expect(unsupported.status).toBe(415);
-    expect(await unsupported.json()).toMatchObject({ error: { code: "INPUT_INVALID", reason: "SYNTAX" } });
+    expect(await unsupported.json()).toMatchObject({
+      error: { code: "INPUT_INVALID", reason: "SYNTAX" },
+    });
 
     const noType = stalled([]);
     const untyped = await handler(
-      new Request("https://slow.example/api/v1/record", { method: "POST", body: noType.body, duplex: "half" } as RequestInit),
+      new Request("https://slow.example/api/v1/record", {
+        method: "POST",
+        body: noType.body,
+        duplex: "half",
+      } as RequestInit),
     );
     expect(untyped.status).toBe(400);
-    expect(await untyped.json()).toMatchObject({ error: { code: "INPUT_INVALID", reason: "SYNTAX" } });
+    expect(await untyped.json()).toMatchObject({
+      error: { code: "INPUT_INVALID", reason: "SYNTAX" },
+    });
 
     expect(calls).toEqual([]);
   }, 2000);
 
   test("a body that is complete in time passes and the handler runs", async () => {
     const { tool, calls } = build();
-    const answer = await post(fetchHandler(tool, { base: "/api", bodyTimeout: 1000 }), late('{"text":"fine"}', 20));
+    const answer = await post(
+      fetchHandler(tool, { base: "/api", bodyTimeout: 1000 }),
+      late('{"text":"fine"}', 20),
+    );
     expect(answer.status).toBe(200);
     expect(await answer.json()).toMatchObject({ ok: true, data: { text: "fine" } });
     expect(calls).toEqual(["fine"]);
@@ -177,7 +202,10 @@ describe("bodyTimeout", () => {
     try {
       const { tool } = build();
       const handler = fetchHandler(tool, { base: "/api" });
-      const deadlines = () => started.mock.results.filter((_, at) => (started.mock.calls[at]?.[1] as number) > 20_000).map((result) => result.value);
+      const deadlines = () =>
+        started.mock.results
+          .filter((_, at) => (started.mock.calls[at]?.[1] as number) > 20_000)
+          .map((result) => result.value);
       const passed = await post(handler, late('{"text":"fine"}', 0));
       expect(passed.status).toBe(200);
       const [done] = deadlines();
@@ -185,7 +213,9 @@ describe("bodyTimeout", () => {
       expect(cleared.mock.calls.some(([timer]) => timer === done)).toBe(true);
 
       // refused at step 6 after a byte was waited for: the response ends the request, and with it the timer
-      const refused = await post(handler, stalled(['{"text":"x"}']).body, { "content-type": "text/plain" });
+      const refused = await post(handler, stalled(['{"text":"x"}']).body, {
+        "content-type": "text/plain",
+      });
       expect(refused.status).toBe(415);
       const second = deadlines()[1];
       expect(second).toBeDefined();
@@ -200,7 +230,9 @@ describe("bodyTimeout", () => {
     const spy = spyOn(globalThis, "setTimeout");
     try {
       const { tool } = build();
-      const answer = await fetchHandler(tool, { base: "/api" })(new Request("https://slow.example/api/v1/nowhere"));
+      const answer = await fetchHandler(tool, { base: "/api" })(
+        new Request("https://slow.example/api/v1/nowhere"),
+      );
       expect(answer.status).toBe(404);
       expect(spy.mock.calls.filter(([, ms]) => (ms as number) > 20_000)).toEqual([]);
     } finally {
@@ -210,14 +242,24 @@ describe("bodyTimeout", () => {
 
   test("a value that is not a positive finite number is refused when the handler is created", () => {
     const { tool } = build();
-    for (const bodyTimeout of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, "5000" as unknown as number]) {
-      expect(() => fetchHandler(tool, { bodyTimeout })).toThrow("bodyTimeout is a positive number of milliseconds");
+    for (const bodyTimeout of [
+      0,
+      -1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      "5000" as unknown as number,
+    ]) {
+      expect(() => fetchHandler(tool, { bodyTimeout })).toThrow(
+        "bodyTimeout is a positive number of milliseconds",
+      );
     }
     expect(() => fetchHandler(tool, { bodyTimeout: 1 })).not.toThrow();
   });
 
   test("BODY_TIMEOUT is a reason of INPUT_INVALID in the registry the tool serves", () => {
     const { tool } = build();
-    expect(tool.core.registry.get("INPUT_INVALID")?.reasons?.map((row) => row.reason)).toContain("BODY_TIMEOUT");
+    expect(tool.core.registry.get("INPUT_INVALID")?.reasons?.map((row) => row.reason)).toContain(
+      "BODY_TIMEOUT",
+    );
   });
 });
