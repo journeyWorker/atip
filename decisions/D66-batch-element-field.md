@@ -4,7 +4,7 @@ Date: 2026-12-05 · Version: 2.0 (draft) · Where: `spec/ATIP-0002-errors.md` (4
 `crates/atip` (`error.field-frame`), `crates/atip-check/src/checks/cli.rs` (`L2.batch`), `packages/atip/src/cli.ts`, and
 `scripts/check.ts`; answers issue #91
 
-The owner was asked (decision queue ticket 210, 2026-12-05):
+The owner was asked (decision queue, 2026-12-05):
 
 > CLI 배치 문서의 원소 하나가 객체가 아닐 때, 오류의 field를 그 원소(/<index>)로 하겠소?
 

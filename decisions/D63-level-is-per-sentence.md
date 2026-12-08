@@ -2,7 +2,7 @@
 
 Date: 2026-12-03 · Version: 2.0 (draft) · Where: `spec/` as a whole, the `x-level` of each numbered specification, `spec/ATIP-0009-conformance.md`, `crates/atip-check/src/checks/mod.rs`; amends [D58](D58-spec-split.md) choice (b)
 
-The owner was asked (decision queue ticket 99, 2026-12-03):
+The owner was asked (decision queue, 2026-12-03):
 
 > conformance level(L0/L1/L2)을 문서 단위로 매기겠소, 요건(문장) 단위로 매기겠소? 그리고 본문과 검사기의 level이 다를 때 무엇을 기준으로 맞추겠소?
 

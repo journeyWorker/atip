@@ -93,7 +93,7 @@ four: the two-letter member `ok` in a problem object (4.6), a relative `type` (4
 | A team memory work on the query form (L) | Yes, status `decided` | "Reads take a Mongo-style JSON query; conditions are CEL expressions": eleven comparison and three logical operators, a sort, a keyset page; conditions and policies as CEL |
 | The HTTP product's pilot findings document (L) | Yes | 26 findings from the second implementation of today's HTTP binding, all answered in the spec. None is about the method, the status table or the body format |
 | The HTTP product's design notes (L) | In history and in team storage only | The retired plan (at `ba88f5c`, removed by `34511be`) and its design page on surfaces and standing alone: `/v1`, the house URL rules by name, RFC 9457, an `Idempotency-Key` header, OpenAPI 3.2.1 |
-| The team's CLI tool (L): its `--help` and `schema --json` (308 commands, `atip/1` 1.6) | Yes | Three-word commands (`area noun verb`); reads take flat options; no `where` anywhere. CEL appears once: `planet subscription create --filter`, "a CEL expression over the event". A rate limit is `PLANET_RATE_UNAVAILABLE`, and `memory` puts the delay in `meta.x-<tool>.retryAfter` |
+| The team's CLI tool (L): its `--help` and `schema --json` (308 commands, `atip/1` 1.6) | Yes | Three-word commands (`area noun verb`); reads take flat options; no `where` anywhere. CEL appears once: a subscription-create command's `--filter`, "a CEL expression over the event". A rate limit is a tool-specific unavailable code, and `memory` puts the delay in `meta.x-<tool>.retryAfter` |
 
 Three things follow.
 
@@ -718,11 +718,11 @@ too, and `on` for an action. The CLI rendering needs nothing but the step.
 
 ### 4.14. What changes in the house URL document
 
-The improved rule is sections 4.1 to 4.4, 4.9 and 4.13. `05-rules.md` would be amended to match; memory-owner wrote
+The improved rule is sections 4.1 to 4.4, 4.9 and 4.13. The house URL rules page would be amended to match; the memory owner wrote
 it and the owner approves its amendments. Its rules 1.2, 1.6's body, 1.7, 1.9, 1.10 and 1.12, section 2 and
 section 4 stand as they are.
 
-| Line of `05-rules.md` (L) | Today | Amended | Why |
+| Line of the house URL rules page (L) | Today | Amended | Why |
 |---|---|---|---|
 | 1.1, 1.3 and 1.11, nesting, a singleton and the path's values | A collection under an item, to no stated depth; a singleton only under a parent, with a top-level one waiting as the document's amendment 8.2; a path parameter "named for what it holds" | One level of nesting. A singleton may be top-level, which settles 8.2. The path's values are `id` and `parent`; each matches `^[A-Za-z0-9._~-]+$` and is neither `.` nor `..` | One rule for a parent on three surfaces, and a path no client or proxy rewrites (4.1) |
 | 1.4, the five standard operations | Method and path only | Adds: a create answers `201` with `Location`; a `delete` carries no body; a `destructive` operation previews, answering `200` with `data.committed: false`, until it is committed | The statuses are RFC 9110's (4.5); the preview is atip's and must mean the same on every surface |
@@ -845,8 +845,8 @@ what kino and the house rules call the registry, and what nabom-log's port spec 
 
 A read does not take CEL. `where` is compiled to a database query with bound values; an expression language is not.
 CEL is the house's choice for the other job: a condition that is **stored and evaluated later**, over an event or a
-request (a subscription's filter, a policy, a route) (L, the same memory work; the CLI tool's `planet subscription create
---filter`).
+request (a subscription's filter, a policy, a route) (L, the same memory work; the CLI tool's subscription-create command's
+`--filter`).
 
 In atip such a condition is the value of an ordinary `string` argument. The proposal adds one thing: Annex V gives
 the annotation `format` the value `"cel"`, so that the catalog says what the string is. The argument keeps a
@@ -1361,7 +1361,7 @@ make this larger than a binding change: every operation id in the repository cha
 | Rust adapter `crates/atip` (`http.rs`, `mcp.rs`, `outcome.rs`, `catalog.rs`) | The same. The crate frames HTTP itself, so `QUERY` and `PATCH` need no library change | The same |
 | The HTTP product's pilot (`packages/surface`, `packages/contract`) | Its declarations already carry the `group.verb` name of its design (L); the wire id becomes that name. Routes by 4.2; input errors 422; problem bodies; `Idempotency-Key`; OpenAPI 3.2.1. Its scenarios that record routes, statuses and bodies are recorded again. Its 26 findings stay answered, but the ones about Table T10 are answered for routes that change | The surface package and its scenarios |
 | nabom-log, when it moves from `atip/1` | Its routes already conform. What changes: `data.nextCursor` moves to `meta.page`; `meta.next {method, path, body}` becomes a step; its status table per code is replaced by 4.5; `OPERATION_REUSED` becomes `IDEMPOTENCY_KEY_CONFLICT`; `--filter` becomes `--where`; MCP `{op, args}` per plugin becomes the three tools; `confirm: true` becomes preview and commit | Its edge and its generated lists |
-| The CLI tool, oqa, canon, when they move | D54: existing tools follow, and atip does not bend to their spelling. The CLI tool: 308 commands of three words become a collection and a verb, in the plural; `PLANET_RATE_UNAVAILABLE` becomes a `LIMITED` code and `x-<tool>.retryAfter` becomes `error.retryAfter`; its HTTP client needs one setting to send `QUERY` (L, 05 §5). oqa: `GET` with `filter` as text becomes `QUERY`; `--filter` becomes `--where`; `x-oqa.query` becomes `query` | Per tool |
+| The CLI tool, oqa, canon, when they move | D54: existing tools follow, and atip does not bend to their spelling. The CLI tool: 308 commands of three words become a collection and a verb, in the plural; its tool-specific rate-limit code becomes a `LIMITED` code and `x-<tool>.retryAfter` becomes `error.retryAfter`; its HTTP client needs one setting to send `QUERY` (L, 05 §5). oqa: `GET` with `filter` as text becomes `QUERY`; `--filter` becomes `--where`; `x-oqa.query` becomes `query` | Per tool |
 | lute (0.53.1; Rust and clap, a command line only) | It never spoke `atip/1` and adopts `atip/2` directly (L, `approaches/rust.md` 8). It serves neither HTTP nor MCP, so what reaches it is the name's grammar (its flat commands become a collection and a verb), `id` as the operand with the pattern of 4.1, and `data.items` for a list. How its commands fold into collections is its owner's and was not worked out | Its command table and its `schema` |
 | `approaches/` (`checker.md` 533 lines, `rust.md` 231, `typescript.md` 399) | `checker.md`: 3.4, the HTTP driver renders a request by 4.13 in place of Table T9's `POST {base}/<words>`, and its ready probe moves under the surface (`/v1/openapi.json`); 3.5, the MCP driver runs once declaring the Tasks extension and once without; 3.6, parity stays an equality of envelopes; 5, a fixture names operations by their new ids; 6, the checks gain the catalog rules of 4.1 and 4.2, the framing cases of 4.3, the status table and Annex Q. `rust.md` and `typescript.md`: the declaration of a collection, the router, and section 8 of `rust.md` on canon and lute | `checker.md` 3.4, 3.5, 5 and 6; the adapter guides where they show a declaration or a route |
 
@@ -1387,7 +1387,7 @@ D54 does not state them one by one.
 | 1 | The design | (c): an operation is declared once as `{collection}.{verb}` with one input document, and each surface is a fold of it (4, opening; 4.1) | Named |
 | 2 | The CLI's words | The collection and the verb as they are (`acme members list`). the CLI tool, oqa and the others move to the plural | Named |
 | 3 | A list's answer | `data.items`, with the cursor in `meta.page.nextCursor`, on every binding (4.4) | With the design |
-| 4 | The house URL document | Amended by the eight lines of 4.14; memory-owner writes the amendment | With the design |
+| 4 | The house URL document | Amended by the eight lines of 4.14; the memory owner writes the amendment | With the design |
 | 5 | Preview and commit | A commit travels as `?commit=true&planDigest=…` on a `DELETE`, a `PATCH` or a `POST` (4.9). The status of a preview was not answered: A1 below | With the design, but for the status |
 | 6 | The failure body | A problem details object that carries the whole envelope (4.6) | With the design |
 | 7 | Statuses and the core additions | `verdict` (a negative verdict is 422), the condition `LIMITED` (429), `error.retryAfter` (4.5, 7) | With the design |

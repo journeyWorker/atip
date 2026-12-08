@@ -2,7 +2,7 @@
 
 Date: 2026-12-03 · Version: 2.0 (draft) · Where: `spec/ATIP-0018-operations.md` 1.4, `spec/ATIP-0019-input-document.md` 4.1 and 8, `spec/ATIP-0027-operation-design.md` 1.2, `spec/ATIP-0037-http-request.md` 3 and 4, `spec/registries/reserved-arguments.json`, the packages and `CHANGELOG.md`
 
-The owner was asked (decision queue ticket 100, 2026-12-03):
+The owner was asked (decision queue, 2026-12-03):
 
 > item의 id와 parent가 받는 문자를 지금의 RFC 3986 unreserved(영숫자와 . _ ~ -)로 둘지, 경로 segment에 인코딩 없이 쓸 수 있는 ':'와 '@'까지 넓힐지 정해 주시오.
 

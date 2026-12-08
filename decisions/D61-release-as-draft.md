@@ -2,7 +2,7 @@
 
 Date: 2026-12-03 · Version: 2.0 (draft) · Where: `CHANGELOG.md`, `README.md`, `spec/ATIP-0004-versions.md` section 5
 
-The owner was asked (decision queue ticket 92, 2026-12-03):
+The owner was asked (decision queue, 2026-12-03):
 
 > 패키지를 릴리스할 때 번호 문서들이 어떤 상태여야 하고, minor 2.0의 목록은 언제 닫겠소?
 
