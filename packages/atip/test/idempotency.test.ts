@@ -19,14 +19,22 @@ import {
 } from "../src/index.ts";
 import { reserved } from "../src/zod.ts";
 
-const error = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["error"] : undefined);
-const data = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["data"] : undefined);
-const meta = (answer: { kind: string; envelope?: JsonObject }) => (answer.kind === "envelope" ? answer.envelope?.["meta"] : undefined);
+const error = (answer: { kind: string; envelope?: JsonObject }) =>
+  answer.kind === "envelope" ? answer.envelope?.["error"] : undefined;
+const data = (answer: { kind: string; envelope?: JsonObject }) =>
+  answer.kind === "envelope" ? answer.envelope?.["data"] : undefined;
+const meta = (answer: { kind: string; envelope?: JsonObject }) =>
+  answer.kind === "envelope" ? answer.envelope?.["meta"] : undefined;
 
-const Busy = defineError({ code: "QUEUE_UNAVAILABLE", meaning: "The queue is busy", fix: "Repeat later" });
+const Busy = defineError({
+  code: "QUEUE_UNAVAILABLE",
+  meaning: "The queue is busy",
+  fix: "Repeat later",
+});
 const Unreconciled = defineError({
   code: "JOB_RECONCILIATION_REQUIRED",
-  meaning: "The first request with this key may have started the job, and nothing says whether it did",
+  meaning:
+    "The first request with this key may have started the job, and nothing says whether it did",
   fix: "See the job list; start the job with a new key only if it is not there",
 });
 
@@ -54,7 +62,10 @@ describe("a replay-safe operation", () => {
             summary: "Start a job",
             effect: "write",
             idempotency: "replay-safe",
-            input: z.object({ idempotencyKey: reserved.idempotencyKey, size: z.int().optional().describe("The job's size") }),
+            input: z.object({
+              idempotencyKey: reserved.idempotencyKey,
+              size: z.int().optional().describe("The job's size"),
+            }),
             outputs: [report("Started", z.object({ tool: z.string() }))],
             errors: [Busy],
             examples: [{}],
@@ -64,7 +75,11 @@ describe("a replay-safe operation", () => {
             const outcome = next();
             if (outcome === "throw") throw new Error("the handler broke");
             return Effect.promise(() => gate).pipe(
-              Effect.flatMap(() => (outcome === "refuse" ? Busy.fail({ message: "the queue is busy" }) : Effect.succeed({ tool: name }))),
+              Effect.flatMap(() =>
+                outcome === "refuse"
+                  ? Busy.fail({ message: "the queue is busy" })
+                  : Effect.succeed({ tool: name }),
+              ),
             );
           },
         ),
@@ -74,7 +89,12 @@ describe("a replay-safe operation", () => {
   test("a refusal frees the key: a waiter runs the request itself", async () => {
     const gate = Promise.withResolvers<void>();
     const outcomes: Array<"refuse" | "run"> = ["refuse", "run"];
-    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run", gate.promise);
+    const jobs = tool(
+      "jobs",
+      memoryIdempotencyStore(),
+      () => outcomes.shift() ?? "run",
+      gate.promise,
+    );
     const first = jobs.handle("http", start);
     const waiter = jobs.handle("http", start);
     gate.resolve();
@@ -85,8 +105,17 @@ describe("a replay-safe operation", () => {
   test("a repeat after a handler that broke runs the work again and answers it (ATIP-0043 1 step 5)", async () => {
     const outcomes: Array<"throw" | "run"> = ["throw", "run"];
     const entered = { count: 0 };
-    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run", undefined, entered);
-    expect(error(await jobs.handle("http", start))).toMatchObject({ code: "INTERNAL", refused: false });
+    const jobs = tool(
+      "jobs",
+      memoryIdempotencyStore(),
+      () => outcomes.shift() ?? "run",
+      undefined,
+      entered,
+    );
+    expect(error(await jobs.handle("http", start))).toMatchObject({
+      code: "INTERNAL",
+      refused: false,
+    });
     expect(data(await jobs.handle("http", start))).toEqual({ tool: "jobs" });
     expect(entered.count).toBe(2);
   });
@@ -94,9 +123,22 @@ describe("a replay-safe operation", () => {
   test("after a handler that broke, the key stays bound to its payload: another payload is refused and nothing runs", async () => {
     const outcomes: Array<"throw" | "run"> = ["throw", "run"];
     const entered = { count: 0 };
-    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run", undefined, entered);
+    const jobs = tool(
+      "jobs",
+      memoryIdempotencyStore(),
+      () => outcomes.shift() ?? "run",
+      undefined,
+      entered,
+    );
     expect(error(await jobs.handle("http", start))).toMatchObject({ code: "INTERNAL" });
-    expect(error(await jobs.handle("http", { operation: "start", arguments: { idempotencyKey: "k1", size: 2 } }))).toMatchObject({
+    expect(
+      error(
+        await jobs.handle("http", {
+          operation: "start",
+          arguments: { idempotencyKey: "k1", size: 2 },
+        }),
+      ),
+    ).toMatchObject({
       code: "IDEMPOTENCY_KEY_CONFLICT",
       field: "/idempotencyKey",
     });
@@ -106,8 +148,17 @@ describe("a replay-safe operation", () => {
   test("concurrent repeats after a handler that broke: one runs the work again, the others get its answer", async () => {
     const outcomes: Array<"throw" | "run"> = ["throw", "run", "throw"];
     const entered = { count: 0 };
-    const jobs = tool("jobs", memoryIdempotencyStore(), () => outcomes.shift() ?? "run", undefined, entered);
-    const [first, waiter] = await Promise.all([jobs.handle("http", start), jobs.handle("http", start)]);
+    const jobs = tool(
+      "jobs",
+      memoryIdempotencyStore(),
+      () => outcomes.shift() ?? "run",
+      undefined,
+      entered,
+    );
+    const [first, waiter] = await Promise.all([
+      jobs.handle("http", start),
+      jobs.handle("http", start),
+    ]);
     expect(error(first)).toMatchObject({ code: "INTERNAL", refused: false });
     expect(data(waiter)).toEqual({ tool: "jobs" });
     expect(data(await jobs.handle("http", start))).toEqual({ tool: "jobs" });
@@ -148,8 +199,12 @@ describe("a replay-safe operation", () => {
 
   test("a key is scoped to the tool: two tools on one store do not replay each other", async () => {
     const store = memoryIdempotencyStore();
-    expect(data(await tool("alpha", store, () => "run").handle("http", start))).toEqual({ tool: "alpha" });
-    expect(data(await tool("beta", store, () => "run").handle("http", start))).toEqual({ tool: "beta" });
+    expect(data(await tool("alpha", store, () => "run").handle("http", start))).toEqual({
+      tool: "alpha",
+    });
+    expect(data(await tool("beta", store, () => "run").handle("http", start))).toEqual({
+      tool: "beta",
+    });
   });
 
   test("a key is scoped to the caller: another caller with the same key and payload runs, and replays nothing of the first", async () => {
@@ -181,14 +236,20 @@ describe("a key is scoped to the resolved context (ATIP-0043 1 step 1, ATIP-0001
             summary: "Start a job in the account",
             effect: "write",
             idempotency: "replay-safe",
-            input: z.object({ idempotencyKey: reserved.idempotencyKey, size: z.int().optional().describe("The job's size") }),
+            input: z.object({
+              idempotencyKey: reserved.idempotencyKey,
+              size: z.int().optional().describe("The job's size"),
+            }),
             outputs: [report("Started", z.object({ run: z.int(), account: z.string() }))],
             examples: [{}],
             context: () => Effect.succeed({ account: environment.account }),
           },
           (_args, context) => {
             entered.count += 1;
-            return Effect.succeed({ run: entered.count, account: String(context.context?.["account"]) });
+            return Effect.succeed({
+              run: entered.count,
+              account: String(context.context?.["account"]),
+            });
           },
         ),
       ],
@@ -205,15 +266,24 @@ describe("a key is scoped to the resolved context (ATIP-0043 1 step 1, ATIP-0001
       { run: 1, account: "north" },
       { run: 2, account: "south" },
     ]);
-    expect([meta(north), meta(south)]).toMatchObject([{ context: { account: "north" } }, { context: { account: "south" } }]);
+    expect([meta(north), meta(south)]).toMatchObject([
+      { context: { account: "north" } },
+      { context: { account: "south" } },
+    ]);
     // each context's repeat replays its own answer
     environment.account = "north";
-    expect(data(await jobs.handle("http", start, { caller: "a" }))).toEqual({ run: 1, account: "north" });
+    expect(data(await jobs.handle("http", start, { caller: "a" }))).toEqual({
+      run: 1,
+      account: "north",
+    });
     expect(entered.count).toBe(2);
   });
 
   test("an answer before the context was resolved carries none", async () => {
-    const answer = await contextual({ account: "north" }, { count: 0 }).handle("http", { operation: "start", arguments: { size: "big" } });
+    const answer = await contextual({ account: "north" }, { count: 0 }).handle("http", {
+      operation: "start",
+      arguments: { size: "big" },
+    });
     expect(error(answer)).toMatchObject({ code: "INPUT_INVALID" });
     expect(meta(answer)).not.toHaveProperty("context");
   });
@@ -246,8 +316,16 @@ describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
             outputs: [report("Started", z.object({ job: z.int() }))],
             reconciliation: {
               error: Unreconciled,
-              inspect: () => ({ operation: "jobs", arguments: {}, reason: "see whether the job was started" }),
-              ...(reconcile === undefined ? {} : { reconcile: () => Effect.sleep("5 millis").pipe(Effect.map(() => reconcile())) }),
+              inspect: () => ({
+                operation: "jobs",
+                arguments: {},
+                reason: "see whether the job was started",
+              }),
+              ...(reconcile === undefined
+                ? {}
+                : {
+                    reconcile: () => Effect.sleep("5 millis").pipe(Effect.map(() => reconcile())),
+                  }),
             },
             examples: [{}],
           },
@@ -261,7 +339,14 @@ describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
             }),
         ),
         defineOperation(
-          { operation: "jobs", summary: "List the jobs", effect: "read", input: z.object({}), outputs: [report("Jobs", z.object({ jobs: z.int() }))], examples: [{}] },
+          {
+            operation: "jobs",
+            summary: "List the jobs",
+            effect: "read",
+            input: z.object({}),
+            outputs: [report("Jobs", z.object({ jobs: z.int() }))],
+            examples: [{}],
+          },
           () => Effect.succeed({ jobs: world.effects }),
         ),
       ],
@@ -270,23 +355,31 @@ describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
   test("a repeat after a handler that broke past its effect is the REQUIRED refusal, and the effect ran once", async () => {
     const world = { effects: 0, broken: true };
     const jobs = jobsTool(world);
-    expect(error(await jobs.handle("http", start))).toMatchObject({ code: "INTERNAL", refused: false });
+    expect(error(await jobs.handle("http", start))).toMatchObject({
+      code: "INTERNAL",
+      refused: false,
+    });
     world.broken = false;
     for (const _ of [1, 2]) {
       const repeat = await jobs.handle("http", start);
       expect(error(repeat)).toEqual({
         code: "JOB_RECONCILIATION_REQUIRED",
-        message: "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
+        message:
+          "the outcome of the first request with this key is unknown, so the key stays reserved; nothing was started again",
         retryable: false,
         refused: true,
         field: "/idempotencyKey",
         hint: { text: "see whether the job was started", operation: "jobs", arguments: {} },
       });
-      expect(meta(repeat)).toMatchObject({ next: [{ operation: "jobs", arguments: {}, reason: "see whether the job was started" }] });
+      expect(meta(repeat)).toMatchObject({
+        next: [{ operation: "jobs", arguments: {}, reason: "see whether the job was started" }],
+      });
     }
     expect(world.effects).toBe(1);
     // another key is another request
-    expect(data(await jobs.handle("http", { operation: "start", arguments: { idempotencyKey: "k2" } }))).toEqual({ job: 2 });
+    expect(
+      data(await jobs.handle("http", { operation: "start", arguments: { idempotencyKey: "k2" } })),
+    ).toEqual({ job: 2 });
   });
 
   test("requests waiting on the key are answered when it becomes unknown: none waits forever, none starts the work", async () => {
@@ -297,7 +390,8 @@ describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
     const waiters = [jobs.handle("http", start), jobs.handle("http", start)];
     gate.resolve();
     expect(error(await first)).toMatchObject({ code: "INTERNAL" });
-    for (const waiter of await Promise.all(waiters)) expect(error(waiter)).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED", refused: true });
+    for (const waiter of await Promise.all(waiters))
+      expect(error(waiter)).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED", refused: true });
     expect(world.effects).toBe(1);
   });
 
@@ -330,7 +424,9 @@ describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
   test("a reconciler that still cannot tell is the REQUIRED refusal", async () => {
     const jobs = jobsTool({ effects: 0, broken: true }, () => ({ outcome: "unknown" }));
     await jobs.handle("http", start);
-    expect(error(await jobs.handle("http", start))).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED" });
+    expect(error(await jobs.handle("http", start))).toMatchObject({
+      code: "JOB_RECONCILIATION_REQUIRED",
+    });
   });
 
   test("concurrent repeats of an unknown key: one claims it and runs the work never started, the others get its answer", async () => {
@@ -353,7 +449,8 @@ describe("an unknown outcome keeps the key (ATIP-0043 1 step 5)", () => {
     await jobs.handle("http", start);
     world.broken = false;
     const repeats = await Promise.all(Array.from({ length: 6 }, () => jobs.handle("http", start)));
-    for (const repeat of repeats) expect(error(repeat)).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED" });
+    for (const repeat of repeats)
+      expect(error(repeat)).toMatchObject({ code: "JOB_RECONCILIATION_REQUIRED" });
     expect(world.effects).toBe(1);
   });
 });
@@ -376,9 +473,21 @@ describe("a destructive operation's plan makes no effect (ATIP-0008 2)", () => {
             summary: "Delete the old files",
             effect: "destructive",
             idempotency: "replay-safe",
-            input: z.object({ commit: reserved.commit, planDigest: reserved.planDigest, idempotencyKey: reserved.idempotencyKey }),
+            input: z.object({
+              commit: reserved.commit,
+              planDigest: reserved.planDigest,
+              idempotencyKey: reserved.idempotencyKey,
+            }),
             outputs: [
-              report("Purged", z.object({ committed: z.boolean(), planDigest: z.string().optional(), effects: z.array(z.object({})).optional(), deleted: z.int().optional() })),
+              report(
+                "Purged",
+                z.object({
+                  committed: z.boolean(),
+                  planDigest: z.string().optional(),
+                  effects: z.array(z.object({})).optional(),
+                  deleted: z.int().optional(),
+                }),
+              ),
             ],
             examples: [{}],
           },
@@ -400,9 +509,17 @@ describe("a destructive operation's plan makes no effect (ATIP-0008 2)", () => {
       ],
     });
     // the digest covers the arguments of the preview, the key among them (ATIP-0041 1.2)
-    const planDigest = planDigestOf({ operation: "purge", arguments: { idempotencyKey: "k1" }, effects, data: {} });
+    const planDigest = planDigestOf({
+      operation: "purge",
+      arguments: { idempotencyKey: "k1" },
+      effects,
+      data: {},
+    });
     broken = true;
-    const commit = { operation: "purge", arguments: { commit: true, planDigest, idempotencyKey: "k1" } };
+    const commit = {
+      operation: "purge",
+      arguments: { commit: true, planDigest, idempotencyKey: "k1" },
+    };
     expect(error(await tool.handle("http", commit))).toMatchObject({ code: "INTERNAL" });
     expect(data(await tool.handle("http", commit))).toMatchObject({ committed: true, deleted: 1 });
     expect(data(await tool.handle("http", commit))).toMatchObject({ committed: true, deleted: 1 });
@@ -427,37 +544,80 @@ describe("what defineOperation and defineTool refuse (ATIP-0043 1 step 5)", () =
     );
 
   test("an operation that takes idempotencyKey and is not replay-safe declares reconciliation", () => {
-    expect(() => job({})).toThrow(/start: an operation that takes idempotencyKey and is not replay-safe declares reconciliation/);
+    expect(() => job({})).toThrow(
+      /start: an operation that takes idempotencyKey and is not replay-safe declares reconciliation/,
+    );
   });
 
   test("its code has the condition REQUIRED", () => {
-    expect(() => job({ reconciliation: { error: Busy, inspect: () => ({ operation: "jobs", arguments: {} }) } })).toThrow(
+    expect(() =>
+      job({
+        reconciliation: { error: Busy, inspect: () => ({ operation: "jobs", arguments: {} }) },
+      }),
+    ).toThrow(
       /reconciliation.error QUEUE_UNAVAILABLE is a code of the tool.s own whose condition is REQUIRED/,
     );
   });
 
   test("its code is the tool's own, never a core code", () => {
     const core = { ...Busy, code: "AUTHENTICATION_REQUIRED" } as unknown as typeof Busy;
-    expect(() => job({ reconciliation: { error: core, inspect: () => ({ operation: "jobs", arguments: {} }) } })).toThrow(
+    expect(() =>
+      job({
+        reconciliation: { error: core, inspect: () => ({ operation: "jobs", arguments: {} }) },
+      }),
+    ).toThrow(
       /reconciliation.error AUTHENTICATION_REQUIRED is a code of the tool's own whose condition is REQUIRED/,
     );
   });
 
   test("its inspection step names a read operation of the tool", () => {
-    const operation = job({ reconciliation: { error: Unreconciled, inspect: () => ({ operation: "start", arguments: {} }) } });
+    const operation = job({
+      reconciliation: {
+        error: Unreconciled,
+        inspect: () => ({ operation: "start", arguments: {} }),
+      },
+    });
     expect(() =>
-      defineTool({ name: "jobs", version: "1.0.0", level: "L1", surface: "v1", idempotency: memoryIdempotencyStore(), operations: [operation] }),
+      defineTool({
+        name: "jobs",
+        version: "1.0.0",
+        level: "L1",
+        surface: "v1",
+        idempotency: memoryIdempotencyStore(),
+        operations: [operation],
+      }),
     ).toThrow(/start: reconciliation.inspect names start, which is no read operation of the tool/);
   });
 
   test("the code is in the operation's errors and the registry", () => {
-    const operation = job({ reconciliation: { error: Unreconciled, inspect: () => ({ operation: "jobs", arguments: {} }) } });
+    const operation = job({
+      reconciliation: {
+        error: Unreconciled,
+        inspect: () => ({ operation: "jobs", arguments: {} }),
+      },
+    });
     const list = defineOperation(
-      { operation: "jobs", summary: "List the jobs", effect: "read", input: z.object({}), outputs: [report("Jobs", z.object({}))], examples: [{}] },
+      {
+        operation: "jobs",
+        summary: "List the jobs",
+        effect: "read",
+        input: z.object({}),
+        outputs: [report("Jobs", z.object({}))],
+        examples: [{}],
+      },
       () => Effect.succeed({}),
     );
-    const catalog = defineTool({ name: "jobs", version: "1.0.0", level: "L1", surface: "v1", idempotency: memoryIdempotencyStore(), operations: [operation, list] }).catalog("cli");
-    expect(catalog.operations.get("start")?.document["errors"]).toEqual(["JOB_RECONCILIATION_REQUIRED"]);
+    const catalog = defineTool({
+      name: "jobs",
+      version: "1.0.0",
+      level: "L1",
+      surface: "v1",
+      idempotency: memoryIdempotencyStore(),
+      operations: [operation, list],
+    }).catalog("cli");
+    expect(catalog.operations.get("start")?.document["errors"]).toEqual([
+      "JOB_RECONCILIATION_REQUIRED",
+    ]);
     expect(catalog.errors.map((entry) => entry.code)).toContain("JOB_RECONCILIATION_REQUIRED");
   });
 });

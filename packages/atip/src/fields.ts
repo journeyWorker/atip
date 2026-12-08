@@ -5,7 +5,13 @@
  * `selectable` says whether an output declares a path, a map key one deep included (ATIP-0030 3); `relaxSchemas` gives the
  * schemas a projected `data` validates against (ATIP-0030 5), which the derived OpenAPI and `tools/list` carry.
  */
-import { isJsonObject, type Json, type JsonObject, type JsonSchema, pointerTokens } from "./json.ts";
+import {
+  isJsonObject,
+  type Json,
+  type JsonObject,
+  type JsonSchema,
+  pointerTokens,
+} from "./json.ts";
 
 export interface FieldStep {
   readonly name: string;
@@ -51,7 +57,8 @@ export const parseFieldPath = (path: string): ReadonlyArray<FieldStep> | string 
         if (char === "\u0000") return `${path}: a key cannot hold U+0000`;
         if (char === "\\") {
           const escaped = path[index + 1];
-          if (escaped !== '"' && escaped !== "\\") return `${path}: only \\" and \\\\ are escapes in a bracketed key`;
+          if (escaped !== '"' && escaped !== "\\")
+            return `${path}: only \\" and \\\\ are escapes in a bracketed key`;
           name += escaped;
           index += 2;
         } else if (char === '"') {
@@ -63,7 +70,8 @@ export const parseFieldPath = (path: string): ReadonlyArray<FieldStep> | string 
           index += 1;
         }
       }
-      if (IDENTIFIER.test(name)) return `${path}: ${name} is an identifier, written with a dot, never in brackets`;
+      if (IDENTIFIER.test(name))
+        return `${path}: ${name} is an identifier, written with a dot, never in brackets`;
     } else {
       if (steps.length > 0) {
         if (path[index] !== ".") return `${path}: a step starts with . or [" at ${index}`;
@@ -138,7 +146,8 @@ export const recordSchema = (
   records: string,
 ): JsonObject | undefined => {
   let current = cutNode(schemas, schemas[root]);
-  for (const token of pointerTokens(records)) current = cutNode(schemas, propertiesOf(current)[token]);
+  for (const token of pointerTokens(records))
+    current = cutNode(schemas, propertiesOf(current)[token]);
   return current?.["type"] === "array" ? cutNode(schemas, current["items"]) : current;
 };
 
@@ -157,7 +166,8 @@ const schemaAt = (
   let current = record;
   for (const step of steps) {
     current = cutNode(schemas, propertiesOf(current)[step.name]);
-    if (step.list) current = current?.["type"] === "array" ? cutNode(schemas, current["items"]) : undefined;
+    if (step.list)
+      current = current?.["type"] === "array" ? cutNode(schemas, current["items"]) : undefined;
   }
   return current;
 };
@@ -195,7 +205,8 @@ export const relaxSchemas = (
 ): JsonObject => {
   const copy = structuredClone(schemas) as Record<string, Json>;
   const relax = (node: JsonObject | undefined): JsonObject | undefined => {
-    if (node !== undefined && node["type"] !== "array") delete (node as Record<string, Json>)["required"];
+    if (node !== undefined && node["type"] !== "array")
+      delete (node as Record<string, Json>)["required"];
     return node;
   };
   const walkPaths = (record: JsonObject | undefined, paths: ReadonlyArray<string>): void => {
@@ -218,8 +229,14 @@ export const relaxSchemas = (
   };
   for (const output of outputs) {
     if (output.fields === undefined) continue;
-    const record = relax(recordSchema(copy, output.schemaRef.replace("#/schemas/", ""), output.fields.records));
-    walkPaths(record, [...output.fields.paths, ...(output.fields.keep ?? []), ...(output.fields.default ?? [])]);
+    const record = relax(
+      recordSchema(copy, output.schemaRef.replace("#/schemas/", ""), output.fields.records),
+    );
+    walkPaths(record, [
+      ...output.fields.paths,
+      ...(output.fields.keep ?? []),
+      ...(output.fields.default ?? []),
+    ]);
     for (const relation of relations) {
       let item = cutNode(copy, propertiesOf(record)[relation.name]);
       if (item?.["type"] === "array") item = cutNode(copy, item["items"]);
@@ -271,7 +288,9 @@ export interface Selection {
  */
 export const declarationOrder = (
   paths: ReadonlyArray<string>,
-  declaration: { readonly keep: ReadonlyArray<string>; readonly paths: ReadonlyArray<string> } | undefined,
+  declaration:
+    | { readonly keep: ReadonlyArray<string>; readonly paths: ReadonlyArray<string> }
+    | undefined,
 ): ReadonlyArray<string> => {
   const entryOf = (path: string): number => {
     if (declaration === undefined) return 0;
@@ -279,7 +298,10 @@ export const declarationOrder = (
     if (kept >= 0) return kept;
     let best = -1;
     declaration.paths.forEach((entry, index) => {
-      if ((path === entry || path.startsWith(`${entry}.`) || path.startsWith(`${entry}[`)) && (best < 0 || entry.length > (declaration.paths[best] ?? "").length))
+      if (
+        (path === entry || path.startsWith(`${entry}.`) || path.startsWith(`${entry}[`)) &&
+        (best < 0 || entry.length > (declaration.paths[best] ?? "").length)
+      )
         best = index;
     });
     return declaration.keep.length + (best >= 0 ? best : declaration.paths.length);
@@ -317,22 +339,30 @@ export const selectionPlan = (
     const kept =
       relation.selection === undefined
         ? undefined
-        : declarationOrder([...relation.selection, ...(relation.target?.keep ?? [])], relation.target).map(
-            (path) => `${member}${path.startsWith("[") ? "" : "."}${path}`,
-          );
+        : declarationOrder(
+            [...relation.selection, ...(relation.target?.keep ?? [])],
+            relation.target,
+          ).map((path) => `${member}${path.startsWith("[") ? "" : "."}${path}`);
     included.push({ name: relation.name, member, ...(kept === undefined ? {} : { kept }) });
   }
   const keep = fields?.keep ?? [];
   const topKept = top
     ? [
         ...new Set([
-          ...declarationOrder([...keep, ...(selected ?? [])], fields === undefined ? undefined : { keep, paths: fields.paths }),
+          ...declarationOrder(
+            [...keep, ...(selected ?? [])],
+            fields === undefined ? undefined : { keep, paths: fields.paths },
+          ),
           ...included.flatMap((relation) => relation.kept ?? [relation.name]),
         ]),
       ]
     : [];
   const projected = included.filter((relation) => relation.kept !== undefined);
-  const meta = top ? topKept : projected.length > 0 ? projected.flatMap((relation) => relation.kept ?? []) : undefined;
+  const meta = top
+    ? topKept
+    : projected.length > 0
+      ? projected.flatMap((relation) => relation.kept ?? [])
+      : undefined;
   return {
     top,
     topKept,
@@ -342,10 +372,14 @@ export const selectionPlan = (
   };
 };
 
-const under = (name: string, path: string): boolean => path === name || path.startsWith(`${name}[`) || path.startsWith(`${name}.`);
+const under = (name: string, path: string): boolean =>
+  path === name || path.startsWith(`${name}[`) || path.startsWith(`${name}.`);
 
 /** Whether the member at `path` is present, and whether it is kept whole, in its scope (ATIP-0030 4 rule 2). */
-const scopeOf = (plan: Selection, path: string): { readonly present: boolean; readonly whole: boolean } => {
+const scopeOf = (
+  plan: Selection,
+  path: string,
+): { readonly present: boolean; readonly whole: boolean } => {
   if (plan.excluded.some((name) => under(name, path))) return { present: false, whole: false };
   for (const relation of plan.included) {
     if (!under(relation.name, path)) continue;
@@ -355,7 +389,10 @@ const scopeOf = (plan: Selection, path: string): { readonly present: boolean; re
     return { present: covers(kept, path) || ancestorOf(kept, path), whole: covers(kept, path) };
   }
   if (!plan.top) return { present: true, whole: true };
-  return { present: covers(plan.topKept, path) || ancestorOf(plan.topKept, path), whole: covers(plan.topKept, path) };
+  return {
+    present: covers(plan.topKept, path) || ancestorOf(plan.topKept, path),
+    whole: covers(plan.topKept, path),
+  };
 };
 
 /**
@@ -364,15 +401,23 @@ const scopeOf = (plan: Selection, path: string): { readonly present: boolean; re
  */
 const projectAt = (record: Json, recordPath: string, plan: Selection): Json => {
   let projected: Json = null;
-  const pending: Array<{ readonly value: Json; readonly path: string; readonly put: (value: Json) => void }> = [
-    { value: record, path: recordPath, put: (value) => (projected = value) },
-  ];
+  const pending: Array<{
+    readonly value: Json;
+    readonly path: string;
+    readonly put: (value: Json) => void;
+  }> = [{ value: record, path: recordPath, put: (value) => (projected = value) }];
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const { value, path, put } = next;
     if (Array.isArray(value)) {
       const out: Array<Json> = [...value];
       put(out);
-      out.forEach((element, index) => pending.push({ value: element, path: `${path}[]`, put: (element_) => (out[index] = element_) }));
+      out.forEach((element, index) =>
+        pending.push({
+          value: element,
+          path: `${path}[]`,
+          put: (element_) => (out[index] = element_),
+        }),
+      );
     } else if (isJsonObject(value)) {
       const out: Record<string, Json> = {};
       put(out);
@@ -382,7 +427,8 @@ const projectAt = (record: Json, recordPath: string, plan: Selection): Json => {
         if (!scope.present) continue;
         // the member takes its place now, so the projection keeps the record's member order
         out[key] = member;
-        if (!scope.whole) pending.push({ value: member, path: at, put: (member_) => (out[key] = member_) });
+        if (!scope.whole)
+          pending.push({ value: member, path: at, put: (member_) => (out[key] = member_) });
       }
     } else put(value);
   }
@@ -394,7 +440,9 @@ export const project = (data: Json, records: string, plan: Selection): Json => {
   const visit = (value: Json, tokens: ReadonlyArray<string>): Json => {
     const [head, ...rest] = tokens;
     if (head === undefined)
-      return Array.isArray(value) ? value.map((record: Json) => projectAt(record, "", plan)) : projectAt(value, "", plan);
+      return Array.isArray(value)
+        ? value.map((record: Json) => projectAt(record, "", plan))
+        : projectAt(value, "", plan);
     if (!isJsonObject(value) || !Object.hasOwn(value, head)) return value;
     return { ...value, [head]: visit(value[head] as Json, rest) };
   };
@@ -408,7 +456,16 @@ export const refName = (ref: string): string => ref.replace("#/schemas/", "");
 export const walkRefs = (schema: Json, visit: (node: Record<string, Json>) => void): void => {
   if (!isJsonObject(schema)) return;
   visit(schema as Record<string, Json>);
-  for (const key of ["items", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else"])
+  for (const key of [
+    "items",
+    "additionalProperties",
+    "contains",
+    "propertyNames",
+    "not",
+    "if",
+    "then",
+    "else",
+  ])
     walkRefs(schema[key] as Json, visit);
   for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"]) {
     const list = schema[key];
@@ -430,7 +487,8 @@ export const reachable = (schemas: JsonSchema, roots: ReadonlyArray<string>): Se
     seen.add(name);
     walkRefs(schemas[name] as Json, (node) => {
       const ref = node["$ref"];
-      if (typeof ref === "string" && ref.startsWith("#/schemas/")) todo.push(ref.slice("#/schemas/".length));
+      if (typeof ref === "string" && ref.startsWith("#/schemas/"))
+        todo.push(ref.slice("#/schemas/".length));
     });
   }
   return seen;

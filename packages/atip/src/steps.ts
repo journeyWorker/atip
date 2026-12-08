@@ -19,7 +19,8 @@ const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase(
 
 const operationOf = (catalog: Catalog, step: StepLike): CatalogOperation => {
   const operation = catalog.operations.get(step.operation);
-  if (operation === undefined) throw new Error(`${step.operation} is no operation of the ${catalog.binding} catalog`);
+  if (operation === undefined)
+    throw new Error(`${step.operation} is no operation of the ${catalog.binding} catalog`);
   return operation;
 };
 
@@ -31,8 +32,16 @@ export const renderCliStep = (catalog: Catalog, step: StepLike): ReadonlyArray<s
   const operation = operationOf(catalog, step);
   const args = step.arguments ?? {};
   const argv = step.operation.split(".");
-  let rest = Object.fromEntries(Object.entries(args).filter(([name]) => !(CONTROL_ARGUMENTS as ReadonlyArray<string>).includes(name)));
-  if (onItem(catalog, operation) && typeof rest["id"] === "string" && Object.keys(rest).every((name) => name === "id" || name === "parent")) {
+  let rest = Object.fromEntries(
+    Object.entries(args).filter(
+      ([name]) => !(CONTROL_ARGUMENTS as ReadonlyArray<string>).includes(name),
+    ),
+  );
+  if (
+    onItem(catalog, operation) &&
+    typeof rest["id"] === "string" &&
+    Object.keys(rest).every((name) => name === "id" || name === "parent")
+  ) {
     argv.push(rest["id"]);
     if (typeof rest["parent"] === "string") argv.push(`--parent=${rest["parent"]}`);
     rest = {};
@@ -41,7 +50,8 @@ export const renderCliStep = (catalog: Catalog, step: StepLike): ReadonlyArray<s
     if (!Object.hasOwn(args, name)) continue;
     const value = args[name];
     if (value === true) argv.push(`--${kebab(name)}`);
-    else if (value !== false) argv.push(`--${kebab(name)}=${Array.isArray(value) ? value.join(",") : String(value)}`);
+    else if (value !== false)
+      argv.push(`--${kebab(name)}=${Array.isArray(value) ? value.join(",") : String(value)}`);
   }
   if (Object.keys(rest).length > 0) argv.push(`--input=${JSON.stringify(rest)}`);
   argv.push("--json");
@@ -61,7 +71,9 @@ const controlQuery = (args: JsonObject): string =>
   CONTROL_ORDER.filter((name) => Object.hasOwn(args, name))
     .map((name) => {
       const value = args[name];
-      const text = Array.isArray(value) ? value.map((piece) => encodeURIComponent(String(piece))).join(",") : encodeURIComponent(String(value));
+      const text = Array.isArray(value)
+        ? value.map((piece) => encodeURIComponent(String(piece))).join(",")
+        : encodeURIComponent(String(value));
       return `${name}=${text}`;
     })
     .join("&");
@@ -78,11 +90,15 @@ export const renderHttpStep = (catalog: Catalog, step: StepLike, base = ""): Htt
   const path = `${base}${renderPath(catalog, operation, args)}${query === "" ? "" : `?${query}`}`;
   const key = args["idempotencyKey"];
   const headers: Record<string, string> =
-    typeof key === "string" ? { "idempotency-key": `"${key.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"` } : {};
+    typeof key === "string"
+      ? { "idempotency-key": `"${key.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"` }
+      : {};
   const verb = splitId(step.operation).verb;
   const json = { ...headers, "content-type": "application/json" };
   if (operation.document["effect"] === "read")
-    return Object.keys(body).length === 0 ? { method: "GET", path, headers } : { method: "QUERY", path, headers: json, body };
+    return Object.keys(body).length === 0
+      ? { method: "GET", path, headers }
+      : { method: "QUERY", path, headers: json, body };
   if (verb === "delete") return { method: "DELETE", path, headers };
   return { method: verb === "update" ? "PATCH" : "POST", path, headers: json, body };
 };
@@ -91,7 +107,10 @@ export const renderHttpStep = (catalog: Catalog, step: StepLike, base = ""): Htt
 export const renderMcpStep = (
   catalog: Catalog,
   step: StepLike,
-): { readonly name: McpTool; readonly arguments: { readonly operation: string; readonly arguments: JsonObject } } => ({
+): {
+  readonly name: McpTool;
+  readonly arguments: { readonly operation: string; readonly arguments: JsonObject };
+} => ({
   name: operationOf(catalog, step).document["effect"] as McpTool,
   arguments: { operation: step.operation, arguments: step.arguments ?? {} },
 });

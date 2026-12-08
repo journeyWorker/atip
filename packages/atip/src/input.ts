@@ -11,15 +11,19 @@ import { type ArgumentDocument, SAFE_INTEGER } from "./operation.ts";
 export type AnyArgument = ArgumentDocument | Omit<ArgumentDocument, "help">;
 
 /** The schema of one argument's value (ATIP-0019 3.1): its value type, `possibleValues` and `domain`. */
-export const valueSchema = (argument: Pick<AnyArgument, "valueType" | "possibleValues" | "domain">): JsonObject => {
+export const valueSchema = (
+  argument: Pick<AnyArgument, "valueType" | "possibleValues" | "domain">,
+): JsonObject => {
   const domain = argument.domain ?? {};
   const type = argument.valueType ?? "string";
   let base: Record<string, Json>;
   if (type === "boolean") base = { type: "boolean" };
   else if (type === "integer") {
     base = { type: "integer" };
-    if (domain["minimum"] === undefined && domain["exclusiveMinimum"] === undefined) base["minimum"] = -SAFE_INTEGER;
-    if (domain["maximum"] === undefined && domain["exclusiveMaximum"] === undefined) base["maximum"] = SAFE_INTEGER;
+    if (domain["minimum"] === undefined && domain["exclusiveMinimum"] === undefined)
+      base["minimum"] = -SAFE_INTEGER;
+    if (domain["maximum"] === undefined && domain["exclusiveMaximum"] === undefined)
+      base["maximum"] = SAFE_INTEGER;
   } else if (type === "number") base = { type: "number" };
   else if (type === "enum") base = { type: "string", enum: argument.possibleValues ?? [] };
   else if (type === "json") base = { type: ["string", "number", "boolean", "object", "array"] };
@@ -36,18 +40,24 @@ export const propertySchema = (argument: AnyArgument, query?: QueryRegistry): Js
   const property: Record<string, Json> = argument.repeatable
     ? { type: "array", items: element, ...(argument.required ? { minItems: 1 } : {}) }
     : element;
-  if ("help" in argument && typeof argument.help === "string") property["description"] = argument.help;
+  if ("help" in argument && typeof argument.help === "string")
+    property["description"] = argument.help;
   if (argument.default !== undefined) property["default"] = argument.default;
   return property;
 };
 
 /** The derived `Input` schema of a full argument set (ATIP-0019 3.1). */
-export const deriveInput = (args: ReadonlyArray<AnyArgument>, query?: QueryRegistry): JsonObject => {
+export const deriveInput = (
+  args: ReadonlyArray<AnyArgument>,
+  query?: QueryRegistry,
+): JsonObject => {
   const required = args.filter((argument) => argument.required).map((argument) => argument.name);
   return {
     type: "object",
     additionalProperties: false,
-    properties: Object.fromEntries(args.map((argument) => [argument.name, propertySchema(argument, query)])),
+    properties: Object.fromEntries(
+      args.map((argument) => [argument.name, propertySchema(argument, query)]),
+    ),
     ...(required.length > 0 ? { required } : {}),
   };
 };

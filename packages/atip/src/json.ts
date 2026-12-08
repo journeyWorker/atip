@@ -4,7 +4,13 @@
  */
 
 /** A JSON value. */
-export type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json };
+export type Json =
+  | null
+  | boolean
+  | number
+  | string
+  | ReadonlyArray<Json>
+  | { readonly [key: string]: Json };
 
 /** A JSON object. */
 export type JsonObject = { readonly [key: string]: Json };
@@ -22,7 +28,9 @@ export const isJson = (value: unknown): value is Json => {
   if (Array.isArray(value)) return value.every(isJson);
   if (typeof value !== "object") return false;
   const prototype: unknown = Object.getPrototypeOf(value);
-  return (prototype === Object.prototype || prototype === null) && Object.values(value).every(isJson);
+  return (
+    (prototype === Object.prototype || prototype === null) && Object.values(value).every(isJson)
+  );
 };
 
 /**
@@ -65,7 +73,8 @@ export const writeSorted = (value: unknown, scalar: (value: unknown) => string):
 };
 
 /** A JSON value's text with the members of every object in name order: two values are equal when their keys are. */
-export const sortedJson = (value: unknown): string => writeSorted(value, (scalar) => JSON.stringify(scalar) ?? "null");
+export const sortedJson = (value: unknown): string =>
+  writeSorted(value, (scalar) => JSON.stringify(scalar) ?? "null");
 
 /** Whether two JSON values are equal, member order aside. */
 export const sameJson = (a: unknown, b: unknown): boolean => sortedJson(a) === sortedJson(b);
@@ -83,8 +92,15 @@ export const pointer = (...tokens: ReadonlyArray<string | number>): string =>
 
 /** The tokens of an RFC 6901 pointer, unescaped. */
 export const pointerTokens = (value: string): ReadonlyArray<string> =>
-  value === "" ? [] : value.slice(1).split("/").map((token) => token.replaceAll("~1", "/").replaceAll("~0", "~"));
+  value === ""
+    ? []
+    : value
+        .slice(1)
+        .split("/")
+        .map((token) => token.replaceAll("~1", "/").replaceAll("~0", "~"));
 
 /** `object` without the members `keys` names. */
-export const omitKeys = <T extends JsonObject>(object: T, keys: ReadonlyArray<string>): JsonObject =>
-  Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
+export const omitKeys = <T extends JsonObject>(
+  object: T,
+  keys: ReadonlyArray<string>,
+): JsonObject => Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));

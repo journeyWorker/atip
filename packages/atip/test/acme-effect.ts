@@ -8,9 +8,23 @@
 import { Effect, Schema } from "effect";
 import { defineOperation, type IdempotencyStore, report, stream, type Tool } from "../src/index.ts";
 import { jsonArgument, pathArgument, reserved, sharedArgument } from "../src/effect.ts";
-import { type AcmeWorld, acmeOperations, acmeTool, DAY, FIELDS, KEBAB_NAME, newWorld, ONE_LINE, reservedTags, SORT_HELP } from "./acme-common.ts";
+import {
+  type AcmeWorld,
+  acmeOperations,
+  acmeTool,
+  DAY,
+  FIELDS,
+  KEBAB_NAME,
+  newWorld,
+  ONE_LINE,
+  reservedTags,
+  SORT_HELP,
+} from "./acme-common.ts";
 
-const team = sharedArgument("team", Schema.String.annotate({ description: "The team", cli: { short: "t" } }));
+const team = sharedArgument(
+  "team",
+  Schema.String.annotate({ description: "The team", cli: { short: "t" } }),
+);
 /** `limit`: at least 1, at most `maximum` when given, 50 when omitted. */
 const limit = (maximum?: number) =>
   (maximum === undefined
@@ -19,7 +33,10 @@ const limit = (maximum?: number) =>
   )
     .pipe(Schema.withDecodingDefaultKey(Effect.succeed(50)))
     .annotate({ description: "Return at most this many items", cli: { valueName: "N" } });
-const sort = Schema.optionalKey(Schema.Array(Schema.String)).annotate({ description: SORT_HELP, cli: { commaList: true } });
+const sort = Schema.optionalKey(Schema.Array(Schema.String)).annotate({
+  description: SORT_HELP,
+  cli: { commaList: true },
+});
 
 /** A count: an integer of at least 0. */
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -32,7 +49,11 @@ const Profile = Schema.Struct({
   timezone: Schema.Literals(["UTC", "Asia/Seoul", "Europe/Berlin"]),
 }).annotate({ identifier: "Profile" });
 
-const User = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String }).annotate({
+const User = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  email: Schema.String,
+}).annotate({
   identifier: "User",
   description: "One user, an owner of members.",
 });
@@ -43,16 +64,23 @@ const Member = Schema.Struct({
   name: Schema.String,
   profile: Schema.NullOr(Profile),
   tags: Schema.Array(Schema.String),
-  joinedAt: Schema.optionalKey(Schema.String.annotate({ format: "date", description: "The day the member joined." })),
+  joinedAt: Schema.optionalKey(
+    Schema.String.annotate({ format: "date", description: "The day the member joined." }),
+  ),
   active: Schema.optionalKey(Schema.Boolean),
   owners: Schema.optionalKey(
-    Schema.Array(User).annotate({ description: "The relation `owners`: present when the request's include names it." }),
+    Schema.Array(User).annotate({
+      description: "The relation `owners`: present when the request's include names it.",
+    }),
   ),
   badge: Schema.optionalKey(
     Schema.Union([
       Schema.Struct({ kind: Schema.Literal("gold") }),
       Schema.Struct({ kind: Schema.Literal("silver"), since: Schema.Literal(2024) }),
-    ]).annotate({ description: "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5)." }),
+    ]).annotate({
+      description:
+        "A structural enum on a member kept whole: allowed, since it is not a cut node (ATIP-0030 5).",
+    }),
   ),
   note: Schema.optionalKey(
     Schema.Json.annotate({
@@ -62,36 +90,63 @@ const Member = Schema.Struct({
   ),
   "display-name": Schema.optionalKey(
     Schema.String.annotate({
-      description: 'The name shown in the directory; its key is not an identifier, so its field path is ["display-name"].',
+      description:
+        'The name shown in the directory; its key is not an identifier, so its field path is ["display-name"].',
     }),
   ),
   attributes: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Boolean])).annotate({
-      description: "Free-form directory attributes: a map, so each key is selectable (ATIP-0030 3).",
+    Schema.Record(
+      Schema.String,
+      Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]),
+    ).annotate({
+      description:
+        "Free-form directory attributes: a map, so each key is selectable (ATIP-0030 3).",
     }),
   ),
   labels: Schema.optionalKey(
     Schema.Array(Schema.Record(Schema.String, Schema.String)).annotate({
-      description: "Label sets, one map per source: an array of maps, so keys are selected through labels[] (ATIP-0030 3).",
+      description:
+        "Label sets, one map per source: an array of maps, so keys are selected through labels[] (ATIP-0030 3).",
     }),
   ),
   settings: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Json).annotate({
-      description: "A map written with an empty properties member, as some schema generators emit it.",
+      description:
+        "A map written with an empty properties member, as some schema generators emit it.",
     }),
   ),
 }).annotate({ identifier: "Member", description: "One member." });
 
-const Comment = Schema.Struct({ id: Schema.String, body: Schema.String }).annotate({ identifier: "Comment" });
+const Comment = Schema.Struct({ id: Schema.String, body: Schema.String }).annotate({
+  identifier: "Comment",
+});
 
-const ExportRow = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String }).annotate({ identifier: "ExportRow" });
-const ExportPage = Schema.Struct({ items: Schema.Array(ExportRow), total: Count }).annotate({ identifier: "ExportPage" });
+const ExportRow = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  email: Schema.String,
+}).annotate({ identifier: "ExportRow" });
+const ExportPage = Schema.Struct({ items: Schema.Array(ExportRow), total: Count }).annotate({
+  identifier: "ExportPage",
+});
 const ExportReport = Schema.Struct({ items: ExportPage }).annotate({ identifier: "ExportReport" });
 
-const RosterRow = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String }).annotate({ identifier: "RosterRow" });
+const RosterRow = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  email: Schema.String,
+}).annotate({ identifier: "RosterRow" });
 
-const Effects = Schema.Array(Schema.Struct({ action: Schema.Literals(["delete", "append"]), target: Schema.String, detail: Schema.String }));
-const PlanDigest = Schema.optionalKey(Schema.String.annotate({ description: "Present on a preview: the digest to commit with" }));
+const Effects = Schema.Array(
+  Schema.Struct({
+    action: Schema.Literals(["delete", "append"]),
+    target: Schema.String,
+    detail: Schema.String,
+  }),
+);
+const PlanDigest = Schema.optionalKey(
+  Schema.String.annotate({ description: "Present on a preview: the digest to commit with" }),
+);
 
 const Outputs = {
   BuildResult: Schema.Struct({ artifacts: Count }),
@@ -110,7 +165,11 @@ const Outputs = {
   }),
   DeployHistoryReport: Schema.Struct({
     deployments: Schema.Array(
-      Schema.Struct({ id: Schema.String, environment: Schema.String, state: Schema.Literals(["succeeded", "failed", "running"]) }),
+      Schema.Struct({
+        id: Schema.String,
+        environment: Schema.String,
+        state: Schema.Literals(["succeeded", "failed", "running"]),
+      }),
     ),
   }),
   FilterTestReport: Schema.Struct({ matched: Count }),
@@ -125,8 +184,12 @@ const Outputs = {
     effects: Effects,
     deleted: Schema.optionalKey(Schema.Boolean.annotate({ description: "Present after a commit" })),
   }),
-  ExportResult: Schema.NullOr(ExportReport).annotate({ description: "null when the team has not been exported yet." }),
-  MemberFindReport: Schema.Struct({ members: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })) }),
+  ExportResult: Schema.NullOr(ExportReport).annotate({
+    description: "null when the team has not been exported yet.",
+  }),
+  MemberFindReport: Schema.Struct({
+    members: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  }),
   MemberList: Schema.Struct({ items: Schema.Array(Member) }),
   PurgeReport: Schema.Struct({
     team: Schema.String,
@@ -147,14 +210,20 @@ const Outputs = {
       }),
     ),
   }),
-  MemberTagReport: Schema.Struct({ id: Schema.String, tags: Schema.Array(Schema.String), unchanged: Schema.Boolean }),
+  MemberTagReport: Schema.Struct({
+    id: Schema.String,
+    tags: Schema.Array(Schema.String),
+    unchanged: Schema.Boolean,
+  }),
   BatchMemberTagReport: Schema.Record(Schema.String, Schema.Json).annotate({
     description: "Deliberately permissive: the batch report schema applies whatever this says.",
   }),
   PageLabels: Schema.Struct({
     id: Schema.String,
     labels: Schema.Array(Schema.String),
-    changed: Schema.Boolean.annotate({ description: "false when every label was there already and nothing was written" }),
+    changed: Schema.Boolean.annotate({
+      description: "false when every label was there already and nothing was written",
+    }),
   }),
   RecentPages: Schema.Struct({ pages: Schema.Array(Schema.String) }),
   Quota: Schema.Struct({ limit: Count, used: Count }),
@@ -171,10 +240,16 @@ export const operations = (world: AcmeWorld) => {
       {
         ...O.build.spec,
         input: Schema.Struct({
-          quiet: Schema.optionalKey(Schema.Boolean).annotate({ description: "Print no step events, only the result" }),
+          quiet: Schema.optionalKey(Schema.Boolean).annotate({
+            description: "Print no step events, only the result",
+          }),
           verbose: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 2 }))
             .pipe(Schema.withDecodingDefaultKey(Effect.succeed(0)))
-            .annotate({ description: "Print more detail per step: 1 adds timings, 2 adds commands (at most 2)", cli: { short: "v", count: true } }),
+            .annotate({
+              description:
+                "Print more detail per step: 1 adds timings, 2 adds commands (at most 2)",
+              cli: { short: "v", count: true },
+            }),
         }),
         outputs: [stream("BuildResult", Outputs.BuildResult, "BuildEvent", Outputs.BuildEvent)],
       },
@@ -195,7 +270,12 @@ export const operations = (world: AcmeWorld) => {
     defineOperation(
       {
         ...O["comments.list"].spec,
-        input: Schema.Struct({ parent: reserved.parent, limit: limit(), cursor: reserved.cursor, all: reserved.all }),
+        input: Schema.Struct({
+          parent: reserved.parent,
+          limit: limit(),
+          cursor: reserved.cursor,
+          all: reserved.all,
+        }),
         outputs: [report("CommentList", Outputs.CommentList)],
       },
       O["comments.list"].handler,
@@ -220,7 +300,9 @@ export const operations = (world: AcmeWorld) => {
         input: Schema.Struct({
           id: reserved.id,
           wait: reserved.wait,
-          timeout: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("10m"))).annotate({
+          timeout: Schema.String.pipe(
+            Schema.withDecodingDefaultKey(Effect.succeed("10m")),
+          ).annotate({
             description: "How long wait holds the request (90s, 10m, 1h30m)",
             cli: { valueName: "DURATION" },
           }),
@@ -234,7 +316,8 @@ export const operations = (world: AcmeWorld) => {
         ...O["deploys.history"].spec,
         input: Schema.Struct({
           group: Schema.String.annotate({
-            description: "The deployment group: a named set of environments, unrelated to member groups",
+            description:
+              "The deployment group: a named set of environments, unrelated to member groups",
             cli: { valueName: "DEPLOY_GROUP" },
           }),
         }),
@@ -251,12 +334,18 @@ export const operations = (world: AcmeWorld) => {
             cli: { position: 0, valueName: "FILTER_JSON" },
           }),
           scope: Schema.optionalKey(
-            jsonArgument({ properties: { $ref: { type: "string" } }, description: 'A member reference may be given as {"$ref": "<member>"}.' }),
+            jsonArgument({
+              properties: { $ref: { type: "string" } },
+              description: 'A member reference may be given as {"$ref": "<member>"}.',
+            }),
           ).annotate({
-            description: 'Restrict the count to members matching this JSON value; {"$ref": "<member>"} names one member',
+            description:
+              'Restrict the count to members matching this JSON value; {"$ref": "<member>"} names one member',
             cli: { valueName: "JSON" },
           }),
-          weight: Schema.optionalKey(Schema.Finite.check(Schema.isBetween({ minimum: -1e20, maximum: 1e20 }))).annotate({
+          weight: Schema.optionalKey(
+            Schema.Finite.check(Schema.isBetween({ minimum: -1e20, maximum: 1e20 })),
+          ).annotate({
             description: "Weigh each match by this factor; any number up to 1e20 in magnitude",
           }),
         }),
@@ -270,7 +359,10 @@ export const operations = (world: AcmeWorld) => {
         input: Schema.Struct({
           file: Schema.Array(pathArgument())
             .pipe(Schema.withDecodingDefaultKey(Effect.succeed(["acme.yaml"])))
-            .annotate({ description: "The files to check (default: acme.yaml)", cli: { position: 0, variadic: true } }),
+            .annotate({
+              description: "The files to check (default: acme.yaml)",
+              cli: { position: 0, variadic: true },
+            }),
         }),
         outputs: [report("LintReport", Outputs.LintReport)],
       },
@@ -281,7 +373,9 @@ export const operations = (world: AcmeWorld) => {
         ...O["members.create"].spec,
         input: Schema.Struct({
           team,
-          name: Schema.String.check(Schema.isMaxLength(100)).annotate({ description: "The member's display name" }),
+          name: Schema.String.check(Schema.isMaxLength(100)).annotate({
+            description: "The member's display name",
+          }),
           idempotencyKey: reserved.idempotencyKey,
           dryRun: reserved.dryRun,
         }),
@@ -292,7 +386,12 @@ export const operations = (world: AcmeWorld) => {
     defineOperation(
       {
         ...O["members.delete"].spec,
-        input: Schema.Struct({ id: reserved.id, commit: reserved.commit, planDigest: reserved.planDigest, idempotencyKey: reserved.idempotencyKey }),
+        input: Schema.Struct({
+          id: reserved.id,
+          commit: reserved.commit,
+          planDigest: reserved.planDigest,
+          idempotencyKey: reserved.idempotencyKey,
+        }),
         outputs: [report("DeleteReport", Outputs.DeleteReport)],
       },
       O["members.delete"].handler,
@@ -301,7 +400,9 @@ export const operations = (world: AcmeWorld) => {
       {
         ...O["members.export"].spec,
         input: Schema.Struct({ team }),
-        outputs: [report("ExportResult", Outputs.ExportResult, { fields: FIELDS["members.export"] })],
+        outputs: [
+          report("ExportResult", Outputs.ExportResult, { fields: FIELDS["members.export"] }),
+        ],
       },
       O["members.export"].handler,
     ),
@@ -362,7 +463,9 @@ export const operations = (world: AcmeWorld) => {
       {
         ...O["members.roster"].spec,
         input: Schema.Struct({ team }),
-        outputs: [report("RosterReport", Outputs.RosterReport, { fields: FIELDS["members.roster"] })],
+        outputs: [
+          report("RosterReport", Outputs.RosterReport, { fields: FIELDS["members.roster"] }),
+        ],
       },
       O["members.roster"].handler,
     ),
@@ -375,8 +478,11 @@ export const operations = (world: AcmeWorld) => {
             description: "A tag the member carries; repeat it or give a comma-separated list",
             cli: { commaList: true },
           }),
-          role: Schema.optionalKey(Schema.Array(Schema.Literals(["owner", "maintainer", "member"]))).annotate({
-            description: "A role the member holds, any of them; repeat it or give a comma-separated list",
+          role: Schema.optionalKey(
+            Schema.Array(Schema.Literals(["owner", "maintainer", "member"])),
+          ).annotate({
+            description:
+              "A role the member holds, any of them; repeat it or give a comma-separated list",
             cli: { commaList: true },
           }),
           group: Schema.optionalKey(Schema.String).annotate({
@@ -393,7 +499,9 @@ export const operations = (world: AcmeWorld) => {
         ...O["members.tag"].spec,
         input: Schema.Struct({
           id: reserved.id,
-          tag: Schema.String.check(Schema.isPattern(KEBAB_NAME)).annotate({ description: "The tag to add" }),
+          tag: Schema.String.check(Schema.isPattern(KEBAB_NAME)).annotate({
+            description: "The tag to add",
+          }),
           by: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(254))).annotate({
             format: "email",
             description: "Who adds the tag, an email address (recorded, not checked)",
@@ -402,7 +510,12 @@ export const operations = (world: AcmeWorld) => {
         }),
         validators: [reservedTags],
         outputs: [report("MemberTagReport", Outputs.MemberTagReport)],
-        batch: { name: "BatchMemberTagReport", schema: Outputs.BatchMemberTagReport, when: "the CLI input is an array", maxItems: 100 },
+        batch: {
+          name: "BatchMemberTagReport",
+          schema: Outputs.BatchMemberTagReport,
+          when: "the CLI input is an array",
+          maxItems: 100,
+        },
       },
       O["members.tag"].handler,
     ),
@@ -411,7 +524,9 @@ export const operations = (world: AcmeWorld) => {
         ...O["members.update"].spec,
         input: Schema.Struct({
           id: reserved.id,
-          name: Schema.String.check(Schema.isMaxLength(100)).annotate({ description: "The member's new display name" }),
+          name: Schema.String.check(Schema.isMaxLength(100)).annotate({
+            description: "The member's new display name",
+          }),
           idempotencyKey: reserved.idempotencyKey,
         }),
         outputs: [report("Member", Member)],
@@ -424,9 +539,13 @@ export const operations = (world: AcmeWorld) => {
         input: Schema.Struct({
           id: reserved.id,
           label: Schema.Array(Schema.String).annotate({
-            description: "A label, lowercase group:value (topic:setup, status:draft); repeat it for several labels",
+            description:
+              "A label, lowercase group:value (topic:setup, status:draft); repeat it for several labels",
           }),
-          reason: Schema.optionalKey(Schema.String).annotate({ description: "Why, one sentence (kept in the history)", cli: { valueName: "TEXT" } }),
+          reason: Schema.optionalKey(Schema.String).annotate({
+            description: "Why, one sentence (kept in the history)",
+            cli: { valueName: "TEXT" },
+          }),
           dryRun: reserved.dryRun,
         }),
         outputs: [report("PageLabels", Outputs.PageLabels)],
@@ -434,14 +553,31 @@ export const operations = (world: AcmeWorld) => {
       O["pages.label"].handler,
     ),
     defineOperation(
-      { ...O["pages.recent"].spec, input: Schema.Struct({}), outputs: [report("RecentPages", Outputs.RecentPages)] },
+      {
+        ...O["pages.recent"].spec,
+        input: Schema.Struct({}),
+        outputs: [report("RecentPages", Outputs.RecentPages)],
+      },
       O["pages.recent"].handler,
     ),
-    defineOperation({ ...O["quota.get"].spec, input: Schema.Struct({}), outputs: [report("Quota", Outputs.Quota)] }, O["quota.get"].handler),
+    defineOperation(
+      {
+        ...O["quota.get"].spec,
+        input: Schema.Struct({}),
+        outputs: [report("Quota", Outputs.Quota)],
+      },
+      O["quota.get"].handler,
+    ),
     defineOperation(
       {
         ...O["users.list"].spec,
-        input: Schema.Struct({ limit: limit(50), cursor: reserved.cursor, all: reserved.all, where: reserved.where, sort: reserved.sort }),
+        input: Schema.Struct({
+          limit: limit(50),
+          cursor: reserved.cursor,
+          all: reserved.all,
+          where: reserved.where,
+          sort: reserved.sort,
+        }),
         outputs: [report("UserList", Outputs.UserList, { fields: FIELDS["users.list"] })],
       },
       O["users.list"].handler,
@@ -450,4 +586,5 @@ export const operations = (world: AcmeWorld) => {
 };
 
 /** `acme` with Effect Schema inputs and outputs, a fresh world and idempotency store. */
-export const acmeEffect = (world: AcmeWorld = newWorld(), idempotency?: IdempotencyStore): Tool => acmeTool(operations(world), idempotency);
+export const acmeEffect = (world: AcmeWorld = newWorld(), idempotency?: IdempotencyStore): Tool =>
+  acmeTool(operations(world), idempotency);

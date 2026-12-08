@@ -82,7 +82,9 @@ export const COMPARISON_OPERATORS: ReadonlyArray<string> = [
 export const LOGICAL_OPERATORS: ReadonlyArray<string> = ["$and", "$or", "$not"];
 
 /** The operators ATIP-0031 2 allows on a field of its value type. */
-export const allowedOperators = (field: Pick<QueryField, "valueType" | "repeatable" | "domain">): ReadonlyArray<string> => {
+export const allowedOperators = (
+  field: Pick<QueryField, "valueType" | "repeatable" | "domain">,
+): ReadonlyArray<string> => {
   if (field.repeatable === true) return ["$exists", "$contains"];
   const equality = ["$eq", "$ne", "$in", "$nin", "$exists"];
   const type = field.valueType ?? "string";
@@ -90,7 +92,12 @@ export const allowedOperators = (field: Pick<QueryField, "valueType" | "repeatab
   if (type === "boolean") return ["$eq", "$ne", "$exists"];
   if (type === "integer" || type === "number") return [...equality, "$lt", "$lte", "$gt", "$gte"];
   const format = field.domain?.["format"];
-  return [...equality, "$contains", "$startsWith", ...(format === "date" || format === "date-time" ? ["$lt", "$lte", "$gt", "$gte"] : [])];
+  return [
+    ...equality,
+    "$contains",
+    "$startsWith",
+    ...(format === "date" || format === "date-time" ? ["$lt", "$lte", "$gt", "$gte"] : []),
+  ];
 };
 
 const positive = (value: number): boolean => Number.isSafeInteger(value) && value > 0;
@@ -98,22 +105,30 @@ const positive = (value: number): boolean => Number.isSafeInteger(value) && valu
 /** One collection (ATIP-0018 1.2, ATIP-0022 4.1); throws on what its document or query registry cannot say. */
 export const defineCollection = (spec: CollectionSpec): Collection => {
   const name = spec.collection;
-  if (!WORD.test(name) || name.length > 64) throw new Error(`${name}: a collection name is a kebab-case noun (ATIP-0018 1.1)`);
-  if (name === "schema" || name === "skills") throw new Error(`${name}: the name is reserved (ATIP-0018 1.3 R5)`);
-  if (name === "atip") throw new Error(`${name}: the name is reserved: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`);
+  if (!WORD.test(name) || name.length > 64)
+    throw new Error(`${name}: a collection name is a kebab-case noun (ATIP-0018 1.1)`);
+  if (name === "schema" || name === "skills")
+    throw new Error(`${name}: the name is reserved (ATIP-0018 1.3 R5)`);
+  if (name === "atip")
+    throw new Error(
+      `${name}: the name is reserved: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`,
+    );
   if (spec.summary === "") throw new Error(`${name}: a collection has a summary (ATIP-0022 4.1)`);
-  if (spec.item !== undefined && !/^[A-Za-z][A-Za-z0-9]*$/.test(spec.item)) throw new Error(`${name}: item names a schema (ATIP-0022 4.1)`);
+  if (spec.item !== undefined && !/^[A-Za-z][A-Za-z0-9]*$/.test(spec.item))
+    throw new Error(`${name}: item names a schema (ATIP-0022 4.1)`);
   const query = spec.query;
   if (query !== undefined) {
     const where = `${name}: query`;
     const { limits } = query;
     if (![limits.depth, limits.conditions, limits.listItems, limits.maxLimit].every(positive))
       throw new Error(`${where}: limits are positive integers (ATIP-0031 4)`);
-    if (query.fields.length === 0) throw new Error(`${where}: a query registry has a field (ATIP-0022 4.1)`);
+    if (query.fields.length === 0)
+      throw new Error(`${where}: a query registry has a field (ATIP-0022 4.1)`);
     const names = new Set<string>();
     for (const field of query.fields) {
       const label = `${where} field ${field.name}`;
-      if (typeof parseFieldPath(field.name) === "string") throw new Error(`${label}: the name is an ATIP-0029 1 field path`);
+      if (typeof parseFieldPath(field.name) === "string")
+        throw new Error(`${label}: the name is an ATIP-0029 1 field path`);
       if (names.has(field.name)) throw new Error(`${label} is declared twice`);
       names.add(field.name);
       if (field.help === "") throw new Error(`${label}: a field has help (ATIP-0031 2)`);
@@ -124,16 +139,25 @@ export const defineCollection = (spec: CollectionSpec): Collection => {
         if (problem !== undefined) throw new Error(`${label}: ${problem}`);
       }
       const allowed = allowedOperators(field);
-      if (field.operators.length === 0) throw new Error(`${label}: a field has an operator (ATIP-0031 2)`);
+      if (field.operators.length === 0)
+        throw new Error(`${label}: a field has an operator (ATIP-0031 2)`);
       const outside = field.operators.find((operator) => !allowed.includes(operator));
-      if (outside !== undefined) throw new Error(`${label}: ${outside} is not an operator of its type (ATIP-0031 2)`);
-      if (field.repeatable === true && field.sortable === true) throw new Error(`${label}: a repeatable field is not sortable (ATIP-0031 5)`);
+      if (outside !== undefined)
+        throw new Error(`${label}: ${outside} is not an operator of its type (ATIP-0031 2)`);
+      if (field.repeatable === true && field.sortable === true)
+        throw new Error(`${label}: a repeatable field is not sortable (ATIP-0031 5)`);
     }
-    const sortable = new Set(["id", ...query.fields.filter((field) => field.sortable === true).map((field) => field.name)]);
+    const sortable = new Set([
+      "id",
+      ...query.fields.filter((field) => field.sortable === true).map((field) => field.name),
+    ]);
     const sorted = new Set<string>();
     for (const entry of query.defaultSort ?? []) {
       const path = entry.startsWith("-") ? entry.slice(1) : entry;
-      if (!sortable.has(path) || sorted.has(path)) throw new Error(`${where}: defaultSort ${entry} is a sortable field named once (ATIP-0031 5)`);
+      if (!sortable.has(path) || sorted.has(path))
+        throw new Error(
+          `${where}: defaultSort ${entry} is a sortable field named once (ATIP-0031 5)`,
+        );
       sorted.add(path);
     }
     const relations = new Set<string>();
@@ -142,8 +166,11 @@ export const defineCollection = (spec: CollectionSpec): Collection => {
       if (relations.has(relation.name)) throw new Error(`${label} is declared twice`);
       relations.add(relation.name);
       if ((relation.many === true) !== (relation.maxLimit !== undefined))
-        throw new Error(`${label}: maxLimit is declared exactly by a relation with many (ATIP-0032 2)`);
-      if (relation.maxLimit !== undefined && !positive(relation.maxLimit)) throw new Error(`${label}: maxLimit is a positive integer`);
+        throw new Error(
+          `${label}: maxLimit is declared exactly by a relation with many (ATIP-0032 2)`,
+        );
+      if (relation.maxLimit !== undefined && !positive(relation.maxLimit))
+        throw new Error(`${label}: maxLimit is a positive integer`);
     }
   }
   return { kind: "collection", spec };

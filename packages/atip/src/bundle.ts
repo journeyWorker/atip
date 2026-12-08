@@ -27,7 +27,8 @@ export type ContractRef = { readonly stem: string; readonly def: string | undefi
 export type Wanted = Map<string, ContractRef>;
 
 /** The name of a reference's component: `atip.<file>.<def>`, `atip.<file>` for a whole file. The one naming function. */
-export const componentName = (ref: ContractRef): string => (ref.def === undefined ? `atip.${ref.stem}` : `atip.${ref.stem}.${ref.def}`);
+export const componentName = (ref: ContractRef): string =>
+  ref.def === undefined ? `atip.${ref.stem}` : `atip.${ref.stem}.${ref.def}`;
 
 /** `/$defs/<name>` of `stem`, the name of letters and digits. */
 const defOf = (stem: string, fragment: string): ContractRef | undefined => {
@@ -82,7 +83,15 @@ const LIST_KEYWORDS = ["allOf", "anyOf", "oneOf", "prefixItems"];
 const MAP_KEYWORDS = ["properties", "patternProperties", "$defs", "dependentSchemas"];
 
 /** The keywords that say what shape a branch of an `allOf` has: a branch with none of them only constrains. */
-const SHAPE_KEYWORDS = ["properties", "$ref", "type", "items", "enum", "const", "additionalProperties"];
+const SHAPE_KEYWORDS = [
+  "properties",
+  "$ref",
+  "type",
+  "items",
+  "enum",
+  "const",
+  "additionalProperties",
+];
 
 /**
  * `node` as the typed profile of ATIP-0052 1.1 item 5 has it, in place, in a schema of the file `home`; the schemas its
@@ -120,7 +129,8 @@ const typed = (node: unknown, home: string, found: Wanted): void => {
   }
   for (const key of MAP_KEYWORDS) {
     const children = object[key];
-    if (isJsonObject(children)) for (const child of Object.values(children)) typed(child, home, found);
+    if (isJsonObject(children))
+      for (const child of Object.values(children)) typed(child, home, found);
   }
   const kinds = object["type"];
   if (Array.isArray(kinds) && kinds.filter((kind) => kind !== "null").length > 1) {
@@ -129,7 +139,9 @@ const typed = (node: unknown, home: string, found: Wanted): void => {
   }
   const branches = object["allOf"];
   if (Array.isArray(branches)) {
-    const kept = branches.filter((branch) => isJsonObject(branch) && SHAPE_KEYWORDS.some((key) => Object.hasOwn(branch, key)));
+    const kept = branches.filter(
+      (branch) => isJsonObject(branch) && SHAPE_KEYWORDS.some((key) => Object.hasOwn(branch, key)),
+    );
     if (kept.length === 0) delete object["allOf"];
     else object["allOf"] = kept;
   }
@@ -165,14 +177,28 @@ export const contractComponents = (wanted: Wanted): Record<string, Json> => {
     todo.push(...found.values());
     out[name] = schema;
   }
-  return Object.fromEntries(Object.entries(out).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return Object.fromEntries(
+    Object.entries(out).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 };
 
 /** Members whose values are data, not schemas: a `$ref` in them is a value and stays as it is. */
-const DATA_MEMBERS: Record<string, true> = { example: true, examples: true, default: true, enum: true, const: true };
+const DATA_MEMBERS: Record<string, true> = {
+  example: true,
+  examples: true,
+  default: true,
+  enum: true,
+  const: true,
+};
 
 /** Members whose values are maps of name to schema: a member named `default` there is a schema, not data. */
-const NAMED_SCHEMAS: Record<string, true> = { properties: true, patternProperties: true, $defs: true, schemas: true, dependentSchemas: true };
+const NAMED_SCHEMAS: Record<string, true> = {
+  properties: true,
+  patternProperties: true,
+  $defs: true,
+  schemas: true,
+  dependentSchemas: true,
+};
 
 /** Every `$ref` anywhere in `value` (outside data members) that names a published `$id`, rewritten in place, its schema added to `wanted`. */
 const rewriteEverywhere = (value: Json, wanted: Wanted, named = false): void => {
@@ -189,7 +215,8 @@ const rewriteEverywhere = (value: Json, wanted: Wanted, named = false): void => 
     wanted.set(componentName(found), found);
   }
   for (const [key, member] of Object.entries(node))
-    if (named || !Object.hasOwn(DATA_MEMBERS, key)) rewriteEverywhere(member, wanted, !named && Object.hasOwn(NAMED_SCHEMAS, key));
+    if (named || !Object.hasOwn(DATA_MEMBERS, key))
+      rewriteEverywhere(member, wanted, !named && Object.hasOwn(NAMED_SCHEMAS, key));
 };
 
 /** The title, so the name a generator gives, of the arm that reads a selector value no arm names. */
@@ -211,9 +238,12 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
 /** The strings a property schema allows by a string `const` or a non-empty `enum` of strings; `undefined` for any other schema. */
 const valuesOf = (schema: unknown): ReadonlyArray<string> | undefined => {
   if (!isJsonObject(schema)) return undefined;
-  if (Object.hasOwn(schema, "const")) return typeof schema["const"] === "string" ? [schema["const"]] : undefined;
+  if (Object.hasOwn(schema, "const"))
+    return typeof schema["const"] === "string" ? [schema["const"]] : undefined;
   const list = schema["enum"];
-  return Array.isArray(list) && list.length > 0 && list.every((item) => typeof item === "string") ? (list as ReadonlyArray<string>) : undefined;
+  return Array.isArray(list) && list.length > 0 && list.every((item) => typeof item === "string")
+    ? (list as ReadonlyArray<string>)
+    : undefined;
 };
 
 /**
@@ -221,7 +251,11 @@ const valuesOf = (schema: unknown): ReadonlyArray<string> | undefined => {
  * component, or inline), each an object, that all declare one member as strings, no string for two arms, and of which at
  * most one does not require it. The member that sorts first is the selector when several qualify.
  */
-const selectorOf = (node: Record<string, Json>, components: Record<string, Json>, home: string): Selector | undefined => {
+const selectorOf = (
+  node: Record<string, Json>,
+  components: Record<string, Json>,
+  home: string,
+): Selector | undefined => {
   if (Object.hasOwn(node, "discriminator")) return undefined;
   const arms = node["oneOf"];
   if (!Array.isArray(arms) || arms.length < 2) return undefined;
@@ -280,13 +314,16 @@ const exactly = (value: string): string => value.replace(/[\\^$.*+?()[\]{}|]/g, 
 /** The `oneOf` `node`, at `pointer`, marked with its discriminator. */
 const mark = (node: Record<string, Json>, selector: Selector, pointer: string): void => {
   const arms = node["oneOf"] as Array<Record<string, Json>>;
-  const target = (index: number, arm: Record<string, Json>): string => (typeof arm["$ref"] === "string" ? arm["$ref"] : `${pointer}/oneOf/${index}`);
+  const target = (index: number, arm: Record<string, Json>): string =>
+    typeof arm["$ref"] === "string" ? arm["$ref"] : `${pointer}/oneOf/${index}`;
   const mapping: Record<string, Json> = {};
   arms.forEach((arm, index) => {
-    for (const value of selector.values[index] as ReadonlyArray<string>) mapping[value] = target(index, arm);
+    for (const value of selector.values[index] as ReadonlyArray<string>)
+      mapping[value] = target(index, arm);
   });
   let defaultMapping: string;
-  if (selector.optional !== undefined) defaultMapping = target(selector.optional, arms[selector.optional] as Record<string, Json>);
+  if (selector.optional !== undefined)
+    defaultMapping = target(selector.optional, arms[selector.optional] as Record<string, Json>);
   else {
     const named = selector.values.flat().map(exactly).join("|");
     arms.push({
@@ -302,19 +339,31 @@ const mark = (node: Record<string, Json>, selector: Selector, pointer: string): 
 };
 
 /** Every selector union of the schema `node` of the component `home`, at `pointer`, marked, and of the schemas inside it. */
-const markIn = (node: Json, pointer: string, components: Record<string, Json>, home: string): void => {
+const markIn = (
+  node: Json,
+  pointer: string,
+  components: Record<string, Json>,
+  home: string,
+): void => {
   if (!isJsonObject(node)) return;
   const object = node as Record<string, Json>;
   const found = selectorOf(object, components, home);
   if (found !== undefined) mark(object, found, pointer);
-  for (const key of SCHEMA_KEYWORDS) if (Object.hasOwn(object, key)) markIn(object[key] as Json, `${pointer}/${token(key)}`, components, home);
+  for (const key of SCHEMA_KEYWORDS)
+    if (Object.hasOwn(object, key))
+      markIn(object[key] as Json, `${pointer}/${token(key)}`, components, home);
   for (const key of LIST_KEYWORDS) {
     const children = object[key];
-    if (Array.isArray(children)) children.forEach((child, index) => markIn(child, `${pointer}/${key}/${index}`, components, home));
+    if (Array.isArray(children))
+      children.forEach((child, index) =>
+        markIn(child, `${pointer}/${key}/${index}`, components, home),
+      );
   }
   for (const key of MAP_KEYWORDS) {
     const children = object[key];
-    if (isJsonObject(children)) for (const [name, child] of Object.entries(children)) markIn(child, `${pointer}/${key}/${token(name)}`, components, home);
+    if (isJsonObject(children))
+      for (const [name, child] of Object.entries(children))
+        markIn(child, `${pointer}/${key}/${token(name)}`, components, home);
   }
 };
 
@@ -329,10 +378,13 @@ const markIn = (node: Json, pointer: string, components: Record<string, Json>, h
  * closed and typed: reading an unknown enum value is the generated client's option.
  */
 export const markUnions = (document: Record<string, Json>): void => {
-  const components = isJsonObject(document["components"]) ? (document["components"] as Record<string, Json>)["schemas"] : undefined;
+  const components = isJsonObject(document["components"])
+    ? (document["components"] as Record<string, Json>)["schemas"]
+    : undefined;
   if (!isJsonObject(components)) return;
   const schemas = components as Record<string, Json>;
-  for (const name of Object.keys(schemas).toSorted(byCodeUnit)) markIn(schemas[name] as Json, `${COMPONENTS}${token(name)}`, schemas, name);
+  for (const name of Object.keys(schemas).toSorted(byCodeUnit))
+    markIn(schemas[name] as Json, `${COMPONENTS}${token(name)}`, schemas, name);
 };
 
 /**
@@ -345,10 +397,17 @@ export const markUnions = (document: Record<string, Json>): void => {
  */
 export const bundleContract = <D extends Record<string, unknown>>(document: D): D => {
   const copy = structuredClone(document) as Record<string, Json>;
-  const components = isJsonObject(copy["components"]) ? (copy["components"] as Record<string, Json>) : {};
-  const schemas = isJsonObject(components["schemas"]) ? (components["schemas"] as Record<string, Json>) : {};
+  const components = isJsonObject(copy["components"])
+    ? (copy["components"] as Record<string, Json>)
+    : {};
+  const schemas = isJsonObject(components["schemas"])
+    ? (components["schemas"] as Record<string, Json>)
+    : {};
   const taken = Object.keys(schemas).find((name) => name.startsWith("atip."));
-  if (taken !== undefined) throw new Error(`components.schemas.${taken}: a component name beginning "atip." is the contract's (ATIP-0052 1.1 item 5)`);
+  if (taken !== undefined)
+    throw new Error(
+      `components.schemas.${taken}: a component name beginning "atip." is the contract's (ATIP-0052 1.1 item 5)`,
+    );
   const wanted: Wanted = new Map();
   rewriteEverywhere(copy as Json, wanted);
   if (wanted.size > 0) {

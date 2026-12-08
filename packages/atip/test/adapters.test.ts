@@ -5,11 +5,23 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { z } from "zod";
-import { defineOperation, defineTool, fetchHandler, type JsonObject, mcpHandler, PLAN_DIGEST_PATTERN, report, runCli } from "../src/index.ts";
+import {
+  defineOperation,
+  defineTool,
+  fetchHandler,
+  type JsonObject,
+  mcpHandler,
+  PLAN_DIGEST_PATTERN,
+  report,
+  runCli,
+} from "../src/index.ts";
 import { reserved } from "../src/zod.ts";
 import { acme } from "./acme.ts";
 
-const cli = async (argv: ReadonlyArray<string>, options: { stdin?: string; tty?: boolean } = {}) => {
+const cli = async (
+  argv: ReadonlyArray<string>,
+  options: { stdin?: string; tty?: boolean } = {},
+) => {
   let stdout = "";
   let stderr = "";
   const exit = await runCli(acme(), argv, {
@@ -34,7 +46,11 @@ describe("CLI", () => {
   test("a control argument inside --input is refused by pointer", async () => {
     const run = await cli(["members", "list", '--input={"team":"core","limit":2}', "--json"]);
     expect(run.exit).toBe(2);
-    expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "CONTROL_IN_DOCUMENT", field: "/limit" });
+    expect(run.error()).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "CONTROL_IN_DOCUMENT",
+      field: "/limit",
+    });
   });
 
   test("argv and --input that disagree are INPUT_CONFLICT", async () => {
@@ -45,12 +61,20 @@ describe("CLI", () => {
 
   test("an empty piece of a comma list is refused", async () => {
     const run = await cli(["members", "select", "-t", "core", "--tag", "lead,,oncall", "--json"]);
-    expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "INVALID_VALUE", field: "/tag/1" });
+    expect(run.error()).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "INVALID_VALUE",
+      field: "/tag/1",
+    });
   });
 
   test("an atMostOne constraint names the argument to drop", async () => {
     const run = await cli(["members", "list", "-t", "core", "--limit", "2", "--all", "--json"]);
-    expect(run.error()).toMatchObject({ code: "INPUT_INVALID", reason: "CONSTRAINT", field: "/all" });
+    expect(run.error()).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "CONSTRAINT",
+      field: "/all",
+    });
   });
 
   test("an undeclared short option is a syntax refusal", async () => {
@@ -59,22 +83,42 @@ describe("CLI", () => {
   });
 
   test("a batch from NDJSON on stdin runs every item", async () => {
-    const run = await cli(["members", "tag", "--input", "-", "--json"], { stdin: '{"id":"7","tag":"core"}\n{"id":"8","tag":"lead"}\n' });
+    const run = await cli(["members", "tag", "--input", "-", "--json"], {
+      stdin: '{"id":"7","tag":"core"}\n{"id":"8","tag":"lead"}\n',
+    });
     expect(run.exit).toBe(0);
-    expect(JSON.parse(run.stdout).data.items.map((item: { status: string }) => item.status)).toEqual(["written", "unchanged"]);
+    expect(
+      JSON.parse(run.stdout).data.items.map((item: { status: string }) => item.status),
+    ).toEqual(["written", "unchanged"]);
   });
 
   test("a batch element that is not an object is refused at its index, a document that is neither at the whole", async () => {
     const array = await cli(["members", "tag", '--input=[{"id":"7","tag":"core"},3]', "--json"]);
     expect(array.exit).toBe(2);
-    expect(array.error()).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/1" });
+    expect(array.error()).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "NOT_OBJECT",
+      refused: true,
+      field: "/1",
+    });
     const first = await cli(["members", "tag", '--input=[3,{"id":"7","tag":"core"},4]', "--json"]);
     expect(first.error()).toMatchObject({ reason: "NOT_OBJECT", field: "/0" });
-    const lines = await cli(["members", "tag", "--input", "-", "--json"], { stdin: '{"id":"7","tag":"core"}\n"x"\n' });
+    const lines = await cli(["members", "tag", "--input", "-", "--json"], {
+      stdin: '{"id":"7","tag":"core"}\n"x"\n',
+    });
     expect(lines.exit).toBe(2);
-    expect(lines.error()).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/1" });
+    expect(lines.error()).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "NOT_OBJECT",
+      refused: true,
+      field: "/1",
+    });
     const scalar = await cli(["members", "tag", "--input", "-", "--json"], { stdin: "7" });
-    expect(scalar.error()).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", field: "" });
+    expect(scalar.error()).toMatchObject({
+      code: "INPUT_INVALID",
+      reason: "NOT_OBJECT",
+      field: "",
+    });
   });
 
   test("--input - on a terminal is refused", async () => {
@@ -99,7 +143,9 @@ describe("CLI", () => {
       field: "",
       hint: { operation: "schema", arguments: { operation: "members.list" } },
     });
-    expect((await cli(["members", "lst", "--help", "--json"])).error()["code"]).toBe("OPERATION_NOT_FOUND");
+    expect((await cli(["members", "lst", "--help", "--json"])).error()["code"]).toBe(
+      "OPERATION_NOT_FOUND",
+    );
   });
 
   test("text mode: a refusal prints nothing on stdout and the message on stderr", async () => {
@@ -117,12 +163,21 @@ describe("CLI", () => {
 describe("HTTP", () => {
   const fetch = fetchHandler(acme(), { base: "/api" });
   const send = (method: string, path: string, body: string) =>
-    fetch(new Request(`https://acme.example/api/v1/${path}`, { method, headers: { "content-type": "application/json" }, body }));
+    fetch(
+      new Request(`https://acme.example/api/v1/${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+    );
 
   test("a body over input.maxBytes is 413 before it is parsed", async () => {
     const answer = await send("POST", "build", `{"verbose":${"1".repeat(5000)}}`);
     expect(answer.status).toBe(413);
-    expect(((await answer.json()) as { error: unknown }).error).toMatchObject({ code: "INPUT_TOO_LARGE", field: "" });
+    expect(((await answer.json()) as { error: unknown }).error).toMatchObject({
+      code: "INPUT_TOO_LARGE",
+      field: "",
+    });
   });
 
   test("a 401 of any reason carries no Accept-Query, though its route takes QUERY (ATIP-0037 2.2)", async () => {
@@ -134,7 +189,12 @@ describe("HTTP", () => {
           : { refused: { message: "the credential is not valid", reason: "INVALID" } },
     });
     for (const headers of [{}, { authorization: "Bearer nope" }]) {
-      const answer = await guarded(new Request("https://acme.example/api/v1/members", { method: "QUERY", headers: { "content-type": "application/json", ...headers } }));
+      const answer = await guarded(
+        new Request("https://acme.example/api/v1/members", {
+          method: "QUERY",
+          headers: { "content-type": "application/json", ...headers },
+        }),
+      );
       expect(answer.status).toBe(401);
       expect(answer.headers.get("accept-query")).toBeNull();
     }
@@ -143,7 +203,10 @@ describe("HTTP", () => {
   test("an empty body is the empty input document", async () => {
     const answer = await send("QUERY", "deploys/history", "");
     expect(answer.status).toBe(422);
-    expect(((await answer.json()) as { error: unknown }).error).toMatchObject({ reason: "MISSING_ARGUMENT", field: "/group" });
+    expect(((await answer.json()) as { error: unknown }).error).toMatchObject({
+      reason: "MISSING_ARGUMENT",
+      field: "/group",
+    });
   });
 });
 
@@ -156,8 +219,14 @@ describe("MCP", () => {
     "io.modelcontextprotocol/clientInfo": { name: "test", version: "1.0.0" },
   };
   const request = (id: number, method: string, params: Record<string, unknown> = {}) =>
-    mcp.handle({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { ...META, ...((params["_meta"] as object) ?? {}) } } });
-  const call = (id: number, toolArguments: unknown, name = "read") => request(id, "tools/call", { name, arguments: toolArguments });
+    mcp.handle({
+      jsonrpc: "2.0",
+      id,
+      method,
+      params: { ...params, _meta: { ...META, ...((params["_meta"] as object) ?? {}) } },
+    });
+  const call = (id: number, toolArguments: unknown, name = "read") =>
+    request(id, "tools/call", { name, arguments: toolArguments });
 
   test("MCP 2026-07-28 alone: server/discover, the protocol fields on every request, -32602 without them, -32022 for another version", async () => {
     const discovered = await request(1, "server/discover");
@@ -171,15 +240,39 @@ describe("MCP", () => {
         _meta: { "io.modelcontextprotocol/serverInfo": { name: "acme", version: "1.0.0" } },
       },
     });
-    expect((discovered?.["result"] as { instructions: string }).instructions.split("\n")[0]).toContain('{"operation":"schema"}');
-    expect(await request(2, "tools/list")).toMatchObject({ result: { resultType: "complete", ttlMs: 60_000, cacheScope: "public" } });
-    expect(await call(3, { operation: "members.get", arguments: { id: "7" } })).toMatchObject({ result: { resultType: "complete", isError: false } });
-    const initialize = await mcp.handle({ jsonrpc: "2.0", id: 4, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {} } });
-    expect(initialize).toMatchObject({ error: { code: -32602, data: { supported: ["2026-07-28"] } } });
+    expect(
+      (discovered?.["result"] as { instructions: string }).instructions.split("\n")[0],
+    ).toContain('{"operation":"schema"}');
+    expect(await request(2, "tools/list")).toMatchObject({
+      result: { resultType: "complete", ttlMs: 60_000, cacheScope: "public" },
+    });
+    expect(await call(3, { operation: "members.get", arguments: { id: "7" } })).toMatchObject({
+      result: { resultType: "complete", isError: false },
+    });
+    const initialize = await mcp.handle({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "initialize",
+      params: { protocolVersion: "2025-11-25", capabilities: {} },
+    });
+    expect(initialize).toMatchObject({
+      error: { code: -32602, data: { supported: ["2026-07-28"] } },
+    });
     expect(initialize?.["result"]).toBeUndefined();
     const noCapabilities = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
-    expect(await mcp.handle({ jsonrpc: "2.0", id: 5, method: "tools/list", params: { _meta: noCapabilities } })).toMatchObject({ error: { code: -32602 } });
-    expect(await request(6, "tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2025-11-25" } })).toMatchObject({
+    expect(
+      await mcp.handle({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/list",
+        params: { _meta: noCapabilities },
+      }),
+    ).toMatchObject({ error: { code: -32602 } });
+    expect(
+      await request(6, "tools/list", {
+        _meta: { "io.modelcontextprotocol/protocolVersion": "2025-11-25" },
+      }),
+    ).toMatchObject({
       error: { code: -32022, data: { supported: ["2026-07-28"], requested: "2025-11-25" } },
     });
     expect(await request(7, "ping")).toMatchObject({ error: { code: -32601 } });
@@ -188,7 +281,13 @@ describe("MCP", () => {
   test("framing errors are JSON-RPC errors", async () => {
     expect(await mcp.handle("{not json")).toMatchObject({ error: { code: -32700 } });
     expect(await request(1, "prompts/list")).toMatchObject({ error: { code: -32601 } });
-    expect(await mcp.handle({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1 } })).toBeUndefined();
+    expect(
+      await mcp.handle({
+        jsonrpc: "2.0",
+        method: "notifications/cancelled",
+        params: { requestId: 1 },
+      }),
+    ).toBeUndefined();
   });
 
   test("stdio carries one message per line, notifications first", async () => {
@@ -198,7 +297,11 @@ describe("MCP", () => {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "write", arguments: { operation: "build", arguments: { verbose: 1 } }, _meta: { ...META, progressToken: 7 } },
+        params: {
+          name: "write",
+          arguments: { operation: "build", arguments: { verbose: 1 } },
+          _meta: { ...META, progressToken: 7 },
+        },
       })}\n`;
     };
     await mcp.serveStdio(input(), (line) => lines.push(line));
@@ -211,7 +314,9 @@ describe("MCP", () => {
   });
 
   test("tools/list is the three effect tools", async () => {
-    const listed = (await request(1, "tools/list")) as { result: { tools: ReadonlyArray<{ name: string; annotations: unknown }> } };
+    const listed = (await request(1, "tools/list")) as {
+      result: { tools: ReadonlyArray<{ name: string; annotations: unknown }> };
+    };
     expect(listed.result.tools.map((tool) => [tool.name, tool.annotations])).toEqual([
       ["read", { readOnlyHint: true }],
       ["write", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
@@ -220,24 +325,41 @@ describe("MCP", () => {
   });
 
   test("operation is an enum of the operations of the tool's effect, in the order of the catalog (ATIP-0040 4.1)", async () => {
-    const listed = (await request(1, "tools/list")) as { result: { tools: ReadonlyArray<{ name: string; inputSchema: { properties: { operation: unknown } } }> } };
+    const listed = (await request(1, "tools/list")) as {
+      result: {
+        tools: ReadonlyArray<{ name: string; inputSchema: { properties: { operation: unknown } } }>;
+      };
+    };
     const catalog = acme().catalog("mcp", true);
     for (const tool of listed.result.tools) {
-      const ids = [...catalog.operations].filter(([, operation]) => operation.document["effect"] === tool.name).map(([id]) => id);
-      expect(tool.inputSchema.properties.operation).toEqual({ type: "string", enum: ids, "x-mcp-header": "Operation" });
+      const ids = [...catalog.operations]
+        .filter(([, operation]) => operation.document["effect"] === tool.name)
+        .map(([id]) => id);
+      expect(tool.inputSchema.properties.operation).toEqual({
+        type: "string",
+        enum: ids,
+        "x-mcp-header": "Operation",
+      });
     }
-    const [read, , destructive] = listed.result.tools.map((tool) => tool.inputSchema.properties.operation as { enum: string[] });
+    const [read, , destructive] = listed.result.tools.map(
+      (tool) => tool.inputSchema.properties.operation as { enum: string[] },
+    );
     expect(read?.enum).toContain("schema");
     expect(destructive?.enum).toEqual(["members.delete", "members.purge"]);
   });
 
   test("an operation outside the enum is still refused by the call, not by the list: OPERATION_NOT_FOUND", async () => {
-    const none = (await call(2, { operation: "members.nosuch", arguments: {} })) as { result: { structuredContent: { error: { code: string } } } };
+    const none = (await call(2, { operation: "members.nosuch", arguments: {} })) as {
+      result: { structuredContent: { error: { code: string } } };
+    };
     expect(none.result.structuredContent.error.code).toBe("OPERATION_NOT_FOUND");
   });
 
   test("an operation through another effect's tool is WRONG_TOOL", async () => {
-    const answer = (await call(2, { operation: "members.purge", arguments: { team: "core", before: "2020-01-01" } })) as {
+    const answer = (await call(2, {
+      operation: "members.purge",
+      arguments: { team: "core", before: "2020-01-01" },
+    })) as {
       result: { isError: boolean; structuredContent: { error: unknown } };
     };
     expect(answer.result.isError).toBe(true);
@@ -253,14 +375,24 @@ describe("MCP", () => {
   test("arguments that are not an object are refused, and only an omitted one is {}", async () => {
     for (const given of [[], "bad", null]) {
       const answer = (await call(4, { operation: "schema", arguments: given })) as {
-        result: { isError: boolean; structuredContent: { error: Record<string, unknown>; meta: { operation?: string } } };
+        result: {
+          isError: boolean;
+          structuredContent: { error: Record<string, unknown>; meta: { operation?: string } };
+        };
       };
       expect(answer.result.isError).toBe(true);
-      expect(answer.result.structuredContent.error).toMatchObject({ code: "INPUT_INVALID", reason: "NOT_OBJECT", refused: true, field: "/arguments" });
+      expect(answer.result.structuredContent.error).toMatchObject({
+        code: "INPUT_INVALID",
+        reason: "NOT_OBJECT",
+        refused: true,
+        field: "/arguments",
+      });
       expect(answer.result.structuredContent.error).not.toHaveProperty("received");
       expect(answer.result.structuredContent.meta.operation).toBe("schema");
     }
-    const wrong = (await call(5, { operation: "members.purge", arguments: [] })) as { result: { structuredContent: { error: { reason: string } } } };
+    const wrong = (await call(5, { operation: "members.purge", arguments: [] })) as {
+      result: { structuredContent: { error: { reason: string } } };
+    };
     expect(wrong.result.structuredContent.error.reason).toBe("WRONG_TOOL");
     const omitted = (await call(6, { operation: "schema" })) as { result: { isError: boolean } };
     expect(omitted.result.isError).toBe(false);
@@ -268,14 +400,24 @@ describe("MCP", () => {
 
   test("the size is judged before the input document is read", async () => {
     for (const given of ["x".repeat(5000), { name: "x".repeat(5000) }]) {
-      const answer = (await call(7, { operation: "schema", arguments: given })) as { result: { structuredContent: { error: Record<string, unknown>; meta: { operation?: string } } } };
-      expect(answer.result.structuredContent.error).toMatchObject({ code: "INPUT_TOO_LARGE", reason: "TOO_MANY_BYTES", field: "" });
+      const answer = (await call(7, { operation: "schema", arguments: given })) as {
+        result: {
+          structuredContent: { error: Record<string, unknown>; meta: { operation?: string } };
+        };
+      };
+      expect(answer.result.structuredContent.error).toMatchObject({
+        code: "INPUT_TOO_LARGE",
+        reason: "TOO_MANY_BYTES",
+        field: "",
+      });
       expect(answer.result.structuredContent.meta.operation).toBe("schema");
     }
   });
 
   test("discovery is read with the schema operation", async () => {
-    const answer = (await call(3, { operation: "schema" })) as { result: { structuredContent: { data: { kind: string; binding: string } } } };
+    const answer = (await call(3, { operation: "schema" })) as {
+      result: { structuredContent: { data: { kind: string; binding: string } } };
+    };
     expect(answer.result.structuredContent.data).toMatchObject({ kind: "tree", binding: "mcp" });
   });
 });
@@ -293,16 +435,27 @@ describe("preview and commit", () => {
       examples: [{}],
     },
     {
-      plan: () => Effect.succeed({ data: { records }, effects: [{ action: "delete", target: "log" }] }),
+      plan: () =>
+        Effect.succeed({ data: { records }, effects: [{ action: "delete", target: "log" }] }),
       commit: () => Effect.sync(() => ({ records: 0 })),
     },
   );
-  const tool = defineTool({ name: "logs", version: "0.1.0", level: "L1", surface: "v1", operations: [purge] });
+  const tool = defineTool({
+    name: "logs",
+    version: "0.1.0",
+    level: "L1",
+    surface: "v1",
+    operations: [purge],
+  });
 
   test("a tool with no operation of an effect does not list that tool (ATIP-0040 4.1)", () => {
     const listed = tool.toolsList();
     expect(listed.map((entry) => entry["name"])).toEqual(["read", "destructive"]);
-    const operations = listed.map((entry) => ((entry["inputSchema"] as { properties: { operation: { enum: string[] } } }).properties.operation.enum));
+    const operations = listed.map(
+      (entry) =>
+        (entry["inputSchema"] as { properties: { operation: { enum: string[] } } }).properties
+          .operation.enum,
+    );
     expect(operations).toEqual([["schema"], ["purge"]]);
   });
 
@@ -319,30 +472,48 @@ describe("preview and commit", () => {
             summary: "Delete the log",
             effect: "destructive",
             idempotency: "replay-safe",
-            input: z.object({ limit: reserved.limit, cursor: reserved.cursor, commit: reserved.commit, planDigest: reserved.planDigest }),
+            input: z.object({
+              limit: reserved.limit,
+              cursor: reserved.cursor,
+              commit: reserved.commit,
+              planDigest: reserved.planDigest,
+            }),
             outputs: [report("Purged", z.object({ committed: z.boolean(), records: z.int() }))],
             examples: [{}],
           },
           {
-            plan: () => Effect.succeed({ data: { records }, effects: [{ action: "delete", target: "log" }] }),
+            plan: () =>
+              Effect.succeed({ data: { records }, effects: [{ action: "delete", target: "log" }] }),
             commit: () => Effect.sync(() => ({ records: 0 })),
           },
         ),
       ],
     });
     // the commit step of a preview repeats the controls, its cursor included, and the commit accepts it (ATIP-0041 1.5)
-    const preview = await paged.handle("http", { operation: "purge", arguments: { limit: 2, cursor: "c2" } });
+    const preview = await paged.handle("http", {
+      operation: "purge",
+      arguments: { limit: 2, cursor: "c2" },
+    });
     const previewed = preview.kind === "envelope" ? preview.envelope : {};
-    const step = (previewed["meta"] as { next: Array<{ arguments: { planDigest: string } }> }).next[0];
+    const step = (previewed["meta"] as { next: Array<{ arguments: { planDigest: string } }> })
+      .next[0];
     expect(step?.arguments).toMatchObject({ limit: 2, cursor: "c2", commit: true });
-    const committed = await paged.handle("http", { operation: "purge", arguments: step?.arguments as JsonObject });
+    const committed = await paged.handle("http", {
+      operation: "purge",
+      arguments: step?.arguments as JsonObject,
+    });
     expect(committed.kind === "envelope" && committed.envelope["ok"]).toBe(true);
-    const stale = await paged.handle("http", { operation: "purge", arguments: { limit: 2, cursor: "c2", commit: true, planDigest: "sha256:old" } });
+    const stale = await paged.handle("http", {
+      operation: "purge",
+      arguments: { limit: 2, cursor: "c2", commit: true, planDigest: "sha256:old" },
+    });
     const envelope = stale.kind === "envelope" ? stale.envelope : {};
     expect(envelope["error"]).toMatchObject({ code: "PLAN_STALE", field: "/planDigest" });
     const meta = envelope["meta"] as { next: Array<{ arguments: unknown }> };
     expect(meta.next[0]?.arguments).toEqual({ limit: 2 });
-    expect((envelope["error"] as { hint: { arguments: unknown } }).hint.arguments).toEqual({ limit: 2 });
+    expect((envelope["error"] as { hint: { arguments: unknown } }).hint.arguments).toEqual({
+      limit: 2,
+    });
   });
 
   test("the package computes the digest, and a changed plan is stale", async () => {
@@ -351,11 +522,25 @@ describe("preview and commit", () => {
     const digest = (envelope["data"] as { planDigest: string }).planDigest;
     expect(digest).toMatch(new RegExp(PLAN_DIGEST_PATTERN));
     records = 4;
-    const stale = await tool.handle("http", { operation: "purge", arguments: { commit: true, planDigest: digest } });
-    expect(stale.kind === "envelope" && stale.envelope["error"]).toMatchObject({ code: "PLAN_STALE", field: "/planDigest" });
+    const stale = await tool.handle("http", {
+      operation: "purge",
+      arguments: { commit: true, planDigest: digest },
+    });
+    expect(stale.kind === "envelope" && stale.envelope["error"]).toMatchObject({
+      code: "PLAN_STALE",
+      field: "/planDigest",
+    });
     const again = await tool.handle("http", { operation: "purge", arguments: {} });
-    const fresh = ((again.kind === "envelope" ? again.envelope : {})["data"] as { planDigest: string }).planDigest;
-    const done = await tool.handle("http", { operation: "purge", arguments: { commit: true, planDigest: fresh } });
-    expect(done.kind === "envelope" && done.envelope["data"]).toEqual({ records: 0, committed: true });
+    const fresh = (
+      (again.kind === "envelope" ? again.envelope : {})["data"] as { planDigest: string }
+    ).planDigest;
+    const done = await tool.handle("http", {
+      operation: "purge",
+      arguments: { commit: true, planDigest: fresh },
+    });
+    expect(done.kind === "envelope" && done.envelope["data"]).toEqual({
+      records: 0,
+      committed: true,
+    });
   });
 });

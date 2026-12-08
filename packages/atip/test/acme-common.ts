@@ -104,10 +104,14 @@ const DeploymentIncomplete = defineError({
   fix: "Read what was done (meta.next), then act on the reason's fix",
   reasons: {
     DEPLOYMENT_DENIED: {
-      meaning: "deploys.create recorded the deployment, then the environment refused to queue it because it was frozen in between",
+      meaning:
+        "deploys.create recorded the deployment, then the environment refused to queue it because it was frozen in between",
       fix: "deploys.get shows the recorded deployment; deploy again once the environment is unfrozen",
     },
-    CANCELLED: { meaning: "The deployment was cancelled while it ran", fix: "Start a new deployment if it is still wanted" },
+    CANCELLED: {
+      meaning: "The deployment was cancelled while it ran",
+      fix: "Start a new deployment if it is still wanted",
+    },
   },
 });
 const DeploymentNotFound = defineError({
@@ -125,7 +129,11 @@ const EnvironmentNotFound = defineError({
   meaning: "No environment has this name in acme.yaml",
   fix: "Use an environment acme.yaml declares",
 });
-const FileNotFound = defineError({ code: "FILE_NOT_FOUND", meaning: "A file to lint does not exist", fix: "Check the path" });
+const FileNotFound = defineError({
+  code: "FILE_NOT_FOUND",
+  meaning: "A file to lint does not exist",
+  fix: "Check the path",
+});
 const LintFailed = defineError({
   code: "LINT_FAILED",
   meaning: "The lint ran and found problems; data.files lists them",
@@ -160,13 +168,23 @@ const TagInvalid = defineError({
   code: "TAG_INVALID",
   meaning: "The tag is not allowed",
   fix: "Choose another tag",
-  reasons: { RESERVED: { meaning: "The tag is reserved for the directory (admin, owner)", fix: "Choose another tag" } },
+  reasons: {
+    RESERVED: {
+      meaning: "The tag is reserved for the directory (admin, owner)",
+      fix: "Choose another tag",
+    },
+  },
 });
-const TeamNotFound = defineError({ code: "TEAM_NOT_FOUND", meaning: "No team has this name", fix: "Check the team name" });
+const TeamNotFound = defineError({
+  code: "TEAM_NOT_FOUND",
+  meaning: "No team has this name",
+  fix: "Check the team name",
+});
 /** The refusal of a repeat of an idempotency key whose first outcome is unknown (ATIP-0043 1 step 5). */
 const ReconciliationRequired = defineError({
   code: "RECONCILIATION_REQUIRED",
-  meaning: "The first request with this idempotencyKey may have started the deployment, and acme cannot tell whether it did",
+  meaning:
+    "The first request with this idempotencyKey may have started the deployment, and acme cannot tell whether it did",
   fix: "Look for the deployment in deploys.history (meta.next); deploy with a new key only if it is not there",
 });
 
@@ -188,16 +206,26 @@ export const SORT_HELP = "Sort order: field paths, - before one for descending (
 
 /** acme's collections, in the order the tool declares them. */
 export const ACME_COLLECTIONS = [
-  defineCollection({ collection: "deploys", summary: "Deployments: create, get, history", item: "DeployStatus" }),
+  defineCollection({
+    collection: "deploys",
+    summary: "Deployments: create, get, history",
+    item: "DeployStatus",
+  }),
   defineCollection({ collection: "filters", summary: "Member filters: test" }),
   defineCollection({
     collection: "members",
-    summary: "Team members: create, delete, export, find, get, list, purge, roster, select, tag, update",
+    summary:
+      "Team members: create, delete, export, find, get, list, purge, roster, select, tag, update",
     item: "Member",
     query: {
       defaultSort: ["name"],
       fields: [
-        { name: "name", operators: ["$eq", "$ne", "$in", "$contains", "$startsWith"], sortable: true, help: "The display name" },
+        {
+          name: "name",
+          operators: ["$eq", "$ne", "$in", "$contains", "$startsWith"],
+          sortable: true,
+          help: "The display name",
+        },
         {
           name: "joinedAt",
           domain: { format: "date" },
@@ -212,8 +240,18 @@ export const ACME_COLLECTIONS = [
           operators: ["$eq", "$ne", "$in", "$exists"],
           help: "The member's time zone",
         },
-        { name: "tags", repeatable: true, operators: ["$contains", "$exists"], help: "The tags the member carries" },
-        { name: "active", valueType: "boolean", operators: ["$eq", "$ne", "$exists"], help: "Whether the member is active" },
+        {
+          name: "tags",
+          repeatable: true,
+          operators: ["$contains", "$exists"],
+          help: "The tags the member carries",
+        },
+        {
+          name: "active",
+          valueType: "boolean",
+          operators: ["$eq", "$ne", "$exists"],
+          help: "Whether the member is active",
+        },
       ],
       relations: [{ name: "owners", collection: "users", many: true, maxLimit: 20 }],
       limits: { depth: 2, conditions: 8, listItems: 20, maxLimit: 100 },
@@ -221,8 +259,18 @@ export const ACME_COLLECTIONS = [
   }),
   defineCollection({ collection: "pages", summary: "Wiki pages: label, recent" }),
   builtin.skills,
-  defineCollection({ collection: "comments", summary: "Comments on a wiki page: create, list", parent: "pages", item: "Comment" }),
-  defineCollection({ collection: "quota", summary: "The team's request quota: get", singleton: true, item: "Quota" }),
+  defineCollection({
+    collection: "comments",
+    summary: "Comments on a wiki page: create, list",
+    parent: "pages",
+    item: "Comment",
+  }),
+  defineCollection({
+    collection: "quota",
+    summary: "The team's request quota: get",
+    singleton: true,
+    item: "Quota",
+  }),
   defineCollection({
     collection: "users",
     summary: "Users: list",
@@ -230,8 +278,17 @@ export const ACME_COLLECTIONS = [
     query: {
       defaultSort: ["name"],
       fields: [
-        { name: "name", operators: ["$eq", "$in", "$contains", "$startsWith"], sortable: true, help: "The user's name" },
-        { name: "email", operators: ["$eq", "$in", "$startsWith"], help: "The user's email address" },
+        {
+          name: "name",
+          operators: ["$eq", "$in", "$contains", "$startsWith"],
+          sortable: true,
+          help: "The user's name",
+        },
+        {
+          name: "email",
+          operators: ["$eq", "$in", "$startsWith"],
+          help: "The user's email address",
+        },
       ],
       limits: { depth: 1, conditions: 4, listItems: 10, maxLimit: 50 },
     },
@@ -248,13 +305,35 @@ export const ONE_LINE = /^\P{White_Space}([\P{White_Space}\p{Zs}\t]*\P{White_Spa
 export const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u;
 
 const grace = { id: "u1", name: "Grace", email: "lead@example.org" };
-const USERS = [grace, { id: "u2", name: "Linus", email: "linus@example.org" }, { id: "u3", name: "Margaret", email: "margaret@example.org" }];
-const ada = { id: "1", name: "Ada", profile: { name: "Ada", email: "ada@example.org", timezone: "UTC" }, tags: ["lead", "oncall", "core"], owners: [grace] };
+const USERS = [
+  grace,
+  { id: "u2", name: "Linus", email: "linus@example.org" },
+  { id: "u3", name: "Margaret", email: "margaret@example.org" },
+];
+const ada = {
+  id: "1",
+  name: "Ada",
+  profile: { name: "Ada", email: "ada@example.org", timezone: "UTC" },
+  tags: ["lead", "oncall", "core"],
+  owners: [grace],
+};
 /** The members of the team `core`, in order: a page is a slice of them. */
 const CORE_MEMBERS = [
   ada,
-  { id: "2", name: "Grace", profile: { name: "Grace", email: "grace@example.org", timezone: "UTC" }, tags: ["core"], owners: [] },
-  { id: "3", name: "Alan", profile: { name: "Alan", email: "alan@example.org", timezone: "UTC" }, tags: ["core"], owners: [] },
+  {
+    id: "2",
+    name: "Grace",
+    profile: { name: "Grace", email: "grace@example.org", timezone: "UTC" },
+    tags: ["core"],
+    owners: [],
+  },
+  {
+    id: "3",
+    name: "Alan",
+    profile: { name: "Alan", email: "alan@example.org", timezone: "UTC" },
+    tags: ["core"],
+    owners: [],
+  },
 ];
 /** Member 7 in full; `attributes` and `settings` are sent only to a request that selects fields. */
 const MEMBER_7 = {
@@ -264,15 +343,21 @@ const MEMBER_7 = {
   tags: ["core"],
   owners: [grace],
 };
-const MEMBER_7_DIRECTORY = { attributes: { region: "eu-west", "http.status-code": 200 }, settings: { theme: "dark" } };
+const MEMBER_7_DIRECTORY = {
+  attributes: { region: "eu-west", "http.status-code": 200 },
+  settings: { theme: "dark" },
+};
 /** The most items one page holds, whatever `limit` asks. */
 const PAGE_SIZE = 2;
 /** The cursor of the page that starts at `offset`: `<kind>:<offset>` in unpadded base64url (`bWVtYmVyOjI` is member page 2). */
-const cursorAt = (kind: string, offset: number): string => Buffer.from(`${kind}:${offset}`).toString("base64url");
+const cursorAt = (kind: string, offset: number): string =>
+  Buffer.from(`${kind}:${offset}`).toString("base64url");
 const offsetOf = (kind: string, cursor: string, size: number): number | undefined => {
   const match = /^[a-z]+:([1-9][0-9]*)$/.exec(Buffer.from(cursor, "base64url").toString());
   const offset = match === null ? undefined : Number(match[1]);
-  return offset !== undefined && offset < size && cursorAt(kind, offset) === cursor ? offset : undefined;
+  return offset !== undefined && offset < size && cursorAt(kind, offset) === cursor
+    ? offset
+    : undefined;
 };
 const DIGESTS = [
   "sha256:9f2c4e1b7a03d5c8e6f41b2a7d9c0e3f5a8b1c4d7e0f2a3b6c9d1e4f7a0b3c5d",
@@ -281,7 +366,9 @@ const DIGESTS = [
 const purgeEffects = (purges: number) => [
   { action: "delete", target: "members/2019-11.jsonl", detail: "412 records" },
   { action: "delete", target: "members/2019-12.jsonl", detail: "388 records" },
-  ...(purges > 0 ? [{ action: "delete", target: "members/2020-01.jsonl", detail: "3 records" }] : []),
+  ...(purges > 0
+    ? [{ action: "delete", target: "members/2020-01.jsonl", detail: "3 records" }]
+    : []),
   { action: "append", target: "audit/access.jsonl", detail: "one audit line for this purge" },
 ];
 /** The deployments acme knows, with when each was recorded and last changed. */
@@ -290,7 +377,11 @@ const DEPLOYMENTS = {
   "d-9a10": { environment: "production", createdAt: "2026-12-01T07:00:00Z" },
   "d-5b22": { environment: "staging", createdAt: "2026-12-01T08:00:00Z" },
 } as const;
-const workOf = (id: keyof typeof DEPLOYMENTS, state: "working" | "done" | "failed" | "cancelled", updatedAt: string) => ({
+const workOf = (
+  id: keyof typeof DEPLOYMENTS,
+  state: "working" | "done" | "failed" | "cancelled",
+  updatedAt: string,
+) => ({
   id,
   state,
   createdAt: DEPLOYMENTS[id].createdAt,
@@ -341,7 +432,12 @@ const MEMBER_PATHS = [
 export const FIELDS = {
   "members.export": { records: "/items/items", keep: ["id"], paths: ["name", "email"] },
   "members.get": { records: "", keep: ["id"], paths: MEMBER_PATHS },
-  "members.list": { records: "/items", keep: ["id"], paths: MEMBER_PATHS, default: ["name", "profile.name"] },
+  "members.list": {
+    records: "/items",
+    keep: ["id"],
+    paths: MEMBER_PATHS,
+    default: ["name", "profile.name"],
+  },
   "members.roster": { records: "/member~1list", keep: ["id"], paths: ["name", "email"] },
   "users.list": { records: "/items", keep: ["id"], paths: ["name", "email"] },
 } as const satisfies Record<string, FieldsDeclaration>;
@@ -354,7 +450,9 @@ export const reservedTags: Validator<{ readonly tag: string }> = {
     "The tags admin and owner are reserved for the directory and cannot be added by hand. The domain's pattern admits them; this check refuses them.",
   rejects: [{ id: "7", tag: "admin" }],
   check: (args) =>
-    args.tag === "admin" || args.tag === "owner" ? { reason: "RESERVED", message: `${args.tag} is reserved for the directory` } : undefined,
+    args.tag === "admin" || args.tag === "owner"
+      ? { reason: "RESERVED", message: `${args.tag} is reserved for the directory` }
+      : undefined,
 };
 
 const memberNotFound = (id: string) =>
@@ -362,19 +460,41 @@ const memberNotFound = (id: string) =>
     message: `no member has id ${id}`,
     reason: "NEVER_EXISTED",
     field: "/id",
-    hint: { text: "list the members of the team", operation: "members.list", arguments: {}, missing: ["team"] },
+    hint: {
+      text: "list the members of the team",
+      operation: "members.list",
+      arguments: {},
+      missing: ["team"],
+    },
   });
-const pageNotFound = (slug: string, field: string) => PageNotFound.fail({ message: `no page has the slug ${slug}`, field });
+const pageNotFound = (slug: string, field: string) =>
+  PageNotFound.fail({ message: `no page has the slug ${slug}`, field });
 
 /** A page of `items` from `cursor` (ATIP-0028 1), at most `limit` and `PAGE_SIZE` long, with its `meta.page`. */
-const page = <T>(kind: string, items: ReadonlyArray<T>, args: { readonly limit: number; readonly cursor?: string | undefined; readonly all?: boolean | undefined }) => {
+const page = <T>(
+  kind: string,
+  items: ReadonlyArray<T>,
+  args: {
+    readonly limit: number;
+    readonly cursor?: string | undefined;
+    readonly all?: boolean | undefined;
+  },
+) => {
   const total = items.length;
   if (args.all === true) return { offset: 0, slice: items, page: { returned: total, total } };
   const offset = args.cursor === undefined ? 0 : offsetOf(kind, args.cursor, total);
   if (offset === undefined) return undefined;
   const slice = items.slice(offset, offset + Math.min(args.limit, PAGE_SIZE));
   const end = offset + slice.length;
-  return { offset, slice, page: { returned: slice.length, ...(end < total ? { nextCursor: cursorAt(kind, end) } : {}), total } };
+  return {
+    offset,
+    slice,
+    page: {
+      returned: slice.length,
+      ...(end < total ? { nextCursor: cursorAt(kind, end) } : {}),
+      total,
+    },
+  };
 };
 
 /** The operations of acme without their schemas: what each declares, and its handler over `world`. */
@@ -389,21 +509,26 @@ export const acmeOperations = (world: AcmeWorld) => ({
       maxBytes: 4096,
       examples: [{}, { verbose: 2 }, { quiet: true }],
     }),
-    handler: run<{ readonly quiet?: boolean | undefined; readonly verbose: number }>((args, context) =>
-      Effect.gen(function* () {
-        if (args.quiet === true) return { artifacts: 2 };
-        if (args.verbose === 0) {
-          yield* Effect.promise(() => context.emit({ step: "compile", status: "done" }));
-          return yield* BuildFailed.fail({ message: "step link failed: undefined symbol", data: { artifacts: 0 } });
-        }
-        for (const event of [
-          { step: "compile", status: "started" },
-          { step: "compile", status: "done" },
-          { step: "link", status: "done" },
-        ])
-          yield* Effect.promise(() => context.emit(event));
-        return { artifacts: 2 };
-      })),
+    handler: run<{ readonly quiet?: boolean | undefined; readonly verbose: number }>(
+      (args, context) =>
+        Effect.gen(function* () {
+          if (args.quiet === true) return { artifacts: 2 };
+          if (args.verbose === 0) {
+            yield* Effect.promise(() => context.emit({ step: "compile", status: "done" }));
+            return yield* BuildFailed.fail({
+              message: "step link failed: undefined symbol",
+              data: { artifacts: 0 },
+            });
+          }
+          for (const event of [
+            { step: "compile", status: "started" },
+            { step: "compile", status: "done" },
+            { step: "link", status: "done" },
+          ])
+            yield* Effect.promise(() => context.emit(event));
+          return { artifacts: 2 };
+        }),
+    ),
   },
   "comments.create": {
     spec: declared({
@@ -425,7 +550,10 @@ export const acmeOperations = (world: AcmeWorld) => ({
       examples: [{ parent: "getting-started", body: "Thanks, this helped." }],
     }),
     handler: run<{ readonly parent: string; readonly body: string }>((args) =>
-      args.parent === "getting-started" ? Effect.succeed({ id: "c2", body: args.body }) : pageNotFound(args.parent, "/parent")),
+      args.parent === "getting-started"
+        ? Effect.succeed({ id: "c2", body: args.body })
+        : pageNotFound(args.parent, "/parent"),
+    ),
   },
   "comments.list": {
     spec: declared({
@@ -439,13 +567,20 @@ export const acmeOperations = (world: AcmeWorld) => ({
     }),
     handler: run<{ readonly parent: string }>((args) =>
       args.parent === "getting-started"
-        ? Effect.succeed(answer({ items: [{ id: "c1", body: "Great page." }] }, { page: { returned: 1, total: 1 } }))
-        : pageNotFound(args.parent, "/parent")),
+        ? Effect.succeed(
+            answer(
+              { items: [{ id: "c1", body: "Great page." }] },
+              { page: { returned: 1, total: 1 } },
+            ),
+          )
+        : pageNotFound(args.parent, "/parent"),
+    ),
   },
   "deploys.create": {
     spec: declared({
       operation: "deploys.create",
-      summary: "Start deploying the project to an environment; the deployment runs on a worker and is followed with deploys.get",
+      summary:
+        "Start deploying the project to an environment; the deployment runs on a worker and is followed with deploys.get",
       effect: "write",
       idempotency: "replay-safe",
       effectNote:
@@ -455,51 +590,96 @@ export const acmeOperations = (world: AcmeWorld) => ({
       // acme's deploy queue keeps nothing a reconciler could ask, so a repeat after an unknown outcome is refused
       reconciliation: {
         error: ReconciliationRequired,
-        inspect: () => ({ operation: "deploys.history", arguments: { group: "production" }, reason: "see whether the deployment was recorded" }),
+        inspect: () => ({
+          operation: "deploys.history",
+          arguments: { group: "production" },
+          reason: "see whether the deployment was recorded",
+        }),
       },
       maxBytes: 4096,
-      examples: [{ environment: "staging" }, { environment: "staging", idempotencyKey: "release-42" }],
+      examples: [
+        { environment: "staging" },
+        { environment: "staging", idempotencyKey: "release-42" },
+      ],
     }),
-    handler: run<{ readonly environment: string; readonly idempotencyKey?: string | undefined }>((args) => {
-      const { environment, idempotencyKey } = args;
-      if (environment === "canary") {
-        // the deployment is recorded, then the queue drops the connection: whether it was queued is unknown
-        world.canaryRecorded += 1;
-        throw new Error("the deploy queue closed the connection");
-      }
-      if (environment !== "staging" && environment !== "production")
-        return EnvironmentNotFound.fail({ message: `no environment ${environment} in acme.yaml`, field: "/environment" });
-      if (idempotencyKey === undefined)
-        return environment === "production"
-          ? RateLimited.fail({
-              message: "the deploy queue takes no more deployments from this caller for 30 seconds",
-              hint: { text: "repeat the request after 30 seconds" },
-              retryAfter: 30,
-            })
-          : DeploymentIncomplete.fail({
-              message: "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
-              reason: "DEPLOYMENT_DENIED",
-              next: [{ operation: "deploys.get", arguments: { id: "d-7f3a" }, reason: "see the recorded deployment the stop left" }],
-            });
-      const id = environment === "production" ? "d-9a10" : idempotencyKey === "release-45" ? "d-5b22" : "d-7f3a";
-      const created = DEPLOYMENTS[id].createdAt;
-      return Effect.succeed(answer({ id, environment, state: "accepted" }, { work: { id, createdAt: created, updatedAt: created } }));
-    }),
+    handler: run<{ readonly environment: string; readonly idempotencyKey?: string | undefined }>(
+      (args) => {
+        const { environment, idempotencyKey } = args;
+        if (environment === "canary") {
+          // the deployment is recorded, then the queue drops the connection: whether it was queued is unknown
+          world.canaryRecorded += 1;
+          throw new Error("the deploy queue closed the connection");
+        }
+        if (environment !== "staging" && environment !== "production")
+          return EnvironmentNotFound.fail({
+            message: `no environment ${environment} in acme.yaml`,
+            field: "/environment",
+          });
+        if (idempotencyKey === undefined)
+          return environment === "production"
+            ? RateLimited.fail({
+                message:
+                  "the deploy queue takes no more deployments from this caller for 30 seconds",
+                hint: { text: "repeat the request after 30 seconds" },
+                retryAfter: 30,
+              })
+            : DeploymentIncomplete.fail({
+                message:
+                  "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
+                reason: "DEPLOYMENT_DENIED",
+                next: [
+                  {
+                    operation: "deploys.get",
+                    arguments: { id: "d-7f3a" },
+                    reason: "see the recorded deployment the stop left",
+                  },
+                ],
+              });
+        const id =
+          environment === "production"
+            ? "d-9a10"
+            : idempotencyKey === "release-45"
+              ? "d-5b22"
+              : "d-7f3a";
+        const created = DEPLOYMENTS[id].createdAt;
+        return Effect.succeed(
+          answer(
+            { id, environment, state: "accepted" },
+            { work: { id, createdAt: created, updatedAt: created } },
+          ),
+        );
+      },
+    ),
   },
   "deploys.get": {
     spec: declared({
       operation: "deploys.get",
       summary: "Show a deployment's state, or wait until it ends",
       effect: "read",
-      errors: [DeploymentExpired, DeploymentFailed, DeploymentIncomplete, DeploymentNotFound, DeploymentTimeout],
+      errors: [
+        DeploymentExpired,
+        DeploymentFailed,
+        DeploymentIncomplete,
+        DeploymentNotFound,
+        DeploymentTimeout,
+      ],
       maxBytes: 4096,
       examples: [{ id: "d-7f3a" }, { id: "d-7f3a", wait: true, timeout: "10m" }],
     }),
-    handler: run<{ readonly id: string; readonly wait?: boolean | undefined; readonly timeout: string }>((args, context) => {
+    handler: run<{
+      readonly id: string;
+      readonly wait?: boolean | undefined;
+      readonly timeout: string;
+    }>((args, context) => {
       const { id, wait, timeout } = args;
       if (world.deployStore === "down" && id === "d-7f3a")
-        return StoreUnavailable.fail({ message: "the deploy store did not answer", hint: { text: "try again in a few seconds" }, retryAfter: 5 });
-      if (world.deniedDeploys.has(id)) return DeploymentDenied.fail({ message: `this caller may not see ${id}` });
+        return StoreUnavailable.fail({
+          message: "the deploy store did not answer",
+          hint: { text: "try again in a few seconds" },
+          retryAfter: 5,
+        });
+      if (world.deniedDeploys.has(id))
+        return DeploymentDenied.fail({ message: `this caller may not see ${id}` });
       if (id === "d-9a10") {
         const data = { id, environment: "production", state: "failed" };
         const work = workOf(id, "failed", "2026-12-01T07:05:00Z");
@@ -508,7 +688,13 @@ export const acmeOperations = (world: AcmeWorld) => ({
               message: "the deployment failed: the health check timed out",
               data,
               work,
-              next: [{ operation: "deploys.history", arguments: { group: "production" }, reason: "the earlier deployments" }],
+              next: [
+                {
+                  operation: "deploys.history",
+                  arguments: { group: "production" },
+                  reason: "the earlier deployments",
+                },
+              ],
             })
           : Effect.succeed(answer(data, { work }));
       }
@@ -516,7 +702,12 @@ export const acmeOperations = (world: AcmeWorld) => ({
         const data = { id, environment: "staging", state: "cancelled" };
         const work = workOf(id, "cancelled", "2026-12-01T08:02:10Z");
         return wait === true
-          ? DeploymentIncomplete.fail({ message: "the deployment was cancelled while it ran", reason: "CANCELLED", data, work })
+          ? DeploymentIncomplete.fail({
+              message: "the deployment was cancelled while it ran",
+              reason: "CANCELLED",
+              data,
+              work,
+            })
           : Effect.succeed(answer(data, { work }));
       }
       if (id === "d-0001")
@@ -525,10 +716,23 @@ export const acmeOperations = (world: AcmeWorld) => ({
           field: "/id",
           hint: { text: "start a new deployment if it is still wanted" },
         });
-      if (id !== "d-7f3a") return DeploymentNotFound.fail({ message: `no deployment has the identifier ${id}`, field: "/id" });
+      if (id !== "d-7f3a")
+        return DeploymentNotFound.fail({
+          message: `no deployment has the identifier ${id}`,
+          field: "/id",
+        });
       const running = { id, environment: "staging", state: "running" };
-      const done = () => answer({ id, environment: "staging", state: "done" }, { work: workOf(id, "done", "2026-12-01T09:03:41Z") });
-      if (wait !== true) return Effect.succeed(world.deployEnded ? done() : answer(running, { work: workOf(id, "working", "2026-12-01T09:00:12Z") }));
+      const done = () =>
+        answer(
+          { id, environment: "staging", state: "done" },
+          { work: workOf(id, "done", "2026-12-01T09:03:41Z") },
+        );
+      if (wait !== true)
+        return Effect.succeed(
+          world.deployEnded
+            ? done()
+            : answer(running, { work: workOf(id, "working", "2026-12-01T09:00:12Z") }),
+        );
       // the wait reports the work's state when it starts and each time it changes
       context.progress("working");
       if (world.worker === "failed") {
@@ -558,7 +762,11 @@ export const acmeOperations = (world: AcmeWorld) => ({
       maxBytes: 4096,
       examples: [{ group: "production" }],
     }),
-    handler: run<unknown>(() => Effect.succeed({ deployments: [{ id: "d-7f3a", environment: "production", state: "succeeded" }] })),
+    handler: run<unknown>(() =>
+      Effect.succeed({
+        deployments: [{ id: "d-7f3a", environment: "production", state: "succeeded" }],
+      }),
+    ),
   },
   "filters.test": {
     spec: declared({
@@ -567,9 +775,16 @@ export const acmeOperations = (world: AcmeWorld) => ({
       effect: "read",
       on: "collection",
       maxBytes: 65536,
-      examples: [{ filter: { tag: "core" } }, { filter: false }, { filter: true, scope: { a: 1, b: 2 } }, { filter: true, weight: 1 }],
+      examples: [
+        { filter: { tag: "core" } },
+        { filter: false },
+        { filter: true, scope: { a: 1, b: 2 } },
+        { filter: true, weight: 1 },
+      ],
     }),
-    handler: run<{ readonly filter: unknown }>((args) => Effect.succeed({ matched: args.filter === false ? 0 : 5 })),
+    handler: run<{ readonly filter: unknown }>((args) =>
+      Effect.succeed({ matched: args.filter === false ? 0 : 5 }),
+    ),
   },
   lint: {
     spec: declared({
@@ -608,13 +823,17 @@ export const acmeOperations = (world: AcmeWorld) => ({
         }),
       },
       maxBytes: 4096,
-      examples: [{ team: "core", name: "Grace Hopper" }, { team: "core", name: "Grace Hopper", dryRun: true }],
+      examples: [
+        { team: "core", name: "Grace Hopper" },
+        { team: "core", name: "Grace Hopper", dryRun: true },
+      ],
     }),
     // an `id` in the request is the client-chosen identifier of a session that replaces this operation's document
     handler: run<{ readonly team: string; readonly name: string; readonly id?: string }>((args) =>
       args.team === "core"
         ? Effect.succeed({ id: args.id ?? "42", name: args.name, profile: null, tags: [] })
-        : TeamNotFound.fail({ message: `no team ${args.team}`, field: "/team" })),
+        : TeamNotFound.fail({ message: `no team ${args.team}`, field: "/team" }),
+    ),
   },
   "members.delete": {
     spec: declared({
@@ -634,10 +853,15 @@ export const acmeOperations = (world: AcmeWorld) => ({
               data: { id: args.id },
               effects: [
                 { action: "delete", target: "members/41.json", detail: "1 record" },
-                { action: "append", target: "audit/access.jsonl", detail: "one audit line for this deletion" },
+                {
+                  action: "append",
+                  target: "audit/access.jsonl",
+                  detail: "one audit line for this deletion",
+                },
               ],
               digest: DIGESTS[0] as string,
-              staleMessage: "the plan changed since the preview: the member was edited; nothing was deleted",
+              staleMessage:
+                "the plan changed since the preview: the member was edited; nothing was deleted",
             })
           : memberNotFound(args.id),
       commit: (_args: { readonly id: string }, plan: Plan<Data>): Effect.Effect<Data, Failure> =>
@@ -647,7 +871,8 @@ export const acmeOperations = (world: AcmeWorld) => ({
   "members.export": {
     spec: declared({
       operation: "members.export",
-      summary: "Export a team's members in the directory's paged envelope (records at /items/items)",
+      summary:
+        "Export a team's members in the directory's paged envelope (records at /items/items)",
       effect: "read",
       on: "collection",
       errors: [TeamNotFound],
@@ -657,9 +882,18 @@ export const acmeOperations = (world: AcmeWorld) => ({
     handler: run<{ readonly team: string }>((args) =>
       Effect.succeed(
         args.team === "core"
-          ? { items: { items: [{ id: "1", name: "Ada", email: "ada@example.org" }, { id: "2", name: "Grace", email: "grace@example.org" }], total: 2 } }
+          ? {
+              items: {
+                items: [
+                  { id: "1", name: "Ada", email: "ada@example.org" },
+                  { id: "2", name: "Grace", email: "grace@example.org" },
+                ],
+                total: 2,
+              },
+            }
           : null,
-      )),
+      ),
+    ),
   },
   "members.find": {
     spec: declared({
@@ -669,9 +903,14 @@ export const acmeOperations = (world: AcmeWorld) => ({
       on: "collection",
       errors: [TeamNotFound],
       maxBytes: 4096,
-      examples: [{ team: "core", name: "Ada Lovelace" }, { team: "core", name: "Ada" }],
+      examples: [
+        { team: "core", name: "Ada Lovelace" },
+        { team: "core", name: "Ada" },
+      ],
     }),
-    handler: run<{ readonly name: string }>((args) => Effect.succeed({ members: args.name.startsWith("Ada") ? [{ id: "1", name: "Ada" }] : [] })),
+    handler: run<{ readonly name: string }>((args) =>
+      Effect.succeed({ members: args.name.startsWith("Ada") ? [{ id: "1", name: "Ada" }] : [] }),
+    ),
   },
   "members.get": {
     spec: declared({
@@ -680,15 +919,29 @@ export const acmeOperations = (world: AcmeWorld) => ({
       effect: "read",
       errors: [MemberNotFound],
       maxBytes: 4096,
-      examples: [{ id: "7" }, { id: "7", include: { owners: {} } }, { id: "7", include: { owners: { fields: ["name"] } } }, { id: "9007199254740991" }],
+      examples: [
+        { id: "7" },
+        { id: "7", include: { owners: {} } },
+        { id: "7", include: { owners: { fields: ["name"] } } },
+        { id: "9007199254740991" },
+      ],
     }),
     handler: run<{ readonly id: string }>((args, context) => {
-      if (args.id === "7") return Effect.succeed(context.request["fields"] === undefined ? MEMBER_7 : { ...MEMBER_7, ...MEMBER_7_DIRECTORY });
+      if (args.id === "7")
+        return Effect.succeed(
+          context.request["fields"] === undefined
+            ? MEMBER_7
+            : { ...MEMBER_7, ...MEMBER_7_DIRECTORY },
+        );
       if (args.id === "3")
         return Effect.succeed(
           answer(
             { id: "3", name: "Alan", profile: null, tags: [], owners: [] },
-            { warnings: [MemberArchived.warn("member 3 was archived; the report shows it as it was", "/id")] },
+            {
+              warnings: [
+                MemberArchived.warn("member 3 was archived; the report shows it as it was", "/id"),
+              ],
+            },
           ),
         );
       return memberNotFound(args.id);
@@ -713,34 +966,62 @@ export const acmeOperations = (world: AcmeWorld) => ({
           include: { owners: { fields: ["email"] } },
         },
         { team: "core", all: true },
-        { team: "core", where: { $or: [{ "profile.timezone": "UTC" }, { $not: { active: true } }] } },
+        {
+          team: "core",
+          where: { $or: [{ "profile.timezone": "UTC" }, { $not: { active: true } }] },
+        },
       ],
     }),
-    handler: run<{ readonly team: string; readonly limit: number; readonly cursor?: string | undefined; readonly all?: boolean | undefined }>(
-      (args) => {
-        const paged = args.team === "core" ? page("member", CORE_MEMBERS, args) : args.cursor === undefined ? page("member", [], args) : undefined;
-        if (paged === undefined)
-          return CoreErrors.CURSOR_INVALID.fail({
-            message: args.team === "core" ? "the cursor was not printed by members.list" : "the cursor was printed for another team",
-            reason: args.team === "core" ? "FOREIGN" : "ARGUMENTS_CHANGED",
-            field: "/cursor",
-            hint: { text: "start again from the first page", operation: "members.list", arguments: { team: args.team } },
-            next: [{ operation: "members.list", arguments: { team: args.team }, reason: "the first page" }],
-          });
-        const first = paged.slice[0];
-        return Effect.succeed(
-          answer(
-            { items: paged.slice },
-            {
-              page: paged.page,
-              ...(paged.offset === 0 && first !== undefined
-                ? { next: [{ operation: "members.get", arguments: { id: first.id }, reason: "the first member in full" }] }
-                : {}),
-            },
-          ),
-        );
-      },
-    ),
+    handler: run<{
+      readonly team: string;
+      readonly limit: number;
+      readonly cursor?: string | undefined;
+      readonly all?: boolean | undefined;
+    }>((args) => {
+      const paged =
+        args.team === "core"
+          ? page("member", CORE_MEMBERS, args)
+          : args.cursor === undefined
+            ? page("member", [], args)
+            : undefined;
+      if (paged === undefined)
+        return CoreErrors.CURSOR_INVALID.fail({
+          message:
+            args.team === "core"
+              ? "the cursor was not printed by members.list"
+              : "the cursor was printed for another team",
+          reason: args.team === "core" ? "FOREIGN" : "ARGUMENTS_CHANGED",
+          field: "/cursor",
+          hint: {
+            text: "start again from the first page",
+            operation: "members.list",
+            arguments: { team: args.team },
+          },
+          next: [
+            { operation: "members.list", arguments: { team: args.team }, reason: "the first page" },
+          ],
+        });
+      const first = paged.slice[0];
+      return Effect.succeed(
+        answer(
+          { items: paged.slice },
+          {
+            page: paged.page,
+            ...(paged.offset === 0 && first !== undefined
+              ? {
+                  next: [
+                    {
+                      operation: "members.get",
+                      arguments: { id: first.id },
+                      reason: "the first member in full",
+                    },
+                  ],
+                }
+              : {}),
+          },
+        ),
+      );
+    }),
   },
   "members.purge": {
     spec: declared({
@@ -755,14 +1036,21 @@ export const acmeOperations = (world: AcmeWorld) => ({
       examples: [{ team: "core", before: "2020-01-01" }],
     }),
     handler: {
-      plan: (args: { readonly team: string; readonly before: string }): Effect.Effect<Plan<Data>, Failure> =>
+      plan: (args: {
+        readonly team: string;
+        readonly before: string;
+      }): Effect.Effect<Plan<Data>, Failure> =>
         Effect.succeed({
           data: { team: args.team, before: args.before },
           effects: purgeEffects(world.purges),
           digest: DIGESTS[Math.min(world.purges, 1)] as string,
-          staleMessage: "the plan changed since the preview: 3 more records match; nothing was deleted",
+          staleMessage:
+            "the plan changed since the preview: 3 more records match; nothing was deleted",
         }),
-      commit: (args: { readonly team: string; readonly before: string }, plan: Plan<Data>): Effect.Effect<Data, Failure> =>
+      commit: (
+        args: { readonly team: string; readonly before: string },
+        plan: Plan<Data>,
+      ): Effect.Effect<Data, Failure> =>
         Effect.sync(() => {
           world.purges += 1;
           return { team: args.team, before: args.before, effects: plan.effects, deleted: 800 };
@@ -772,19 +1060,23 @@ export const acmeOperations = (world: AcmeWorld) => ({
   "members.roster": {
     spec: declared({
       operation: "members.roster",
-      summary: "Print a team's roster as published to the directory (records under the key member/list)",
+      summary:
+        "Print a team's roster as published to the directory (records under the key member/list)",
       effect: "read",
       on: "collection",
       errors: [TeamNotFound],
       maxBytes: 4096,
       examples: [{ team: "core" }, { team: "core", fields: ["email"] }],
     }),
-    handler: run<unknown>(() => Effect.succeed({ "member/list": [{ id: "1", name: "Ada", email: "ada@example.org" }] })),
+    handler: run<unknown>(() =>
+      Effect.succeed({ "member/list": [{ id: "1", name: "Ada", email: "ada@example.org" }] }),
+    ),
   },
   "members.select": {
     spec: declared({
       operation: "members.select",
-      summary: "List the members of a team that carry every given tag and hold one of the given roles",
+      summary:
+        "List the members of a team that carry every given tag and hold one of the given roles",
       effect: "read",
       on: "collection",
       errors: [TeamNotFound],
@@ -797,8 +1089,11 @@ export const acmeOperations = (world: AcmeWorld) => ({
     }),
     handler: run<{ readonly tag: ReadonlyArray<string> }>((args) =>
       Effect.succeed({
-        members: args.tag.every((tag) => ["lead", "oncall"].includes(tag)) ? [{ id: "1", name: "Ada", tags: ["lead", "oncall"], role: "owner" }] : [],
-      })),
+        members: args.tag.every((tag) => ["lead", "oncall"].includes(tag))
+          ? [{ id: "1", name: "Ada", tags: ["lead", "oncall"], role: "owner" }]
+          : [],
+      }),
+    ),
   },
   "members.tag": {
     spec: declared({
@@ -813,7 +1108,11 @@ export const acmeOperations = (world: AcmeWorld) => ({
     }),
     handler: run<{ readonly id: string; readonly tag: string }>((args) => {
       const tags = world.tagged.get(args.id);
-      if (tags === undefined) return MemberNotFound.fail({ message: `no member has id ${args.id}`, reason: "NEVER_EXISTED" });
+      if (tags === undefined)
+        return MemberNotFound.fail({
+          message: `no member has id ${args.id}`,
+          reason: "NEVER_EXISTED",
+        });
       const unchanged = tags.includes(args.tag);
       const next = unchanged ? tags : [...tags, args.tag];
       world.tagged.set(args.id, next);
@@ -843,20 +1142,33 @@ export const acmeOperations = (world: AcmeWorld) => ({
       effect: "write",
       on: "item",
       idempotency: "replay-safe",
-      effectNote: "appends one entry to the page's label history, none when every label is there already; never rewrites an entry",
+      effectNote:
+        "appends one entry to the page's label history, none when every label is there already; never rewrites an entry",
       errors: [PageNotFound, StoreUnavailable],
       maxBytes: 1048576,
       examples: [
-        { id: "getting-started", label: ["topic:setup", "status:draft"], reason: "First draft of the setup guide" },
+        {
+          id: "getting-started",
+          label: ["topic:setup", "status:draft"],
+          reason: "First draft of the setup guide",
+        },
         { id: "getting-started", label: ["status:draft"] },
       ],
       extensions: { "x-acme": { needsLogin: false } },
     }),
-    handler: run<{ readonly id: string; readonly label: ReadonlyArray<string>; readonly dryRun?: boolean | undefined }>((args) => {
+    handler: run<{
+      readonly id: string;
+      readonly label: ReadonlyArray<string>;
+      readonly dryRun?: boolean | undefined;
+    }>((args) => {
       if (args.id !== "getting-started") return pageNotFound(args.id, "/id");
       return args.dryRun === true
         ? Effect.succeed({ id: args.id, labels: args.label, changed: true })
-        : StoreUnavailable.fail({ message: "the page store did not answer", hint: { text: "try again in a few seconds" }, retryAfter: 5 });
+        : StoreUnavailable.fail({
+            message: "the page store did not answer",
+            hint: { text: "try again in a few seconds" },
+            retryAfter: 5,
+          });
     }),
   },
   "pages.recent": {
@@ -871,7 +1183,13 @@ export const acmeOperations = (world: AcmeWorld) => ({
     handler: run<unknown>(() => Effect.succeed({ pages: ["getting-started"] })),
   },
   "quota.get": {
-    spec: declared({ operation: "quota.get", summary: "Show the team's request quota", effect: "read", maxBytes: 4096, examples: [{}] }),
+    spec: declared({
+      operation: "quota.get",
+      summary: "Show the team's request quota",
+      effect: "read",
+      maxBytes: 4096,
+      examples: [{}],
+    }),
     handler: run<unknown>(() => Effect.succeed({ limit: 1000, used: 120 })),
   },
   "users.list": {
@@ -883,14 +1201,22 @@ export const acmeOperations = (world: AcmeWorld) => ({
       maxBytes: 4096,
       examples: [{}, { limit: 2, where: { name: { $startsWith: "G" } }, sort: ["name"] }],
     }),
-    handler: run<{ readonly limit: number; readonly cursor?: string | undefined; readonly all?: boolean | undefined }>((args) => {
+    handler: run<{
+      readonly limit: number;
+      readonly cursor?: string | undefined;
+      readonly all?: boolean | undefined;
+    }>((args) => {
       const paged = page("user", USERS, args);
       return paged === undefined
         ? CoreErrors.CURSOR_INVALID.fail({
             message: "the cursor was not printed by users.list",
             reason: "FOREIGN",
             field: "/cursor",
-            hint: { text: "start again from the first page", operation: "users.list", arguments: {} },
+            hint: {
+              text: "start again from the first page",
+              operation: "users.list",
+              arguments: {},
+            },
           })
         : Effect.succeed(answer({ items: paged.slice }, { page: paged.page }));
     }),
@@ -906,7 +1232,9 @@ export const acmeTool = (
   idempotency: IdempotencyStore = memoryIdempotencyStore(),
   collections: typeof ACME_COLLECTIONS = ACME_COLLECTIONS,
 ): Tool => {
-  const byId = new Map(operations.map((operation) => [operation.spec.operation as string, operation]));
+  const byId = new Map(
+    operations.map((operation) => [operation.spec.operation as string, operation]),
+  );
   const at = (id: string): AnyOperation => {
     const operation = byId.get(id);
     if (operation === undefined) throw new Error(`acme has no operation ${id}`);
@@ -919,8 +1247,29 @@ export const acmeTool = (
     surface: "v1",
     collections,
     operations: [
-      ...["build", "comments.create", "comments.list", "deploys.create", "deploys.get", "deploys.history", "filters.test", "lint"].map(at),
-      ...["create", "delete", "export", "find", "get", "list", "purge", "roster", "select", "tag", "update"].map((verb) => at(`members.${verb}`)),
+      ...[
+        "build",
+        "comments.create",
+        "comments.list",
+        "deploys.create",
+        "deploys.get",
+        "deploys.history",
+        "filters.test",
+        "lint",
+      ].map(at),
+      ...[
+        "create",
+        "delete",
+        "export",
+        "find",
+        "get",
+        "list",
+        "purge",
+        "roster",
+        "select",
+        "tag",
+        "update",
+      ].map((verb) => at(`members.${verb}`)),
       ...["pages.label", "pages.recent", "quota.get"].map(at),
       builtin.schema,
       builtin.skillsGet,
@@ -929,8 +1278,16 @@ export const acmeTool = (
     ],
     warnings: [MemberArchived, TeamSizeEstimated],
     guides: [
-      { id: "acme", description: "How to read acme's answers and find its operations", text: GUIDE },
-      { id: "deploy", description: "How to deploy to an environment and follow the deployment", text: DEPLOY_GUIDE },
+      {
+        id: "acme",
+        description: "How to read acme's answers and find its operations",
+        text: GUIDE,
+      },
+      {
+        id: "deploy",
+        description: "How to deploy to an environment and follow the deployment",
+        text: DEPLOY_GUIDE,
+      },
     ],
     schemaExample: "members.list",
     idempotency,

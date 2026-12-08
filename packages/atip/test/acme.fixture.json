@@ -1,43 +1,62 @@
 {
   "timeoutSeconds": 20,
-  "probe": {"operation": "members.list", "arguments": {"team": "core"}},
+  "probe": { "operation": "members.list", "arguments": { "team": "core" } },
   "registry": "from-schema",
   "serve": {
     "http": {
       "argv": ["http"],
-      "credentials": {"authorization": "Bearer example-token"},
+      "credentials": { "authorization": "Bearer example-token" },
       "open": ["schema", "skills.list", "skills.get"]
     },
-    "mcp": {"argv": ["mcp"]}
+    "mcp": { "argv": ["mcp"] }
   },
   "operations": {
     "members.list": {
-      "ok": [{"operation": "members.list", "arguments": {"team": "core"}}],
-      "paged": [{"operation": "members.list", "arguments": {"team": "core", "limit": 1}}]
+      "ok": [{ "operation": "members.list", "arguments": { "team": "core" } }],
+      "paged": [{ "operation": "members.list", "arguments": { "team": "core", "limit": 1 } }]
     },
     "members.get": {
-      "ok": [{"operation": "members.get", "arguments": {"id": "7"}}]
+      "ok": [{ "operation": "members.get", "arguments": { "id": "7" } }]
     },
     "members.purge": {
-      "preview": [{"operation": "members.purge", "arguments": {"team": "core", "before": "2020-01-01"}}]
+      "preview": [
+        { "operation": "members.purge", "arguments": { "team": "core", "before": "2020-01-01" } }
+      ]
     },
     "build": {
-      "ok": [{"operation": "build", "arguments": {"verbose": 1}}]
+      "ok": [{ "operation": "build", "arguments": { "verbose": 1 } }]
     },
     "pages.label": {
-      "ok": [{"operation": "pages.label", "arguments": {"id": "getting-started", "label": ["status:draft"], "dryRun": true}}]
+      "ok": [
+        {
+          "operation": "pages.label",
+          "arguments": { "id": "getting-started", "label": ["status:draft"], "dryRun": true }
+        }
+      ]
     },
     "members.tag": {
-      "ok": [{"operation": "members.tag", "arguments": {"id": "7", "tag": "core"}}],
-      "batchFailsAt": [{"input": [{"id": "7", "tag": "core"}, {"id": "99", "tag": "core"}, {"id": "8", "tag": "ops"}], "index": 1}]
+      "ok": [{ "operation": "members.tag", "arguments": { "id": "7", "tag": "core" } }],
+      "batchFailsAt": [
+        {
+          "input": [
+            { "id": "7", "tag": "core" },
+            { "id": "99", "tag": "core" },
+            { "id": "8", "tag": "ops" }
+          ],
+          "index": 1
+        }
+      ]
     },
     "deploys.create": {
       "async": {
-        "start": {"operation": "deploys.create", "arguments": {"environment": "staging", "idempotencyKey": "release-42"}},
+        "start": {
+          "operation": "deploys.create",
+          "arguments": { "environment": "staging", "idempotencyKey": "release-42" }
+        },
         "worker": "ACME_WORKER",
         "outcomes": ["done", "failed", "timeout"]
       }
     }
   },
-  "search": [{"query": "list the members of a team", "expect": "members.list"}]
+  "search": [{ "query": "list the members of a team", "expect": "members.list" }]
 }

@@ -5,7 +5,16 @@
  * for reserved, shared, `path` and `json` arguments are in `zod.ts` and `effect.ts`.
  */
 import type { Effect } from "effect";
-import { type AnyDefinedError, type CoreFailure, conditionOf, type FailureOf, isCoreCode, type Step, type Warning, type WorkState } from "./codes.ts";
+import {
+  type AnyDefinedError,
+  type CoreFailure,
+  conditionOf,
+  type FailureOf,
+  isCoreCode,
+  type Step,
+  type Warning,
+  type WorkState,
+} from "./codes.ts";
 import type { FieldsDeclaration } from "./fields.ts";
 import type { Json, JsonObject, JsonSchema } from "./json.ts";
 import {
@@ -73,7 +82,15 @@ export interface ArgumentDocument {
  * answers `PLAN_STALE` or `CURSOR_INVALID` (ATIP-0019 4.1).
  */
 export const RESERVED: Readonly<
-  Record<string, { readonly valueType: ValueType; readonly repeatable?: true; readonly domain?: JsonObject; readonly control: boolean }>
+  Record<
+    string,
+    {
+      readonly valueType: ValueType;
+      readonly repeatable?: true;
+      readonly domain?: JsonObject;
+      readonly control: boolean;
+    }
+  >
 > = {
   id: { valueType: "string", domain: { pattern: ID_PATTERN }, control: false },
   parent: { valueType: "string", domain: { pattern: ID_PATTERN }, control: false },
@@ -87,12 +104,23 @@ export const RESERVED: Readonly<
   all: { valueType: "boolean", control: true },
   fields: { valueType: "string", repeatable: true, control: true },
   dryRun: { valueType: "boolean", control: false },
-  idempotencyKey: { valueType: "string", domain: { pattern: IDEMPOTENCY_KEY_PATTERN }, control: false },
+  idempotencyKey: {
+    valueType: "string",
+    domain: { pattern: IDEMPOTENCY_KEY_PATTERN },
+    control: false,
+  },
   wait: { valueType: "boolean", control: false },
   timeout: { valueType: "string", control: false },
 };
 
-export const CONTROL_ARGUMENTS = ["commit", "planDigest", "limit", "cursor", "all", "fields"] as const;
+export const CONTROL_ARGUMENTS = [
+  "commit",
+  "planDigest",
+  "limit",
+  "cursor",
+  "all",
+  "fields",
+] as const;
 
 /** The argument object a reserved argument named by string stands for (no `help`: ATIP-0019 3.1). */
 export const reservedDocument = (name: string): Omit<ArgumentDocument, "help"> => {
@@ -100,7 +128,9 @@ export const reservedDocument = (name: string): Omit<ArgumentDocument, "help"> =
   if (row === undefined) throw new Error(`${name} is no reserved argument`);
   return {
     name,
-    ...(row.valueType === "string" ? {} : { valueType: row.valueType as Exclude<ValueType, "string"> }),
+    ...(row.valueType === "string"
+      ? {}
+      : { valueType: row.valueType as Exclude<ValueType, "string"> }),
     ...(row.repeatable ? { repeatable: true as const } : {}),
     ...(row.domain === undefined ? {} : { domain: row.domain }),
   };
@@ -119,7 +149,10 @@ export interface ReportOutput<S extends OutputSchema = OutputSchema> {
 }
 
 /** A stream output (ATIP-0045 1): the `end` result's schema and the schema of each event. */
-export interface StreamOutput<S extends OutputSchema = OutputSchema, V extends OutputSchema = OutputSchema> {
+export interface StreamOutput<
+  S extends OutputSchema = OutputSchema,
+  V extends OutputSchema = OutputSchema,
+> {
   readonly kind: "stream";
   readonly name: string;
   readonly schema: S;
@@ -170,12 +203,8 @@ export const artifact = <S extends OutputSchema>(
 /** The data type of a list of outputs. */
 export type OutputData<O extends ReadonlyArray<AnyOutput>> = DataOf<O[number]["schema"]>;
 /** The event type of a list of outputs. */
-export type EventData<O extends ReadonlyArray<AnyOutput>> = Extract<O[number], StreamOutput> extends StreamOutput<
-  OutputSchema,
-  infer V
->
-  ? DataOf<V>
-  : never;
+export type EventData<O extends ReadonlyArray<AnyOutput>> =
+  Extract<O[number], StreamOutput> extends StreamOutput<OutputSchema, infer V> ? DataOf<V> : never;
 
 // ---------------------------------------------------------------------------------------------------- constraints
 
@@ -208,12 +237,20 @@ const group =
 export const atLeastOne = group("atLeastOne");
 export const exactlyOne = group("exactlyOne");
 export const atMostOne = group("atMostOne");
-export const requires = (name: string, require: ReadonlyArray<string>, values?: ReadonlyArray<Json>): Constraint => ({
+export const requires = (
+  name: string,
+  require: ReadonlyArray<string>,
+  values?: ReadonlyArray<Json>,
+): Constraint => ({
   rule: "requires",
   if: values === undefined ? { name } : { name, in: values },
   require,
 });
-export const forbids = (name: string, forbid: ReadonlyArray<string>, values?: ReadonlyArray<Json>): Constraint => ({
+export const forbids = (
+  name: string,
+  forbid: ReadonlyArray<string>,
+  values?: ReadonlyArray<Json>,
+): Constraint => ({
   rule: "forbids",
   if: values === undefined ? { name } : { name, in: values },
   forbid,
@@ -229,7 +266,9 @@ export interface Validator<Args> {
   readonly error: AnyDefinedError;
   readonly description: string;
   readonly rejects: ReadonlyArray<JsonObject>;
-  readonly check: (args: Args) => { readonly message: string; readonly reason?: string; readonly field?: string } | undefined;
+  readonly check: (
+    args: Args,
+  ) => { readonly message: string; readonly reason?: string; readonly field?: string } | undefined;
 }
 
 // ---------------------------------------------------------------------------------------------------- answers
@@ -239,13 +278,28 @@ export interface AnswerExtras {
   readonly next?: ReadonlyArray<Step>;
   readonly warnings?: ReadonlyArray<Warning>;
   /** A paged answer (ATIP-0028 1): the step to the next page is added from `nextCursor`. */
-  readonly page?: { readonly returned: number; readonly nextCursor?: string; readonly total?: number };
+  readonly page?: {
+    readonly returned: number;
+    readonly nextCursor?: string;
+    readonly total?: number;
+  };
   /**
    * Accepted work (ATIP-0044 1.1) or a monitor's work (ATIP-0044 1.2), with its RFC 3339 `createdAt` and `updatedAt`; a start answer's
    * state is always `working`.
    */
-  readonly work?: { readonly id: string; readonly state?: WorkState; readonly createdAt: string; readonly updatedAt: string };
-  readonly truncated?: { readonly path: string; readonly kept: number; readonly total?: number; readonly bytes?: number; readonly maxBytes?: number };
+  readonly work?: {
+    readonly id: string;
+    readonly state?: WorkState;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+  };
+  readonly truncated?: {
+    readonly path: string;
+    readonly kept: number;
+    readonly total?: number;
+    readonly bytes?: number;
+    readonly maxBytes?: number;
+  };
   readonly coverage?: Json;
   /** The output `data` follows when the operation declares several (ATIP-0001 1.5 `output`). */
   readonly output?: string;
@@ -262,7 +316,8 @@ export class Answer<D = unknown> {
 }
 
 /** `data` with `meta` members: next steps, warnings, a page, accepted work. */
-export const answer = <D>(data: D, extras: AnswerExtras = {}): Answer<D> => new Answer(data, extras);
+export const answer = <D>(data: D, extras: AnswerExtras = {}): Answer<D> =>
+  new Answer(data, extras);
 
 // ---------------------------------------------------------------------------------------------------- handlers
 
@@ -317,7 +372,10 @@ export interface DestructiveHandler<Args, D, F> {
     args: Args,
     plan: Plan<D>,
     context: OperationContext,
-  ) => Effect.Effect<Unset<D, "committed" | "planDigest"> | Answer<Unset<D, "committed" | "planDigest">>, F>;
+  ) => Effect.Effect<
+    Unset<D, "committed" | "planDigest"> | Answer<Unset<D, "committed" | "planDigest">>,
+    F
+  >;
 }
 
 /**
@@ -378,7 +436,12 @@ export interface OperationSpec<
   /** Named schemas the output schemas refer to as `#/schemas/<Name>` (JSON Schema outputs). */
   readonly schemas?: Readonly<Record<string, JsonSchema>>;
   /** A CLI batch (ATIP-0047 2): its report output and the most items one batch takes. */
-  readonly batch?: { readonly name: string; readonly schema: OutputSchema; readonly when?: string; readonly maxItems: number };
+  readonly batch?: {
+    readonly name: string;
+    readonly schema: OutputSchema;
+    readonly when?: string;
+    readonly maxItems: number;
+  };
   /** `input.maxBytes` (ATIP-0022 5.1), default 65536. */
   readonly maxBytes?: number;
   readonly examples: ReadonlyArray<JsonObject>;
@@ -393,13 +456,20 @@ export interface OperationSpec<
    * `context.context` in the handler, and is part of a key's scope (ATIP-0043 1 step 1): one key in two contexts is two
    * keys. A failure refuses the request before the handler runs. Only a resolver gives an answer `meta.context`.
    */
-  readonly context?: (args: ArgumentsOf<I>, request: ContextRequest) => Effect.Effect<JsonObject, FailureOf<E> | CoreFailure>;
+  readonly context?: (
+    args: ArgumentsOf<I>,
+    request: ContextRequest,
+  ) => Effect.Effect<JsonObject, FailureOf<E> | CoreFailure>;
   /**
    * A repeat of a key whose first request ended with an unknown outcome (ATIP-0043 1 step 5). Required of an operation
    * that takes `idempotencyKey` unless it is `replay-safe` (or `read`): such an operation needs no reconciler, because
    * running it again is safe, and a repeat after an unknown outcome runs it again.
    */
-  readonly reconciliation?: Reconciliation<ArgumentsOf<I>, OutputData<O>, FailureOf<E> | CoreFailure>;
+  readonly reconciliation?: Reconciliation<
+    ArgumentsOf<I>,
+    OutputData<O>,
+    FailureOf<E> | CoreFailure
+  >;
 }
 
 /** A defined operation. */
@@ -450,17 +520,26 @@ export function defineOperation<
 ): Operation<I, O, E> {
   const id = spec.operation;
   if (!OPERATION_ID.test(id) || id.length > 64)
-    throw new Error(`${id}: an operation id is [collection "."] verb, kebab-case words, at most 64 characters (ATIP-0018 1.1)`);
+    throw new Error(
+      `${id}: an operation id is [collection "."] verb, kebab-case words, at most 64 characters (ATIP-0018 1.1)`,
+    );
   const { collection, verb } = splitId(id);
   if (id === "schema" || id === "skills" || collection === "schema" || collection === "skills")
-    throw new Error(`${id}: schema and skills are the package's own operation and collection (ATIP-0018 1.3 R5)`);
+    throw new Error(
+      `${id}: schema and skills are the package's own operation and collection (ATIP-0018 1.3 R5)`,
+    );
   if (id === "atip" || collection === "atip")
-    throw new Error(`${id}: no operation is named atip and none is in a collection named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`);
+    throw new Error(
+      `${id}: no operation is named atip and none is in a collection named atip: the components atip.* of the derived OpenAPI document are the contract's (ATIP-0052 1.1 item 5)`,
+    );
   const standard = collection !== undefined && STANDARD_VERBS.includes(verb);
   if (collection === undefined || standard) {
-    if (spec.on !== undefined) throw new Error(`${id}: on is declared only by an action of a collection (ATIP-0018 1.5)`);
+    if (spec.on !== undefined)
+      throw new Error(`${id}: on is declared only by an action of a collection (ATIP-0018 1.5)`);
   } else if (spec.on !== "collection" && spec.on !== "item")
-    throw new Error(`${id}: an action of a collection declares on: "collection" or on: "item" (ATIP-0018 1.5)`);
+    throw new Error(
+      `${id}: an action of a collection declares on: "collection" or on: "item" (ATIP-0018 1.5)`,
+    );
   if (standard) {
     const allowed: Readonly<Record<string, ReadonlyArray<Effect_>>> = {
       list: ["read"],
@@ -471,33 +550,51 @@ export function defineOperation<
     };
     if (!(allowed[verb] ?? []).includes(spec.effect))
       throw new Error(`${id}: ${verb} is ${(allowed[verb] ?? []).join(" or ")} (ATIP-0018 1.5)`);
-    if (verb === "delete" && spec.idempotency === "appends") throw new Error(`${id}: a delete is never appends (ATIP-0008 3)`);
+    if (verb === "delete" && spec.idempotency === "appends")
+      throw new Error(`${id}: a delete is never appends (ATIP-0008 3)`);
   }
   if ((spec.effect === "read") !== (spec.idempotency === undefined))
-    throw new Error(`${id}: idempotency is declared exactly by write and destructive operations (ATIP-0008 3)`);
+    throw new Error(
+      `${id}: idempotency is declared exactly by write and destructive operations (ATIP-0008 3)`,
+    );
   if ((spec.effect === "destructive") !== (typeof handler === "object"))
     throw new Error(`${id}: a destructive operation takes { plan, commit }, any other one handler`);
   const names = inputNames(spec.input);
   if (spec.effect === "destructive" && (!names.includes("commit") || !names.includes("planDigest")))
     throw new Error(`${id}: a destructive operation takes commit and planDigest (ATIP-0041 1.1)`);
   if (names.includes("dryRun") && (spec.effect !== "write" || verb === "delete"))
-    throw new Error(`${id}: dryRun is declared only by a write operation whose request has a body, never by delete (ATIP-0042 1)`);
+    throw new Error(
+      `${id}: dryRun is declared only by a write operation whose request has a body, never by delete (ATIP-0042 1)`,
+    );
   if (verb === "delete" && collection !== undefined) {
-    const extra = names.find((name) => !["id", "parent", "commit", "planDigest", "idempotencyKey"].includes(name));
-    if (extra !== undefined) throw new Error(`${id}: delete takes no argument ${extra} (ATIP-0018 1.5)`);
+    const extra = names.find(
+      (name) => !["id", "parent", "commit", "planDigest", "idempotencyKey"].includes(name),
+    );
+    if (extra !== undefined)
+      throw new Error(`${id}: delete takes no argument ${extra} (ATIP-0018 1.5)`);
   }
-  if (spec.outputs.length === 0) throw new Error(`${spec.operation}: an operation has at least one output`);
-  if (spec.examples.length === 0) throw new Error(`${spec.operation}: an operation has at least one example (ATIP-0022 5.1)`);
+  if (spec.outputs.length === 0)
+    throw new Error(`${spec.operation}: an operation has at least one output`);
+  if (spec.examples.length === 0)
+    throw new Error(`${spec.operation}: an operation has at least one example (ATIP-0022 5.1)`);
   if (spec.outputs.filter((output) => output.kind === "stream").length > 1)
     throw new Error(`${spec.operation}: at most one stream output (ATIP-0022 5.3)`);
   if (spec.outputs.some((output) => output.kind === "stream") && names.includes("idempotencyKey"))
-    throw new Error(`${spec.operation}: this package replays no stream; a stream operation takes no idempotencyKey`);
+    throw new Error(
+      `${spec.operation}: this package replays no stream; a stream operation takes no idempotencyKey`,
+    );
   if (spec.batch !== undefined && spec.effect === "destructive")
     throw new Error(`${spec.operation}: a destructive operation takes no batch (ATIP-0047 2.1)`);
   const keyed = names.includes("idempotencyKey");
   if (spec.reconciliation !== undefined) {
-    if (!keyed) throw new Error(`${spec.operation}: reconciliation is for an operation that takes idempotencyKey (ATIP-0043 1)`);
-    if (isCoreCode(spec.reconciliation.error.code) || conditionOf(spec.reconciliation.error.code) !== "REQUIRED")
+    if (!keyed)
+      throw new Error(
+        `${spec.operation}: reconciliation is for an operation that takes idempotencyKey (ATIP-0043 1)`,
+      );
+    if (
+      isCoreCode(spec.reconciliation.error.code) ||
+      conditionOf(spec.reconciliation.error.code) !== "REQUIRED"
+    )
       throw new Error(
         `${spec.operation}: reconciliation.error ${spec.reconciliation.error.code} is a code of the tool's own whose condition is REQUIRED, such as RECONCILIATION_REQUIRED, never a core code (ATIP-0043 1 step 5)`,
       );
