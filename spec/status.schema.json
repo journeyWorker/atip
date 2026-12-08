@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/atip/spec/status.schema.json",
   "title": "The status of a repository: spec/status.json, the input of the page spec/STATUS.md",
-  "description": "Owned by effectrum; atip and pelago pin a copy by commit. A collector writes the document, a renderer turns it into a page and a checker recomputes it. `canon` holds what only the canon command knows, with the digest of the inputs that section was made from. `repository` holds what every machine recomputes from the files of the repository and the `canon` section. A member whose name starts with `x-` is the extension of one repository: the schema and the renderers of the others ignore it. The schema asks only for what every repository shares; a collector keeps its own rows richer and its own tests check them. The `schemaVersion` goes up only when a document that was valid under the old schema stops being valid or a member changes its meaning; an optional member or a description does not raise it, so a copy pinned by commit stays true.",
+  "description": "atip's schema of its status document. A collector writes the document, a renderer turns it into a page and a checker recomputes it. `canon` holds what only the canon command knows, with the digest of the inputs that section was made from. `repository` holds what every machine recomputes from the files of the repository and the `canon` section. A member whose name starts with `x-` is the extension of one repository: the schema and the renderers of the others ignore it. The schema asks only for what every repository shares; a collector keeps its own rows richer and its own tests check them. The `schemaVersion` goes up only when a document that was valid under the old schema stops being valid or a member changes its meaning; an optional member or a description does not raise it, so a reader of the old version stays right.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -15,6 +16,10 @@
     }
   },
   "properties": {
+    "$schema": {
+      "const": "status.schema.json",
+      "description": "The schema of the document, relative to it: `status.schema.json`."
+    },
     "schemaVersion": {
       "type": "integer",
       "const": 3,
@@ -132,7 +137,7 @@
         },
         "inputsDigest": {
           "$ref": "#/$defs/digest",
-          "description": "The sha256 of the sorted lines `<sha256 of the file>  <path>` over the inputs of this section that a checker cannot recompute: the files the canon command reads. Each repository's generator prints its own list (effectrum: `map inputs --side canon`); the default is `canon.yaml` and every file under `.canon/` that `git ls-files --cached --others --exclude-standard` lists, except `.canon/archive/` and `.canon/artifacts/`. A checker without canon recomputes the digest over its own list and compares, so a stale section is seen."
+          "description": "The sha256 of the sorted lines `<sha256 of the file>  <path>` over the inputs of this section that a checker cannot recompute: the files the canon command reads. Each repository's generator prints its own list; the default is `canon.yaml` and every file under `.canon/` that `git ls-files --cached --others --exclude-standard` lists, except `.canon/archive/` and `.canon/artifacts/`. A checker without canon recomputes the digest over its own list and compares, so a stale section is seen."
         },
         "subjects": {
           "type": "array",
@@ -211,7 +216,7 @@
                         "null"
                       ],
                       "minimum": 1,
-                      "description": "The number of the guillotine ticket that approved the brief, null when none did."
+                      "description": "The number of the decision ticket that approved the brief, null when none did."
                     },
                     "approvedAt": {
                       "type": [
@@ -409,7 +414,7 @@
         "kind": {
           "type": "string",
           "minLength": 1,
-          "description": "What the row is: effectrum writes `spec` and `package`, another repository names its own kinds."
+          "description": "What the row is: atip writes `spec` and `package`; another repository names its own kinds."
         },
         "id": {
           "type": "string",
@@ -480,11 +485,11 @@
               "type": "null"
             }
           ],
-          "description": "How the row was seen to be used: `workspace-dependency` an app reaches it through workspace dependencies, `call-log` a record of calls, `row-count` the rows of a table, `deploy` a record of deployment; a value starting with `x-` is a method of one repository; null when nothing shows its use or the row is a root. effectrum's collector also writes null when `reachable` is false; the schema does not require it."
+          "description": "How the row was seen to be used: `workspace-dependency` an app reaches it through workspace dependencies, `call-log` a record of calls, `row-count` the rows of a table, `deploy` a record of deployment; a value starting with `x-` is a method of one repository; null when nothing shows its use or the row is a root."
         },
         "reachable": {
           "type": "boolean",
-          "description": "Whether the repository's own code reaches a package row: true when an app reaches it through workspace dependencies or when it is a root (an app or a tool), false when nothing does. Optional: a collector that cannot tell leaves it out; effectrum's collector writes it for every package row, whatever its run state or test script, and writes `usedEvidence` null when it is false; the schema does not require that."
+          "description": "Whether the repository's own code reaches a package row: true when an app reaches it through workspace dependencies or when it is a root (an app or a tool), false when nothing does. Optional: a collector that cannot tell leaves it out."
         },
         "file": {
           "type": "string",
@@ -684,7 +689,7 @@
             "null"
           ],
           "minimum": 1,
-          "description": "The number of the last guillotine ticket of the subjects, null when none."
+          "description": "The number of the last decision ticket of the subjects, null when none."
         }
       }
     }

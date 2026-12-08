@@ -958,7 +958,7 @@ const selfTest = (repo: string): number => {
       for (const line of got.filter((l) => !expected.includes(l))) console.log(`        got:      ${line}`)
     } else console.log(`ok    fixture ${name}: ${expected.length === 0 ? "valid" : expected[0]}`)
   }
-  // The JSON Schema check itself. `minimum` is a keyword no schema of spec/ uses; the shared status schema does (scripts/status.ts).
+  // The JSON Schema check itself. `minimum` is a keyword only the status schema uses (spec/status.schema.json, scripts/status.ts).
   const atLeastOne: JO = { type: "integer", minimum: 1 }
   for (const [value, expected] of [[1, []], [7, []], [0, ["/: is less than 1"]], [-3, ["/: is less than 1"]]] as [number, string[]][]) {
     const got: string[] = []
@@ -969,7 +969,7 @@ const selfTest = (repo: string): number => {
       console.log(`FAIL  validator minimum: ${value} gave ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`)
     }
   }
-  // `anyOf`, which the shared status schema uses for the method of a row's use (an enum, an `x-` string or null).
+  // `anyOf`, which the status schema uses for the method of a row's use (an enum, an `x-` string or null).
   const oneWay: JO = { anyOf: [{ enum: ["a"] }, { type: "string", pattern: "^x-" }, { type: "null" }] }
   for (const [value, expected] of [["a", []], ["x-own", []], [null, []], ["b", ["/: matches none of the alternatives"]], [3, ["/: matches none of the alternatives"]]] as [Json, string[]][]) {
     const got: string[] = []

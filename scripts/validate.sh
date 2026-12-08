@@ -6,14 +6,12 @@
 # (scripts/fixtures/specs/), then the headers, INDEX.md, CHANGES.md, MINORS.md, LEVELS.md, the registries and the parameters of spec/, compared
 # with SPECS_BASE (default origin/main) for the rules that need a base; where CI is set a base that cannot be resolved fails.
 # It also verifies the status of the repository: spec/status.json and the page spec/STATUS.md (scripts/status.ts --check),
-# that crates/atip/schema/, the copy of schema/ the published crate embeds, is identical to schema/ (diff -r), and that each
-# vendored copy in docs/schemas/ still has the sha256 docs/schemas/pins.json records for it (offline; the docs pack's
-# pins check, which reaches the pinned commit, runs where the team's registry is reachable).
+# and that crates/atip/schema/, the copy of schema/ the published crate embeds, is identical to schema/ (diff -r).
 #
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
 #
-# Needs bun, jq and shasum. scripts/check.ts runs in place with the zod installed in the root Bun workspace. When node_modules/zod
+# Needs bun. scripts/check.ts runs in place with the zod installed in the root Bun workspace. When node_modules/zod
 # or node_modules/.bin/tsc is missing, it is installed from the root lockfile (bun install --frozen-lockfile), with
 # Bun's cache in a scratch directory under $TMPDIR; point TMPDIR at a scratch volume if the default temporary directory is
 # not where it belongs. With cargo on PATH it also builds crates/regex-parity through the Cargo workspace (build output
@@ -42,21 +40,6 @@ fi
 echo "ok  crates/atip/schema/ is identical to schema/"
 
 echo
-# each vendored copy is the bytes its pin records: an edited or re-vendored copy without a pin update fails, and so does a
-# pins.json that cannot be read, lists no pin, or has a pin without file or sha256
-pins="$(jq -er '.pins[] | [(.file // error("a pin without file")), (.sha256 // error("a pin without sha256"))] | @tsv' "$repo/docs/schemas/pins.json")" || {
-  echo "scripts/validate.sh: docs/schemas/pins.json cannot be read, lists no pin, or has a pin without file or sha256" >&2
-  exit 1
-}
-while IFS=$'\t' read -r file sha; do
-  if [ "$(shasum -a 256 "$repo/docs/schemas/$file" | cut -d' ' -f1)" != "$sha" ]; then
-    echo "scripts/validate.sh: docs/schemas/$file does not have the sha256 docs/schemas/pins.json records ($sha); re-vendor it from the pinned commit or move the pin" >&2
-    exit 1
-  fi
-  echo "ok  docs/schemas/$file matches its pin"
-done <<<"$pins"
-
-echo
 # every citation of a spec section resolves (scripts/citations.ts)
 bun run "$repo/scripts/citations.ts" "$repo"
 
@@ -80,7 +63,7 @@ else
   bun run "$repo/scripts/specs.ts" "$repo"
 fi
 
-# The status: spec/status.json validates against the pinned copy of the shared schema (docs/schemas/), equals a fresh
+# The status: spec/status.json validates against its schema (spec/status.schema.json), equals a fresh
 # collect of the spec headers, MINORS.md and the manifests (with the canon section the file holds; canon itself is not run),
 # and spec/STATUS.md equals the page rendered from it. Each problem prints its place and the command that fixes it.
 bun run "$repo/scripts/status.ts" --check
