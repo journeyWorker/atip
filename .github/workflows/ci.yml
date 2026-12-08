@@ -4,7 +4,7 @@ name: CI
 #   scripts/validate.sh                      the examples against the schemas, the spec's cross-references, the rules of ATIP-0000 11
 #                                            over spec/ (against SPECS_BASE), the schema copy of crates/atip/schema/ against
 #                                            schema/, the plan digest vectors and the Rust column of the pattern record
-#                                            (scripts/regex-parity)
+#                                            (crates/regex-parity)
 #   scripts/check_visibility.sh              no pub(super) / pub(in ..) in crate sources
 #   cargo fmt --check                        formatting
 #   cargo clippy --workspace -D warnings     lints (the lint set is [workspace.lints] in Cargo.toml; docs/rust-coding-rules.md),
@@ -61,7 +61,7 @@ jobs:
       - name: Install Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version-file: packages/atip/package.json
 
       - name: Cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -200,7 +200,7 @@ jobs:
       - name: Install Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version-file: packages/atip/package.json
 
       # A Node for the smoke step (the package's `engines` floor is 22; this is the current LTS): Node and Bun load the
       # same dist/.
@@ -209,7 +209,9 @@ jobs:
         with:
           node-version: "24"
 
+      # The root workspace lockfile: scripts/validate.sh, run by the tests, uses the root node_modules/.bin.
       - name: bun install --frozen-lockfile
+        working-directory: .
         run: bun install --frozen-lockfile
 
       - name: typecheck (tsc --noEmit, the type tests included)

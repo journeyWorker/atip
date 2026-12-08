@@ -1,4 +1,6 @@
 {
+  "$schema": "../registries.schema.json",
+  "schemaVersion": 1,
   "registry": "core-codes",
   "title": "The twelve core error codes",
   "source": {

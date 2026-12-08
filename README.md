@@ -48,20 +48,20 @@ input `{"id": "7"}`) is declared once ([`examples/core/schema-operation-acme.mem
 and answers the same envelope ([`examples/core/report-acme-members.get.json`](examples/core/report-acme-members.get.json))
 on every binding:
 
-**CLI** ([`examples/cli/reads.json`](examples/cli/reads.json), exchange 0; exit `0`):
+On the CLI ([`examples/cli/reads.json`](examples/cli/reads.json), exchange 0; exit `0`):
 
 ```sh
 acme members get 7 --json
 ```
 
-**HTTP** ([`examples/http/reads.json`](examples/http/reads.json), exchange 0; `200 OK`, `Content-Type: application/json`):
+Over HTTP ([`examples/http/reads.json`](examples/http/reads.json), exchange 0; `200 OK`, `Content-Type: application/json`):
 
 ```http
 GET /api/v1/members/7 HTTP/1.1
 Authorization: Bearer example-token
 ```
 
-**MCP** ([`examples/mcp/reads.json`](examples/mcp/reads.json), exchange 0; `tools/call` on the `read` umbrella tool):
+Over MCP ([`examples/mcp/reads.json`](examples/mcp/reads.json), exchange 0; `tools/call` on the `read` umbrella tool):
 
 ```json
 {
@@ -83,9 +83,9 @@ Authorization: Bearer example-token
 }
 ```
 
-**Envelope** ([`examples/core/report-acme-members.get.json`](examples/core/report-acme-members.get.json), printed on
-stdout on the CLI, sent as the HTTP response body, and returned in `result.structuredContent` and `result.content[0].text`
-on MCP):
+The response envelope ([`examples/core/report-acme-members.get.json`](examples/core/report-acme-members.get.json)) is printed
+on stdout on the CLI, sent as the HTTP response body, and returned in `result.structuredContent` and `result.content[0].text`
+on MCP:
 
 ```json
 {"ok":true,"data":{"id":"7","name":"Ada Lovelace","profile":{"name":"Ada Lovelace","email":"ada@example.org","timezone":"Europe/Berlin"},"tags":["core"]},"meta":{"operation":"members.get","contract":"atip/2","contractVersion":"2.0","schemaVersion":"1.0","tool":"acme","toolVersion":"1.0.0"}}

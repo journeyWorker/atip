@@ -1,4 +1,6 @@
 {
+  "$schema": "../registries.schema.json",
+  "schemaVersion": 1,
   "registry": "http-status",
   "title": "Condition-to-status mapping (Table T3)",
   "source": {

@@ -1,0 +1,468 @@
+{
+  "$schema": "./decisions.schema.json",
+  "schemaVersion": 1,
+  "decisions": [
+    {
+      "id": "D1",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Nested envelope",
+      "file": "D1-envelope.md"
+    },
+    {
+      "id": "D2",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Error object and registry",
+      "file": "D2-errors.md"
+    },
+    {
+      "id": "D3",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Exit statuses",
+      "file": "D3-exits.md"
+    },
+    {
+      "id": "D4",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Command grammar",
+      "file": "D4-grammar.md"
+    },
+    {
+      "id": "D5",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "The `schema` self-description",
+      "file": "D5-self-description.md"
+    },
+    {
+      "id": "D6",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Whole-command JSON input",
+      "file": "D6-input-document.md"
+    },
+    {
+      "id": "D7",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Preview by default, commit with a plan digest",
+      "file": "D7-destructive-preview.md"
+    },
+    {
+      "id": "D8",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "The guide ships in the binary",
+      "file": "D8-guide.md"
+    },
+    {
+      "id": "D9",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Spec style",
+      "file": "D9-spec-style.md"
+    },
+    {
+      "id": "D10",
+      "date": "not recorded (before 2026-10-28)",
+      "version": "before 1.0.0, revision not recorded",
+      "title": "Rust and TypeScript approaches, one shared checker",
+      "file": "D10-approaches.md"
+    },
+    {
+      "id": "D11",
+      "date": "2026-10-28",
+      "version": "before 1.0.0, answers to the revision-1 questions",
+      "title": "Owner decisions on the revision-1 open questions",
+      "file": "D11-revision-1-questions.md"
+    },
+    {
+      "id": "D12",
+      "date": "2026-10-28",
+      "version": "revision 3, before 1.0.0",
+      "title": "Owner decisions on the revision-2 open questions",
+      "file": "D12-revision-2-questions.md"
+    },
+    {
+      "id": "D13",
+      "date": "2026-10-28",
+      "version": "revision 3, before 1.0.0",
+      "title": "The contract is named ATIP, Agent Terminal Invocation Protocol",
+      "file": "D13-name.md"
+    },
+    {
+      "id": "D14",
+      "date": "2026-10-28",
+      "version": "revision 3, before 1.0.0",
+      "title": "OpenCLI is ignored",
+      "file": "D14-opencli.md"
+    },
+    {
+      "id": "D15",
+      "date": "2026-10-28",
+      "version": "revision 3, before 1.0.0",
+      "title": "The exit rule",
+      "file": "D15-exit-rule.md"
+    },
+    {
+      "id": "D16",
+      "date": "2026-10-29",
+      "version": "revision 4, before 1.0.0",
+      "title": "Owner decisions on the revision-3 open questions",
+      "file": "D16-revision-3-questions.md"
+    },
+    {
+      "id": "D17",
+      "date": "2026-10-29",
+      "version": "revision 5, before 1.0.0",
+      "title": "`domain` is a fixed interoperable profile",
+      "file": "D17-domain-profile.md"
+    },
+    {
+      "id": "D18",
+      "date": "2026-10-29",
+      "version": "revision 6, before 1.0.0",
+      "title": "No `anyOf` and no array length keywords in `json` domains",
+      "file": "D18-json-domains.md"
+    },
+    {
+      "id": "D19",
+      "date": "2026-10-30",
+      "version": "1.0.0",
+      "title": "1.0.0 adopted",
+      "file": "D19-release-1-0-0.md"
+    },
+    {
+      "id": "D20",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "Versions, caller tolerance and `meta.contractVersion`",
+      "file": "D20-versions.md"
+    },
+    {
+      "id": "D21",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "`error.reason`",
+      "file": "D21-error-reasons.md"
+    },
+    {
+      "id": "D22",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "A warning registry of its own",
+      "file": "D22-warning-registry.md"
+    },
+    {
+      "id": "D23",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "Bracketed field paths",
+      "file": "D23-field-path-brackets.md"
+    },
+    {
+      "id": "D24",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "No per-command member for `--json`",
+      "file": "D24-no-json-member.md"
+    },
+    {
+      "id": "D25",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "New SHOULD and MAY rules",
+      "file": "D25-should-and-may-rules.md"
+    },
+    {
+      "id": "D26",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "Clarifications of 1.1",
+      "file": "D26-clarifications.md"
+    },
+    {
+      "id": "D27",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "A minor never makes a conforming tool non-conforming",
+      "file": "D27-minor-compatibility.md"
+    },
+    {
+      "id": "D28",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "The caller's view of a document",
+      "file": "D28-caller-view.md"
+    },
+    {
+      "id": "D29",
+      "date": "2026-10-31 to 2026-11-01",
+      "version": "1.1.0",
+      "title": "Caller treatment of unknown listed values",
+      "file": "D29-unknown-values.md"
+    },
+    {
+      "id": "D30",
+      "date": "2026-11-01",
+      "version": "1.1.1",
+      "title": "Patch 1.1.1",
+      "file": "D30-patch-1-1-1.md"
+    },
+    {
+      "id": "D31",
+      "date": "2026-11-01",
+      "version": "1.1.2",
+      "title": "Patch 1.1.2",
+      "file": "D31-patch-1-1-2.md"
+    },
+    {
+      "id": "D32",
+      "date": "2026-11-02",
+      "version": "1.2.0",
+      "title": "Paging, field selection and the stateless checks",
+      "file": "D32-paging-and-selection.md"
+    },
+    {
+      "id": "D33",
+      "date": "2026-11-02",
+      "version": "1.2.0",
+      "title": "`STOPPED_MIDWAY`",
+      "file": "D33-stopped-midway.md"
+    },
+    {
+      "id": "D34",
+      "date": "2026-11-02",
+      "version": "1.2.0",
+      "title": "Wording and checker rows released with 1.2.0",
+      "file": "D34-patch-wording-1-2.md"
+    },
+    {
+      "id": "D35",
+      "date": "2026-11-02",
+      "version": "1.2.1",
+      "title": "Patch 1.2.1",
+      "file": "D35-patch-1-2-1.md"
+    },
+    {
+      "id": "D36",
+      "date": "2026-11-03",
+      "version": "1.3.0",
+      "title": "ATIP is a protocol",
+      "file": "D36-protocol.md"
+    },
+    {
+      "id": "D37",
+      "date": "2026-11-03",
+      "version": "1.3.1",
+      "title": "The conformance checker's description",
+      "file": "D37-checker-description.md"
+    },
+    {
+      "id": "D38",
+      "date": "2026-11-04",
+      "version": "1.4.0",
+      "title": "A small, compact self-description",
+      "file": "D38-compact-self-description.md"
+    },
+    {
+      "id": "D39",
+      "date": "2026-11-04",
+      "version": "1.4.1",
+      "title": "Patch 1.4.1",
+      "file": "D39-patch-1-4-1.md"
+    },
+    {
+      "id": "D40",
+      "date": "2026-11-04",
+      "version": "1.4.2",
+      "title": "Patch 1.4.2",
+      "file": "D40-patch-1-4-2.md"
+    },
+    {
+      "id": "D41",
+      "date": "2026-11-05",
+      "version": "1.5.0",
+      "title": "`\\p{White_Space}` in domain patterns",
+      "file": "D41-white-space-pattern.md"
+    },
+    {
+      "id": "D42",
+      "date": "2026-11-12",
+      "version": "1.6.0",
+      "title": "Comma-separated lists for repeatable options",
+      "file": "D42-comma-lists.md"
+    },
+    {
+      "id": "D43",
+      "date": "2026-11-12",
+      "version": "1.6.0",
+      "title": "Path shape for large CLIs",
+      "file": "D43-path-shape.md"
+    },
+    {
+      "id": "D44",
+      "date": "2026-11-12",
+      "version": "1.6.0",
+      "title": "An option name has one meaning within its group",
+      "file": "D44-option-scope.md"
+    },
+    {
+      "id": "D45",
+      "date": "2026-11-30",
+      "version": "1.6.2",
+      "title": "The contract is named ATIP, Agent Transport-Independent Protocol",
+      "file": "D45-name-transport-independent.md"
+    },
+    {
+      "id": "D46",
+      "date": "2026-11-30",
+      "version": "1.6.2",
+      "title": "Scope beyond the CLI: MCP and HTTP API under one convention",
+      "file": "D46-beyond-the-cli.md"
+    },
+    {
+      "id": "D47",
+      "date": "2026-11-30",
+      "version": "1.6.2",
+      "title": "zod instead of ajv in the TypeScript code",
+      "file": "D47-zod.md"
+    },
+    {
+      "id": "D48",
+      "date": "2026-11-30",
+      "version": "1.6.2",
+      "title": "Decisions are kept in decisions/, never in the spec or its annexes",
+      "file": "D48-decisions-outside-the-spec.md"
+    },
+    {
+      "id": "D49",
+      "date": "2026-12-01",
+      "version": "2.0 (draft)",
+      "title": "The design of atip/2: one core, three bindings",
+      "file": "D49-atip-2-design.md"
+    },
+    {
+      "id": "D50",
+      "date": "2026-12-01",
+      "version": "2.0 (draft)",
+      "title": "The MCP binding serves umbrella tools, one per effect",
+      "file": "D50-mcp-umbrella-tools.md"
+    },
+    {
+      "id": "D51",
+      "date": "2026-12-01",
+      "version": "TS 0.3.0",
+      "title": "Operations take zod or Effect Schema; atip needs no JSON Schema validator",
+      "file": "D51-schema-libraries.md"
+    },
+    {
+      "id": "D52",
+      "date": "2026-12-01",
+      "version": "2.0 (draft)",
+      "title": "The MCP binding follows the latest MCP revision only",
+      "file": "D52-mcp-latest-revision.md"
+    },
+    {
+      "id": "D53",
+      "date": "2026-12-01",
+      "version": "2.0 (draft)",
+      "title": "Follow the global standards first; add only what atip needs",
+      "file": "D53-standards-first.md"
+    },
+    {
+      "id": "D54",
+      "date": "2026-12-01",
+      "version": "2.0 (draft)",
+      "title": "One declaration folded into three surfaces; existing tools follow",
+      "file": "D54-one-declaration-three-surfaces.md"
+    },
+    {
+      "id": "D55",
+      "date": "2026-12-01",
+      "version": "2.0 (draft)",
+      "title": "ATIP's URL is atip.chorok.dev",
+      "file": "D55-atip-chorok-dev.md"
+    },
+    {
+      "id": "D56",
+      "date": "2026-12-02",
+      "version": "2.0 (draft)",
+      "title": "Each MCP tool declares its operations in an enum",
+      "file": "D56-mcp-operation-enum.md"
+    },
+    {
+      "id": "D57",
+      "date": "2026-12-02",
+      "version": "2.0 (draft)",
+      "title": "Specifications are numbered, one protocol to a number",
+      "file": "D57-numbered-specifications.md"
+    },
+    {
+      "id": "D58",
+      "date": "2026-12-02",
+      "version": "2.0 (draft)",
+      "title": "`spec/` is divided into 55 numbered specifications",
+      "file": "D58-spec-split.md"
+    },
+    {
+      "id": "D59",
+      "date": "2026-12-03",
+      "version": "2.0 (draft)",
+      "title": "The atip owner agent is the editor",
+      "file": "D59-editor.md"
+    },
+    {
+      "id": "D60",
+      "date": "2026-12-03",
+      "version": "2.0 (draft)",
+      "title": "A minor of `atip/2` is a fixed list of specification revisions",
+      "file": "D60-minor-is-a-list-of-revisions.md"
+    },
+    {
+      "id": "D61",
+      "date": "2026-12-03",
+      "version": "2.0 (draft)",
+      "title": "The packages are released while the specifications are `draft`; minor `2.0` closes at `candidate`",
+      "file": "D61-release-as-draft.md"
+    },
+    {
+      "id": "D62",
+      "date": "2026-12-03",
+      "version": "2.0 (draft)",
+      "title": "A contract version of `atip/2` is `MAJOR.MINOR`: there is no patch number",
+      "file": "D62-no-patch-number.md"
+    },
+    {
+      "id": "D63",
+      "date": "2026-12-03",
+      "version": "2.0 (draft)",
+      "title": "A conformance level is stated per sentence: the header names the level of the body, a sentence of another level says \"At Lx\"",
+      "file": "D63-level-is-per-sentence.md"
+    },
+    {
+      "id": "D64",
+      "date": "2026-12-03",
+      "version": "2.0 (draft)",
+      "title": "`id` and `parent` admit `:` and `@`: the pattern is `^[A-Za-z0-9._~:@-]+$`",
+      "file": "D64-id-admits-colon-and-at.md"
+    },
+    {
+      "id": "D65",
+      "date": "2026-12-03",
+      "version": "2.0 (draft)",
+      "title": "Four levels the design table did not settle: effects at L0, MCP discovery from L1, the registry URL a MUST from L1, paging mandatory",
+      "file": "D65-four-level-rows.md"
+    },
+    {
+      "id": "D66",
+      "date": "2026-12-05",
+      "version": "2.0 (draft)",
+      "title": "A CLI batch element that is not an object is named: `field` is `\"/<index>\"`",
+      "file": "D66-batch-element-field.md"
+    }
+  ]
+}
