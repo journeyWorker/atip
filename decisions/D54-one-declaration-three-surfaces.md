@@ -13,7 +13,7 @@ The owner read `proposals/standards-alignment.md` and its ten decisions, and acc
   mechanical fold of that declaration: a resource-shaped URL on HTTP, the words on the CLI, and the `operation` value
   of the three MCP tools.
 - **MCP Tasks** are part of 2.0. The owner expects Claude Code, omp, Codex and pi to support them.
-- **Existing tools follow.** forca, oqa and the others move to the new form. atip does not bend to their current
+- **Existing tools follow.** The team's CLI tool, oqa and the others move to the new form. atip does not bend to their current
   spelling. This covers plural collection words on the CLI, `sort` as `["-field"]`, and `--where` in place of
   `--filter`.
 

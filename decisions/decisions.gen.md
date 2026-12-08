@@ -1,4 +1,4 @@
-<!-- 생성됨: decisions.json에서 `pack-docs render`가 만든다. 손으로 고치지 않는다. -->
+<!-- 생성됨: decisions.json에서 생성한다. 손으로 고치지 않는다. -->
 
 # ATIP decisions
 

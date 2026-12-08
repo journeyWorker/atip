@@ -382,7 +382,7 @@
         "waitsOn": {
           "type": "string",
           "minLength": 1,
-          "description": "Who the question waits on: operator, owner, canon-owner or none, optionally followed by `#` and a reference."
+          "description": "Who the question waits on: operator, owner, another owner or none, optionally followed by `#` and a reference."
         },
         "touches": {
           "type": "array",

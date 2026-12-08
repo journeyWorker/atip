@@ -16,4 +16,4 @@ Effect Schema.
   implementation inside the package, so the package carries no second copy.
 - **No ajv.** No JSON Schema validator is a dependency of the package, the scripts or the tests.
 
-An Effect service such as oqa or pelago keeps its Effect Schemas. It does not rewrite them in zod.
+An Effect service such as oqa or the team's HTTP product keeps its Effect Schemas. It does not rewrite them in zod.
