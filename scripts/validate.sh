@@ -6,7 +6,9 @@
 # (scripts/fixtures/specs/), then the headers, INDEX.md, CHANGES.md, MINORS.md, LEVELS.md, the registries and the parameters of spec/, compared
 # with SPECS_BASE (default origin/main) for the rules that need a base; where CI is set a base that cannot be resolved fails.
 # It also verifies the status of the repository: spec/status.json and the page spec/STATUS.md (scripts/status.ts --check),
-# and that crates/atip/schema/, the copy of schema/ the published crate embeds, is identical to schema/ (diff -r).
+# that crates/atip/schema/, the copy of schema/ the published crate embeds, is identical to schema/ (diff -r), and that each
+# vendored copy in docs/schemas/ still has the sha256 docs/schemas/pins.json records for it (offline; the docs pack's
+# pins check, which reaches the pinned commit, runs where the team's registry is reachable).
 #
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
@@ -38,6 +40,16 @@ if ! (cd "$repo" && diff -r schema crates/atip/schema); then
   exit 1
 fi
 echo "ok  crates/atip/schema/ is identical to schema/"
+
+echo
+# each vendored copy is the bytes its pin records: an edited or re-vendored copy without a pin update fails
+while IFS=$'\t' read -r file sha; do
+  if [ "$(shasum -a 256 "$repo/docs/schemas/$file" | cut -d' ' -f1)" != "$sha" ]; then
+    echo "scripts/validate.sh: docs/schemas/$file does not have the sha256 docs/schemas/pins.json records ($sha); re-vendor it from the pinned commit or move the pin" >&2
+    exit 1
+  fi
+  echo "ok  docs/schemas/$file matches its pin"
+done < <(jq -r '.pins[] | [.file, .sha256] | @tsv' "$repo/docs/schemas/pins.json")
 
 echo
 # every citation of a spec section resolves (scripts/citations.ts)
