@@ -1,4 +1,4 @@
-// The status of this repository, on the shared status schema (docs/schemas/status.schema.json, owned by effectrum and pinned via pack-docs pin).
+// The status of this repository, on its own status schema (spec/status.schema.json).
 //
 //   bun scripts/status.ts --write     collect, then render: writes spec/status.json and spec/STATUS.md from the specifications,
 //                                     MINORS.md, the manifests, the canon section and the run of the checker that the file holds.
@@ -25,7 +25,7 @@ import { type JO, type Json, validate } from "./specs.ts"
 const repo = join(import.meta.dir, "..")
 const statusFile = "spec/status.json"
 const pageFile = "spec/STATUS.md"
-const schemaFile = "docs/schemas/status.schema.json"
+const schemaFile = "spec/status.schema.json"
 const minorsFile = "spec/MINORS.md"
 const cargoFile = "Cargo.toml"
 const npmFile = "packages/atip/package.json"
@@ -109,6 +109,7 @@ type Layer = { id: string; title: string; denominators: Denominator[]; rows: Row
 type OpenRow = { id: string; question: string; answer: string; waitsOn: string; touches: string[] }
 type Canon = { version: string; statusVersion: number; subjects: unknown[]; scenarios: Record<string, string>; reviewedScenarios: string[]; inputsDigest: string }
 type Status = {
+  $schema: "status.schema.json"
   schemaVersion: 3
   generatedBy: { name: string; version: string }
   readingGuide: string[]
@@ -365,6 +366,7 @@ function collect(canon: Canon, run: CheckRun): Status {
     })),
   }
   return {
+    $schema: "status.schema.json",
     schemaVersion: 3,
     generatedBy,
     readingGuide,

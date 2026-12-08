@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/atip/spec/status.schema.json",
   "title": "The status of a repository: spec/status.json, the input of the page spec/STATUS.md",
-  "description": "Owned by effectrum; atip and pelago pin a copy by commit. A collector writes the document, a renderer turns it into a page and a checker recomputes it. `canon` holds what only the canon command knows, with the digest of the inputs that section was made from. `repository` holds what every machine recomputes from the files of the repository and the `canon` section. A member whose name starts with `x-` is the extension of one repository: the schema and the renderers of the others ignore it. The schema asks only for what every repository shares; a collector keeps its own rows richer and its own tests check them. The `schemaVersion` goes up only when a document that was valid under the old schema stops being valid or a member changes its meaning; an optional member or a description does not raise it, so a copy pinned by commit stays true.",
+  "description": "atip's own schema of its status document, kept in step with the team's shared status vocabulary by pull request. A collector writes the document, a renderer turns it into a page and a checker recomputes it. `canon` holds what only the canon command knows, with the digest of the inputs that section was made from. `repository` holds what every machine recomputes from the files of the repository and the `canon` section. A member whose name starts with `x-` is the extension of one repository: the schema and the renderers of the others ignore it. The schema asks only for what every repository shares; a collector keeps its own rows richer and its own tests check them. The `schemaVersion` goes up only when a document that was valid under the old schema stops being valid or a member changes its meaning; an optional member or a description does not raise it, so a reader of the old version stays right.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -15,6 +16,10 @@
     }
   },
   "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The schema of the document, relative to it: `status.schema.json`."
+    },
     "schemaVersion": {
       "type": "integer",
       "const": 3,

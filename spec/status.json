@@ -1,4 +1,5 @@
 {
+  "$schema": "status.schema.json",
   "schemaVersion": 3,
   "generatedBy": {
     "name": "atip-status",
