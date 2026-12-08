@@ -241,7 +241,7 @@ and an operation that is not implemented is not declared.
 | Rejected | Why |
 |---|---|
 | Keep `member_list` and derive the house route by a table per operation | Two names for one operation, and a choice per route, which the house rules forbid |
-| Keep ids of any depth (`billing_invoice_send`, the CLI tool's three words) | The house name has one collection and one verb. A word that is no stored collection is not a path segment (L, 05 §1.2). the CLI tool's area word becomes part of a collection's name when it moves to `atip/2` (10) |
+| Keep ids of any depth (`billing_invoice_send`, the CLI tool's three words) | The house name has one collection and one verb. A word that is no stored collection is not a path segment (L, 05 §1.2). The CLI tool's area word becomes part of a collection's name when it moves to `atip/2` (10) |
 | The five verbs as a mapping `kind` in the HTTP binding only | The CLI and MCP would not know that `members.list` answers `{items}` or that `get` takes `id`. The house rule's promise is about every surface |
 
 ### 4.2. Route and method
@@ -839,7 +839,7 @@ what the third tool and the house rules call the registry, and what nabom-log's 
 | `limit`, `cursor`, `all` | Unchanged. A cursor is bound to `where`, `sort` and `include`, as to every argument that is not a control argument (`spec/core.md` 8.1.2) |
 | `fields` and Annex F | A queryable field's `name` is an Annex F path into the item. Queryable and selectable are two declarations: a field may be one and not the other. A map's keys (F3) are queryable when the map is declared so. A relation that `include` names is present whatever `fields` selects, and its items are projected by the relation's own selection, in the data and in the projected schema alike (5.6, Q5) |
 | Annex V | Each field's value is checked by its `valueType` and `domain`, as an argument's is. Annex V has no recursion, so the shape of `where` is not a domain: `Input` carries `where` as a reference to the schema `Where` of the `schemas` answer, which is generated from `query` in layers, one per level of `limits.depth`. Q6 (5.6) states the reference and the layers; this row adds nothing to it. Layers are used because clients read a recursive `$ref` unevenly (L, the third tool's analysis §4.1) |
-| The error registry | One vocabulary: `INPUT_INVALID` with a pointer into the input document (`"/where/$or/1/tags"`) and the reserved reasons `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` and the existing `INVALID_VALUE`, each with `expected`. A query over its `limits` is `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`. A bad cursor is `CURSOR_INVALID`. the third tool's nine query codes and nabom-log's `QUERY_INVALID` map to these |
+| The error registry | One vocabulary: `INPUT_INVALID` with a pointer into the input document (`"/where/$or/1/tags"`) and the reserved reasons `UNKNOWN_FIELD`, `OPERATOR_NOT_ALLOWED`, `SORT_NOT_ALLOWED`, `RELATION_NOT_ALLOWED` and the existing `INVALID_VALUE`, each with `expected`. A query over its `limits` is `INPUT_TOO_LARGE`, reason `TOO_COMPLEX`. A bad cursor is `CURSOR_INVALID`. The third tool's nine query codes and nabom-log's `QUERY_INVALID` map to these |
 
 ### 5.5. Conditions as CEL
 
@@ -879,7 +879,7 @@ refused when it is defined. A request that uses an operator outside the field's 
 | `$contains` | On a `string` field a non-empty string; on a repeatable field one value of the element's type |
 | `$startsWith` | A non-empty string |
 
-Strings compare by code point and case-sensitively. the third tool's note leaves the case rule to be fixed per operator (L,
+Strings compare by code point and case-sensitively. The third tool's note leaves the case rule to be fixed per operator (L,
 §4.1); this fixes it. An operand of the wrong shape is refused with reason `INVALID_VALUE` and a pointer to it
 (`"/where/joinedAt/$gte"`).
 
