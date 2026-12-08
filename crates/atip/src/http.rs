@@ -341,7 +341,7 @@ pub struct Refusal {
     pub status: u16,
     /// The `Allow` of a 405.
     pub allow: Vec<&'static str>,
-    /// Whether the route takes `QUERY`, so the answer carries `Accept-Query` (never on a `401 MISSING`).
+    /// Whether the route takes `QUERY`, so the answer carries `Accept-Query` (never on a `401`, ATIP-0037 2.2).
     pub accept_query: bool,
     /// Whether the server closes the connection after the answer: the body of a request that is too large is not read
     /// to its end (ATIP-0038 2).
@@ -884,7 +884,7 @@ fn failure(
             },
         );
     }
-    if accept_query && !missing {
+    if accept_query && status != 401 {
         response.header("Accept-Query", JSON);
     }
     if let Some(seconds) = error
@@ -1547,6 +1547,17 @@ mod tests {
             Some("Bearer realm=\"acme\"")
         );
         assert_eq!(missing.get("Accept-Query"), None);
+        // every 401 on a route that takes QUERY, whatever its reason, carries no Accept-Query (ATIP-0037 2.2)
+        for reason in ["INVALID", "EXPIRED"] {
+            let refused = Refusal::unauthenticated(reason, "the credential is refused")
+                .on("members.list", true)
+                .respond(&catalog, &deployment);
+            assert_eq!(
+                (refused.status, refused.get("Accept-Query")),
+                (401, None),
+                "401 {reason}"
+            );
+        }
     }
 
     #[test]
