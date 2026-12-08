@@ -17,7 +17,7 @@
   },
   "properties": {
     "$schema": {
-      "type": "string",
+      "const": "status.schema.json",
       "description": "The schema of the document, relative to it: `status.schema.json`."
     },
     "schemaVersion": {
