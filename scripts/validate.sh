@@ -42,14 +42,19 @@ fi
 echo "ok  crates/atip/schema/ is identical to schema/"
 
 echo
-# each vendored copy is the bytes its pin records: an edited or re-vendored copy without a pin update fails
+# each vendored copy is the bytes its pin records: an edited or re-vendored copy without a pin update fails, and so does a
+# pins.json that cannot be read or lists no pin
+pins="$(jq -er '.pins[] | [.file, .sha256] | @tsv' "$repo/docs/schemas/pins.json")" || {
+  echo "scripts/validate.sh: docs/schemas/pins.json cannot be read or lists no pin" >&2
+  exit 1
+}
 while IFS=$'\t' read -r file sha; do
   if [ "$(shasum -a 256 "$repo/docs/schemas/$file" | cut -d' ' -f1)" != "$sha" ]; then
     echo "scripts/validate.sh: docs/schemas/$file does not have the sha256 docs/schemas/pins.json records ($sha); re-vendor it from the pinned commit or move the pin" >&2
     exit 1
   fi
   echo "ok  docs/schemas/$file matches its pin"
-done < <(jq -r '.pins[] | [.file, .sha256] | @tsv' "$repo/docs/schemas/pins.json")
+done <<<"$pins"
 
 echo
 # every citation of a spec section resolves (scripts/citations.ts)
