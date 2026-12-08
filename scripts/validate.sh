@@ -13,7 +13,7 @@
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
 #
-# Needs bun. scripts/check.ts runs in place with the zod installed in the root Bun workspace. When node_modules/zod
+# Needs bun, jq and shasum. scripts/check.ts runs in place with the zod installed in the root Bun workspace. When node_modules/zod
 # or node_modules/.bin/tsc is missing, it is installed from the root lockfile (bun install --frozen-lockfile), with
 # Bun's cache in a scratch directory under $TMPDIR; point TMPDIR at a scratch volume if the default temporary directory is
 # not where it belongs. With cargo on PATH it also builds crates/regex-parity through the Cargo workspace (build output
@@ -43,9 +43,9 @@ echo "ok  crates/atip/schema/ is identical to schema/"
 
 echo
 # each vendored copy is the bytes its pin records: an edited or re-vendored copy without a pin update fails, and so does a
-# pins.json that cannot be read or lists no pin
-pins="$(jq -er '.pins[] | [.file, .sha256] | @tsv' "$repo/docs/schemas/pins.json")" || {
-  echo "scripts/validate.sh: docs/schemas/pins.json cannot be read or lists no pin" >&2
+# pins.json that cannot be read, lists no pin, or has a pin without file or sha256
+pins="$(jq -er '.pins[] | [(.file // error("a pin without file")), (.sha256 // error("a pin without sha256"))] | @tsv' "$repo/docs/schemas/pins.json")" || {
+  echo "scripts/validate.sh: docs/schemas/pins.json cannot be read, lists no pin, or has a pin without file or sha256" >&2
   exit 1
 }
 while IFS=$'\t' read -r file sha; do
