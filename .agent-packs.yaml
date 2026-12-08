@@ -1,7 +1,7 @@
 schema: agent-packs/1
 packs:
   docs:
-    version: 2.0.0
+    version: 3.1.0
     config:
       include:
         - docs/**/*.json
