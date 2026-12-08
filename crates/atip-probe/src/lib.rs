@@ -1,7 +1,7 @@
 //! The smallest tool built on `atip`, as a tool that does not validate documents would be: it renders a next step to
 //! argv, reads a code's outcome on each binding, and refuses an argument outside its domain. It uses the crate with its
 //! default features, so `cargo tree -p atip-probe` is the proof that such a tool does not link `jsonschema`
-//! (`tests/dependency_tree.rs`).
+//! (`scripts/check_no_jsonschema.sh`).
 
 use serde_json::{Map, Value};
 

@@ -2,7 +2,7 @@
 //! normative for wire shapes).
 //!
 //! The files the spec publishes are the repository's `schema/`; the crate embeds its copy in `crates/atip/schema/`, so
-//! that the published crate carries them. The test `schema_copy` fails when the two differ in any byte or file. With the
+//! that the published crate carries them. `scripts/validate.sh` fails when the two differ in any byte or file. With the
 //! feature `validate`, [`problems`] and [`def_problems`] check a document against them, and [`compile`] builds a
 //! validator for a schema of the tool's own (an output schema, a derived `Input`) whose `$ref`s may name the contract's
 //! schemas by `$id`.
