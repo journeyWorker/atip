@@ -1,6 +1,6 @@
 # Rust coding rules
 
-The Rust rules of this workspace (`crates/atip`, `crates/atip-check`, `crates/atip-probe`, `scripts/regex-parity`): one
+The Rust rules of this workspace (`crates/atip`, `crates/atip-check`, `crates/atip-probe`, `crates/regex-parity`): one
 toolchain, lint levels in configuration, panics only for bugs, a checked dependency graph and OS-specific code in one
 module per crate, with what enforces each. Measured on Rust 1.100.0 with `cargo clippy --workspace --all-targets`.
 
@@ -8,7 +8,7 @@ module per crate, with what enforces each. Measured on Rust 1.100.0 with `cargo 
 
 One development toolchain: `rust-toolchain.toml` `channel = "1.100.0"`, `rust-version = "1.100.0"` in
 `[workspace.package]`, and every CI job installs that file's toolchain through `.github/actions/setup-rust`, which fails a
-job whose `rustc --version` differs. `atip-check` (a binary), `atip-probe` and `scripts/regex-parity` inherit that
+job whose `rustc --version` differs. `atip-check` (a binary), `atip-probe` and `crates/regex-parity` inherit that
 `rust-version`. Moving the pin is one pull request that moves `channel` and the workspace `rust-version` together and
 re-checks the lint lists below in that same pull request.
 
@@ -89,5 +89,5 @@ workflows, `justfile` and `scripts/` passes `--locked`.
 `crates/atip-check/src/platform.rs` (signal dispositions, process groups and `killpg`, `waitid` without reaping,
 pseudo-terminals, `poll`, file times and permission bits, links, `clonefile(2)` on macOS) and
 `crates/atip-check/fake-tool/platform.rs` for the test binary (raw terminal mode, ignoring or raising SIGTERM, the
-`HOME` it writes to). The rest of the code is portable `std` without `cfg`. `crates/atip` and `scripts/regex-parity` have
+`HOME` it writes to). The rest of the code is portable `std` without `cfg`. `crates/atip` and `crates/regex-parity` have
 no OS-specific code. Test code is exempt.

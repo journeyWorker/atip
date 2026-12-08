@@ -6,9 +6,9 @@
       "unicode": "17.0"
     },
     "rust": {
-      "engine": "regex 1.13.1 with regex-syntax 0.8.11 (scripts/regex-parity/Cargo.lock), Regex::new with its default limits (compiled size 10 MiB, nesting 250)",
+      "engine": "regex 1.13.1 with regex-syntax 0.8.12 (the workspace Cargo.lock), Regex::new with its default limits (compiled size 10 MiB, nesting 250)",
       "unicode": "16.0.0",
-      "unicodeSource": "regex-syntax 0.8.11 src/unicode_tables/general_category.rs, generated from ucd-16.0.0"
+      "unicodeSource": "regex-syntax 0.8.12 src/unicode_tables/general_category.rs, generated from ucd-16.0.0"
     }
   },
   "cases": [

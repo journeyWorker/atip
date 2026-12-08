@@ -2,7 +2,7 @@
 
 갱신: 2026-12-07
 
-규격: `/Volumes/versitygw/forca-storage/projects/agent-governance/2026-12-07-product-map/SPEC.md`. 설계나 단계가 바뀌는 PR에서 이 문서를 같이 고친다.
+규격: 팀 공용 제품 지도 형식(내부 문서). 설계나 단계가 바뀌는 PR에서 이 문서를 같이 고친다.
 
 ## 1. 한 줄 요약
 
