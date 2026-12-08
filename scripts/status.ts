@@ -30,7 +30,7 @@ const minorsFile = "spec/MINORS.md"
 const cargoFile = "Cargo.toml"
 const npmFile = "packages/atip/package.json"
 const fixtureFile = "crates/atip-check/tests/self/atip.fixture.json"
-const generatedBy = { name: "atip-status", version: "2.0.0" }
+const generatedBy = { name: "atip-status", version: "3.0.0" }
 // The canon this repository is on, and the `statusVersion` of its `canon status --json` that this collector reads.
 const canonVersion = "0.49.0"
 const canonStatusVersion = 4
@@ -42,8 +42,8 @@ const checkCommand = `atip check ${checkArgs.join(" ")}`
 
 const statuses = ["draft", "candidate", "stable", "deprecated", "withdrawn"] as const
 const levels = ["L0", "L1", "L2"] as const
-// The run states of the shared schema that apply to a specification. `안 쓰임` (no app reaches it) does not.
-const states = ["돈다", "멈춤", "확인 안 됨"] as const
+// The run states of the shared schema, in canon's words.
+const states = ["passed", "failed", "uncovered"] as const
 // A part of the specifications is a layer of the page. A specification with `wire: none` is governance, outside the contract: its
 // layer has no counts.
 const layers = [
@@ -54,10 +54,10 @@ const layers = [
   { id: "governance", part: "Governance" },
 ] as const
 
-const stateKey = "**State**: `돈다` = at least one check that cites the specification ran and passed, and none that cites it failed or is unprovided; `멈춤` = a check that cites it failed; `확인 안 됨` = no check of it ran (none cites it, or the checks that cite it do not apply to atip). **Checks** is `passed/cited`, with the checks that did not run after it."
+const stateKey = "**State**: `passed` = at least one check that cites the specification ran and passed, and none that cites it failed or is unprovided; `failed` = a check that cites it failed; `uncovered` = no check of it ran (none cites it, or the checks that cite it do not apply to atip). **Checks** is `passed/cited`, with the checks that did not run after it."
 
 const readingGuide = [
-  "- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked. `안 쓰임` (no app reaches it) does not apply to a specification.",
+  "- **State** comes from the checker's own run against atip (`atip check` at L2, deep, command line binding: the CI job \"atip check of atip\"); the key is above the layer summary. It says that checks cite the specification and passed, not that every sentence of it is checked.",
   "- **Checks** is `passed/cited`: how many of the checks that cite the specification passed, out of all that cite it, or `not cited` when none does. A check that does not apply to atip (the tool does not offer the feature, such as dry runs) or that could not be proved is named after it, as `not run`.",
   "- **Status** is the status in the specification's own header (`draft`, `candidate`, `stable`, `deprecated`, `withdrawn`). **Level** is the conformance level of its body; individual rules can name another level (see [Levels](LEVELS.md)). **Requirement** says whether a party the specification binds may omit it (`optional`) or not (`mandatory`). **Revision** is the latest revision of the header.",
   "- The layer summary counts the specifications of each layer: `12/30` is 12 of the 30 specifications of the layer. Governance, the specifications outside the `atip/2` contract (`wire: none`), is not counted.",
@@ -109,7 +109,7 @@ type Layer = { id: string; title: string; denominators: Denominator[]; rows: Row
 type OpenRow = { id: string; question: string; answer: string; waitsOn: string; touches: string[] }
 type Canon = { version: string; statusVersion: number; subjects: unknown[]; scenarios: Record<string, string>; reviewedScenarios: string[]; inputsDigest: string }
 type Status = {
-  schemaVersion: 2
+  schemaVersion: 3
   generatedBy: { name: string; version: string }
   readingGuide: string[]
   canon: Canon
@@ -302,7 +302,7 @@ function verification(id: string, checks: Check[]): Verification {
 
 /** A row's run state: a failed check stops it, a pass with nothing unprovided runs it, and anything else is not verified. */
 function stateOf({ failed, passed, unprovided }: Verification): State {
-  return failed > 0 ? "멈춤" : passed > 0 && unprovided === 0 ? "돈다" : "확인 안 됨"
+  return failed > 0 ? "failed" : passed > 0 && unprovided === 0 ? "passed" : "uncovered"
 }
 
 function specRow({ file, header, part, revision }: Spec, run: CheckRun): Row {
@@ -358,14 +358,14 @@ function collect(canon: Canon, run: CheckRun): Status {
       kind: "package",
       id: p.dir,
       title: p.name,
-      status: p.name === "atip-check" ? (run.passed ? "돈다" : "멈춤") : null,
+      status: p.name === "atip-check" ? (run.passed ? "passed" : "failed") : null,
       "x-version": p.version,
       "x-manifest": p.manifest,
       ...(p.name === "atip-check" ? { "x-verification": { checks: run.checks.length, ...tally(run.checks) } } : {}),
     })),
   }
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     generatedBy,
     readingGuide,
     canon,

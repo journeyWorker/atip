@@ -17,7 +17,7 @@
   "properties": {
     "schemaVersion": {
       "type": "integer",
-      "const": 2,
+      "const": 3,
       "description": "The version of this schema. A reader refuses a document with another version. It goes up only when a document valid under the old schema becomes invalid or a member changes its meaning; adding an optional member or changing a description leaves it."
     },
     "generatedBy": {
@@ -95,13 +95,12 @@
     },
     "state": {
       "enum": [
-        "돈다",
-        "멈춤",
-        "안 쓰임",
-        "확인 안 됨",
+        "failed",
+        "uncovered",
+        "passed",
         null
       ],
-      "description": "The run state of a row: 돈다 its last verification passed, 멈춤 it failed or its subject diverges or is blocked, 안 쓰임 no app reaches it, 확인 안 됨 nothing verifies it; null when the row has none."
+      "description": "The run state of a row, in canon's words: `failed` its last verification failed or its subject diverges or is blocked, `uncovered` nothing verifies it or its subject's scenarios lack evidence, `passed` its last verification passed; null when the row has none. Whether an app reaches the row is `reachable`, not a state."
     },
     "canon": {
       "type": "object",
@@ -133,7 +132,7 @@
         },
         "inputsDigest": {
           "$ref": "#/$defs/digest",
-          "description": "The sha256 of the sorted lines `<sha256 of the file>  <path>` over the inputs of this section that a checker cannot recompute: the files the canon command reads. A checker without canon recomputes the digest and compares, so a stale section is seen."
+          "description": "The sha256 of the sorted lines `<sha256 of the file>  <path>` over the inputs of this section that a checker cannot recompute: the files the canon command reads. Each repository's generator prints its own list (effectrum: `map inputs --side canon`); the default is `canon.yaml` and every file under `.canon/` that `git ls-files --cached --others --exclude-standard` lists, except `.canon/archive/` and `.canon/artifacts/`. A checker without canon recomputes the digest over its own list and compares, so a stale section is seen."
         },
         "subjects": {
           "type": "array",
@@ -481,7 +480,11 @@
               "type": "null"
             }
           ],
-          "description": "How the row was seen to be used: `workspace-dependency` an app reaches it through workspace dependencies, `call-log` a record of calls, `row-count` the rows of a table, `deploy` a record of deployment; a value starting with `x-` is a method of one repository; null when nothing shows its use or the row is a root."
+          "description": "How the row was seen to be used: `workspace-dependency` an app reaches it through workspace dependencies, `call-log` a record of calls, `row-count` the rows of a table, `deploy` a record of deployment; a value starting with `x-` is a method of one repository; null when nothing shows its use or the row is a root. effectrum's collector also writes null when `reachable` is false; the schema does not require it."
+        },
+        "reachable": {
+          "type": "boolean",
+          "description": "Whether the repository's own code reaches a package row: true when an app reaches it through workspace dependencies or when it is a root (an app or a tool), false when nothing does. Optional: a collector that cannot tell leaves it out; effectrum's collector writes it for every package row, whatever its run state or test script, and writes `usedEvidence` null when it is false; the schema does not require that."
         },
         "file": {
           "type": "string",
