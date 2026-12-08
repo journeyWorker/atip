@@ -10,10 +10,10 @@
 #   examples/{core,cli,http,mcp}/*            must pass
 #   examples/{core,cli,http,mcp}/invalid/*    must be rejected, for the rule invalid/EXPECTED.tsv names
 #
-# Needs bun. scripts/check.ts runs in place with the zod that packages/atip installs. When packages/atip/node_modules/zod
-# is missing, it is installed there from the lock file (bun install --frozen-lockfile), never in the repository root, with
+# Needs bun. scripts/check.ts runs in place with the zod installed in the root Bun workspace. When node_modules/zod
+# or node_modules/.bin/tsc is missing, it is installed from the root lockfile (bun install --frozen-lockfile), with
 # Bun's cache in a scratch directory under $TMPDIR; point TMPDIR at a scratch volume if the default temporary directory is
-# not where it belongs. With cargo on PATH it also builds scripts/regex-parity through the Cargo workspace (build output
+# not where it belongs. With cargo on PATH it also builds crates/regex-parity through the Cargo workspace (build output
 # where CARGO_TARGET_DIR points, default ./target; crates from the lock file) and checks the Rust column of
 # scripts/regex-cases.json; without cargo that half is reported as skipped.
 set -euo pipefail
@@ -23,11 +23,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export BUN_INSTALL_CACHE_DIR="${BUN_INSTALL_CACHE_DIR:-$work/bun-cache}"
 
-if [ ! -d "$repo/packages/atip/node_modules/zod" ] || [ ! -x "$repo/packages/atip/node_modules/.bin/tsc" ]; then
-  (cd "$repo/packages/atip" && bun install --frozen-lockfile >/dev/null)
+if [ ! -d "$repo/node_modules/zod" ] || [ ! -x "$repo/node_modules/.bin/tsc" ]; then
+  (cd "$repo" && bun install --frozen-lockfile >/dev/null)
 fi
-# bun runs the scripts without checking their types; scripts/tsconfig.json does, with the tsc packages/atip installs
-"$repo/packages/atip/node_modules/.bin/tsc" -p "$repo/scripts/tsconfig.json"
+# bun runs the scripts without checking their types; scripts/tsconfig.json does, with the tsc installed in the workspace
+"$repo/node_modules/.bin/tsc" -p "$repo/scripts/tsconfig.json"
 bun run "$repo/scripts/check.ts" "$repo"
 
 echo

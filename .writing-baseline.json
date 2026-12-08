@@ -1,6 +1,6 @@
 {
   "changelog": {
-    "CHANGELOG.md": 34
+    "CHANGELOG.md": 32
   },
   "headings": {
     "proposals/atip-2.md": 14
@@ -18,7 +18,6 @@
     "decisions/D64-id-admits-colon-and-at.md": 1,
     "docs/rust-coding-rules.md": 1,
     "examples/README.md": 3,
-    "packages/atip/README.md": 1,
     "proposals/atip-2.md": 10,
     "proposals/standards-alignment.md": 32,
     "spec/ATIP-0014-http-status.md": 1,
