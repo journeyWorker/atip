@@ -179,7 +179,7 @@ and `mcpHandler` serve on the CLI, HTTP and MCP bindings (MCP `2026-07-28` as th
 | `spec/`, `schema/`, `examples/`, `approaches/`, `decisions/`, `proposals/` | The documents above. |
 | `crates/atip/` | The Rust crate `atip` (`atip/2`). It embeds `crates/atip/schema/`, a copy of `schema/` that `scripts/validate.sh` keeps byte-identical (`diff -r schema crates/atip/schema`). |
 | `crates/atip-check/` | The checker `atip check` (`atip/2`; it builds on the workspace crate `atip` with its feature `validate`), with its drivers (CLI, HTTP and MCP) and the parity checks, and its test subject, a fake tool whose violations are seeds planted one per check and which serves its HTTP binding with `fake serve` and its MCP binding over stdio with `FAKE_MCP` set (`fake-tool/`). |
-| `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; its test and `scripts/check_no_jsonschema.sh` prove with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
+| `crates/atip-probe/` | Unpublished. The smallest tool that depends on `atip` with default features; `scripts/check_no_jsonschema.sh` proves with `cargo tree` that such a tool does not link `jsonschema`, which only the feature `validate` brings in. |
 | `packages/atip/` | The TypeScript package `@journeykit/atip` (`atip/2`), with its own lockfile. |
 | `npm/` | The checker's npm packages: `atip-check` (`@journeykit/atip-check`, the launcher of the command `atip`) and `atip-check-<platform>` (the binaries, staged by the release workflow). |
 | `site/` | The static site served at `https://atip.chorok.dev` (`/2/<name>.schema.json` and `/spec/<file>.md`), built by `scripts/site.sh` ([site/README.md](site/README.md)). |
