@@ -34,7 +34,7 @@ fn vector(name: &str) -> Value {
 }
 
 #[test]
-fn atip_crateplan_12_the_directory_holds_exactly_the_vectors_this_test_runs() {
+fn the_directory_holds_exactly_the_vectors_this_test_runs() {
     // A vector added to the repository's directory is named here, so it is run and never silently left out.
     let mut found: Vec<String> = std::fs::read_dir(directory())
         .expect("the vectors")
@@ -53,7 +53,7 @@ fn atip_crateplan_12_the_directory_holds_exactly_the_vectors_this_test_runs() {
 }
 
 #[test]
-fn atip_crateplan_12_every_vector_has_the_canonical_text_and_the_digest_the_contract_gives() {
+fn every_vector_has_the_canonical_text_and_the_digest_the_contract_gives() {
     for name in VECTORS {
         let document = vector(name);
         let plan = &document["plan"];
@@ -75,7 +75,7 @@ fn atip_crateplan_12_every_vector_has_the_canonical_text_and_the_digest_the_cont
 }
 
 #[test]
-fn atip_crateplan_12_a_plan_of_the_crates_own_type_has_the_same_digest_for_every_vector() {
+fn a_plan_of_the_crates_own_type_has_the_same_digest_for_every_vector() {
     for name in VECTORS {
         let document = vector(name);
         let plan: Plan = serde_json::from_value(document["plan"].clone())
@@ -97,8 +97,7 @@ fn atip_crateplan_12_a_plan_of_the_crates_own_type_has_the_same_digest_for_every
 }
 
 #[test]
-fn atip_crateplan_12_an_integer_beyond_the_safe_range_is_refused_and_its_string_is_the_vectors_form(
-) {
+fn an_integer_beyond_the_safe_range_is_refused_and_its_string_is_the_vectors_form() {
     let document = vector("large-integers-as-strings.json");
     assert_eq!(
         document["plan"]["inputs"]["since"], "12345678901234567890",
