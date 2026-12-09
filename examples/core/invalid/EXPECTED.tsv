@@ -430,3 +430,6 @@ schema-operation-acme.members.export.shared-argument-type-differs.json	cat.argum
 schema-operation-acme.members.export.shared-argument-repeatable-differs.json	cat.argument-type-differs
 schema-operation-acme.members.export.shared-argument-domain-differs.json	cat.argument-type-differs
 schema-operation-acme.members.export.shared-argument-value-name-differs.json	cat.argument-type-differs
+schema-operation-acme.members.find.name-integer.json	cat.argument-type-differs
+schema-operation-acme.pages.label.quiet-valued.json	cat.argument-type-differs
+schema-operation-acme.deploys.history.group-same-value-name.json	cat.argument-type-differs

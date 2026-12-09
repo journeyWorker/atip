@@ -1,7 +1,7 @@
 //! The catalog a tool serves: ATIP-0022 7, the collections and R1–R5 (ATIP-0018 1), the query registries (ATIP-0031 and ATIP-0032), the domains
 //! (ATIP-0020), the `fields` of an output (ATIP-0029 and ATIP-0030), the `schemas` answers (ATIP-0022 6.1) and the registries (ATIP-0002, ATIP-0003).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde_json::{json, Map, Value};
 
@@ -1359,6 +1359,50 @@ fn query_registry_problems(
     }
 }
 
+/// What an operation's own argument means for ATIP-0027 1.3: its value type (a `cli.count` integer is a kind of its own), where
+/// the name holds one meaning and the `--help` placeholder that tells two meanings apart across collections.
+struct Meaning<'c> {
+    name: String,
+    kind: String,
+    /// A `boolean` or `cli.count` argument: its name holds one meaning tool-wide.
+    tool_wide: bool,
+    /// The collection, none for a root operation.
+    collection: Option<&'c str>,
+    value_name: Value,
+    operation: &'c str,
+}
+
+impl<'c> Meaning<'c> {
+    fn of(argument: &Value, collection: Option<&'c str>, operation: &'c str) -> Self {
+        let value_type = value_type_of(argument);
+        let count = argument["cli"]["count"] == true;
+        Meaning {
+            name: text(&argument["name"]).into_owned(),
+            kind: if count {
+                format!("{value_type} with cli.count")
+            } else {
+                value_type.to_string()
+            },
+            tool_wide: value_type == "boolean" || count,
+            collection,
+            value_name: value_name(argument),
+            operation,
+        }
+    }
+
+    /// Whether two arguments of one name mean different things where ATIP-0027 1.3 lets the name hold one meaning only: tool-wide
+    /// when either is a `boolean` or `cli.count` argument, within a collection (or across root operations) otherwise, and on the CLI
+    /// across collections when they show the same value name.
+    fn clashes(&self, other: &Meaning, cli: bool) -> bool {
+        self.name == other.name
+            && self.kind != other.kind
+            && (self.tool_wide
+                || other.tool_wide
+                || self.collection == other.collection
+                || (cli && self.value_name == other.value_name))
+    }
+}
+
 /// Every rule of the registry `catalog-rules` and the binding rules over the catalog a tool serves: one line per problem, empty when the
 /// catalog is right.
 #[expect(
@@ -1434,7 +1478,8 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
         );
     }
     let mut used: BTreeSet<String> = BTreeSet::new();
-    let mut types: BTreeMap<String, String> = BTreeMap::new();
+    let mut meanings: Vec<Meaning> = Vec::new();
+    let cli = catalog.binding() == "cli";
     for id in &ids {
         let Some(operation) = catalog.operations.get(id) else {
             continue;
@@ -1500,13 +1545,22 @@ pub fn catalog_problems(catalog: &Catalog) -> Vec<String> {
                         }
                     }
                 }
-                let value_type = value_type_of(argument).to_string();
-                if let Some(previous) = types.get(&name) {
-                    if *previous != value_type && !argument["cli"].is_object() {
-                        out.push(bad(ARG_TYPE, format!("{at}: argument {name} is {value_type} here and {previous} in another operation (ATIP-0027 1.3)")));
+                if !tree_arguments.contains(&name) {
+                    let meaning = Meaning::of(argument, collection, id);
+                    if let Some(previous) = meanings
+                        .iter()
+                        .find(|previous| previous.clashes(&meaning, cli))
+                    {
+                        out.push(bad(
+                            ARG_TYPE,
+                            format!(
+                                "{at}: argument {name} is {} here and {} in {} (ATIP-0027 1.3)",
+                                meaning.kind, previous.kind, previous.operation
+                            ),
+                        ));
                     }
+                    meanings.push(meaning);
                 }
-                types.insert(name, value_type);
             }
         }
         let distinct_names: BTreeSet<&String> = names.iter().collect();
