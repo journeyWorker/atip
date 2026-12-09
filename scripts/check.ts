@@ -394,6 +394,23 @@ type Catalog = {
 const opIds = (cat: Catalog) => objects(cat.tree.operations).map((e) => String(e.operation))
 const argType = (a: JO) => (isStr(a.valueType) ? a.valueType : "string")
 const argRepeatable = (a: JO) => a.repeatable === true
+/** The `--help` placeholder of an argument: its `cli.valueName`, absent when it is the name in UPPER_SNAKE_CASE (ATIP-0033 3.1 and 5.2 rule 4). */
+const valueName = (a: JO): string => (isObject(a.cli) && isStr((a.cli as JO).valueName) ? ((a.cli as JO).valueName as string) : String(a.name).replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase())
+/**
+ * What an operation's own argument means for ATIP-0027 1.3: its value type (a `cli.count` integer is a kind of its own), whether its name holds one
+ * meaning tool-wide (a `boolean` or `cli.count` argument), its collection (none for a root operation) and its value name.
+ */
+type Meaning = { name: string; kind: string; toolWide: boolean; collection: string | undefined; valueName: string; operation: string }
+const meaningOf = (a: JO, collection: string | undefined, operation: string): Meaning => {
+  const count = isObject(a.cli) && (a.cli as JO).count === true
+  return { name: String(a.name), kind: count ? `${argType(a)} with cli.count` : argType(a), toolWide: argType(a) === "boolean" || count, collection, valueName: valueName(a), operation }
+}
+/**
+ * Whether two arguments of one name mean different things where ATIP-0027 1.3 lets the name hold one meaning only: tool-wide when either is a `boolean`
+ * or `cli.count` argument, within a collection (or across root operations) otherwise, and on the CLI across collections when they show the same value name.
+ */
+const clashes = (a: Meaning, b: Meaning, cli: boolean) =>
+  a.name === b.name && a.kind !== b.kind && (a.toolWide || b.toolWide || a.collection === b.collection || (cli && a.valueName === b.valueName))
 /**
  * What an operation's own definition of a shared argument changes that ATIP-0027 1.3 fixes (ATIP-0019 5.1 lets it change `required`, `default`, the
  * `cli` member and an enum to a subset of the shared one): the value type, `repeatable`, the `domain`, `cli.valueName` (the same name with another
@@ -407,7 +424,6 @@ function sharedDifferences(own: JO, shared: JO): string[] {
     if (asList(own.possibleValues).some((v) => !held.includes(v))) out.push("lists values the shared enum of the tree does not")
   }
   // the placeholder a document omits when it is the name in UPPER_SNAKE_CASE (ATIP-0033 3.1 and 5.2 rule 4), so an absent one is that name
-  const valueName = (a: JO): J => (isObject(a.cli) && isStr((a.cli as JO).valueName) ? (a.cli as JO).valueName : String(a.name).replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()) as J
   const pairs: Array<[string, J, J]> = [
     ["repeatable", argRepeatable(own), argRepeatable(shared)],
     ["domain", (own.domain ?? null) as J, (shared.domain ?? null) as J],
@@ -2479,7 +2495,7 @@ function catalogProblems(cat: Catalog): string[] {
 
   for (const a of asList(tree.arguments) as JO[]) argumentProblems(cat, a, `tree argument ${String(a.name)}`, out)
   const used = new Set<string>()
-  const types = new Map<string, string>()
+  const meanings: Meaning[] = []
   for (const id of ids) {
     const op = cat.ops.get(id)
     const answer = cat.schemas.get(id)
@@ -2509,9 +2525,12 @@ function catalogProblems(cat: Catalog): string[] {
           const shared = (asList(tree.arguments) as JO[]).find((s) => s.name === a.name)
           if (shared !== undefined) for (const difference of sharedDifferences(a, shared)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} ${difference} (ATIP-0027 1.3)`))
         }
-        const prev = types.get(String(a.name))
-        if (prev !== undefined && prev !== argType(a) && !isObject(a.cli)) out.push(bad(CAT.argType, `${where}: argument ${String(a.name)} is ${argType(a)} here and ${prev} in another operation (ATIP-0027 1.3)`))
-        types.set(String(a.name), argType(a))
+        if (!treeArgs.includes(String(a.name))) {
+          const meaning = meaningOf(a, collection, id)
+          const prev = meanings.find((m) => clashes(m, meaning, cat.binding === "cli"))
+          if (prev !== undefined) out.push(bad(CAT.argType, `${where}: argument ${meaning.name} is ${meaning.kind} here and ${prev.kind} in ${prev.operation} (ATIP-0027 1.3)`))
+          meanings.push(meaning)
+        }
       }
     }
     if (!sharedAndFull && new Set(names).size !== names.length) out.push(bad(CAT.argTwice, `${where}: an argument name is given twice (ATIP-0019 8 rule 9)`))
