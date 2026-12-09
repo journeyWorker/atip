@@ -707,3 +707,13 @@ describe("the id of an operation on one item is required, whoever declares it (A
     expect(() => tool(sharedArgument("id", z.string().describe("Which note")))).not.toThrow();
   });
 });
+
+describe("an operation that takes no arguments refuses an unknown one without an empty expected (ATIP-0002 2)", () => {
+  test("the error carries no expected, which the envelope schema requires non-empty", async () => {
+    const error = errorOf(
+      await acme().handle("cli", { operation: "quota.get", arguments: { bogusXyz: 1 } }),
+    );
+    expect(error).toMatchObject({ code: "INPUT_INVALID", reason: "UNKNOWN_ARGUMENT" });
+    expect(error).not.toHaveProperty("expected");
+  });
+});
