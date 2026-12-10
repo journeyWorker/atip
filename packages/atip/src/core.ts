@@ -259,7 +259,9 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
       : {}),
     refused: entry.refused,
     ...(details.field === undefined ? {} : { field: details.field }),
-    ...(details.expected === undefined ? {} : { expected: [...details.expected] }),
+    ...(details.expected === undefined || details.expected.length === 0
+      ? {}
+      : { expected: [...details.expected] }),
     ...(details.received === undefined || details.received === null
       ? {}
       : { received: details.received }),
@@ -278,9 +280,13 @@ const errorObject = (core: Core, failure: ToolFailure): JsonObject => {
               message: detail.message,
               ...(detail.field === undefined ? {} : { field: detail.field }),
               ...(detail.hint === undefined ? {} : { hint: detail.hint as unknown as Json }),
-              ...(detail.expected === undefined ? {} : { expected: [...detail.expected] }),
+              ...(detail.expected === undefined || detail.expected.length === 0
+                ? {}
+                : { expected: [...detail.expected] }),
               ...(detail.received === undefined ? {} : { received: detail.received }),
-              ...(detail.suggestions === undefined ? {} : { suggestions: [...detail.suggestions] }),
+              ...(detail.suggestions === undefined || detail.suggestions.length === 0
+                ? {}
+                : { suggestions: [...detail.suggestions] }),
             };
           }),
         }),
