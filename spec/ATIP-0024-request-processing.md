@@ -9,6 +9,7 @@ depends: [ATIP-0007@1.0, ATIP-0023@1.0]
 x-level: L1
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: the order in which a request is judged, moved from the core and Annex S without a change of rule"}
+  - {rev: "1.1", date: "2026-12-10", class: minor, author: atip-COL, reviewer: Issue164Review, summary: "1.1 step 1: a credential presented again after it was valid once is refused with AUTHENTICATION_REQUIRED, reason REPLAYED, as an invalid or expired one is (ATIP-0002 4.3; issue #164)"}
 ---
 
 # ATIP-0024: Request processing
@@ -22,8 +23,8 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 1.1. On every binding, a request is processed in this order, and steps 1–3 read no state:
 
 1. **Decode and frame** the transport request into `{operation, arguments}`, in this order:
-   1. on a binding that carries a credential with the request, the credential: one presented and invalid or expired is
-      refused with `AUTHENTICATION_REQUIRED` (reason `INVALID` or `EXPIRED`), and a request that presents none goes on
+   1. on a binding that carries a credential with the request, the credential: one presented and invalid, expired or replayed is
+      refused with `AUTHENTICATION_REQUIRED` (reason `INVALID`, `EXPIRED` or `REPLAYED`), and a request that presents none goes on
       with no caller;
    2. the operation (or route and method): a collection without a verb or no operation is `OPERATION_REQUIRED`, an id
       outside the catalog `OPERATION_NOT_FOUND` (a binding MAY answer both with `AUTHENTICATION_REQUIRED`, reason

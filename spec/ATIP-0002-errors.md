@@ -13,6 +13,7 @@ revisions:
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, decision: decisions/D66-batch-element-field.md, summary: "a CLI batch with an element that is not an object is refused with `NOT_OBJECT` and `field` `\"/<index>\"` of the first such element, no longer `\"\"`; a document that is neither an object nor an array keeps `\"\"`"}
   - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "4.3: the reserved reason BODY_TIMEOUT of INPUT_INVALID, for a request body not complete within the time a server bounds it (ATIP-0038 2.1)"}
   - {rev: "3.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "`received` is only for a tool's own refusal of a value it knows holds no secret; the refusals of input validation, framing and the binding carry none (ATIP-0006 1.1)"}
+  - {rev: "3.1", date: "2026-12-10", class: minor, author: atip-COL, reviewer: Issue164Review, summary: "4.3: the reserved reason REPLAYED of AUTHENTICATION_REQUIRED, for a credential that was valid once and is presented again; it is answered as INVALID and EXPIRED are (issue #164)"}
 ---
 
 # ATIP-0002: Errors
@@ -205,7 +206,7 @@ situations:
   - `BATCH_UNSUPPORTED` (CLI): an array or NDJSON batch was given to an operation without `input.batch: true`.
   - `WRONG_TOOL` (MCP only): the operation was called through the umbrella tool of another effect
     (ATIP-0040 1.4); `field` is `"/operation"`.
-- `AUTHENTICATION_REQUIRED`: `MISSING`, `INVALID`, `EXPIRED`.
+- `AUTHENTICATION_REQUIRED`: `MISSING`, `INVALID`, `EXPIRED`, `REPLAYED`.
 - `INPUT_TOO_LARGE`:
   - `TOO_MANY_BYTES`: the request body or `--input` exceeds `input.maxBytes`.
   - `TOO_MANY_ITEMS`: a CLI batch exceeds `input.maxItems`.

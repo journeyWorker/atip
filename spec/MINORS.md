@@ -9,12 +9,12 @@ The working list of each wire contract's open minor, generated from the headers 
 | Specification | Revision | Status | Title |
 | --- | --- | --- | --- |
 | `ATIP-0001` | 2.0 | draft | Response envelope |
-| `ATIP-0002` | 3.0 | draft | Errors |
+| `ATIP-0002` | 3.1 | draft | Errors |
 | `ATIP-0003` | 1.0 | draft | Warnings |
 | `ATIP-0004` | 3.1 | draft | Versions |
 | `ATIP-0005` | 1.0 | draft | Caller tolerance |
 | `ATIP-0006` | 2.0 | draft | Redaction |
-| `ATIP-0007` | 1.0 | draft | Caller identity |
+| `ATIP-0007` | 1.1 | draft | Caller identity |
 | `ATIP-0008` | 2.0 | draft | Effects |
 | `ATIP-0009` | 2.0 | draft | Conformance |
 | `ATIP-0010` | 1.0 | draft | CLI JSON mode |
@@ -24,14 +24,14 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0014` | 1.1 | draft | HTTP status |
 | `ATIP-0015` | 2.0 | draft | HTTP problem details |
 | `ATIP-0016` | 1.0 | draft | HTTP caching |
-| `ATIP-0017` | 1.1 | draft | HTTP authentication |
+| `ATIP-0017` | 1.2 | draft | HTTP authentication |
 | `ATIP-0018` | 3.0 | draft | Operations |
 | `ATIP-0019` | 4.0 | draft | Input document |
 | `ATIP-0020` | 1.0 | draft | Argument domains |
 | `ATIP-0021` | 1.0 | draft | Steps |
 | `ATIP-0022` | 1.0 | draft | Catalog |
 | `ATIP-0023` | 1.0 | draft | Argument constraints |
-| `ATIP-0024` | 1.0 | draft | Request processing |
+| `ATIP-0024` | 1.1 | draft | Request processing |
 | `ATIP-0025` | 1.0 | draft | Binding projection |
 | `ATIP-0026` | 1.0 | draft | Catalog search |
 | `ATIP-0027` | 2.0 | draft | Operation design |
@@ -45,7 +45,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0035` | 2.0 | draft | CLI help and discovery |
 | `ATIP-0036` | 1.0 | draft | CLI artifacts |
 | `ATIP-0037` | 4.0 | draft | HTTP request |
-| `ATIP-0038` | 3.2 | draft | HTTP request order |
+| `ATIP-0038` | 3.3 | draft | HTTP request order |
 | `ATIP-0039` | 2.0 | draft | MCP call |
 | `ATIP-0040` | 2.0 | draft | MCP tools |
 | `ATIP-0041` | 3.0 | draft | Preview and commit |

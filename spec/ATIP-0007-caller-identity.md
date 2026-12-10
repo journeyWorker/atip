@@ -10,6 +10,7 @@ registers: [core-codes, reasons]
 x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a credential becomes a caller, moved from the core without a change of rule"}
+  - {rev: "1.1", date: "2026-12-10", class: minor, author: atip-COL, reviewer: Issue164Review, summary: "1.1: a credential that was valid once and is presented again is refused with AUTHENTICATION_REQUIRED, reason REPLAYED, as an invalid or expired one is (ATIP-0002 4.3; issue #164)"}
 ---
 
 # ATIP-0007: Caller identity
@@ -21,8 +22,10 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 ## 1. Credentials
 
 1.1. **Credentials.** Credentials never travel as operation arguments on HTTP or MCP; they arrive through the
-transport's authentication mechanism, and a missing, invalid or expired credential is refused with
-`AUTHENTICATION_REQUIRED` (ATIP-0002 4).
+transport's authentication mechanism, and a missing, invalid, expired or replayed credential is refused with
+`AUTHENTICATION_REQUIRED` (ATIP-0002 4). A credential that was valid once and is presented again (a replayed signature,
+nonce or one-request proof) is refused with the reason `REPLAYED`, and the answer is that of an invalid or expired
+credential: `401`, a challenge with `error="invalid_token"` (ATIP-0017 2.2), `refused` `true`, `retryable` `false`.
 
 ## 2. Caller scoping
 

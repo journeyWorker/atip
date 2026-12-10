@@ -388,6 +388,24 @@
       }
     },
     {
+      "key": "AUTHENTICATION_REQUIRED/REPLAYED",
+      "spec": "ATIP-0007",
+      "anchor": "ATIP-0002 4.3",
+      "state": "active",
+      "stability": "alpha",
+      "levels": {
+        "alpha": {
+          "date": "2026-12-10",
+          "rev": "1.1"
+        }
+      },
+      "data": {
+        "code": "AUTHENTICATION_REQUIRED",
+        "qualifier": "",
+        "text": ""
+      }
+    },
+    {
       "key": "INPUT_TOO_LARGE/TOO_MANY_BYTES",
       "spec": "ATIP-0019",
       "anchor": "ATIP-0002 4.3",

@@ -10,14 +10,17 @@ versions are at the top.
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The crate no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
 - **Every `401` drops `Accept-Query` (ATIP-0037 2.2, revision 4.0).** A `401 INVALID` or `401 EXPIRED` on a route that takes `QUERY` carried `Accept-Query: application/json`; only `401 MISSING` was exempt. Now no `401` carries it, whatever its reason.
 - **`cat.argument-type-differs` is scoped as ATIP-0027 1.3 says.** The rule compared every argument name across the whole catalog and skipped any argument with a `cli` object, so a switch `--commit` in one operation and a valued `--commit <SHA>` in another passed. Now a `boolean` or `cli.count` argument holds its name tool-wide, any other argument within its collection (root operations together), and on the CLI two collections that show the same value name must agree; a `cli` object no longer exempts an argument.
+- **`REPLAYED` is a reason of `AUTHENTICATION_REQUIRED` (ATIP-0002 4.3, revision 3.1; issue #164).** A credential that was valid once and is presented again (a replayed signature, nonce or one-request proof) is `401` with `error="invalid_token"` in its challenge, `refused` `true`, `retryable` `false`, as `INVALID` and `EXPIRED` are, and carries no `Accept-Query`. The exchange checker accepts the reason where it accepts `INVALID` or `EXPIRED` and judges its challenge for `error="invalid_token"` the same way.
 
 ### Checker atip-check
 
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The checker no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
 - **`rust-version` is 1.100.1.** The workspace toolchain moved to Rust 1.100.1 (a patch release that fixes an `Iterator` inference regression), so building the checker from source needs 1.100.1 or later. The library `atip` keeps its floor of 1.99.
+- **`REPLAYED` is accepted as the reason of the `401` for an invalid credential (ATIP-0038 Table T10 step 1, revision 3.3; issue #164).** `L0.http-authentication`, `L1.http-authentication` and the order probe of an invalid credential accept `INVALID`, `EXPIRED` or `REPLAYED`, and a `Bearer` challenge without `error="invalid_token"` is judged the same for all three.
 
 ### TypeScript
 
+- **`REPLAYED` is in the registry of `AUTHENTICATION_REQUIRED` (ATIP-0002 4.3, revision 3.1; issue #164).** `coreErrors` lists the reason `REPLAYED` (a credential that was valid once and is presented again) beside `MISSING`, `INVALID` and `EXPIRED`, so the `schema` answers of a tool carry it; a handler that refuses a credential with it answers `401` with `error="invalid_token"` like `INVALID` and `EXPIRED`.
 - **An error never carries an empty `expected` or `suggestions` (ATIP-0002 2).** An operation that takes no arguments refused an unknown one with `expected: []`, which the envelope schema rejects (it requires at least one item); every deep `L0.envelope` check of such an operation failed. Now an empty list is left out, in the error and in each of its details.
 - **A handler's `401` drops `Accept-Query` (ATIP-0037 2.2, revision 4.0).** A handler that failed with `AUTHENTICATION_REQUIRED` on a route that takes `QUERY` answered `401` with `Accept-Query: application/json`; the `401`s of `authenticate` already had none. Now no `401` carries it.
 

@@ -14,6 +14,7 @@ catalog-with-path-argument.json	schema.answers-unknown
 challenge-bare-bearer.json	http.challenge-bare
 challenge-invalid-without-error.json	http.challenge-error-attribute
 challenge-missing-with-error.json	http.challenge-error-attribute
+challenge-replayed-without-error.json	http.challenge-error-attribute
 chunked-empty-body-status-400.json	http.t10-order
 collection-route-answers-not-found.json	http.t10-order
 commit-not-sent.json	preview.committed-without-commit

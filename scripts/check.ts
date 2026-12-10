@@ -3709,7 +3709,7 @@ function challengeProblems(value: string | undefined, reason: J | undefined): st
   if (params === "") return [bad(HTP.challengeBare, `the Bearer challenge ${JSON.stringify(value)} is bare: it carries at least a realm (RFC 6750 3, ATIP-0017 2.2)`)]
   const hasError = /(^|[\s,])error\s*=/i.test(params)
   if (reason === "MISSING" && hasError) return [bad(HTP.challengeError, `the challenge ${JSON.stringify(value)} carries an error attribute although the request presented no credential (RFC 6750 3.1, ATIP-0017 2.2)`)]
-  if ((reason === "INVALID" || reason === "EXPIRED") && !/(^|[\s,])error\s*=\s*"invalid_token"/i.test(params)) return [bad(HTP.challengeError, `the challenge ${JSON.stringify(value)} for an invalid or expired credential carries error="invalid_token" (RFC 6750 3.1, ATIP-0017 2.2)`)]
+  if ((reason === "INVALID" || reason === "EXPIRED" || reason === "REPLAYED") && !/(^|[\s,])error\s*=\s*"invalid_token"/i.test(params)) return [bad(HTP.challengeError, `the challenge ${JSON.stringify(value)} for an invalid, expired or replayed credential carries error="invalid_token" (RFC 6750 3.1, ATIP-0017 2.2)`)]
   return []
 }
 
@@ -3972,7 +3972,7 @@ function httpExchange(ex: Exchange, cat: Catalog, base: string, auth: Authentica
   type Expect = { status: number; code: string; reasons: string[]; field?: string; step: number; headers?: Record<string, string> }
   let expect: Expect | undefined
   const fail = (e: Expect) => (expect ??= e)
-  if (invalidCredential) fail({ status: 401, code: "AUTHENTICATION_REQUIRED", reasons: ["INVALID", "EXPIRED"], step: 1 })
+  if (invalidCredential) fail({ status: 401, code: "AUTHENTICATION_REQUIRED", reasons: ["INVALID", "EXPIRED", "REPLAYED"], step: 1 })
   else if (resolved.kind === "required" || resolved.kind === "not-found") {
     if (!caller && requiresCaller) fail({ status: 401, code: "AUTHENTICATION_REQUIRED", reasons: ["MISSING"], step: 2 })
     else fail(resolved.kind === "required" ? { status: 400, code: "OPERATION_REQUIRED", reasons: [], step: 2 } : { status: 404, code: "OPERATION_NOT_FOUND", reasons: [], step: 2 })

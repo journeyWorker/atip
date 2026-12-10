@@ -411,6 +411,14 @@ for (const [library, view] of [
               const credential = request.headers.get("authorization");
               if (credential === null)
                 return { missing: { message: "the request has no credential", reason: "MISSING" } };
+              if (credential === "Bearer used-token")
+                return {
+                  refused: {
+                    message: "the credential was already used",
+                    reason: "REPLAYED",
+                    hint: { text: "obtain a new token and do not resend a used one" },
+                  },
+                };
               return (session.authentication?.credentials ?? []).includes(credential)
                 ? { caller: "example" }
                 : {

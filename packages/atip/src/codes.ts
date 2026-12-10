@@ -388,6 +388,10 @@ export const coreErrors = (tool: string) => ({
         fix: "Obtain a new credential",
       },
       EXPIRED: { meaning: "The credential lapsed", fix: "Obtain a new credential" },
+      REPLAYED: {
+        meaning: "The credential was already used",
+        fix: "Obtain a new credential and do not resend a used one",
+      },
     },
   }),
   PLAN_STALE: defineError({
