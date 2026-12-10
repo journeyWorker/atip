@@ -1,7 +1,7 @@
 {
   "binding": "http",
   "tool": "acme",
-  "title": "A credential presented again is refused: AUTHENTICATION_REQUIRED, reason REPLAYED, with error=invalid_token in the challenge",
+  "title": "A replayed credential refused with a challenge that lacks error=invalid_token",
   "base": "/api",
   "authentication": {
     "credentials": [
