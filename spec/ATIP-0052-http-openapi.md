@@ -12,6 +12,7 @@ revisions:
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Pr86Review, summary: "the derived document is self-contained and typed: the contract's schemas it names (the answers of schema and skills.get) are open components atip.<file>.<def> in a typed profile, no $ref names a published $id, and no collection or root operation is named atip; a client generated from it is fully typed (issue #83)"}
   - {rev: "2.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: a tool whose client is generated from the derived document SHOULD keep its own operation schemas free of the keywords a generator cannot type (not, patternProperties, propertyNames in a union, multi-type type arrays, enum of objects or arrays); a checker names each one (issue #83 follow-up)"}
   - {rev: "3.0", date: "2026-12-06", class: major, author: atip-COL, reviewer: Pr86Review, summary: "1.1 item 5: the derived document marks its selector unions so that a generated client reads a selector value a later minor adds: a oneOf whose arms are selected by a string member carries a discriminator with a default arm (Unknown, which allows only a selector no arm names, so the arms stay exclusive); enums stay closed and typed and a note names the generator options that keep unknown enum values open; the StreamItem arms are titled; the served document of an existing tool no longer equals the derivation (L1.http-openapi), so a major"}
+  - {rev: "3.1", date: "2026-12-10", class: minor, author: atip-COL, reviewer: ReplayedDocsReview, summary: "1.2: a replayed credential answers `401` on the discovery routes too (ATIP-0038 Table T10 step 1)"}
 ---
 
 # ATIP-0052: Derived OpenAPI document
@@ -196,7 +197,7 @@ contract's schemas it carries, item 5) of the schemas of the contract version th
 
 1.2. **Discovery routes.** `GET {base}/{surface}/openapi.json`, `GET {base}/{surface}/schema/errors/{CODE}` and
 `GET /.well-known/api-catalog` answer `GET`, `HEAD` and `OPTIONS`; every other method answers `405` with
-`Allow: GET, HEAD, OPTIONS`. ATIP-0038 Table T10 step 1 applies to the discovery routes as to every route (an invalid or expired
+`Allow: GET, HEAD, OPTIONS`. ATIP-0038 Table T10 step 1 applies to the discovery routes as to every route (an invalid, expired or replayed
 credential answers `401`), and step 3 applies where the deployment requires a caller for `schema`.
 
 1.3. **Well-known API catalog (RFC 9727).** A deployment SHOULD serve `/.well-known/api-catalog` (RFC 9727) containing

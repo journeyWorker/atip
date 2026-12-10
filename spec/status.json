@@ -1968,7 +1968,7 @@
             "status": "uncovered",
             "level": "L1",
             "requirement": "mandatory",
-            "revision": "3.0",
+            "revision": "3.1",
             "part": "HTTP binding",
             "file": "ATIP-0052-http-openapi.md",
             "binds": [
