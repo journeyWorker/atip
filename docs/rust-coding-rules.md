@@ -2,11 +2,11 @@
 
 The Rust rules of this workspace (`crates/atip`, `crates/atip-check`, `crates/atip-probe`, `crates/regex-parity`): one
 toolchain, lint levels in configuration, panics only for bugs, a checked dependency graph and OS-specific code in one
-module per crate, with what enforces each. Measured on Rust 1.100.0 with `cargo clippy --workspace --all-targets`.
+module per crate, with what enforces each. Measured on Rust 1.100.1 with `cargo clippy --workspace --all-targets`.
 
 ## Toolchain
 
-One development toolchain: `rust-toolchain.toml` `channel = "1.100.0"`, `rust-version = "1.100.0"` in
+One development toolchain: `rust-toolchain.toml` `channel = "1.100.1"`, `rust-version = "1.100.1"` in
 `[workspace.package]`, and every CI job installs that file's toolchain through `.github/actions/setup-rust`, which fails a
 job whose `rustc --version` differs. `atip-check` (a binary), `atip-probe` and `crates/regex-parity` inherit that
 `rust-version`. Moving the pin is one pull request that moves `channel` and the workspace `rust-version` together and

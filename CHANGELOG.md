@@ -14,6 +14,7 @@ versions are at the top.
 ### Checker atip-check
 
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The checker no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
+- **`rust-version` is 1.100.1.** The workspace toolchain moved to Rust 1.100.1 (a patch release that fixes an `Iterator` inference regression), so building the checker from source needs 1.100.1 or later. The library `atip` keeps its floor of 1.99.
 
 ### TypeScript
 
