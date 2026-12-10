@@ -568,7 +568,7 @@ fn alike_problems(closed: &Answer, unknown: &Answer, id: &str) -> Vec<String> {
 
 /// What is wrong with the `WWW-Authenticate` `challenge` of a `401` (ATIP-0017 2.2, RFC 6750 section 3): none at
 /// all; a Bearer challenge with no auth-param, with an `error` for a request that presented no credential (`MISSING`),
-/// or without `error="invalid_token"` for one that presented an invalid or expired credential. Another scheme is not
+/// or without `error="invalid_token"` for one that presented an invalid, expired or replayed credential. Another scheme is not
 /// judged.
 fn challenge_problems(answer: &Answer, challenge: Option<&str>) -> Vec<String> {
     let Some(challenge) = challenge else {
@@ -600,7 +600,7 @@ fn challenge_problems(answer: &Answer, challenge: Option<&str>) -> Vec<String> {
         (Some("MISSING"), Some(error)) => vec![format!(
             "{rendering} answered {challenge:?} with error={error:?} for a request with no credential: no error attribute then (RFC 6750 section 3.1)"
         )],
-        (Some("INVALID" | "EXPIRED"), error) if error != Some("invalid_token") => vec![format!(
+        (Some("INVALID" | "EXPIRED" | "REPLAYED"), error) if error != Some("invalid_token") => vec![format!(
             "{rendering} answered {challenge:?} for an invalid credential: error=\"invalid_token\" (RFC 6750 section 3.1)"
         )],
         _ => Vec::new(),
@@ -634,7 +634,7 @@ fn rendered_raw(ctx: &mut Ctx<'_>, id: &str) -> Option<Raw> {
 }
 
 /// `L0.http-authentication`: with the fixture's credential made invalid, the probe is `401` with
-/// `AUTHENTICATION_REQUIRED`, reason `INVALID` or `EXPIRED` (ATIP-0038 Table T10 step 1); without a credential an operation the
+/// `AUTHENTICATION_REQUIRED`, reason `INVALID`, `EXPIRED` or `REPLAYED` (ATIP-0038 Table T10 step 1); without a credential an operation the
 /// fixture does not list as open is `401`, reason `MISSING`, an open one is not refused for want of one, and an unknown
 /// route is `401` where any operation requires a caller, each closed `401` the same answer (steps 3 and 5, ATIP-0017 2.1, ATIP-0038 1.3). `L1.http-authentication`: `GET openapi.json` with the invalid credential is
 /// `401` too, and without one answers where `schema` does (ATIP-0052 1.2). Every `401` carries `WWW-Authenticate` ([`judge`]). Without credentials in the fixture the deployment takes
@@ -661,7 +661,7 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
         &answer,
         401,
         "AUTHENTICATION_REQUIRED",
-        &["INVALID", "EXPIRED"],
+        &["INVALID", "EXPIRED", "REPLAYED"],
     );
     let credential = expect(ctx, ID, &answer, problems);
     let mut anonymous = probe.get();
@@ -751,7 +751,7 @@ fn authentication(ctx: &mut Ctx<'_>, probe: &Probe) -> Res<(bool, bool)> {
         &answer,
         401,
         "AUTHENTICATION_REQUIRED",
-        &["INVALID", "EXPIRED"],
+        &["INVALID", "EXPIRED", "REPLAYED"],
     );
     expect(ctx, TREE, &answer, problems);
     let answer = ctx.http().send_raw(&discovery(Credential::Absent), state)?;
@@ -872,7 +872,7 @@ fn order(ctx: &mut Ctx<'_>, probe: &Probe, max: Option<u64>, singles: &Singles) 
             raw,
             401,
             "AUTHENTICATION_REQUIRED",
-            &["INVALID", "EXPIRED"],
+            &["INVALID", "EXPIRED", "REPLAYED"],
         ));
     }
     if credentials && !probe_open && singles.caller && singles.method {
@@ -1481,7 +1481,7 @@ mod tests {
 
     #[test]
     fn a_401_of_any_reason_is_exempt_from_accept_query() {
-        // the reasons MISSING, INVALID and EXPIRED share the code and the status, so none of them is judged for the header
+        // the reasons MISSING, INVALID, EXPIRED and REPLAYED share the code and the status, so none of them is judged for the header
         assert!(is_unauthenticated(401, Some("AUTHENTICATION_REQUIRED")));
         assert!(!is_unauthenticated(403, Some("AUTHENTICATION_REQUIRED")));
         assert!(!is_unauthenticated(401, Some("INPUT_INVALID")));

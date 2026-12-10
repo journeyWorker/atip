@@ -130,10 +130,12 @@ fn challenge_problems(value: Option<&str>, reason: &Value) -> Vec<String> {
             format!("the challenge {quoted} carries an error attribute although the request presented no credential (RFC 6750 3.1, ATIP-0017 2.2)"),
         )];
     }
-    if (reason == "INVALID" || reason == "EXPIRED") && !INVALID_TOKEN.is_match(params) {
+    if (reason == "INVALID" || reason == "EXPIRED" || reason == "REPLAYED")
+        && !INVALID_TOKEN.is_match(params)
+    {
         return vec![bad(
             CHALLENGE_ERROR,
-            format!("the challenge {quoted} for an invalid or expired credential carries error=\"invalid_token\" (RFC 6750 3.1, ATIP-0017 2.2)"),
+            format!("the challenge {quoted} for an invalid, expired or replayed credential carries error=\"invalid_token\" (RFC 6750 3.1, ATIP-0017 2.2)"),
         )];
     }
     Vec::new()
@@ -350,7 +352,7 @@ pub(crate) fn http_exchange(
         expect = Some(Expect::new(
             401,
             "AUTHENTICATION_REQUIRED",
-            &["INVALID", "EXPIRED"],
+            &["INVALID", "EXPIRED", "REPLAYED"],
             1,
         ));
     } else if matches!(target, Target::Required | Target::NotFound(_)) {

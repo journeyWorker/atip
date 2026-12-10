@@ -1,7 +1,7 @@
 //! The HTTP binding's request processing and answer framing, free of any server (ATIP-0037 Tables T1 and T2, ATIP-0038 Table T10, ATIP-0014 to ATIP-0017, ATIP-0025 3.1, ATIP-0046, ATIP-0049 to ATIP-0052).
 //!
 //! A server reads the head of a request, checks its credential (ATIP-0038 Table T10 step 1, the deployment's own concern:
-//! [`Refusal::unauthenticated`] with `INVALID` or `EXPIRED`), and then:
+//! [`Refusal::unauthenticated`] with `INVALID`, `EXPIRED` or `REPLAYED`), and then:
 //!
 //! 1. [`frame`] (steps 2 to 9): resolves the path over the catalog's routes ([`resolve`], ATIP-0037 1.3: each segment
 //!    percent-decoded once, no dot-segment reduction, an empty or non-UTF-8 segment matching nothing, a literal winning
@@ -371,7 +371,7 @@ impl Refusal {
         )
     }
 
-    /// `AUTHENTICATION_REQUIRED` with `reason` (`MISSING`, `INVALID`, `EXPIRED`): `401`, which the server sends with its
+    /// `AUTHENTICATION_REQUIRED` with `reason` (`MISSING`, `INVALID`, `EXPIRED`, `REPLAYED`): `401`, which the server sends with its
     /// `WWW-Authenticate` challenge (ATIP-0038 Table T10 steps 1 to 5). It names no operation and carries no `hint` or `field`.
     pub fn unauthenticated(reason: &'static str, message: impl Into<String>) -> Refusal {
         Refusal::new(
@@ -797,7 +797,7 @@ pub struct Deployment<'a> {
     pub base: &'a str,
     /// The challenge of a `401` without a credential (`Bearer realm="acme"`).
     pub challenge: &'a str,
-    /// The challenge of a `401` for an invalid or expired credential (`Bearer realm="acme", error="invalid_token"`).
+    /// The challenge of a `401` for an invalid, expired or replayed credential (`Bearer realm="acme", error="invalid_token"`).
     pub invalid_challenge: &'a str,
     /// `max-age` of a cacheable discovery answer.
     pub max_age: u64,
@@ -1548,7 +1548,7 @@ mod tests {
         );
         assert_eq!(missing.get("Accept-Query"), None);
         // every 401 on a route that takes QUERY, whatever its reason, carries no Accept-Query (ATIP-0037 2.2)
-        for reason in ["MISSING", "INVALID", "EXPIRED"] {
+        for reason in ["MISSING", "INVALID", "EXPIRED", "REPLAYED"] {
             let refused = Refusal::unauthenticated(reason, "the credential is refused")
                 .on("members.list", true)
                 .respond(&catalog, &deployment);

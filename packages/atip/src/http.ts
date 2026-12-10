@@ -28,7 +28,7 @@ import type { Tool } from "./tool.ts";
 
 /**
  * Who sent a request (ATIP-0038 Table T10 step 1): a caller id; the details of `AUTHENTICATION_REQUIRED` for a credential presented
- * and not valid (reason `INVALID` or `EXPIRED`); or, for a request that presents none, the details (reason `MISSING`)
+ * and not valid (reason `INVALID`, `EXPIRED` or `REPLAYED`); or, for a request that presents none, the details (reason `MISSING`)
  * it is answered with where a caller is required; or a failure, when the credential cannot be judged because something the
  * judgement needs is down (the keys of its issuer, a directory): a `ToolFailure` of a code registered on the tool whose
  * condition is `UNAVAILABLE` (`Unavailable.make({ message, retryAfter })` of a defined error), answered with that code's
@@ -103,7 +103,7 @@ export interface FetchHandlerOptions {
   /**
    * The `WWW-Authenticate` challenge of a 401 for a request that presents no credential (reason `MISSING`); with
    * `authenticate`, `Bearer realm="<tool name>"` when omitted. A Bearer challenge follows RFC 6750 section 3: for a
-   * credential that is invalid or expired the handler adds `error="invalid_token"`.
+   * credential that is invalid, expired or replayed the handler adds `error="invalid_token"`.
    */
   readonly challenge?: string;
   readonly cache?: DiscoveryCache;

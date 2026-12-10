@@ -1667,6 +1667,11 @@
                     "reason": "EXPIRED",
                     "meaning": "The credential lapsed",
                     "fix": "Obtain a new credential"
+                  },
+                  {
+                    "reason": "REPLAYED",
+                    "meaning": "The credential was already used",
+                    "fix": "Obtain a new credential and do not resend a used one"
                   }
                 ]
               },

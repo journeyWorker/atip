@@ -10,6 +10,7 @@ x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a credential arrives over HTTP, the `WWW-Authenticate` challenge and the single `401` answer, moved from the HTTP binding without a change of rule"}
   - {rev: "1.1", date: "2026-12-05", class: minor, author: atip-COL, reviewer: Pr86Review, summary: "1.1: a request whose credential the server cannot judge because something the judgement needs is unavailable is answered as ATIP-0038 1.4 says, neither as a request without a caller nor as a refused credential"}
+  - {rev: "1.2", date: "2026-12-10", class: minor, author: atip-COL, reviewer: Issue164Review, summary: "1.1, 2.2: a credential that was valid once and is presented again is refused at step 1 with reason REPLAYED, and its challenge carries error=\"invalid_token\" as that of an invalid or expired one does (ATIP-0002 4.3; issue #164)"}
 ---
 
 # ATIP-0017: HTTP authentication
@@ -23,7 +24,7 @@ The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, RECOMMENDED, MAY and
 1.1. **Credentials.** Credentials arrive through HTTP authentication headers (such as `Authorization: Bearer <token>`,
 RFC 9110) and never as members of the JSON request body (ATIP-0007 1.1). A request that presents a valid
 credential has a **caller**; a request that presents none has no caller and proceeds to route, method and caller checks
-(steps 2 to 5 of ATIP-0038 Table T10); a request that presents an invalid or expired credential is refused at step 1 (`401`).
+(steps 2 to 5 of ATIP-0038 Table T10); a request that presents an invalid, expired or replayed credential is refused at step 1 (`401`).
 Which operations answer a request without a caller (typically `schema`, `skills.list` and `skills.get`) is the
 deployment's choice; the catalog does not record it.
 A request that presents a credential the server cannot judge because something the judgement needs is unavailable is neither
@@ -42,4 +43,4 @@ same `message`/`detail`, no `hint`, no `field`, no `expected`, and no `meta.oper
 2.2. **The `WWW-Authenticate` challenge.** When the deployment's authentication scheme is `Bearer`, the challenge on
 every `401` follows RFC 6750 §3: it is never a bare `Bearer` and carries at least `realm` or another auth-param
 (`Bearer realm="acme"`); it carries no `error` attribute when no bearer credential was presented (`reason: "MISSING"`);
-and it carries `error="invalid_token"` when the credential was invalid or expired (`reason: "INVALID"` or `"EXPIRED"`).
+and it carries `error="invalid_token"` when the credential was invalid, expired or replayed (`reason: "INVALID"`, `"EXPIRED"` or `"REPLAYED"`).

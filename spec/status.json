@@ -718,7 +718,7 @@
             "status": "passed",
             "level": "L0",
             "requirement": "mandatory",
-            "revision": "3.0",
+            "revision": "3.1",
             "part": "Core",
             "file": "ATIP-0002-errors.md",
             "binds": [
@@ -841,7 +841,7 @@
             "status": "uncovered",
             "level": "L0",
             "requirement": "mandatory",
-            "revision": "1.0",
+            "revision": "1.1",
             "part": "Core",
             "file": "ATIP-0007-caller-identity.md",
             "binds": [
@@ -1060,7 +1060,7 @@
             "status": "passed",
             "level": "L1",
             "requirement": "mandatory",
-            "revision": "1.0",
+            "revision": "1.1",
             "part": "Core",
             "file": "ATIP-0024-request-processing.md",
             "binds": [
@@ -1822,7 +1822,7 @@
             "status": "uncovered",
             "level": "L0",
             "requirement": "optional",
-            "revision": "1.1",
+            "revision": "1.2",
             "part": "HTTP binding",
             "file": "ATIP-0017-http-authentication.md",
             "binds": [
@@ -1872,7 +1872,7 @@
             "status": "uncovered",
             "level": "L0",
             "requirement": "mandatory",
-            "revision": "3.2",
+            "revision": "3.3",
             "part": "HTTP binding",
             "file": "ATIP-0038-http-request-order.md",
             "binds": [

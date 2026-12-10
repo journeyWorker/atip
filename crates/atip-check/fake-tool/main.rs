@@ -188,6 +188,11 @@ static ERRORS: [CodeInfo; 20] = [
                 meaning: "the request has no token",
                 fix: "Send the token.",
             },
+            ReasonInfo {
+                reason: "REPLAYED",
+                meaning: "the token was already used",
+                fix: "Send a new token.",
+            },
         ],
     ),
     CodeInfo::core(
