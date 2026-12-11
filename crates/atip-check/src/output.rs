@@ -135,7 +135,7 @@ pub static ERRORS: [CodeInfo; 14] = [
     CodeInfo::of(
         "FIXTURE_INVALID",
         Condition::Invalid,
-        "the fixture file cannot be read, is not JSON, has a member of the wrong shape, or its prepare program or setup request failed",
+        "the fixture file cannot be read, is not valid JSON, has a bad shape, or its prepare or setup failed",
         "Fix the member the message names, or the prepare program or setup request, then run atip check again.",
         &FIXTURE_INVALID_REASONS,
     ),
@@ -197,8 +197,8 @@ pub static ERRORS: [CodeInfo; 14] = [
     CodeInfo::of(
         "SCRATCH_UNAVAILABLE",
         Condition::Unavailable,
-        "the scratch space under TMPDIR, where atip check builds the fixture state, cannot be used now: it is missing, not writable or full",
-        "Free space under TMPDIR, or point TMPDIR at a writable directory, then run atip check again.",
+        "the scratch space under TMPDIR cannot be used now: it is missing, not writable or full",
+        "Free space under TMPDIR, or point TMPDIR at a writable directory where atip check can build the fixture state, then run atip check again.",
         &[],
     ),
     atip::project::SKILL_NOT_FOUND,

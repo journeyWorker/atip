@@ -1773,7 +1773,7 @@
             "status": "uncovered",
             "level": "L0",
             "requirement": "mandatory",
-            "revision": "2.0",
+            "revision": "2.1",
             "part": "HTTP binding",
             "file": "ATIP-0015-http-problem-details.md",
             "binds": [

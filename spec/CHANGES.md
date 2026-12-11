@@ -97,6 +97,7 @@
 
 ## Minor changes
 
+- 2026-12-11 · ATIP-0015@2.1 · 2.1 says why an unknown CODE is 422 and not 404 (the route is the schema call); the title row asks for a meaning of one short sentence (author atip-COL; reviewer Issue167Review)
 - 2026-12-10 · ATIP-0002@3.1 · 4.3: the reserved reason REPLAYED of AUTHENTICATION_REQUIRED, for a credential that was valid once and is presented again; it is answered as INVALID and EXPIRED are (issue #164) (author atip-COL; reviewer Issue164Review)
 - 2026-12-10 · ATIP-0007@1.1 · 1.1: a credential that was valid once and is presented again is refused with AUTHENTICATION_REQUIRED, reason REPLAYED, as an invalid or expired one is (ATIP-0002 4.3; issue #164) (author atip-COL; reviewer Issue164Review)
 - 2026-12-10 · ATIP-0017@1.2 · 1.1, 2.2: a credential that was valid once and is presented again is refused at step 1 with reason REPLAYED, and its challenge carries error="invalid_token" as that of an invalid or expired one does (ATIP-0002 4.3; issue #164) (author atip-COL; reviewer Issue164Review)
