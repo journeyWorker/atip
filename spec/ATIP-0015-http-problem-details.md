@@ -10,6 +10,7 @@ x-level: L0
 revisions:
   - {rev: "1.0", date: "2026-12-03", class: major, author: atip-COL, reviewer: Spec2Review, summary: "first numbered draft: how a failure travels as an RFC 9457 problem object that carries the envelope, moved from the HTTP binding without a change of rule"}
   - {rev: "2.0", date: "2026-12-05", class: major, author: atip-COL, reviewer: Spec2Review, decision: decisions/D65-four-level-rows.md, summary: "the server MUST serve the registry entry of a code at its `type` URL from L1; at L0 it SHOULD"}
+  - {rev: "2.1", date: "2026-12-11", class: minor, author: atip-COL, reviewer: Issue167Review, summary: "2.1 says why an unknown CODE is 422 and not 404 (the route is the schema call); the title row asks for a meaning of one short sentence"}
 ---
 
 # ATIP-0015: HTTP problem details
@@ -59,7 +60,7 @@ standard RFC 9457 problem details members with the entire `atip/2` failure envel
 | Member | Value | Rule |
 |---|---|---|
 | `type` | `"{base}/{surface}/schema/errors/<error.code>"` | Relative URI path to the code's registry entry on this deployment (`GET /{surface}/schema/errors/<CODE>`, 2.1). |
-| `title` | The code's registered `meaning` from the error registry | Constant across occurrences of `<error.code>` (RFC 9457 §3.1.3). |
+| `title` | The code's registered `meaning` from the error registry | Constant across occurrences of `<error.code>` (RFC 9457 §3.1.3). Because it is the title, a `meaning` SHOULD be one short sentence (at most 120 characters); the longer account goes in `fix`. |
 | `status` | The HTTP status code integer (`400`, `404`, `422`, …) | MUST equal the HTTP response status code (RFC 9457 §3.1.2). |
 | `detail` | `error.message` | Equal to `error.message` (RFC 9457 §3.1.4). |
 | `instance` | OPTIONAL URI reference identifying this occurrence | Omitted unless the deployment assigns one (RFC 9457 §3.1.5). |
@@ -72,3 +73,7 @@ sets `type` to `"{base}/{surface}/schema/errors/<CODE>"` (1.1), at L1 the server
 `GET {base}/{surface}/schema/errors/{CODE}` (and `HEAD`), returning the exact same response envelope as `QUERY
 {base}/{surface}/schema` with `{"error": "<CODE>"}` (`200 OK` with `data.kind: "error"`, or `422 Unprocessable Content`
 with `INPUT_INVALID` and `field: "/error"` when `<CODE>` is not in the error registry), with the caching headers of ATIP-0016 1; at L0 it SHOULD.
+The route is another spelling of that `schema` call, so an unknown `<CODE>` gets the call's answer: a value of the
+argument `error` outside its closed set is `INPUT_INVALID` (ATIP-0002 4.3, `expected` lists the registered codes),
+which is `422` (ATIP-0014 3). A `404` here would give the two spellings of one request two answers, and `404` with
+`NOT_FOUND` keeps meaning a missing route or a missing item named by `id`.

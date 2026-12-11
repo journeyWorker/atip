@@ -22,7 +22,7 @@ The working list of each wire contract's open minor, generated from the headers 
 | `ATIP-0012` | 2.0 | draft | MCP revision |
 | `ATIP-0013` | 2.0 | draft | MCP result |
 | `ATIP-0014` | 1.1 | draft | HTTP status |
-| `ATIP-0015` | 2.0 | draft | HTTP problem details |
+| `ATIP-0015` | 2.1 | draft | HTTP problem details |
 | `ATIP-0016` | 1.0 | draft | HTTP caching |
 | `ATIP-0017` | 1.2 | draft | HTTP authentication |
 | `ATIP-0018` | 3.0 | draft | Operations |

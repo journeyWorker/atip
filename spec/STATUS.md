@@ -71,7 +71,7 @@ Generated from `spec/status.json` by `bun scripts/status.ts --write`. Do not edi
 | Id | Title | State | Checks | Level | Status | Requirement | Revision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ATIP-0014](ATIP-0014-http-status.md) | HTTP status | passed | 1/1 | L0 | draft | mandatory | 1.1 |
-| [ATIP-0015](ATIP-0015-http-problem-details.md) | HTTP problem details | uncovered | not cited | L0 | draft | mandatory | 2.0 |
+| [ATIP-0015](ATIP-0015-http-problem-details.md) | HTTP problem details | uncovered | not cited | L0 | draft | mandatory | 2.1 |
 | [ATIP-0016](ATIP-0016-http-caching.md) | HTTP caching | uncovered | not cited | L0 | draft | mandatory | 1.0 |
 | [ATIP-0017](ATIP-0017-http-authentication.md) | HTTP authentication | uncovered | not cited | L0 | draft | optional | 1.2 |
 | [ATIP-0037](ATIP-0037-http-request.md) | HTTP request | uncovered | not cited | L1 | draft | mandatory | 4.0 |
