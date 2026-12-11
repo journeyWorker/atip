@@ -74,6 +74,6 @@ sets `type` to `"{base}/{surface}/schema/errors/<CODE>"` (1.1), at L1 the server
 {base}/{surface}/schema` with `{"error": "<CODE>"}` (`200 OK` with `data.kind: "error"`, or `422 Unprocessable Content`
 with `INPUT_INVALID` and `field: "/error"` when `<CODE>` is not in the error registry), with the caching headers of ATIP-0016 1; at L0 it SHOULD.
 The route is another spelling of that `schema` call, so an unknown `<CODE>` gets the call's answer: a value of the
-argument `error` outside its closed set is `INPUT_INVALID` (ATIP-0002 4.3, `expected` lists the registered codes),
-which is `422` (ATIP-0014 3). A `404` here would give the two spellings of one request two answers, and `404` with
-`NOT_FOUND` keeps meaning a missing route or a missing item named by `id`.
+argument `error` outside the registry is refused with `INPUT_INVALID` (ATIP-0022 1.3, reason `INVALID_VALUE`,
+ATIP-0002 4.3), which is `422` (ATIP-0014 3). A `404` here would give the two spellings of one request two answers, and
+`404` with `NOT_FOUND` keeps meaning a missing route or a missing item named by `id`.

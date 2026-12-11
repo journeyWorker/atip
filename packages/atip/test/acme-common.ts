@@ -99,8 +99,7 @@ const DeploymentFailed = defineError({
 });
 const DeploymentIncomplete = defineError({
   code: "DEPLOYMENT_INCOMPLETE",
-  meaning:
-    "The deployment made changes and stopped before it ended: deploys.create before it queued the deployment, or a cancellation of the running one",
+  meaning: "The deployment made changes and stopped before it ended",
   fix: "Read what was done (meta.next), then act on the reason's fix",
   reasons: {
     DEPLOYMENT_DENIED: {

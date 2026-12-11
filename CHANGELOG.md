@@ -17,6 +17,7 @@ versions are at the top.
 - **`serde_json` is required at 1.0.157 or later (RUSTSEC-2026-0649).** The checker no longer resolves to 1.0.131–1.0.156, the range the advisory covers.
 - **`rust-version` is 1.100.1.** The workspace toolchain moved to Rust 1.100.1 (a patch release that fixes an `Iterator` inference regression), so building the checker from source needs 1.100.1 or later. The library `atip` keeps its floor of 1.99.
 - **`REPLAYED` is accepted as the reason of the `401` for an invalid credential (ATIP-0038 Table T10 step 1, revision 3.3; issue #164).** `L0.http-authentication`, `L1.http-authentication` and the order probe of an invalid credential accept `INVALID`, `EXPIRED` or `REPLAYED`, and a `Bearer` challenge without `error="invalid_token"` is judged the same for all three.
+- **Shortened registry meanings of `FIXTURE_INVALID` and `SCRATCH_UNAVAILABLE` (ATIP-0015 1.1, revision 2.1; issue #167).** Both entries in `atip schema` now keep `meaning` within 120 characters, with the fuller explanation in `fix` and `reasons`.
 
 ### TypeScript
 

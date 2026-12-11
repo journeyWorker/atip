@@ -821,7 +821,7 @@
           {
             "code": "FIXTURE_INVALID",
             "fix": "Fix the member the message names, or the prepare program or setup request, then run atip check again.",
-            "meaning": "the fixture file cannot be read, is not JSON, has a member of the wrong shape, or its prepare program or setup request failed",
+            "meaning": "the fixture file cannot be read, is not valid JSON, has a bad shape, or its prepare or setup failed",
             "reasons": [
               {
                 "fix": "Write the fixture as one JSON object.",
@@ -979,8 +979,8 @@
           },
           {
             "code": "SCRATCH_UNAVAILABLE",
-            "fix": "Free space under TMPDIR, or point TMPDIR at a writable directory, then run atip check again.",
-            "meaning": "the scratch space under TMPDIR, where atip check builds the fixture state, cannot be used now: it is missing, not writable or full",
+            "fix": "Free space under TMPDIR, or point TMPDIR at a writable directory where atip check can build the fixture state, then run atip check again.",
+            "meaning": "the scratch space under TMPDIR cannot be used now: it is missing, not writable or full",
             "refused": true,
             "retryable": true
           },

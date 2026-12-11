@@ -252,7 +252,7 @@
         },
         "body": {
           "type": "/api/v1/schema/errors/DEPLOYMENT_INCOMPLETE",
-          "title": "The deployment made changes and stopped before it ended: deploys.create before it queued the deployment, or a cancellation of the running one",
+          "title": "The deployment made changes and stopped before it ended",
           "status": 500,
           "detail": "the deployment was cancelled while it ran",
           "ok": false,
@@ -416,7 +416,7 @@
         },
         "body": {
           "type": "/api/v1/schema/errors/DEPLOYMENT_INCOMPLETE",
-          "title": "The deployment made changes and stopped before it ended: deploys.create before it queued the deployment, or a cancellation of the running one",
+          "title": "The deployment made changes and stopped before it ended",
           "status": 500,
           "detail": "recorded deployment d-7f3a, then staging refused to queue it: the environment was frozen in between",
           "ok": false,
